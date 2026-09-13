@@ -76,6 +76,12 @@ export interface CacheUsage {
 export interface CacheStorageSnapshot {
   generation: number;
   entry: CacheEntry | null;
+  /** Reserved monotonic head revision; unused reservations are harmless. */
+  pageRevision?: number;
+}
+
+export interface CacheStorageReadOptions {
+  reservePageRevision?: boolean;
 }
 
 export interface CacheCommitResult {
@@ -92,8 +98,9 @@ export interface CacheInvalidation {
   scope: string;
   domains?: readonly CacheDomain[];
   reason?: CacheDenialReason;
-  /** JSON is retired durably, but eligible mounted display and media may remain. */
-  mode?: "refresh";
+  /** Refresh changes live data; repair fences only disposable persistence.
+   * Neither is an authoritative withdrawal. Missing intent remains a hard clear. */
+  mode?: "refresh" | "repair";
 }
 
 /**
@@ -102,12 +109,19 @@ export interface CacheInvalidation {
  * No network work may run within these storage transactions.
  */
 export interface ClientCacheStorage {
-  read(scope: string, key: string, now: number): Promise<CacheStorageSnapshot>;
+  read(
+    scope: string,
+    key: string,
+    now: number,
+    options?: CacheStorageReadOptions,
+    signal?: AbortSignal,
+  ): Promise<CacheStorageSnapshot>;
   commit(
     entry: CacheEntry,
     expectedGeneration: number,
     limits: CacheLimits,
     now: number,
+    signal?: AbortSignal,
   ): Promise<CacheCommitResult>;
   invalidate(
     scope: string,

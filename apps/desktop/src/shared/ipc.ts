@@ -6,6 +6,7 @@ import type {
   CacheDenialReason,
   CacheInvalidation,
   CacheStorageSnapshot,
+  CacheStorageReadOptions,
   CacheCommitResult,
   CacheUsage,
   MediaEntry,
@@ -330,7 +331,11 @@ export type LumoraDesktopApi = {
     repair(): Promise<void>;
   };
   clientCache: {
-    read: (scope: string, key: string) => Promise<CacheStorageSnapshot>;
+    read: (
+      scope: string,
+      key: string,
+      options?: CacheStorageReadOptions,
+    ) => Promise<CacheStorageSnapshot>;
     commit: (
       entry: CacheEntry,
       generation: number,

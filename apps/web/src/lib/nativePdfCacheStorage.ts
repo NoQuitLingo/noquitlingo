@@ -46,6 +46,9 @@ export function createNativePdfCacheStorage(
       const change = message.change;
       if (
         change?.scope !== session.scope ||
+        (change.mode !== undefined &&
+          change.mode !== "refresh" &&
+          change.mode !== "repair") ||
         (change.reason !== undefined &&
           ![
             "unauthorized",
@@ -61,6 +64,7 @@ export function createNativePdfCacheStorage(
           scope: session.scope,
           domains: ["visual-content"],
           reason: change.reason,
+          ...(!change.reason && change.mode ? { mode: change.mode } : {}),
         }),
       );
     } else if (message?.type === "PDF_CACHE_RESULT") {
@@ -138,9 +142,13 @@ export function createNativePdfCacheStorage(
     read: (scope, key) => request(scope, { operation: "read", key }),
     commit: (entry, generation) =>
       request(entry.scope, { operation: "commit", entry, generation }),
-    async invalidate(scope, domains, reason) {
+    async invalidate(scope, domains, reason, mode) {
       if (domains && !domains.includes("visual-content")) return;
-      await request(scope, { operation: "invalidate", reason });
+      await request(scope, {
+        operation: "invalidate",
+        reason,
+        ...(mode ? { mode } : {}),
+      });
     },
     usage: async () => {
       throw unavailable();

@@ -217,7 +217,7 @@ describe("actual statistics cache lifecycle", () => {
     expect(request).toHaveBeenCalledTimes(11);
   });
 
-  it("withdraws expired and denied statistics and only explicit retry restores denied reads", async () => {
+  it("keeps admitted statistics past cache age but withdraws denial until explicit retry", async () => {
     await mount();
     request.mockRejectedValue(new Error("private transport diagnostic"));
     await act(async () => {
@@ -226,7 +226,7 @@ describe("actual statistics cache lifecycle", () => {
       );
     });
     await flush();
-    expect(values()).toEqual([undefined, undefined, undefined, undefined]);
+    expect(values()).toEqual([10, 10, 10, 10]);
     request.mockImplementation(async () => new Response(null, { status: 403 }));
     await act(async () => {
       await Promise.all([stats.refetch(), detail.refetch(), annual.refetch()]);

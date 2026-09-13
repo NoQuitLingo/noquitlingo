@@ -701,14 +701,15 @@ describe("client read cache", () => {
     const pending = deferred<CacheFetchResult<Data>>();
     const fetch = vi.fn(() => pending.promise);
     const read = cache.read(resource(fetch));
-    const rejected = expect(read).rejects.toMatchObject({
-      code: "obsolete",
-      stage: "storage-fence",
+    const published = expect(read).resolves.toMatchObject({
+      data: { title: "obsolete" },
+      source: "network",
     });
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
     await storage.invalidate(scopeA);
     pending.resolve(changed("obsolete"));
-    await rejected;
+    await published;
+    // A silent storage fence rejects persistence, not already valid live data.
     expect(await storage.usage()).toEqual({ entries: 0, bytes: 0 });
   });
 
@@ -726,11 +727,13 @@ describe("client read cache", () => {
     };
     const { cache } = harness(storage);
     const read = cache.read(resource());
-    const rejected = expect(read).rejects.toMatchObject({ code: "obsolete" });
+    await expect(read).resolves.toMatchObject({ source: "network" });
     await vi.waitFor(() => expect(storage.commit).toHaveBeenCalledOnce());
     await cache.invalidate();
     pending.resolve();
-    await rejected;
+    await expect(
+      vi.mocked(storage.commit).mock.results[0].value,
+    ).resolves.toMatchObject({ status: "obsolete" });
     expect((await base.usage()).entries).toBe(0);
   });
 

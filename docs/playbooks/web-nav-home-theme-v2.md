@@ -16,13 +16,20 @@ description: Use when changing /nav information architecture, no-history onboard
   Source summaries use the navigation policy; continue entries use the short
   user-state-preview policy. Cache raw backend summaries before Desktop's local
   audiobook merge so local overlays never masquerade as a server ETag entity.
-  A cached publication must end initial skeletons while the refresh is pending;
-  an expired/denied publication must be removed, including when a refresh hangs.
+  An admitted publication must end initial skeletons while refresh is pending.
+  Cache age controls eligibility for a new restoration, not the lifetime of the
+  mounted Home. Keep admitted Continue cards, summaries, valid empty results, and
+  current Desktop overlays through age and transient refresh failure. Do not
+  renew validation timestamps, poll every five seconds, or display cache notices.
+  Real denial, account/admission retirement, and authoritative clear still
+  withdraw the affected data; foreign-scope maintenance must not affect Home.
   Never persist resolved token-bearing media URLs or raw index error details.
   Mobile Continue entry treats an in-flight foreground refresh with no eligible
-  data as loading, even when `isLoading` is false and the prior cache-expiry/error
-  state still exists. Show failure recovery only after the replacement request
-  settles; keep other Home source rails mounted during this refresh.
+  data as loading, even when `isLoading` is false and a prior error state exists.
+  Show cold-load recovery only after the replacement request settles; keep other
+  Home source rails mounted. A requested missing next page may offer Retry; an
+  automatic refresh failure beside an already usable list must stay quiet.
+  See `client-read-cache.md` for the shared non-interference contract.
 
 ## No-History State Rules
 

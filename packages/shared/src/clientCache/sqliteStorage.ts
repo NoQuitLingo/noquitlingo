@@ -6,6 +6,7 @@ import {
   isCachePageMetadataValid,
   isCachePageCurrent,
   planCachePageWrite,
+  reserveCachePageRevision,
 } from "./pagination";
 import type { CacheEntry, CacheMetadata, ClientCacheStorage } from "./types";
 
@@ -20,6 +21,7 @@ export interface CacheSqlDatabase extends CacheSqlConnection {
   /** Exclusive, serialized, short write transaction; rollback on any failure. */
   transaction<T>(
     work: (connection: CacheSqlConnection) => Promise<T>,
+    signal?: AbortSignal,
   ): Promise<T>;
 }
 
@@ -113,8 +115,21 @@ export async function createSqliteCacheStorage(
   });
 
   return {
-    read: (scope, key, now) =>
+    read: (scope, key, now, options, signal) =>
       database.transaction(async (connection) => {
+        let pageRevision: number | undefined;
+        if (options?.reservePageRevision) {
+          await generation(connection, scope);
+          const [state] = await connection.all<{ pageRevision: number }>(
+            "SELECT pageRevision FROM cache_scopes WHERE scope = ?",
+            [scope],
+          );
+          pageRevision = reserveCachePageRevision(state.pageRevision);
+          await connection.run(
+            "UPDATE cache_scopes SET pageRevision = ? WHERE scope = ?",
+            [pageRevision, scope],
+          );
+        }
         const version = await generation(
           connection,
           cacheGenerationScope(scope, key),
@@ -138,9 +153,13 @@ export async function createSqliteCacheStorage(
           );
           entry.accessedAt = now;
         }
-        return { generation: version, entry: entry ? { ...entry } : null };
-      }),
-    commit: (entry, expectedGeneration, limits, now) =>
+        return {
+          generation: version,
+          entry: entry ? { ...entry } : null,
+          ...(pageRevision !== undefined ? { pageRevision } : {}),
+        };
+      }, signal),
+    commit: (entry, expectedGeneration, limits, now, signal) =>
       database.transaction(async (connection) => {
         if (
           (await generation(
@@ -272,7 +291,7 @@ export async function createSqliteCacheStorage(
             ? { pageRevision: entry.pageRevision }
             : {}),
         };
-      }),
+      }, signal),
     invalidate: (scope, domains) =>
       database.transaction(async (connection) => {
         for (const target of cacheInvalidationScopes(scope, domains))

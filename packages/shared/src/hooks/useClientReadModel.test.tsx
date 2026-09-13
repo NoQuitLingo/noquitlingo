@@ -2,6 +2,7 @@ import * as React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useClientReadModel } from "./useClientReadModel";
+import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import { CacheReadError } from "../clientCache/errors";
@@ -17,6 +18,7 @@ const modified = (title: string): CacheFetchResult<Data> => ({
 });
 let renderer: ReactTestRenderer | undefined;
 let cache: ClientReadCache;
+let queries: ReturnType<typeof createClientReadQueryClient>;
 let resource: CacheResource<Data>;
 let model: ReturnType<typeof useClientReadModel<Data>>;
 let fetcher: ReturnType<typeof vi.fn<CacheResource<Data>["fetch"]>>;
@@ -27,7 +29,7 @@ async function flush() {
 }
 async function mount() {
   function View() {
-    model = useClientReadModel(cache, resource);
+    model = useClientReadModel(cache, resource, true, queries.client);
     return <title>{model.data.value?.title ?? "empty"}</title>;
   }
   await act(async () => {
@@ -45,6 +47,7 @@ beforeEach(() => {
   });
   cache = new ClientReadCache(createMemoryCacheStorage());
   cache.setScope("account-a");
+  queries = createClientReadQueryClient(cache);
   fetcher = vi.fn(async () => modified("saved"));
   resource = {
     domain: "user-state-preview",
@@ -58,12 +61,13 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => renderer?.unmount());
   renderer = undefined;
+  queries.dispose();
   cache.dispose();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
-describe("cache read view model without React Query", () => {
+describe("cache read view-model adapter over the shared Query owner", () => {
   it("retires visible content immediately when a separate live owner denies it", async () => {
     await mount();
     expect(model.data.value?.title).toBe("saved");
@@ -129,7 +133,7 @@ describe("cache read view model without React Query", () => {
     expect(model.data.value?.title).toBe("allowed again");
   });
 
-  it("expires the display lease while allowing a pending fresh result to arrive", async () => {
+  it("retains the admitted view past cache age while allowing a fresh result to arrive", async () => {
     await cache.read(resource);
     await vi.advanceTimersByTimeAsync(15 * 60_000 - 1000);
     let resolve!: (value: CacheFetchResult<Data>) => void;
@@ -144,8 +148,8 @@ describe("cache read view model without React Query", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
-    expect(model.data.value).toBeUndefined();
-    expect(model.data.error?.code).toBe("unavailable");
+    expect(model.data.value?.title).toBe("saved");
+    expect(model.data.error).toBeNull();
     resolve(modified("fresh"));
     await flush();
     expect(model.data.value?.title).toBe("fresh");

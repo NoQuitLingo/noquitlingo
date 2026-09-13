@@ -101,12 +101,14 @@ test("the actual podcast feed restores before network, replaces paged tails and 
       page.getByRole("button", { name: "Subscribe", exact: true }),
     ).toHaveCount(0);
     const validating = calls.filter((call) => call.phase === "validating");
-    // Expired progress is not displayed, but its retained validator may still
-    // request a 304. A validator is not permission to render before validation.
-    expect(validating.map((call) => call.etag).sort()).toEqual([
-      '"feed-v1"',
-      '"feed-v1"',
-    ]);
+    // A newly mounted owner must not display expired progress. Validators are
+    // optional: network may start before the bounded disk head start finishes.
+    // Any validator that is sent must belong to the retained representation.
+    expect(
+      validating.every(
+        (call) => call.etag === undefined || call.etag === '"feed-v1"',
+      ),
+    ).toBe(true);
   } finally {
     phase = "updated";
     release();

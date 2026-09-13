@@ -83,6 +83,9 @@ export function useMediaReadModel(options: {
           result.file?.release();
           return;
         }
+        // A failed optional publication must not replace a usable mounted file
+        // with a remote fallback URI (and restart its image request/decoding).
+        if (!result.file && held.current?.file) return;
         if (warmKey && resourceKey.current && cache.warm)
           result = cache.warm.remember(warmKey, resourceKey.current, result);
         release();
@@ -92,7 +95,7 @@ export function useMediaReadModel(options: {
           uri: result.file?.uri ?? fallbackUri,
           status: "ready",
         });
-        if (result.file)
+        if (result.file && result.updatedAt + displayMs > Date.now())
           expiry.current = setTimeout(
             () => {
               if (
@@ -102,8 +105,8 @@ export function useMediaReadModel(options: {
                 held.current !== result
               )
                 return;
-              release();
-              setState({ identity, uri: null, status: "loading" });
+              // Age requests validation; only access/identity changes or decode
+              // failure may withdraw this mounted lease.
               void runRef.current();
             },
             Math.max(0, result.updatedAt + displayMs - Date.now()),
@@ -183,11 +186,7 @@ export function useMediaReadModel(options: {
             setState({ identity, uri: null, status: "unavailable" });
             return;
           }
-          if (
-            held.current?.file &&
-            Date.now() < held.current.updatedAt + displayMs
-          )
-            return;
+          if (held.current?.file) return;
           release();
           setState({
             identity,

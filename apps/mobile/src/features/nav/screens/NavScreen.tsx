@@ -1163,8 +1163,12 @@ export default function NavScreen() {
     : !sourcesQuery.data
       ? sourcesQuery.error
       : null;
+  // A requested next page may need recovery; an automatic refresh must not
+  // announce cache health beside an already usable list.
   const readingRefreshError =
-    isReadingCollection && readingSourcesQuery.data
+    isReadingCollection &&
+    readingSourcesQuery.data &&
+    readingSourcesQuery.isFetchNextPageError
       ? readingSourcesQuery.error
       : null;
   const sourceViewLoading = shouldShowSourceLoadingState({

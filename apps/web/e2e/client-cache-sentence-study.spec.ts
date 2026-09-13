@@ -223,11 +223,13 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     expect(writes.some((write) => write.index === 0)).toBe(false);
     phase = "held";
     await page.reload({ waitUntil: "domcontentloaded" });
+    const opening = page.getByRole("status", {
+      name: "Opening reading chapter",
+    });
     const preview = page.getByTestId("reading-cached-preview");
-    await expect(preview).toContainText("Persisted Sentence Study");
-    await expect(
-      preview.getByText(sentences[0], { exact: true }),
-    ).toBeVisible();
+    await expect(opening).toBeVisible();
+    await expect(preview).toHaveCount(0);
+    await expect(page.getByText(sentences[0], { exact: true })).toHaveCount(0);
     await expect
       .poll(() => reads.filter((read) => read.phase === "held"))
       .toEqual([
@@ -247,13 +249,11 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     phase = "failed";
     release();
     await expect(
-      preview.getByRole("button", { name: "Try again", exact: true }),
+      page.getByRole("button", { name: "Try again", exact: true }),
     ).toBeVisible();
     expect(writes).toHaveLength(writesAtPreview);
     phase = "ready";
-    await preview
-      .getByRole("button", { name: "Try again", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
     await expect(page.getByText("2 / 3")).toBeVisible();
     await page.getByRole("button", { name: "Clear", exact: true }).click();
     await expect(page.getByText("3 / 3")).toBeVisible();
@@ -277,7 +277,10 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
       page.getByText(
         "We couldn't update your study details. You can keep studying. Try again.",
       ),
-    ).toBeVisible();
+    ).toHaveCount(0);
+    await expect
+      .poll(() => reads.some((read) => read.phase === "failed"))
+      .toBe(true);
     await expect(page.getByText("3 / 3")).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Clear", exact: true }),
@@ -289,7 +292,8 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
         response.url().endsWith("/progress") &&
         response.status() === 200,
     );
-    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await page.clock.fastForward(31_000);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await refreshedLearning;
     await expect(
       page.getByText(
@@ -299,7 +303,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     await expect(page.getByText("3 / 3")).toBeVisible();
     phase = "expiring";
     // Age only this disposable content row; auth's independent 24-hour lease
-    // must not be changed by a test of the seven-day content display deadline.
+    // must not be changed by a test of the seven-day disk restoration window.
     const key = createCacheKey({
       domain: "reading-core",
       representation: "reading-core-v1",
@@ -363,7 +367,8 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     );
     expect(committed).toEqual({ status: "stored", evicted: 0 });
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(preview).toBeVisible();
+    await expect(opening).toBeVisible();
+    await expect(preview).toHaveCount(0);
     await expect
       .poll(() =>
         reads
@@ -373,6 +378,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
       )
       .toEqual(["core", "state"]);
     await page.clock.fastForward(11_000);
+    await expect(opening).toBeVisible();
     await expect(preview).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Clear", exact: true }),

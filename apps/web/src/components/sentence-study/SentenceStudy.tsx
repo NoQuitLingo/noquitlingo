@@ -26,13 +26,12 @@ import {
 } from "@lumoralingo/api";
 import {
   CacheReadError,
-  CLIENT_CACHE_LIMITS,
   type ReadingCore,
 } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { contentProgressAdapter } from "../../utils/contentProgressAdapter";
-import { ReadingCachedPreview } from "../reading/ReadingCachedPreview";
+import { ReadingEntryState } from "../reading/ReadingEntryState";
 import type { Collocation } from "../content/types";
 import { useNavigate } from "react-router-dom";
 
@@ -186,7 +185,6 @@ const ScopedSentenceStudy = () => {
   const [cachedPreview, setCachedPreview] = useState<ReadingCore | null>(null);
   const [progressConflict, setProgressConflict] =
     useState<ReadingProgressConflict | null>(null);
-  const [cacheExpiry, setCacheExpiry] = useState<number | null>(null);
   const readAbortRef = useRef<AbortController | null>(null);
   const studyTargetRef = useRef<string | null>(null);
   const studyReadBusyRef = useRef(false);
@@ -1156,10 +1154,6 @@ const ScopedSentenceStudy = () => {
         },
         onCore: (snapshot) => {
           if (!readCurrent()) return;
-          setCacheExpiry(
-            snapshot.updatedAt +
-              CLIENT_CACHE_LIMITS.domains["reading-core"].displayMs,
-          );
           const owner = studyOwnerRef.current;
           if (
             options.background &&
@@ -1216,7 +1210,6 @@ const ScopedSentenceStudy = () => {
       if (!isSentenceStudyCapableBundle(article)) {
         retireStudyOwner();
         setCachedPreview(null);
-        setCacheExpiry(null);
         setCurrentArticle(null);
         setCurrentIndex(0);
         setWordClicks([]);
@@ -1353,6 +1346,20 @@ const ScopedSentenceStudy = () => {
       if (!readCurrent()) {
         return;
       }
+      if (e instanceof CacheReadError && e.code === "obsolete") return;
+      const withdrawal =
+        e instanceof CacheReadError &&
+        ["unauthorized", "forbidden", "not-found", "revision-changed"].includes(
+          e.code,
+        );
+      if (options.background && studyOwnerRef.current && !withdrawal) return;
+      if (withdrawal) {
+        retireStudyOwner();
+        nextSimplifyEpoch();
+        closeInspector();
+        setCurrentArticle(null);
+        setCachedPreview(null);
+      }
       const feedback = resolveWebActionFailure(
         e,
         {
@@ -1367,13 +1374,7 @@ const ScopedSentenceStudy = () => {
         },
         { operation: "sentence_study.article.open" },
       );
-      setLoadError(
-        options.background &&
-          studyOwnerRef.current &&
-          !(e instanceof ReadingProgressConflict)
-          ? describeMessage("learning:sentenceStudy.errors.refreshFailed")
-          : feedback.messageDescriptor,
-      );
+      setLoadError(feedback.messageDescriptor);
       if (!studyOwnerRef.current) setView(VIEW_STATES.ARTICLE_LIST);
       setProgressConflict(e instanceof ReadingProgressConflict ? e : null);
     } finally {
@@ -1423,7 +1424,6 @@ const ScopedSentenceStudy = () => {
         closeInspector();
         studyReadBusyRef.current = false;
         studyRefreshQueuedRef.current = false;
-        setCacheExpiry(null);
         setCachedPreview(null);
         setCurrentArticle(null);
         setView(VIEW_STATES.ARTICLE_LIST);
@@ -1463,26 +1463,6 @@ const ScopedSentenceStudy = () => {
       document.removeEventListener("visibilitychange", foreground);
     };
   }, [cache, closeInspector, nextSimplifyEpoch, retireStudyOwner]);
-
-  useEffect(() => {
-    if (cacheExpiry === null) return;
-    const timer = window.setTimeout(
-      () => {
-        const sourceId = studyOwnerRef.current?.id ?? studyTargetRef.current;
-        retireStudyOwner();
-        nextSimplifyEpoch();
-        closeInspector();
-        setCurrentArticle(null);
-        setCachedPreview(null);
-        setCacheExpiry(null);
-        setView(VIEW_STATES.ARTICLE_LIST);
-        if (sourceId)
-          void startStudyingRef.current(sourceId, { background: true });
-      },
-      Math.max(0, cacheExpiry - Date.now()),
-    );
-    return () => window.clearTimeout(timer);
-  }, [cacheExpiry, closeInspector, nextSimplifyEpoch, retireStudyOwner]);
 
   // Track word/phrase clicks and delegate to hook
   const handleWordClick = useCallback(
@@ -1959,7 +1939,6 @@ const ScopedSentenceStudy = () => {
     studyTargetRef.current = null;
     studyRefreshQueuedRef.current = false;
     setCachedPreview(null);
-    setCacheExpiry(null);
     const exitEpoch = nextSessionEpoch();
     nextSimplifyEpoch();
     if (view === VIEW_STATES.STUDYING || view === VIEW_STATES.COMPLETED) {
@@ -2108,8 +2087,8 @@ const ScopedSentenceStudy = () => {
   const renderView = () => {
     if (cachedPreview)
       return (
-        <ReadingCachedPreview
-          core={cachedPreview}
+        <ReadingEntryState
+          title={cachedPreview.title}
           error={loadError}
           conflict={progressConflict}
           onRetry={() => {

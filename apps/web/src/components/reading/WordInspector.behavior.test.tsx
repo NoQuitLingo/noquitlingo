@@ -192,9 +192,9 @@ describe("WordInspector behavior", () => {
     );
     await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
   });
-  it("keeps saved definitions visible during refresh and retries without another lookup action", async () => {
+  it("keeps usable definitions quiet and offers retry only for an unavailable lookup", async () => {
     const retry = vi.fn();
-    render(
+    const { rerender } = render(
       <WordInspector
         {...baseProps}
         isInspecting
@@ -218,10 +218,24 @@ describe("WordInspector behavior", () => {
     );
     expect(screen.getByText("A saved definition.")).toBeVisible();
     expect(
-      screen.getByText(
+      screen.queryByText(
         "Couldn't refresh definitions. Showing saved definitions.",
       ),
-    ).toBeVisible();
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
+    rerender(
+      <WordInspector
+        {...baseProps}
+        onRetryDictionary={retry}
+        inspectorData={{
+          found: false,
+          sources: [],
+          dictionaryState: "unavailable",
+        }}
+      />,
+    );
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);
   });

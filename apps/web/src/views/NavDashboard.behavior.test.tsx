@@ -16,17 +16,21 @@ vi.mock(
 );
 import {
   CLIENT_CACHE_LIMITS,
+  CacheReadError,
   projectNavigationSummary,
   type NavigationSummary,
 } from "@lumoralingo/shared/client-cache";
 import type { NavigationReadOptions } from "../api/navDashboard";
+import type { ContinueApiItem } from "./navDashboard/types";
 
 function createDeferred<T>() {
   let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((nextResolve) => {
+  let reject: (error: unknown) => void = () => undefined;
+  const promise = new Promise<T>((nextResolve, nextReject) => {
     resolve = nextResolve;
+    reject = nextReject;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 const emptySourceSummary = () => ({
@@ -1153,7 +1157,7 @@ describe("NavDashboard behavior", () => {
     );
   });
 
-  it("publishes cached sources while refresh is pending and removes them at their absolute display expiry", async () => {
+  it("keeps admitted sources past cache age while refresh is pending", async () => {
     vi.useFakeTimers();
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
     const cached = projectNavigationSummary(sourceSummaryWithReadingPreviews());
@@ -1195,11 +1199,88 @@ describe("NavDashboard behavior", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1001);
       });
-      expect(screen.queryAllByText("Book One")).toHaveLength(0);
+      expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
       await act(async () => {
         pending.resolve(cached);
       });
       expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps Continue past fifteen minutes and failed validation, but honors a real denial", async () => {
+    vi.useFakeTimers();
+    const item: ContinueApiItem = {
+      id: "reading-clock-book",
+      content_id: "clock-book",
+      source_type: "epub",
+      source_id: "epub:clock-book:0",
+      mode: "reading",
+      title: "Clock book",
+      progress_percent: 42,
+      path: "/reading?source_id=epub%3Aclock-book%3A0",
+    };
+    const pending = createDeferred<{ items: ContinueApiItem[] }>();
+    navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
+    navMocks.getContinueItems.mockImplementation(
+      (read: NavigationReadOptions<{ items: ContinueApiItem[] }>) => {
+        read.onData?.({
+          data: { items: [item] },
+          source: "disk",
+          stale: true,
+          refreshFailed: false,
+          updatedAt:
+            Date.now() -
+            CLIENT_CACHE_LIMITS.domains["user-state-preview"].displayMs +
+            1000,
+        });
+        return pending.promise;
+      },
+    );
+    const view = render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      const title = screen.getAllByText("Clock book")[0];
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(16 * 60_000);
+      });
+      expect(screen.getAllByText("Clock book")[0]).toBe(title);
+      expect(navMocks.getContinueItems).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        pending.reject(new CacheReadError("unavailable"));
+      });
+      expect(screen.getAllByText("Clock book")[0]).toBe(title);
+      expect(
+        screen.queryByText("We couldn't load your home screen. Try again."),
+      ).not.toBeInTheDocument();
+      navMocks.getContinueItems.mockResolvedValue({
+        items: [{ ...item, title: "Updated clock book" }],
+      });
+      await act(async () => {
+        window.dispatchEvent(new Event("online"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getAllByText("Updated clock book")[0]).toBe(title);
+      navMocks.getContinueItems.mockRejectedValue(
+        new CacheReadError("forbidden"),
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000);
+        window.dispatchEvent(new Event("online"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.queryAllByText("Updated clock book")).toHaveLength(0);
+      expect(
+        screen.getByText("We couldn't load your home screen. Try again."),
+      ).toBeInTheDocument();
     } finally {
       view.unmount();
       vi.useRealTimers();

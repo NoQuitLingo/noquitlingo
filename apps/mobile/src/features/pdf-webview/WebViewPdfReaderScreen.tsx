@@ -416,8 +416,8 @@ function NativePdfReaderLifetime({
       isCurrent,
       canRestore: () => cache.canRestoreScope(session.scope),
       getStorage: openMobileCacheStorage,
-      invalidate: (reason) =>
-        cache.invalidateScope(session.scope, ["visual-content"], reason),
+      invalidate: (reason, mode) =>
+        cache.invalidateScope(session.scope, ["visual-content"], reason, mode),
       postMessage: sendToReader,
     });
     cacheHostRef.current = host;

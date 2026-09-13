@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import DictionaryResults from "../../components/aui/DictionaryResults";
 import WordInspector, {
-  DictionaryCacheNotice,
+  DictionaryReadFailure,
 } from "../../components/reading/WordInspector";
 import { StoryGrid, StorySection } from "../storybook-layout";
 
@@ -157,19 +157,16 @@ export const WordInspectorShellStates: Story = {
   ),
 };
 
-export const CacheFailureNotices: Story = {
+export const LookupUnavailable: Story = {
   render: () => (
     <div className="min-h-screen bg-surface-canvas p-6">
       <StorySection
-        title="Dictionary cache notifications"
-        description="A saved definition stays visible after refresh failure; an initial cache miss uses separate recovery copy."
+        title="Dictionary lookup unavailable"
+        description="Recovery is shown only when no usable lookup is available. Background validation stays silent."
       >
         <StoryGrid>
           <div className="rounded-3xl border border-border-default bg-surface-card py-4">
-            <DictionaryCacheNotice hasSavedResult onRetry={noop} />
-          </div>
-          <div className="rounded-3xl border border-border-default bg-surface-card py-4">
-            <DictionaryCacheNotice hasSavedResult={false} onRetry={noop} />
+            <DictionaryReadFailure onRetry={noop} />
           </div>
         </StoryGrid>
       </StorySection>

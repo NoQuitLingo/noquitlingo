@@ -76,7 +76,7 @@ describe("finite cache pagination", () => {
     expect((await reopened.read(resource(2, 1))).source).toBe("disk");
   });
 
-  it("replaces the old tail atomically before a changed head is returned", async () => {
+  it("reserves a changed head's revision before publication and atomically replaces the stored tail", async () => {
     const { cache, storage } = setup();
     await cache.read(resource(0));
     await cache.read(resource(1, 1));
@@ -88,7 +88,8 @@ describe("finite cache pagination", () => {
     const updated = await cache.read(resource(0, undefined, ["reordered"]), {
       force: true,
     });
-    expect(updated.pageRevision).toBe(2);
+    // The unchanged validation reserved (but did not use) revision 2.
+    expect(updated.pageRevision).toBe(3);
     expect((await storage.usage()).entries).toBe(1);
     expect(
       (

@@ -39,6 +39,12 @@ export function isCachePageCurrent(
   );
 }
 
+export function reserveCachePageRevision(counter: number): number {
+  if (!Number.isSafeInteger(counter + 1))
+    throw new Error("Cache revision exhausted");
+  return counter + 1;
+}
+
 /** Called inside the same short transaction as head/tail writes and eviction.
  * A per-scope monotonic counter survives eviction/deletion; recreating a first
  * page can never reuse a revision carried by a delayed old page response.
@@ -79,17 +85,31 @@ export function planCachePageWrite(
     head.retainUntil > now &&
     head.payload === entry.payload &&
     head.representation === entry.representation;
+  if (entry.pageRevision != null) {
+    // A read reserved this revision before fetching. An older head publication
+    // cannot overwrite a newer head or attach its delayed tail to that head.
+    if (
+      entry.pageRevision > counter ||
+      (head?.pageRevision != null && entry.pageRevision < head.pageRevision) ||
+      (entry.pageRevision === head?.pageRevision && !unchanged)
+    )
+      return null;
+    return {
+      entry,
+      counter,
+      replaceTail: entry.pageRevision !== head?.pageRevision,
+    };
+  }
   if (unchanged)
     return {
       entry: { ...entry, pageRevision: head.pageRevision },
       counter,
       replaceTail: false,
     };
-  if (!Number.isSafeInteger(counter + 1))
-    throw new Error("Cache revision exhausted");
+  const revision = reserveCachePageRevision(counter);
   return {
-    entry: { ...entry, pageRevision: counter + 1 },
-    counter: counter + 1,
+    entry: { ...entry, pageRevision: revision },
+    counter: revision,
     replaceTail: true,
   };
 }

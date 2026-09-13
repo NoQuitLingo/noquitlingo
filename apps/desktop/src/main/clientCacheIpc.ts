@@ -130,10 +130,32 @@ export function registerClientCacheIpcHandlers(options: {
   };
   register(
     MAIN_IPC_CHANNELS.clientCacheRead,
-    async (_event, scopeInput, keyInput) => {
+    async (_event, scopeInput, keyInput, readOptions) => {
       const cacheScope = scope(scopeInput);
       const key = boundedString(keyInput, 4096);
-      return (await options.getStore()).read(cacheScope, key, Date.now());
+      if (
+        readOptions !== undefined &&
+        (!readOptions ||
+          typeof readOptions !== "object" ||
+          Array.isArray(readOptions) ||
+          Object.keys(readOptions).some(
+            (key) => key !== "reservePageRevision",
+          ) ||
+          ("reservePageRevision" in readOptions &&
+            typeof readOptions.reservePageRevision !== "boolean"))
+      )
+        throw new Error("Invalid client cache read options");
+      const reservePageRevision = Boolean(
+        readOptions &&
+        "reservePageRevision" in readOptions &&
+        readOptions.reservePageRevision,
+      );
+      return (await options.getStore()).read(
+        cacheScope,
+        key,
+        Date.now(),
+        reservePageRevision ? { reservePageRevision } : undefined,
+      );
     },
   );
   register(
@@ -166,11 +188,18 @@ export function registerClientCacheIpcHandlers(options: {
           ].includes(reasonInput))
       )
         throw new Error("Invalid client cache reason");
-      if (modeInput !== undefined && modeInput !== "refresh")
+      if (
+        modeInput !== undefined &&
+        modeInput !== "refresh" &&
+        modeInput !== "repair"
+      )
         throw new Error("Invalid client cache mode");
       const reason = reasonInput as CacheDenialReason | undefined;
       const mode =
-        !reason && selected && modeInput === "refresh" ? modeInput : undefined;
+        !reason &&
+        (modeInput === "repair" || (selected && modeInput === "refresh"))
+          ? modeInput
+          : undefined;
       await (await options.getStore()).invalidate(cacheScope, selected);
       options.notifyPeers(event, {
         scope: cacheScope,

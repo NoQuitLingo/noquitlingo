@@ -66,8 +66,8 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     repair: () => ipcRenderer.invoke(IPC_CHANNELS.mediaCacheRepair),
   },
   clientCache: {
-    read: (scope, key) =>
-      ipcRenderer.invoke(IPC_CHANNELS.clientCacheRead, scope, key),
+    read: (scope, key, options) =>
+      ipcRenderer.invoke(IPC_CHANNELS.clientCacheRead, scope, key, options),
     commit: (entry, generation) =>
       ipcRenderer.invoke(IPC_CHANNELS.clientCacheCommit, entry, generation),
     invalidate: (scope, domains, reason, mode) =>

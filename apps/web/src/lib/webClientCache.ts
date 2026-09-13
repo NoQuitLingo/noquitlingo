@@ -3,7 +3,6 @@ import {
   createClientCacheRuntime,
   deferMediaStorage,
   deferClientCacheStorage,
-  type ClientCacheStorage,
   bindClientCacheMutations,
 } from "@lumoralingo/shared/client-cache";
 import {
@@ -12,6 +11,7 @@ import {
   isDesktopRuntime,
 } from "../utils/desktopBridge";
 import { createIndexedDbClientCache } from "./indexedDbClientCache";
+import { createDesktopClientCacheStorage } from "./desktopClientCacheStorage";
 import {
   createClientReadQueryClient,
   subscribeContentProgressChanged,
@@ -47,15 +47,7 @@ export function getWebClientCache(): ClientReadCache {
     deferClientCacheStorage(async () => {
       const bridge = getDesktopClientCache();
       if (!bridge) return createIndexedDbClientCache();
-      // The trusted main process chooses time, budgets and the database path.
-      const storage: ClientCacheStorage = {
-        read: (scope, key) => bridge.read(scope, key),
-        commit: (entry, generation) => bridge.commit(entry, generation),
-        invalidate: (...args) => bridge.invalidate(...args),
-        usage: (scope, domains) => bridge.usage(scope, domains),
-        subscribe: (listener) => bridge.subscribe(listener),
-      };
-      return storage;
+      return createDesktopClientCacheStorage(bridge);
     }),
     deferMediaStorage(async () => {
       const bridge = getDesktopMediaCache();

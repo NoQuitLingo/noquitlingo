@@ -21,9 +21,13 @@ import type {
   CacheReadOptions,
   CacheReadResult,
   CacheResource,
+  CacheStorageSnapshot,
   CacheValidators,
   ClientCacheStorage,
 } from "./types";
+
+// Late eligible disk data may still win while the network is pending.
+export const CACHE_RESTORE_HEAD_START_MS = 100;
 
 type CachedListener = (result: CacheReadResult<unknown>) => void;
 
@@ -79,9 +83,25 @@ export class ClientReadCache {
   }
   private epoch = 0;
   private readonly flights = new Map<string, Flight>();
+  /** Live pagination fence only; no duplicate content snapshots. */
+  private readonly pageHeads = new Map<string, number | undefined>();
   private readonly changes = new Set<(change: CacheChange) => void>();
   private readonly invalidations = new Map<string, Promise<boolean>>();
+  /** Authoritative clears are distinct from uncertain optional writes. */
   private readonly blockedStorageScopes = new Set<string>();
+  private readonly degradedStorageScopes = new Set<string>();
+  private readonly repairs = new Map<string, Promise<boolean>>();
+  private readonly repairAfter = new Map<string, number>();
+  private readonly writes = new Map<
+    string,
+    {
+      scope: string;
+      domain: CacheDomain;
+      controller: AbortController;
+      started: boolean;
+      done: Promise<void>;
+    }
+  >();
   private readonly unsubscribeStorage?: () => void;
   private activeFetches = 0;
   private readonly fetchWaiters = new Set<() => void>();
@@ -101,7 +121,14 @@ export class ClientReadCache {
     this.limits = options.limits ?? CLIENT_CACHE_LIMITS;
     this.unsubscribeStorage = storage.subscribe?.(
       ({ scope, domains, reason, mode }) => {
+        if (!reason && mode === "repair") {
+          // A peer repaired disposable JSON only. Fence queued publications,
+          // but do not cancel live reads or emit a visible reset/refresh.
+          this.cancelWrites(scope, domains);
+          return;
+        }
         if (scope !== this.scope) return;
+        this.cancelWrites(scope, domains);
         // Denial is not a mutation-triggered refresh. Notify before cancellation,
         // and never persist/rebroadcast a peer event back to its sender.
         if (reason) this.emit({ kind: "denied", scope, domains, reason });
@@ -119,7 +146,9 @@ export class ClientReadCache {
   /** Auth owns eligibility. null means protected cache must not be read. */
   setScope(scope: string | null): void {
     if (this.scope === scope) return;
+    this.cancelWrites(undefined, undefined, true);
     this.cancelFlights();
+    this.pageHeads.clear();
     this.admission = { scope, epoch: this.admission.epoch + 1 };
     this.emit({ kind: "scope", scope });
   }
@@ -135,7 +164,10 @@ export class ClientReadCache {
   /** Secondary renderers sharing this owner's storage must not bypass a pending
    * or failed clear. This is storage eligibility, not authentication admission. */
   canRestoreScope(scope: string): boolean {
-    return !this.blockedStorageScopes.has(scope);
+    return (
+      !this.blockedStorageScopes.has(scope) &&
+      !this.degradedStorageScopes.has(scope)
+    );
   }
 
   subscribe(listener: (change: CacheChange) => void): () => void {
@@ -177,6 +209,8 @@ export class ClientReadCache {
     reason?: CacheDenialReason,
     mode?: CacheInvalidation["mode"],
   ): Promise<boolean> {
+    if (!reason && mode === "repair") return this.repairScope(scope);
+    this.cancelWrites(scope, domains);
     const previous = this.invalidations.get(scope);
     const recoveringFailedClear =
       this.blockedStorageScopes.has(scope) && !previous;
@@ -195,17 +229,23 @@ export class ClientReadCache {
         ...(effectiveMode ? { mode: effectiveMode } : {}),
       });
     }
-    this.blockedStorageScopes.add(scope);
+    if (!effectiveMode) this.blockedStorageScopes.add(scope);
     const operation = (async () => {
       const previousSucceeded = await previous;
       let mayContinueCleanup = true;
       try {
-        if (previous && !previousSucceeded && effectiveDomains) {
+        if (
+          previous &&
+          !previousSucceeded &&
+          effectiveDomains &&
+          this.blockedStorageScopes.has(scope)
+        ) {
           // Recovery clears every domain's durable generation. Mounted owners
           // must retire and restart before that fence advances, including reads
           // outside the originally requested domains that were left running.
           effectiveDomains = undefined;
           effectiveMode = undefined;
+          this.cancelWrites(scope);
           if (scope === this.scope) {
             this.cancelFlights();
             this.emit({ kind: "invalidate", scope });
@@ -243,9 +283,61 @@ export class ClientReadCache {
     const succeeded = await operation;
     if (this.invalidations.get(scope) === operation) {
       this.invalidations.delete(scope);
-      if (succeeded) this.blockedStorageScopes.delete(scope);
+      if (succeeded) {
+        this.blockedStorageScopes.delete(scope);
+        if (!effectiveDomains) this.degradedStorageScopes.delete(scope);
+      } else if (effectiveMode === "refresh") {
+        this.degradedStorageScopes.add(scope);
+        void this.repairScope(scope);
+      }
     }
     return succeeded;
+  }
+
+  /** Physical cleanup never substitutes for an authoritative withdrawal. */
+  private repairScope(scope: string): Promise<boolean> {
+    const pending = this.repairs.get(scope);
+    if (pending) return pending;
+    if (
+      this.blockedStorageScopes.has(scope) ||
+      this.now() < (this.repairAfter.get(scope) ?? 0)
+    )
+      return Promise.resolve(false);
+    this.degradedStorageScopes.add(scope);
+    this.cancelWrites(scope);
+    this.repairAfter.set(scope, this.now() + 30_000);
+    const repair = this.storageOperation(() =>
+      this.storage.invalidate(scope, undefined, undefined, "repair"),
+    )
+      .then(
+        () => {
+          this.degradedStorageScopes.delete(scope);
+          return true;
+        },
+        () => false,
+      )
+      .finally(() => {
+        if (this.repairs.get(scope) === repair) this.repairs.delete(scope);
+      });
+    this.repairs.set(scope, repair);
+    return repair;
+  }
+
+  private cancelWrites(
+    scope?: string,
+    domains?: readonly CacheDomain[],
+    quarantine = false,
+  ): void {
+    for (const write of this.writes.values()) {
+      if (
+        (scope === undefined || write.scope === scope) &&
+        (!domains || domains.includes(write.domain))
+      ) {
+        if (quarantine && write.started)
+          this.degradedStorageScopes.add(write.scope);
+        write.controller.abort();
+      }
+    }
   }
 
   read<T>(
@@ -346,11 +438,14 @@ export class ClientReadCache {
     const pageFamily = page
       ? createCacheKey({ ...resource, page: { index: 0 } })
       : undefined;
+    const familyId = pageFamily
+      ? JSON.stringify([scope, pageFamily])
+      : undefined;
     const persistPage =
       !page ||
       (page.index < CLIENT_CACHE_MAX_PAGES &&
         (page.index === 0 || page.revision !== undefined));
-    const check = () => {
+    const check = (checkPage = true) => {
       if (
         this.scope !== scope ||
         this.epoch !== epoch ||
@@ -359,58 +454,45 @@ export class ClientReadCache {
         this.record(resource.domain, "obsolete");
         throw new CacheReadError("obsolete", "runtime-fence");
       }
-    };
-    try {
-      let invalidation = this.invalidations.get(scope);
-      let clearWaitExpired = false;
-      if (invalidation) {
-        // A later clear can replace the queue tail while this read awaits an
-        // earlier one. Observe the current tail until storage is eligible; a
-        // single captured promise can silently turn a valid refresh into a
-        // network-only result and leave the previous disk revision behind.
-        let timer!: ReturnType<typeof setTimeout>;
-        const deadline = new Promise<void>((resolve) => {
-          timer = setTimeout(() => {
-            clearWaitExpired = true;
-            resolve();
-          }, CACHE_STORAGE_DEADLINE_MS);
-        });
-        try {
-          while (invalidation && !clearWaitExpired) {
-            await abortable(
-              Promise.race([invalidation, deadline]),
-              flight.controller.signal,
-            );
-            check();
-            invalidation = this.invalidations.get(scope);
-          }
-        } finally {
-          clearTimeout(timer);
-        }
-      }
-      check();
-      let generation: number | undefined;
-      let entry: CacheEntry | null = null;
-      let cached: T | undefined;
       if (
-        persistPage &&
-        !clearWaitExpired &&
-        !this.blockedStorageScopes.has(scope)
-      ) {
-        try {
-          const snapshot = await abortable(
-            this.storageOperation(
-              () => {
-                check();
-                return this.storage.read(scope, key, this.now());
-              },
-              undefined,
+        checkPage &&
+        page &&
+        page.index > 0 &&
+        page.revision !== undefined &&
+        familyId &&
+        this.pageHeads.has(familyId) &&
+        this.pageHeads.get(familyId) !== page.revision
+      )
+        throw new CacheReadError("obsolete", "page-publish");
+    };
+    let networkFinished = false;
+    try {
+      check();
+      if (this.degradedStorageScopes.has(scope)) void this.repairScope(scope);
+      let reservedPageRevision: number | undefined;
+      const restored: { entry: CacheEntry | null } = { entry: null };
+      let cached: T | undefined;
+      const snapshot = (
+        persistPage
+          ? this.restoreSnapshot(
+              scope,
+              key,
+              page?.index === 0,
               flight.controller.signal,
-            ),
-            flight.controller.signal,
-          );
+              () => this.scope === scope && this.epoch === epoch,
+            )
+          : Promise.resolve(null)
+      ).catch((error: unknown) => {
+        if (!(error instanceof CacheReadError))
+          this.record(resource.domain, "storage-failure");
+        return null;
+      });
+      const restoration = snapshot.then((snapshot) => {
+        if (!snapshot || networkFinished || flight.controller.signal.aborted)
+          return;
+        try {
           check();
-          generation = snapshot.generation;
+          reservedPageRevision = snapshot.pageRevision;
           const candidate = snapshot.entry;
           if (
             candidate &&
@@ -436,39 +518,66 @@ export class ClientReadCache {
               resource.validate(parsed) &&
               (resource.validateStored?.(parsed) ?? true)
             ) {
-              entry = candidate;
+              restored.entry = candidate;
               cached = parsed;
             }
           }
+          if (canDisplay()) publishDisk();
         } catch (error) {
-          if (error instanceof CacheReadError) throw error;
-          this.record(resource.domain, "storage-failure");
+          if (!(error instanceof CacheReadError))
+            this.record(resource.domain, "storage-failure");
         }
-      }
-      check();
+      });
       const policy = this.limits.domains[resource.domain];
       const canDisplay = () =>
-        entry !== null && this.now() - entry.validatedAt < policy.displayMs;
+        restored.entry !== null &&
+        this.now() - restored.entry.validatedAt < policy.displayMs &&
+        !(
+          page?.index === 0 &&
+          familyId &&
+          this.pageHeads.has(familyId) &&
+          this.pageHeads.get(familyId) !== restored.entry.pageRevision
+        );
       const diskResult = (): CacheReadResult<T> => ({
         data: cached as T,
-        updatedAt: entry!.validatedAt,
+        updatedAt: restored.entry!.validatedAt,
         source: "disk",
-        stale: this.now() - entry!.validatedAt >= policy.freshMs,
+        stale: this.now() - restored.entry!.validatedAt >= policy.freshMs,
         refreshFailed: false,
-        ...(entry?.pageRevision != null
-          ? { pageRevision: entry.pageRevision }
+        ...(restored.entry?.pageRevision != null
+          ? { pageRevision: restored.entry.pageRevision }
           : {}),
       });
-      if (canDisplay()) {
+      const publishDisk = () => {
+        if (
+          page?.index === 0 &&
+          familyId &&
+          restored.entry?.pageRevision != null
+        )
+          this.rememberPageHead(familyId, restored.entry.pageRevision);
         const result = diskResult();
         this.record(resource.domain, result.stale ? "stale-hit" : "hit");
         flight.cached = result;
         for (const listener of flight.listeners) listener(result);
-        check();
-        if (!result.stale && !flight.force) return result;
-      } else {
-        this.record(resource.domain, "miss");
+      };
+      let timer!: ReturnType<typeof setTimeout>;
+      try {
+        await abortable(
+          Promise.race([
+            restoration,
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, CACHE_RESTORE_HEAD_START_MS);
+            }),
+          ]),
+          flight.controller.signal,
+        );
+      } finally {
+        clearTimeout(timer);
       }
+      check();
+      if (canDisplay() && !diskResult().stale && !flight.force)
+        return diskResult();
+      if (!canDisplay()) this.record(resource.domain, "miss");
       let response;
       try {
         const release = await this.acquireFetch(flight.controller.signal);
@@ -478,12 +587,12 @@ export class ClientReadCache {
           response = await abortable(
             resource.fetch({
               signal: flight.controller.signal,
-              validators: validators(entry),
+              validators: validators(restored.entry),
             }),
             flight.controller.signal,
           );
           check();
-          if (response.status === "not-modified" && !entry) {
+          if (response.status === "not-modified" && !restored.entry) {
             response = await abortable(
               resource.fetch({
                 signal: flight.controller.signal,
@@ -533,11 +642,16 @@ export class ClientReadCache {
           );
           throw failure;
         }
-        if (failure.code === "unavailable" && canDisplay()) {
-          return { ...diskResult(), refreshFailed: true };
+        if (failure.code === "unavailable") {
+          // A cold offline open may obtain its only usable content from disk.
+          await abortable(restoration, flight.controller.signal);
+          check();
+          if (canDisplay()) return { ...diskResult(), refreshFailed: true };
         }
         throw failure;
       }
+      networkFinished = true;
+      const entry = restored.entry;
       if (
         response.status !== "modified" &&
         response.status !== "not-modified"
@@ -556,66 +670,53 @@ export class ClientReadCache {
         throw new CacheReadError("invalid-response");
       }
       const validatedAt = this.now();
-      let pageRevision = page?.revision;
-      if (generation !== undefined) {
-        try {
-          const committed = await this.storageOperation(
-            () => {
-              check();
-              return this.storage.commit(
-                {
-                  schema: CLIENT_CACHE_SCHEMA,
-                  scope,
-                  key,
-                  domain: resource.domain,
-                  representation: resource.representation,
-                  payload,
-                  bytes: utf8ByteLength(payload),
-                  validatedAt,
-                  accessedAt: validatedAt,
-                  retainUntil:
-                    response.cacheable === false ||
-                    resource.validateStored?.(data) === false
-                      ? validatedAt
-                      : validatedAt + policy.retainMs,
-                  ...(page
-                    ? {
-                        pageFamily,
-                        pageIndex: page.index,
-                        pageRevision: page.revision,
-                      }
-                    : {}),
-                  ...(response.status === "not-modified"
-                    ? { ...validators(entry), ...validators(response) }
-                    : validators(response)),
-                },
-                generation!,
-                this.limits,
-                this.now(),
-              );
-            },
-            undefined,
-            flight.controller.signal,
-          );
-          check();
-          if (committed.status === "obsolete")
-            throw new CacheReadError("obsolete", "storage-fence");
-          pageRevision =
-            committed.status === "stored" ? committed.pageRevision : undefined;
-          if (committed.evicted)
-            this.record(resource.domain, "eviction", committed.evicted);
-        } catch (error) {
-          if (error instanceof CacheReadError) throw error;
-          // A timed-out native write may still commit later. Do not trust this
-          // scope again until an explicit successful clear fences that write.
-          // This is persistence quarantine only: the valid network result and
-          // unrelated resources/accounts must remain usable.
-          if (!(error instanceof CacheStorageNotStartedError))
-            this.blockedStorageScopes.add(scope);
-          this.record(resource.domain, "storage-failure");
-        }
+      const pageRevision =
+        page?.index === 0
+          ? entry?.payload === payload &&
+            (!familyId ||
+              !this.pageHeads.has(familyId) ||
+              this.pageHeads.get(familyId) === entry.pageRevision)
+            ? (entry.pageRevision ?? reservedPageRevision)
+            : reservedPageRevision
+          : entry && entry.payload !== payload
+            ? undefined
+            : page?.revision;
+      if (page?.index === 0 && familyId)
+        this.rememberPageHead(familyId, pageRevision);
+      else if (page && familyId && entry && entry.payload !== payload)
+        this.rememberPageHead(familyId, undefined);
+      if (persistPage) {
+        this.persist(
+          {
+            schema: CLIENT_CACHE_SCHEMA,
+            scope,
+            key,
+            domain: resource.domain,
+            representation: resource.representation,
+            payload,
+            bytes: utf8ByteLength(payload),
+            validatedAt,
+            accessedAt: validatedAt,
+            retainUntil:
+              response.cacheable === false ||
+              resource.validateStored?.(data) === false
+                ? validatedAt
+                : validatedAt + policy.retainMs,
+            ...(page
+              ? {
+                  pageFamily,
+                  pageIndex: page.index,
+                  pageRevision: page.index === 0 ? pageRevision : page.revision,
+                }
+              : {}),
+            ...(response.status === "not-modified"
+              ? { ...validators(entry), ...validators(response) }
+              : validators(response)),
+          },
+          snapshot,
+        );
       }
-      check();
+      check(false);
       return {
         data,
         updatedAt: validatedAt,
@@ -625,6 +726,7 @@ export class ClientReadCache {
         ...(pageRevision !== undefined ? { pageRevision } : {}),
       };
     } finally {
+      networkFinished = true;
       try {
         this.options.diagnostics?.readDuration?.(
           resource.domain,
@@ -634,6 +736,138 @@ export class ClientReadCache {
         /* Diagnostics cannot break a successful read. */
       }
     }
+  }
+
+  private async restoreSnapshot(
+    scope: string,
+    key: string,
+    head: boolean,
+    signal: AbortSignal,
+    current: () => boolean,
+  ): Promise<CacheStorageSnapshot | null> {
+    let invalidation = this.invalidations.get(scope);
+    if (invalidation) {
+      let expired = false;
+      let timer!: ReturnType<typeof setTimeout>;
+      const deadline = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          expired = true;
+          resolve();
+        }, CACHE_STORAGE_DEADLINE_MS);
+      });
+      try {
+        while (invalidation && !expired) {
+          await abortable(Promise.race([invalidation, deadline]), signal);
+          invalidation = this.invalidations.get(scope);
+        }
+        if (expired) return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    if (!this.canRestoreScope(scope) || !current()) return null;
+    return this.storageOperation(
+      () => {
+        if (!current() || !this.canRestoreScope(scope))
+          throw new CacheStorageNotStartedError();
+        return head
+          ? this.storage.read(
+              scope,
+              key,
+              this.now(),
+              { reservePageRevision: true },
+              signal,
+            )
+          : this.storage.read(scope, key, this.now(), undefined, signal);
+      },
+      undefined,
+      signal,
+    );
+  }
+
+  private rememberPageHead(family: string, revision: number | undefined): void {
+    this.pageHeads.delete(family);
+    this.pageHeads.set(family, revision);
+    if (this.pageHeads.size > this.limits.maxEntries)
+      this.pageHeads.delete(this.pageHeads.keys().next().value!);
+  }
+
+  private persist(
+    entry: CacheEntry,
+    snapshot: Promise<CacheStorageSnapshot | null>,
+  ): void {
+    const id = JSON.stringify([entry.scope, entry.key]);
+    const previous = this.writes.get(id);
+    if (!previous && this.writes.size >= 64) return;
+    previous?.controller.abort();
+    const admission = this.admission;
+    const write = {
+      scope: entry.scope,
+      domain: entry.domain,
+      controller: new AbortController(),
+      started: false,
+      done: Promise.resolve(),
+    };
+    this.writes.set(id, write);
+    write.done = (async () => {
+      const restored = await snapshot;
+      if (!restored) return;
+      if (entry.pageIndex === 0 && entry.pageRevision == null)
+        entry = { ...entry, pageRevision: restored.pageRevision };
+      const pending = this.invalidations.get(entry.scope);
+      if (pending) await abortable(pending, write.controller.signal);
+      return this.storageOperation(
+        () => {
+          if (
+            write.controller.signal.aborted ||
+            this.admission !== admission ||
+            !this.canRestoreScope(entry.scope)
+          )
+            throw new CacheStorageNotStartedError();
+          write.started = true;
+          return this.storage.commit(
+            entry,
+            restored.generation,
+            this.limits,
+            this.now(),
+            write.controller.signal,
+          );
+        },
+        undefined,
+        write.controller.signal,
+      );
+    })()
+      .then((committed) => {
+        if (!committed) return;
+        if (
+          committed.status === "stored" &&
+          entry.pageIndex === 0 &&
+          entry.pageFamily &&
+          committed.pageRevision !== undefined &&
+          this.admission === admission &&
+          !write.controller.signal.aborted &&
+          this.writes.get(id) === write
+        )
+          this.rememberPageHead(
+            JSON.stringify([entry.scope, entry.pageFamily]),
+            committed.pageRevision,
+          );
+        if (committed.evicted)
+          this.record(entry.domain, "eviction", committed.evicted);
+        if (committed.status === "obsolete")
+          this.record(entry.domain, "obsolete");
+      })
+      .catch((error: unknown) => {
+        if (write.controller.signal.aborted) return;
+        this.record(entry.domain, "storage-failure");
+        if (!(error instanceof CacheStorageNotStartedError)) {
+          this.degradedStorageScopes.add(entry.scope);
+          void this.repairScope(entry.scope);
+        }
+      })
+      .finally(() => {
+        if (this.writes.get(id) === write) this.writes.delete(id);
+      });
   }
 
   private async acquireFetch(signal: AbortSignal): Promise<() => void> {

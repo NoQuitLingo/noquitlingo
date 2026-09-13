@@ -826,18 +826,28 @@ test("dictionary restores persisted definitions before held source and term vali
     await page.getByRole("button", { name: "Close dictionary" }).click();
     await page.clock.setSystemTime(new Date("2026-09-10T13:00:00Z"));
     phase = "error";
+    const failedRead = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/dictionary/sources/lookup/") &&
+        response.status() === 503,
+    );
     await open();
+    await (await failedRead).finished();
     await expect(
       page.getByText(
         "Couldn't refresh definitions. Showing saved definitions.",
       ),
-    ).toBeVisible();
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Try again", exact: true }),
+    ).toHaveCount(0);
     await expect(
       page.getByText("Updated precise definition", { exact: true }),
     ).toBeVisible();
     await expect.poll(() => logCount).toBe(3);
     phase = "denied";
-    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await page.getByRole("button", { name: "Close dictionary" }).click();
+    await open();
     await expect(
       page.getByText("Updated precise definition", { exact: true }),
     ).toHaveCount(0);
@@ -847,7 +857,8 @@ test("dictionary restores persisted definitions before held source and term vali
     await expect(
       page.getByText("Updated precise definition", { exact: true }),
     ).toBeVisible();
-    expect(logCount).toBe(3);
+    // Reopening is one new lookup; retrying an unavailable lookup is not.
+    expect(logCount).toBe(4);
   } finally {
     releaseSources();
     releaseTerm();

@@ -118,11 +118,15 @@ it("displays a scoped local file before refresh and never forwards credentials t
   await act(async () => {
     finish({ ...cached(), file: null, source: "network" });
   });
-  expect(screen.getByTestId("cover").props.source.headers).toEqual({
-    Authorization: "Bearer old",
-  });
-  expect(release).toHaveBeenCalledOnce();
+  // An optional write producing no local file must not reclaim the held lease
+  // or replace it with an authenticated remote fallback.
+  expect(screen.getByTestId("cover")).toBe(image);
+  expect(image.props.source.uri).toMatch(/^file:/);
+  expect(image.props.source.headers).toBeUndefined();
+  expect(release).not.toHaveBeenCalled();
   view.unmount();
+  fixture.warm!.clear();
+  expect(release).toHaveBeenCalledOnce();
 });
 
 it("restores a warm cover immediately after navigation without hashing or storage", async () => {

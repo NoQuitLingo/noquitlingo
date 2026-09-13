@@ -33,7 +33,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   local/self-host server. Podcast discovery/favorites distinguish paused requests
   and pending account admission from successful empty responses.
 - Cache-backed queries use shared `useClientReadQuery`, which publishes disk data
-  before refresh, preserves validation age, expires visible results, and prevents
+  before refresh, preserves validation age and admitted mounted results, and prevents
   denied-result retry loops. Only these disk-backed reads use `networkMode: always`
   so native offline state cannot prevent local restoration. Other queries retain
   their normal network semantics; no whole-query persistence is installed.
@@ -58,11 +58,12 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   author/track/subtitle metadata and comic page counts/availability, which the
   generic source shelf does not expose. Comic progress is a separate short-lived
   preview from the already-batched catalog response, never a reader resume/save
-  authority; expired previews hide New/progress claims. Covers use
-  `CachedCoverImage`. Eligible cards survive transient refresh failures with an
+  authority. Expired detached previews cannot supply New/progress claims;
+  already-admitted metadata stays visible without becoming resume authority.
+  Covers use `CachedCoverImage`. Eligible cards survive transient refresh failures with an
   ordinary refresh control and no background-failure banner; explicit refresh
-  failures use a brief notice. Scope changes, denials and display expiry withdraw
-  the affected content.
+  failures use a brief notice. Scope changes and denials withdraw the affected
+  content; cache age alone does not erase mounted cards or their image leases.
 
 ## Collocation Contract (Mobile)
 
@@ -75,6 +76,11 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Prose Reading uses conservative FlatList settings with clipping disabled because paragraph cells have dynamic measured heights; stale recycled/clipped measurements can briefly overlap adjacent paragraphs or create large temporary gaps. Image/page reading may keep LegendList recycling separately.
 
 ## Mobile Reading Load and Render Contract
+
+- Initial Reading publication waits for eligible content and the selected durable
+  bookmark. `ReadingEntryState` shows ordinary loading or actionable position
+  conflict/recovery, never a temporary text renderer or cache-status banner.
+  Sentence Study still waits for live preparation, using the same entry surface.
 
 - `apps/mobile/app/reading/[id].tsx` owns article/bootstrap readiness, restore critical range, item-range lookahead, and foreground-versus-prefetch collocation scheduling. Collocation loading must be deterministic after article/focus/bootstrap readiness and must not depend on sentence-level visible tracking.
 - Normal EPUB prose Reading may request `include_collocation_bootstrap=true` on the content bundle. The backend may attach only already-cached collocations around the local/server resume anchor; it must never invoke LLM generation from the bundle path. Mobile seeds those entries synchronously into the article-scoped `useCollocationLoader` store before the native renderer's first commit, while cache misses continue through the existing foreground/background loader. Article Review and non-EPUB content remain outside this phase-one bootstrap path unless their separate product contracts are updated.

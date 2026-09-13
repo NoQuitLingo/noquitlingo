@@ -95,13 +95,7 @@ const vocabularyContextStyles = createThemedStyles(({ colors }) => ({
   },
 }));
 
-export function DictionaryCacheNotice({
-  hasSavedResult,
-  onRetry,
-}: {
-  hasSavedResult: boolean;
-  onRetry: () => void;
-}) {
+export function DictionaryReadFailure({ onRetry }: { onRetry: () => void }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   return (
@@ -111,11 +105,7 @@ export function DictionaryCacheNotice({
       style={{ borderWidth: 1, borderColor: colors.border.default }}
     >
       <Text className="flex-1 text-sm text-text-secondary">
-        {t(
-          hasSavedResult
-            ? "dictionary:cache.refreshFailed"
-            : "dictionary:cache.readFailed",
-        )}
+        {t("dictionary:cache.readFailed")}
       </Text>
       <Pressable
         accessibilityRole="button"
@@ -1464,13 +1454,9 @@ export function DictionaryModal({
             <DictionaryLoadingState
               isVisible={isInspecting && !inspectorData}
             />
-            {(inspectorData?.refreshFailed ||
-              inspectorData?.dictionaryState === "unavailable") &&
+            {inspectorData?.dictionaryState === "unavailable" &&
             onRetryDictionary ? (
-              <DictionaryCacheNotice
-                hasSavedResult={Boolean(inspectorData?.found)}
-                onRetry={onRetryDictionary}
-              />
+              <DictionaryReadFailure onRetry={onRetryDictionary} />
             ) : null}
 
             <DictionaryTabBar

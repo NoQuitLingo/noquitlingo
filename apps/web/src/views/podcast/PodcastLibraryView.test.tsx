@@ -19,10 +19,12 @@ import {
   podcastSubscriptionsResource,
 } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
 
 const mocks = vi.hoisted(() => ({
   getSubscriptions: vi.fn(),
   cache: null as unknown as ClientReadCache,
+  queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
 }));
 
 vi.mock(
@@ -32,6 +34,7 @@ vi.mock(
 
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => mocks.cache,
+  getWebClientReadQueryClient: () => mocks.queries.client,
 }));
 vi.mock("../../api/auth", async (importActual) => ({
   ...(await importActual<typeof import("../../api/auth")>()),
@@ -72,6 +75,7 @@ vi.mock("../../utils/desktopBridge", () => ({
 describe("PodcastLibraryView cover actions", () => {
   afterEach(() => {
     cleanup();
+    mocks.queries.dispose();
     mocks.cache.dispose();
     vi.restoreAllMocks();
   });
@@ -81,6 +85,7 @@ describe("PodcastLibraryView cover actions", () => {
       now: () => Date.now(),
     });
     mocks.cache.setScope("account-test");
+    mocks.queries = createClientReadQueryClient(mocks.cache);
     mocks.getSubscriptions.mockResolvedValue([
       {
         author: "Host",

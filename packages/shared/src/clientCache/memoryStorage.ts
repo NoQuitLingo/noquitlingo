@@ -3,6 +3,7 @@ import {
   isCachePageMetadataValid,
   isCachePageCurrent,
   planCachePageWrite,
+  reserveCachePageRevision,
 } from "./pagination";
 import { utf8ByteLength } from "./identity";
 import { cacheGenerationScope, cacheInvalidationScopes } from "./generations";
@@ -15,7 +16,11 @@ export function createMemoryCacheStorage(): ClientCacheStorage {
   const pageCounters = new Map<string, number>();
   const id = (scope: string, key: string) => JSON.stringify([scope, key]);
   return {
-    async read(scope, key, now) {
+    async read(scope, key, now, options) {
+      const pageRevision = options?.reservePageRevision
+        ? reserveCachePageRevision(pageCounters.get(scope) ?? 0)
+        : undefined;
+      if (pageRevision !== undefined) pageCounters.set(scope, pageRevision);
       let entry = entries.get(id(scope, key));
       if (
         entry &&
@@ -32,6 +37,7 @@ export function createMemoryCacheStorage(): ClientCacheStorage {
       return {
         generation: generations.get(cacheGenerationScope(scope, key)) ?? 0,
         entry: entry ? { ...entry } : null,
+        ...(pageRevision !== undefined ? { pageRevision } : {}),
       };
     },
     async commit(entry, expectedGeneration, limits, now) {

@@ -272,8 +272,13 @@ for (const scenario of [
       );
       phase = "held";
       await page.goto(route);
-      const preview = page.getByTestId("reading-cached-preview");
-      await expect(preview).toContainText(sentences[0]);
+      await expect(
+        page.getByRole("status", { name: "Opening reading chapter" }),
+      ).toBeVisible();
+      await expect(page.getByTestId("reading-cached-preview")).toHaveCount(0);
+      await expect(page.getByText(sentences[0], { exact: true })).toHaveCount(
+        0,
+      );
       await expect.poll(() => resolveCount).toBe(1);
       await expect(controls()).toHaveCount(0);
       expect(replays).toHaveLength(0);

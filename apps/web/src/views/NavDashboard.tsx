@@ -32,7 +32,7 @@ import {
 
 import { getContinueItems, getSourceSummary } from "../api/navDashboard";
 import {
-  CLIENT_CACHE_LIMITS,
+  CacheReadError,
   type CacheReadResult,
 } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../lib/webClientCache";
@@ -83,6 +83,20 @@ import type {
   SourceCard,
   SourceSummaryResponse,
 } from "./navDashboard/types";
+
+const isDashboardReadWithdrawal = (error: unknown) => {
+  const status = (error as { status?: unknown } | null)?.status;
+  return (
+    (error instanceof CacheReadError &&
+      ["unauthorized", "forbidden", "not-found", "revision-changed"].includes(
+        error.code,
+      )) ||
+    status === 401 ||
+    status === 403 ||
+    status === 404 ||
+    status === 410
+  );
+};
 
 const PODCAST_SOURCE_ENTRY_PATH = "/podcast";
 const HOME_COLLECTION_PREVIEW_LIMIT = 12;
@@ -318,11 +332,11 @@ export default function NavDashboard() {
   const dashboardRequestVersionRef = useRef(0);
   const dashboardAbortRef = useRef<AbortController | null>(null);
   const cacheDeniedRef = useRef(false);
-  const displayTimersRef = useRef<
-    Partial<
-      Record<"navigation" | "user-state-preview", ReturnType<typeof setTimeout>>
-    >
-  >({});
+  // Valid empty results are admitted too. Maintenance cannot turn them into
+  // load failures; this marker owns no second content copy or cache lifetime.
+  const admittedDomainsRef = useRef(
+    new Set<"navigation" | "user-state-preview">(),
+  );
   const collectionPullStateRef = useRef<typeof collectionPullState>(null);
   const collectionRailRefs = useRef<
     Partial<Record<CollectionId, HTMLDivElement | null>>
@@ -345,70 +359,29 @@ export default function NavDashboard() {
       }
       setError(null);
       setSourcesError(null);
-      setSourceSummaryLoading(true);
+      setSourceSummaryLoading(!admittedDomainsRef.current.has("navigation"));
       const requestVersion = ++dashboardRequestVersionRef.current;
-      let summaryDisplayUntil = Infinity;
       const current = () =>
         !controller.signal.aborted &&
         requestVersion === dashboardRequestVersionRef.current;
-      const armDisplayExpiry = (
-        domain: "navigation" | "user-state-preview",
-        updatedAt: number,
-      ) => {
-        clearTimeout(displayTimersRef.current[domain]);
-        displayTimersRef.current[domain] = setTimeout(
-          () => {
-            if (domain === "navigation") {
-              setSourceSummary(null);
-              setSourceSummaryLoaded(false);
-              setSourceSummaryLoading(false);
-              setSourcesError(
-                describeMessage("navigation:dashboard.errors.sourcesMessage"),
-              );
-            } else {
-              setContinueRecords([]);
-              setLoading(false);
-              setError(
-                describeMessage("navigation:dashboard.errors.homeMessage"),
-              );
-            }
-          },
-          Math.max(
-            0,
-            updatedAt +
-              CLIENT_CACHE_LIMITS.domains[domain].displayMs -
-              Date.now(),
-          ),
-        );
-      };
       const publishContinue = (
         result: CacheReadResult<{ items: ContinueApiItem[] }>,
       ) => {
         if (!current()) return;
-        armDisplayExpiry("user-state-preview", result.updatedAt);
+        admittedDomainsRef.current.add("user-state-preview");
         setContinueRecords(result.data.items);
         setLoading(false);
-        setError(
-          result.refreshFailed
-            ? describeMessage("navigation:dashboard.errors.homeMessage")
-            : null,
-        );
+        setError(null);
       };
       const publishSummary = (
         result: CacheReadResult<SourceSummaryResponse>,
       ) => {
         if (!current()) return;
-        summaryDisplayUntil =
-          result.updatedAt + CLIENT_CACHE_LIMITS.domains.navigation.displayMs;
-        armDisplayExpiry("navigation", result.updatedAt);
+        admittedDomainsRef.current.add("navigation");
         setSourceSummary(result.data);
         setSourceSummaryLoaded(true);
         setSourceSummaryLoading(false);
-        setSourcesError(
-          result.refreshFailed
-            ? describeMessage("navigation:dashboard.errors.sourcesMessage")
-            : null,
-        );
+        setSourcesError(null);
       };
       try {
         const bootstrap = loadDashboardHomeBootstrap<
@@ -432,8 +405,9 @@ export default function NavDashboard() {
 
         void bootstrap.sourceSummary
           .then((summary) => {
-            // Desktop overlays may finish after a stale remote snapshot expires.
-            if (!current() || Date.now() >= summaryDisplayUntil) return;
+            // A current desktop overlay may enrich the admitted summary even
+            // after the optional saved copy becomes ineligible for restoration.
+            if (!current()) return;
             if (
               !isCurrentDashboardRequest(
                 requestVersion,
@@ -443,6 +417,7 @@ export default function NavDashboard() {
               return;
             }
 
+            admittedDomainsRef.current.add("navigation");
             setSourceSummary(summary);
             setSourceSummaryLoaded(true);
           })
@@ -456,6 +431,15 @@ export default function NavDashboard() {
               return;
             }
 
+            const withdrawal = isDashboardReadWithdrawal(e);
+            if (!withdrawal && admittedDomainsRef.current.has("navigation"))
+              return;
+            if (withdrawal) {
+              cacheDeniedRef.current = true;
+              admittedDomainsRef.current.delete("navigation");
+              setSourceSummary(null);
+              setSourceSummaryLoaded(false);
+            }
             const feedback = resolveWebActionFailure(
               e,
               {
@@ -492,9 +476,18 @@ export default function NavDashboard() {
           return;
         }
 
+        admittedDomainsRef.current.add("user-state-preview");
         setContinueRecords(continueItems);
       } catch (e: unknown) {
         if (!current()) return;
+        const withdrawal = isDashboardReadWithdrawal(e);
+        if (!withdrawal && admittedDomainsRef.current.has("user-state-preview"))
+          return;
+        if (withdrawal) {
+          cacheDeniedRef.current = true;
+          admittedDomainsRef.current.delete("user-state-preview");
+          setContinueRecords([]);
+        }
         reportWebActionFailure(e, { operation: "home.continue.load" });
         applyDashboardRequestError({
           requestVersion,
@@ -531,6 +524,12 @@ export default function NavDashboard() {
   useEffect(() => {
     void loadDashboard({ force: false });
     const unsubscribe = getWebClientCache().subscribe((change) => {
+      if (
+        change.kind !== "scope" &&
+        change.scope !== getWebClientCache().getScope()
+      )
+        return;
+      if (change.mode === "repair" && change.kind !== "denied") return;
       const domains = change.domains;
       if (
         domains &&
@@ -540,17 +539,17 @@ export default function NavDashboard() {
         return;
       dashboardRequestVersionRef.current++;
       dashboardAbortRef.current?.abort();
-      // A background update must not empty the dashboard or renew its display
-      // lifetime. Keep the previous expiry timers armed until fresh data arrives.
-      if (change.mode !== "refresh") {
-        for (const timer of Object.values(displayTimersRef.current))
-          clearTimeout(timer);
+      // Only authoritative withdrawal retires admitted snapshots. Cache age
+      // and physical repair are not an independent screen lifetime.
+      if (change.kind === "denied" || change.mode !== "refresh") {
         if (!domains || domains.includes("navigation")) {
+          admittedDomainsRef.current.delete("navigation");
           setSourceSummary(null);
           setSourceSummaryLoaded(false);
           setSourceSummaryLoading(false);
         }
         if (!domains || domains.includes("user-state-preview")) {
+          admittedDomainsRef.current.delete("user-state-preview");
           setContinueRecords([]);
           setLoading(false);
         }
@@ -571,8 +570,6 @@ export default function NavDashboard() {
       unsubscribe();
       dashboardRequestVersionRef.current++;
       dashboardAbortRef.current?.abort();
-      for (const timer of Object.values(displayTimersRef.current))
-        clearTimeout(timer);
     };
   }, [loadDashboard, locale]);
 

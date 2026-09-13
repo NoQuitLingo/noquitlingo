@@ -1,9 +1,8 @@
-import React, { useCallback, useMemo, useSyncExternalStore } from "react";
+import React, { useCallback, useSyncExternalStore } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { message } from "@lumoralingo/i18n";
 import { authFetch } from "@lumoralingo/api";
 import {
-  normalizeArticleDetail,
   useSentenceStudyReadModel,
   ReadingProgressConflict,
 } from "@lumoralingo/shared";
@@ -12,8 +11,7 @@ import type {
   ReadingProgressBinding,
 } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
-import { MobileReadingCachedPreview } from "./ReadingCacheBoundary";
-import { MobileReadingLoadState } from "./native/MobileReadingLoadState";
+import { ReadingEntryState } from "./ReadingEntryState";
 
 type Props = {
   sourceId: string;
@@ -26,13 +24,16 @@ type Props = {
 };
 export function SentenceStudyCacheBoundary(props: Props) {
   const cache = getMobileClientCache();
-  const scope = useSyncExternalStore(
+  const admission = useSyncExternalStore(
     useCallback((listener) => cache.subscribe(listener), [cache]),
-    () => cache.getScope(),
-    () => null,
+    () => cache.getAdmission(),
+    () => cache.getAdmission(),
   );
   return (
-    <ScopedBoundary key={JSON.stringify([scope, props.sourceId])} {...props} />
+    <ScopedBoundary
+      key={JSON.stringify([admission, props.sourceId])}
+      {...props}
+    />
   );
 }
 function ScopedBoundary({ sourceId, onBack, children }: Props) {
@@ -44,10 +45,6 @@ function ScopedBoundary({ sourceId, onBack, children }: Props) {
     sourceId,
     locale,
   });
-  const article = useMemo(
-    () => (data.preview ? normalizeArticleDetail(data.preview) : null),
-    [data.preview],
-  );
   const deny = useCallback(
     (status: 401 | 403 | 404) => {
       if (data.binding?.isCurrent())
@@ -75,22 +72,12 @@ function ScopedBoundary({ sourceId, onBack, children }: Props) {
         {children(data.ready, data.binding, deny)}
       </React.Fragment>
     );
-  if (article)
-    return (
-      <MobileReadingCachedPreview
-        article={article}
-        failed={Boolean(data.error)}
-        conflict={
-          data.error instanceof ReadingProgressConflict ? data.error : null
-        }
-        onBack={onBack}
-        onRetry={() => {
-          return actions.retry();
-        }}
-      />
-    );
   return (
-    <MobileReadingLoadState
+    <ReadingEntryState
+      title={data.preview?.title}
+      conflict={
+        data.error instanceof ReadingProgressConflict ? data.error : null
+      }
       error={
         data.error
           ? message("learning:sentenceStudy.errors.sessionUnavailableMessage")

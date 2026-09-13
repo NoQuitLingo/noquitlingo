@@ -75,11 +75,9 @@ test("Reading restores IndexedDB text before live progress, restores without a z
     releaseState = done;
   });
   const reads: Array<{ phase: string; lane: string }> = [];
-  const assetVersions: Array<string | null> = [];
   const progressWrites: Array<{ phase: string; index: unknown }> = [];
   await installStrictApiMock(page, "Reading cache", async (route, url) => {
     if (url.pathname === "/api/content/asset") {
-      assetVersions.push(url.searchParams.get("document_revision"));
       expect(url.searchParams.get("document_revision")).toBe(revision);
       await route.fulfill({
         contentType: "image/png",
@@ -219,15 +217,15 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   phase = "held";
   try {
     await page.reload({ waitUntil: "domcontentloaded" });
-    const preview = page.getByTestId("reading-cached-preview");
-    await expect(preview).toContainText("Persisted reading chapter");
+    const opening = page.getByRole("status", {
+      name: "Opening reading chapter",
+    });
+    await expect(opening).toBeVisible();
+    await expect(page.getByTestId("reading-cached-preview")).toHaveCount(0);
+    await expect(page.getByText(sentences[0], { exact: true })).toHaveCount(0);
     await expect(
-      preview.getByRole("img", { name: "Versioned panel" }),
-    ).toBeVisible();
-    await expect.poll(() => assetVersions.length).toBeGreaterThan(0);
-    await expect(
-      preview.getByText(sentences[0], { exact: true }),
-    ).toBeVisible();
+      page.getByRole("img", { name: "Versioned panel" }),
+    ).toHaveCount(0);
     await expect
       .poll(() =>
         reads
@@ -237,7 +235,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       )
       .toEqual(["core", "state"]);
     // The exiting ready page may flush its last cursor during reload. Once the
-    // preview is mounted, it must not produce any additional progress writes.
+    // entry is preparing, it must not produce any additional progress writes.
     const writesAtPreview = progressWrites.length;
     await page.clock.runFor(1_200);
     expect(progressWrites).toHaveLength(writesAtPreview);
@@ -245,9 +243,9 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       page.getByRole("button", { name: "Show WordWise hints" }),
     ).toHaveCount(0);
     releaseCore();
-    await expect(preview).toBeVisible();
+    await expect(opening).toBeVisible();
     releaseState();
-    await expect(preview).toHaveCount(0);
+    await expect(opening).toHaveCount(0);
     await expect(
       page
         .locator(`[data-sentence-idx="${state.metadata.resume_anchor.index}"]`)
@@ -263,11 +261,14 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange")),
   );
+  await expect
+    .poll(() => reads.some((read) => read.phase === "refresh-failed"))
+    .toBe(true);
   await expect(
     page.getByText(
       "We couldn't update your reading details. You can keep reading. Try again.",
     ),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Show WordWise hints" }),
   ).toBeVisible();
@@ -277,7 +278,8 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       .first(),
   ).toBeInViewport();
   phase = "recovered";
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await page.clock.fastForward(31_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect
     .poll(() =>
       reads.some((read) => read.phase === "recovered" && read.lane === "state"),

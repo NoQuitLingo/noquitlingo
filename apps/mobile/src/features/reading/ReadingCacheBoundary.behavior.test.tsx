@@ -294,6 +294,85 @@ afterEach(async () => {
 });
 
 describe("Mobile Reading cache boundary with real read model and tracker", () => {
+  it("does not publish a temporary reader while the durable entry bookmark is pending", async () => {
+    await seed();
+    const selected = deferred<string | null>();
+    storage.getItem.mockImplementation(async (key) =>
+      key === bookmarkKey() ? selected.promise : (saved.get(key) ?? null),
+    );
+    await mount();
+    await waitFor(() =>
+      expect(storage.getItem).toHaveBeenCalledWith(bookmarkKey()),
+    );
+    expect(screen.queryByTestId("interactive-reader")).toBeNull();
+    expect(screen.getByTestId("mobile-reading-loading-indicator")).toBeTruthy();
+    expect(fixture.preview).not.toHaveBeenCalled();
+    await act(async () => {
+      selected.resolve(saved.get(bookmarkKey()) ?? null);
+    });
+    await screen.findByTestId("interactive-reader");
+    expect(readyReader?.article?.metadata.resume_anchor.index).toBe(1);
+    expect(fixture.mounted).toHaveBeenCalledOnce();
+    expect(fixture.preview).not.toHaveBeenCalled();
+    storage.getItem.mockImplementation(async (key) => saved.get(key) ?? null);
+  });
+
+  it("keeps the same reader and cursor through unrelated write failure, progress refresh and idle refresh", async () => {
+    queries.dispose();
+    fixture.cache.dispose();
+    const base = createMemoryCacheStorage();
+    const repair = deferred<void>();
+    fixture.cache = new ClientReadCache({
+      ...base,
+      commit: async (...args) => {
+        if (args[0].domain === "dictionary")
+          throw new Error("optional storage failure");
+        return base.commit(...args);
+      },
+      invalidate: async (...args) => {
+        if (args[3] === "repair") await repair.promise;
+        return base.invalidate(...args);
+      },
+    });
+    fixture.cache.setScope(scope);
+    queries = createClientReadQueryClient(fixture.cache);
+    await mount();
+    await screen.findByTestId("interactive-reader");
+    await navigate(2);
+    const tracker = readyReader!.tracker;
+    await act(async () => {
+      await fixture.cache.read({
+        domain: "dictionary",
+        representation: "synthetic-v1",
+        id: "unrelated",
+        validate: (value): value is string => typeof value === "string",
+        fetch: async () => ({ status: "modified", data: "synthetic lookup" }),
+      });
+    });
+    await waitFor(() =>
+      expect(fixture.cache.canRestoreScope(scope)).toBe(false),
+    );
+    await syncProgress();
+    await act(async () => {
+      await fixture.cache.refresh(["user-state-preview", "statistics"]);
+      await fixture.cache.refresh(["user-state-preview", "statistics"]);
+    });
+    expect(fixture.mounted).toHaveBeenCalledOnce();
+    expect(fixture.unmounted).not.toHaveBeenCalled();
+    expect(fixture.preview).not.toHaveBeenCalled();
+    expect(readyReader!.tracker).toBe(tracker);
+    expect(bookmark().anchor.index).toBe(2);
+    expect(screen.queryByTestId("mobile-reading-loading-indicator")).toBeNull();
+    await act(async () => {
+      repair.resolve();
+    });
+    await waitFor(() =>
+      expect(fixture.cache.canRestoreScope(scope)).toBe(true),
+    );
+    expect(fixture.mounted).toHaveBeenCalledOnce();
+    expect(bookmark().anchor.index).toBe(2);
+  });
+
   it("restores the durable cursor before live decorations and only saves genuine navigation", async () => {
     await seed();
     const live = deferred<Response>();
@@ -387,7 +466,9 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
       const live = deferred<Response>();
       liveRequest.mockReturnValueOnce(live.promise);
       await mount();
-      await screen.findByTestId("mobile-reading-cached-preview");
+      await screen.findByRole("button", { name: choice });
+      expect(fixture.preview).not.toHaveBeenCalled();
+      expect(fixture.mounted).not.toHaveBeenCalled();
       expect(fixture.put).not.toHaveBeenCalled();
       expect(fixture.replay).not.toHaveBeenCalled();
       await fireEvent.press(

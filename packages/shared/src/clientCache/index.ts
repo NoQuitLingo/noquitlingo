@@ -6,6 +6,7 @@ export * from "./errors";
 export * from "./clientReadCache";
 export * from "./memoryStorage";
 export * from "./sqliteStorage";
+export * from "./storageDeadline";
 export * from "./conditionalJson";
 export * from "./deferredStorage";
 export * from "./pagination";

@@ -1,9 +1,7 @@
 import { message } from "@lumoralingo/i18n";
-import type { ArticleDetail } from "@lumoralingo/shared";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { MobileReadingCachedPreview } from "../../features/reading/ReadingCacheBoundary";
 import { ReadingProgressConflictView } from "../../features/reading/ReadingProgressConflictControls";
 import { MobileReadingLoadState } from "../../features/reading/native/MobileReadingLoadState";
 
@@ -14,42 +12,6 @@ const meta = {
 export default meta;
 
 const noop = () => {};
-
-const cachedArticle: ArticleDetail = {
-  id: "epub:storybook-cache:chapter-2",
-  source_id: "epub:storybook-cache:chapter-2",
-  source_type: "epub",
-  title: "Listening Under Pressure",
-  author: "Lumora Storybook",
-  content:
-    "Saved text appears immediately while the latest reading state is checked.",
-  created_at: "2026-09-10T00:00:00Z",
-  updated_at: "2026-09-10T00:00:00Z",
-  book_code: "storybook-cache",
-  status: "in_progress",
-  sentence_count: 2,
-  word_count: 24,
-  metadata: {
-    filename: "listening-under-pressure.epub",
-    artifact_key: "storybook-revision-2",
-  },
-  blocks: [
-    {
-      type: "heading",
-      text: "Why saved pages help",
-      block_id: "heading-1",
-    },
-    {
-      type: "paragraph",
-      text: "Saved text appears immediately while the latest reading state is checked. A temporary network problem does not hide work that is still safe to display.",
-      sentences: [
-        "Saved text appears immediately while the latest reading state is checked.",
-        "A temporary network problem does not hide work that is still safe to display.",
-      ],
-      block_id: "paragraph-1",
-    },
-  ],
-};
 
 const conflictCandidates = [{ index: 4 }, { index: 17 }];
 
@@ -102,39 +64,6 @@ export const MissingFromLibrary = {
   ),
 };
 
-export const CachedContentRefreshingLight = {
-  render: () => (
-    <StoryFrame>
-      <MobileReadingCachedPreview
-        article={cachedArticle}
-        failed={false}
-        onRetry={noop}
-        onBack={noop}
-      />
-    </StoryFrame>
-  ),
-  parameters: { theme: "light" },
-};
-
-export const CachedContentRefreshingDark = {
-  ...CachedContentRefreshingLight,
-  parameters: { theme: "dark" },
-};
-
-export const CachedContentRefreshFailed = {
-  render: () => (
-    <StoryFrame>
-      <MobileReadingCachedPreview
-        article={cachedArticle}
-        failed
-        onRetry={noop}
-        onBack={noop}
-      />
-    </StoryFrame>
-  ),
-  parameters: { theme: "light" },
-};
-
 export const ProgressConflictChoices = {
   render: () => (
     <ReadingProgressConflictView
@@ -172,11 +101,6 @@ export const ProgressConflictFailed = {
     />
   ),
   parameters: { theme: "light" },
-};
-
-export const CachedContentRefreshFailedDark = {
-  ...CachedContentRefreshFailed,
-  parameters: { theme: "dark" },
 };
 
 export const ProgressConflictChoicesDark = {

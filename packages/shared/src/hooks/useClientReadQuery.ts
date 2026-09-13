@@ -73,7 +73,11 @@ export function useClientReadQuery<T>({
           force,
           onCached: (cached) => {
             if (!signal.aborted && cache.getAdmission() === admission) {
-              client.setQueryData<Snapshot<T>>(key, { result: cached });
+              client.setQueryData<Snapshot<T>>(key, (latest) =>
+                latest?.result && latest.result.updatedAt > cached.updatedAt
+                  ? latest
+                  : { result: cached },
+              );
             }
           },
         });
@@ -123,22 +127,23 @@ export function useClientReadQuery<T>({
   );
 
   const result = query.data?.result;
-  const displayUntil = result
-    ? result.updatedAt + CLIENT_CACHE_LIMITS.domains[resource.domain].displayMs
-    : null;
-  useEffect(() => {
-    if (!displayUntil) return;
-    const timer = setTimeout(
-      () => {
-        client.setQueryData<Snapshot<T>>(key, (latest) => {
-          if (latest?.result?.updatedAt !== result?.updatedAt) return latest;
-          return { result: null, error: new CacheReadError("unavailable") };
-        });
-      },
-      Math.max(0, displayUntil - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [client, displayUntil, key, result?.updatedAt]);
+  // Cache age gates a new observer, not an already admitted active view. Keep
+  // Query as the only snapshot owner; this ref records admission, not data.
+  const admittedIdentity = useRef<string | null>(null);
+  if (!result || admittedIdentity.current !== identity)
+    admittedIdentity.current = null;
+  if (
+    result &&
+    result.updatedAt + CLIENT_CACHE_LIMITS.domains[resource.domain].displayMs >
+      Date.now()
+  )
+    admittedIdentity.current = identity;
+  const usable = Boolean(result && admittedIdentity.current === identity);
+
+  const revalidate = useCallback(async () => {
+    if (!enabled || !scope || denialRef.current === identity) return;
+    await query.refetch();
+  }, [enabled, scope, identity, query.refetch]);
 
   const refetch = useCallback(
     (options?: Parameters<typeof query.refetch>[0]) => {
@@ -149,7 +154,6 @@ export function useClientReadQuery<T>({
     },
     [query.refetch],
   );
-  const usable = Boolean(displayUntil && displayUntil > Date.now());
   const refreshError = useMemo(
     () => (result?.refreshFailed ? new CacheReadError("unavailable") : null),
     [result?.refreshFailed],
@@ -160,8 +164,13 @@ export function useClientReadQuery<T>({
     data: usable ? result?.data : undefined,
     error,
     isError: Boolean(error),
-    isLoading: enabled && !error && (!scope || query.isPending),
+    isLoading:
+      enabled &&
+      !usable &&
+      !error &&
+      (!scope || query.isPending || query.isFetching),
     cacheResult: usable ? result : undefined,
     refetch,
+    revalidate,
   };
 }

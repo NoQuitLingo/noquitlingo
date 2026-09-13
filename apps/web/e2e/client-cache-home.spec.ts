@@ -146,14 +146,18 @@ test("home JSON survives a page restart, paints before delayed validation, and r
     await expect(
       page.getByText("Updated Shelf Book", { exact: true }).first(),
     ).not.toBeVisible();
-    // A suspended refresh cannot keep an expired user-state preview visible.
-    // Source metadata has a different (longer) display lease.
+    // Cache age must not end the admitted Home's lifetime or add polling.
+    // Authentication admission remains a separate lease.
     await page.clock.fastForward(
       expiresAt - (await page.evaluate(() => Date.now())) + 1_000,
     );
     expect(await page.evaluate(() => Date.now())).toBe(expiresAt + 1_000);
     await expect(
-      page.getByText("Cached Resume Chapter", { exact: true }),
+      page.getByText("Cached Resume Chapter", { exact: true }).first(),
+    ).toBeVisible();
+    expect(revalidations).toHaveLength(2);
+    await expect(
+      page.getByText("We couldn't load your home screen. Try again."),
     ).toHaveCount(0);
     await expect(
       page.getByText("Cached Shelf Book", { exact: true }).first(),

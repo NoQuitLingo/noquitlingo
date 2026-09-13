@@ -31,8 +31,9 @@ export function createClientCacheRuntime(
     {
       ...storage,
       async invalidate(scope, domains, reason, mode) {
-        const refresh = mode === "refresh" && domains && !reason;
-        if (!refresh && affectsImages(domains)) {
+        const maintenance =
+          !reason && (mode === "repair" || (mode === "refresh" && domains));
+        if (!maintenance && affectsImages(domains)) {
           const cleared = await Promise.all(
             imageOwners.map((owner) => owner.invalidateScope(scope, reason)),
           );
@@ -41,7 +42,7 @@ export function createClientCacheRuntime(
         }
         // Peer notification occurs after both stores' deletion is durable. Peers
         // only fence their live reads; they must not recursively delete again.
-        if (refresh) await storage.invalidate(scope, domains, reason, mode);
+        if (maintenance) await storage.invalidate(scope, domains, reason, mode);
         else await storage.invalidate(scope, domains, reason);
       },
     },

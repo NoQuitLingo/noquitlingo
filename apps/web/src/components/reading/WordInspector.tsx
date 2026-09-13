@@ -55,26 +55,14 @@ interface InspectorData {
   refreshFailed?: boolean;
 }
 
-export function DictionaryCacheNotice({
-  hasSavedResult,
-  onRetry,
-}: {
-  hasSavedResult: boolean;
-  onRetry: () => void;
-}) {
+export function DictionaryReadFailure({ onRetry }: { onRetry: () => void }) {
   const { t } = useI18n();
   return (
     <div
       role="status"
       className="mx-4 mb-3 flex items-center justify-between gap-3 rounded-lg border border-border-default p-3 text-sm text-text-secondary"
     >
-      <span>
-        {t(
-          hasSavedResult
-            ? "dictionary:cache.refreshFailed"
-            : "dictionary:cache.readFailed",
-        )}
-      </span>
+      <span>{t("dictionary:cache.readFailed")}</span>
       <button
         type="button"
         onClick={onRetry}
@@ -760,13 +748,9 @@ const WordInspector = ({
 
           {/* Dictionary section - show for both single words and phrases */}
           <>
-            {(typedInspectorData?.refreshFailed ||
-              typedInspectorData?.dictionaryState === "unavailable") &&
+            {typedInspectorData?.dictionaryState === "unavailable" &&
             onRetryDictionary ? (
-              <DictionaryCacheNotice
-                hasSavedResult={Boolean(typedInspectorData?.found)}
-                onRetry={onRetryDictionary}
-              />
+              <DictionaryReadFailure onRetry={onRetryDictionary} />
             ) : null}
             {isInspecting && !typedInspectorData ? (
               <div className="flex flex-col items-center justify-center space-y-4 p-12 text-text-muted">

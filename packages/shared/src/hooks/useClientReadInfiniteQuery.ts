@@ -77,7 +77,6 @@ export function useClientReadInfiniteQuery<T, P>({
     current.current = { resource, getNextPageParam, getPageIdentity };
   });
   const lifecycle = useRef(0);
-  const refreshingSnapshot = useRef(false);
   const denied = useRef<string | null>(null);
   const [failure, setFailure] = useState<{
     identity: string;
@@ -86,7 +85,6 @@ export function useClientReadInfiniteQuery<T, P>({
   const force = useRef<{ identity: string } | null>(null);
   useEffect(() => {
     denied.current = null;
-    refreshingSnapshot.current = false;
     setFailure(null);
   }, [identity]);
   const displayMs = CLIENT_CACHE_LIMITS.domains[domain].displayMs;
@@ -108,10 +106,6 @@ export function useClientReadInfiniteQuery<T, P>({
       staleTime: CLIENT_CACHE_LIMITS.domains[domain].freshMs,
       initialPageParam: { value: initialPageParam, index: 0 },
       getNextPageParam: (last, pages) => {
-        if (
-          pages.some((page) => page.result.updatedAt + displayMs <= Date.now())
-        )
-          return undefined;
         const value = current.current.getNextPageParam(
           last.result.data,
           pages.map((page) => page.result.data),
@@ -132,7 +126,6 @@ export function useClientReadInfiniteQuery<T, P>({
       },
       queryFn: async ({ pageParam: param, signal }) => {
         const epoch = lifecycle.current;
-        const retainSnapshot = refreshingSnapshot.current;
         const samePage = (left: T, right: T) => {
           const identify = current.current.getPageIdentity;
           return samePayload(
@@ -150,11 +143,7 @@ export function useClientReadInfiniteQuery<T, P>({
           const previous = client.getQueryData<Pages>(key)?.pages[0];
           const lineage =
             param.index === 0
-              ? previous &&
-                (previous.result.pageRevision === result.pageRevision ||
-                  retainSnapshot ||
-                  current.current.getPageIdentity) &&
-                samePage(previous.result.data, result.data)
+              ? previous && samePage(previous.result.data, result.data)
                 ? previous.lineage
                 : ++nextLineage
               : param.lineage!;
@@ -206,7 +195,6 @@ export function useClientReadInfiniteQuery<T, P>({
           },
         );
         const published = publish(result);
-        if (param.index === 0) refreshingSnapshot.current = false;
         return published;
       },
     },
@@ -224,7 +212,6 @@ export function useClientReadInfiniteQuery<T, P>({
         )
           return;
         lifecycle.current++;
-        refreshingSnapshot.current = change.mode === "refresh";
         if (change.kind === "denied") {
           denied.current = identity;
           setFailure({
@@ -250,36 +237,25 @@ export function useClientReadInfiniteQuery<T, P>({
     [cache, client, domain, identity, key, scope],
   );
 
-  // Expiry truncates a contiguous prefix, not an arbitrary page in its middle.
-  // Keep an outstanding refresh alive so it may still publish a new head.
   const pages = query.data?.pages;
-  useEffect(() => {
-    if (!pages?.length) return;
-    const displayUntil = Math.min(
-      ...pages.map((page) => page.result.updatedAt + displayMs),
-    );
-    const timer = setTimeout(
-      () => {
-        let expired = false;
-        client.setQueryData<Pages>(key, (latest) => {
-          if (!latest) return latest;
-          const firstExpired = latest.pages.findIndex(
-            (page) => page.result.updatedAt + displayMs <= Date.now(),
-          );
-          if (firstExpired < 0) return latest;
-          expired = true;
-          return {
-            pages: latest.pages.slice(0, firstExpired),
-            pageParams: latest.pageParams.slice(0, firstExpired),
-          };
-        });
-        if (expired)
-          setFailure({ identity, error: new CacheReadError("unavailable") });
-      },
-      Math.max(0, displayUntil - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [client, displayMs, identity, key, pages]);
+  // A mounted list keeps its admitted prefix. A new observer must still check
+  // the age of detached snapshots; a new head cannot inherit old admission.
+  const admitted = useRef({ identity, lineage: pages?.[0]?.lineage, count: 0 });
+  if (
+    admitted.current.identity !== identity ||
+    admitted.current.lineage !== pages?.[0]?.lineage
+  )
+    admitted.current = { identity, lineage: pages?.[0]?.lineage, count: 0 };
+  let visibleCount = 0;
+  for (const page of pages ?? []) {
+    if (
+      visibleCount >= admitted.current.count &&
+      page.result.updatedAt + displayMs <= Date.now()
+    )
+      break;
+    visibleCount++;
+  }
+  admitted.current.count = visibleCount;
 
   const refetch = useCallback(
     async (options?: Parameters<typeof query.refetch>[0]) => {
@@ -304,16 +280,9 @@ export function useClientReadInfiniteQuery<T, P>({
     [query.fetchNextPage],
   );
 
-  const firstExpired =
-    pages?.findIndex(
-      (page) => page.result.updatedAt + displayMs <= Date.now(),
-    ) ?? -1;
   const visiblePages = useMemo(
-    () =>
-      scope
-        ? pages?.slice(0, firstExpired < 0 ? undefined : firstExpired)
-        : undefined,
-    [firstExpired, pages, scope],
+    () => (scope ? pages?.slice(0, visibleCount) : undefined),
+    [visibleCount, pages, scope],
   );
   const data = useMemo(
     () =>
@@ -341,7 +310,11 @@ export function useClientReadInfiniteQuery<T, P>({
     data,
     error,
     isError: Boolean(error),
-    isLoading: enabled && !data && !error && (!scope || query.isPending),
+    isLoading:
+      enabled &&
+      !data &&
+      !error &&
+      (!scope || query.isPending || query.isFetching),
     hasNextPage: Boolean(
       data &&
       getNextPageParam(data.pages[data.pages.length - 1], data.pages) !==

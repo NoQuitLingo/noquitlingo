@@ -368,7 +368,7 @@ describe("Mobile Sentence Study cache with real read model and study owner", () 
     },
   );
 
-  it("expires the visible core and retires its study owner while replacement content is held", async () => {
+  it("keeps an admitted study owner past cache age and during a held content refresh", async () => {
     vi.useFakeTimers();
     await seed();
     await mount();
@@ -384,14 +384,19 @@ describe("Mobile Sentence Study cache with real read model and study owner", () 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(7 * 24 * 60 * 60 * 1000 + 1);
     });
-    expect(screen.queryByTestId("interactive-study")).toBeNull();
+    expect(screen.getByTestId("interactive-study")).toBeTruthy();
     expect(screen.queryByTestId("preview-body")).toBeNull();
-    expect(JSON.parse(saved.get(pendingKey)!).anchor.index).toBe(1);
+    expect(saved.has(pendingKey)).toBe(false);
+    expect(study.currentIndex).toBe(1);
     expect(fixture.put).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByLabelText("Try loading book again"));
+    expect(coreRequest).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await fixture.cache.refresh(["reading-core"]);
+    });
     await flush();
     expect(coreRequest).toHaveBeenCalledTimes(2);
-    expect(screen.queryByTestId("interactive-study")).toBeNull();
+    expect(screen.getByTestId("interactive-study")).toBeTruthy();
+    expect(fixture.mounted).toHaveBeenCalledOnce();
     expect(screen.queryByTestId("preview-body")).toBeNull();
     await act(async () => {
       held.resolve(Response.json(core()));
@@ -436,17 +441,15 @@ describe("Mobile Sentence Study cache with real read model and study owner", () 
     expect(study.progress.studied_count).toBe(2);
     expect(fixture.mounted).toHaveBeenCalledTimes(1);
   });
-  it("shows saved sentences before held counters, with no learning writes or lookup callbacks", async () => {
+  it("waits for live preparation without a temporary reader, learning writes or lookup callbacks", async () => {
     await seed();
     const held = deferred<Response>();
     countersRequest.mockReturnValueOnce(held.promise);
     await mount();
-    await screen.findByTestId("mobile-reading-cached-preview");
-    expect(screen.getByTestId("preview-body").props.children).toContain("One.");
+    await screen.findByTestId("mobile-reading-loading-indicator");
+    expect(screen.queryByTestId("preview-body")).toBeNull();
     expect(screen.queryByTestId("interactive-study")).toBeNull();
-    expect(fixture.preview.mock.calls.at(-1)![0]).not.toHaveProperty(
-      "onWordClick",
-    );
+    expect(fixture.preview).not.toHaveBeenCalled();
     expect(fixture.put).not.toHaveBeenCalled();
     expect(fixture.record).not.toHaveBeenCalled();
     expect(fixture.activity).not.toHaveBeenCalled();
@@ -465,7 +468,7 @@ describe("Mobile Sentence Study cache with real read model and study owner", () 
     expect(fixture.put.mock.calls[0][0].anchor.index).toBe(2);
   });
   it.each(["live", "counters", "pending"])(
-    "keeps a readonly preview and retries a failed %s read without zero progress",
+    "offers entry recovery for a failed %s read without publishing a zero-position preview",
     async (lane) => {
       await seed();
       if (lane === "pending")
@@ -476,7 +479,7 @@ describe("Mobile Sentence Study cache with real read model and study owner", () 
         );
       await mount();
       const retry = await screen.findByLabelText("Try loading book again");
-      expect(screen.getByTestId("preview-body")).toBeTruthy();
+      expect(screen.queryByTestId("preview-body")).toBeNull();
       expect(screen.queryByTestId("interactive-study")).toBeNull();
       expect(fixture.put).not.toHaveBeenCalled();
       await fireEvent.press(retry);

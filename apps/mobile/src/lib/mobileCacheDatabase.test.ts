@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMobileCacheDatabase } from "./mobileCacheDatabase";
 
 const mocks = vi.hoisted(() => {
@@ -40,6 +40,108 @@ beforeEach(() => {
   mocks.state.journal = "wal";
   mocks.state.permitChange = true;
   mocks.state.events = [];
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe("native cache execution lifetime", () => {
+  it("serializes opening, initialization and pragmas across owners of Expo's reused connection", async () => {
+    const entered = deferred();
+    const release = deferred();
+    const first = createMobileCacheDatabase(
+      "client-read",
+      "client-read.sqlite",
+      async (driver) => {
+        await driver.transaction(async () => {
+          entered.resolve();
+          await release.promise;
+        });
+        return driver;
+      },
+    );
+    await entered.promise;
+    const initialize = vi.fn(async () => ({}));
+    const second = createMobileCacheDatabase(
+      "client-read",
+      "client-read.sqlite",
+      initialize,
+    );
+    try {
+      await vi.waitFor(() => expect(mocks.mkdir).toHaveBeenCalledTimes(2));
+      expect(mocks.open).toHaveBeenCalledOnce();
+      expect(initialize).not.toHaveBeenCalled();
+      expect(
+        mocks.state.events.filter((sql) =>
+          sql.startsWith("PRAGMA busy_timeout"),
+        ),
+      ).toHaveLength(1);
+      expect(mocks.database.closeAsync).not.toHaveBeenCalled();
+    } finally {
+      release.resolve();
+      await Promise.all([first, second]);
+    }
+    expect(mocks.open).toHaveBeenCalledTimes(2);
+    expect(initialize).toHaveBeenCalledOnce();
+    const commit = mocks.state.events.indexOf("COMMIT");
+    const secondPragma = mocks.state.events.findIndex(
+      (sql, i) => i > 0 && sql.startsWith("PRAGMA busy_timeout"),
+    );
+    expect(commit).toBeLessThan(secondPragma);
+  });
+
+  it.each(["cancel", "expire"])(
+    "does not start %s queued work or settle running native work at a UI deadline",
+    async (outcome) => {
+      const driver = await createMobileCacheDatabase(
+        "client-read",
+        "client-read.sqlite",
+        async (driver) => driver,
+      );
+      vi.useFakeTimers();
+      const entered = deferred();
+      const release = deferred();
+      const finished = vi.fn();
+      const running = driver
+        .transaction(async () => {
+          entered.resolve();
+          await release.promise;
+        })
+        .then(finished);
+      await entered.promise;
+      const controller = new AbortController();
+      const work = vi.fn(async () => undefined);
+      const queued = driver.transaction(work, controller.signal);
+      const rejected = expect(queued).rejects.toMatchObject({
+        name: "CacheStorageNotStartedError",
+      });
+      try {
+        if (outcome === "cancel") controller.abort();
+        await vi.advanceTimersByTimeAsync(3_000);
+        await rejected;
+        expect(finished).not.toHaveBeenCalled();
+        expect(work).not.toHaveBeenCalled();
+        expect(
+          mocks.state.events.filter((sql) => sql === "BEGIN IMMEDIATE"),
+        ).toHaveLength(1);
+        expect(mocks.database.closeAsync).not.toHaveBeenCalled();
+      } finally {
+        release.resolve();
+        await running;
+      }
+      expect(finished).toHaveBeenCalledOnce();
+      expect(work).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("native disposable cache journal policy", () => {

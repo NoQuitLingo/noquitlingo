@@ -14,12 +14,13 @@ export class CacheStorageNotStartedError extends Error {
 
 export function createStorageDeadline(
   milliseconds = CACHE_STORAGE_DEADLINE_MS,
+  options: { maxPending?: number; executionDeadline?: boolean } = {},
 ) {
+  const maxPending = options.maxPending ?? MAX_PENDING;
   let pending = 0;
   const queued = new Set<() => void>();
   const drain = () => {
-    while (pending < MAX_PENDING && queued.size)
-      queued.values().next().value!();
+    while (pending < maxPending && queued.size) queued.values().next().value!();
   };
   return <T>(
     operation: () => Promise<T>,
@@ -50,6 +51,9 @@ export function createStorageDeadline(
           return;
         }
         started = true;
+        // A native executor must retain the actual completion promise after
+        // admission; its caller's deadline cannot authorize close/overlap.
+        if (options.executionDeadline === false) clearTimeout(timer);
         signal?.removeEventListener("abort", abort);
         pending++;
         let result: Promise<T>;

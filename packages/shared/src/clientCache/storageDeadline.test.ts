@@ -197,7 +197,7 @@ it("abandons a hung disk read, shows online data and ignores late disk publicati
   cache.dispose();
 });
 
-it("quarantines a timed-out write until clear, fencing even a late native commit", async () => {
+it("silently repairs a timed-out optional write and still fences late native commits", async () => {
   vi.useFakeTimers();
   const storage = createMemoryCacheStorage();
   const pending = deferred<void>();
@@ -205,15 +205,25 @@ it("quarantines a timed-out write until clear, fencing even a late native commit
     await pending.promise;
     return storage.commit(...args);
   });
-  const cache = new ClientReadCache({ ...storage, commit });
+  const invalidate = vi.fn(storage.invalidate);
+  const cache = new ClientReadCache({ ...storage, commit, invalidate });
   cache.setScope("account-a");
+  const changes = vi.fn();
+  cache.subscribe(changes);
   const result = cache.read(resource);
   await vi.advanceTimersByTimeAsync(2_000);
   await expect(result).resolves.toMatchObject({ source: "network" });
   await expect(cache.read(resource)).resolves.toMatchObject({
     source: "network",
   });
-  expect(commit).toHaveBeenCalledOnce();
+  expect(invalidate).toHaveBeenCalledWith(
+    "account-a",
+    undefined,
+    undefined,
+    "repair",
+  );
+  expect(changes).not.toHaveBeenCalled();
+  expect(commit).toHaveBeenCalledTimes(2);
   expect(await cache.invalidate()).toBe(true);
   pending.resolve();
   await vi.advanceTimersByTimeAsync(0);

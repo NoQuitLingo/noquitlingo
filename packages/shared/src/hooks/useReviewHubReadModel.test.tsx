@@ -267,8 +267,9 @@ describe("review landing-page cache", () => {
     expect(model.data.complete).toBe(true);
   });
 
-  it("expires preview display instead of claiming zero due while reads are unavailable", async () => {
+  it("keeps admitted preview counts past cache age instead of clearing them or claiming zero due", async () => {
     await mount();
+    const sentence = model.data.sentence;
     request.mockRejectedValue(new Error("private transport"));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(
@@ -276,10 +277,10 @@ describe("review landing-page cache", () => {
       );
     });
     await flush();
-    expect(model.data.hasData).toBe(false);
-    expect(model.data.complete).toBe(false);
-    expect(model.data.sentence).toBeUndefined();
-    expect(model.data.error).toBeTruthy();
+    expect(model.data.hasData).toBe(true);
+    expect(model.data.complete).toBe(true);
+    expect(model.data.sentence).toEqual(sentence);
+    expect(model.data.error).toBeNull();
   });
 
   it("rechecks the business queue when launching and never falls back to cached selection", async () => {

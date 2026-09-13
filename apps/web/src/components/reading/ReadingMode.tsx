@@ -16,13 +16,12 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ReadingTracker from "../../utils/ReadingTracker";
-import { ReadingCachedPreview } from "./ReadingCachedPreview";
+import { ReadingEntryState } from "./ReadingEntryState";
 import { authFetch } from "../../api/auth";
 import { authService, subscribeApiMutations } from "@lumoralingo/api";
 import { getWebClientCache } from "../../lib/webClientCache";
 import {
   CacheReadError,
-  CLIENT_CACHE_LIMITS,
   type ReadingCore,
 } from "@lumoralingo/shared/client-cache";
 import { createContentProgressApiClient } from "../../utils/contentProgressAdapter";
@@ -364,13 +363,7 @@ const ScopedReadingMode = () => {
     useState<ReadingCore | null>(null);
   const [progressConflict, setProgressConflict] =
     useState<ReadingProgressConflict | null>(null);
-  const [readingCacheExpiry, setReadingCacheExpiry] = useState<number | null>(
-    null,
-  );
   const requestedReadingSourceRef = useRef<string | null>(null);
-  const [readingPageSectionsExpiry, setReadingPageSectionsExpiry] = useState<
-    number | null
-  >(null);
   const readingRequestBusyRef = useRef(false);
   const refreshReadingQueuedRef = useRef(false);
   const refreshReadingRef = useRef<() => void>(() => {});
@@ -1288,6 +1281,7 @@ const ScopedReadingMode = () => {
       setArticleLoadFailure(null);
       setProgressConflict(null);
       setIsLoading(true);
+      let stoppingPrevious: Promise<void> | undefined;
       try {
         const scope = cache.getScope();
         const runtimeCurrent = authService.captureRuntimeGuard();
@@ -1303,7 +1297,6 @@ const ScopedReadingMode = () => {
           );
         if (!scope || !readCurrent()) throw new CacheReadError("obsolete");
         const pendingBinding = createReadingProgressBinding(scope, readCurrent);
-        let stoppingPrevious: Promise<void> | undefined;
         const loaded = await loadReadingContent({
           cache,
           sourceId,
@@ -1317,10 +1310,6 @@ const ScopedReadingMode = () => {
           },
           onCore: (snapshot) => {
             if (!readCurrent()) return;
-            setReadingCacheExpiry(
-              snapshot.updatedAt +
-                CLIENT_CACHE_LIMITS.domains["reading-core"].displayMs,
-            );
             const document = activeReadingDocumentRef.current;
             if (
               options.background &&
@@ -1329,8 +1318,8 @@ const ScopedReadingMode = () => {
               document.binding.isCurrent()
             )
               return;
-            // Enqueue the old dirty cursor before the new canonical pending
-            // read. The preview has no callbacks that could report a zero.
+            // Finish the old dirty cursor before choosing the new entry position.
+            // No temporary text renderer can report an initial zero.
             stoppingPrevious ??= shutdownTracker();
             setCachedReadingPreview(snapshot.data);
           },
@@ -1635,45 +1624,45 @@ const ScopedReadingMode = () => {
             });
         }
       } catch (e) {
-        reportWebActionFailure(e, { operation: "reading.article.load" });
+        if (e instanceof CacheReadError && e.code === "obsolete") return;
+        const withdrawal =
+          e instanceof CacheReadError &&
+          [
+            "unauthorized",
+            "forbidden",
+            "not-found",
+            "revision-changed",
+          ].includes(e.code);
+        reportWebActionFailure(e, {
+          operation: "reading.article.load",
+          severity: options.background && !withdrawal ? "warning" : "error",
+        });
+        // A failed automatic refresh is not a failed active reading task.
+        if (
+          options.background &&
+          !stoppingPrevious &&
+          !withdrawal &&
+          activeReadingDocumentRef.current &&
+          selectedArticleRef.current
+        )
+          return;
         if (
           !isUnmountedRef.current &&
           loadEpoch === articleLoadEpochRef.current
         ) {
-          if (
-            e instanceof CacheReadError &&
-            ["unauthorized", "forbidden", "not-found"].includes(e.code)
-          ) {
+          if (withdrawal) {
             activeReadingDocumentRef.current = null;
             setSelectedArticle(null);
             setCachedReadingPreview(null);
             void shutdownTracker();
           }
-          const failureMessage =
-            options.background &&
-            activeReadingDocumentRef.current &&
-            selectedArticleRef.current &&
-            !(e instanceof ReadingProgressConflict)
-              ? describeMessage("reading:errors.refreshFailed")
-              : getArticleReaderErrorDescriptor(e);
+          const failureMessage = getArticleReaderErrorDescriptor(e);
           setArticleLoadFailure({
             targetId: sourceId,
             message: failureMessage,
             code: getArticleReaderErrorCode(e),
           });
           setProgressConflict(e instanceof ReadingProgressConflict ? e : null);
-          if (
-            options.background &&
-            selectedArticleRef.current &&
-            !(e instanceof CacheReadError && e.code === "obsolete")
-          ) {
-            addToast(formatMessage(failureMessage), "warning", undefined, {
-              label: t("reading:actions.tryAgain"),
-              onClick: () => {
-                void loadArticle(sourceId, { background: true });
-              },
-            });
-          }
         }
       } finally {
         if (loadEpoch === articleLoadEpochRef.current) {
@@ -1696,9 +1685,6 @@ const ScopedReadingMode = () => {
       readingTrackerApi,
       cache,
       locale,
-      addToast,
-      formatMessage,
-      t,
       scheduleDeferredLookupLogHydration,
       shutdownTracker,
       stopReviewActivity,
@@ -1748,8 +1734,6 @@ const ScopedReadingMode = () => {
         articleLoadEpochRef.current++;
         readingRequestBusyRef.current = false;
         refreshReadingQueuedRef.current = false;
-        setReadingCacheExpiry(null);
-        setReadingPageSectionsExpiry(null);
         setCachedReadingPreview(null);
         setSelectedArticle(null);
         setIsLoading(false);
@@ -1782,36 +1766,6 @@ const ScopedReadingMode = () => {
       document.removeEventListener("visibilitychange", foreground);
     };
   }, [cache, shutdownTracker]);
-  useEffect(() => {
-    const expiry = Math.min(
-      readingCacheExpiry ?? Infinity,
-      readingPageSectionsExpiry ?? Infinity,
-    );
-    if (!Number.isFinite(expiry)) return;
-    const timer = window.setTimeout(
-      () => {
-        const sourceId =
-          trackerRef.current?.getCurrentSourceId() ??
-          requestedReadingSourceRef.current;
-        if (!sourceId || isUnmountedRef.current) return;
-        // Stop exposing the expired body even if another request is still held.
-        activeReadingDocumentRef.current = null;
-        setSelectedArticle(null);
-        setCachedReadingPreview(null);
-        setReadingCacheExpiry(null);
-        setReadingPageSectionsExpiry(null);
-        void shutdownTracker();
-        void loadArticle(sourceId, { background: true });
-      },
-      Math.max(0, expiry - Date.now()),
-    );
-    return () => window.clearTimeout(timer);
-  }, [
-    loadArticle,
-    readingCacheExpiry,
-    readingPageSectionsExpiry,
-    shutdownTracker,
-  ]);
 
   const loadLookupLogsForOpenPanel = useCallback(
     async (options: { append?: boolean; force?: boolean } = {}) => {
@@ -2869,7 +2823,6 @@ const ScopedReadingMode = () => {
     articleLoadEpochRef.current += 1;
     readAbortRef.current?.abort();
     requestedReadingSourceRef.current = null;
-    setReadingCacheExpiry(null);
     await shutdownTracker();
     activeReadingDocumentRef.current = null;
     setIsLoading(false);
@@ -3225,8 +3178,8 @@ const ScopedReadingMode = () => {
   // --- Views ---
   if (cachedReadingPreview) {
     return (
-      <ReadingCachedPreview
-        core={cachedReadingPreview}
+      <ReadingEntryState
+        title={cachedReadingPreview.title}
         error={articleLoadFailure?.message}
         conflict={progressConflict}
         onRetry={() => {
@@ -3316,7 +3269,6 @@ const ScopedReadingMode = () => {
         >
           <ReaderView
             article={readerArticle || selectedArticle}
-            onPageSectionsExpiryChange={setReadingPageSectionsExpiry}
             visibleCount={visibleCount}
             setVisibleCount={setVisibleCount}
             showWordlistHighlights={showWordlistHighlights}

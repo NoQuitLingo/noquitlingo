@@ -1,169 +1,42 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useCacheAdmission } from "./useCacheAdmission";
+import { useMemo } from "react";
+import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
-import { createCacheKey } from "../clientCache/identity";
-import { CLIENT_CACHE_LIMITS } from "../clientCache/policies";
-import type { CacheReadResult, CacheResource } from "../clientCache/types";
+import type { CacheResource } from "../clientCache/types";
+import { useClientReadQuery } from "./useClientReadQuery";
 
-interface ReadState<T> {
-  identity: string;
-  result?: CacheReadResult<T>;
-  error: CacheReadError | null;
-  refreshing: boolean;
-}
-
-/** Pure view-model for consumers without a React Query provider. Same cache
- * owner and resources, not another persistent or in-memory response cache.
- */
+/** View-model shape adapter only. Query owns admission, refresh, withdrawal and
+ * active snapshots; there is no second read lifecycle or response store here. */
 export function useClientReadModel<T>(
   cache: ClientReadCache,
   resource: CacheResource<T>,
   enabled = true,
+  queryClient?: QueryClient,
 ) {
-  const admission = useCacheAdmission(cache);
-  const { scope, epoch } = admission;
-  const identity = JSON.stringify([scope, epoch, createCacheKey(resource)]);
-  const resourceRef = useRef(resource);
-  resourceRef.current = resource;
-  const identityRef = useRef(identity);
-  identityRef.current = identity;
-  const flight = useRef<{ number: number; controller?: AbortController }>({
-    number: 0,
+  const query = useClientReadQuery({
+    cache,
+    resource,
+    enabled,
+    queryClient,
+    queryKey: ["client-read-model"],
   });
-  const denied = useRef<string | null>(null);
-  const [state, setState] = useState<ReadState<T>>({
-    identity,
-    error: null,
-    refreshing: true,
-  });
-
-  const read = useCallback(
-    async (force: boolean) => {
-      if (!scope || !enabled || (!force && denied.current === identity)) return;
-      if (force) denied.current = null;
-      flight.current.controller?.abort();
-      const controller = new AbortController();
-      const number = ++flight.current.number;
-      flight.current.controller = controller;
-      const current = () =>
-        !controller.signal.aborted &&
-        number === flight.current.number &&
-        identityRef.current === identity &&
-        cache.getAdmission() === admission;
-      setState((previous) => ({
-        identity,
-        result: previous.identity === identity ? previous.result : undefined,
-        error: null,
-        refreshing: true,
-      }));
-      try {
-        const result = await cache.read(resourceRef.current, {
-          signal: controller.signal,
-          force,
-          onCached: (result) => {
-            if (current())
-              setState({ identity, result, error: null, refreshing: true });
-          },
-        });
-        if (current())
-          setState({ identity, result, error: null, refreshing: false });
-      } catch (error) {
-        if (!current()) return;
-        const failure =
-          error instanceof CacheReadError
-            ? error
-            : new CacheReadError("unavailable");
-        setState((previous) => ({
-          identity,
-          result:
-            failure.code === "obsolete"
-              ? undefined
-              : previous.identity === identity
-                ? previous.result
-                : undefined,
-          error: failure,
-          refreshing: false,
-        }));
-      }
-    },
-    [admission, cache, enabled, identity, scope],
+  const error = useMemo(
+    () =>
+      !query.error
+        ? null
+        : query.error instanceof CacheReadError
+          ? query.error
+          : new CacheReadError("unavailable"),
+    [query.error],
   );
-
-  useEffect(() => {
-    denied.current = null;
-  }, [cache, identity]);
-
-  useEffect(() => {
-    const remove = cache.subscribe((change) => {
-      if (
-        change.kind === "scope" ||
-        change.scope !== scope ||
-        !scope ||
-        (change.domains && !change.domains.includes(resourceRef.current.domain))
-      )
-        return;
-      if (change.kind === "denied") {
-        denied.current = identity;
-        flight.current.controller?.abort();
-        setState({
-          identity,
-          error: new CacheReadError(change.reason ?? "unavailable"),
-          refreshing: false,
-        });
-      } else if (denied.current !== identity) {
-        if (change.mode !== "refresh")
-          setState({ identity, error: null, refreshing: true });
-        void read(false);
-      }
-    });
-    void read(false);
-    return () => {
-      remove();
-      flight.current.controller?.abort();
-    };
-  }, [cache, identity, read, scope]);
-
-  const result =
-    state.identity === identity && enabled && scope ? state.result : undefined;
-  const until = result
-    ? result.updatedAt + CLIENT_CACHE_LIMITS.domains[resource.domain].displayMs
-    : 0;
-  useEffect(() => {
-    if (!result) return;
-    const timer = setTimeout(
-      () => {
-        setState((previous) =>
-          previous.identity === identity &&
-          previous.result?.updatedAt === result.updatedAt
-            ? {
-                ...previous,
-                result: undefined,
-                error: new CacheReadError("unavailable"),
-              }
-            : previous,
-        );
-      },
-      Math.max(0, until - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [identity, result, until]);
-  const error = state.identity === identity ? state.error : null;
-  const usable = result && until > Date.now();
-  const refresh = useCallback(() => read(true), [read]);
-  const revalidate = useCallback(() => read(false), [read]);
   return {
     data: {
-      value: usable ? result.data : undefined,
-      cacheResult: usable ? result : undefined,
+      value: query.data,
+      cacheResult: query.cacheResult,
       error,
-      isLoading:
-        enabled &&
-        !error &&
-        !usable &&
-        (!scope || state.identity !== identity || state.refreshing),
-      isRefreshing: state.identity === identity && state.refreshing,
+      isLoading: query.isLoading,
+      isRefreshing: query.isFetching,
     },
-    actions: { refresh, revalidate },
+    actions: { refresh: query.refetch, revalidate: query.revalidate },
   };
 }

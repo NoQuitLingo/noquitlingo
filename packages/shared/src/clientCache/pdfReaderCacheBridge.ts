@@ -44,7 +44,10 @@ export function createPdfReaderCacheHost(options: {
   isCurrent: () => boolean;
   canRestore: () => boolean;
   getStorage: () => Promise<ClientCacheStorage>;
-  invalidate: (reason?: CacheDenialReason) => Promise<boolean>;
+  invalidate: (
+    reason?: CacheDenialReason,
+    mode?: CacheInvalidation["mode"],
+  ) => Promise<boolean>;
   postMessage: (message: PdfCacheHostMessage) => void;
   now?: () => number;
 }) {
@@ -101,7 +104,19 @@ export function createPdfReaderCacheHost(options: {
         reason !== "revision-changed"
       )
         throw new Error();
-      if (!(await options.invalidate(reason as CacheDenialReason | undefined)))
+      const mode =
+        request.mode === "refresh"
+          ? "refresh"
+          : request.mode === "repair"
+            ? "repair"
+            : undefined;
+      if (request.mode !== undefined && mode === undefined) throw new Error();
+      if (
+        !(await options.invalidate(
+          reason as CacheDenialReason | undefined,
+          reason ? undefined : mode,
+        ))
+      )
         throw new Error();
       return null;
     }

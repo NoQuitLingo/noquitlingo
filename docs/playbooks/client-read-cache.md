@@ -85,18 +85,28 @@ owned by that admission/resource identity, not inherited by a new runtime.
 
 `ClientReadCache.read` handles one explicitly declared `CacheResource`:
 
-1. Read the current scope/key from storage with a two-second storage deadline.
+1. Give scoped disk restoration a short head start, then allow network work in
+   parallel. The two-second storage deadline bounds optional work, not content
+   publication. A late disk result cannot replace newer admitted data.
 2. Publish a fresh entry immediately and skip the network unless forced.
 3. Publish a display-eligible stale entry through `onCached`, then validate it.
 4. Send stored ETag/Last-Modified validators through the resource fetcher.
 5. Treat `304` without a local entity as invalid and retry once unconditionally.
 6. Validate a `200` projection before publishing or persisting it.
-7. Commit only if the captured storage generation is still current.
+7. Publish validated, current-runtime data without awaiting optional persistence.
+   Commit in a bounded background task only while the captured storage generation
+   and initiating runtime remain current. Never use a persistence ACK as permission
+   to keep a loaded screen visible.
 
 Temporary network failure may return eligible cached data with
-`refreshFailed=true`. Retained data older than its display deadline may supply a
-validator but cannot be published as successful content. Reading never extends
-freshness, display, retention, or authentication lifetime.
+`refreshFailed=true`. Retained disk data older than its restoration/display deadline
+may supply a validator but cannot initialize a new view without validation.
+Already admitted, mounted same-identity snapshots remain visible during ordinary
+refresh failures and after cache age expires; no cache timer fabricates an error
+or truncates a loaded list. Detached snapshots must pass restoration eligibility
+again. None of this changes validation timestamps, retention, authentication
+leases, or authoritative withdrawal. Normal Reader entry waits for its selected
+durable bookmark, not a temporary cache-preview reader.
 
 `401`, `403`, `404`, `410`, and confirmed document revision replacement are
 terminal withdrawals for the affected projection. Cancel matching work, clear
@@ -135,8 +145,9 @@ Persist at most the first three pages of an eligible query family. Page index is
 zero-based; filters and other response parameters identify the family, while the
 offset identifies the page.
 
-The first page owns a monotonic family revision. Later persisted pages carry that
-revision. A changed head or middle page atomically retires the obsolete tail, and
+The first page owns a monotonic family revision, reserved during its short storage
+read so network publication need not await a cache write. Later persisted pages
+carry that revision. A changed head or middle page atomically retires the obsolete tail, and
 late writes with an older revision are rejected. Page three and later, or a tail
 without a validated head, are online-only. UI owners must truncate their in-memory
 tail when the revision changes.
@@ -202,6 +213,15 @@ Storage operations are short and atomic. Do not perform network, large-file,
 provider, or CPU work inside a database transaction. Generations survive clearing
 an empty scope so delayed writers remain fenced.
 
+Mobile admits SQL work through one bounded executor per database path, including
+schema setup, pragmas, and close. This executor survives Fast Refresh so two JS
+owners cannot interleave transactions on Expo's reused native connection. Queued
+work can expire or be cancelled before BEGIN. Once native work starts, its executor
+slot and completion promise remain owned until COMMIT/ROLLBACK and statement cleanup
+settle; a UI timeout is not permission to close the connection or start overlapping
+work. Optional caller cancellation is not serialized across Electron/PDF IPC;
+those transports retain their own admission and durable-generation fences.
+
 The three Mobile cache databases may use WAL/NORMAL only with SQLite 3.51.3 or
 newer, or fixed maintenance versions 3.50.7/3.44.6. Older or unrecognized versions
 use DELETE/FULL. Let SQLite checkpoint and convert an existing owned WAL database;
@@ -220,8 +240,8 @@ content, or images.
 
 Use `cache.refresh` / `refreshScope` for non-destructive read-model changes. These
 advance the same durable JSON generations and retire detached snapshots, but mark
-notifications with `mode: "refresh"`. Mounted owners keep eligible same-identity
-data while revalidating; neither display deadlines nor authentication leases move.
+notifications with `mode: "refresh"`. Mounted owners keep admitted same-identity
+data while revalidating; neither validation timestamps nor authentication leases move.
 Infinite reads refresh the already loaded depth sequentially. A changed page
 membership retires the obsolete tail; a domain may declare a pagination identity
 so a progress-only update does not masquerade as a reordered episode list. Old
@@ -230,10 +250,15 @@ persistent writes.
 
 Use `invalidate` / `invalidateScope` for explicit cache clearing, content removal,
 possible source replacement, and terminal withdrawal. These still remove visible
-content immediately. Failed-clear recovery always escalates to a hard whole-scope
-clear, even when the initiating operation was a refresh. Refresh intent crosses
-Web BroadcastChannel, Desktop IPC, and Mobile owner notifications; missing or
-invalid intent must never weaken a clear or denial.
+content immediately. Failed explicit-clear recovery still escalates to a hard
+whole-scope clear. A failed optional commit or mutation refresh is different:
+quarantine optional restoration/writes, then use bounded, silent storage repair.
+`mode: "repair"` is a physical JSON-generation fence only; it cannot withdraw
+mounted snapshots, restart network reads, or clear mounted image owners. Repair
+cannot discharge a failed explicit clear or access denial by silently changing
+its meaning. Refresh and repair intent cross Web BroadcastChannel, Desktop IPC,
+and Mobile notifications; missing or invalid intent must never weaken a clear
+or denial.
 
 Ordinary catalog metadata, favorite/playlist changes, subscriptions, and subtitle
 publication refresh JSON without clearing raster stores. New versioned descriptors

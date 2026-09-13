@@ -1,8 +1,28 @@
-import type {
-  CacheSqlConnection,
-  CacheSqlDatabase,
-  CacheSqlValue,
+import {
+  createStorageDeadline,
+  type CacheSqlConnection,
+  type CacheSqlDatabase,
+  type CacheSqlValue,
 } from "@lumoralingo/shared/client-cache";
+
+type Executor = ReturnType<typeof createStorageDeadline>;
+// Expo may reuse a native connection across JS owners. Retain its executor
+// across Fast Refresh too; module-local transaction tails are not sufficient.
+const runtime = globalThis as typeof globalThis & {
+  __lumoraCacheSqlExecutorsV1?: Map<string, Executor>;
+};
+function executorFor(path: string): Executor {
+  const executors = (runtime.__lumoraCacheSqlExecutorsV1 ??= new Map());
+  let executor = executors.get(path);
+  if (!executor) {
+    executor = createStorageDeadline(undefined, {
+      maxPending: 1,
+      executionDeadline: false,
+    });
+    executors.set(path, executor);
+  }
+  return executor;
+}
 
 function supportsSafeWal(version: unknown): boolean {
   if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version))
@@ -30,8 +50,10 @@ export async function createMobileCacheDatabase<T>(
   if (!FileSystem.cacheDirectory) throw new Error("Client cache unavailable");
   const directory = `${FileSystem.cacheDirectory}${directoryName}/`;
   await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
-  const database = await SQLite.openDatabaseAsync(filename, {}, directory);
-  let tail: Promise<unknown> = Promise.resolve();
+  const execute = executorFor(`${directory}${filename}`);
+  const database = await execute(() =>
+    SQLite.openDatabaseAsync(filename, {}, directory),
+  );
   const connection: CacheSqlConnection = {
     async run(sql, values = []) {
       await database.runAsync(sql, [...values]);
@@ -41,46 +63,58 @@ export async function createMobileCacheDatabase<T>(
     },
   };
   const driver: CacheSqlDatabase = {
-    ...connection,
-    transaction<T>(work: (tx: CacheSqlConnection) => Promise<T>): Promise<T> {
-      const operation = tail.then(async () => {
-        await database.execAsync("BEGIN IMMEDIATE");
-        try {
-          const result = await work(connection);
-          await database.execAsync("COMMIT");
-          return result;
-        } catch (error) {
-          await database.execAsync("ROLLBACK");
-          throw error;
-        }
-      });
-      tail = operation.catch(() => undefined);
-      return operation;
+    run: (sql, values) => execute(() => connection.run(sql, values)),
+    all: <T>(sql: string, values?: readonly CacheSqlValue[]) =>
+      execute(() => connection.all<T>(sql, values)),
+    transaction<T>(
+      work: (tx: CacheSqlConnection) => Promise<T>,
+      signal?: AbortSignal,
+    ): Promise<T> {
+      return execute(
+        async () => {
+          await database.execAsync("BEGIN IMMEDIATE");
+          try {
+            const result = await work(connection);
+            await database.execAsync("COMMIT");
+            return result;
+          } catch (error) {
+            await database.execAsync("ROLLBACK");
+            throw error;
+          }
+        },
+        undefined,
+        signal,
+      );
     },
   };
   try {
-    await database.execAsync(
-      "PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON",
+    await execute(() =>
+      database.execAsync(
+        "PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON",
+      ),
     );
     const storage = await initialize(driver);
     // Old native shells can outlive JS updates. Select by the actual native
     // engine, after the schema owner has rejected foreign databases.
-    const runtime = await database.getFirstAsync<{ version: string }>(
-      "SELECT sqlite_version() AS version",
-    );
-    const journalMode = supportsSafeWal(runtime?.version) ? "WAL" : "DELETE";
-    await database.execAsync(
-      `PRAGMA journal_mode = ${journalMode}; PRAGMA synchronous = ${journalMode === "WAL" ? "NORMAL" : "FULL"}`,
-    );
-    const applied = await database.getFirstAsync<{ journal_mode: string }>(
-      "PRAGMA journal_mode",
-    );
-    if (applied?.journal_mode !== journalMode.toLowerCase()) {
-      throw new Error("Client cache journal unavailable");
-    }
+    await execute(async () => {
+      const runtime = await database.getFirstAsync<{ version: string }>(
+        "SELECT sqlite_version() AS version",
+      );
+      const journalMode = supportsSafeWal(runtime?.version) ? "WAL" : "DELETE";
+      await database.execAsync(
+        `PRAGMA journal_mode = ${journalMode}; PRAGMA synchronous = ${journalMode === "WAL" ? "NORMAL" : "FULL"}`,
+      );
+      const applied = await database.getFirstAsync<{ journal_mode: string }>(
+        "PRAGMA journal_mode",
+      );
+      if (applied?.journal_mode !== journalMode.toLowerCase()) {
+        throw new Error("Client cache journal unavailable");
+      }
+    });
     return storage;
   } catch (error) {
-    await database.closeAsync();
+    // Never close over an unresolved statement/transaction from this executor.
+    await execute(() => database.closeAsync());
     throw error;
   }
 }

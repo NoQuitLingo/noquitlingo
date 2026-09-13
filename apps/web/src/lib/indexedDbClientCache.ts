@@ -11,6 +11,7 @@ import {
   isCachePageMetadataValid,
   isCachePageCurrent,
   planCachePageWrite,
+  reserveCachePageRevision,
   type ClientCacheStorage,
 } from "@lumoralingo/shared/client-cache";
 
@@ -111,7 +112,8 @@ export async function createIndexedDbClientCache(
             "not-found",
             "revision-changed",
           ].includes(data.reason)) ||
-        (data.mode !== undefined && data.mode !== "refresh") ||
+        (data.mode !== undefined &&
+          !["refresh", "repair"].includes(data.mode)) ||
         (data.domains !== undefined &&
           (!Array.isArray(data.domains) ||
             data.domains.length >
@@ -178,8 +180,20 @@ export async function createIndexedDbClientCache(
   }
 
   return {
-    read: (scope, key, now) =>
+    read: (scope, key, now, options) =>
       transaction(async (tx) => {
+        let pageRevision: number | undefined;
+        if (options?.reservePageRevision) {
+          await generation(tx, scope);
+          const state = (await request(
+            tx.objectStore("scopes").get(scope),
+          )) as {
+            generation: number;
+            pageRevision?: number;
+          };
+          pageRevision = reserveCachePageRevision(state.pageRevision ?? 0);
+          tx.objectStore("scopes").put({ ...state, scope, pageRevision });
+        }
         const version = await generation(tx, cacheGenerationScope(scope, key));
         let entry = (await request(
           tx.objectStore("entries").get([scope, key]),
@@ -195,7 +209,11 @@ export async function createIndexedDbClientCache(
           tx.objectStore("entries").put(entry);
           tx.objectStore("metadata").put(metadata(entry));
         }
-        return { generation: version, entry: entry ?? null };
+        return {
+          generation: version,
+          entry: entry ?? null,
+          ...(pageRevision !== undefined ? { pageRevision } : {}),
+        };
       }),
     commit: (entry, expectedGeneration, limits, now) =>
       transaction(async (tx) => {

@@ -157,6 +157,73 @@ describe("cache-backed live queries", () => {
     },
   );
 
+  it.each(["rejection", "timeout"])(
+    "keeps a ready reader after an unrelated optional write %s and repeated progress/idle refreshes",
+    async (failure) => {
+      const base = createMemoryCacheStorage();
+      const write = deferred<void>();
+      const repair = deferred<void>();
+      const storage: ClientCacheStorage = {
+        ...base,
+        commit: async (...args) => {
+          if (args[0].domain === "dictionary") await write.promise;
+          return base.commit(...args);
+        },
+        invalidate: async (...args) => {
+          if (args[3] === "repair") await repair.promise;
+          return base.invalidate(...args);
+        },
+      };
+      cache.dispose();
+      cache = new ClientReadCache(storage);
+      cache.setScope("account-a");
+      resource = { ...resource, domain: "reading-core" };
+      await mount();
+      const before = hook.data;
+      const notified = vi.fn();
+      const stop = cache.subscribe(notified);
+      await act(async () => {
+        await cache.read({ ...resource, domain: "dictionary", id: "lookup" });
+        if (failure === "rejection")
+          write.reject(new Error("optional write failed"));
+        else await vi.advanceTimersByTimeAsync(2_001);
+      });
+      await flush();
+      expect(cache.canRestoreScope("account-a")).toBe(false);
+      await act(async () => {
+        await cache.refresh(["user-state-preview", "statistics"]);
+        await cache.refresh(["user-state-preview", "statistics"]);
+      });
+      await flush();
+      expect(hook.data).toBe(before);
+      expect(hook.error).toBeNull();
+      expect(hook.isLoading).toBe(false);
+      expect(notified.mock.calls.map(([change]) => change)).toEqual([
+        {
+          kind: "invalidate",
+          scope: "account-a",
+          domains: ["user-state-preview", "statistics"],
+          mode: "refresh",
+        },
+        {
+          kind: "invalidate",
+          scope: "account-a",
+          domains: ["user-state-preview", "statistics"],
+          mode: "refresh",
+        },
+      ]);
+      await act(async () => {
+        repair.resolve();
+      });
+      await flush();
+      if (failure === "timeout") write.resolve();
+      await flush();
+      expect(hook.data).toBe(before);
+      expect(cache.canRestoreScope("account-a")).toBe(true);
+      stop();
+    },
+  );
+
   it("keeps an in-flight retained navigation refresh when an ordinary unrelated clear succeeds", async () => {
     resource = { ...resource, domain: "navigation" };
     await cache.read(resource);
@@ -219,7 +286,7 @@ describe("cache-backed live queries", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it("expires cached data while keeping an outstanding refresh able to publish new data", async () => {
+  it("keeps admitted data past cache age while an outstanding refresh can publish new data", async () => {
     await cache.read(resource);
     await vi.advanceTimersByTimeAsync(
       CLIENT_CACHE_LIMITS.domains[resource.domain].displayMs - 1000,
@@ -232,12 +299,46 @@ describe("cache-backed live queries", () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
     await flush();
-    expect(hook.data).toBeUndefined();
-    expect(hook.error).toBeInstanceOf(CacheReadError);
+    expect(hook.data?.title).toBe("cached");
+    expect(hook.error).toBeNull();
+    expect(hook.isLoading).toBe(false);
     pending.resolve(changed("fresh"));
     await flush();
     expect(hook.data?.title).toBe("fresh");
     expect(hook.error).toBeNull();
+  });
+
+  it("keeps idle Home data after 15 minutes without fabricating a failure or polling", async () => {
+    await mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(16 * 60_000);
+    });
+    expect(hook.data?.title).toBe("cached");
+    expect(hook.error).toBeNull();
+    expect(hook.isLoading).toBe(false);
+    expect(fetcher).toHaveBeenCalledOnce();
+    fetcher.mockRejectedValue(new Error("temporary outage"));
+    await act(async () => {
+      await hook.refetch();
+    });
+    await flush();
+    expect(hook.data?.title).toBe("cached");
+    expect(hook.isLoading).toBe(false);
+  });
+
+  it("does not grant a new observer the expired admission of a detached snapshot", async () => {
+    await mount();
+    await act(async () => renderer?.unmount());
+    renderer = undefined;
+    await vi.advanceTimersByTimeAsync(16 * 60_000);
+    const pending = deferred<CacheFetchResult<Data>>();
+    fetcher.mockReturnValue(pending.promise);
+    await mount();
+    expect(hook.data).toBeUndefined();
+    expect(hook.isLoading).toBe(true);
+    pending.resolve(changed("newly validated"));
+    await flush();
+    expect(hook.data?.title).toBe("newly validated");
   });
 
   it.each(["forbidden", "revision-changed"] as const)(

@@ -37,7 +37,7 @@ const resource = (): CacheResource<Data> => ({
   fetch: fetcher,
 });
 function Plain() {
-  const view = useClientReadModel(cache, resource());
+  const view = useClientReadModel(cache, resource(), true, queries.client);
   model = {
     title: view.data.value?.title,
     loading: view.data.isLoading,

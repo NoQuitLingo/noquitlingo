@@ -268,7 +268,7 @@ it("hides the previous account immediately and releases its delayed image", asyn
   expect(obsolete.file!.release).toHaveBeenCalledOnce();
 });
 
-it("expires visible data even when a newer background read remains suspended", async () => {
+it("keeps a mounted image past cache age while background validation remains suspended", async () => {
   const cached = image(
     "blob:expiring",
     Date.now() - MEDIA_CACHE_LIMITS.displayMs + 20,
@@ -283,8 +283,9 @@ it("expires visible data even when a newer background read remains suspended", a
   await act(async () => {
     await vi.advanceTimersByTimeAsync(25);
   });
-  expect(model.data.uri).toBeNull();
-  expect(cached.file!.release).toHaveBeenCalledOnce();
+  expect(model.data.uri).toBe("blob:expiring");
+  expect(model.data.status).toBe("ready");
+  expect(cached.file!.release).not.toHaveBeenCalled();
 });
 
 it("uses a live source for intentionally non-persistent images and stops on decode failure", async () => {
@@ -320,7 +321,7 @@ it("keeps a stale warm cover while storage and validation wait, then withdraws i
 });
 
 it.each(["expiry", "denial", "scope"] as const)(
-  "still withdraws an evicted lazy warm cover on %s",
+  "distinguishes cache age from real withdrawal for an evicted lazy warm cover: %s",
   async (withdrawal) => {
     const cached = image(
       "blob:warm",
@@ -348,8 +349,13 @@ it.each(["expiry", "denial", "scope"] as const)(
         emit({ kind: "scope", scope });
       }
     });
-    expect(model.data.uri).toBeNull();
-    expect(cached.file!.release).toHaveBeenCalledOnce();
+    if (withdrawal === "expiry") {
+      expect(model.data.uri).toBe("blob:warm");
+      expect(cached.file!.release).not.toHaveBeenCalled();
+    } else {
+      expect(model.data.uri).toBeNull();
+      expect(cached.file!.release).toHaveBeenCalledOnce();
+    }
     expect(read).not.toHaveBeenCalled();
   },
 );

@@ -120,9 +120,9 @@ const expectMemoComponent = (component: unknown) => {
 };
 
 describe("DictionaryModal memo sections", () => {
-  it("keeps saved definitions visible during refresh and offers a direct retry", () => {
+  it("keeps usable definitions quiet and offers retry only for an unavailable lookup", () => {
     const retry = jest.fn();
-    render(
+    const { rerender } = render(
       <DictionaryModal
         {...contextualModalProps}
         isInspecting
@@ -146,10 +146,22 @@ describe("DictionaryModal memo sections", () => {
     );
     expect(screen.getByText("A saved definition.")).toBeTruthy();
     expect(
-      screen.getByText(
+      screen.queryByText(
         "Couldn't refresh definitions. Showing saved definitions.",
       ),
-    ).toBeTruthy();
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    rerender(
+      <DictionaryModal
+        {...contextualModalProps}
+        onRetryDictionary={retry}
+        inspectorData={{
+          found: false,
+          sources: [],
+          dictionaryState: "unavailable",
+        }}
+      />,
+    );
     fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);
   });

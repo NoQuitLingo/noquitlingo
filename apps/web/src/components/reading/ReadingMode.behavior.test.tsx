@@ -797,14 +797,15 @@ describe("ReadingMode behavior", () => {
       else Reflect.deleteProperty(navigator, "locks");
     });
 
-    it("shows a saved body before held live state, without starting a writer or accepting a layout zero", async () => {
+    it("waits for required entry state without a temporary reader or layout-zero writes", async () => {
       await seed();
       const held = createDeferred<Response>();
       apiAuthMocks.authFetch.mockReturnValue(held.promise);
       open();
+      await screen.findByRole("status", { name: "Opening reading chapter" });
       expect(
-        await screen.findByTestId("reading-cached-preview"),
-      ).toHaveTextContent("Saved chapter");
+        screen.queryByTestId("reading-cached-preview"),
+      ).not.toBeInTheDocument();
       expect(cacheFixture.trackers).toHaveLength(0);
       expect(apiAuthMocks.apiPut).not.toHaveBeenCalled();
       await act(async () => held.resolve(Response.json(live())));
@@ -831,7 +832,7 @@ describe("ReadingMode behavior", () => {
       const held = createDeferred<Response>();
       apiAuthMocks.authFetch.mockReturnValue(held.promise);
       const view = open();
-      await screen.findByTestId("reading-cached-preview");
+      await screen.findByRole("status", { name: "Opening reading chapter" });
       highlightStateMocks.wordbookWordSet = new Set(["first"]);
       view.rerender(
         <ToastProvider>
@@ -849,7 +850,7 @@ describe("ReadingMode behavior", () => {
       );
     });
 
-    it("ends the display lease even if both new reads are still held", async () => {
+    it("keeps an admitted reader past cache age while background reads remain held", async () => {
       let offset =
         -CLIENT_CACHE_LIMITS.domains["reading-core"].displayMs + 1_000;
       cacheFixture.cache.dispose();
@@ -858,19 +859,25 @@ describe("ReadingMode behavior", () => {
       });
       cacheFixture.cache.setScope(authService.getSessionScope());
       await seed();
-      offset = 0;
-      apiAuthMocks.authFetch.mockImplementation(() => new Promise(() => {}));
       open();
-      await screen.findByTestId("reading-cached-preview");
-      await waitFor(
-        () =>
-          expect(
-            screen.queryByTestId("reading-cached-preview"),
-          ).not.toBeInTheDocument(),
-        { timeout: 2_500 },
+      await ready();
+      offset = 0;
+      const tracker = cacheFixture.trackers[0];
+      apiAuthMocks.authFetch.mockImplementation(() => new Promise(() => {}));
+      await act(async () => {
+        await cacheFixture.cache.refresh(["reading-core"]);
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1_100));
+      });
+      expect(screen.getByTestId("reader-tracker-state")).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("reading-cached-preview"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("resume-anchor")).toHaveTextContent(
+        '"index":1',
       );
-      expect(cacheFixture.trackers).toHaveLength(0);
-      expect(screen.queryByText("Saved chapter")).not.toBeInTheDocument();
+      expect(cacheFixture.trackers).toEqual([tracker]);
     });
 
     it("saves the exiting account's dirty cursor without writing through the next account", async () => {
@@ -923,14 +930,17 @@ describe("ReadingMode behavior", () => {
       ).toBe(1);
     });
 
-    it("keeps failed live state read-only and enables an explicit retry", async () => {
+    it("offers required entry-state recovery without publishing a temporary reader", async () => {
       await seed();
       apiAuthMocks.authFetch.mockResolvedValue(
         new Response(null, { status: 503 }),
       );
       open();
       await screen.findByRole("button", { name: /try again/i });
-      expect(screen.getByTestId("reading-cached-preview")).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("reading-cached-preview"),
+      ).not.toBeInTheDocument();
       expect(cacheFixture.trackers).toHaveLength(0);
       apiAuthMocks.authFetch.mockImplementation(async () =>
         Response.json(live()),
@@ -1018,7 +1028,7 @@ describe("ReadingMode behavior", () => {
       );
     });
 
-    it.each(["invalidation", "adjacent expiry"])(
+    it.each(["invalidation", "foreground"])(
       "refreshes the tracker's actual continuous-reading unit after %s",
       async (reason) => {
         open();
@@ -1049,9 +1059,9 @@ describe("ReadingMode behavior", () => {
             ]),
           );
         } else {
-          await userEvent.click(
-            screen.getByRole("button", { name: "Expire staged pages" }),
-          );
+          await act(async () => {
+            window.dispatchEvent(new Event("online"));
+          });
         }
         await userEvent.click(
           await screen.findByRole("button", {
@@ -1162,12 +1172,12 @@ describe("ReadingMode behavior", () => {
       );
     });
 
-    it("keeps review preview free of trackers and sessions, then retains the session on same-version refresh", async () => {
+    it("prepares review without an interim reader or session, then retains the session on same-version refresh", async () => {
       await seed();
       const held = createDeferred<Response>();
       apiAuthMocks.authFetch.mockReturnValue(held.promise);
       open(true);
-      await screen.findByTestId("reading-cached-preview");
+      await screen.findByRole("status", { name: "Opening reading chapter" });
       expect(
         apiAuthMocks.apiPost.mock.calls.some(([path]) =>
           String(path).endsWith("/sessions"),

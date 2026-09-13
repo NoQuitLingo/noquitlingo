@@ -245,7 +245,7 @@ describe.each([
     await flush();
     expect(mocks.request).toHaveBeenCalledTimes(count);
   });
-  it("expires visible catalog data rather than retaining a mounted snapshot forever", async () => {
+  it("retains an admitted catalog past cache age", async () => {
     vi.useFakeTimers();
     mocks.cache = new ClientReadCache(createMemoryCacheStorage());
     mocks.cache.setScope("alice");
@@ -260,11 +260,11 @@ describe.each([
         CLIENT_CACHE_LIMITS.domains.navigation.displayMs + 1,
       );
     });
-    expect(screen.queryByText(title)).toBeNull();
+    expect(screen.getByText(title)).toBeTruthy();
   });
 });
 
-it("keeps the comic directory after progress expires, without displaying a false new/zero-progress hint", async () => {
+it("retains admitted comic progress without manufacturing a reset at cache age", async () => {
   vi.useFakeTimers();
   mocks.cache = new ClientReadCache(createMemoryCacheStorage());
   mocks.cache.setScope("alice");
@@ -278,7 +278,5 @@ it("keeps the comic directory after progress expires, without displaying a false
     );
   });
   expect(screen.getByText("Saved comic")).toBeTruthy();
-  expect(screen.getByTestId("comic-card").props.accessibilityHint).toBe(
-    "false",
-  );
+  expect(screen.getByTestId("comic-card").props.accessibilityHint).toBe("true");
 });

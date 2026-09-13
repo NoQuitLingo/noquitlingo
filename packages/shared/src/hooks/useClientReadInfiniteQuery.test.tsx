@@ -371,7 +371,7 @@ describe("finite persisted pages with live infinite-query coordination", () => {
     expect(ids()).toEqual(["different library"]);
   });
 
-  it("expires the live prefix absolutely without cancelling a fresh head response", async () => {
+  it("keeps the admitted live prefix past cache age without cancelling a fresh head response", async () => {
     await warm(2);
     await vi.advanceTimersByTimeAsync(
       CLIENT_CACHE_LIMITS.domains.navigation.displayMs - 1000,
@@ -384,8 +384,9 @@ describe("finite persisted pages with live infinite-query coordination", () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
     await flush();
-    expect(hook.data).toBeUndefined();
-    expect(hook.error).toMatchObject({ code: "unavailable" });
+    expect(ids()).toEqual(["0", "1"]);
+    expect(hook.error).toBeNull();
+    expect(hook.isLoading).toBe(false);
     pending.resolve(changed(0, ["fresh"]));
     await flush();
     expect(ids()).toEqual(["fresh"]);
