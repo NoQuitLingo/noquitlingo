@@ -1,7 +1,12 @@
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "./pdfWorkerCompat.mjs?worker&url";
 
+import { authService } from "@lumoralingo/api";
 import { getAccessToken } from "../../api/auth";
+import {
+  getNativePdfSession,
+  isNativePdfSessionActive,
+} from "../../lib/nativePdfSession";
 import type { PdfLoadPolicy } from "../../api/pdf";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 
@@ -256,14 +261,40 @@ export const loadPdfDocument = async (
         documentRevision: options.documentRevision,
       })
     : buildContentAssetUrl(sourceId, assetPath);
-  const token = await getAccessToken().catch(() => "");
+  const nativeSession = getNativePdfSession();
+  const assertNativeRequest = () => {
+    if (
+      options.signal?.aborted ||
+      getNativePdfSession() !== nativeSession ||
+      !isNativePdfSessionActive() ||
+      nativeSession?.sourceId !== sourceId
+    ) {
+      throw createAbortError();
+    }
+  };
+  let lumoraFetch: typeof globalThis.fetch | undefined;
+  if (nativeSession) {
+    assertNativeRequest();
+    const expectedUrl = new URL(url, nativeSession.baseUrl).href;
+    lumoraFetch = async (input, init) => {
+      assertNativeRequest();
+      if (String(input) !== expectedUrl) throw createAbortError();
+      // The shared owner renews and retries this exact Range request once.
+      // Stock PDF.js withCredentials:false still sends same-origin cookies.
+      return authService.authFetch(expectedUrl, {
+        ...init,
+        credentials: "omit",
+      });
+    };
+  }
+  const token = nativeSession ? "" : await getAccessToken().catch(() => "");
   if (options.signal?.aborted) throw createAbortError();
-
   const httpHeaders = token ? { Authorization: `Bearer ${token}` } : {};
   const verifiedFlatPageTree = getVerifiedFlatPageTree(options);
   const loadingTask = pdfjsLib.getDocument({
     url,
     httpHeaders,
+    ...(lumoraFetch ? { lumoraFetch } : {}),
     // The authenticated asset endpoint supports byte ranges. Avoid a
     // competing full-document stream on slow mobile connections.
     disableStream: true,

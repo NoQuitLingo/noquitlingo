@@ -147,6 +147,12 @@ Do not implement unbounded automatic retries in components. Retry policy belongs
 to the domain owner and must distinguish temporary failure from denial,
 conflict, invalid response, and cancellation.
 
+Embedded native PDF may install `setHostTokenRefreshHandler` on its admitted
+host-owned runtime. This delegates a rejected bearer to the bounded native bridge
+before one HTTP retry; it does not enable cookie or refresh-token renewal inside
+the WebView. Runtime retirement clears the handler. Without a handler, host-owned
+requests still return 401 directly (including Desktop Local-Only).
+
 ## Errors And Product Copy
 
 `ApiError` exposes `status`, stable `code`, bounded `params`, `retryable`, and an

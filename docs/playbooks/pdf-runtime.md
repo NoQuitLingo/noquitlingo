@@ -10,20 +10,21 @@ PDF UI, or the Mobile PDF WebView.
 
 ## Ownership Map
 
-| Concern                                            | Owner                                                    |
-| -------------------------------------------------- | -------------------------------------------------------- |
-| PDF metadata, page rendering, and bundle page refs | `app/services/content_providers/pdf/provider.py`         |
-| PDF source identity compatibility API              | `app/services/content_providers/pdf/source_identity.py`  |
-| Shared immutable source snapshots (PDF/EPUB)       | `app/services/content/core/source_snapshot.py`           |
-| Flat page-tree attestation                         | `app/services/content_providers/pdf/page_tree_policy.py` |
-| Serialized/bounded PDFium work                     | `app/services/content_providers/pdf/runtime.py`          |
-| Authenticated bundle and asset HTTP boundary       | `app/api/routers/content_interfaces/content_bundle.py`   |
-| PDF.js worker and document options                 | `apps/web/src/views/pdf/pdfDocumentLoader.ts`            |
-| PDF.js compatibility worker entry                  | `apps/web/src/views/pdf/pdfWorkerCompat.mjs`             |
-| Lumora PDF.js patch                                | `patches/pdfjs-dist@*.patch`                             |
-| Worker/patch release contract                      | `apps/web/scripts/check-pdf-worker-bundle.mjs`           |
-| Desktop/Web reader                                 | `apps/web/src/views/pdf/PdfReaderView.tsx`               |
-| Mobile WebView reader                              | `apps/web/src/views/pdf/MobilePdfReaderView.tsx`         |
+| Concern                                            | Owner                                                           |
+| -------------------------------------------------- | --------------------------------------------------------------- |
+| PDF metadata, page rendering, and bundle page refs | `app/services/content_providers/pdf/provider.py`                |
+| PDF source identity compatibility API              | `app/services/content_providers/pdf/source_identity.py`         |
+| Shared immutable source snapshots (PDF/EPUB)       | `app/services/content/core/source_snapshot.py`                  |
+| Flat page-tree attestation                         | `app/services/content_providers/pdf/page_tree_policy.py`        |
+| Serialized/bounded PDFium work                     | `app/services/content_providers/pdf/runtime.py`                 |
+| Authenticated bundle and asset HTTP boundary       | `app/api/routers/content_interfaces/content_bundle.py`          |
+| PDF.js worker and document options                 | `apps/web/src/views/pdf/pdfDocumentLoader.ts`                   |
+| PDF.js compatibility worker entry                  | `apps/web/src/views/pdf/pdfWorkerCompat.mjs`                    |
+| Lumora PDF.js patch                                | `patches/pdfjs-dist@*.patch`                                    |
+| Worker/patch release contract                      | `apps/web/scripts/check-pdf-worker-bundle.mjs`                  |
+| Desktop/Web reader                                 | `apps/web/src/views/pdf/PdfReaderView.tsx`                      |
+| Native reading-time owner                          | `apps/mobile/src/features/pdf-webview/usePdfReadingActivity.ts` |
+| Mobile WebView reader                              | `apps/web/src/views/pdf/MobilePdfReaderView.tsx`                |
 
 ## Reader Boundaries
 
@@ -57,8 +58,20 @@ conflicts offer a direct reload instead of an automatic retry loop.
 
 Bootstrap credentials are injected into an ephemeral JS object and consumed into
 in-memory token storage, never into the browser account registry or legacy token
-keys. `AuthService` host-owned mode sends bearer requests without cookies and
-returns 401 to the native owner; it never renews credentials itself. Do not invent
+keys. `AuthService` host-owned mode sends bearer requests without cookies. The embedded
+runtime delegates a 401 to a bounded, coalesced native credential request and retries
+the original HTTP request once; it never renews credentials itself. Credential
+replies are correlated to that request and do not restart the WebView. Native PDF.js
+HTTP(S) reads use the same `AuthService` through the pinned display build's
+`lumoraFetch` callback: initial and Range requests omit cookies and a 401 retries
+that exact request once, without replacing the PDF.js document or moving its
+viewport. `withCredentials: false` alone is insufficient: stock Fetch still sends
+same-origin cookies, which can mask an expired bearer. Seed a same-origin cookie
+when testing omission and inspect Playwright `allHeaders()` or CDP extra-info
+headers; the abbreviated header view is not evidence of cookie absence. Keep the
+callback bound to this document/session and retain cancellation and retirement fences. Terminal
+byte failures must not start a second UI-level credential/reload loop. Final denial
+still withdraws protected content. Do not invent
 an expiry or extend cached admission when a token changes. The configured backend
 is immutable for this lifetime, including on a Vite dev port; a bridge command
 cannot replace it. All commands and replies carry the session/scope/source
@@ -69,7 +82,14 @@ accepting a message origin must never permit navigation to another same-origin
 page or bypass the session/scope/source envelope.
 
 The native bootstrap uses `NativePdfReaderApp`, not the ordinary browser
-AuthProvider/background-job tree. An ordinary browser at `/mobile-pdf` still uses
+AuthProvider/background-job tree. Its initial and live theme use the native resolved
+theme through the real Web `data-theme` token selector, never WebView preferences.
+Native owns PDF reading-time reporting to `/api/content/activity`: start only after
+a page renders, accrue while focused/foreground within the interaction idle window,
+and flush on blur/background/exit. Use `update_resume: false` with the indexed
+document revision; PDF time contributes to Reading, not the Comic-oriented Visual
+bucket. Activity never writes a resume anchor; bookmarks retain their own owner. The WebView sends only scoped rendered-page
+and throttled interaction signals, not caller-selected durations. An ordinary browser at `/mobile-pdf` still uses
 normal authenticated routing. The reader uses the shared manifest/local-bookmark
 model: directory first, durable same-revision resume without HTTP, no zero-page
 save on failed remote reads, and no late resume jump after user navigation. Same-version validation must not reload PDF.js merely
@@ -185,9 +205,19 @@ packaged build as `Setting up fake worker failed`.
 
 - the compatibility worker imports a bundled relative worker asset;
 - no emitted module retains the unresolved bare worker specifier;
+- the installed PDF.js display build retains the caller-owned HTTP fetch seam,
+  including the full read and subsequent Range reads;
 - the installed PDF.js worker still contains the Lumora flat-page-tree patch;
 - a synthetic verified flat tree loads a middle page within the bounded Range
   request contract and stale attestation falls back safely.
+
+After any patch edit, including context-only changes, regenerate the lockfile
+with pinned pnpm and `--no-optimistic-repeat-install`; see the
+[lockfile restore procedure](local-environment-troubleshooting.md#pnpm-reports-up-to-date-after-a-lockfile-only-restore).
+Verify `pnpm install --frozen-lockfile` in a clean checkout. Keep the PDF.js patch
+LF-normalized through `.gitattributes` so Windows checkout does not change applied
+vendor bytes. Installed-artifact checks alone do not validate the committed patch
+checksum.
 
 A `pdfjs-dist` upgrade is not complete until the repository patch applies to the
 new version and this build gate passes. Upgrading the package alone can silently

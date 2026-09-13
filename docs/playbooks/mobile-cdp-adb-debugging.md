@@ -99,7 +99,7 @@ Do not hide fallback evidence behind Argent wrappers. If Argent cannot discover 
 - On multi-display Android devices, a successful gesture response can still target the wrong display. Verify the intended control changed; if needed, use `adb -s <device> shell input -d <display-id> tap <x> <y>` with the verified app display and measured screen coordinates.
 - Accessibility trees include off-screen nodes with negative bounds. Preserve coordinate signs and require visible, non-empty bounds before tapping; the node's presence or accessibility class alone is not proof of an actionable target.
 - In Windows Git Bash, slash-prefixed Node arguments such as `/sources` may be converted to Windows paths. Scope `MSYS_NO_PATHCONV=1` to route-assertion commands, or use PowerShell; an assertion failure from argument conversion is a preflight failure, not a routing regression.
-- A debugger evaluator may not await an RN promise wrapper as a native JavaScript promise. For asynchronous diagnostics, store only a sanitized result in a temporary probe, collect it after completion and delete it. Do not confuse a returned promise object with a completed health/API check, or add debugger polling inside a timed interaction.
+- A debugger evaluator may serialize an RN promise wrapper (for example `_x`/`_y` fields) instead of awaiting it. Use an owned, bounded completion probe; collect the sanitized result and delete the probe. Validate required result fields and persist a valid restoration snapshot on the host **before** changing accounts or settings. Never treat a returned promise object as a completed operation, infer missing restoration state from timestamps, or add debugger polling inside a timed interaction.
 
 ### Dedicated WebView Automation Pitfalls
 
@@ -109,8 +109,11 @@ A dedicated WebView is part of a native navigation boundary, not a general brows
 - Do not use CDP `page.goto(...)` to force the WebView onto a route that the native navigation allowlist would reject. Such a run may isolate Web code, but it must be labeled synthetic rather than reported as a native journey.
 - When attached to an app-owned Android WebView, disconnect the CDP session instead of calling Playwright/Puppeteer `browser.close()`. Closing the attached browser can destroy the inspected WebView rather than merely detach the debugger.
 - For repeated WebView-creation timing, first leave the screen and confirm the previous target disappeared. React Navigation may retain an off-screen WebView; restart the app between runs when target lifetime is uncertain.
+- Rebuilding hosted Web assets does not prove a WebView loaded them: a PWA service worker can still serve the previous shell. Compare the live entry-module hash with the current build and inspect service-worker control. Reset registrations only on an explicitly isolated test origin; do not clear personal cookies, caches, or business stores to make a test pass.
 - Discover dynamic cards and controls from the RN component tree or semantic labels immediately before interaction. Home/Continue ordering can change with recent activity, so fixed tap coordinates are not a stable benchmark entry.
 - Use Canvas pixels, semantic state, CDP events, and native timing as readiness evidence. Do not add screenshot capture to a timed path; capture visual evidence separately only when required.
+- A compressed UIAutomator tree can omit a visible WebView's controls. Check the resumed application and use an uncompressed, app-scoped tree before declaring the reader empty. Ignore off-screen or empty bounds.
+- Reader bridge events are nested in the session envelope's `message`; counting only top-level `type` silently misses them. Keep metadata observers bounded and never retain raw credential, cache, or progress payloads.
 
 If automation temporarily changes screen timeout or keep-awake state, record the previous values and restore them during teardown.
 

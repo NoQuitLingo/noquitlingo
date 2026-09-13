@@ -265,6 +265,7 @@ interface PdfJsPageProps {
   onSavedHighlightClick?: (event: PdfSavedHighlightClick) => void;
   onRenderError?: (error: unknown) => void;
   onRenderSuccess?: () => void;
+  onCanvasRenderSuccess?: () => void;
 }
 
 const normalizeLookupText = (value: string) =>
@@ -587,6 +588,7 @@ export function PdfJsPage({
   onSavedHighlightClick,
   onRenderError,
   onRenderSuccess,
+  onCanvasRenderSuccess,
 }: PdfJsPageProps) {
   const { formatter, t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -594,6 +596,7 @@ export function PdfJsPage({
   const textLayerRef = useRef<HTMLDivElement | null>(null);
   const onRenderErrorRef = useRef(onRenderError);
   const onRenderSuccessRef = useRef(onRenderSuccess);
+  const onCanvasRenderSuccessRef = useRef(onCanvasRenderSuccess);
   const onSavedHighlightClickRef = useRef(onSavedHighlightClick);
   const touchSelectionRef = useRef<{
     x: number;
@@ -616,6 +619,10 @@ export function PdfJsPage({
   useEffect(() => {
     onRenderSuccessRef.current = onRenderSuccess;
   }, [onRenderSuccess]);
+
+  useEffect(() => {
+    onCanvasRenderSuccessRef.current = onCanvasRenderSuccess;
+  }, [onCanvasRenderSuccess]);
 
   useEffect(() => {
     onSavedHighlightClickRef.current = onSavedHighlightClick;
@@ -701,6 +708,7 @@ export function PdfJsPage({
         });
         await renderTask.promise;
         if (cancelled) return;
+        onCanvasRenderSuccessRef.current?.();
 
         const textLayer = textLayerRef.current;
         const pageElement = pageRef.current;

@@ -8,7 +8,13 @@ let active = false;
 const listeners = new Set<() => void>();
 
 export function readNativePdfBootstrap():
-  { session: PdfReaderSession; accessToken: string } | "browser" | null {
+  | {
+      session: PdfReaderSession;
+      accessToken: string;
+      colorScheme?: "light" | "dark";
+    }
+  | "browser"
+  | null {
   if (typeof window.ReactNativeWebView?.postMessage !== "function")
     return "browser";
   const value = window.__lumoraNativePdfBootstrap;
@@ -31,7 +37,14 @@ export function readNativePdfBootstrap():
       row.accessToken.length > 32_768
     )
       return null;
-    return { session: parsed, accessToken: row.accessToken };
+    return {
+      session: parsed,
+      accessToken: row.accessToken,
+      colorScheme:
+        row.colorScheme === "light" || row.colorScheme === "dark"
+          ? row.colorScheme
+          : undefined,
+    };
   } catch {
     return null;
   }

@@ -39,6 +39,10 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   their normal network semantics; no whole-query persistence is installed.
 
 - Mobile stack is React Native + Expo + NativeWind.
+- With Expo SDK 57, import navigation hooks such as `useIsFocused` from
+  `expo-router` (or the matching supported `expo-router/*` entry), not directly
+  from `@react-navigation/*`. Do not add the retired direct dependency to repair
+  a Metro import error.
 - Core concerns include audio background tasks, native Reading rendering, voice PTT, Zustand persistence, and SSE streaming.
 - Voice setup and HTTPS/device troubleshooting live in [Mobile Voice Debugging](mobile-voice-debugging.md).
 - For performance changes, use [Mobile React Profiler](mobile-react-profiler.md) for evidence and [Performance Regression Contracts](frontend-mobile-testing.md#performance-regression-contracts) for deterministic work bounds. Keep scenario-specific numbers in reports, not architecture budgets.

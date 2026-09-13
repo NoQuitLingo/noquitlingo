@@ -101,7 +101,7 @@ describe("native PDF runtime", () => {
     const before = { ...localStorage };
     const fetch = vi
       .fn()
-      .mockResolvedValue(new Response(null, { status: 401 }));
+      .mockResolvedValue(new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     const runtime = await import("./nativePdfRuntime");
     const { authService } = await import("@lumoralingo/api");
@@ -122,9 +122,189 @@ describe("native PDF runtime", () => {
     const response = await authService.authFetch("/api/content/bundle", {
       credentials: "include",
     });
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(200);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][1].credentials).toBe("omit");
+  });
+
+  it("coalesces HTTP and PDF.js renewal, correlates replies, and retries each original request once", async () => {
+    const owner = session();
+    window.__lumoraNativePdfBootstrap = {
+      session: owner,
+      accessToken: "native-token",
+    };
+    const runtime = await import("./nativePdfRuntime");
+    const { authService } = await import("@lumoralingo/api");
+    runtime.initializeNativePdfRuntime();
+    const seen: Array<{
+      url: unknown;
+      bearer: string | null;
+      body: unknown;
+      credentials: unknown;
+    }> = [];
+    const fetch = vi.fn(async (url: unknown, options: RequestInit) => {
+      const bearer = new Headers(options.headers).get("authorization");
+      seen.push({
+        url,
+        bearer,
+        body: options.body,
+        credentials: options.credentials,
+      });
+      return new Response(null, {
+        status: bearer === "Bearer native-token" ? 401 : 200,
+      });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const refresh = vi.spyOn(authService, "refreshAccessToken");
+    const post = vi.mocked(window.ReactNativeWebView!.postMessage);
+    const requests = [
+      authService.authFetch("/api/content/bundle", {
+        method: "POST",
+        body: "original-body",
+        credentials: "include",
+      }),
+      authService.authFetch("/api/content/progress"),
+    ];
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(post).toHaveBeenCalledTimes(1);
+    });
+    const { requestId } = JSON.parse(post.mock.calls[0][0]).message;
+    expect(JSON.parse(post.mock.calls[0][0]).message).toEqual({
+      type: "PDF_AUTH_REQUIRED",
+      sourceId: owner.sourceId,
+      requestId,
+    });
+    const bytes = runtime.refreshNativePdfAuthentication("native-token");
+    expect(post).toHaveBeenCalledTimes(1);
+    const reply = { type: "SET_AUTH", requestId, accessToken: "renewed-token" };
+    for (const [scope, message] of [
+      [owner, { ...reply, requestId: requestId + 1 }],
+      [{ ...owner, id: "retired-native-session" }, reply],
+    ] as const) {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: wrapPdfReaderMessage(scope, message),
+        }),
+      );
+      expect(await authService.getAccessToken()).toBe("native-token");
+      expect(fetch).toHaveBeenCalledTimes(2);
+    }
+    window.dispatchEvent(
+      new MessageEvent("message", { data: wrapPdfReaderMessage(owner, reply) }),
+    );
+    const [first, second] = await Promise.all(requests);
+    await bytes;
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(seen).toEqual([
+      {
+        url: `${owner.baseUrl}/api/content/bundle`,
+        bearer: "Bearer native-token",
+        body: "original-body",
+        credentials: "omit",
+      },
+      {
+        url: `${owner.baseUrl}/api/content/progress`,
+        bearer: "Bearer native-token",
+        body: undefined,
+        credentials: "omit",
+      },
+      {
+        url: `${owner.baseUrl}/api/content/bundle`,
+        bearer: "Bearer renewed-token",
+        body: "original-body",
+        credentials: "omit",
+      },
+      {
+        url: `${owner.baseUrl}/api/content/progress`,
+        bearer: "Bearer renewed-token",
+        body: undefined,
+        credentials: "omit",
+      },
+    ]);
+    expect(refresh).not.toHaveBeenCalled();
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: wrapPdfReaderMessage(owner, {
+          ...reply,
+          accessToken: "late-token",
+        }),
+      }),
+    );
+    expect(await authService.getAccessToken()).toBe("renewed-token");
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("returns a final denial after one retry without recursive renewal", async () => {
+    const owner = session();
+    window.__lumoraNativePdfBootstrap = {
+      session: owner,
+      accessToken: "native-token",
+    };
+    const runtime = await import("./nativePdfRuntime");
+    const { authService } = await import("@lumoralingo/api");
+    runtime.initializeNativePdfRuntime();
+    const fetch = vi.fn(async () => new Response(null, { status: 401 }));
+    vi.stubGlobal("fetch", fetch);
+    const post = vi.mocked(window.ReactNativeWebView!.postMessage);
+    const request = authService.authFetch("/api/content/bundle");
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    const { requestId } = JSON.parse(post.mock.calls[0][0]).message;
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: wrapPdfReaderMessage(owner, {
+          type: "SET_AUTH",
+          requestId,
+          accessToken: "still-rejected-token",
+        }),
+      }),
+    );
+    expect((await request).status).toBe(401);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("bounds a lost credential reply, ignores its late response, and rejects renewal on retirement", async () => {
+    vi.useFakeTimers();
+    const owner = session();
+    window.__lumoraNativePdfBootstrap = {
+      session: owner,
+      accessToken: "native-token",
+    };
+    const runtime = await import("./nativePdfRuntime");
+    const { authService } = await import("@lumoralingo/api");
+    runtime.initializeNativePdfRuntime();
+    const post = vi.mocked(window.ReactNativeWebView!.postMessage);
+    const first = expect(
+      runtime.refreshNativePdfAuthentication("native-token"),
+    ).rejects.toMatchObject({ status: 503 });
+    const firstId = JSON.parse(post.mock.calls[0][0]).message.requestId;
+    await vi.advanceTimersByTimeAsync(15_001);
+    await first;
+    const second = expect(
+      runtime.refreshNativePdfAuthentication("native-token"),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(JSON.parse(post.mock.calls[1][0]).message.requestId).toBeGreaterThan(
+      firstId,
+    );
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: wrapPdfReaderMessage(owner, {
+          type: "SET_AUTH",
+          requestId: firstId,
+          accessToken: "late-token",
+        }),
+      }),
+    );
+    expect(await authService.getAccessToken()).toBe("native-token");
+    window.dispatchEvent(new Event("pagehide"));
+    await second;
+    expect(await authService.getAccessToken()).toBeNull();
+    await expect(
+      runtime.refreshNativePdfAuthentication(),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(post).toHaveBeenCalledTimes(2);
   });
 
   it("retires synchronously, rejects late responses and tokens, and never resolves URLs through a different browser account", async () => {

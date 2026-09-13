@@ -79,6 +79,19 @@ describe("mobile PDF bridge", () => {
     ).toBeNull();
   });
 
+  it("leaves correlated credential replies to the runtime, never the UI reload handler", () => {
+    for (const requestId of [1, 2, null, "1", -1]) {
+      expect(
+        parseNativeToPdfReaderMessage({
+          type: "SET_AUTH",
+          accessToken: "renewed-token",
+          requestId,
+          retry: true,
+        }),
+      ).toBeNull();
+    }
+  });
+
   it("posts reader messages to React Native WebView when available", () => {
     const postMessage = vi.fn();
     window.ReactNativeWebView = { postMessage };

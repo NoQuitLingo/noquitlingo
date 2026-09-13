@@ -1,8 +1,63 @@
 diff --git a/build/pdf.mjs b/build/pdf.mjs
-index 184f0cfc3275aff6d68b8abce5c6344d39887399..8e66c3d4621ff37298f4392ed8ae698174a37d9f 100644
+index 184f0cfc3275aff6d68b8abce5c6344d39887399..4f5ef927d60466817bd2eb64c56029dd6e6ab98e 100644
 --- a/build/pdf.mjs
 +++ b/build/pdf.mjs
-@@ -15232,6 +15232,10 @@ function getDocument(src = {}) {
+@@ -13407,12 +13407,13 @@ function ensureResponseOrigin(rangeOrigin, origin) {
+-function fetchUrl(url, headers, withCredentials, abortController) {
+-  return fetch(url, {
++function fetchUrl(url, headers, withCredentials, abortController, lumoraFetch) {
++  const options = {
+     method: "GET",
+     headers,
+     signal: abortController.signal,
+     mode: "cors",
+     credentials: withCredentials ? "include" : "same-origin",
+     redirect: "follow"
+-  });
++  };
++  return lumoraFetch ? lumoraFetch(url, options) : fetch(url, options);
+ }
+ function ensureResponseStatus(status, url) {
+   if (status !== 200 && status !== 206) {
+@@ -13450,11 +13451,12 @@ class PDFFetchStreamReader extends BasePDFStreamReader {
+       disableStream,
+       rangeChunkSize,
+       url,
+-      withCredentials
++      withCredentials,
++      lumoraFetch
+     } = stream._source;
+     this._isStreamingSupported = !disableStream;
+     const headers = new Headers(stream.headers);
+-    fetchUrl(url, headers, withCredentials, this._abortController).then(response => {
++    fetchUrl(url, headers, withCredentials, this._abortController, lumoraFetch).then(response => {
+       stream._responseOrigin = getResponseOrigin(response.url);
+       ensureResponseStatus(response.status, url);
+       this._reader = response.body.getReader();
+@@ -13509,11 +13511,12 @@ class PDFFetchStreamRangeReader extends BasePDFStreamRangeReader {
+     super(stream, begin, end);
+     const {
+       url,
+-      withCredentials
++      withCredentials,
++      lumoraFetch
+     } = stream._source;
+     const headers = new Headers(stream.headers);
+     headers.append("Range", `bytes=${begin}-${end - 1}`);
+-    fetchUrl(url, headers, withCredentials, this._abortController).then(response => {
++    fetchUrl(url, headers, withCredentials, this._abortController, lumoraFetch).then(response => {
+       const responseOrigin = getResponseOrigin(response.url);
+       ensureResponseOrigin(responseOrigin, stream._responseOrigin);
+       ensureResponseStatus(response.status, url);
+@@ -15209,6 +15212,7 @@ function getDocument(src = {}) {
+   const data = src.data ? getDataProp(src.data) : null;
+   const httpHeaders = src.httpHeaders || null;
+   const withCredentials = src.withCredentials === true;
++  const lumoraFetch = typeof src.lumoraFetch === "function" ? src.lumoraFetch : null;
+   const password = src.password ?? null;
+   const rangeTransport = src.range instanceof PDFDataRangeTransport ? src.range : null;
+   const rangeChunkSize = Number.isInteger(src.rangeChunkSize) && src.rangeChunkSize > 0 ? src.rangeChunkSize : 2 ** 16;
+@@ -15232,6 +15236,10 @@ function getDocument(src = {}) {
    const disableRange = src.disableRange === true;
    const disableStream = src.disableStream === true;
    const disableAutoFetch = src.disableAutoFetch === true;
@@ -13,7 +68,7 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..8e66c3d4621ff37298f4392ed8ae6981
    const pdfBug = src.pdfBug === true;
    const CanvasFactory = src.CanvasFactory || (isNodeJS ? NodeCanvasFactory : DOMCanvasFactory);
    const FilterFactory = src.FilterFactory || (isNodeJS ? NodeFilterFactory : DOMFilterFactory);
-@@ -15276,6 +15280,7 @@ function getDocument(src = {}) {
+@@ -15276,6 +15284,7 @@ function getDocument(src = {}) {
      rangeChunkSize,
      docBaseUrl,
      enableXfa,
@@ -21,6 +76,20 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..8e66c3d4621ff37298f4392ed8ae6981
      evaluatorOptions: {
        maxImageSize,
        disableFontFace,
+@@ -15319,11 +15328,12 @@ function getDocument(src = {}) {
+         disableStream
+       });
+     } else if (url) {
+-      const NetworkStream = getNetworkStream(url);
++      const NetworkStream = lumoraFetch ? PDFFetchStream : getNetworkStream(url);
+       networkStream = new NetworkStream({
+         url,
+         httpHeaders,
+         withCredentials,
++        lumoraFetch,
+         rangeChunkSize,
+         disableRange,
+         disableStream
 diff --git a/build/pdf.worker.mjs b/build/pdf.worker.mjs
 index 66ae0d0b2282d6763eaa00b53983964e07b295dd..e9e56cd82b399fc6d266a3a7cd63f6b497dbbb5e 100644
 --- a/build/pdf.worker.mjs
@@ -124,10 +193,23 @@ index 66ae0d0b2282d6763eaa00b53983964e07b295dd..e9e56cd82b399fc6d266a3a7cd63f6b4
          rangeChunkSize
        };
 diff --git a/types/src/display/api.d.ts b/types/src/display/api.d.ts
-index f2d1391deca004617c8494118c3970c3bccaa588..cd648e4fbae0238d03153286f3cb6ea56f962d35 100644
+index f2d1391deca004617c8494118c3970c3bccaa588..9974a37304cd51442dbaddda7776409b3f4eb766 100644
 --- a/types/src/display/api.d.ts
 +++ b/types/src/display/api.d.ts
-@@ -190,6 +190,13 @@ export type DocumentInitParameters = {
+@@ -32,6 +32,12 @@ export type DocumentInitParameters = {
+      * as cookies or authorization headers. The default is `false`.
+      */
+     withCredentials?: boolean | undefined;
++    /**
++     * - LumoraLingo-only caller-owned HTTP(S) fetch for the initial and Range
++     * requests. The display layer retains the callback; it is not sent to a worker.
++     * The caller owns credentials, bounded retries, and its session fence.
++     */
++    lumoraFetch?: typeof globalThis.fetch | undefined;
+     /**
+      * - For decrypting password-protected PDFs.
+      */
+@@ -190,6 +196,13 @@ export type DocumentInitParameters = {
       * disabling of pre-fetching to work correctly.
       */
      disableAutoFetch?: boolean | undefined;

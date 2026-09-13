@@ -1,6 +1,6 @@
-export function createTwoPagePdfBytes() {
+export function createTwoPagePdfBytes(paddingBytes = 0) {
   const stream = (label: string) => {
-    const text = `BT /F1 18 Tf 40 500 Td (${label}) Tj ET\n`;
+    const text = `BT /F1 18 Tf 40 500 Td (${label}) Tj ET\n${" ".repeat(paddingBytes)}`;
     return `<< /Length ${Buffer.byteLength(text)} >>\nstream\n${text}endstream`;
   };
   const objects = [

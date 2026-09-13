@@ -47,7 +47,10 @@ vi.mock("react-native-webview", () => ({
 vi.mock("expo-crypto", () => ({
   randomUUID: () => `native-pdf-test-session-${++mocks.serial}`,
 }));
-vi.mock("expo-router", () => ({ useRouter: () => ({ back: mocks.back }) }));
+vi.mock("expo-router", () => ({
+  useRouter: () => ({ back: mocks.back }),
+  useIsFocused: () => true,
+}));
 vi.mock("../../utils/ttsAudio", () => ({
   TtsPlaybackSession: class {
     stop = mocks.stopTts;
@@ -430,6 +433,58 @@ describe("native PDF host lifetime", () => {
     );
   });
 
+  it("coalesces native renewal and replies to each request without replacing the reader", async () => {
+    let resolve!: () => void;
+    vi.mocked(authService.refreshAccessToken).mockImplementation(
+      () =>
+        new Promise<void>((done) => {
+          resolve = done;
+        }),
+    );
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    await screen.findByTestId("native-pdf-webview");
+    const props = mocks.props;
+    const owner = bootstrap(props).session;
+    const replies = () =>
+      mocks.inject.mock.calls.flatMap(([script]) => {
+        const literal = /data: (".*") }/.exec(script)?.[1];
+        return literal
+          ? [unwrapPdfReaderMessage(JSON.parse(literal), owner)]
+          : [];
+      });
+    await act(async () => {
+      message(props, {
+        type: "PDF_AUTH_REQUIRED",
+        sourceId: owner.sourceId,
+        requestId: 7,
+      });
+      message(props, {
+        type: "PDF_AUTH_REQUIRED",
+        sourceId: owner.sourceId,
+        requestId: 8,
+      });
+    });
+    await waitFor(() =>
+      expect(authService.refreshAccessToken).toHaveBeenCalledTimes(1),
+    );
+    await act(async () => {
+      credentials.set("access_token", "renewed-native-token");
+      resolve();
+    });
+    await waitFor(() => {
+      for (const requestId of [7, 8]) {
+        expect(replies()).toContainEqual({
+          type: "SET_AUTH",
+          requestId,
+          accessToken: "renewed-native-token",
+        });
+      }
+    });
+    expect(authService.refreshAccessToken).toHaveBeenCalledTimes(1);
+    expect(bootstrap().session.id).toBe(owner.id);
+    expect(mocks.stopLoading).not.toHaveBeenCalled();
+  });
+
   it("replaces the WebView during batched A -> B -> A and rejects old messages and a held auth completion", async () => {
     let resolve!: () => void;
     vi.mocked(authService.refreshAccessToken).mockImplementation(
@@ -444,11 +499,9 @@ describe("native PDF host lifetime", () => {
     const oldOwner = bootstrap(oldProps).session;
     await act(async () => {
       message(oldProps, {
-        type: "PDF_ERROR",
+        type: "PDF_AUTH_REQUIRED",
         sourceId: "pdf:book:0",
-        code: "auth_required",
-        status: 401,
-        retryable: true,
+        requestId: 41,
       });
     });
     await waitFor(() =>

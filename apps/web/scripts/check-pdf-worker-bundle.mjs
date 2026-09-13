@@ -3,7 +3,10 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { verifyPdfFlatPageTreePatch } from "./verify-pdf-flat-page-tree-patch.mjs";
+import {
+  verifyPdfFlatPageTreePatch,
+  verifyPdfHttpFetchPatch,
+} from "./verify-pdf-flat-page-tree-patch.mjs";
 
 const unresolvedWorkerSpecifier = "pdfjs-dist/build/pdf.worker.mjs";
 const assetsDirectory = fileURLToPath(
@@ -31,6 +34,11 @@ if (
 ) {
   violations.push(
     "installed PDF.js display build is missing the verified page-tree option",
+  );
+}
+if (!installedPdfSource.includes('typeof src.lumoraFetch === "function"')) {
+  violations.push(
+    "installed PDF.js display build is missing the scoped HTTP fetch callback",
   );
 }
 if (
@@ -68,6 +76,17 @@ for (const assetName of moduleAssetNames) {
       );
     }
   }
+}
+
+if (
+  ![...moduleAssets.values()].some(
+    (contents) =>
+      contents.includes(".lumoraFetch") && contents.includes("._source"),
+  )
+) {
+  violations.push(
+    "emitted PDF.js display bundle is missing the scoped HTTP fetch seam",
+  );
 }
 
 const compatibilityWorkerNames = moduleAssetNames.filter((name) =>
@@ -108,9 +127,10 @@ if (compatibilityWorkerNames.length !== 1) {
 
 try {
   await verifyPdfFlatPageTreePatch();
+  await verifyPdfHttpFetchPatch();
 } catch (error) {
   violations.push(
-    `verified flat page-tree behavior check failed: ${error instanceof Error ? error.message : String(error)}`,
+    `PDF patch behavior check failed: ${error instanceof Error ? error.message : String(error)}`,
   );
 }
 

@@ -151,6 +151,12 @@ com.lumoralingo.practice` followed by relaunch can recover stale process state
   `diagnostics/metro-*.log` files to confirm any EMFILE restart and resume. This
   recovery makes the review command bounded and resumable; it is not proof that
   the remaining Windows handle leak has been eliminated.
+- Controlled-test containment: use a test-owned no-watch Metro with
+  `CI=1 pnpm --filter @lumoralingo/mobile exec expo start --dev-client --lan --max-workers 2`.
+  Keep development debugging enabled; this is not `--no-dev` or a production fix.
+  Explicitly restart Metro and the app after edits, then verify the loaded bundle
+  and reader route. Preserve accounts, downloads, bookmarks, database evidence
+  and original reverse mappings; never clear app data to recover the test.
 
 ## Linux Argent Android emulator exits before ADB registration
 

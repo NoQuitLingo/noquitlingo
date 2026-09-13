@@ -23,8 +23,16 @@ type NativePdfFixtureWindow = Window & {
 
 test("native-hosted PDF restores its scoped directory without browser auth, fences live progress, and retires the bridge", async ({
   page,
+  baseURL,
 }) => {
   const sourceId = "pdf:native-cache:0";
+  await page.context().addCookies([
+    {
+      name: "native-pdf-must-ignore-cookie",
+      value: "unrelated-browser-session",
+      url: new URL(baseURL!).origin,
+    },
+  ]);
   // Native transport is simulated, but the production host validator/handler is
   // real. This storage survives WebView reloads outside the browser context.
   const nativeDisk = createMemoryCacheStorage();
@@ -112,7 +120,10 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   page.on("pageerror", (error) =>
     console.error("Native PDF fixture runtime error:", error.message),
   );
-  const bytes = createTwoPagePdfBytes();
+  // Force both the initial HTTP read and subsequent Range reads through the
+  // real PDF.js display build. withCredentials:false alone leaks this cookie.
+  const bytes = createTwoPagePdfBytes(40_000);
+  let rangeReads = 0;
   const revision = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
   await page.addInitScript(
     ({ token, sourceId }) => {
@@ -177,10 +188,12 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       await route.fulfill({ status: 204 });
       return true;
     }
+    const requestHeaders = await route.request().allHeaders();
     expect(
-      route.request().headers().authorization,
+      requestHeaders.authorization,
       `Native credential on ${url.pathname}`,
     ).toBe(`Bearer ${e2eAccessToken}`);
+    expect(requestHeaders.cookie, `Cookie on ${url.pathname}`).toBeUndefined();
     if (
       url.pathname === "/api/content/bundle" ||
       url.pathname === "/api/content/progress" ||
@@ -279,7 +292,25 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
         });
         return true;
       }
-      await route.fulfill({ contentType: "application/pdf", body: bytes });
+      const range = requestHeaders.range?.match(/^bytes=([0-9]+)-([0-9]+)$/);
+      if (range) rangeReads++;
+      const begin = range ? Number(range[1]) : 0;
+      const end = range
+        ? Math.min(Number(range[2]) + 1, bytes.length)
+        : bytes.length;
+      await route.fulfill({
+        status: range ? 206 : 200,
+        contentType: "application/pdf",
+        headers: {
+          "Accept-Ranges": "bytes",
+          "Content-Length": String(end - begin),
+          "Content-Encoding": "identity",
+          ...(range
+            ? { "Content-Range": `bytes ${begin}-${end - 1}/${bytes.length}` }
+            : {}),
+        },
+        body: bytes.subarray(begin, end),
+      });
       return true;
     }
     if (url.pathname === "/api/content/annotations") {
@@ -310,6 +341,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   ).toBeVisible();
   await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
   await expect(page.getByLabel("PDF page 2 canvas")).toBeVisible();
+  await expect.poll(() => rangeReads).toBeGreaterThan(0);
   expect(authRequests).toEqual([]);
   expect(writes).toEqual([]);
   expect(

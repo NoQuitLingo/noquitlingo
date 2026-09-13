@@ -41,6 +41,8 @@ export type PdfReaderErrorOperation =
   | "progress";
 
 export type PdfReaderToNativeMessage =
+  | { type: "PDF_PAGE_RENDERED"; sourceId: string; pageIndex: number }
+  | { type: "PDF_INTERACTION"; sourceId: string }
   | {
       type: "PDF_READY";
       sourceId: string;
@@ -111,6 +113,8 @@ export const parseNativeToPdfReaderMessage = (
 
   switch (parsed.type) {
     case "SET_AUTH":
+      // Correlated credential replies belong to the runtime, not UI reloads.
+      if (parsed.requestId !== undefined) return null;
       if (
         (typeof parsed.accessToken === "string" ||
           parsed.accessToken === null) &&

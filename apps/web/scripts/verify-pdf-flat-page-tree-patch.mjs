@@ -149,3 +149,68 @@ export const verifyPdfFlatPageTreePatch = async () => {
   await loadWithPolicyPageCount(PDF_PAGE_COUNT + 1);
   return trustedRequestCount;
 };
+
+/** Exercise the installed display build, not a mocked getDocument call. */
+export const verifyPdfHttpFetchPatch = async () => {
+  installPdfJsNodePolyfills();
+  const { getDocument } = await import("pdfjs-dist/build/pdf.mjs");
+  const bytes = buildFlatPageTreePdf();
+  const url = "https://pdf-fetch.test/document";
+  const requests = [];
+  const task = getDocument({
+    url,
+    httpHeaders: { Authorization: "Bearer synthetic-test-token" },
+    disableStream: true,
+    disableAutoFetch: true,
+    rangeChunkSize: RANGE_CHUNK_SIZE,
+    lumoraVerifiedFlatPageTree: { pageCount: PDF_PAGE_COUNT },
+    verbosity: 0,
+    lumoraFetch: async (input, options) => {
+      if (String(input) !== url || options.method !== "GET") {
+        throw new Error("PDF fetch callback changed the document request");
+      }
+      const headers = new Headers(options.headers);
+      if (headers.get("Authorization") !== "Bearer synthetic-test-token") {
+        throw new Error("PDF fetch callback lost the caller's headers");
+      }
+      const range = headers.get("Range");
+      requests.push({ range, signal: options.signal });
+      const match = range?.match(/^bytes=([0-9]+)-([0-9]+)$/);
+      if (range && !match) throw new Error("Unexpected PDF Range request");
+      const begin = match ? Number(match[1]) : 0;
+      const end = match
+        ? Math.min(Number(match[2]) + 1, bytes.length)
+        : bytes.length;
+      const response = new Response(bytes.slice(begin, end), {
+        status: match ? 206 : 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Length": String(end - begin),
+          "Accept-Ranges": "bytes",
+          "Content-Encoding": "identity",
+          ...(match
+            ? { "Content-Range": `bytes ${begin}-${end - 1}/${bytes.length}` }
+            : {}),
+        },
+      });
+      Object.defineProperty(response, "url", { value: url });
+      return response;
+    },
+  });
+  try {
+    const document = await task.promise;
+    await document.getPage(Math.ceil(PDF_PAGE_COUNT / 2));
+  } finally {
+    await task.destroy();
+  }
+  if (
+    !requests.some((request) => request.range === null) ||
+    !requests.some((request) => request.range !== null) ||
+    requests.some((request) => !(request.signal instanceof AbortSignal))
+  ) {
+    throw new Error(
+      "PDF display build did not delegate full and Range reads with cancellation",
+    );
+  }
+  return requests.length;
+};

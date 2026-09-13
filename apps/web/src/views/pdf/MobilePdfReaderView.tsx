@@ -17,6 +17,7 @@ import { visualActivity } from "@lumoralingo/shared/current-activity";
 import { runWithRequestDeadline } from "@lumoralingo/api";
 
 import { applyNativePdfAuthToken } from "../../lib/nativePdfRuntime";
+import { applyWebTheme } from "../../theme/webTheme";
 import {
   getNativePdfSession,
   isNativePdfSessionActive,
@@ -147,6 +148,10 @@ function MobilePdfReaderLifetime({
   const [pdfDocument, setPdfDocument] = useState<
     (PdfDocumentProxyLike & { numPages?: number }) | null
   >(null);
+  const pdfDocumentRef = useRef(pdfDocument);
+  useLayoutEffect(() => {
+    pdfDocumentRef.current = pdfDocument;
+  }, [pdfDocument]);
   const [pageIndex, setPageIndex] = useState(0);
   const pageIndexRef = useRef(0);
   useLayoutEffect(() => {
@@ -281,6 +286,20 @@ function MobilePdfReaderLifetime({
       return details;
     },
     [sourceId],
+  );
+
+  const handleDocumentFailure = useCallback(
+    (failure: unknown, operation: "document" | "page") => {
+      // HTTP authentication has already had its one scoped retry. Do not
+      // turn a terminal byte failure into another credential/document loop.
+      const result = reportPdfReaderError(failure, {
+        operation,
+        fallbackMessageDescriptor: describeMessage("content:pdf.displayFailed"),
+        fatal: operation === "document",
+      });
+      setError(result.messageDescriptor);
+    },
+    [reportPdfReaderError],
   );
 
   const handleTextWindowFailure = useCallback(
@@ -536,15 +555,8 @@ function MobilePdfReaderLifetime({
       })
       .catch((loadError) => {
         if (cancelled || abortController.signal.aborted) return;
-        const details = reportPdfReaderError(loadError, {
-          operation: "document",
-          fallbackMessageDescriptor: describeMessage(
-            "content:pdf.displayFailed",
-          ),
-          fatal: true,
-        });
         setPdfDocument(null);
-        setError(details.messageDescriptor);
+        handleDocumentFailure(loadError, "document");
       });
     return () => {
       cancelled = true;
@@ -565,7 +577,7 @@ function MobilePdfReaderLifetime({
     activeBundle?.metadata?.document_revision,
     loadPolicy,
     authRetryGeneration,
-    reportPdfReaderError,
+    handleDocumentFailure,
     sourceId,
   ]);
 
@@ -776,7 +788,6 @@ function MobilePdfReaderLifetime({
           setAuthRetryGeneration((value) => value + 1);
           return;
         }
-        await refreshAnnotations();
       } catch (authError) {
         const details = reportPdfReaderError(authError, {
           operation: "bundle",
@@ -808,7 +819,7 @@ function MobilePdfReaderLifetime({
           void refreshAnnotations();
           break;
         case "SET_THEME":
-          document.documentElement.dataset.mobilePdfTheme = message.colorScheme;
+          applyWebTheme(document.documentElement, message.colorScheme);
           break;
         case "SET_LOCALE":
           void synchronizeWebUiLocale(message.locale).catch((localeError) => {
@@ -826,6 +837,25 @@ function MobilePdfReaderLifetime({
     window.addEventListener("message", handleNativeMessage);
     return () => window.removeEventListener("message", handleNativeMessage);
   }, [refreshAnnotations, reportPdfReaderError, retry, scrollToPage]);
+
+  useEffect(() => {
+    if (!sourceId) return;
+    let lastSentAt = 0;
+    const interaction = () => {
+      if (!aliveRef.current || Date.now() - lastSentAt < 1000) return;
+      lastSentAt = Date.now();
+      postPdfReaderMessage({ type: "PDF_INTERACTION", sourceId });
+    };
+    const root = scrollRef.current;
+    root?.addEventListener("scroll", interaction, { passive: true });
+    window.addEventListener("pointerdown", interaction, { passive: true });
+    window.addEventListener("touchstart", interaction, { passive: true });
+    return () => {
+      root?.removeEventListener("scroll", interaction);
+      window.removeEventListener("pointerdown", interaction);
+      window.removeEventListener("touchstart", interaction);
+    };
+  }, [sourceId]);
 
   const clearSelection = useCallback(() => {
     setTextSelection(null);
@@ -1490,7 +1520,25 @@ function MobilePdfReaderLifetime({
                       }
                       fallbackTextPage={textPagesByIndex.get(index) ?? null}
                       onTextSelection={handleTextSelection}
+                      onCanvasRenderSuccess={() => {
+                        if (
+                          !aliveRef.current ||
+                          pdfDocumentRef.current !== pdfDocument
+                        )
+                          return;
+                        if (sourceId)
+                          postPdfReaderMessage({
+                            type: "PDF_PAGE_RENDERED",
+                            sourceId,
+                            pageIndex: index,
+                          });
+                      }}
                       onRenderSuccess={() => {
+                        if (
+                          !aliveRef.current ||
+                          pdfDocumentRef.current !== pdfDocument
+                        )
+                          return;
                         setRenderedPageIndexes((previous) => {
                           if (previous.has(index)) return previous;
                           const next = new Set(previous);
@@ -1505,13 +1553,12 @@ function MobilePdfReaderLifetime({
                         setSelectionError(null);
                       }}
                       onRenderError={(renderError) => {
-                        reportPdfReaderError(renderError, {
-                          operation: "page",
-                          fallbackMessageDescriptor: describeMessage(
-                            "content:pdf.pageDisplayFailed",
-                          ),
-                          fatal: false,
-                        });
+                        if (
+                          !aliveRef.current ||
+                          pdfDocumentRef.current !== pdfDocument
+                        )
+                          return;
+                        handleDocumentFailure(renderError, "page");
                       }}
                     />
                   ) : null}

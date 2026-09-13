@@ -1685,7 +1685,7 @@ describe("MobilePdfReaderView", () => {
     }
   });
 
-  it("applies refreshed native auth tokens through the auth service storage", async () => {
+  it("applies native credentials without restarting the document or annotation reads", async () => {
     bridgeMocks.parseNativeToPdfReaderMessage.mockReturnValue({
       type: "SET_AUTH",
       accessToken: "fresh-token",
@@ -1707,12 +1707,14 @@ describe("MobilePdfReaderView", () => {
         "fresh-token",
       ),
     );
-    await waitFor(() =>
-      expect(annotationMocks.getContentAnnotations).toHaveBeenCalledTimes(2),
-    );
+    expect(annotationMocks.getContentAnnotations).toHaveBeenCalledTimes(1);
+    expect(
+      pdfApiMocks.getPdfBundle.mock.calls.filter(([, options]) => !options),
+    ).toHaveLength(1);
+    expect(loaderMocks.loadPdfDocument).toHaveBeenCalledTimes(1);
   });
 
-  it("reloads the revision-bound reader after native auth recovery", async () => {
+  it("reloads the revision-bound reader after an explicit native retry", async () => {
     bridgeMocks.parseNativeToPdfReaderMessage.mockReturnValue({
       type: "SET_AUTH",
       accessToken: "refreshed-token",

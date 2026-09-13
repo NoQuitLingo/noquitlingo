@@ -149,6 +149,36 @@ describe("pdfBridge", () => {
     ).toBeNull();
   });
 
+  it("parses only document-bound, correlated credential requests", () => {
+    const request = {
+      type: "PDF_AUTH_REQUIRED",
+      sourceId: "pdf:item:0",
+      requestId: 7,
+    };
+    expect(
+      parsePdfReaderBridgeMessage(JSON.stringify(request), request.sourceId),
+    ).toEqual(request);
+    expect(
+      parsePdfReaderBridgeMessage(JSON.stringify(request), "pdf:other:0"),
+    ).toBeNull();
+    for (const requestId of [
+      undefined,
+      null,
+      0,
+      -1,
+      1.5,
+      "7",
+      Number.MAX_SAFE_INTEGER + 1,
+    ]) {
+      expect(
+        parsePdfReaderBridgeMessage(
+          JSON.stringify({ ...request, requestId }),
+          request.sourceId,
+        ),
+      ).toBeNull();
+    }
+  });
+
   it("maps structured errors to bounded native recovery actions", () => {
     expect(
       getPdfReaderErrorAction({
@@ -157,7 +187,8 @@ describe("pdfBridge", () => {
         code: "auth_required",
         retryable: true,
       }),
-    ).toBe("refresh_auth");
+      // Renewal uses PDF_AUTH_REQUIRED; a final PDF_ERROR must not renew again.
+    ).toBe("show_error");
     expect(
       getPdfReaderErrorAction({
         type: "PDF_ERROR",

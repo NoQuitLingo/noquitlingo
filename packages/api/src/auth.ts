@@ -185,6 +185,8 @@ export class AuthService {
   private runtimeGeneration = 0;
   private sessionScope: string | null = null;
   private tokenRefreshOwner: "client" | "host" = "client";
+  private hostTokenRefreshHandler:
+    ((rejectedToken: string) => Promise<void>) | null = null;
 
   constructor(storage: TokenStorage = localStorageAdapter) {
     this.storage = storage;
@@ -203,6 +205,7 @@ export class AuthService {
   invalidateRuntime() {
     this.runtimeGeneration++;
     this.refreshPromise = null;
+    this.hostTokenRefreshHandler = null;
   }
 
   setSessionScope(scope: string | null) {
@@ -221,6 +224,14 @@ export class AuthService {
     if (this.tokenRefreshOwner === owner) return;
     this.invalidateRuntime();
     this.tokenRefreshOwner = owner;
+  }
+
+  /** Only delegates credential renewal to the admitted native owner. No cookie
+   * or refresh-token fallback is permitted in a host-owned runtime. */
+  setHostTokenRefreshHandler(
+    handler: ((rejectedToken: string) => Promise<void>) | null,
+  ) {
+    this.hostTokenRefreshHandler = handler;
   }
 
   /** A scope can change A -> B -> A while a domain operation awaits storage or
@@ -836,6 +847,36 @@ export class AuthService {
     // captured scope, never the newly active account, even if its UI result is obsolete.
     notifyMutation(response);
     this.assertRuntime(generation);
+
+    // A native host can renew without tearing down the caller's read model.
+    // One request retries once; the host bridge owns coalescing and its deadline.
+    if (
+      response.status === 401 &&
+      token &&
+      hostOwnsToken &&
+      this.hostTokenRefreshHandler
+    ) {
+      await this.hostTokenRefreshHandler(token);
+      this.assertRuntime(generation);
+      requestOptions.signal?.throwIfAborted();
+      const nextToken = await this.getAccessToken();
+      this.assertRuntime(generation);
+      if (!nextToken) return response;
+      headers.set("Authorization", `Bearer ${nextToken}`);
+      const retried = await this.observedFetch(
+        fetchImplementation,
+        fullUrl,
+        {
+          ...requestOptions,
+          headers,
+          credentials: "omit",
+        },
+        1,
+      );
+      notifyMutation(retried);
+      this.assertRuntime(generation);
+      return retried;
+    }
 
     // If 401 and we have a token, try refresh once
     if (response.status === 401 && token && !hostOwnsToken) {
