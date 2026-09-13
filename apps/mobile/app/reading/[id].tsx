@@ -129,6 +129,7 @@ import {
 import {
   buildReadingArticleRoute,
   getNextReadingContentReviewRoute,
+  isReadingMarkerModeRouteEnabled,
   shouldUsePinnedReadingRendererForRoute,
 } from "../../src/features/reading/readingEntryRoute";
 import {
@@ -413,6 +414,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     resume_nonce,
     renderer,
     source_title,
+    marker_mode,
   } = useLocalSearchParams<{
     id: string;
     review_item_id?: string;
@@ -421,10 +423,13 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     resume_nonce?: string;
     renderer?: string;
     source_title?: string;
+    marker_mode?: string | string[];
   }>();
   const router = useRouter();
   const isContentReviewMode =
     review_mode === "content_review" && Boolean(review_item_id);
+  const routeMarkerModeEnabled =
+    !isContentReviewMode && isReadingMarkerModeRouteEnabled(marker_mode);
   const reviewItemId = review_item_id ? Number(review_item_id) : null;
   const previewDiagnosticsSourceType =
     id && id.includes(":") ? id.split(":", 1)[0] || "epub" : "epub";
@@ -533,7 +538,9 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
 
   // State
   const [showHighlights, setShowHighlights] = useState(true);
-  const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
+  const [markerModeEnabled, setMarkerModeEnabled] = useState(
+    routeMarkerModeEnabled,
+  );
   const [modalVisible, setModalVisible] = useState(false);
   const [lookupVisible, setLookupVisible] = useState(false);
   const [tocVisible, setTocVisible] = useState(false);
@@ -1684,7 +1691,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
 
   useEffect(() => {
     setLookupVisible(false);
-    setMarkerModeEnabled(false);
+    setMarkerModeEnabled(routeMarkerModeEnabled);
     setLookupItems([]);
     setRenderLookupItems([]);
     setMasteredLookupTexts(new Set());
@@ -1712,7 +1719,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     setRestorePhase("idle");
     restoreSettleCancelRef.current?.();
     restoreSettleCancelRef.current = null;
-  }, [articleSourceId, setRestorePhase]);
+  }, [articleSourceId, routeMarkerModeEnabled, setRestorePhase]);
 
   useFocusEffect(
     useCallback(() => {
@@ -3224,7 +3231,9 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const handleNavigateToSourceId = useCallback(
     (sourceId: string) => {
       router.replace(
-        buildReadingArticleRoute(sourceId, lookupSourceTitle) as never,
+        buildReadingArticleRoute(sourceId, lookupSourceTitle, {
+          markerModeEnabled: markerTapModeRef.current.markerModeEnabled,
+        }) as never,
       );
     },
     [lookupSourceTitle, router],

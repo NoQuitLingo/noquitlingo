@@ -4,6 +4,7 @@ import {
   buildReadingArticleRoute,
   buildReadingContentReviewRoute,
   getNextReadingContentReviewRoute,
+  isReadingMarkerModeRouteEnabled,
   normalizeInitialReadingBookId,
   shouldUsePinnedReadingRendererForRoute,
 } from "./readingEntryRoute";
@@ -56,6 +57,36 @@ describe("reading entry route helpers", () => {
     expect(buildReadingArticleRoute("epub:book:12", "Example Book")).toBe(
       "/reading/epub%3Abook%3A12?source_title=Example%20Book",
     );
+  });
+
+  it("carries manually enabled marker mode into the next reading chapter", () => {
+    const nextChapterRoute = buildReadingArticleRoute(
+      "epub:book:13",
+      "Example Book",
+      { markerModeEnabled: true },
+    );
+
+    expect(nextChapterRoute).toBe(
+      "/reading/epub%3Abook%3A13?source_title=Example%20Book&marker_mode=enabled",
+    );
+    expect(
+      isReadingMarkerModeRouteEnabled(
+        new URL(nextChapterRoute, "https://mobile.test").searchParams.get(
+          "marker_mode",
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not enable marker mode for a fresh or explicitly disabled route", () => {
+    expect(isReadingMarkerModeRouteEnabled(undefined)).toBe(false);
+    expect(isReadingMarkerModeRouteEnabled("disabled")).toBe(false);
+    expect(isReadingMarkerModeRouteEnabled(["enabled"])).toBe(true);
+    expect(
+      buildReadingArticleRoute("epub:book:13", "Example Book", {
+        markerModeEnabled: false,
+      }),
+    ).toBe("/reading/epub%3Abook%3A13?source_title=Example%20Book");
   });
 
   it("builds a mobile article review route for a queue item", () => {
