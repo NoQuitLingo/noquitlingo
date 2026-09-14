@@ -546,11 +546,32 @@ async def test_list_indexed_units_blocks_too_large_local_book_with_stale_units(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("tree", [False, True])
 async def test_resolve_indexed_pdf_resource_uses_exact_item_lookup(
     db_session,
     monkeypatch,
+    tree,
 ):
     revision = "sha256:" + "a" * 64
+    policy = {
+        "version": 2 if tree else 1,
+        "mode": "verified_tree_direct" if tree else "verified_flat_direct",
+        "page_count": 12,
+    }
+    if tree:
+        policy["root"] = {
+            "ref": [2, 0],
+            "count": 12,
+            "kids": [
+                {
+                    "ref": [3, 0],
+                    "count": 12,
+                    "kids": [
+                        {"ref": [index + 4, 0], "count": 1} for index in range(12)
+                    ],
+                }
+            ],
+        }
     source = ContentSource(
         source_id=content_index_query_service.BUILTIN_READING_SOURCE_ID,
         source_type="reading",
@@ -593,11 +614,7 @@ async def test_resolve_indexed_pdf_resource_uses_exact_item_lookup(
             detail_json={
                 "document_revision": revision,
                 "page_count": 12,
-                "pdf_load_policy": {
-                    "version": 1,
-                    "mode": "verified_flat_direct",
-                    "page_count": 12,
-                },
+                "pdf_load_policy": policy,
             },
         )
     )
@@ -630,8 +647,4 @@ async def test_resolve_indexed_pdf_resource_uses_exact_item_lookup(
     assert resource.filename == "indexed.pdf"
     assert resource.document_revision == revision
     assert resource.page_count == 12
-    assert resource.pdf_load_policy == {
-        "version": 1,
-        "mode": "verified_flat_direct",
-        "page_count": 12,
-    }
+    assert resource.pdf_load_policy == policy

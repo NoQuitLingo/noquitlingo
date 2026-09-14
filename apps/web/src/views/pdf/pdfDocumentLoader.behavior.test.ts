@@ -128,6 +128,47 @@ describe("loadPdfDocument", () => {
     );
   });
 
+  it.each(["verified", "unversioned", "malformed"])(
+    "admits hierarchical lookup only with exact revision and valid proof (%s)",
+    async (kind) => {
+      authMocks.getAccessToken.mockResolvedValue("token-123");
+      pdfjsMocks.getDocument.mockReturnValue({
+        promise: Promise.resolve({ numPages: 2 }),
+      });
+      const root = {
+        ref: [2, 0] as [number, number],
+        count: 2,
+        kids: [
+          {
+            ref: [3, 0] as [number, number],
+            count: 2,
+            kids: [
+              { ref: [4, 0] as [number, number], count: 1 },
+              { ref: [5, 0] as [number, number], count: 1 },
+            ],
+          },
+        ],
+      };
+      await loadPdfDocument("pdf:item:0", "document", {
+        documentRevision:
+          kind === "unversioned" ? null : `sha256:${"a".repeat(64)}`,
+        mobileWebView: true,
+        loadPolicy: {
+          version: 2,
+          mode: "verified_tree_direct",
+          page_count: 2,
+          root: { ...root, count: kind === "malformed" ? 1 : 2 },
+        },
+      });
+      const options = pdfjsMocks.getDocument.mock.calls[0][0];
+      expect(options.lumoraVerifiedFlatPageTree).toBeUndefined();
+      expect(options.rangeChunkSize).toBeUndefined();
+      expect(options.lumoraVerifiedPageTree).toEqual(
+        kind === "verified" ? { pageCount: 2, root } : undefined,
+      );
+    },
+  );
+
   it("delegates native full and Range reads to the scoped HTTP owner without cookies", async () => {
     nativeMocks.getNativePdfSession.mockReturnValue({
       sourceId: "pdf:item:0",

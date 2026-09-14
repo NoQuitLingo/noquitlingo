@@ -26,10 +26,31 @@ def _skip_builtin_reading_refresh(monkeypatch):
 
 
 def test_pdf_unit_model_version_requires_verified_load_policy_units():
-    assert reading_content_indexer.PDF_UNIT_MODEL_VERSION == 3
+    assert reading_content_indexer.PDF_UNIT_MODEL_VERSION == 4
 
 
-def test_pdf_index_manifest_persists_verified_flat_load_policy(monkeypatch):
+@pytest.mark.parametrize("tree", [False, True])
+def test_pdf_index_manifest_persists_verified_load_policy(monkeypatch, tree):
+    policy = {
+        "version": 2 if tree else 1,
+        "mode": "verified_tree_direct" if tree else "verified_flat_direct",
+        "page_count": 12,
+    }
+    if tree:
+        policy["root"] = {
+            "ref": [2, 0],
+            "count": 12,
+            "kids": [
+                {
+                    "ref": [3, 0],
+                    "count": 12,
+                    "kids": [
+                        {"ref": [index + 4, 0], "count": 1} for index in range(12)
+                    ],
+                }
+            ],
+        }
+
     class _Provider:
         def get_units(self, *args, **kwargs):
             assert args == ("book.pdf",)
@@ -44,11 +65,7 @@ def test_pdf_index_manifest_persists_verified_flat_load_policy(monkeypatch):
                         "progress_total": 12,
                         "content_profile": "fixed_layout",
                         "capabilities": {},
-                        "pdf_load_policy": {
-                            "version": 1,
-                            "mode": "verified_flat_direct",
-                            "page_count": 12,
-                        },
+                        "pdf_load_policy": policy,
                     }
                 ]
             }
@@ -67,12 +84,10 @@ def test_pdf_index_manifest_persists_verified_flat_load_policy(monkeypatch):
     )
 
     assert item_id == "book.pdf"
-    assert entries[0]["detail_json"]["pdf_unit_model_version"] == 3
-    assert entries[0]["detail_json"]["pdf_load_policy"] == {
-        "version": 1,
-        "mode": "verified_flat_direct",
-        "page_count": 12,
-    }
+    assert entries[0]["detail_json"]["pdf_unit_model_version"] == 4
+    assert entries[0]["detail_json"]["pdf_load_policy"] == policy
+    assert entries[0]["source_id"] == "pdf:book.pdf:0"
+    assert entries[0]["detail_json"]["document_revision"] == request.document_revision
 
 
 @pytest.mark.asyncio

@@ -2,7 +2,7 @@ const PDF_PAGE_COUNT = 12;
 const RANGE_CHUNK_SIZE = 512;
 const MAX_TRUSTED_RANGE_REQUESTS = 6;
 
-const installPdfJsNodePolyfills = () => {
+export const installPdfJsNodePolyfills = () => {
   if (typeof Promise.try !== "function") {
     Promise.try = (callback, ...args) =>
       new Promise((resolve) => resolve(callback(...args)));

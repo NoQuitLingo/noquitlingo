@@ -31,7 +31,7 @@ import { getWebClientCache } from "../../lib/webClientCache";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
 import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 import { usePdfTextWindows } from "./usePdfTextWindows";
-import { type PdfBundle } from "../../api/pdf";
+import { type PdfBundle, type PdfLoadPolicy } from "../../api/pdf";
 import {
   createContentAnnotation,
   deleteContentAnnotation,
@@ -207,18 +207,14 @@ function MobilePdfReaderLifetime({
     : null;
   const activeDocumentRevision =
     activeBundle?.metadata?.document_revision ?? null;
-  const verifiedFlatPageCount =
-    activeBundle?.metadata?.pdf_load_policy?.page_count;
-  const loadPolicy = useMemo(
-    () =>
-      verifiedFlatPageCount === undefined
-        ? undefined
-        : {
-            version: 1 as const,
-            mode: "verified_flat_direct" as const,
-            page_count: verifiedFlatPageCount,
-          },
-    [verifiedFlatPageCount],
+  // Cache validation may deserialize the same proof again. Preserve its value
+  // identity, including hierarchical evidence, without restarting PDF.js.
+  const loadPolicyJson = JSON.stringify(
+    activeBundle?.metadata?.pdf_load_policy ?? null,
+  );
+  const loadPolicy = useMemo<PdfLoadPolicy | null>(
+    () => JSON.parse(loadPolicyJson),
+    [loadPolicyJson],
   );
   useLayoutEffect(() => {
     documentRevisionRef.current = activeDocumentRevision;

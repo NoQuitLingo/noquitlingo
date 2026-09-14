@@ -108,6 +108,13 @@ again. None of this changes validation timestamps, retention, authentication
 leases, or authoritative withdrawal. Normal Reader entry waits for its selected
 durable bookmark, not a temporary cache-preview reader.
 
+Restart/restoration E2E tests must observe the exact expected persisted rows before
+reloading or advancing a fake clock. Visible UI is not a persistence ACK; a large
+`page.clock.fastForward` can fire the optional storage deadline while a write is
+still pending. For paginated fixtures, await the durable head before requesting a
+persisted tail, and the expected updated rows before testing a later restart. Do
+not add arbitrary sleeps or make production publication await cache writes.
+
 `401`, `403`, `404`, `410`, and confirmed document revision replacement are
 terminal withdrawals for the affected projection. Cancel matching work, clear
 visible owners, advance the durable generation, and require an explicit retry.

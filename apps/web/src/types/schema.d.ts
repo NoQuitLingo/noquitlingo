@@ -5212,6 +5212,8 @@ export interface components {
         /** ContentBundleResponseMetadata */
         ContentBundleResponseMetadata: {
             capabilities?: components["schemas"]["ContentBundleResponseCapabilities"] | null;
+            /** Pdf Load Policy */
+            pdf_load_policy?: components["schemas"]["PdfVerifiedFlatLoadPolicy"] | components["schemas"]["PdfVerifiedTreeLoadPolicy"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -8037,6 +8039,53 @@ export interface components {
             expires_in: number;
             /** Message */
             message: string;
+        };
+        /** PdfPageTreeNode */
+        PdfPageTreeNode: {
+            /** Ref */
+            ref: [
+                number,
+                number
+            ];
+            /** Count */
+            count: number;
+            /** Kids */
+            kids?: components["schemas"]["PdfPageTreeNode"][] | null;
+        };
+        /** PdfVerifiedFlatLoadPolicy */
+        PdfVerifiedFlatLoadPolicy: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /**
+             * Mode
+             * @default verified_flat_direct
+             * @constant
+             */
+            mode: "verified_flat_direct";
+            /** Page Count */
+            page_count: number;
+        };
+        /** PdfVerifiedTreeLoadPolicy */
+        PdfVerifiedTreeLoadPolicy: {
+            /**
+             * Version
+             * @default 2
+             * @constant
+             */
+            version: 2;
+            /**
+             * Mode
+             * @default verified_tree_direct
+             * @constant
+             */
+            mode: "verified_tree_direct";
+            /** Page Count */
+            page_count: number;
+            root: components["schemas"]["PdfPageTreeNode"];
         };
         /** PerformancePodcastChannel */
         PerformancePodcastChannel: {

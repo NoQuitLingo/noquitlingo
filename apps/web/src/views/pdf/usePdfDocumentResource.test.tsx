@@ -72,6 +72,43 @@ describe("usePdfDocumentResource", () => {
     );
   });
 
+  it("retains the canvas document when a refreshed tree proof has the same value", async () => {
+    const document = createDocument(1);
+    loaderMocks.loadPdfDocument.mockResolvedValue(document);
+    const policy = {
+      version: 2 as const,
+      mode: "verified_tree_direct" as const,
+      page_count: 1,
+      root: {
+        ref: [2, 0] as [number, number],
+        count: 1,
+        kids: [{ ref: [3, 0] as [number, number], count: 1 }],
+      },
+    };
+    const { result, rerender } = renderHook(
+      ({ loadPolicy }) =>
+        usePdfDocumentResource({
+          sourceId: "pdf:book:0",
+          documentAssetPath: "document",
+          documentRevision: `sha256:${"a".repeat(64)}`,
+          loadPolicy,
+        }),
+      { initialProps: { loadPolicy: policy } },
+    );
+    await waitFor(() => expect(result.current.pdfDocument).toBe(document));
+    rerender({ loadPolicy: structuredClone(policy) });
+    expect(result.current.pdfDocument).toBe(document);
+    expect(loaderMocks.loadPdfDocument).toHaveBeenCalledOnce();
+    expect(loaderMocks.destroyPdfDocument).not.toHaveBeenCalled();
+    rerender({
+      loadPolicy: { ...policy, root: { ...policy.root, ref: [9, 0] } },
+    });
+    await waitFor(() =>
+      expect(loaderMocks.loadPdfDocument).toHaveBeenCalledTimes(2),
+    );
+    expect(loaderMocks.destroyPdfDocument).toHaveBeenCalledWith(document);
+  });
+
   it("withdraws the previous account's document immediately even for the same source and revision", async () => {
     const first = createDocument(2);
     const second = deferred<ReturnType<typeof createDocument>>();

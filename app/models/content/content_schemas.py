@@ -3,6 +3,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from datetime import date, datetime
 from typing import Literal, Optional, List, Dict, Any
 
+from app.models.content.pdf_load_policy import PdfLoadPolicy
+
 
 class SourceType(str, Enum):
     EPUB = "epub"
@@ -548,6 +550,7 @@ class ContentBundleResponseMetadata(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     capabilities: Optional[ContentBundleResponseCapabilities] = None
+    pdf_load_policy: PdfLoadPolicy | None = None
 
 
 class ContentBundleResponse(BaseModel):

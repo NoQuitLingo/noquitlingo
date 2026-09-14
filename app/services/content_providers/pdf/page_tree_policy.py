@@ -1,33 +1,27 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
 import logging
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
+from pydantic import ValidationError
 from pypdf import PdfReader
 from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObject
+
+from app.models.content.pdf_load_policy import (
+    PDF_TREE_MAX_DEPTH,
+    PDF_TREE_MAX_NODES,
+    PdfLoadPolicy,
+    PdfVerifiedFlatLoadPolicy as VerifiedFlatPdfLoadPolicy,
+    PdfVerifiedTreeLoadPolicy,
+)
 
 
 logger = logging.getLogger(__name__)
 
 PDF_LOAD_POLICY_VERSION = 1
 PDF_LOAD_MODE_VERIFIED_FLAT_DIRECT = "verified_flat_direct"
-
-
-@dataclass(frozen=True)
-class VerifiedFlatPdfLoadPolicy:
-    version: Literal[1]
-    mode: Literal["verified_flat_direct"]
-    page_count: int
-
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "version": self.version,
-            "mode": self.mode,
-            "page_count": self.page_count,
-        }
 
 
 def _same_indirect_object(left: IndirectObject, right: IndirectObject) -> bool:
@@ -126,6 +120,128 @@ def inspect_verified_flat_page_tree(
         mode=PDF_LOAD_MODE_VERIFIED_FLAT_DIRECT,
         page_count=expected_page_count,
     )
+
+
+def inspect_verified_pdf_page_tree(
+    pdf_path: str | Path,
+    *,
+    expected_page_count: int,
+) -> PdfLoadPolicy | None:
+    """Keep the compact v1 proof for flat PDFs; attest bounded nested trees as v2."""
+    flat = inspect_verified_flat_page_tree(
+        pdf_path, expected_page_count=expected_page_count
+    )
+    if flat is not None:
+        return flat
+    if (
+        isinstance(expected_page_count, bool)
+        or not isinstance(expected_page_count, int)
+        or not 1 <= expected_page_count <= PDF_TREE_MAX_NODES
+    ):
+        return None
+    try:
+        reader = PdfReader(str(pdf_path), strict=True)
+        if reader.is_encrypted:
+            return None
+        catalog_ref = reader.trailer.raw_get("/Root")
+        if not isinstance(catalog_ref, IndirectObject):
+            return None
+        catalog = catalog_ref.get_object()
+        if not isinstance(catalog, DictionaryObject):
+            return None
+        root_ref = catalog.raw_get("/Pages")
+        seen: set[tuple[int, int]] = set()
+
+        def inspect_node(
+            ref: object, parent: IndirectObject | None, depth: int
+        ) -> dict[str, Any]:
+            if (
+                not isinstance(ref, IndirectObject)
+                or depth > PDF_TREE_MAX_DEPTH
+                or len(seen) >= PDF_TREE_MAX_NODES
+            ):
+                raise ValueError("Unsupported PDF tree reference or budget")
+            identity = (ref.idnum, ref.generation)
+            if identity in seen:
+                raise ValueError("Duplicate PDF tree reference")
+            seen.add(identity)
+            node = ref.get_object()
+            if not isinstance(node, DictionaryObject):
+                raise ValueError("PDF tree node is not a dictionary")
+            if parent is None:
+                if "/Parent" in node:
+                    raise ValueError("PDF root has a parent")
+            else:
+                actual_parent = node.raw_get("/Parent")
+                if not isinstance(
+                    actual_parent, IndirectObject
+                ) or not _same_indirect_object(actual_parent, parent):
+                    raise ValueError("PDF tree parent mismatch")
+            node_type = node.raw_get("/Type")
+            if not isinstance(node_type, NameObject):
+                raise ValueError("PDF tree type is not a name")
+            if node_type == "/Page" and parent is not None and "/Kids" not in node:
+                return {"ref": identity, "count": 1}
+            if node_type != "/Pages":
+                raise ValueError("Unsupported PDF tree type")
+            kids = node.raw_get("/Kids")
+            count = node.raw_get("/Count")
+            if (
+                not isinstance(kids, ArrayObject)
+                or not 1 <= len(kids) <= PDF_TREE_MAX_NODES
+                or isinstance(count, bool)
+                or not isinstance(count, int)
+                or not 1 <= count <= expected_page_count
+            ):
+                raise ValueError("PDF tree children or count invalid")
+            children = [inspect_node(kid, ref, depth + 1) for kid in kids]
+            if sum(kid["count"] for kid in children) != count:
+                raise ValueError("PDF subtree count mismatch")
+            return {"ref": identity, "count": count, "kids": children}
+
+        return PdfVerifiedTreeLoadPolicy.model_validate(
+            {
+                "page_count": expected_page_count,
+                "root": inspect_node(root_ref, None, 0),
+            }
+        )
+    except Exception as exc:
+        logger.debug(
+            "PDF page-tree attestation unavailable: error_type=%s",
+            type(exc).__name__,
+        )
+        return None
+
+
+def normalize_verified_pdf_load_policy(
+    value: object,
+    *,
+    expected_page_count: int,
+) -> dict[str, Any] | None:
+    """Project only matching, bounded, structurally valid persisted evidence."""
+    if (
+        not isinstance(value, Mapping)
+        or isinstance(expected_page_count, bool)
+        or not isinstance(expected_page_count, int)
+        or expected_page_count <= 0
+    ):
+        return None
+    flat = normalize_verified_flat_pdf_load_policy(
+        value, expected_page_count=expected_page_count
+    )
+    if flat is not None:
+        return flat
+    if (
+        type(value.get("version")) is not int
+        or value.get("version") != 2
+        or value.get("mode") != "verified_tree_direct"
+        or value.get("page_count") != expected_page_count
+    ):
+        return None
+    try:
+        return PdfVerifiedTreeLoadPolicy.model_validate(value).as_dict()
+    except (ValidationError, ValueError, RecursionError):
+        return None
 
 
 def normalize_verified_flat_pdf_load_policy(

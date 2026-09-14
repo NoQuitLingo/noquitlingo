@@ -1,6 +1,7 @@
 // PDF entry points share the existing owners without evaluating other readers.
 export * from "./hooks/usePdfReadModel";
 export * from "./utils/pdfReaderSession";
+export * from "./utils/pdfLoadPolicy";
 export * from "./utils/pdfTextWindows";
 export * from "./utils/pdfPageProgressBridge";
 export * from "./utils/visualReaderNotice";

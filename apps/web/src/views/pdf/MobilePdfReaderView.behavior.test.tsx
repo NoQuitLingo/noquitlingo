@@ -438,32 +438,55 @@ describe("MobilePdfReaderView", () => {
     },
   );
 
-  it("passes the verified page-tree policy to the mobile PDF loader", async () => {
-    render(
-      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
-        <Routes>
-          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+  it.each([1, 2])(
+    "passes verified page-tree policy v%s to the mobile PDF loader",
+    async (version) => {
+      const loadPolicy = {
+        version,
+        mode: version === 1 ? "verified_flat_direct" : "verified_tree_direct",
+        page_count: 1,
+        ...(version === 2
+          ? {
+              root: {
+                ref: [2, 0],
+                count: 1,
+                kids: [
+                  { ref: [3, 0], count: 1, kids: [{ ref: [4, 0], count: 1 }] },
+                ],
+              },
+            }
+          : {}),
+      };
+      const bundle = await pdfApiMocks.getPdfBundle();
+      pdfApiMocks.getPdfBundle.mockResolvedValue({
+        ...bundle,
+        metadata: { ...bundle.metadata, pdf_load_policy: loadPolicy },
+      });
+      render(
+        <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+          <Routes>
+            <Route
+              path="/mobile-pdf/:itemId"
+              element={<MobilePdfReaderView />}
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
 
-    await waitFor(() =>
-      expect(loaderMocks.loadPdfDocument).toHaveBeenCalledWith(
-        "pdf:book-one:0",
-        "document",
-        expect.objectContaining({
-          documentRevision: PDF_DOCUMENT_REVISION,
-          loadPolicy: {
-            version: 1,
-            mode: "verified_flat_direct",
-            page_count: 1,
-          },
-          mobileWebView: true,
-          signal: expect.any(AbortSignal),
-        }),
-      ),
-    );
-  });
+      await waitFor(() =>
+        expect(loaderMocks.loadPdfDocument).toHaveBeenCalledWith(
+          "pdf:book-one:0",
+          "document",
+          expect.objectContaining({
+            documentRevision: PDF_DOCUMENT_REVISION,
+            loadPolicy,
+            mobileWebView: true,
+            signal: expect.any(AbortSignal),
+          }),
+        ),
+      );
+    },
+  );
 
   it("keeps a loading state while the bundle is ready but pdf.js is still loading", async () => {
     loaderMocks.loadPdfDocument.mockReturnValue(new Promise(() => undefined));

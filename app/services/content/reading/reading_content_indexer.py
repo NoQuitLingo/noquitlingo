@@ -58,7 +58,7 @@ from app.services.content_providers.epub.rich_content import (
 )
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content_providers.pdf.page_tree_policy import (
-    normalize_verified_flat_pdf_load_policy,
+    normalize_verified_pdf_load_policy,
 )
 from app.services.content_providers.pdf.provider import PdfProvider
 from app.services.core.process_isolation import (
@@ -76,7 +76,7 @@ logger = logging.getLogger(__name__)
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 EPUB_WORD_COUNT_MODEL_VERSION = 1
-PDF_UNIT_MODEL_VERSION = 3
+PDF_UNIT_MODEL_VERSION = 4
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
 EPUB_CANDIDATE_REFERENCE_MIGRATION_BLOCKED = "reference_migration_blocked"
 EPUB_CANDIDATE_WORKER_LIMIT_EXCEEDED = "worker_resource_limit"
@@ -437,7 +437,7 @@ def _build_pdf_unit_index_entries_from_request(
     entries: list[dict[str, Any]] = []
     for unit in units_payload.get("units") or []:
         page_count = int(unit.get("progress_total") or 0)
-        pdf_load_policy = normalize_verified_flat_pdf_load_policy(
+        pdf_load_policy = normalize_verified_pdf_load_policy(
             unit.get("pdf_load_policy"),
             expected_page_count=page_count,
         )

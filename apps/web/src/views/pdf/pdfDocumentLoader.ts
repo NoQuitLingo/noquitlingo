@@ -7,7 +7,10 @@ import {
   getNativePdfSession,
   isNativePdfSessionActive,
 } from "../../lib/nativePdfSession";
-import type { PdfLoadPolicy } from "../../api/pdf";
+import {
+  normalizePdfLoadPolicy,
+  type PdfLoadPolicy,
+} from "@lumoralingo/shared/pdf-reader";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 
 let workerConfigured = false;
@@ -216,19 +219,15 @@ type PdfDocumentLoadOptions = {
 
 const SHA256_DOCUMENT_REVISION_PATTERN = /^sha256:[0-9a-f]{64}$/i;
 
-const getVerifiedFlatPageTree = (options: PdfDocumentLoadOptions) => {
+const getVerifiedLoadPolicy = (options: PdfDocumentLoadOptions) => {
   const policy = options.loadPolicy;
   if (
     !options.documentRevision ||
     !SHA256_DOCUMENT_REVISION_PATTERN.test(options.documentRevision) ||
-    policy?.version !== 1 ||
-    policy.mode !== "verified_flat_direct" ||
-    !Number.isInteger(policy.page_count) ||
-    policy.page_count <= 0
-  ) {
+    !policy
+  )
     return null;
-  }
-  return { pageCount: policy.page_count };
+  return normalizePdfLoadPolicy(policy, policy.page_count);
 };
 
 type DestroyablePdfDocument = {
@@ -295,7 +294,15 @@ export const loadPdfDocument = async (
   if (nativeSession) assertNativeRequest();
   if (options.signal?.aborted) throw createAbortError();
   const httpHeaders = token ? { Authorization: `Bearer ${token}` } : {};
-  const verifiedFlatPageTree = getVerifiedFlatPageTree(options);
+  const verifiedPolicy = getVerifiedLoadPolicy(options);
+  const verifiedFlatPageTree =
+    verifiedPolicy?.version === 1
+      ? { pageCount: verifiedPolicy.page_count }
+      : null;
+  const verifiedPageTree =
+    verifiedPolicy?.version === 2
+      ? { pageCount: verifiedPolicy.page_count, root: verifiedPolicy.root }
+      : null;
   const loadingTask = pdfjsLib.getDocument({
     url,
     httpHeaders,
@@ -307,6 +314,7 @@ export const loadPdfDocument = async (
     ...(verifiedFlatPageTree
       ? { lumoraVerifiedFlatPageTree: verifiedFlatPageTree }
       : {}),
+    ...(verifiedPageTree ? { lumoraVerifiedPageTree: verifiedPageTree } : {}),
     ...(options.mobileWebView && verifiedFlatPageTree
       ? { rangeChunkSize: PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE }
       : {}),

@@ -5,7 +5,10 @@ import {
 import { getActivityPlatform } from "../currentActivity/platform";
 import { apiGet, apiPost, apiPut, authFetch } from "./auth";
 import { runWithRequestDeadline } from "@lumoralingo/api";
-import { PDF_TEXT_WINDOW_LIMITS } from "@lumoralingo/shared/pdf-reader";
+import {
+  PDF_TEXT_WINDOW_LIMITS,
+  type PdfLoadPolicy,
+} from "@lumoralingo/shared/pdf-reader";
 import { isExactDocumentRevision } from "@lumoralingo/shared/client-cache";
 import { readPdfWindowResponse } from "./pdfWindowResponse";
 import type { ContentOcrResponse } from "./comic";
@@ -45,13 +48,7 @@ export interface PdfTextPage {
   spans?: PdfTextSpan[];
 }
 
-export interface PdfVerifiedFlatLoadPolicy {
-  version: 1;
-  mode: "verified_flat_direct";
-  page_count: number;
-}
-
-export type PdfLoadPolicy = PdfVerifiedFlatLoadPolicy;
+export type { PdfLoadPolicy } from "@lumoralingo/shared/pdf-reader";
 
 export interface PdfBundle {
   id: string;

@@ -8,6 +8,8 @@ import {
   verifyPdfHttpFetchPatch,
 } from "./verify-pdf-flat-page-tree-patch.mjs";
 
+import { verifyPdfHierarchicalPageTreePatch } from "./verify-pdf-hierarchical-page-tree-patch.mjs";
+
 const unresolvedWorkerSpecifier = "pdfjs-dist/build/pdf.worker.mjs";
 const assetsDirectory = fileURLToPath(
   new URL("../dist/assets/", import.meta.url),
@@ -35,6 +37,16 @@ if (
   violations.push(
     "installed PDF.js display build is missing the verified page-tree option",
   );
+}
+if (
+  !installedPdfSource.includes("rawLumoraVerifiedPageTree") ||
+  !installedWorkerSource.includes("normalizeLumoraVerifiedPageTree") ||
+  !installedWorkerSource.includes("getLumoraVerifiedPageDict") ||
+  !installedWorkerSource.includes(
+    "LumoraLingo verified page-tree fast path rejected",
+  )
+) {
+  violations.push("installed PDF.js is missing verified hierarchical lookup");
 }
 if (!installedPdfSource.includes('typeof src.lumoraFetch === "function"')) {
   violations.push(
@@ -111,6 +123,14 @@ if (compatibilityWorkerNames.length !== 1) {
     violations.push(
       `${compatibilityWorkerName} references missing asset ${bundledWorkerImport}`,
     );
+  } else if (
+    !moduleAssets
+      .get(path.posix.basename(bundledWorkerImport))
+      ?.includes("LumoraLingo verified page-tree fast path rejected")
+  ) {
+    violations.push(
+      "emitted PDF worker is missing verified hierarchical lookup",
+    );
   }
 
   const configuredByApplication = [...moduleAssets].some(
@@ -128,6 +148,10 @@ if (compatibilityWorkerNames.length !== 1) {
 try {
   await verifyPdfFlatPageTreePatch();
   await verifyPdfHttpFetchPatch();
+  console.log(
+    "PDF hierarchical lookup:",
+    await verifyPdfHierarchicalPageTreePatch(),
+  );
 } catch (error) {
   violations.push(
     `PDF patch behavior check failed: ${error instanceof Error ? error.message : String(error)}`,

@@ -16,7 +16,7 @@ from app.models.orm import (
 from app.services.core.observability import ApplicationError
 from app.services.core.source_id import parse_source_id
 from app.services.content_providers.pdf.page_tree_policy import (
-    normalize_verified_flat_pdf_load_policy,
+    normalize_verified_pdf_load_policy,
 )
 from app.services.content_providers.pdf.source_identity import (
     PdfDocumentRevisionMismatchError,
@@ -642,7 +642,7 @@ async def resolve_indexed_pdf_resource(
     if page_count <= 0:
         raise _pdf_revision_unavailable(item, "page_count_missing")
 
-    pdf_load_policy = normalize_verified_flat_pdf_load_policy(
+    pdf_load_policy = normalize_verified_pdf_load_policy(
         unit_detail.get("pdf_load_policy"),
         expected_page_count=page_count,
     )

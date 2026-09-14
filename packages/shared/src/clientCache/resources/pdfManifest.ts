@@ -1,3 +1,7 @@
+import {
+  normalizePdfLoadPolicy,
+  type PdfLoadPolicy,
+} from "../../utils/pdfLoadPolicy";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { CacheReadError } from "../errors";
 import type { CacheResource } from "../types";
@@ -19,11 +23,7 @@ export interface PdfManifest {
       width?: number;
       height?: number;
     }>;
-    pdf_load_policy?: {
-      version: 1;
-      mode: "verified_flat_direct";
-      page_count: number;
-    };
+    pdf_load_policy?: PdfLoadPolicy;
     text_layer?: PdfManifestTextLayer;
   };
 }
@@ -185,24 +185,7 @@ export function projectPdfManifest(
     };
   });
   // Invalid/unknown attestation cannot opt into the patched PDF.js fast path.
-  let policy: PdfManifest["metadata"]["pdf_load_policy"];
-  if (
-    metadata.pdf_load_policy &&
-    typeof metadata.pdf_load_policy === "object" &&
-    !Array.isArray(metadata.pdf_load_policy)
-  ) {
-    const candidate = object(metadata.pdf_load_policy);
-    if (
-      candidate.version === 1 &&
-      candidate.mode === "verified_flat_direct" &&
-      candidate.page_count === pageCount
-    )
-      policy = {
-        version: 1,
-        mode: "verified_flat_direct",
-        page_count: pageCount,
-      };
-  }
+  const policy = normalizePdfLoadPolicy(metadata.pdf_load_policy, pageCount);
   return {
     id: sourceId,
     source_type: "pdf",

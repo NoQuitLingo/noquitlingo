@@ -1,10 +1,49 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
   installAuthenticatedSession,
   installStrictApiMock,
 } from "./helpers/apiMock";
+
+async function persistedFeedPages(page: Page) {
+  return page.evaluate(async () => {
+    const name = "lumoralingo-client-read-cache";
+    if (!(await indexedDB.databases()).some((db) => db.name === name))
+      return [];
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(name);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(new Error("Cache snapshot unavailable"));
+    });
+    try {
+      const request = db
+        .transaction("entries", "readonly")
+        .objectStore("entries")
+        .getAll();
+      const rows = await new Promise<typeof request.result>(
+        (resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () =>
+            reject(new Error("Cache snapshot unavailable"));
+        },
+      );
+      return rows
+        .filter((row) => row.domain === "podcast-catalog")
+        .map((row) => JSON.parse(row.payload))
+        .filter(
+          (value) => value.feed?.id === 2 && Array.isArray(value.episodes),
+        )
+        .map((value) => ({
+          offset: value.offset,
+          title: value.episodes[0]?.title,
+        }))
+        .sort((a, b) => a.offset - b.offset);
+    } finally {
+      db.close();
+    }
+  });
+}
 
 test("the actual podcast feed restores before network, replaces paged tails and clears denied data", async ({
   page,
@@ -80,10 +119,22 @@ test("the actual podcast feed restores before network, replaces paged tails and 
   ).toBeVisible();
   await expect.poll(() => calls.length).toBe(2);
   await expect.poll(() => jobsReads).toBe(1);
+  // UI publication intentionally precedes optional persistence. This restart
+  // scenario needs a durable head before pagination, then durable pages before
+  // fastForward fires storage deadlines and reload destroys the old owner.
+  await expect
+    .poll(() => persistedFeedPages(page))
+    .toEqual([{ offset: 0, title: "Cached episode 0" }]);
   await page.getByRole("button", { name: /Load more/i }).click();
   await expect(
     page.getByRole("heading", { name: "Cached episode 50", exact: true }),
   ).toBeAttached();
+  await expect
+    .poll(() => persistedFeedPages(page))
+    .toEqual([
+      { offset: 0, title: "Cached episode 0" },
+      { offset: 50, title: "Cached episode 50" },
+    ]);
   await page.clock.fastForward(16 * 60_000);
   phase = "validating";
   try {
@@ -119,6 +170,9 @@ test("the actual podcast feed restores before network, replaces paged tails and 
   await expect(
     page.getByRole("heading", { name: "Cached episode 50", exact: true }),
   ).toHaveCount(0);
+  await expect
+    .poll(() => persistedFeedPages(page))
+    .toEqual([{ offset: 0, title: "Updated episode 0" }]);
   await page.getByRole("button", { name: /Load more/i }).click();
   await expect(
     page.getByRole("heading", { name: "Updated episode 50", exact: true }),
@@ -129,6 +183,12 @@ test("the actual podcast feed restores before network, replaces paged tails and 
       .every((call) => !call.etag),
   ).toBe(true);
   // Only state is stale: its denial must retire the still-fresh catalog too.
+  await expect
+    .poll(() => persistedFeedPages(page))
+    .toEqual([
+      { offset: 0, title: "Updated episode 0" },
+      { offset: 50, title: "Updated episode 50" },
+    ]);
   await page.clock.fastForward(6_000);
   phase = "denied";
   await page.reload({ waitUntil: "domcontentloaded" });

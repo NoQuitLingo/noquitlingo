@@ -20,7 +20,7 @@ from app.services.content.ocr.capabilities import describe_content_ocr_capabilit
 from app.services.content_providers.base import BaseContentProvider
 from app.services.content_providers.pdf import runtime as pdf_runtime
 from app.services.content_providers.pdf.page_tree_policy import (
-    inspect_verified_flat_page_tree,
+    inspect_verified_pdf_page_tree,
 )
 from app.services.content_providers.pdf.source_identity import (
     PdfDocumentRevisionMismatchError as PdfDocumentRevisionMismatchError,
@@ -148,7 +148,7 @@ class PdfProvider(BaseContentProvider):
                     item_id=item_id,
                     inspection_path=snapshot.path,
                 )
-                pdf_load_policy = inspect_verified_flat_page_tree(
+                pdf_load_policy = inspect_verified_pdf_page_tree(
                     snapshot.path,
                     expected_page_count=metadata.page_count,
                 )

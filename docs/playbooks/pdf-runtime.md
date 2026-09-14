@@ -1,6 +1,6 @@
 ---
 name: PDF Runtime
-description: Current contracts for indexed PDF identity, PDF.js worker loading, verified flat page-tree optimization, page assets, thumbnails, and reader verification.
+description: Current contracts for indexed PDF identity, PDF.js worker loading, verified page-tree optimization, page assets, thumbnails, and reader verification.
 ---
 
 # PDF Runtime
@@ -15,7 +15,7 @@ PDF UI, or the Mobile PDF WebView.
 | PDF metadata, page rendering, and bundle page refs | `app/services/content_providers/pdf/provider.py`                |
 | PDF source identity compatibility API              | `app/services/content_providers/pdf/source_identity.py`         |
 | Shared immutable source snapshots (PDF/EPUB)       | `app/services/content/core/source_snapshot.py`                  |
-| Flat page-tree attestation                         | `app/services/content_providers/pdf/page_tree_policy.py`        |
+| Flat/hierarchical page-tree attestation            | `app/services/content_providers/pdf/page_tree_policy.py`        |
 | Serialized/bounded PDFium work                     | `app/services/content_providers/pdf/runtime.py`                 |
 | Authenticated bundle and asset HTTP boundary       | `app/api/routers/content_interfaces/content_bundle.py`          |
 | PDF.js worker and document options                 | `apps/web/src/views/pdf/pdfDocumentLoader.ts`                   |
@@ -189,7 +189,7 @@ Its account-scoped `visual-content` entry contains exact `document_revision`,
 directory/page refs and a validated load policy. Optional native text supplied
 with that same document is projected to fixed text/token/geometry fields; raw
 metadata, annotations, progress and provider/job state are excluded. An unknown
-flat-tree policy never enables the patched fast path.
+page-tree policy never enables the patched fast path.
 
 The manifest can appear before both its background validation and the independent
 live `/content/progress` read finish. The separate durable bookmark attests the
@@ -233,9 +233,13 @@ packaged build as `Setting up fake worker failed`.
 - no emitted module retains the unresolved bare worker specifier;
 - the installed PDF.js display build retains the caller-owned HTTP fetch seam,
   including the full read and subsequent Range reads;
-- the installed PDF.js worker still contains the Lumora flat-page-tree patch;
-- a synthetic verified flat tree loads a middle page within the bounded Range
-  request contract and stale attestation falls back safely.
+- the installed PDF.js worker retains flat and hierarchical lookup, and the emitted
+  worker retains hierarchical lookup;
+- synthetic flat and scattered hierarchical trees load within bounded Range
+  budgets, with first/middle/last page references, inherited geometry, text and
+  drawing operators identical to stock traversal;
+- stale refs, wrong ancestry/counts, cyclic/duplicate and over-budget proofs fall
+  back safely. `verify-pdf-hierarchical-page-tree-patch.mjs` owns the nested fixture.
 
 After any patch edit, including context-only changes, regenerate the lockfile
 with pinned pnpm and `--no-optimistic-repeat-install`; see the
@@ -265,7 +269,7 @@ index exact PDF snapshot
                       └─ mismatch → reject fast path and use stock traversal
 ```
 
-The backend emits `verified_flat_direct` only when all of these are true:
+The backend emits the existing version-1 `verified_flat_direct` only when all of these are true:
 
 - the document is readable, strict-parseable, and not encrypted;
 - catalog `/Pages` is an indirect `/Pages` dictionary;
@@ -281,13 +285,40 @@ rechecks root count/Kids and the selected page's type and parent before caching
 it; a mismatch permanently rejects the fast path for that document instance and
 continues through stock PDF.js traversal.
 
+### Verified hierarchical page trees
+
+Version-2 `verified_tree_direct` carries a bounded tree of `{ref: [object, generation],
+count, kids?}` nodes. Leaves have count one and no kids; branches have nonempty kids
+whose leaf counts sum exactly to their count. The proof describes only PDF structure,
+never content, credentials, progress, or arbitrary object-access requests.
+
+Indexing strictly verifies every node's type, unique indirect identity, parent link,
+child list, and subtree count against one verified immutable snapshot. Root `/Parent`,
+encryption, ambiguity, cycles, duplicate refs, and unsupported structures fail closed.
+The proof is limited to 4,096 nodes, depth 16 (root depth zero), and 256 KiB of canonical
+JSON. Unknown or invalid policies are omitted; they never make the PDF unreadable.
+
+The worker validates the proof's bounds/counts/identities once, then follows only the
+selected path. It checks each selected ancestor's ref/type/count/parent and complete
+Kids reference list, and the selected leaf's type/parent before caching its index.
+Any mismatch disables that fast path for the document and uses stock traversal.
+First- and last-page validation remain enabled. A nested tree must never be relabeled
+as `verified_flat_direct`, and `/Count` alone is not an attestation.
+
+`PDF_UNIT_MODEL_VERSION = 4` rebuilds older PDF unit metadata on the normal source
+index refresh. Serving old units remains valid with stock/v1 behavior until refresh;
+no read-time parsing, schema migration, original-PDF rewrite, or bookmark reset is
+needed. Proofs belong to the same existing source/unit and exact document revision.
+The client must preserve policy value identity across same-revision refreshes; a
+new object containing the same tree must not restart PDF.js.
+
 Keep these options semantically separate:
 
 ```text
 disableAutoFetch / disableStream
   = network fetching policy
 
-verified_flat_direct
+verified_flat_direct / verified_tree_direct
   = backend-attested document structure
 ```
 

@@ -122,7 +122,9 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   );
   // Force both the initial HTTP read and subsequent Range reads through the
   // real PDF.js display build. withCredentials:false alone leaks this cookie.
-  const bytes = createTwoPagePdfBytes(40_000);
+  // Exercise real v2 worker lookup and inherited geometry/font resources across
+  // the native cache bridge, refreshes, retirement, and authenticated Range reads.
+  const bytes = createTwoPagePdfBytes(100_000, true);
   let rangeReads = 0;
   const revision = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
   await page.addInitScript(
@@ -246,9 +248,25 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
                 height: 600,
               })),
               pdf_load_policy: {
-                version: 1,
-                mode: "verified_flat_direct",
+                version: 2,
+                mode: "verified_tree_direct",
                 page_count: 2,
+                root: {
+                  ref: [2, 0],
+                  count: 2,
+                  kids: [
+                    {
+                      ref: [8, 0],
+                      count: 1,
+                      kids: [{ ref: [3, 0], count: 1 }],
+                    },
+                    {
+                      ref: [9, 0],
+                      count: 1,
+                      kids: [{ ref: [4, 0], count: 1 }],
+                    },
+                  ],
+                },
               },
               text_layer: {
                 pages:
