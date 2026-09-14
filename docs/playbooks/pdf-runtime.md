@@ -42,6 +42,8 @@ Mobile native app
          └─ PDF.js pages; no desktop thumbnail sidebar
 ```
 
+Long Mobile PDF header titles use the same measured `OverflowMarquee` as Desktop Podcast titles: loop only on overflow, remeasure after title/viewport changes, and preserve focus/manual scrolling plus reduced-motion behavior.
+
 Do not infer Mobile behavior from `/pdf`, or Desktop behavior from `/mobile-pdf`.
 A benchmark must use the supported entry and verify the native action, WebView
 target when applicable, and final route.

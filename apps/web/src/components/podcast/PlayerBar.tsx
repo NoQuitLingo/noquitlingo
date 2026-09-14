@@ -25,14 +25,9 @@ import {
   MessageCircle,
   ListMusic,
 } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
-import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
+import { OverflowMarquee } from "../ui/OverflowMarquee";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { BackChevronIcon, ForwardChevronIcon } from "../ui/DirectionalIcons";
@@ -220,16 +215,6 @@ export interface PlayerBarSurfaceProps {
   initialMobileHubView?: MobileHubView;
 }
 
-type PodcastTitleMarqueeStyle = CSSProperties & {
-  "--podcast-title-scroll-distance": string;
-  "--podcast-title-scroll-duration": string;
-};
-
-function getPodcastTitleScrollDuration(distancePixels: number): number {
-  const seconds = Math.max(8, Math.min(28, 6 + distancePixels / 14));
-  return Math.round(seconds * 10) / 10;
-}
-
 function DesktopPodcastTitle({
   episodeTitle,
   subtitle,
@@ -240,73 +225,15 @@ function DesktopPodcastTitle({
   subtitleIsStatus: boolean;
 }) {
   const { t } = useI18n();
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const trackRef = useRef<HTMLParagraphElement>(null);
-  const [scrollDistance, setScrollDistance] = useState(0);
-
-  useLayoutEffect(() => {
-    const viewport = viewportRef.current;
-    const track = trackRef.current;
-    if (!viewport || !track) return undefined;
-
-    viewport.scrollLeft = 0;
-    const measure = () => {
-      const nextDistance = Math.max(
-        0,
-        Math.ceil(track.scrollWidth - viewport.clientWidth),
-      );
-      setScrollDistance((current) =>
-        current === nextDistance ? current : nextDistance,
-      );
-    };
-
-    measure();
-    window.addEventListener("resize", measure);
-
-    const observer =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(measure);
-    observer?.observe(viewport);
-    observer?.observe(track);
-
-    return () => {
-      window.removeEventListener("resize", measure);
-      observer?.disconnect();
-    };
-  }, [episodeTitle, subtitle]);
-
-  const isOverflowing = scrollDistance > 1;
-  const marqueeStyle: PodcastTitleMarqueeStyle | undefined = isOverflowing
-    ? {
-        "--podcast-title-scroll-distance": `-${scrollDistance}px`,
-        "--podcast-title-scroll-duration": `${getPodcastTitleScrollDuration(scrollDistance)}s`,
-      }
-    : undefined;
 
   return (
     <div className="flex min-w-0 max-w-full flex-col justify-center">
-      <div
-        ref={viewportRef}
-        data-testid="desktop-podcast-title"
-        data-player-title-scroll
-        data-overflowing={isOverflowing ? "true" : "false"}
-        tabIndex={0}
-        aria-label={t("podcast:player.episodeTitleA11y")}
-        title={episodeTitle}
-        className="no-scrollbar min-w-0 max-w-full overflow-x-auto overscroll-x-contain whitespace-nowrap focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-action-primary-bg"
-      >
-        <p
-          ref={trackRef}
-          data-testid="desktop-podcast-title-track"
-          className={`w-max min-w-full whitespace-nowrap text-sm font-semibold text-text-primary drop-shadow-sm ${
-            isOverflowing ? "podcast-title-marquee" : ""
-          }`}
-          style={marqueeStyle}
-        >
-          {episodeTitle}
-        </p>
-      </div>
+      <OverflowMarquee
+        text={episodeTitle}
+        label={t("podcast:player.episodeTitleA11y")}
+        testId="desktop-podcast-title"
+        textClassName="text-sm font-semibold text-text-primary drop-shadow-sm"
+      />
       <p
         className="truncate text-xs text-text-muted transition-colors hover:text-action-primary-bg"
         role={subtitleIsStatus ? "status" : undefined}
