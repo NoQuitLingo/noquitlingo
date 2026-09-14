@@ -114,6 +114,7 @@ export * from "./hooks/usePodcastFeedReadModel";
 export * from "./hooks/usePodcastFeedJobs";
 export * from "./hooks/useClientReadModel";
 export * from "./hooks/useMediaReadModel";
+export * from "./hooks/useStagedPreview";
 export * from "./hooks/useRealtimeDictation";
 export {
   useAudiobookSubtitleUpdates,

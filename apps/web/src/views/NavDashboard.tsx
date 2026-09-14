@@ -15,6 +15,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { HomePreviewCard } from "./navDashboard/HomePreviewCard";
 import {
   pickRandomPreviewSources,
   subscribeContentProgressChanged,
@@ -62,7 +63,7 @@ import { AudiobookCollectionPanel } from "./navDashboard/AudiobookCollectionPane
 import { PodcastCollectionPanel } from "./navDashboard/PodcastCollectionPanel";
 import { ReadingCollectionPanel } from "./navDashboard/ReadingCollectionPanel";
 import { VisualReadingCollectionPanel } from "./navDashboard/VisualReadingCollectionPanel";
-import { CoverCard, elevatedCardClass } from "./navDashboard/coverCard";
+import { elevatedCardClass } from "./navDashboard/coverCard";
 import { StackedContinueCard } from "./navDashboard/stackedContinueCard";
 import {
   NavCollectionsLoadingSkeleton,
@@ -1417,23 +1418,12 @@ export default function NavDashboard() {
                                 className="no-scrollbar flex touch-auto gap-3 overflow-x-auto overscroll-x-contain pb-1 sm:gap-4"
                               >
                                 {previews.length > 0 ? (
-                                  previews.map((source) => (
-                                    <button
-                                      key={source.id}
-                                      type="button"
-                                      onClick={() => openSource(source)}
-                                      disabled={source.isProblem}
-                                      className="group/source w-[104px] shrink-0 text-start disabled:cursor-not-allowed disabled:opacity-70 sm:w-[128px]"
-                                      aria-label={source.title}
-                                    >
-                                      <CoverCard
-                                        item={source}
-                                        forceAspectClass="aspect-[2/3]"
-                                      />
-                                      <p className="mt-2 truncate text-xs font-semibold text-text-primary">
-                                        {source.title}
-                                      </p>
-                                    </button>
+                                  previews.map((source, index) => (
+                                    <HomePreviewCard
+                                      key={index}
+                                      source={source}
+                                      onOpen={openSource}
+                                    />
                                   ))
                                 ) : (
                                   <button

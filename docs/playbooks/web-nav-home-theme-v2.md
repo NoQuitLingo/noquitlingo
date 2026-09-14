@@ -12,6 +12,7 @@ description: Use when changing /nav information architecture, no-history onboard
 - `/nav` is implemented as `Continue Learning -> Collections -> Source Grid -> Study Modes` in `apps/web/src/views/NavDashboard.tsx`.
 - Source-grid data comes from `/api/content/source-summary` plus collection-specific local catalogs and podcast feed APIs.
 - Continue cards use mode-aware resume payload from `/api/content/continue`.
+- Home preview rails keep rotating batches, but each stable visual slot stages its next card behind the current one until the replacement cover loads (Web) or displays (Mobile). Keep the loaded keyed image mounted when promoting it, and switch title/action together. Pending layers are inaccessible and non-interactive; failed replacements keep the old usable card. Scope changes retire previous-account cards immediately. `useStagedPreview` owns the small cross-platform handoff state; cache/auth ownership stays unchanged.
 - Cached navigation projections are domain-owned in shared `clientCache/resources/navigation`.
   Source summaries use the navigation policy; continue entries use the short
   user-state-preview policy. Cache raw backend summaries before Desktop's local

@@ -217,6 +217,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 }));
 
 vi.mock("@lumoralingo/shared", async () => ({
+  ...(await import("../../../../../packages/shared/src/hooks/useStagedPreview")),
   ...(await import("../../../../../packages/shared/src/utils/actionFailureFeedback")),
   applyEpubNextChapterHandoff: <T,>(_record: unknown, item: T) => item,
   canOpenSentenceStudySourceMode: () => false,

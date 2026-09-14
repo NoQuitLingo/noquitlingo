@@ -1,5 +1,5 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { memo } from "react";
+import { memo, useEffect } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 // Use expo-image (not react-native's bare Image): RN core rejects non-standard
 // MIME types like `image/jpg` (some podcast CDNs, notably cloudfront-served
@@ -81,6 +81,7 @@ export const CoverCard = memo(function CoverCard({
   recyclingKey,
   square,
   showBorder = true,
+  onCoverReady,
 }: {
   title: string;
   subtitle: string;
@@ -96,11 +97,15 @@ export const CoverCard = memo(function CoverCard({
   recyclingKey?: string;
   square?: boolean;
   showBorder?: boolean;
+  onCoverReady?: () => void;
 }) {
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const themedNavCardStyles = useThemedStyles(navCardStyles);
   const tone = withTone(toneIndex, colors);
   const imageSource = buildSourceCoverImageSource(coverImage, imageAuthToken);
+  useEffect(() => {
+    if (!coverImage) onCoverReady?.();
+  }, [coverImage, onCoverReady]);
   const generatedCoverKind = getGeneratedCoverKind(typeLabel);
   const pillBorderClass = showBorder ? "border border-border-subtle" : "";
   const progressLabel =
@@ -135,6 +140,7 @@ export const CoverCard = memo(function CoverCard({
           contentFit="cover"
           recyclingKey={recyclingKey ?? `${typeLabel}:${title}`}
           style={themedNavCardStyles.imageFill}
+          onDisplay={onCoverReady}
         />
       ) : (
         <GeneratedCover

@@ -1,4 +1,5 @@
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useEffect } from "react";
 
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
 import CachedImage from "../../components/CachedImage";
@@ -79,6 +80,7 @@ export const CoverArtwork = ({
   loading = "lazy",
   fetchPriority,
   queued = false,
+  onReady,
 }: {
   src: string;
   alt?: string;
@@ -86,6 +88,7 @@ export const CoverArtwork = ({
   loading?: "eager" | "lazy";
   fetchPriority?: "auto" | "high" | "low";
   queued?: boolean;
+  onReady?: () => void;
 }) => {
   const imageProps = {
     src: sanitizeCoverUrl(src),
@@ -96,6 +99,7 @@ export const CoverArtwork = ({
     referrerPolicy: "no-referrer" as const,
     draggable: false,
     className,
+    onLoad: onReady,
   };
 
   return queued ? (
@@ -109,10 +113,12 @@ export const CoverCard = ({
   item,
   forceAspectClass,
   imagePriority,
+  onCoverReady,
 }: {
   item: CoverCardItem;
   forceAspectClass?: string;
   imagePriority?: "high";
+  onCoverReady?: () => void;
 }) => {
   const { formatter, t } = useI18n();
   const isPodcast =
@@ -122,6 +128,9 @@ export const CoverCard = ({
     item.sourceType?.toUpperCase() ||
     t("navigation:dashboard.source.generic");
   const coverImage = item.coverImage;
+  useEffect(() => {
+    if (!coverImage) onCoverReady?.();
+  }, [coverImage, onCoverReady]);
   const isAudiobook = isAudiobookItem(item);
   const useAudiobookMockCover = !coverImage && isAudiobook;
   const itemTitle = safeTitle(
@@ -155,6 +164,7 @@ export const CoverCard = ({
           loading={imagePriority === "high" ? "eager" : "lazy"}
           fetchPriority={imagePriority}
           queued={isPodcast}
+          onReady={onCoverReady}
         />
       ) : useAudiobookMockCover ? (
         <>

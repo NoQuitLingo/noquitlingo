@@ -14,7 +14,7 @@ import { useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { LegendList } from "@legendapp/list/react-native";
 import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
-import { CoverCard } from "../../../components/nav/NavCards";
+import { HomePreviewCard } from "./HomePreviewCard";
 import type { CollectionId, SourceCard } from "../navTypes";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
@@ -45,7 +45,8 @@ const homeCollectionRailStyles = StyleSheet.create({
   },
 });
 
-const getSourceCardKey = (source: SourceCard) => source.id;
+// Slots survive a shuffle so the decoded old card can stay until its successor paints.
+const getSourceCardKey = (_source: SourceCard, index: number) => String(index);
 
 function HomeCollectionRailSeparator() {
   return <View style={homeCollectionRailStyles.separator} />;
@@ -70,7 +71,7 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
   sourceCardWidth,
   sources,
 }: HomeCollectionRailProps) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
   const railX = useSharedValue(0);
   const railContentWidth = useSharedValue(0);
@@ -127,59 +128,15 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
   const renderSource = useCallback(
     ({ item: source }: { item: SourceCard }) => (
       <View style={railItemStyle}>
-        <TouchableOpacity
-          accessibilityLabel={t("navigation:dashboard.a11y.openSource", {
-            title: source.title,
-          })}
-          accessibilityRole="button"
-          activeOpacity={0.78}
-          onPress={() => onOpenSource(source)}
-        >
-          <CoverCard
-            title={source.title}
-            subtitle={source.subtitle}
-            coverGlyph={source.coverGlyph}
-            coverImage={resolveRenderCoverUri(source.coverImage)}
-            imageAuthToken={imageAuthToken}
-            toneIndex={source.toneIndex}
-            typeLabel={
-              source.sourceType === "epub"
-                ? "EPUB"
-                : source.sourceType.toUpperCase()
-            }
-            problemLabel={
-              source.isProblem
-                ? t("navigation:dashboard.source.failed")
-                : undefined
-            }
-            recyclingKey={source.id}
-            showBorder={false}
-          />
-          <View className="mt-2 min-h-[44px]">
-            <Text
-              className="text-text-primary text-xs font-bold"
-              numberOfLines={2}
-            >
-              {source.title}
-            </Text>
-            <Text
-              className="text-text-muted text-[11px] mt-0.5"
-              numberOfLines={1}
-            >
-              {source.subtitle}
-            </Text>
-          </View>
-        </TouchableOpacity>
+        <HomePreviewCard
+          source={source}
+          imageAuthToken={imageAuthToken}
+          onOpenSource={onOpenSource}
+          resolveRenderCoverUri={resolveRenderCoverUri}
+        />
       </View>
     ),
-    [
-      imageAuthToken,
-      locale,
-      onOpenSource,
-      railItemStyle,
-      resolveRenderCoverUri,
-      t,
-    ],
+    [imageAuthToken, onOpenSource, railItemStyle, resolveRenderCoverUri],
   );
 
   const railGesture = useMemo(
