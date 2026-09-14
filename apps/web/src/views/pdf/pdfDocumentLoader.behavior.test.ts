@@ -199,6 +199,56 @@ describe("loadPdfDocument", () => {
     },
   );
 
+  it.each(["aborted", "retired", "replaced"])(
+    "does not allocate a worker for a native load %s in the same turn",
+    async (reason) => {
+      const session = { sourceId: "pdf:item:0", baseUrl: "https://pdf.test" };
+      const controller = new AbortController();
+      nativeMocks.getNativePdfSession.mockReturnValue(session);
+      nativeMocks.isNativePdfSessionActive.mockReturnValue(true);
+      pdfjsMocks.getDocument.mockReturnValue({
+        promise: Promise.resolve({ numPages: 12 }),
+        destroy: vi.fn().mockResolvedValue(undefined),
+      });
+
+      const pending = loadPdfDocument("pdf:item:0", "document", {
+        signal: controller.signal,
+      });
+      if (reason === "aborted") controller.abort();
+      if (reason === "retired")
+        nativeMocks.isNativePdfSessionActive.mockReturnValue(false);
+      if (reason === "replaced")
+        nativeMocks.getNativePdfSession.mockReturnValue({ ...session });
+
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+      expect(pdfjsMocks.getDocument).not.toHaveBeenCalled();
+      expect(requestMocks.authFetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("starts only the surviving native load after a StrictMode cleanup/setup", async () => {
+    nativeMocks.getNativePdfSession.mockReturnValue({
+      sourceId: "pdf:item:0",
+      baseUrl: "https://pdf.test",
+    });
+    nativeMocks.isNativePdfSessionActive.mockReturnValue(true);
+    const document = { numPages: 12 };
+    pdfjsMocks.getDocument.mockReturnValue({
+      promise: Promise.resolve(document),
+      destroy: vi.fn().mockResolvedValue(undefined),
+    });
+    const controller = new AbortController();
+    const retired = loadPdfDocument("pdf:item:0", "document", {
+      signal: controller.signal,
+    });
+    controller.abort();
+    const current = loadPdfDocument("pdf:item:0", "document");
+
+    await expect(retired).rejects.toMatchObject({ name: "AbortError" });
+    await expect(current).resolves.toBe(document);
+    expect(pdfjsMocks.getDocument).toHaveBeenCalledOnce();
+  });
+
   it("rejects a foreign native document before creating a PDF.js task", async () => {
     nativeMocks.getNativePdfSession.mockReturnValue({
       sourceId: "pdf:other:0",

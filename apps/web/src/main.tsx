@@ -22,32 +22,38 @@ async function bootstrapWebApp() {
     desktopLocalePreference = undefined;
   }
 
-  // Locale is resolved before any React UI paints, including error boundaries.
-  const { runtime: i18nRuntime } = await initializeWebI18n({
-    preference: desktopLocalePreference,
-  });
+  // Apply storage first so an admitted native host can override the theme.
+  initializeWebThemeFromStorage();
+  const nativePdfMode = initializeNativePdfRuntime();
+
+  // Native modules need the scoped host binding, but not a ready translator.
+  // Overlap their download with catalogs; no UI (including boundaries) paints
+  // until both are ready. Browser app imports still wait for locale and auth.
+  const [{ runtime: i18nRuntime }, nativeApp] = await Promise.all([
+    initializeWebI18n({ preference: desktopLocalePreference }),
+    nativePdfMode === "browser"
+      ? undefined
+      : import("./views/pdf/NativePdfReaderApp"),
+  ]);
 
   if (import.meta.env.DEV) {
     initLogBridge();
   }
 
-  // Apply the persisted theme before React paints. Desktop uses the same renderer.
-  initializeWebThemeFromStorage();
-
-  const nativePdfMode = initializeNativePdfRuntime();
   if (nativePdfMode === "browser") {
     // Bind auth before importing app modules, not merely before rendering them.
     initializeAuthBaseUrlFromStorage();
   }
-  const [{ default: App }] =
-    nativePdfMode === "browser"
-      ? await Promise.all([
-          import("./App"),
-          import("./lib/browserRuntime").then(({ initializeBrowserRuntime }) =>
-            initializeBrowserRuntime(),
-          ),
-        ])
-      : [await import("./views/pdf/NativePdfReaderApp")];
+  const { default: App } =
+    nativeApp ??
+    (
+      await Promise.all([
+        import("./App"),
+        import("./lib/browserRuntime").then(({ initializeBrowserRuntime }) =>
+          initializeBrowserRuntime(),
+        ),
+      ])
+    )[0];
 
   const rootElement = document.getElementById("root");
   if (!rootElement) {

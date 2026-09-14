@@ -124,14 +124,15 @@ com.lumoralingo.practice` followed by relaunch can recover stale process state
   and cleanup result under `diagnostics/diagnostics.json`. A later Argent command
   failure is not masked; reconnect the transport and resume the catalog.
 
-## Windows Metro crashes with EMFILE during a long Mobile Storybook run
+## Windows Metro crashes with EMFILE during long-running development or Storybook
 
-- Symptom: Metro exits during repeated Storybook selection/HMR with
+- Symptom: Metro exits during ordinary development HMR or repeated Storybook selection with
   `EMFILE: too many open files`. The failing open may point at `metro-cache` or a
   Metro implementation file such as `@expo/metro/metro/lib/formatBundlingError.js`.
-- Scope: this entry applies to long-running Mobile Storybook capture on Windows
-  when Metro uses its Node fallback watcher. An EMFILE from pnpm, Electron
-  packaging, or another process has a different owner.
+- Scope: this entry applies to long-running Mobile development and Storybook
+  capture on Windows when Metro uses its Node fallback watcher. An EMFILE from
+  pnpm, Electron packaging, or another process has a different owner. The
+  `InteractionManager` deprecation warning is unrelated to file-handle exhaustion.
 - Known cause and limit: watching the hoisted root `node_modules` tree opens one
   Node fallback watcher per directory. Filtering it reduces handle pressure, but
   does not eliminate all long-running Storybook/HMR EMFILE failures. The remaining

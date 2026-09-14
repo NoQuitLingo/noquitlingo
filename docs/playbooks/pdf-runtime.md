@@ -86,6 +86,15 @@ AuthProvider/background-job tree. Keep browser-only renderer registration, analy
 and desktop/activity initialization behind the lazy `browserRuntime` module: bind
 browser auth before importing app modules, and finish browser initialization before
 React mounts. Native PDF must not fetch that module just to open a document.
+Bind the native session before importing its reader modules; module loading and
+locale initialization may then overlap, but React must wait for both. Browser
+bootstrap still resolves locale and binds account routing before importing App.
+Native PDF document loads yield once before allocating a worker and recheck the
+captured session/signal; a same-turn retirement (including the development
+StrictMode probe) must not start a disposable PDF.js worker.
+Canvas rendering is keyed only by document, page, and scale. Late backend/OCR text
+and study-highlight updates must not clear or restart that canvas; the text layer
+waits for the matching canvas and cancels independently when its inputs change.
 Keep the eager bootstrap and PDF reader import graph off the shared root barrel:
 use the focused `@lumoralingo/shared/accounts`, `/feedback`, `/page-progress`,
 `/pdf-reader`, and existing `/client-cache` entry points. These re-export the same

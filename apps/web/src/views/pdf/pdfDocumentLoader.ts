@@ -287,7 +287,12 @@ export const loadPdfDocument = async (
       });
     };
   }
-  const token = nativeSession ? "" : await getAccessToken().catch(() => "");
+  // Browser token lookup already yields. Native loads must also allow a
+  // same-turn cleanup (notably StrictMode) before allocating a PDF.js worker.
+  const token = nativeSession
+    ? await Promise.resolve("")
+    : await getAccessToken().catch(() => "");
+  if (nativeSession) assertNativeRequest();
   if (options.signal?.aborted) throw createAbortError();
   const httpHeaders = token ? { Authorization: `Bearer ${token}` } : {};
   const verifiedFlatPageTree = getVerifiedFlatPageTree(options);

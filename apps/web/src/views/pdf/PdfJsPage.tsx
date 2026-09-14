@@ -609,7 +609,16 @@ export function PdfJsPage({
   const [pageGeometry, setPageGeometry] = useState<PdfPageGeometry | null>(
     null,
   );
-  const [pageText, setPageText] = useState("");
+  const [renderedPage, setRenderedPage] = useState<{
+    document: PdfDocumentProxyLike;
+    pageNumber: number;
+    scale: number;
+    page: PdfPageProxyLike;
+    viewport: PdfViewportLike;
+  } | null>(null);
+  // Selection reads the same canonical text as the imperative text-layer DOM,
+  // including before React can commit another render after text arrives.
+  const pageTextRef = useRef("");
   const [overlayRects, setOverlayRects] = useState<OverlayRect[]>([]);
 
   useEffect(() => {
@@ -631,7 +640,6 @@ export function PdfJsPage({
   useEffect(() => {
     let cancelled = false;
     let renderTask: PdfRenderTask | null = null;
-    let textLayerTask: PdfTextLayerRenderTask | null = null;
 
     const renderPage = async () => {
       try {
@@ -695,7 +703,6 @@ export function PdfJsPage({
             ? (x, y) => viewport.convertToViewportPoint!(x, y)
             : undefined,
         });
-        setOverlayRects([]);
 
         renderTask = page.render({
           canvas,
@@ -709,7 +716,46 @@ export function PdfJsPage({
         await renderTask.promise;
         if (cancelled) return;
         onCanvasRenderSuccessRef.current?.();
+        setRenderedPage({
+          document: pdfDocument,
+          pageNumber,
+          scale,
+          page,
+          viewport,
+        });
+      } catch (error) {
+        if (!cancelled) onRenderErrorRef.current?.(error);
+      }
+    };
 
+    setRenderedPage(null);
+    setPageGeometry(null);
+    void renderPage();
+
+    return () => {
+      cancelled = true;
+      renderTask?.cancel?.();
+    };
+  }, [pageNumber, pdfDocument, scale]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let textLayerTask: PdfTextLayerRenderTask | null = null;
+    pageTextRef.current = "";
+    setOverlayRects([]);
+    textLayerRef.current?.replaceChildren();
+    // Never apply an old page's text while a new document/page/zoom is painting.
+    if (
+      !renderedPage ||
+      renderedPage.document !== pdfDocument ||
+      renderedPage.pageNumber !== pageNumber ||
+      renderedPage.scale !== scale
+    )
+      return;
+    const { page, viewport } = renderedPage;
+
+    const renderText = async () => {
+      try {
         const textLayer = textLayerRef.current;
         const pageElement = pageRef.current;
         if (!textLayer || !pageElement) return;
@@ -718,7 +764,7 @@ export function PdfJsPage({
             .map((span) => String(span.text || "").trim())
             .filter(Boolean)
             .join(" ");
-          setPageText(nextPageText);
+          pageTextRef.current = nextPageText;
           renderStructuredTextLayer(textLayer, fallbackTextPage, viewport);
           enableTextNodePointerEvents(textLayer);
           requestAnimationFrame(() => {
@@ -742,13 +788,16 @@ export function PdfJsPage({
           .map((item) => String(item.str || "").trim())
           .filter(Boolean)
           .join(" ");
-        setPageText(nextPageText);
+        pageTextRef.current = nextPageText;
 
         textLayerTask = await renderPdfTextLayer({
           container: textLayer,
           textContentSource: textContent,
           viewport,
         });
+        if (cancelled) textLayerTask?.cancel?.();
+        // Also observe a cancelled task's rejection; retirement can happen
+        // while the async text-layer adapter is handing back its task.
         await textLayerTask?.promise;
         if (cancelled) return;
         enableTextNodePointerEvents(textLayer);
@@ -769,23 +818,20 @@ export function PdfJsPage({
       }
     };
 
-    setPageText("");
-    setPageGeometry(null);
-    setOverlayRects([]);
-    textLayerRef.current?.replaceChildren();
-    void renderPage();
+    void renderText();
 
     return () => {
       cancelled = true;
-      renderTask?.cancel?.();
       textLayerTask?.cancel?.();
     };
-  }, [fallbackTextPage, pageNumber, pdfDocument, scale, studyWords]);
-
-  const pageContext = useMemo(
-    () => pageText.trim().replace(/\s+/g, " "),
-    [pageText],
-  );
+  }, [
+    fallbackTextPage,
+    renderedPage,
+    pageNumber,
+    pdfDocument,
+    scale,
+    studyWords,
+  ]);
 
   const studyOverlayRects = useMemo(
     () =>
@@ -934,6 +980,7 @@ export function PdfJsPage({
             pageGeometry.convertToPdfPoint,
           )
         : undefined;
+      const pageContext = normalizeSelectionContext(pageTextRef.current);
       onTextSelection({
         text: selectedText,
         context: pageContext || selectedText,
@@ -963,7 +1010,7 @@ export function PdfJsPage({
         window.setTimeout(clearDomSelection, 0);
       }
     },
-    [onTextSelection, pageContext, pageGeometry, pageNumber],
+    [onTextSelection, pageGeometry, pageNumber],
   );
 
   const handleSelectionMouseUp = (event: MouseEvent<HTMLDivElement>) => {
