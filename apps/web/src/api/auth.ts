@@ -13,7 +13,7 @@ import {
 import {
   createAccountAwareTokenStorage,
   normalizeBackendOrigin,
-} from "@lumoralingo/shared";
+} from "@lumoralingo/shared/accounts";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../lib/webClientCache";
 import { getRuntimeOrigin } from "../utils/runtimeOrigin";

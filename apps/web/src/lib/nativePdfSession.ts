@@ -1,7 +1,7 @@
 import {
   parsePdfReaderSession,
   type PdfReaderSession,
-} from "@lumoralingo/shared";
+} from "@lumoralingo/shared/pdf-reader";
 
 let session: PdfReaderSession | null = null;
 let active = false;

@@ -134,6 +134,11 @@ RNTL schedules asynchronous unmount callbacks even for `render()`; synchronous
 cleanup can overlap `act` scopes and make the next test fail as if its renderer
 were unmounted.
 
+Mobile's Babel test environment transforms dynamic imports to CommonJS for Jest;
+Metro retains its own native import handling outside tests. Keep real bundled
+locale loading in Jest setup and locale tests—do not replace it with an eager
+all-locale mock or enable unsupported VM-module behavior to hide transform gaps.
+
 Global infrastructure lives in `apps/mobile/vitest.config.ts` and
 `apps/mobile/src/test/`:
 

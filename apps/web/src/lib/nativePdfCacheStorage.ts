@@ -2,7 +2,7 @@ import {
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
   type PdfReaderSession,
-} from "@lumoralingo/shared";
+} from "@lumoralingo/shared/pdf-reader";
 import {
   PDF_CACHE_BRIDGE_DEADLINE_MS,
   PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS,

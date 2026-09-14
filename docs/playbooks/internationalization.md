@@ -75,7 +75,8 @@ Rules:
 - Do not put HTML in catalogs.
 - Do not translate user content, identifiers, paths, URLs, provider names, model IDs, analytics values, or protocol enums.
 - If a reviewed translation intentionally equals the English source, record the exact key and value in `packages/i18n/scripts/source-equality-allowlist.json`.
-- Never hand-edit `packages/i18n/src/catalogs.ts` or `packages/i18n/src/generated/message-keys.ts`; regenerate them.
+- Never hand-edit `packages/i18n/src/catalogs.ts`, `catalogLoaders.ts`, or files under `src/generated/`; regenerate them.
+- Runtime startup loads only the selected locale and English fallback through the generated literal-import catalog loaders. Await a target catalog before changing locale. Every authored locale remains a bundled asset (and Web service-worker precache entry); no translation API or remote catalog service is involved. The eager all-locale registry is reserved for test/pseudolocale tooling, not production bootstrap.
 
 After changing locale files:
 

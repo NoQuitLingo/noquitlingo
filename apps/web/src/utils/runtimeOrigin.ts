@@ -1,4 +1,4 @@
-import { normalizeBackendOrigin } from "@lumoralingo/shared";
+import { normalizeBackendOrigin } from "@lumoralingo/shared/accounts";
 
 export function getRuntimeOrigin(): string {
   const locationHref =

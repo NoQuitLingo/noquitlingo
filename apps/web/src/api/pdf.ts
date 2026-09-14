@@ -5,7 +5,7 @@ import {
 import { getActivityPlatform } from "../currentActivity/platform";
 import { apiGet, apiPost, apiPut, authFetch } from "./auth";
 import { runWithRequestDeadline } from "@lumoralingo/api";
-import { PDF_TEXT_WINDOW_LIMITS } from "@lumoralingo/shared";
+import { PDF_TEXT_WINDOW_LIMITS } from "@lumoralingo/shared/pdf-reader";
 import { isExactDocumentRevision } from "@lumoralingo/shared/client-cache";
 import { readPdfWindowResponse } from "./pdfWindowResponse";
 import type { ContentOcrResponse } from "./comic";

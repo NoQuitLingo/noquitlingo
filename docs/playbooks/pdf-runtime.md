@@ -86,6 +86,15 @@ AuthProvider/background-job tree. Keep browser-only renderer registration, analy
 and desktop/activity initialization behind the lazy `browserRuntime` module: bind
 browser auth before importing app modules, and finish browser initialization before
 React mounts. Native PDF must not fetch that module just to open a document.
+Keep the eager bootstrap and PDF reader import graph off the shared root barrel:
+use the focused `@lumoralingo/shared/accounts`, `/feedback`, `/page-progress`,
+`/pdf-reader`, and existing `/client-cache` entry points. These re-export the same
+owners, not parallel implementations. Vite serves every runtime barrel export in
+development, even when the caller uses only one helper; unrelated feature hooks
+can otherwise add hundreds of module requests to every new native WebView.
+`pdfBootstrapImports.test.ts` checks the transitive runtime imports, not just the
+reader's direct imports. Keep native development/Vite timings separate from
+built-Web and Preview/Release measurements.
 On initial document paint, prioritize the current page's canvas before mounting
 adjacent-page renderers. Keep page-slot geometry and navigation intact; release
 normal nearby-page rendering as soon as the current document paints, and fence

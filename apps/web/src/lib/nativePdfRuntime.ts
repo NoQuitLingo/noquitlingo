@@ -3,7 +3,7 @@ import { applyWebTheme } from "../theme/webTheme";
 import {
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
-} from "@lumoralingo/shared";
+} from "@lumoralingo/shared/pdf-reader";
 import { getWebClientCache } from "./webClientCache";
 import {
   activateNativePdfSession,

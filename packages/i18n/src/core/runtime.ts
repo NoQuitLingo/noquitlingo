@@ -1,10 +1,15 @@
-import i18next, { type i18n, type InitOptions, type Resource } from "i18next";
+import i18next, {
+  type i18n,
+  type InitOptions,
+  type Resource,
+  type ResourceLanguage,
+} from "i18next";
 
 import {
-  bundledResources,
+  loadBundledLocale,
   DEFAULT_NAMESPACE,
   MESSAGE_NAMESPACES,
-} from "../catalogs";
+} from "../catalogLoaders";
 import type { MessageKey } from "../generated/message-keys";
 import { createLocaleFormatter, type LocaleFormatter } from "../formatting";
 import {
@@ -46,10 +51,14 @@ interface CreateRuntimeOptions {
 
 class I18nRuntimeImplementation implements RuntimeImplementation {
   private currentFormatter: LocaleFormatter;
+  private localeRequest = 0;
 
   constructor(
     readonly instance: i18n,
     private currentLocale: RuntimeLocale,
+    private readonly loadLocale?: (
+      locale: SupportedUiLocale,
+    ) => Promise<ResourceLanguage>,
   ) {
     this.currentFormatter = createLocaleFormatter(currentLocale);
   }
@@ -90,7 +99,19 @@ class I18nRuntimeImplementation implements RuntimeImplementation {
     if (!isSupportedUiLocale(locale)) {
       throw new TypeError(`Unsupported UI locale: ${String(locale)}`);
     }
+    const request = ++this.localeRequest;
+    if (
+      this.loadLocale &&
+      !this.instance.hasResourceBundle(locale, DEFAULT_NAMESPACE)
+    ) {
+      const catalog = await this.loadLocale(locale);
+      if (request !== this.localeRequest) return;
+      for (const [namespace, messages] of Object.entries(catalog)) {
+        this.instance.addResourceBundle(locale, namespace, messages);
+      }
+    }
     await this.instance.changeLanguage(locale);
+    if (request !== this.localeRequest) return;
     this.currentLocale = locale;
     this.currentFormatter = createLocaleFormatter(locale);
   }
@@ -98,12 +119,25 @@ class I18nRuntimeImplementation implements RuntimeImplementation {
 
 async function createRuntime({
   locale = DEFAULT_UI_LOCALE,
-  resources = bundledResources,
+  resources,
   supportedLocales = SUPPORTED_UI_LOCALES,
   fallbackLocale = DEFAULT_UI_LOCALE,
   onMissingKey,
 }: CreateRuntimeOptions = {}): Promise<RuntimeImplementation> {
   const instance = i18next.createInstance();
+  const loadLocale = resources ? undefined : loadBundledLocale;
+  if (!resources) {
+    const locales = [...new Set([locale, fallbackLocale])];
+    resources = Object.fromEntries(
+      await Promise.all(
+        locales.map(async (value) => {
+          if (!isSupportedUiLocale(value))
+            throw new TypeError(`Unsupported UI locale: ${value}`);
+          return [value, await loadBundledLocale(value)];
+        }),
+      ),
+    );
+  }
   const options: InitOptions = {
     lng: locale,
     fallbackLng: fallbackLocale,
@@ -125,7 +159,7 @@ async function createRuntime({
       : undefined,
   };
   await instance.init(options);
-  return new I18nRuntimeImplementation(instance, locale);
+  return new I18nRuntimeImplementation(instance, locale, loadLocale);
 }
 
 export async function createI18nRuntime({

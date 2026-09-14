@@ -25,7 +25,7 @@ import {
 import {
   getVisualReaderNotice,
   unwrapPdfReaderMessage,
-} from "@lumoralingo/shared";
+} from "@lumoralingo/shared/pdf-reader";
 import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";

@@ -1,5 +1,5 @@
 import { isSupportedUiLocale, type SupportedUiLocale } from "@lumoralingo/i18n";
-import { wrapPdfReaderMessage } from "@lumoralingo/shared";
+import { wrapPdfReaderMessage } from "@lumoralingo/shared/pdf-reader";
 import {
   getNativePdfSession,
   isNativePdfSessionActive,

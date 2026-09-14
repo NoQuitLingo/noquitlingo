@@ -4,7 +4,7 @@ import { I18nProvider } from "@lumoralingo/i18n/react";
 import "@lumoralingo/ui-tokens/generated/css";
 import "./index.css";
 import { initLogBridge } from "./utils/logBridge";
-import { ToastProvider } from "./components/ui";
+import { ToastProvider } from "./components/ui/Toast";
 import LogErrorBoundary from "./components/LogErrorBoundary";
 import { initializeAuthBaseUrlFromStorage } from "./api/auth";
 import { initializeNativePdfRuntime } from "./lib/nativePdfRuntime";

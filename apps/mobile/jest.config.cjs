@@ -4,6 +4,12 @@ module.exports = {
   setupFilesAfterEnv: ["<rootDir>/src/test/jestSetup.ts"],
   testMatch: ["<rootDir>/src/**/*.jest.test.ts?(x)"],
   moduleNameMapper: {
+    "^@lumoralingo/shared/feedback$":
+      "<rootDir>/../../packages/shared/src/utils/actionFailureFeedback.ts",
+    "^@lumoralingo/shared/page-progress$":
+      "<rootDir>/../../packages/shared/src/pageProgress.ts",
+    "^@lumoralingo/shared/pdf-reader$":
+      "<rootDir>/../../packages/shared/src/pdfReader.ts",
     "^@lumoralingo/shared/current-activity$":
       "<rootDir>/../../packages/shared/src/currentActivity/index.ts",
     "^@lumoralingo/shared/client-cache$":

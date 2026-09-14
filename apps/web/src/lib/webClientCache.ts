@@ -1,6 +1,7 @@
 import {
   ClientReadCache,
   createClientCacheRuntime,
+  createClientReadQueryClient,
   deferMediaStorage,
   deferClientCacheStorage,
   bindClientCacheMutations,
@@ -13,10 +14,9 @@ import {
 import { createIndexedDbClientCache } from "./indexedDbClientCache";
 import { createDesktopClientCacheStorage } from "./desktopClientCacheStorage";
 import {
-  createClientReadQueryClient,
   subscribeContentProgressChanged,
   bindPageProgressSync,
-} from "@lumoralingo/shared";
+} from "@lumoralingo/shared/page-progress";
 import { authFetch } from "../api/auth";
 import { getWebPageProgressStore } from "./webPageProgress";
 import { createWebMediaStorage } from "./webMediaStorage";

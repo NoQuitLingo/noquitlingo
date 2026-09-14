@@ -1,7 +1,7 @@
 import {
   createBackendResolver,
   normalizeBackendOrigin,
-} from "@lumoralingo/shared";
+} from "@lumoralingo/shared/accounts";
 import { getActiveAccountBackendOrigin } from "../auth/accountProfiles";
 import { getRuntimeOrigin } from "./runtimeOrigin";
 import { getNativePdfSession } from "../lib/nativePdfSession";

@@ -6,6 +6,22 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./accounts": {
+      "types": "./src/accounts.ts",
+      "default": "./src/accounts.ts"
+    },
+    "./feedback": {
+      "types": "./src/utils/actionFailureFeedback.ts",
+      "default": "./src/utils/actionFailureFeedback.ts"
+    },
+    "./page-progress": {
+      "types": "./src/pageProgress.ts",
+      "default": "./src/pageProgress.ts"
+    },
+    "./pdf-reader": {
+      "types": "./src/pdfReader.ts",
+      "default": "./src/pdfReader.ts"
+    },
     "./client-cache": {
       "types": "./src/clientCache/index.ts",
       "default": "./src/clientCache/index.ts"
