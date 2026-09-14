@@ -1,5 +1,5 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useEffect } from "react";
+import { useEffect, type SyntheticEvent } from "react";
 
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
 import CachedImage from "../../components/CachedImage";
@@ -99,7 +99,18 @@ export const CoverArtwork = ({
     referrerPolicy: "no-referrer" as const,
     draggable: false,
     className,
-    onLoad: onReady,
+    onLoad: onReady
+      ? (event: SyntheticEvent<HTMLImageElement>) => {
+          const image = event.currentTarget;
+          // A completed download may still be waiting for async decoding.
+          // Keep the old card through that final gap too.
+          if (typeof image.decode === "function") {
+            void image.decode().then(onReady, () => undefined);
+          } else {
+            onReady();
+          }
+        }
+      : undefined,
   };
 
   return queued ? (

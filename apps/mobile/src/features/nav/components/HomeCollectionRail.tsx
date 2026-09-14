@@ -126,9 +126,10 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
   );
 
   const renderSource = useCallback(
-    ({ item: source }: { item: SourceCard }) => (
+    ({ item: source, index }: { item: SourceCard; index: number }) => (
       <View style={railItemStyle}>
         <HomePreviewCard
+          key={index}
           source={source}
           imageAuthToken={imageAuthToken}
           onOpenSource={onOpenSource}
