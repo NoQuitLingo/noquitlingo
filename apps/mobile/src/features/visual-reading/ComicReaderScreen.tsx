@@ -51,6 +51,7 @@ import {
 } from "@lumoralingo/api";
 import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
 import {
   getVisualReaderNotice,
   useOcrReadRefresh,
@@ -840,6 +841,16 @@ function VisualPageReaderScreen({
   }, [highlightState.studyWordSet, sessionKnownWords, sessionStudyWordSet]);
   const [canvasHeight, setCanvasHeight] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(false);
+  const pdfChrome = useReaderChrome(
+    config.sourceId,
+    config.sourceType !== "pdf",
+  );
+  const lastPdfChromeHiddenRef = useRef(false);
+  useEffect(() => {
+    if (lastPdfChromeHiddenRef.current === pdfChrome.data.hidden) return;
+    lastPdfChromeHiddenRef.current = pdfChrome.data.hidden;
+    if (config.sourceType === "pdf") setControlsVisible(!pdfChrome.data.hidden);
+  }, [config.sourceType, pdfChrome.data.hidden]);
   const pageSwipeX = useSharedValue(0);
   const pageSwipeCommitted = useSharedValue(false);
 
@@ -2258,6 +2269,13 @@ function VisualPageReaderScreen({
           <ScrollView
             className="w-full"
             showsVerticalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={(event) =>
+              pdfChrome.actions.scrollTo(
+                event.nativeEvent.contentOffset.y,
+                event.nativeEvent.layoutMeasurement.height,
+              )
+            }
             contentContainerStyle={{
               alignItems: "center",
               paddingVertical: 12,
@@ -2544,6 +2562,13 @@ function VisualPageReaderScreen({
                         animated: false,
                       });
                     }}
+                    scrollEventThrottle={16}
+                    onScroll={(event) =>
+                      pdfChrome.actions.scrollTo(
+                        event.nativeEvent.contentOffset.y,
+                        event.nativeEvent.layoutMeasurement.height,
+                      )
+                    }
                     onScrollBeginDrag={() => {
                       programmaticScrollRef.current = null;
                       recordInteraction();

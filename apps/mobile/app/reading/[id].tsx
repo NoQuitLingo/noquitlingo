@@ -165,6 +165,7 @@ import type {
   SentenceIndexRange,
 } from "../../src/features/reading/native/types";
 import { MobileReadingToolbar } from "../../src/features/reading/native/MobileReadingToolbar";
+import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
 import { MobileReadingLoadState } from "../../src/features/reading/native/MobileReadingLoadState";
 import {
   NativePageReadingRenderer,
@@ -546,6 +547,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const [modalVisible, setModalVisible] = useState(false);
   const [lookupVisible, setLookupVisible] = useState(false);
   const [tocVisible, setTocVisible] = useState(false);
+  const chrome = useReaderChrome(articleSourceId, tocVisible);
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [renderLookupItems, setRenderLookupItems] = useState<
     ReadingLookupItem[]
@@ -3577,34 +3579,46 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     >
       <Stack.Screen options={{ headerShown: false }} />
 
-      <MobileReadingToolbar
-        effectiveMarkerModeEnabled={effectiveMarkerModeEnabled}
-        isContentReviewMode={isContentReviewMode}
-        readerChromeState={readerChromeState}
-        readingSentenceStudySourceId={readingSentenceStudySourceId}
-        showHighlights={showHighlights}
-        tocItemsCount={tocItems.length}
-        tocNavigableCount={tocNavigableCount}
-        onBack={() => void returnToReadingReview()}
-        onOpenSentenceStudy={() => {
-          if (!readingSentenceStudySourceId) return;
-          router.push(
-            `/study/${encodeURIComponent(readingSentenceStudySourceId)}`,
-          );
-          trackEvent({
-            event_name: "reading_open_sentence_study",
-            module: "reading",
-            action: "open_sentence_study",
-            source_type: "reading",
-            content_id: readingSentenceStudySourceId,
-          });
-        }}
-        onOpenToc={() => setTocVisible(true)}
-        onToggleHighlights={() => setShowHighlights((prev) => !prev)}
-        onToggleMarkerMode={handleToggleMarkerMode}
-        wordWiseEnabled={wordWiseEnabled}
-        onToggleWordWise={() => setWordWiseEnabled(!wordWiseEnabled)}
-      />
+      <View
+        testID="reading-collapsible-toolbar"
+        style={
+          chrome.data.hidden ? { height: 0, overflow: "hidden" } : undefined
+        }
+        pointerEvents={chrome.data.hidden ? "none" : "auto"}
+        accessibilityElementsHidden={chrome.data.hidden}
+        importantForAccessibility={
+          chrome.data.hidden ? "no-hide-descendants" : "auto"
+        }
+      >
+        <MobileReadingToolbar
+          effectiveMarkerModeEnabled={effectiveMarkerModeEnabled}
+          isContentReviewMode={isContentReviewMode}
+          readerChromeState={readerChromeState}
+          readingSentenceStudySourceId={readingSentenceStudySourceId}
+          showHighlights={showHighlights}
+          tocItemsCount={tocItems.length}
+          tocNavigableCount={tocNavigableCount}
+          onBack={() => void returnToReadingReview()}
+          onOpenSentenceStudy={() => {
+            if (!readingSentenceStudySourceId) return;
+            router.push(
+              `/study/${encodeURIComponent(readingSentenceStudySourceId)}`,
+            );
+            trackEvent({
+              event_name: "reading_open_sentence_study",
+              module: "reading",
+              action: "open_sentence_study",
+              source_type: "reading",
+              content_id: readingSentenceStudySourceId,
+            });
+          }}
+          onOpenToc={() => setTocVisible(true)}
+          onToggleHighlights={() => setShowHighlights((prev) => !prev)}
+          onToggleMarkerMode={handleToggleMarkerMode}
+          wordWiseEnabled={wordWiseEnabled}
+          onToggleWordWise={() => setWordWiseEnabled(!wordWiseEnabled)}
+        />
+      </View>
 
       {reader.progressLocalFailure ? (
         <ReadingLocalSaveNotice onRetry={reader.retryProgress} />
@@ -3648,6 +3662,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
               onNavigateToSection={handleNavigateToSourceId}
               onImagePress={handleImagePress}
               onVisiblePageChange={handleVisiblePageChange}
+              onScrollPositionChange={chrome.actions.scrollTo}
               onUserScrollBegin={claimReaderProgressOwnership}
             />
           ) : shouldUsePinnedReadingRenderer ? (
@@ -3686,6 +3701,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
               }
               onViewableItemRangeChange={handleViewableItemRangeChange}
               onScrollActivityChange={handleReaderScrollActivityChange}
+              onScrollPositionChange={chrome.actions.scrollTo}
               onBenchmarkEvent={
                 READING_PREVIEW_DIAGNOSTICS_ENABLED
                   ? handlePreviewBenchmarkEvent
@@ -3736,6 +3752,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
               }
               onViewableItemRangeChange={handleViewableItemRangeChange}
               onScrollActivityChange={handleReaderScrollActivityChange}
+              onScrollPositionChange={chrome.actions.scrollTo}
               onBenchmarkEvent={
                 READING_PREVIEW_DIAGNOSTICS_ENABLED
                   ? handlePreviewBenchmarkEvent

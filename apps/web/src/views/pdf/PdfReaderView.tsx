@@ -33,6 +33,8 @@ import {
 } from "@lumoralingo/shared/current-activity";
 
 import AppTopNav from "../../components/layout/AppTopNav";
+import { useScrollReaderChrome } from "../../hooks/useScrollReaderChrome";
+import { CollapsibleReaderChrome } from "../../components/reading/CollapsibleReaderChrome";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import { scanPdfOcrPage, type PdfBundle } from "../../api/pdf";
 import { setLexicalMastery } from "../../api/client";
@@ -147,6 +149,10 @@ export default function PdfReaderView() {
   const [zoomMode, setZoomMode] = useState<"fit" | "manual">("fit");
   const [showPageJump, setShowPageJump] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const chrome = useScrollReaderChrome(
+    sourceId ?? "",
+    toolsMenuOpen || showPageJump,
+  );
   const [highlightsOpen, setHighlightsOpen] = useState(false);
 
   useEffect(() => {
@@ -828,163 +834,169 @@ export default function PdfReaderView() {
           if (page !== undefined) await goToPage(page);
         }}
       />
-      <AppTopNav activeTab="sources" />
+      <CollapsibleReaderChrome hidden={chrome.hidden}>
+        <AppTopNav activeTab="sources" />
+      </CollapsibleReaderChrome>
       <main className="relative flex min-h-0 flex-1 flex-col">
-        <header
-          aria-label={t("content:pdf.readerHeader")}
-          className="relative grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-border-default bg-surface-card px-2 py-2 shadow-soft sm:gap-3 sm:px-5 sm:py-3"
-        >
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="relative z-10 inline-flex h-10 items-center gap-1 rounded-full border border-border-default bg-surface-canvas px-2 text-sm font-semibold text-text-secondary hover:text-text-primary sm:gap-2 sm:px-3"
+        <CollapsibleReaderChrome hidden={chrome.hidden}>
+          <header
+            aria-label={t("content:pdf.readerHeader")}
+            className="relative grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-border-default bg-surface-card px-2 py-2 shadow-soft sm:gap-3 sm:px-5 sm:py-3"
           >
-            <BackChevronIcon className="h-4 w-4" />
-            <span className="hidden sm:inline">{t("common:actions.back")}</span>
-          </button>
-          <div
-            data-testid="pdf-reader-title"
-            className="pointer-events-none absolute left-1/2 top-1/2 z-0 min-w-0 max-w-[min(52vw,42rem)] -translate-x-1/2 -translate-y-1/2 justify-self-center text-center"
-          >
-            <h1 className="truncate text-base font-bold text-text-primary sm:text-lg">
-              {bundle?.title || t("content:pdf.readerTitle")}
-            </h1>
-            {pageCount > 0 ? (
-              <p className="text-xs font-semibold text-text-muted">
-                {t("content:pdf.pageOf", {
-                  page: formatter.formatNumber(
-                    clampPageIndex(pageIndex, pageCount) + 1,
-                  ),
-                  total: formatter.formatNumber(pageCount),
-                })}
-              </p>
-            ) : null}
-          </div>
-          <div className="relative z-10 flex items-center justify-self-end">
             <button
               type="button"
-              aria-label={t("content:pdf.tools")}
-              aria-expanded={toolsMenuOpen}
-              onClick={() => setToolsMenuOpen((open) => !open)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary"
+              onClick={() => navigate(-1)}
+              className="relative z-10 inline-flex h-10 items-center gap-1 rounded-full border border-border-default bg-surface-canvas px-2 text-sm font-semibold text-text-secondary hover:text-text-primary sm:gap-2 sm:px-3"
             >
-              <SlidersHorizontal className="h-4 w-4" />
+              <BackChevronIcon className="h-4 w-4" />
+              <span className="hidden sm:inline">
+                {t("common:actions.back")}
+              </span>
             </button>
-            {toolsMenuOpen ? (
-              <div
-                role="group"
-                aria-label={t("content:pdf.readerTools")}
-                className="absolute end-0 top-full z-50 mt-2 grid w-56 grid-cols-3 gap-1 rounded-md border border-border-default bg-surface-card px-2 py-1 text-xs font-semibold text-text-primary shadow-card sm:flex sm:w-auto sm:max-w-none sm:grid-cols-none sm:items-center sm:justify-end"
+            <div
+              data-testid="pdf-reader-title"
+              className="pointer-events-none absolute left-1/2 top-1/2 z-0 min-w-0 max-w-[min(52vw,42rem)] -translate-x-1/2 -translate-y-1/2 justify-self-center text-center"
+            >
+              <h1 className="truncate text-base font-bold text-text-primary sm:text-lg">
+                {bundle?.title || t("content:pdf.readerTitle")}
+              </h1>
+              {pageCount > 0 ? (
+                <p className="text-xs font-semibold text-text-muted">
+                  {t("content:pdf.pageOf", {
+                    page: formatter.formatNumber(
+                      clampPageIndex(pageIndex, pageCount) + 1,
+                    ),
+                    total: formatter.formatNumber(pageCount),
+                  })}
+                </p>
+              ) : null}
+            </div>
+            <div className="relative z-10 flex items-center justify-self-end">
+              <button
+                type="button"
+                aria-label={t("content:pdf.tools")}
+                aria-expanded={toolsMenuOpen}
+                onClick={() => setToolsMenuOpen((open) => !open)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary"
               >
+                <SlidersHorizontal className="h-4 w-4" />
+              </button>
+              {toolsMenuOpen ? (
                 <div
                   role="group"
-                  aria-label={t("content:pdf.readerMode")}
-                  className="col-span-2 grid h-8 grid-cols-2 overflow-hidden rounded border border-border-default bg-border-default sm:col-span-1 sm:flex sm:items-center"
+                  aria-label={t("content:pdf.readerTools")}
+                  className="absolute end-0 top-full z-50 mt-2 grid w-56 grid-cols-3 gap-1 rounded-md border border-border-default bg-surface-card px-2 py-1 text-xs font-semibold text-text-primary shadow-card sm:flex sm:w-auto sm:max-w-none sm:grid-cols-none sm:items-center sm:justify-end"
                 >
+                  <div
+                    role="group"
+                    aria-label={t("content:pdf.readerMode")}
+                    className="col-span-2 grid h-8 grid-cols-2 overflow-hidden rounded border border-border-default bg-border-default sm:col-span-1 sm:flex sm:items-center"
+                  >
+                    <button
+                      type="button"
+                      aria-label={t("content:pdf.pageMode")}
+                      aria-pressed={readerMode === "page"}
+                      onClick={() => selectReaderMode("page")}
+                      className={`inline-flex h-full items-center justify-center px-2 ${
+                        readerMode === "page"
+                          ? "bg-action-primary-bg text-text-inverse"
+                          : "bg-surface-card text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
+                      }`}
+                    >
+                      {t("content:pdf.page")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("content:pdf.scrollMode")}
+                      aria-pressed={readerMode === "scroll"}
+                      onClick={() => selectReaderMode("scroll")}
+                      className={`inline-flex h-full items-center justify-center px-2 ${
+                        readerMode === "scroll"
+                          ? "bg-action-primary-bg text-text-inverse"
+                          : "bg-surface-card text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
+                      }`}
+                    >
+                      {t("content:pdf.scroll")}
+                    </button>
+                  </div>
+                  <div
+                    className="hidden h-5 w-px bg-border-default sm:block"
+                    aria-hidden="true"
+                  />
                   <button
                     type="button"
-                    aria-label={t("content:pdf.pageMode")}
-                    aria-pressed={readerMode === "page"}
-                    onClick={() => selectReaderMode("page")}
-                    className={`inline-flex h-full items-center justify-center px-2 ${
-                      readerMode === "page"
-                        ? "bg-action-primary-bg text-text-inverse"
-                        : "bg-surface-card text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
-                    }`}
-                  >
-                    {t("content:pdf.page")}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t("content:pdf.scrollMode")}
-                    aria-pressed={readerMode === "scroll"}
-                    onClick={() => selectReaderMode("scroll")}
-                    className={`inline-flex h-full items-center justify-center px-2 ${
-                      readerMode === "scroll"
-                        ? "bg-action-primary-bg text-text-inverse"
-                        : "bg-surface-card text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
-                    }`}
-                  >
-                    {t("content:pdf.scroll")}
-                  </button>
-                </div>
-                <div
-                  className="hidden h-5 w-px bg-border-default sm:block"
-                  aria-hidden="true"
-                />
-                <button
-                  type="button"
-                  aria-label={t("content:pdf.scanPageText")}
-                  disabled={
-                    !currentPage ||
-                    ocrStatus === "checking" ||
-                    ocrStatus === "scanning"
-                  }
-                  onClick={() => void scanCurrentPage()}
-                  className="inline-flex h-8 items-center justify-center gap-1 rounded border border-border-default bg-surface-canvas px-2 text-xs font-semibold text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
-                >
-                  {ocrStatus === "scanning" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <ScanText className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {t(
+                    aria-label={t("content:pdf.scanPageText")}
+                    disabled={
+                      !currentPage ||
+                      ocrStatus === "checking" ||
                       ocrStatus === "scanning"
-                        ? "content:pdf.scanning"
-                        : "content:pdf.scan",
+                    }
+                    onClick={() => void scanCurrentPage()}
+                    className="inline-flex h-8 items-center justify-center gap-1 rounded border border-border-default bg-surface-canvas px-2 text-xs font-semibold text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
+                  >
+                    {ocrStatus === "scanning" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <ScanText className="h-3.5 w-3.5" />
                     )}
-                  </span>
-                </button>
-                <div
-                  className="hidden h-5 w-px bg-border-default sm:block"
-                  aria-hidden="true"
-                />
-                <div className="col-span-3 grid grid-cols-4 items-center gap-1 sm:col-span-1 sm:flex sm:grid-cols-none">
-                  <button
-                    type="button"
-                    aria-label={t("content:pdf.zoomOut")}
-                    onClick={() => {
-                      setZoomMode("manual");
-                      setZoom((value) => Math.max(0.75, value - 0.1));
-                    }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
-                  >
-                    <ZoomOut className="h-4 w-4" />
+                    <span>
+                      {t(
+                        ocrStatus === "scanning"
+                          ? "content:pdf.scanning"
+                          : "content:pdf.scan",
+                      )}
+                    </span>
                   </button>
-                  <button
-                    type="button"
-                    aria-label={t("content:pdf.zoomIn")}
-                    onClick={() => {
-                      setZoomMode("manual");
-                      setZoom((value) => Math.min(PDF_MAX_ZOOM, value + 0.1));
-                    }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
-                  >
-                    <ZoomIn className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t("content:pdf.fitWidth")}
-                    onClick={() => {
-                      setZoomMode("fit");
-                      setZoom(fitZoom ?? 1);
-                    }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
-                  >
-                    <Maximize2 className="h-4 w-4" />
-                  </button>
-                  <span className="inline-flex h-8 min-w-10 items-center justify-center rounded bg-surface-canvas px-1 text-center text-xs font-semibold text-text-muted sm:bg-transparent">
-                    {formatter.formatNumber(zoom, {
-                      style: "percent",
-                      maximumFractionDigits: 0,
-                    })}
-                  </span>
+                  <div
+                    className="hidden h-5 w-px bg-border-default sm:block"
+                    aria-hidden="true"
+                  />
+                  <div className="col-span-3 grid grid-cols-4 items-center gap-1 sm:col-span-1 sm:flex sm:grid-cols-none">
+                    <button
+                      type="button"
+                      aria-label={t("content:pdf.zoomOut")}
+                      onClick={() => {
+                        setZoomMode("manual");
+                        setZoom((value) => Math.max(0.75, value - 0.1));
+                      }}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
+                    >
+                      <ZoomOut className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("content:pdf.zoomIn")}
+                      onClick={() => {
+                        setZoomMode("manual");
+                        setZoom((value) => Math.min(PDF_MAX_ZOOM, value + 0.1));
+                      }}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
+                    >
+                      <ZoomIn className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("content:pdf.fitWidth")}
+                      onClick={() => {
+                        setZoomMode("fit");
+                        setZoom(fitZoom ?? 1);
+                      }}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                    </button>
+                    <span className="inline-flex h-8 min-w-10 items-center justify-center rounded bg-surface-canvas px-1 text-center text-xs font-semibold text-text-muted sm:bg-transparent">
+                      {formatter.formatNumber(zoom, {
+                        style: "percent",
+                        maximumFractionDigits: 0,
+                      })}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ) : null}
-          </div>
-        </header>
+              ) : null}
+            </div>
+          </header>
+        </CollapsibleReaderChrome>
 
         {loadNotice ? (
           <div
@@ -1025,6 +1037,7 @@ export default function PdfReaderView() {
         {sourceId && pageCount > 0 ? (
           <nav
             ref={registerThumbnailNav}
+            style={chrome.hidden ? { top: 0 } : undefined}
             aria-label={t("content:pdf.thumbnails")}
             className="hidden lg:absolute lg:bottom-0 lg:start-0 lg:top-[57px] lg:z-20 lg:flex lg:w-28 lg:flex-col lg:gap-2 lg:overflow-y-auto lg:border-e lg:border-border-default lg:bg-surface-card/95 lg:p-2 lg:shadow-soft"
           >
@@ -1229,6 +1242,7 @@ export default function PdfReaderView() {
 
         <section
           ref={registerReaderViewport}
+          {...chrome.scrollBindings}
           data-pdf-reader-viewport="true"
           className={`relative flex min-h-0 flex-1 overflow-auto overscroll-y-contain bg-surface-canvas ${
             readerMode === "scroll"

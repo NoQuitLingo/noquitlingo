@@ -9,6 +9,8 @@ import type {
 import { useNavigate } from "react-router-dom";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useScrollReaderChrome } from "../../hooks/useScrollReaderChrome";
+import { CollapsibleReaderChrome } from "./CollapsibleReaderChrome";
 import {
   Zap,
   Loader2,
@@ -198,6 +200,7 @@ const ReaderView = ({
   const resumedArticleIdRef = useRef<string | null>(null);
   const [showFallbackBackToTop, setShowFallbackBackToTop] = useState(false);
   const [tocOpen, setTocOpen] = useState(false);
+  const chrome = useScrollReaderChrome(article.id, tocOpen);
   const [visibleSentenceState, setVisibleSentenceState] = useState<{
     articleId: string;
     range: SentenceRange | null;
@@ -1051,145 +1054,147 @@ const ReaderView = ({
       )}
 
       {/* Toolbar - Industrial Style */}
-      <header className="relative z-[60] min-h-16 border-b border-border/60 flex items-center justify-between px-2 sm:px-4 md:px-8 bg-surface-canvas/80 backdrop-blur-xl shrink-0">
-        <button
-          onClick={onBackToLibrary}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
-        >
-          <BackArrowIcon className="h-3.5 w-3.5" />
-          <span>{t("reading:actions.back")}</span>
-        </button>
+      <CollapsibleReaderChrome hidden={chrome.hidden}>
+        <header className="relative z-[60] min-h-16 border-b border-border/60 flex items-center justify-between px-2 sm:px-4 md:px-8 bg-surface-canvas/80 backdrop-blur-xl shrink-0">
+          <button
+            onClick={onBackToLibrary}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
+          >
+            <BackArrowIcon className="h-3.5 w-3.5" />
+            <span>{t("reading:actions.back")}</span>
+          </button>
 
-        {suppressReadingControls ? (
-          <div className="mx-2 min-w-0 flex-1 text-center">
-            <div className="truncate text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
-              {t("reading:articleReview")}
+          {suppressReadingControls ? (
+            <div className="mx-2 min-w-0 flex-1 text-center">
+              <div className="truncate text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
+                {t("reading:articleReview")}
+              </div>
+              <div className="mt-0.5 truncate text-sm font-semibold text-text-primary">
+                {article.title}
+              </div>
             </div>
-            <div className="mt-0.5 truncate text-sm font-semibold text-text-primary">
-              {article.title}
+          ) : readerChromeState.showTextLearningControls ? (
+            <div className="mx-2 min-w-0 flex-1" />
+          ) : (
+            <div className="mx-2 min-w-0 rounded-xl border border-border bg-surface-card/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
+              {t("reading:imagePages")}
             </div>
-          </div>
-        ) : readerChromeState.showTextLearningControls ? (
-          <div className="mx-2 min-w-0 flex-1" />
-        ) : (
-          <div className="mx-2 min-w-0 rounded-xl border border-border bg-surface-card/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
-            {t("reading:imagePages")}
-          </div>
-        )}
-
-        {/* Action Group */}
-        <div
-          className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2"
-          role="group"
-          aria-label={t("reading:actions.readerActions")}
-        >
-          {!suppressReadingControls && (
-            <>
-              {readerChromeState.showTextLearningControls && (
-                <div className="flex items-center gap-1 rounded-xl border border-border bg-surface-card/80 p-1">
-                  <button
-                    onClick={() =>
-                      setShowWordlistHighlights(!showWordlistHighlights)
-                    }
-                    aria-label={t("reading:actions.toggleWordbookHighlights")}
-                    aria-pressed={showWordlistHighlights}
-                    disabled={wordbookSize === 0}
-                    className={`rounded-lg p-1.5 transition-all duration-200 ${
-                      wordbookSize === 0
-                        ? "cursor-not-allowed text-text-muted/50"
-                        : showWordlistHighlights
-                          ? "bg-action-primary-bg/20 text-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.2)]"
-                          : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
-                    }`}
-                    title={
-                      wordbookSize > 0
-                        ? t("reading:actions.toggleWordbookHighlights")
-                        : t("reading:actions.wordbookHighlightsUnavailable")
-                    }
-                  >
-                    <Zap className="h-3.5 w-3.5 fill-current" />
-                  </button>
-
-                  <button
-                    onClick={() => setMarkerModeEnabled(!markerModeEnabled)}
-                    aria-label={
-                      markerModeEnabled
-                        ? t("reading:actions.markerModeOn")
-                        : t("reading:actions.markerModeOff")
-                    }
-                    aria-pressed={markerModeEnabled}
-                    className={`rounded-lg p-1.5 transition-all duration-200 ${
-                      markerModeEnabled
-                        ? "border border-category-reading-border/40 bg-category-reading-bg/20 text-category-reading-fg"
-                        : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
-                    }`}
-                    title={
-                      markerModeEnabled
-                        ? t("reading:actions.markerModeOn")
-                        : t("reading:actions.markerModeOff")
-                    }
-                  >
-                    <Highlighter className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={onToggleWordWise}
-                    aria-label={t("reading:wordWise.toggle")}
-                    aria-pressed={wordWiseEnabled}
-                    title={t("reading:wordWise.shortcut")}
-                    className={`rounded-lg p-1.5 transition-colors ${wordWiseEnabled ? "bg-category-reading-bg/20 text-category-reading-fg" : "text-text-muted hover:bg-surface-raised hover:text-text-primary"}`}
-                  >
-                    <Languages className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              )}
-
-              {hasToc && (
-                <button
-                  onClick={() => {
-                    if (!tocOpen) onTocOpen?.();
-                    setTocOpen((open) => !open);
-                  }}
-                  className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${
-                    tocOpen
-                      ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-                      : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
-                  }`}
-                  title={t("reading:actions.tableOfContents")}
-                  aria-expanded={tocOpen}
-                >
-                  <List className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
-                    {t("reading:toc.abbreviation")}
-                  </span>
-                  {tocNavigableCount > 0 && (
-                    <span className="hidden md:inline text-[10px] text-text-muted">
-                      {formatter.formatNumber(tocNavigableCount)}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              {/* Deep Study Button */}
-              {canOpenSentenceStudy && (
-                <button
-                  onClick={() => {
-                    navigate(
-                      `/sentence-study?source_id=${encodeURIComponent(article.id)}`,
-                    );
-                  }}
-                  className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-action-primary-bg text-text-inverse font-medium hover:bg-action-primary-bg/90 shadow-lg shadow-action-primary-bg/20 transition-all active:scale-95"
-                  title={t("reading:actions.studyArticle")}
-                >
-                  <GraduationCap className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
-                    {t("reading:actions.study")}
-                  </span>
-                </button>
-              )}
-            </>
           )}
-        </div>
-      </header>
+
+          {/* Action Group */}
+          <div
+            className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2"
+            role="group"
+            aria-label={t("reading:actions.readerActions")}
+          >
+            {!suppressReadingControls && (
+              <>
+                {readerChromeState.showTextLearningControls && (
+                  <div className="flex items-center gap-1 rounded-xl border border-border bg-surface-card/80 p-1">
+                    <button
+                      onClick={() =>
+                        setShowWordlistHighlights(!showWordlistHighlights)
+                      }
+                      aria-label={t("reading:actions.toggleWordbookHighlights")}
+                      aria-pressed={showWordlistHighlights}
+                      disabled={wordbookSize === 0}
+                      className={`rounded-lg p-1.5 transition-all duration-200 ${
+                        wordbookSize === 0
+                          ? "cursor-not-allowed text-text-muted/50"
+                          : showWordlistHighlights
+                            ? "bg-action-primary-bg/20 text-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.2)]"
+                            : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                      }`}
+                      title={
+                        wordbookSize > 0
+                          ? t("reading:actions.toggleWordbookHighlights")
+                          : t("reading:actions.wordbookHighlightsUnavailable")
+                      }
+                    >
+                      <Zap className="h-3.5 w-3.5 fill-current" />
+                    </button>
+
+                    <button
+                      onClick={() => setMarkerModeEnabled(!markerModeEnabled)}
+                      aria-label={
+                        markerModeEnabled
+                          ? t("reading:actions.markerModeOn")
+                          : t("reading:actions.markerModeOff")
+                      }
+                      aria-pressed={markerModeEnabled}
+                      className={`rounded-lg p-1.5 transition-all duration-200 ${
+                        markerModeEnabled
+                          ? "border border-category-reading-border/40 bg-category-reading-bg/20 text-category-reading-fg"
+                          : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                      }`}
+                      title={
+                        markerModeEnabled
+                          ? t("reading:actions.markerModeOn")
+                          : t("reading:actions.markerModeOff")
+                      }
+                    >
+                      <Highlighter className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={onToggleWordWise}
+                      aria-label={t("reading:wordWise.toggle")}
+                      aria-pressed={wordWiseEnabled}
+                      title={t("reading:wordWise.shortcut")}
+                      className={`rounded-lg p-1.5 transition-colors ${wordWiseEnabled ? "bg-category-reading-bg/20 text-category-reading-fg" : "text-text-muted hover:bg-surface-raised hover:text-text-primary"}`}
+                    >
+                      <Languages className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {hasToc && (
+                  <button
+                    onClick={() => {
+                      if (!tocOpen) onTocOpen?.();
+                      setTocOpen((open) => !open);
+                    }}
+                    className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${
+                      tocOpen
+                        ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
+                        : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
+                    }`}
+                    title={t("reading:actions.tableOfContents")}
+                    aria-expanded={tocOpen}
+                  >
+                    <List className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
+                      {t("reading:toc.abbreviation")}
+                    </span>
+                    {tocNavigableCount > 0 && (
+                      <span className="hidden md:inline text-[10px] text-text-muted">
+                        {formatter.formatNumber(tocNavigableCount)}
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                {/* Deep Study Button */}
+                {canOpenSentenceStudy && (
+                  <button
+                    onClick={() => {
+                      navigate(
+                        `/sentence-study?source_id=${encodeURIComponent(article.id)}`,
+                      );
+                    }}
+                    className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-action-primary-bg text-text-inverse font-medium hover:bg-action-primary-bg/90 shadow-lg shadow-action-primary-bg/20 transition-all active:scale-95"
+                    title={t("reading:actions.studyArticle")}
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
+                      {t("reading:actions.study")}
+                    </span>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </header>
+      </CollapsibleReaderChrome>
 
       {reviewWorkspaceHeader ? (
         <div className="shrink-0 border-b border-border/60 bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl md:px-8">
@@ -1211,6 +1216,7 @@ const ReaderView = ({
         {/* Article Text */}
         <main
           ref={mainRef}
+          {...chrome.scrollBindings}
           onClickCapture={handleQuickHighlight}
           className={
             useVirtualRenderer

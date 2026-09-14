@@ -18,6 +18,10 @@
       "types": "./src/pageProgress.ts",
       "default": "./src/pageProgress.ts"
     },
+    "./reader-chrome": {
+      "types": "./src/hooks/useReaderChrome.ts",
+      "default": "./src/hooks/useReaderChrome.ts"
+    },
     "./pdf-reader": {
       "types": "./src/pdfReader.ts",
       "default": "./src/pdfReader.ts"

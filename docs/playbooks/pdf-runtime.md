@@ -42,6 +42,8 @@ Mobile native app
          └─ PDF.js pages; no desktop thumbnail sidebar
 ```
 
+Web/Desktop PDF and native-hosted Mobile PDF fold top chrome on downward scroll and reveal it on reverse travel. EPUB uses the same focused `@lumoralingo/shared/reader-chrome` direction owner, including native prose/image-page renderers and the native PDF visual fallback. Scroll hysteresis ignores viewport reflow; wheel/touch input also supports page-fit modes. Open tools remain visible, and Web Tab/Escape reveals controls for keyboard access. Fold chrome without unmounting the reader, changing page identity, or writing progress.
+
 Long Mobile PDF header titles use the same measured `OverflowMarquee` as Desktop Podcast titles: loop only on overflow, remeasure after title/viewport changes, and preserve focus/manual scrolling plus reduced-motion behavior.
 
 Do not infer Mobile behavior from `/pdf`, or Desktop behavior from `/mobile-pdf`.

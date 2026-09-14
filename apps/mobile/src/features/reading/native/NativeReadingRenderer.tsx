@@ -101,6 +101,7 @@ interface NativeReadingRendererProps {
     direction: ReadingScrollDirection;
   }) => void;
   onScrollActivityChange?: (isScrolling: boolean) => void;
+  onScrollPositionChange?: (offset: number, viewportHeight?: number) => void;
   onUserScrollBegin?: () => void;
   onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
   initialSentenceIndex?: number | null;
@@ -291,6 +292,7 @@ const NativeReadingRendererBase = forwardRef<
     onViewableSentenceAnchorChange,
     onViewableItemRangeChange,
     onScrollActivityChange,
+    onScrollPositionChange,
     onUserScrollBegin,
     onBenchmarkEvent,
     initialSentenceIndex,
@@ -2023,6 +2025,7 @@ const NativeReadingRendererBase = forwardRef<
         }) => {
           const { contentOffset, contentSize, layoutMeasurement } =
             event.nativeEvent;
+          onScrollPositionChange?.(contentOffset.y, layoutMeasurement?.height);
           scheduleScrollIdle();
           const nextScrollOffset = contentOffset.y;
           const previousScrollOffset = scrollOffsetRef.current;

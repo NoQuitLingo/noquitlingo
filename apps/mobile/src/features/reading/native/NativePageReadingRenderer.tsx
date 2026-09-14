@@ -87,6 +87,7 @@ interface NativePageReadingRendererProps {
   onImagePress?: (imageUrl: string, alt?: string, caption?: string) => void;
   onVisiblePageChange?: (event: VisiblePageProgressEvent) => void;
   onUserScrollBegin?: () => void;
+  onScrollPositionChange?: (offset: number, viewportHeight?: number) => void;
 }
 
 export interface NativePageReadingRendererHandle {
@@ -235,6 +236,7 @@ export const NativePageReadingRenderer = forwardRef<
     onImagePress,
     onVisiblePageChange,
     onUserScrollBegin,
+    onScrollPositionChange,
   },
   ref,
 ) {
@@ -918,6 +920,10 @@ export const NativePageReadingRenderer = forwardRef<
       };
     }) => {
       const offsetY = event.nativeEvent.contentOffset.y;
+      onScrollPositionChange?.(
+        offsetY,
+        event.nativeEvent.layoutMeasurement?.height,
+      );
       scrollOffsetRef.current = offsetY;
       scrollOffsetValue.value = offsetY;
       const measuredViewportHeight =
@@ -941,6 +947,7 @@ export const NativePageReadingRenderer = forwardRef<
     },
     [
       contentHeightValue,
+      onScrollPositionChange,
       publishCurrentPage,
       scrollOffsetValue,
       viewportHeightValue,

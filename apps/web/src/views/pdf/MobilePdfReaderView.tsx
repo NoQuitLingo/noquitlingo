@@ -9,6 +9,8 @@ import {
 import { Check, Highlighter, Loader2, Search, Trash2, X } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { OverflowMarquee } from "../../components/ui/OverflowMarquee";
+import { useScrollReaderChrome } from "../../hooks/useScrollReaderChrome";
+import { CollapsibleReaderChrome } from "../../components/reading/CollapsibleReaderChrome";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -176,6 +178,7 @@ function MobilePdfReaderLifetime({
   const [highlightSelection, setHighlightSelection] =
     useState<PdfSavedHighlightClick | null>(null);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
+  const chrome = useScrollReaderChrome(sourceId ?? "", highlightsOpen);
   const [pendingDeleteHighlightId, setPendingDeleteHighlightId] = useState<
     number | null
   >(null);
@@ -1240,24 +1243,26 @@ function MobilePdfReaderLifetime({
           if (page !== undefined) scrollToPage(page);
         }}
       />
-      <header className="min-w-0 shrink-0 border-b border-border-default bg-surface-card px-3 py-2">
-        <h1 className="min-w-0 text-sm font-bold">
-          <OverflowMarquee
-            text={activeBundle?.title || t("content:pdf.readerTitle")}
-            testId="mobile-pdf-title"
-          />
-        </h1>
-        <p className="text-xs font-semibold text-text-muted">
-          {pageCount > 0
-            ? t("content:pdf.pageOf", {
-                page: formatter.formatNumber(
-                  clampPageIndex(pageIndex, pageCount) + 1,
-                ),
-                total: formatter.formatNumber(pageCount),
-              })
-            : t("content:pdf.loading")}
-        </p>
-      </header>
+      <CollapsibleReaderChrome hidden={chrome.hidden}>
+        <header className="min-w-0 shrink-0 border-b border-border-default bg-surface-card px-3 py-2">
+          <h1 className="min-w-0 text-sm font-bold">
+            <OverflowMarquee
+              text={activeBundle?.title || t("content:pdf.readerTitle")}
+              testId="mobile-pdf-title"
+            />
+          </h1>
+          <p className="text-xs font-semibold text-text-muted">
+            {pageCount > 0
+              ? t("content:pdf.pageOf", {
+                  page: formatter.formatNumber(
+                    clampPageIndex(pageIndex, pageCount) + 1,
+                  ),
+                  total: formatter.formatNumber(pageCount),
+                })
+              : t("content:pdf.loading")}
+          </p>
+        </header>
+      </CollapsibleReaderChrome>
 
       {loadNotice ? (
         <div
@@ -1448,6 +1453,7 @@ function MobilePdfReaderLifetime({
       ) : null}
       <main
         ref={scrollRef}
+        {...chrome.scrollBindings}
         data-pdf-scroll-root="true"
         data-testid="mobile-pdf-scroll-root"
         onPointerDown={(event) => {

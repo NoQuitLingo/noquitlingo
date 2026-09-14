@@ -102,6 +102,8 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 
 ## Native Reading Chrome and Lookup Sheet
 
+- EPUB prose, pinned, and image-page renderers forward scroll offset plus viewport height to the shared `useReaderChrome` owner. Downward travel folds the toolbar; reverse travel reveals it. The toolbar stays mounted but hidden controls are non-interactive and excluded from accessibility. Reset on source changes, keep TOC actions visible while open, and do not interpret folding-induced viewport resize as reverse scrolling. Do not put scroll-frame state in the route or change progress/virtualization ownership.
+
 - Mobile Reading chrome should mirror web `ReaderView`: the fixed toolbar is for navigation/actions only and must not contain a persistent article title. The article title belongs inside the scrollable article header, and duplicate leading title headings should be suppressed before rendering.
 - The Reading Lookups entry is a side affordance, not a toolbar item. Keep it as a right-middle floating trigger that opens the lookup bottom sheet, aligned with the web `right-0 top-1/2` lookup trigger pattern.
 - Bottom-sheet drag affordances need a touch target larger than the visible gray grip. Bind the gesture responder to the whole handle area, not only the small visual bar.

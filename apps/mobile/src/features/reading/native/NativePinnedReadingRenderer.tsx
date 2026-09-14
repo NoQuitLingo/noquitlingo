@@ -93,6 +93,7 @@ interface NativePinnedReadingRendererProps {
     direction: ReadingScrollDirection;
   }) => void;
   onScrollActivityChange?: (isScrolling: boolean) => void;
+  onScrollPositionChange?: (offset: number, viewportHeight?: number) => void;
   onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
   debugLabel?: string;
   showChunkMarkers?: boolean;
@@ -299,6 +300,7 @@ const NativePinnedReadingRendererBase = forwardRef<
     onViewableSentenceAnchorChange,
     onViewableItemRangeChange,
     onScrollActivityChange,
+    onScrollPositionChange,
     onBenchmarkEvent,
     debugLabel,
     showChunkMarkers = false,
@@ -1393,6 +1395,7 @@ const NativePinnedReadingRendererBase = forwardRef<
         onScroll={(event) => {
           const { contentOffset, contentSize, layoutMeasurement } =
             event.nativeEvent;
+          onScrollPositionChange?.(contentOffset.y, layoutMeasurement?.height);
           const nextOffsetY = contentOffset.y;
           const previousOffsetY = scrollOffsetRef.current;
           // Scroll events can carry geometry from before an appended chunk was
