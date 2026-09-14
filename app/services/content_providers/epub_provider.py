@@ -954,6 +954,7 @@ class EpubProvider(BaseContentProvider):
                             source_sha256=source_sha256,
                             source_item_id=source_item_id,
                             read_resource=read_resource_bytes,
+                            spill_documents=publish_access,
                         )
                         if (
                             expected_artifact_key

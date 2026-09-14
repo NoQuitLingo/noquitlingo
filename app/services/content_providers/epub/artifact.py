@@ -5,7 +5,7 @@ import hashlib
 import posixpath
 from collections import Counter
 from pathlib import Path
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Mapping
 
 from app.models.content.content_schemas import BlockType, ContentBlock
@@ -19,6 +19,7 @@ from app.services.content_providers.epub.document_parser import (
     failed_document,
     parse_epub_document,
 )
+from app.services.content_providers.epub.document_spool import EpubDocumentSpool
 from app.services.content_providers.epub.logical_units import (
     classify_content_profile,
     is_generated_title,
@@ -97,6 +98,7 @@ def build_parsed_epub_artifact(
     source_sha256: str | None = None,
     source_item_id: str | None = None,
     read_resource: Callable[[str | Path, str], bytes] | None = None,
+    spill_documents: bool = False,
 ) -> ParsedEpubArtifact:
     """Build one whole-book artifact; every physical document is parsed once."""
 
@@ -111,7 +113,9 @@ def build_parsed_epub_artifact(
         )
     build_fingerprint = build_artifact_fingerprint(checksum)
     documents = _parse_documents(
-        package, read_resource=read_resource or read_resource_bytes
+        package,
+        read_resource=read_resource or read_resource_bytes,
+        spill_documents=spill_documents,
     )
     toc_titles = _build_toc_title_map(package)
     physical_articles = [
@@ -263,7 +267,7 @@ def build_parsed_epub_artifact(
         unit_model_version=EPUB_UNIT_MODEL_VERSION,
         index_schema_version=EPUB_INDEX_SCHEMA_VERSION,
         package=package,
-        documents=tuple(documents),
+        documents=documents if spill_documents else tuple(documents),
         articles=freeze_articles(parse_report, None),
         parse_report=parse_report,
     )
@@ -284,7 +288,7 @@ def build_parsed_epub_artifact(
         unit_model_version=EPUB_UNIT_MODEL_VERSION,
         index_schema_version=EPUB_INDEX_SCHEMA_VERSION,
         package=package,
-        documents=tuple(documents),
+        documents=documents if spill_documents else tuple(documents),
         articles=freeze_articles(final_report, artifact_key),
         parse_report=final_report,
     )
@@ -317,8 +321,11 @@ def _parse_documents(
     package: EpubPackage,
     *,
     read_resource: Callable[[str | Path, str], bytes],
-) -> list[RichDocument]:
-    documents: list[RichDocument] = []
+    spill_documents: bool = False,
+) -> Sequence[RichDocument]:
+    documents: list[RichDocument] | EpubDocumentSpool = (
+        EpubDocumentSpool() if spill_documents else []
+    )
     seen_paths: set[str] = set()
     stylesheet_cache: dict[str, bytes | None] = {}
 

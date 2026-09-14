@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Mapping
@@ -161,7 +162,7 @@ class ParsedEpubArtifact:
     unit_model_version: int
     index_schema_version: int
     package: Any
-    documents: tuple[RichDocument, ...]
+    documents: Sequence[RichDocument]
     articles: tuple[Mapping[str, Any], ...]
     parse_report: Mapping[str, Any]
 

@@ -353,7 +353,8 @@ class Settings(BaseSettings):
     # One-shot EPUB candidates run in a disposable process. Keep the guard
     # high enough for the validated projection, but below host exhaustion.
     CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES: int = 768 * 1024 * 1024
-    CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS: int = 180
+    # Slow CPUs may take arbitrarily long; zero disables only the time limit.
+    CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS: int = Field(default=0, ge=0)
     # PDF manifest inspection shares the one-shot worker boundary so malformed
     # files cannot retain PDFium state or monopolize the API process.
     CONTENT_INDEX_PDF_WORKER_MAX_RSS_BYTES: int = 512 * 1024 * 1024

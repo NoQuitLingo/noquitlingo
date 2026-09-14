@@ -46,7 +46,8 @@ async def test_epub_cpu_work_runs_outside_the_api_process():
 
 
 @pytest.mark.asyncio
-async def test_epub_index_worker_uses_configured_resource_limits(monkeypatch):
+@pytest.mark.parametrize("timeout", [0, 91])
+async def test_epub_index_worker_uses_configured_resource_limits(monkeypatch, timeout):
     sentinel = object()
     observed = {}
 
@@ -58,7 +59,7 @@ async def test_epub_index_worker_uses_configured_resource_limits(monkeypatch):
     monkeypatch.setattr(
         reading_content_indexer.settings,
         "CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS",
-        91,
+        timeout,
     )
     monkeypatch.setattr(
         reading_content_indexer.settings,
@@ -74,7 +75,7 @@ async def test_epub_index_worker_uses_configured_resource_limits(monkeypatch):
     assert observed == {
         "func": reading_content_indexer._build_entries_for_filename,
         "args": ("book.epub",),
-        "timeout_seconds": 91,
+        "timeout_seconds": timeout or None,
         "max_rss_bytes": 123_456,
     }
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from app.services.content_providers.epub.access_scan import EpubAccessMetadata
+
 import gzip
 import hashlib
 import logging
@@ -139,23 +141,19 @@ class FilesystemEpubArtifactStore:
                 status="unavailable",
             )
 
-        artifact = self.load(artifact_key)
-        if artifact is None:
+        from app.services.content_providers.epub.access_scan import scan_access_metadata
+
+        artifact_path = self._path(artifact_key)
+        try:
+            artifact, layout, envelope_digest = scan_access_metadata(
+                artifact_path, artifact_key
+            )
+        except FileNotFoundError:
             return EpubArtifactAccessBackfillResult(
                 artifact_key=artifact_key,
                 status="canonical_missing",
             )
 
-        artifact_path = self._path(artifact_key)
-        envelope_digest, envelope_size, layout = self._artifact_envelope_digest(
-            artifact,
-            include_layout=True,
-        )
-        self._validate_persisted_digest(
-            artifact_path,
-            envelope_digest,
-            envelope_size,
-        )
         published = self._publish_access_best_effort(
             artifact,
             layout,
@@ -373,7 +371,7 @@ class FilesystemEpubArtifactStore:
 
     def _publish_access_best_effort(
         self,
-        artifact: ParsedEpubArtifact,
+        artifact: ParsedEpubArtifact | EpubAccessMetadata,
         layout: EpubArtifactEnvelopeLayout | None,
         *,
         artifact_path: Path,

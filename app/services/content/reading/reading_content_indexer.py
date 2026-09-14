@@ -368,7 +368,7 @@ async def _build_epub_candidate_in_fresh_process(
     return await run_in_fresh_process(
         _build_entries_for_filename,
         filename,
-        timeout_seconds=settings.CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS,
+        timeout_seconds=settings.CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS or None,
         max_rss_bytes=settings.CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES,
     )
 

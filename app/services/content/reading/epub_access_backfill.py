@@ -153,7 +153,8 @@ async def backfill_missing_epub_access_sidecars(
                 _backfill_one_access_sidecar,
                 str(store.root),
                 artifact_key,
-                timeout_seconds=settings.CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS,
+                timeout_seconds=settings.CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS
+                or None,
                 max_rss_bytes=settings.CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES,
             )
         except Exception as exc:

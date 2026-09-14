@@ -203,6 +203,7 @@ Correctness comes before speed:
   running interleaved performance samples. `--assert-no-regressions` fails on
   index collapse/removal, new runner errors, quality downgrade, or durable
   identity changes without a model-version bump.
+- Heading-split chapters without fragment IDs are matched by their explicit physical sentence range inside the document, not document path alone. An identical chapter list must compare equal, while changed ranges or source IDs must still fail the identity gate. If a comparator defect is proven against archived identical output, retain the original failed report and produce a separately named corrected comparison; do not overwrite evidence or rerun parsing solely to recompute comparison.
 - Performance samples warm both implementations, clear parser caches, alternate
   execution order, repeat runs, and report medians. Treat results from another
   machine or dependency environment as historical evidence, not a current

@@ -19,6 +19,7 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 from cachetools import TTLCache
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.services.content_providers.epub.access_scan import EpubAccessMetadata
 from app.services.content_providers.epub.artifact_codec import (
     EpubArtifactCodecError,
     EpubArtifactEnvelopeLayout,
@@ -258,7 +259,7 @@ def _article_descriptor(
 
 
 def _build_manifest(
-    artifact: ParsedEpubArtifact,
+    artifact: ParsedEpubArtifact | EpubAccessMetadata,
     layout: EpubArtifactEnvelopeLayout,
     *,
     gzip_sha256: str,
@@ -485,7 +486,7 @@ class EpubArtifactAccessStore:
 
     def publish(
         self,
-        artifact: ParsedEpubArtifact,
+        artifact: ParsedEpubArtifact | EpubAccessMetadata,
         layout: EpubArtifactEnvelopeLayout,
         *,
         artifact_path: Path,
