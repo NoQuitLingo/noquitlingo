@@ -175,6 +175,13 @@ caller-selected paths.
 | Covers/thumbnails |     600 | 128 MiB |       8 MiB |        4 | 1 / 7 / 30 days          |
 | Page images       |     128 | 256 MiB |      16 MiB |        2 | 1 / 7 / 30 days          |
 
+A media `cacheOnly` read restores eligible local bytes without fetching or
+revalidating, and returns a null file on miss/expiry. It shares the existing scope,
+quota, file leases, storage deadlines and invalidation owner. Its flight is separate
+from a normal read so it cannot suppress a real download or join its network wait;
+a matching denial or clear cancels both modes. Cache-only reads never renew age or
+authentication admission. Consumers must still retire displayed leases on denial.
+
 File and index publication must be atomic. Repair removes orphaned index rows,
 orphaned files, and abandoned temporary files without crossing the owned root.
 If an indexed file is missing or reclaimed by the OS, refetch it; a `304` without

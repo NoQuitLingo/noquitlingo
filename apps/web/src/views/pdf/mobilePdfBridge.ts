@@ -41,11 +41,17 @@ export type PdfReaderErrorOperation =
   | "progress";
 
 export type PdfReaderToNativeMessage =
-  | { type: "PDF_PAGE_RENDERED"; sourceId: string; pageIndex: number }
+  | {
+      type: "PDF_PAGE_RENDERED";
+      sourceId: string;
+      pageIndex: number;
+      documentRevision?: string;
+    }
   | { type: "PDF_INTERACTION"; sourceId: string }
   | {
       type: "PDF_READY";
       sourceId: string;
+      documentRevision?: string;
       title?: string;
       pageCount: number;
       annotationCount: number;

@@ -8,7 +8,10 @@ import {
   type PdfReaderSession,
   type PdfProgressHostMessage,
 } from "@lumoralingo/shared";
-import type { PdfCacheHostMessage } from "@lumoralingo/shared/client-cache";
+import {
+  isExactDocumentRevision,
+  type PdfCacheHostMessage,
+} from "@lumoralingo/shared/client-cache";
 
 export type PdfBridgeRect = {
   left: number;
@@ -40,7 +43,12 @@ export type PdfReaderErrorOperation =
 
 export type PdfReaderBridgeMessage =
   | { type: "PDF_AUTH_REQUIRED"; sourceId: string; requestId: number }
-  | { type: "PDF_PAGE_RENDERED"; sourceId: string; pageIndex: number }
+  | {
+      type: "PDF_PAGE_RENDERED";
+      sourceId: string;
+      pageIndex: number;
+      documentRevision?: string;
+    }
   | { type: "PDF_INTERACTION"; sourceId: string }
   | {
       type: "PDF_CONTENT_CHANGED";
@@ -50,6 +58,7 @@ export type PdfReaderBridgeMessage =
   | {
       type: "PDF_READY";
       sourceId: string;
+      documentRevision?: string;
       title?: string;
       pageCount: number;
       annotationCount?: number;
@@ -227,6 +236,9 @@ export const parsePdfReaderBridgeMessage = (
             type: "PDF_PAGE_RENDERED",
             sourceId: expectedSourceId,
             pageIndex: Number(parsed.pageIndex),
+            ...(isExactDocumentRevision(parsed.documentRevision)
+              ? { documentRevision: parsed.documentRevision }
+              : {}),
           }
         : null;
     case "PDF_INTERACTION":
@@ -242,6 +254,9 @@ export const parsePdfReaderBridgeMessage = (
       return {
         type: "PDF_READY",
         sourceId: expectedSourceId,
+        ...(isExactDocumentRevision(parsed.documentRevision)
+          ? { documentRevision: parsed.documentRevision }
+          : {}),
         title: typeof parsed.title === "string" ? parsed.title : undefined,
         pageCount: parsed.pageCount,
         annotationCount: isFiniteNumber(parsed.annotationCount)

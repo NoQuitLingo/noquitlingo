@@ -97,6 +97,78 @@ function setup(storage: ClientCacheStorage = createMemoryCacheStorage()) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("session-owned PDF cache host", () => {
+  it("restores a preview manifest through the same admitted storage without transport or age renewal", async () => {
+    const state = setup();
+    await state.storage.commit(entry(), 0, CLIENT_CACHE_LIMITS, now);
+    expect(await state.host.restoreManifest("en-US")).toEqual(manifest);
+    expect(state.replies).toEqual([]);
+    expect(
+      (await state.storage.read(session.scope, key, now)).entry?.validatedAt,
+    ).toBe(now);
+    expect(await state.host.restoreManifest("zh-CN")).toBeNull();
+    state.host.dispose();
+  });
+  it.each(["future", "expired", "malformed", "foreign"])(
+    "does not restore a %s preview manifest",
+    async (kind) => {
+      const unsafe = entry(
+        kind === "future"
+          ? { validatedAt: now + 1 }
+          : kind === "expired"
+            ? { retainUntil: now }
+            : kind === "foreign"
+              ? { scope: "another-account" }
+              : { payload: "invalid JSON" },
+      );
+      const state = setup({
+        ...createMemoryCacheStorage(),
+        read: async () => ({ generation: 0, entry: unsafe }),
+      });
+      expect(await state.host.restoreManifest("en-US")).toBeNull();
+      expect(state.replies).toEqual([]);
+      state.host.dispose();
+    },
+  );
+  it("allows stale display-eligible preview metadata, but not data beyond the display window", async () => {
+    const timestamp = 1_000_000_000;
+    let age = CLIENT_CACHE_LIMITS.domains["visual-content"].freshMs + 1;
+    const storage = {
+      ...createMemoryCacheStorage(),
+      read: async () => ({
+        generation: 0,
+        entry: entry({
+          validatedAt: timestamp - age,
+          retainUntil: timestamp + 100_000,
+        }),
+      }),
+    };
+    const host = createPdfReaderCacheHost({
+      session: { ...session, displayUntil: timestamp + 100_000 },
+      now: () => timestamp,
+      isCurrent: () => true,
+      canRestore: () => true,
+      getStorage: async () => storage,
+      invalidate: async () => true,
+      postMessage: vi.fn(),
+    });
+    expect(await host.restoreManifest("en-US")).toEqual(manifest);
+    age = CLIENT_CACHE_LIMITS.domains["visual-content"].displayMs;
+    expect(await host.restoreManifest("en-US")).toBeNull();
+    host.dispose();
+  });
+  it("fences native preview restoration after denial or retirement", async () => {
+    const state = setup();
+    await state.storage.commit(entry(), 0, CLIENT_CACHE_LIMITS, now);
+    state.options.canRestore.mockReturnValue(false);
+    expect(await state.host.restoreManifest("en-US")).toBeNull();
+    expect(state.options.getStorage).not.toHaveBeenCalled();
+    state.options.canRestore.mockReturnValue(true);
+    state.options.isCurrent.mockReturnValue(false);
+    expect(await state.host.restoreManifest("en-US")).toBeNull();
+    state.options.isCurrent.mockReturnValue(true);
+    state.host.dispose();
+    expect(await state.host.restoreManifest("en-US")).toBeNull();
+  });
   it("contains native transport exceptions and releases the completed slot", async () => {
     const state = setup();
     state.options.postMessage = vi.fn(() => {

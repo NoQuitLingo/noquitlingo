@@ -68,6 +68,8 @@ import {
   reportMobileActionFailure,
 } from "../../utils/mobileActionFailure";
 import { usePdfReadingActivity } from "./usePdfReadingActivity";
+import { usePdfResumePreview } from "./usePdfResumePreview";
+import { PdfResumePreviewOverlay } from "./PdfResumePreviewOverlay";
 import {
   buildNativePdfReaderScript,
   buildPdfLookupRequest,
@@ -475,6 +477,18 @@ function NativePdfReaderLifetime({
     };
   }, [cache, isCurrent, sendToReader, session]);
 
+  const preview = usePdfResumePreview({
+    session,
+    isCurrent,
+    locale: readerLocale,
+    hasPainted: pageRendered,
+    cacheHost: cacheHostRef,
+  });
+  const previewActions = preview.actions;
+  useLayoutEffect(() => {
+    if (error) previewActions.retire();
+  }, [error, previewActions]);
+
   useEffect(() => {
     if (!readerReady) return;
     sendToReader({ type: "SET_LOCALE", locale: readerLocale });
@@ -718,6 +732,7 @@ function NativePdfReaderLifetime({
           void recoverReaderAuthentication(message.requestId);
           break;
         case "PDF_PAGE_RENDERED":
+          previewActions.rendered(message.documentRevision, message.pageIndex);
           setPageRendered(true);
           break;
         case "PDF_INTERACTION":
@@ -740,10 +755,12 @@ function NativePdfReaderLifetime({
             );
           break;
         case "PDF_READY":
+          previewActions.ready(message.documentRevision, message.pageCount);
           setError(null);
           setReaderReady(true);
           break;
         case "PAGE_CHANGED":
+          previewActions.pageChanged(message.pageIndex);
           setPageIndex(Math.max(0, Math.floor(message.pageIndex)));
           setFocusedRegionText("");
           break;
@@ -786,6 +803,7 @@ function NativePdfReaderLifetime({
       isCurrent,
       readerUrl,
       cache,
+      previewActions,
     ],
   );
 
@@ -881,6 +899,13 @@ function NativePdfReaderLifetime({
             {t("content:pdf.loading")}
           </Text>
         </View>
+      ) : null}
+      {preview.data && !error ? (
+        <PdfResumePreviewOverlay
+          key={preview.data.resourceKey}
+          preview={preview.data}
+          onError={previewActions.failed}
+        />
       ) : null}
       {error ? (
         <View style={themedStyles.loadingOverlay} pointerEvents="auto">

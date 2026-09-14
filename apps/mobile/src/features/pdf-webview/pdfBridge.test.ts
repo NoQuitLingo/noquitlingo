@@ -13,6 +13,39 @@ import {
 } from "./pdfBridge";
 
 describe("pdfBridge", () => {
+  it.each(["PDF_READY", "PDF_PAGE_RENDERED"])(
+    "accepts only exact optional revision evidence on %s",
+    (type) => {
+      const message = {
+        type,
+        sourceId: "pdf:item:0",
+        pageIndex: 1,
+        pageCount: 3,
+      };
+      const parse = (documentRevision?: unknown) =>
+        parsePdfReaderBridgeMessage(
+          JSON.stringify({ ...message, documentRevision }),
+          message.sourceId,
+        );
+      const revision = `sha256:${"a".repeat(64)}`;
+      expect(parse(revision)).toMatchObject({ documentRevision: revision });
+      for (const value of [undefined, "unversioned", "sha256:invalid", 42]) {
+        const result = parse(value);
+        expect(result).not.toBeNull(); // Older Web shells remain compatible.
+        expect(result).not.toHaveProperty("documentRevision");
+      }
+      expect(
+        parsePdfReaderBridgeMessage(
+          JSON.stringify({
+            ...message,
+            sourceId: "pdf:other:0",
+            documentRevision: revision,
+          }),
+          message.sourceId,
+        ),
+      ).toBeNull();
+    },
+  );
   it("accepts valid reader messages for the active source", () => {
     expect(
       parsePdfReaderBridgeMessage(

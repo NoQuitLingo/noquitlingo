@@ -635,7 +635,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
         PDF_DOCUMENT_REVISION,
       ),
     );
-    expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
+    expect(await screen.findByLabelText("PDF page 2 canvas")).toBeVisible();
 
     fireEvent.keyDown(window, { key: "ArrowLeft" });
 
@@ -646,7 +646,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
         PDF_DOCUMENT_REVISION,
       ),
     );
-    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
   });
 
   it("does not turn PDF pages from keyboard shortcuts while text is selected", async () => {

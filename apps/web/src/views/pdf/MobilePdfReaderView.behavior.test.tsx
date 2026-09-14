@@ -363,6 +363,7 @@ describe("MobilePdfReaderView", () => {
     expect(bridgeMocks.postPdfReaderMessage).toHaveBeenCalledWith({
       type: "PDF_PAGE_RENDERED",
       sourceId: "pdf:book-one:0",
+      documentRevision: `sha256:${"a".repeat(64)}`,
       pageIndex: 1,
     });
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();

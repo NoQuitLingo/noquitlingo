@@ -48,6 +48,7 @@ interface Flight {
   listeners: Set<(value: HeldResult) => void>;
   promise: Promise<HeldResult>;
   force: boolean;
+  cacheOnly: boolean;
   failure?: CacheReadError;
 }
 
@@ -75,6 +76,7 @@ function holdFile(file: MediaFile) {
     },
   };
 }
+const cachedFlightKey = (key: string) => `cached:${key}`;
 const deliver = (value: HeldResult): MediaReadResult => ({
   ...value,
   file: value.file?.lease() ?? null,
@@ -147,12 +149,8 @@ export class MediaReadCache {
           reason,
           key,
         });
-      if (key) {
-        const flight = this.flights.get(key);
-        if (flight && reason) flight.failure = new CacheReadError(reason);
-        flight?.controller.abort();
-        this.flights.delete(key);
-      } else this.cancel();
+      if (key) this.cancelKey(key, reason);
+      else this.cancel();
     }
     this.emit({ kind: "invalidate", scope, reason, key });
   }
@@ -169,13 +167,19 @@ export class MediaReadCache {
           reason,
           key,
         });
-      if (key) {
-        this.flights.get(key)?.controller.abort();
-        this.flights.delete(key);
-      } else this.cancel();
+      if (key) this.cancelKey(key, reason);
+      else this.cancel();
     }
     this.emit({ kind: "invalidate", scope, reason, key });
     return this.clearStorage(scope, reason, key);
+  }
+  private cancelKey(key: string, reason?: CacheDenialReason) {
+    for (const flightKey of [key, cachedFlightKey(key)]) {
+      const flight = this.flights.get(flightKey);
+      if (flight && reason) flight.failure = new CacheReadError(reason);
+      flight?.controller.abort();
+      this.flights.delete(flightKey);
+    }
   }
   private async clearStorage(
     scope: string,
@@ -255,6 +259,8 @@ export class MediaReadCache {
     options: {
       signal?: AbortSignal;
       force?: boolean;
+      /** Restore admitted local bytes only; never fetch, even on miss or expiry. */
+      cacheOnly?: boolean;
       onCached?: (result: MediaReadResult) => void;
     } = {},
   ): Promise<MediaReadResult> {
@@ -262,7 +268,9 @@ export class MediaReadCache {
       return Promise.reject(new CacheReadError("obsolete"));
     if (!isMediaKey(resource.key))
       return Promise.reject(new CacheReadError("invalid-response"));
-    let flight = this.flights.get(resource.key);
+    const cacheOnly = options.cacheOnly ?? false;
+    const flightKey = cacheOnly ? cachedFlightKey(resource.key) : resource.key;
+    let flight = this.flights.get(flightKey);
     if (!flight || flight.controller.signal.aborted) {
       if (this.flights.size >= 64)
         return Promise.reject(new CacheReadError("unavailable"));
@@ -273,6 +281,7 @@ export class MediaReadCache {
         listeners: new Set(),
         promise: undefined as unknown as Promise<HeldResult>,
         force: options.force ?? false,
+        cacheOnly,
       };
       const owner = flight;
       const scope = this.scope;
@@ -280,10 +289,10 @@ export class MediaReadCache {
       owner.promise = Promise.resolve()
         .then(() => this.run(resource, scope, epoch, owner))
         .finally(() => {
-          if (this.flights.get(resource.key) === owner)
-            this.flights.delete(resource.key);
+          if (this.flights.get(flightKey) === owner)
+            this.flights.delete(flightKey);
         });
-      this.flights.set(resource.key, owner);
+      this.flights.set(flightKey, owner);
     } else if (options.force) flight.force = true;
     const owner = flight;
     return new Promise((resolve, reject) => {
@@ -410,9 +419,19 @@ export class MediaReadCache {
       flight.cached = cached;
       for (const listener of flight.listeners) listener(cached);
       check();
-      if (!flight.force && this.now() - cached.updatedAt < this.limits.freshMs)
+      if (
+        flight.cacheOnly ||
+        (!flight.force && this.now() - cached.updatedAt < this.limits.freshMs)
+      )
         return cached;
     }
+    if (flight.cacheOnly)
+      return {
+        file: null,
+        updatedAt: 0,
+        source: "disk",
+        refreshFailed: false,
+      };
     let response: ConditionalImage;
     try {
       const release = await this.acquire(flight.controller.signal);

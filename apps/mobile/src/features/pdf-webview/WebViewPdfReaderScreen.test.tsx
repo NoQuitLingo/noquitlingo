@@ -15,6 +15,9 @@ import {
   createMemoryCacheStorage,
   createCacheScope,
   createCacheKey,
+  MediaReadCache,
+  CLIENT_CACHE_LIMITS,
+  type MediaResource,
 } from "@lumoralingo/shared/client-cache";
 import {
   wrapPdfReaderMessage,
@@ -24,6 +27,7 @@ import {
 } from "@lumoralingo/shared";
 import { renderWithProviders } from "../../test/renderWithProviders";
 import { WebViewPdfReaderScreen } from "./WebViewPdfReaderScreen";
+import { mobilePageProgressStore } from "../../lib/mobilePageProgress";
 
 const mocks = vi.hoisted(() => ({
   props: null as any,
@@ -33,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   openLookup: vi.fn(),
   back: vi.fn(),
   serial: 0,
+  imageResource: vi.fn(async (): Promise<MediaResource | null> => null),
 }));
 vi.mock("react-native-webview", () => ({
   WebView: forwardRef((props: any, ref) => {
@@ -77,10 +82,15 @@ vi.mock("../../utils/mobileActionFailure", () => ({
   getMobileActionFailureFeedback: (_error: unknown, fallback: unknown) =>
     fallback,
 }));
+vi.mock("../../lib/mobileImageResource", () => ({
+  createMobileImageResource: mocks.imageResource,
+}));
 let cache: ClientReadCache;
+let images: MediaReadCache;
 let storage: ReturnType<typeof createMemoryCacheStorage>;
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => cache,
+  getMobilePageImageCache: () => images,
   openMobileCacheStorage: async () => storage,
   subscribeMobileCacheStorage: () => () => {},
 }));
@@ -109,10 +119,20 @@ function message(
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.imageResource.mockReset().mockResolvedValue(null);
   mocks.props = null;
   storage = createMemoryCacheStorage();
   cache = new ClientReadCache(storage);
   cache.setScope(scope);
+  images = new MediaReadCache({
+    read: async () => ({ generation: 0, entry: null, file: null }),
+    commit: async () => "rejected",
+    revalidate: async () => "rejected",
+    invalidate: async () => {},
+    usage: async () => ({ entries: 0, bytes: 0 }),
+    repair: async () => {},
+  });
+  images.setScope(scope);
   credentials = new Map([
     ["access_token", "expired-native-token"],
     ["token_expiry", "1"],
@@ -145,11 +165,173 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await cleanupAsync();
+  images.dispose();
   cache.dispose();
   vi.restoreAllMocks();
 });
 
 describe("native PDF host lifetime", () => {
+  async function seedResumePreview() {
+    const revision = `sha256:${"a".repeat(64)}`;
+    const sourceId = "pdf:book:0";
+    const payload = JSON.stringify({
+      id: sourceId,
+      source_type: "pdf",
+      title: "Cached book",
+      metadata: {
+        document_revision: revision,
+        page_count: 3,
+        page_refs: [0, 1, 2].map((index) => ({
+          index,
+          asset_path: `pages/${index}`,
+          width: 612,
+          height: 792,
+        })),
+      },
+    });
+    const key = createCacheKey({
+      domain: "visual-content",
+      representation: "pdf-manifest-v1",
+      id: sourceId,
+      parameters: { locale: "en-US" },
+    });
+    const now = Date.now();
+    await storage.commit(
+      {
+        schema: 1,
+        scope,
+        key,
+        domain: "visual-content",
+        representation: "pdf-manifest-v1",
+        payload,
+        bytes: payload.length,
+        validatedAt: now,
+        accessedAt: now,
+        retainUntil: now + 60_000,
+      },
+      0,
+      CLIENT_CACHE_LIMITS,
+      now,
+    );
+    vi.spyOn(mobilePageProgressStore, "read").mockResolvedValue(
+      JSON.stringify({
+        schema: 1,
+        scope,
+        sourceType: "pdf",
+        sourceId,
+        revision,
+        pageCount: 3,
+        pageIndex: 1,
+        completed: false,
+        pending: false,
+        writeId: "saved-page",
+        baseVersion: "b".repeat(64),
+      }),
+    );
+    const release = vi.fn();
+    const read = vi.spyOn(images, "read").mockResolvedValue({
+      file: { uri: "file:owned-preview", bytes: 1000, release },
+      source: "disk",
+      updatedAt: now,
+      refreshFailed: false,
+    });
+    const fetch = vi.fn();
+    mocks.imageResource.mockResolvedValue({ key: "c".repeat(64), fetch });
+    return { revision, read, fetch, release, sourceId };
+  }
+
+  it("shows an admitted cached page as loading-only until the matching real canvas, not merely READY", async () => {
+    const h = await seedResumePreview();
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    await screen.findByTestId("native-pdf-resume-preview-loading");
+    expect(h.read).toHaveBeenCalledWith(expect.anything(), {
+      cacheOnly: true,
+      signal: expect.any(AbortSignal),
+    });
+    expect(h.fetch).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent(
+        screen.getByTestId("native-pdf-resume-preview-image"),
+        "display",
+      );
+    });
+    expect(
+      screen.getByTestId("native-pdf-resume-preview-displayed"),
+    ).toBeTruthy();
+    await act(async () => {
+      message(mocks.props, {
+        type: "PDF_READY",
+        sourceId: h.sourceId,
+        pageCount: 3,
+        documentRevision: h.revision,
+      });
+      message(mocks.props, {
+        type: "PAGE_CHANGED",
+        sourceId: h.sourceId,
+        pageIndex: 1,
+      });
+      message(mocks.props, {
+        type: "PDF_PAGE_RENDERED",
+        sourceId: h.sourceId,
+        pageIndex: 0,
+        documentRevision: h.revision,
+      });
+    });
+    expect(
+      screen.getByTestId("native-pdf-resume-preview-displayed"),
+    ).toBeTruthy();
+    expect(screen.getByText("Loading PDF…")).toBeTruthy();
+    await act(async () => {
+      message(mocks.props, {
+        type: "PDF_PAGE_RENDERED",
+        sourceId: h.sourceId,
+        pageIndex: 1,
+        documentRevision: h.revision,
+      });
+    });
+    expect(
+      screen.queryByTestId("native-pdf-resume-preview-displayed"),
+    ).toBeNull();
+    expect(h.release).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["clear", "revision", "legacy-canvas", "error"])(
+    "withdraws the optional preview on %s",
+    async (kind) => {
+      const h = await seedResumePreview();
+      renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+      await screen.findByTestId("native-pdf-resume-preview-loading");
+      await act(async () => {
+        if (kind === "clear") await cache.invalidate(["visual-content"]);
+        else if (kind === "revision")
+          message(mocks.props, {
+            type: "PDF_READY",
+            sourceId: h.sourceId,
+            pageCount: 3,
+            documentRevision: `sha256:${"d".repeat(64)}`,
+          });
+        else if (kind === "legacy-canvas")
+          message(mocks.props, {
+            type: "PDF_PAGE_RENDERED",
+            sourceId: h.sourceId,
+            pageIndex: 1,
+          });
+        else
+          message(mocks.props, {
+            type: "PDF_ERROR",
+            sourceId: h.sourceId,
+            code: "access_denied",
+            status: 403,
+            operation: "document",
+          });
+      });
+      expect(
+        screen.queryByTestId("native-pdf-resume-preview-loading"),
+      ).toBeNull();
+      expect(h.release).toHaveBeenCalledTimes(1);
+      expect(h.fetch).not.toHaveBeenCalled();
+    },
+  );
   it.each(["origin", "origin-slash", "reader-url"])(
     "removes the loading overlay only for session-bound READY from the %s message URL",
     async (kind) => {

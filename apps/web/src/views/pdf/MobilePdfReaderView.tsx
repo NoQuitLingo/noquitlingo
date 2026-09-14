@@ -598,6 +598,7 @@ function MobilePdfReaderLifetime({
     postPdfReaderMessage({
       type: "PDF_READY",
       sourceId,
+      documentRevision: activeBundle.metadata?.document_revision ?? undefined,
       title: activeBundle.title,
       pageCount,
       annotationCount: annotations.length,
@@ -1548,6 +1549,8 @@ function MobilePdfReaderLifetime({
                           postPdfReaderMessage({
                             type: "PDF_PAGE_RENDERED",
                             sourceId,
+                            documentRevision:
+                              activeDocumentRevision ?? undefined,
                             pageIndex: index,
                           });
                       }}

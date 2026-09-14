@@ -380,6 +380,28 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   ).toBeVisible();
   await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
   await expect(page.getByLabel("PDF page 2 canvas")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as NativePdfFixtureWindow).__nativePackets.map(
+          (packet) => packet.message,
+        ),
+      ),
+    )
+    .toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "PDF_READY",
+          documentRevision: revision,
+          pageCount: 2,
+        }),
+        expect.objectContaining({
+          type: "PDF_PAGE_RENDERED",
+          documentRevision: revision,
+          pageIndex: 1,
+        }),
+      ]),
+    );
   await expect.poll(() => rangeReads).toBeGreaterThan(0);
   expect(headReads).toBe(1);
   expect(fullDocumentGets).toBe(0);

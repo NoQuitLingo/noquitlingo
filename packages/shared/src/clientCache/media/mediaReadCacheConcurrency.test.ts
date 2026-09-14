@@ -117,6 +117,126 @@ function harness() {
   };
 }
 
+it("returns a cache-only miss without fetching or committing", async () => {
+  const h = harness();
+  const fetch = vi.fn(async () => response());
+  expect(
+    await h.cache.read({ key: key(1), fetch }, { cacheOnly: true }),
+  ).toMatchObject({
+    file: null,
+    updatedAt: 0,
+    source: "disk",
+  });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(h.commit).not.toHaveBeenCalled();
+  h.cache.dispose();
+});
+
+it("restores fresh/stale cache-only files without renewing their age, but rejects expired display", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  (
+    await h.cache.read({ key: key(1), fetch: async () => response() })
+  ).file?.release();
+  const validatedAt = h.entries.get(`alice:${key(1)}`)!.validatedAt;
+  const fetch = vi.fn(async () => response());
+  for (const age of [0, h.cache.limits.freshMs + 1]) {
+    vi.setSystemTime(validatedAt + age);
+    const result = await h.cache.read(
+      { key: key(1), fetch },
+      { cacheOnly: true, force: true },
+    );
+    expect(result.file).not.toBeNull();
+    expect(result.updatedAt).toBe(validatedAt);
+    result.file?.release();
+  }
+  vi.setSystemTime(validatedAt + h.cache.limits.displayMs);
+  expect(
+    (await h.cache.read({ key: key(1), fetch }, { cacheOnly: true })).file,
+  ).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(h.entries.get(`alice:${key(1)}`)!.validatedAt).toBe(validatedAt);
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("does not make a cache-only consumer wait for a same-key network flight", async () => {
+  const h = harness();
+  const entered = deferred<void>();
+  const gate = deferred<ReturnType<typeof response>>();
+  const fetch = vi.fn(() => {
+    entered.resolve();
+    return gate.promise;
+  });
+  const normal = h.cache.read({ key: key(1), fetch });
+  await entered.promise;
+  expect(
+    (await h.cache.read({ key: key(1), fetch }, { cacheOnly: true })).file,
+  ).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  gate.resolve(response());
+  expect((await normal).file).not.toBeNull();
+  (await normal).file?.release();
+  h.cache.dispose();
+});
+
+it("does not let a cache-only flight suppress a normal same-key fetch", async () => {
+  const h = harness();
+  h.hold();
+  const fetch = vi.fn(async () => response());
+  const cached = h.cache.read({ key: key(1), fetch }, { cacheOnly: true });
+  await h.readEntered.promise;
+  const normal = h.cache.read({ key: key(1), fetch });
+  h.release();
+  expect((await cached).file).toBeNull();
+  const result = await normal;
+  expect(result.file).not.toBeNull();
+  result.file?.release();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  h.cache.dispose();
+});
+
+it("cancels both same-key modes on denial without fetching or returning late bytes", async () => {
+  const h = harness();
+  (
+    await h.cache.read({ key: key(1), fetch: async () => response() })
+  ).file?.release();
+  h.hold();
+  const fetch = vi.fn(async () => response());
+  const pending = [false, true].map((cacheOnly) =>
+    h.cache.read({ key: key(1), fetch }, { cacheOnly }).catch((error) => error),
+  );
+  await h.readEntered.promise;
+  const invalidated = h.cache.invalidateScope("alice", "forbidden", key(1));
+  expect(await Promise.all(pending)).toEqual([
+    expect.objectContaining({ code: "forbidden" }),
+    expect.objectContaining({ code: "forbidden" }),
+  ]);
+  h.release();
+  await invalidated;
+  expect(fetch).not.toHaveBeenCalled();
+  h.cache.dispose();
+});
+
+it("fences cache-only storage reads across an A to B to A scope change", async () => {
+  const h = harness();
+  (
+    await h.cache.read({ key: key(1), fetch: async () => response() })
+  ).file?.release();
+  h.hold();
+  const fetch = vi.fn(async () => response());
+  const pending = h.cache
+    .read({ key: key(1), fetch }, { cacheOnly: true })
+    .catch((error) => error);
+  await h.readEntered.promise;
+  h.cache.setScope("bob");
+  h.cache.setScope("alice");
+  expect(await pending).toMatchObject({ code: "obsolete" });
+  h.release();
+  expect(fetch).not.toHaveBeenCalled();
+  h.cache.dispose();
+});
+
 it("restores all thirteen queued covers from a serial disk owner without network fallback", async () => {
   vi.useFakeTimers();
   const h = harness();

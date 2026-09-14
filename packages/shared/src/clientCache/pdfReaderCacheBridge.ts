@@ -1,11 +1,12 @@
 import type { PdfReaderSession } from "../utils/pdfReaderSession";
 import { createCacheKey, utf8ByteLength } from "./identity";
 import { CLIENT_CACHE_LIMITS, CLIENT_CACHE_SCHEMA } from "./policies";
-import { pdfManifestResource } from "./resources/pdfManifest";
+import { pdfManifestResource, type PdfManifest } from "./resources/pdfManifest";
 import type {
   CacheDenialReason,
   CacheEntry,
   CacheInvalidation,
+  CacheStorageSnapshot,
   ClientCacheStorage,
 } from "./types";
 
@@ -58,6 +59,14 @@ export function createPdfReaderCacheHost(options: {
   let lastRequestId = 0;
   const current = () =>
     alive && options.isCurrent() && options.session.displayUntil > now();
+  const resourceForLocale = (locale: string) =>
+    pdfManifestResource(
+      async () => {
+        throw new Error("The cache bridge does not fetch content");
+      },
+      options.session.sourceId,
+      locale,
+    );
   const resourceForKey = (key: unknown) => {
     if (typeof key !== "string" || key.length > 4096) throw new Error();
     const parts: unknown = JSON.parse(key);
@@ -65,13 +74,7 @@ export function createPdfReaderCacheHost(options: {
     const locale = object(parts[3]).locale;
     if (typeof locale !== "string" || !/^[a-zA-Z0-9-]{2,32}$/.test(locale))
       throw new Error();
-    const resource = pdfManifestResource(
-      async () => {
-        throw new Error("The cache bridge does not fetch content");
-      },
-      options.session.sourceId,
-      locale,
-    );
+    const resource = resourceForLocale(locale);
     if (createCacheKey(resource) !== key) throw new Error();
     return resource;
   };
@@ -180,6 +183,37 @@ export function createPdfReaderCacheHost(options: {
     return storage.commit(projected, expected, CLIENT_CACHE_LIMITS, timestamp);
   };
   return {
+    /** Native-only cache restoration for a loading preview. Reuses this host's
+     * admission, projection and database; never starts bundle HTTP or renews age. */
+    async restoreManifest(locale: string): Promise<PdfManifest | null> {
+      if (!current() || pending >= PDF_CACHE_BRIDGE_MAX_PENDING) return null;
+      pending++;
+      try {
+        const snapshot = (await run(
+          { operation: "read", key: createCacheKey(resourceForLocale(locale)) },
+          now() + PDF_CACHE_BRIDGE_DEADLINE_MS,
+        )) as CacheStorageSnapshot;
+        const entry = snapshot.entry;
+        const timestamp = now();
+        if (
+          !current() ||
+          !options.canRestore() ||
+          !entry ||
+          !Number.isSafeInteger(entry.validatedAt) ||
+          entry.validatedAt < 0 ||
+          entry.validatedAt > timestamp ||
+          timestamp - entry.validatedAt >= policy.displayMs ||
+          !Number.isSafeInteger(entry.retainUntil) ||
+          entry.retainUntil <= timestamp
+        )
+          return null;
+        return JSON.parse(entry.payload) as PdfManifest;
+      } catch {
+        return null;
+      } finally {
+        pending--;
+      }
+    },
     handle(message: unknown): boolean {
       if (!message || typeof message !== "object") return false;
       const request = message as Record<string, unknown>;

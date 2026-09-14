@@ -115,7 +115,9 @@ built-Web and Preview/Release measurements.
 On initial document paint, prioritize the current page's canvas before mounting
 adjacent-page renderers. Keep page-slot geometry and navigation intact; release
 normal nearby-page rendering as soon as the current document paints, and fence
-late render callbacks from replaced documents.
+late render callbacks from replaced documents. UI tests must await the target
+canvas itself: observing a bookmark/progress write does not mean that page's async
+canvas has mounted or painted yet.
 Its initial and live theme use the native resolved
 theme through the real Web `data-theme` token selector, never WebView preferences.
 Native owns PDF reading-time reporting to `/api/content/activity`: start only after
@@ -140,6 +142,18 @@ storage is unavailable; retirement rejects pending replies. Native cache clears
 notify the embedded cache after durable invalidation, while denial retires its
 display immediately. Final native artifact verification remains on the delivery
 checklist; browser mocks do not prove Expo SQLite or ADB behavior.
+
+The native loading surface may show an existing full-page raster from the shared
+page-image cache while PDF.js starts. This is explicitly a loading preview, not
+interactive-reader readiness. Restore only after admitted manifest restoration and
+a durable exact-revision bookmark read; a missing/corrupt/expired cache entry must
+not issue image HTTP or delay the ordinary reader. No thumbnail substitution,
+base64 bridge snapshot, new image store or WebView pool is needed. Withdraw the
+preview on identity/revision changes, denial, expiry, clear, navigation, errors or
+the matching real canvas. It never records reading activity or progress. After
+that canvas, a bounded delayed prefetch may fill the existing page-image cache for
+only the current page, cancelling obsolete work. Measure preview decode and real
+canvas separately; a cache miss keeps the normal loading path.
 
 Durable page bookmarks use a separate, bounded `PDF_PROGRESS_REQUEST` bridge to
 native business MMKV. It permits only read/CAS/list for this account and PDF;
@@ -255,7 +269,12 @@ with pinned pnpm and `--no-optimistic-repeat-install`; see the
 Verify `pnpm install --frozen-lockfile` in a clean checkout. Keep the PDF.js patch
 LF-normalized through `.gitattributes` so Windows checkout does not change applied
 vendor bytes. Installed-artifact checks alone do not validate the committed patch
-checksum.
+checksum. Restart a dev server after installed dependency/patch changes: Vite
+can keep serving an older optimized `pdfjs-dist.js?v=...` even when its unversioned
+URL and the production build contain the new patch. Verify the exact module URL
+from the failing trace. Run browser gates with a fresh owned server, for example
+`LUMORALINGO_WEB_E2E_PORT=5191 pnpm --filter @lumoralingo/web test:e2e`, instead of
+reusing or stopping a user's stale dev server; keep HEAD/Range assertions intact.
 
 A `pdfjs-dist` upgrade is not complete until the repository patch applies to the
 new version and this build gate passes. Upgrading the package alone can silently
