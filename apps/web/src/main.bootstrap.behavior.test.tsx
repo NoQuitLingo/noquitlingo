@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   render: vi.fn(),
   bindBrowser: vi.fn(),
   nativeEntry: vi.fn(),
+  bootstrapReady: vi.fn(),
 }));
 vi.mock("react-dom/client", () => ({
   createRoot: () => ({ render: mocks.render }),
@@ -15,6 +16,9 @@ vi.mock("@lumoralingo/i18n/react", () => ({ I18nProvider: () => null }));
 vi.mock("./i18n/webI18n", () => ({ initializeWebI18n: mocks.locale }));
 vi.mock("./api/auth", () => ({
   initializeAuthBaseUrlFromStorage: mocks.bindBrowser,
+}));
+vi.mock("./lib/nativePdfSession", () => ({
+  waitForNativePdfBootstrap: mocks.bootstrapReady,
 }));
 vi.mock("./lib/nativePdfRuntime", () => ({
   initializeNativePdfRuntime: mocks.nativeMode,
@@ -43,6 +47,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.order.length = 0;
   mocks.nativeEntry.mockResolvedValue(undefined);
+  mocks.bootstrapReady.mockResolvedValue(true);
   delete window.lumoraDesktop;
   document.body.innerHTML = '<div id="root"></div>';
   mocks.bindBrowser.mockImplementation(() => mocks.order.push("browser-auth"));
@@ -53,6 +58,33 @@ beforeEach(() => {
 });
 
 describe("Web/native bootstrap ordering", () => {
+  it.each([true, false])(
+    "waits for credential delivery and respects document retirement (%s)",
+    async (continueBootstrap) => {
+      let release!: (value: boolean) => void;
+      mocks.bootstrapReady.mockReturnValue(
+        new Promise<boolean>((resolve) => {
+          release = resolve;
+        }),
+      );
+      mocks.locale.mockResolvedValue({ runtime: {} });
+      await import("./main");
+      await vi.waitFor(() =>
+        expect(mocks.bootstrapReady).toHaveBeenCalledOnce(),
+      );
+      expect(mocks.nativeMode).not.toHaveBeenCalled();
+      expect(mocks.order).not.toContain("native-import");
+      expect(mocks.bindBrowser).not.toHaveBeenCalled();
+      release(continueBootstrap);
+      if (continueBootstrap) {
+        await vi.waitFor(() => expect(mocks.render).toHaveBeenCalledOnce());
+      } else {
+        await Promise.resolve();
+        expect(mocks.nativeMode).not.toHaveBeenCalled();
+        expect(mocks.render).not.toHaveBeenCalled();
+      }
+    },
+  );
   it.each(["native", "invalid"])(
     "loads the %s entry while locale loads without browser side effects",
     async (mode) => {

@@ -7,6 +7,34 @@ let session: PdfReaderSession | null = null;
 let active = false;
 const listeners = new Set<() => void>();
 
+/** Android's before-content injection can arrive after a cached module starts.
+ * Wait only for a missing native bootstrap; never fall back to browser accounts
+ * or add a fixed delay when credentials are already present. */
+export function waitForNativePdfBootstrap(): Promise<boolean> {
+  if (
+    typeof window.ReactNativeWebView?.postMessage !== "function" ||
+    window.__lumoraNativePdfBootstrap !== undefined
+  )
+    return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const finish = (continueBootstrap: boolean) => {
+      window.clearInterval(poll);
+      window.clearTimeout(deadline);
+      window.removeEventListener("pagehide", retire);
+      resolve(continueBootstrap);
+    };
+    const retire = () => finish(false);
+    const poll = window.setInterval(() => {
+      if (window.__lumoraNativePdfBootstrap !== undefined) finish(true);
+    }, 16);
+    // An absent host must reach the existing fail-closed native error, not wait
+    // forever. Validation and admission remain readNativePdfBootstrap's job.
+    const deadline = window.setTimeout(() => finish(true), 1_500);
+    window.addEventListener("pagehide", retire, { once: true });
+  });
+}
+
 export function readNativePdfBootstrap():
   | {
       session: PdfReaderSession;

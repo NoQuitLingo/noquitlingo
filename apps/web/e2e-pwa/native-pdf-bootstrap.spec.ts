@@ -40,9 +40,15 @@ test("cold native PDF paints without external fonts or a whole-app PWA install",
         displayUntil: Date.now() + 23 * 60 * 60 * 1000,
       };
       const packets: Array<{ type: string; pageIndex?: number }> = [];
+      // Reproduce Android delivering before-content credentials after the
+      // production module has already started. No font request may hide it.
+      setTimeout(() => {
+        Object.assign(window, {
+          __lumoraNativePdfBootstrap: { session, accessToken: token },
+        });
+      }, 300);
       Object.assign(window, {
         __coldPdfPackets: packets,
-        __lumoraNativePdfBootstrap: { session, accessToken: token },
         ReactNativeWebView: {
           postMessage(raw: string) {
             const packet = JSON.parse(raw);

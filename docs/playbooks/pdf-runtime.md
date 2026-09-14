@@ -95,6 +95,13 @@ PDF-embedded fonts still load through PDF.js. Do not unregister an existing work
 or delete user stores to optimize startup. Existing installations may still serve
 an older shell until their ordinary worker update activates. Verify this boundary
 with the production-build PWA suite, not only the development server.
+Android's before-content credential injection can lag a fast cached HTML/module
+load. Bootstrap waits only while a native bridge exists and its bootstrap value is
+absent, with a finite deadline and pagehide cancellation. Present credentials take
+the immediate path; malformed/expired admission still fails closed. Do not replace
+this rendezvous with a fixed startup sleep, browser-account fallback or relaxed
+session validation. Exercise a deliberately delayed injection against built Web
+assets; development module latency can hide the race.
 Bind the native session before importing its reader modules; module loading and
 locale initialization may then overlap, but React must wait for both. Browser
 bootstrap still resolves locale and binds account routing before importing App.

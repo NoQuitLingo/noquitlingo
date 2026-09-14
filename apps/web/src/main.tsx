@@ -8,6 +8,7 @@ import { ToastProvider } from "./components/ui/Toast";
 import LogErrorBoundary from "./components/LogErrorBoundary";
 import { initializeAuthBaseUrlFromStorage } from "./api/auth";
 import { initializeNativePdfRuntime } from "./lib/nativePdfRuntime";
+import { waitForNativePdfBootstrap } from "./lib/nativePdfSession";
 import { initializeWebThemeFromStorage } from "./theme";
 import { initializeWebI18n } from "./i18n/webI18n";
 
@@ -24,6 +25,7 @@ async function bootstrapWebApp() {
 
   // Apply storage first so an admitted native host can override the theme.
   initializeWebThemeFromStorage();
+  if (!(await waitForNativePdfBootstrap())) return;
   const nativePdfMode = initializeNativePdfRuntime();
 
   // Native modules need the scoped host binding, but not a ready translator.
