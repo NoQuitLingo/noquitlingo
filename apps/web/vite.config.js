@@ -187,6 +187,9 @@ if (!isStorybook) {
   plugins.push(
     VitePWA({
       registerType: "autoUpdate",
+      // Browser runtime owns registration. Injecting it into the common HTML
+      // makes native PDF startup download the entire offline app unnecessarily.
+      injectRegister: false,
       includeAssets: ["lumoralingo-icon-bubble.svg"],
       manifest: {
         name: "LumoraLingo",
@@ -211,6 +214,10 @@ if (!isStorybook) {
         ],
       },
       workbox: {
+        // Manual registration must retain the auto-update worker's lifecycle;
+        // the plugin infers these only when its HTML injection is enabled.
+        skipWaiting: true,
+        clientsClaim: true,
         // The offline-first app bundles every authored locale catalog.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
 

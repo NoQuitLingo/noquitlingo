@@ -86,6 +86,15 @@ AuthProvider/background-job tree. Keep browser-only renderer registration, analy
 and desktop/activity initialization behind the lazy `browserRuntime` module: bind
 browser auth before importing app modules, and finish browser initialization before
 React mounts. Native PDF must not fetch that module just to open a document.
+Decorative browser fonts and PWA registration belong to `browserAssets` through
+that browser-only runtime. Do not put external font stylesheets or an automatically
+injected service-worker registration script in the shared HTML: slow font CSS can
+block module evaluation, while installation downloads unrelated offline-app assets
+alongside the first PDF. Native/invalid entries use existing system-font fallbacks;
+PDF-embedded fonts still load through PDF.js. Do not unregister an existing worker
+or delete user stores to optimize startup. Existing installations may still serve
+an older shell until their ordinary worker update activates. Verify this boundary
+with the production-build PWA suite, not only the development server.
 Bind the native session before importing its reader modules; module loading and
 locale initialization may then overlap, but React must wait for both. Browser
 bootstrap still resolves locale and binds account routing before importing App.
@@ -353,6 +362,17 @@ Do not use `disableAutoFetch` as evidence that a page tree is trustworthy. The
 16 KiB Range chunk is currently limited to Mobile WebView plus a verified flat
 tree. Other PDFs keep the normal PDF.js chunk policy. Re-benchmark chunk size if
 the direct-lookup behavior or visible-page workload changes.
+
+## Backend Directory Geometry
+
+Directory preparation uses PDFium's indexed `PdfDocument.get_page_size` API,
+not `document[index]` plus `PdfPage.get_size` for every page. Loading a page also
+parses its content/resources, which is unnecessary for a dimensions-only manifest.
+Keep the same verified snapshot, bounded serialized PDFium owner, page-count and
+finite-dimension limits, ceil rounding, and physical-index failure placeholders.
+Text extraction and raster rendering still load only their requested pages. Verify
+rotated, cropped and inherited geometry against loaded-page dimensions; do not
+substitute raw MediaBox values or introduce a new cache to hide page parsing.
 
 ## Page And Thumbnail Asset Contract
 

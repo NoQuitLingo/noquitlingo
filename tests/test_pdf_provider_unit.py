@@ -3,10 +3,13 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import threading
 import time
+import math
 
+import pypdfium2 as pdfium
 import pytest
 from PIL import Image
 from pypdf import PdfWriter
+from pypdf.generic import NameObject, NumberObject, RectangleObject
 
 from app.models.content.content_schemas import SourceType
 from app.services.content.core.content_service import ContentService
@@ -52,6 +55,9 @@ class _FakePdfDocument:
 
     def __getitem__(self, index):
         return self.pages[index]
+
+    def get_page_size(self, index):
+        return self.pages[index].get_size()
 
     def close(self):
         self.closed = True
@@ -174,6 +180,67 @@ def test_pdf_provider_get_units_attests_revision_bound_flat_page_tree(tmp_path):
         "mode": "verified_flat_direct",
         "page_count": 3,
     }
+
+
+def test_pdf_directory_reads_geometry_without_loading_page_content(
+    monkeypatch, tmp_path
+):
+    pdf_path = tmp_path / "geometry.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(width=240.25, height=320.75)
+    cropped = writer.add_blank_page(width=600, height=800)
+    cropped.cropbox = RectangleObject([10.25, 20.5, 500.75, 700.25])
+    cropped.rotate(90)
+    writer.add_blank_page(width=300, height=500).rotate(270)
+    inherited = writer.add_blank_page(width=400, height=600)
+    inherited[NameObject("/UserUnit")] = NumberObject(2)
+    parent = inherited["/Parent"]
+    parent[NameObject("/MediaBox")] = RectangleObject([0, 0, 410.25, 610.5])
+    parent[NameObject("/Rotate")] = NumberObject(180)
+    del inherited["/MediaBox"]
+    writer.write(pdf_path)
+
+    # Real PDFium comparison preserves crop/rotation/inheritance semantics, not
+    # merely the unrotated MediaBox stored by the fixture author.
+    document = pdfium.PdfDocument(pdf_path)
+    try:
+        expected = []
+        for index in range(len(document)):
+            page = document[index]
+            try:
+                expected.append(tuple(math.ceil(value) for value in page.get_size()))
+            finally:
+                page.close()
+    finally:
+        document.close()
+
+    def reject_page_load(_self, _index):
+        raise AssertionError("Directory preparation must not load page content")
+
+    monkeypatch.setattr(pdfium.PdfDocument, "__getitem__", reject_page_load)
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+    metadata = provider._read_metadata("geometry.pdf", item_id="pdf-item")
+
+    assert [(page.width, page.height) for page in metadata.pages] == expected
+    assert all(page.available and page.error_code is None for page in metadata.pages)
+    assert [page.asset_path for page in metadata.pages] == [
+        f"pages/{i}" for i in range(4)
+    ]
+
+
+@pytest.mark.parametrize("dimension", [0, -1, float("nan"), float("inf"), 100_001])
+def test_pdf_directory_rejects_invalid_geometry_and_closes_document(
+    monkeypatch, tmp_path, dimension
+):
+    _write_pdf(tmp_path / "invalid.pdf")
+    document = _FakePdfDocument(page_count=1)
+    document.pages[0] = _FakePage(width=dimension)
+    monkeypatch.setattr(PdfProvider, "_open_pdf_document", lambda self, _path: document)
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    with pytest.raises(ValueError, match="page dimensions"):
+        provider._read_metadata("invalid.pdf", item_id="pdf-item")
+    assert document.closed
 
 
 def test_pdf_provider_resolves_library_prefixed_pdf_path(monkeypatch, tmp_path):

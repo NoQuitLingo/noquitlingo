@@ -843,10 +843,13 @@ class PdfProvider(BaseContentProvider):
             self._validate_page_count(page_count)
             pages: list[PdfPageRef] = []
             for index in range(page_count):
-                page = None
                 try:
-                    page = document[index]
-                    width, height = self._page_size(page)
+                    # FPDF_GetPageSizeByIndexF reads page geometry without loading
+                    # its content/resources. A directory must not parse every page
+                    # just to obtain the dimensions needed by the first canvas.
+                    width, height = self._validated_page_size(
+                        document.get_page_size(index)
+                    )
                     page_ref = PdfPageRef(
                         index=index,
                         asset_path=f"pages/{index}",
@@ -864,9 +867,6 @@ class PdfProvider(BaseContentProvider):
                         available=False,
                         error_code="pdf_page_metadata_unavailable",
                     )
-                finally:
-                    if page is not None:
-                        self._close_quietly(page)
                 pages.append(page_ref)
             return page_count, tuple(pages)
         finally:
@@ -925,7 +925,10 @@ class PdfProvider(BaseContentProvider):
             raise ValueError("PDF page count limit exceeded")
 
     def _page_size(self, page) -> tuple[int, int]:
-        raw_width, raw_height = page.get_size()
+        return self._validated_page_size(page.get_size())
+
+    def _validated_page_size(self, raw_size: tuple[float, float]) -> tuple[int, int]:
+        raw_width, raw_height = raw_size
         width = float(raw_width)
         height = float(raw_height)
         if (
