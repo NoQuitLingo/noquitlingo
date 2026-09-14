@@ -18,6 +18,7 @@ export function usePdfTextWindows(options: {
   pageIndex: number;
   retryEpoch: number;
   initialPages: TextPage[];
+  enabled?: boolean;
   onFailure: (error: unknown, currentWindow: boolean) => void;
 }) {
   const {
@@ -27,6 +28,7 @@ export function usePdfTextWindows(options: {
     pageIndex,
     retryEpoch,
     initialPages,
+    enabled = true,
     onFailure,
   } = options;
   const identity = JSON.stringify([sourceId, revision, pageCount, retryEpoch]);
@@ -72,8 +74,8 @@ export function usePdfTextWindows(options: {
     };
   }, [identity, sourceId, revision, pageCount, initialPages, onFailure]);
   useEffect(() => {
-    owner.current?.select(pageIndex);
-  }, [identity, pageIndex]);
+    if (enabled) owner.current?.select(pageIndex);
+  }, [enabled, identity, pageIndex]);
   const retry = useCallback(() => owner.current?.retry(), []);
   return {
     pages: snapshot.identity === identity ? snapshot.pages : [],

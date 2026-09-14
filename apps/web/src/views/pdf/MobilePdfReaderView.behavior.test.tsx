@@ -368,6 +368,74 @@ describe("MobilePdfReaderView", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
   });
 
+  it("defers backend text until the restored canvas, without a speculative page-zero window", async () => {
+    const bundle = await pdfApiMocks.getPdfBundle();
+    pdfApiMocks.getPdfBundle.mockResolvedValue({
+      ...bundle,
+      blocks: Array.from({ length: 20 }, (_, index) => ({
+        ...bundle.blocks[0],
+        page_index: index,
+        image_path: `pages/${index}`,
+      })),
+      metadata: {
+        ...bundle.metadata,
+        page_count: 20,
+        pdf_load_policy: undefined,
+        text_layer: { pages: [] },
+      },
+    });
+    pdfApiMocks.getPdfProgress.mockResolvedValue({
+      anchor: { kind: "page", index: 17 },
+    });
+    loaderMocks.loadPdfDocument.mockResolvedValue({
+      numPages: 20,
+      getPage: loaderMocks.documentGetPage,
+    });
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByText("Page 18 of 20");
+    const textCalls = () =>
+      pdfApiMocks.getPdfBundle.mock.calls.filter(
+        ([, options]) => options?.includeTextLayer,
+      );
+    expect(textCalls()).toHaveLength(0);
+    fireEvent.click(
+      screen.getByRole("button", { name: "mock canvas rendered" }),
+    );
+    await waitFor(() => expect(textCalls()).toHaveLength(1));
+    expect(textCalls()[0][1]).toEqual(
+      expect.objectContaining({ textLayerMinPage: 16, textLayerMaxPage: 18 }),
+    );
+    expect(loaderMocks.loadPdfDocument).toHaveBeenCalledOnce();
+  });
+
+  it("allows text after explicit interaction when the resume read is still pending", async () => {
+    pdfApiMocks.getPdfProgress.mockReturnValue(new Promise(() => undefined));
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "mock canvas rendered" }),
+    );
+    const textCalls = () =>
+      pdfApiMocks.getPdfBundle.mock.calls.filter(
+        ([, options]) => options?.includeTextLayer,
+      );
+    expect(textCalls()).toHaveLength(0);
+    fireEvent.pointerDown(screen.getByTestId("mobile-pdf-scroll-root"));
+    await waitFor(() => expect(textCalls()).toHaveLength(1));
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
+  });
+
   it.each(["fresh", "refresh-pending", "refresh-failed"])(
     "keeps embedded cached content quiet unless recovery is needed (%s)",
     async (phase) => {
@@ -1393,6 +1461,9 @@ describe("MobilePdfReaderView", () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(
+      await screen.findByRole("button", { name: "mock canvas rendered" }),
+    );
     fireEvent.click(await screen.findByRole("button", { name: "mock page" }));
     await waitFor(() =>
       expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith("pdf:book-one:0", {
@@ -1460,6 +1531,9 @@ describe("MobilePdfReaderView", () => {
         </Routes>
       </MemoryRouter>,
     );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "mock canvas rendered" }),
+    );
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.getByText("Book One")).toBeVisible();
     expect(windows).toBe(1);
@@ -1513,6 +1587,10 @@ describe("MobilePdfReaderView", () => {
       </MemoryRouter>,
     );
 
+    await screen.findByText("Page 3 of 6");
+    fireEvent.click(
+      screen.getByRole("button", { name: "mock canvas rendered" }),
+    );
     await waitFor(() =>
       expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith(
         "pdf:book-one:0",
@@ -1622,6 +1700,9 @@ describe("MobilePdfReaderView", () => {
       );
 
       await screen.findByText("Page 19 of 30");
+      fireEvent.click(
+        screen.getByRole("button", { name: "mock canvas rendered" }),
+      );
       await waitFor(() =>
         expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith(
           "pdf:book-one:0",
@@ -1754,10 +1835,18 @@ describe("MobilePdfReaderView", () => {
         </MemoryRouter>,
       );
 
+      await screen.findByText("Page 19 of 30");
+      fireEvent.click(
+        screen.getByRole("button", { name: "mock canvas rendered" }),
+      );
       await waitFor(() => expect(bookOneWindowCalls).toBe(1));
       fireEvent.click(screen.getByRole("button", { name: "Open book two" }));
       await screen.findByText("Book Two");
       fireEvent.click(screen.getByRole("button", { name: "Open book one" }));
+      await screen.findByText("Page 19 of 30");
+      fireEvent.click(
+        await screen.findByRole("button", { name: "mock canvas rendered" }),
+      );
       await waitFor(() => expect(bookOneWindowCalls).toBe(2));
 
       firstBookOneWindow.resolve({ metadata: { text_layer: { pages: [] } } });

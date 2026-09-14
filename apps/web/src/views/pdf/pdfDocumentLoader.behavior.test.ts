@@ -169,6 +169,39 @@ describe("loadPdfDocument", () => {
     },
   );
 
+  it.each([true, false])(
+    "uses HEAD capability discovery only for an exact native asset (%s)",
+    async (exact) => {
+      nativeMocks.getNativePdfSession.mockReturnValue({
+        sourceId: "pdf:item:0",
+        baseUrl: "https://pdf.test",
+      });
+      nativeMocks.isNativePdfSessionActive.mockReturnValue(true);
+      requestMocks.authFetch.mockResolvedValue(new Response(null));
+      pdfjsMocks.getDocument.mockReturnValue({
+        promise: Promise.resolve({ numPages: 12 }),
+      });
+      await loadPdfDocument("pdf:item:0", "document", {
+        documentRevision: exact ? `sha256:${"a".repeat(64)}` : null,
+        mobileWebView: true,
+      });
+      const options = pdfjsMocks.getDocument.mock.calls[0][0];
+      expect(options.lumoraUseHeadProbe).toBe(exact ? true : undefined);
+      const signal = new AbortController().signal;
+      const url = "https://pdf.test/asset/pdf%3Aitem%3A0/document";
+      await options.lumoraFetch(new URL(url), {
+        method: "HEAD",
+        signal,
+        credentials: "include",
+      });
+      expect(requestMocks.authFetch).toHaveBeenLastCalledWith(url, {
+        method: "HEAD",
+        signal,
+        credentials: "omit",
+      });
+    },
+  );
+
   it("delegates native full and Range reads to the scoped HTTP owner without cookies", async () => {
     nativeMocks.getNativePdfSession.mockReturnValue({
       sourceId: "pdf:item:0",

@@ -9,6 +9,7 @@ import {
 } from "./verify-pdf-flat-page-tree-patch.mjs";
 
 import { verifyPdfHierarchicalPageTreePatch } from "./verify-pdf-hierarchical-page-tree-patch.mjs";
+import { verifyPdfHeadProbePatch } from "./verify-pdf-head-probe-patch.mjs";
 
 const unresolvedWorkerSpecifier = "pdfjs-dist/build/pdf.worker.mjs";
 const assetsDirectory = fileURLToPath(
@@ -47,6 +48,14 @@ if (
   )
 ) {
   violations.push("installed PDF.js is missing verified hierarchical lookup");
+}
+if (
+  !installedPdfSource.includes("lumoraUseHeadProbe") ||
+  !installedPdfSource.includes('useHead ? "HEAD" : "GET"')
+) {
+  violations.push(
+    "installed PDF display build is missing the bounded HEAD probe",
+  );
 }
 if (!installedPdfSource.includes('typeof src.lumoraFetch === "function"')) {
   violations.push(
@@ -148,6 +157,7 @@ if (compatibilityWorkerNames.length !== 1) {
 try {
   await verifyPdfFlatPageTreePatch();
   await verifyPdfHttpFetchPatch();
+  console.log("PDF HEAD probe:", await verifyPdfHeadProbePatch());
   console.log(
     "PDF hierarchical lookup:",
     await verifyPdfHierarchicalPageTreePatch(),

@@ -19,7 +19,7 @@ overrides:
 patchedDependencies:
   expo-audio@57.0.4: f68fb0fcd22e330320411531b69f65d10680e14a49817353e9a2fe5d6e8aed48
   mediabunny@1.55.2: eb31e15f7182e4c82c50cc1a4fc7493ccde5e0b14a051d985cf4e02821722d83
-  pdfjs-dist@6.2.108: fef0ecddd3b87f3dc61b66d24bc09597a28561dccc85a2a99ebe1e14de46df20
+  pdfjs-dist@6.2.108: f92ca5fed47a1defb0422865dbf91512d9c84c3337dfd1e4ddd1fbd05840a4d1
   react-native-audio-api@0.13.3: 295a46d12892883787163cd28276e22081ca5ebbc660a83b6d1241a48fd7495d
   react-native-css-interop@0.2.6: c5d07bc95c0c47f2b1870a8a238b3905c8b096c52ea548db5441592a506d98d9
 
@@ -315,7 +315,7 @@ importers:
         version: 1.55.2(patch_hash=eb31e15f7182e4c82c50cc1a4fc7493ccde5e0b14a051d985cf4e02821722d83)
       pdfjs-dist:
         specifier: ^6.2.108
-        version: 6.2.108(patch_hash=fef0ecddd3b87f3dc61b66d24bc09597a28561dccc85a2a99ebe1e14de46df20)
+        version: 6.2.108(patch_hash=f92ca5fed47a1defb0422865dbf91512d9c84c3337dfd1e4ddd1fbd05840a4d1)
       react:
         specifier: 19.2.3
         version: 19.2.3
@@ -17557,7 +17557,9 @@ snapshots:
       metro-runtime: 0.84.5
     transitivePeerDependencies:
       - "@babel/core"
+      - bufferutil
       - supports-color
+      - utf-8-validate
 
   "@react-native/normalize-colors@0.74.89": {}
 
@@ -22537,7 +22539,7 @@ snapshots:
 
   pathval@2.0.1: {}
 
-  pdfjs-dist@6.2.108(patch_hash=fef0ecddd3b87f3dc61b66d24bc09597a28561dccc85a2a99ebe1e14de46df20):
+  pdfjs-dist@6.2.108(patch_hash=f92ca5fed47a1defb0422865dbf91512d9c84c3337dfd1e4ddd1fbd05840a4d1):
     optionalDependencies:
       "@napi-rs/canvas": 1.0.8
 

@@ -92,6 +92,14 @@ bootstrap still resolves locale and binds account routing before importing App.
 Native PDF document loads yield once before allocating a worker and recheck the
 captured session/signal; a same-turn retirement (including the development
 StrictMode probe) must not start a disposable PDF.js worker.
+Exact native assets use the same scoped/cookie-free HTTP owner for a HEAD capability
+probe before Range reads. The display patch opts in only with streaming disabled:
+large range-capable responses send no competing full-file body. Small files, missing
+Range support, or HEAD 405/501 fall back once to stock GET; denial, cancellation and
+network failures are not fallback signals. Preserve HEAD URL/revision authorization.
+Mobile backend text-window selection waits for the resolved resume and first current
+canvas. Do not extract page zero while the local bookmark is still resolving; release
+normal text selection, bounded windows and their actionable failures after paint.
 Canvas rendering is keyed only by document, page, and scale. Late backend/OCR text
 and study-highlight updates must not clear or restart that canvas; the text layer
 waits for the matching canvas and cancels independently when its inputs change.

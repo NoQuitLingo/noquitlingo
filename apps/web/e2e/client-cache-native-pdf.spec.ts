@@ -126,6 +126,8 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   // the native cache bridge, refreshes, retirement, and authenticated Range reads.
   const bytes = createTwoPagePdfBytes(100_000, true);
   let rangeReads = 0;
+  let headReads = 0;
+  let fullDocumentGets = 0;
   const revision = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
   await page.addInitScript(
     ({ token, sourceId }) => {
@@ -224,7 +226,18 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       const isTextWindow =
         url.pathname.endsWith("bundle") &&
         url.searchParams.has("include_text_layer");
-      if (isTextWindow) textWindowRequests++;
+      if (isTextWindow) {
+        textWindowRequests++;
+        if (phase === "cold") {
+          expect(
+            await page.evaluate(() =>
+              (window as NativePdfFixtureWindow).__nativePackets.some(
+                (packet) => packet.message?.type === "PDF_PAGE_RENDERED",
+              ),
+            ),
+          ).toBe(true);
+        }
+      }
       if (isDirectoryRead || isResumeRead) {
         reads.push({ phase: requestedPhase, path: url.pathname });
         if (requestedPhase === "held" || requestedPhase === "other-account")
@@ -315,6 +328,8 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       }
       const range = requestHeaders.range?.match(/^bytes=([0-9]+)-([0-9]+)$/);
       if (range) rangeReads++;
+      else if (route.request().method() === "HEAD") headReads++;
+      else fullDocumentGets++;
       const begin = range ? Number(range[1]) : 0;
       const end = range
         ? Math.min(Number(range[2]) + 1, bytes.length)
@@ -330,7 +345,10 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
             ? { "Content-Range": `bytes ${begin}-${end - 1}/${bytes.length}` }
             : {}),
         },
-        body: bytes.subarray(begin, end),
+        body:
+          route.request().method() === "HEAD"
+            ? undefined
+            : bytes.subarray(begin, end),
       });
       return true;
     }
@@ -363,6 +381,8 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
   await expect(page.getByLabel("PDF page 2 canvas")).toBeVisible();
   await expect.poll(() => rangeReads).toBeGreaterThan(0);
+  expect(headReads).toBe(1);
+  expect(fullDocumentGets).toBe(0);
   expect(authRequests).toEqual([]);
   expect(writes).toEqual([]);
   expect(

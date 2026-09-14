@@ -48,7 +48,7 @@ export const installPdfJsNodePolyfills = () => {
   }
 };
 
-const buildFlatPageTreePdf = () => {
+export const buildFlatPageTreePdf = () => {
   const objects = new Map();
   const pageObjectIds = Array.from(
     { length: PDF_PAGE_COUNT },

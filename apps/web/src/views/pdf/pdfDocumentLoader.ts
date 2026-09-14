@@ -307,8 +307,14 @@ export const loadPdfDocument = async (
     url,
     httpHeaders,
     ...(lumoraFetch ? { lumoraFetch } : {}),
-    // The authenticated asset endpoint supports byte ranges. Avoid a
-    // competing full-document stream on slow mobile connections.
+    // Exact native assets support authenticated HEAD. Discover ranges without
+    // starting a full-file body that can congest the first Range request even
+    // after PDF.js cancels it. Small/unsupported responses retain GET fallback.
+    ...(nativeSession &&
+    options.documentRevision &&
+    SHA256_DOCUMENT_REVISION_PATTERN.test(options.documentRevision)
+      ? { lumoraUseHeadProbe: true }
+      : {}),
     disableStream: true,
     disableAutoFetch: true,
     ...(verifiedFlatPageTree

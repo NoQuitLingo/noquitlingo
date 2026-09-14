@@ -1,13 +1,14 @@
 diff --git a/build/pdf.mjs b/build/pdf.mjs
-index 184f0cfc3275aff6d68b8abce5c6344d39887399..8a48aaf63c739160a9a6e5bc7b9e2a9a5c1eced7 100644
+index 184f0cfc3275aff6d68b8abce5c6344d39887399..a8db2eff2054ccff47e067b58771bfdd0b0b181d 100644
 --- a/build/pdf.mjs
 +++ b/build/pdf.mjs
 @@ -13407,12 +13407,13 @@ function ensureResponseOrigin(rangeOrigin, origin) {
 -function fetchUrl(url, headers, withCredentials, abortController) {
 -  return fetch(url, {
-+function fetchUrl(url, headers, withCredentials, abortController, lumoraFetch) {
+-    method: "GET",
++function fetchUrl(url, headers, withCredentials, abortController, lumoraFetch, method = "GET") {
 +  const options = {
-     method: "GET",
++    method,
      headers,
      signal: abortController.signal,
      mode: "cors",
@@ -19,22 +20,37 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..8a48aaf63c739160a9a6e5bc7b9e2a9a
  }
  function ensureResponseStatus(status, url) {
    if (status !== 200 && status !== 206) {
-@@ -13450,11 +13451,12 @@ class PDFFetchStreamReader extends BasePDFStreamReader {
+@@ -13450,14 +13451,26 @@ class PDFFetchStreamReader extends BasePDFStreamReader {
        disableStream,
        rangeChunkSize,
        url,
 -      withCredentials
 +      withCredentials,
-+      lumoraFetch
++      lumoraFetch,
++      lumoraUseHeadProbe
      } = stream._source;
      this._isStreamingSupported = !disableStream;
      const headers = new Headers(stream.headers);
 -    fetchUrl(url, headers, withCredentials, this._abortController).then(response => {
-+    fetchUrl(url, headers, withCredentials, this._abortController, lumoraFetch).then(response => {
++    const useHead = lumoraUseHeadProbe && disableStream && !disableRange;
++    fetchUrl(url, headers, withCredentials, this._abortController, lumoraFetch, useHead ? "HEAD" : "GET").then(async response => {
++      if (useHead && (response.status === 405 || response.status === 501 || ((response.status === 200 || response.status === 206) && !validateRangeRequestCapabilities({ responseHeaders: response.headers, isHttp: true, rangeChunkSize, disableRange }).isRangeSupported))) {
++        // Small files, unsupported HEAD, or absent Range support retain stock
++        // full-GET loading. Denials/network failures are not fallback signals.
++        await response.body?.cancel();
++        if (this._abortController.signal.aborted) throw new AbortException("PDF probe was cancelled.");
++        return fetchUrl(url, headers, withCredentials, this._abortController, lumoraFetch);
++      }
++      return response;
++    }).then(response => {
        stream._responseOrigin = getResponseOrigin(response.url);
        ensureResponseStatus(response.status, url);
-       this._reader = response.body.getReader();
-@@ -13509,11 +13511,12 @@ class PDFFetchStreamRangeReader extends BasePDFStreamRangeReader {
+-      this._reader = response.body.getReader();
++      this._reader = response.body?.getReader() ?? new ReadableStream({ start(controller) { controller.close(); } }).getReader();
+       const responseHeaders = response.headers;
+       const {
+         contentLength,
+@@ -13509,11 +13522,12 @@ class PDFFetchStreamRangeReader extends BasePDFStreamRangeReader {
      super(stream, begin, end);
      const {
        url,
@@ -49,15 +65,16 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..8a48aaf63c739160a9a6e5bc7b9e2a9a
        const responseOrigin = getResponseOrigin(response.url);
        ensureResponseOrigin(responseOrigin, stream._responseOrigin);
        ensureResponseStatus(response.status, url);
-@@ -15209,6 +15212,7 @@ function getDocument(src = {}) {
+@@ -15209,6 +15223,8 @@ function getDocument(src = {}) {
    const data = src.data ? getDataProp(src.data) : null;
    const httpHeaders = src.httpHeaders || null;
    const withCredentials = src.withCredentials === true;
 +  const lumoraFetch = typeof src.lumoraFetch === "function" ? src.lumoraFetch : null;
++  const lumoraUseHeadProbe = src.lumoraUseHeadProbe === true;
    const password = src.password ?? null;
    const rangeTransport = src.range instanceof PDFDataRangeTransport ? src.range : null;
    const rangeChunkSize = Number.isInteger(src.rangeChunkSize) && src.rangeChunkSize > 0 ? src.rangeChunkSize : 2 ** 16;
-@@ -15232,6 +15236,15 @@ function getDocument(src = {}) {
+@@ -15232,6 +15248,15 @@ function getDocument(src = {}) {
    const disableRange = src.disableRange === true;
    const disableStream = src.disableStream === true;
    const disableAutoFetch = src.disableAutoFetch === true;
@@ -73,7 +90,7 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..8a48aaf63c739160a9a6e5bc7b9e2a9a
    const pdfBug = src.pdfBug === true;
    const CanvasFactory = src.CanvasFactory || (isNodeJS ? NodeCanvasFactory : DOMCanvasFactory);
    const FilterFactory = src.FilterFactory || (isNodeJS ? NodeFilterFactory : DOMFilterFactory);
-@@ -15276,6 +15289,8 @@ function getDocument(src = {}) {
+@@ -15276,6 +15301,8 @@ function getDocument(src = {}) {
      rangeChunkSize,
      docBaseUrl,
      enableXfa,
@@ -82,7 +99,7 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..8a48aaf63c739160a9a6e5bc7b9e2a9a
      evaluatorOptions: {
        maxImageSize,
        disableFontFace,
-@@ -15319,11 +15334,12 @@ function getDocument(src = {}) {
+@@ -15319,11 +15346,13 @@ function getDocument(src = {}) {
          disableStream
        });
      } else if (url) {
@@ -93,6 +110,7 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..8a48aaf63c739160a9a6e5bc7b9e2a9a
          httpHeaders,
          withCredentials,
 +        lumoraFetch,
++        lumoraUseHeadProbe,
          rangeChunkSize,
          disableRange,
          disableStream
@@ -284,7 +302,7 @@ index 66ae0d0b2282d6763eaa00b53983964e07b295dd..9cc2c072ebf3af046e9e07971f0bcdcf
          rangeChunkSize
        };
 diff --git a/types/src/display/api.d.ts b/types/src/display/api.d.ts
-index f2d1391deca004617c8494118c3970c3bccaa588..ad5f418f1e36e720a3bed1addc28cd192a813fea 100644
+index f2d1391deca004617c8494118c3970c3bccaa588..66504fea1b61c20b0aa913539464115f5ffc7025 100644
 --- a/types/src/display/api.d.ts
 +++ b/types/src/display/api.d.ts
 @@ -3,6 +3,12 @@ export type RefProxy = {
@@ -300,7 +318,7 @@ index f2d1391deca004617c8494118c3970c3bccaa588..ad5f418f1e36e720a3bed1addc28cd19
  /**
   * Document initialization / loading parameters object.
   */
-@@ -32,6 +38,12 @@ export type DocumentInitParameters = {
+@@ -32,6 +38,15 @@ export type DocumentInitParameters = {
       * as cookies or authorization headers. The default is `false`.
       */
      withCredentials?: boolean | undefined;
@@ -310,10 +328,13 @@ index f2d1391deca004617c8494118c3970c3bccaa588..ad5f418f1e36e720a3bed1addc28cd19
 +     * The caller owns credentials, bounded retries, and its session fence.
 +     */
 +    lumoraFetch?: typeof globalThis.fetch | undefined;
++    /** LumoraLingo-only: probe HTTP Range support with HEAD when streaming is
++     * disabled. Unsupported HEAD/Range or small files fall back to full GET. */
++    lumoraUseHeadProbe?: boolean | undefined;
      /**
       * - For decrypting password-protected PDFs.
       */
-@@ -190,6 +202,18 @@ export type DocumentInitParameters = {
+@@ -190,6 +205,18 @@ export type DocumentInitParameters = {
       * disabling of pre-fetching to work correctly.
       */
      disableAutoFetch?: boolean | undefined;

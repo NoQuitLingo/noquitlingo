@@ -131,6 +131,11 @@ function MobilePdfReaderLifetime({
     (reader.data.loading || reader.data.refreshing || !reader.data.scope);
   const aliveRef = useRef(true);
   const navigationIntentRef = useRef(false);
+  const [hasNavigationIntent, setHasNavigationIntent] = useState(false);
+  const markNavigationIntent = useCallback(() => {
+    navigationIntentRef.current = true;
+    setHasNavigationIntent(true);
+  }, []);
   const resumeAppliedRef = useRef(false);
   const [appliedResumeIndex, setAppliedResumeIndex] = useState<number | null>(
     null,
@@ -322,6 +327,15 @@ function MobilePdfReaderLifetime({
     pageIndex,
     retryEpoch: authRetryGeneration,
     initialPages: initialTextLayerPages,
+    // Resolve the real resume and paint it before optional extraction competes
+    // for backend/connection time. Never start an incidental page-zero window.
+    enabled: Boolean(
+      (appliedResumeIndex !== null ||
+        hasNavigationIntent ||
+        Boolean(reader.data.progressError)) &&
+      pdfDocument &&
+      firstPaintedDocument === pdfDocument,
+    ),
     onFailure: handleTextWindowFailure,
   });
   const textLayerPages = textWindow.pages;
@@ -759,7 +773,7 @@ function MobilePdfReaderLifetime({
   const scrollToPage = useCallback(
     (nextPageIndex: number) => {
       if (!aliveRef.current) return;
-      navigationIntentRef.current = true;
+      markNavigationIntent();
       const clamped = clampPageIndex(nextPageIndex, pageCount);
       initialRestoreIndexRef.current = clamped;
       programmaticTargetRef.current = clamped;
@@ -771,7 +785,7 @@ function MobilePdfReaderLifetime({
         initialRestoreScrolledRef.current = true;
       }
     },
-    [pageCount],
+    [markNavigationIntent, pageCount],
   );
 
   useEffect(() => {
@@ -1438,12 +1452,12 @@ function MobilePdfReaderLifetime({
             )
           )
             return;
-          navigationIntentRef.current = true;
+          markNavigationIntent();
           programmaticTargetRef.current = null;
           initialRestoreScrolledRef.current = true;
         }}
         onWheel={() => {
-          navigationIntentRef.current = true;
+          markNavigationIntent();
           programmaticTargetRef.current = null;
           initialRestoreScrolledRef.current = true;
         }}
@@ -1454,7 +1468,7 @@ function MobilePdfReaderLifetime({
             )
           )
             return;
-          navigationIntentRef.current = true;
+          markNavigationIntent();
           programmaticTargetRef.current = null;
           initialRestoreScrolledRef.current = true;
         }}
