@@ -82,7 +82,15 @@ accepting a message origin must never permit navigation to another same-origin
 page or bypass the session/scope/source envelope.
 
 The native bootstrap uses `NativePdfReaderApp`, not the ordinary browser
-AuthProvider/background-job tree. Its initial and live theme use the native resolved
+AuthProvider/background-job tree. Keep browser-only renderer registration, analytics,
+and desktop/activity initialization behind the lazy `browserRuntime` module: bind
+browser auth before importing app modules, and finish browser initialization before
+React mounts. Native PDF must not fetch that module just to open a document.
+On initial document paint, prioritize the current page's canvas before mounting
+adjacent-page renderers. Keep page-slot geometry and navigation intact; release
+normal nearby-page rendering as soon as the current document paints, and fence
+late render callbacks from replaced documents.
+Its initial and live theme use the native resolved
 theme through the real Web `data-theme` token selector, never WebView preferences.
 Native owns PDF reading-time reporting to `/api/content/activity`: start only after
 a page renders, accrue while focused/foreground within the interaction idle window,

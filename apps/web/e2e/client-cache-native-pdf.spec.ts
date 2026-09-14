@@ -176,12 +176,15 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     document_revision: string;
   }> = [];
   const authRequests: string[] = [];
+  const browserRuntimeRequests: string[] = [];
   let deniedAssetReads = 0;
   let textWindowRequests = 0;
   let textExtractionRecovered = false;
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/auth/"))
-      authRequests.push(request.url());
+    const pathname = new URL(request.url()).pathname;
+    if (pathname.startsWith("/api/auth/")) authRequests.push(request.url());
+    if (pathname === "/src/lib/browserRuntime.ts")
+      browserRuntimeRequests.push(pathname);
   });
   await installStrictApiMock(page, "native PDF cache", async (route, url) => {
     if (url.pathname === "/api/logs") {
@@ -475,5 +478,6 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   ).toHaveCount(0);
   await expect(page.getByText("private PDF asset failure")).toHaveCount(0);
   expect(bridgeFailures).toEqual([]);
+  expect(browserRuntimeRequests).toEqual([]);
   nativeHosts.forEach((host) => host.dispose());
 });

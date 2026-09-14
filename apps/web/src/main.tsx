@@ -6,12 +6,8 @@ import "./index.css";
 import { initLogBridge } from "./utils/logBridge";
 import { ToastProvider } from "./components/ui";
 import LogErrorBoundary from "./components/LogErrorBoundary";
-import { initializeRenderers } from "./components/content";
-import { initAnalyticsTracker } from "./utils/analyticsTracker";
 import { initializeAuthBaseUrlFromStorage } from "./api/auth";
 import { initializeNativePdfRuntime } from "./lib/nativePdfRuntime";
-import { installCurrentActivityProbeForE2E } from "./test/installCurrentActivityProbe";
-import { initializeDesktopActivityPublisher } from "./currentActivity/desktopActivityPublisher";
 import { initializeWebThemeFromStorage } from "./theme";
 import { initializeWebI18n } from "./i18n/webI18n";
 
@@ -38,19 +34,20 @@ async function bootstrapWebApp() {
   // Apply the persisted theme before React paints. Desktop uses the same renderer.
   initializeWebThemeFromStorage();
 
-  initializeRenderers();
-
   const nativePdfMode = initializeNativePdfRuntime();
   if (nativePdfMode === "browser") {
+    // Bind auth before importing app modules, not merely before rendering them.
     initializeAuthBaseUrlFromStorage();
-    initAnalyticsTracker();
-    installCurrentActivityProbeForE2E();
-    initializeDesktopActivityPublisher();
   }
-  const { default: App } =
+  const [{ default: App }] =
     nativePdfMode === "browser"
-      ? await import("./App")
-      : await import("./views/pdf/NativePdfReaderApp");
+      ? await Promise.all([
+          import("./App"),
+          import("./lib/browserRuntime").then(({ initializeBrowserRuntime }) =>
+            initializeBrowserRuntime(),
+          ),
+        ])
+      : [await import("./views/pdf/NativePdfReaderApp")];
 
   const rootElement = document.getElementById("root");
   if (!rootElement) {

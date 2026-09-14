@@ -148,6 +148,8 @@ function MobilePdfReaderLifetime({
   const [pdfDocument, setPdfDocument] = useState<
     (PdfDocumentProxyLike & { numPages?: number }) | null
   >(null);
+  const [firstPaintedDocument, setFirstPaintedDocument] =
+    useState<PdfDocumentProxyLike | null>(null);
   const pdfDocumentRef = useRef(pdfDocument);
   useLayoutEffect(() => {
     pdfDocumentRef.current = pdfDocument;
@@ -1504,7 +1506,9 @@ function MobilePdfReaderLifetime({
                 }}
               >
                 <div className="relative mx-auto w-fit">
-                  {mountedPageIndexes.has(index) ? (
+                  {mountedPageIndexes.has(index) &&
+                  (firstPaintedDocument === pdfDocument ||
+                    index === pageIndex) ? (
                     <PdfJsPage
                       pdfDocument={pdfDocument}
                       pageNumber={index + 1}
@@ -1526,6 +1530,10 @@ function MobilePdfReaderLifetime({
                           pdfDocumentRef.current !== pdfDocument
                         )
                           return;
+                        // Let the requested page paint before adjacent pages
+                        // compete for image decode, worker time, and ranges.
+                        if (index === pageIndexRef.current)
+                          setFirstPaintedDocument(pdfDocument);
                         if (sourceId)
                           postPdfReaderMessage({
                             type: "PDF_PAGE_RENDERED",
@@ -1539,6 +1547,8 @@ function MobilePdfReaderLifetime({
                           pdfDocumentRef.current !== pdfDocument
                         )
                           return;
+                        if (index === pageIndexRef.current)
+                          setFirstPaintedDocument(pdfDocument);
                         setRenderedPageIndexes((previous) => {
                           if (previous.has(index)) return previous;
                           const next = new Set(previous);

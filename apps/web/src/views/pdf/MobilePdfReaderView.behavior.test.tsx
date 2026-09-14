@@ -99,13 +99,17 @@ vi.mock("./PdfJsPage", () => ({
   PdfJsPage: ({
     onTextSelection,
     pdfDocument,
+    pageNumber,
     savedHighlights = [],
     activeSelection,
     onSavedHighlightClick,
     onRenderSuccess,
+    onCanvasRenderSuccess,
   }: {
     onTextSelection: (selection: unknown) => void;
     pdfDocument?: { marker?: string };
+    pageNumber: number;
+    onCanvasRenderSuccess?: () => void;
     savedHighlights?: Array<{ id: number; pageIndex: number }>;
     activeSelection?: unknown | null;
     onSavedHighlightClick?: (event: unknown) => void;
@@ -114,6 +118,7 @@ vi.mock("./PdfJsPage", () => ({
     <div>
       <button
         type="button"
+        data-page-number={pageNumber}
         data-pdf-document-marker={pdfDocument?.marker || ""}
         data-saved-highlight-count={savedHighlights.length}
         data-active-selection={activeSelection ? "true" : "false"}
@@ -142,6 +147,13 @@ vi.mock("./PdfJsPage", () => ({
         }
       >
         mock saved highlight
+      </button>
+      <button
+        type="button"
+        aria-label="mock canvas rendered"
+        onClick={() => onCanvasRenderSuccess?.()}
+      >
+        mock canvas rendered
       </button>
       <button
         type="button"
@@ -297,6 +309,63 @@ describe("MobilePdfReaderView", () => {
       learningModeSupported: true,
     });
     runtimeMocks.isMobilePdfDiagnosticsEnabled.mockReturnValue(false);
+  });
+
+  it("prioritizes the resumed canvas before rendering adjacent pages", async () => {
+    const bundle = await pdfApiMocks.getPdfBundle();
+    pdfApiMocks.getPdfBundle.mockResolvedValue({
+      ...bundle,
+      blocks: Array.from({ length: 3 }, (_, index) => ({
+        ...bundle.blocks[0],
+        page_index: index,
+        image_path: `pages/${index}`,
+      })),
+      metadata: {
+        ...bundle.metadata,
+        page_count: 3,
+        pdf_load_policy: {
+          version: 1,
+          mode: "verified_flat_direct",
+          page_count: 3,
+        },
+      },
+    });
+    pdfApiMocks.getPdfProgress.mockResolvedValue({
+      anchor: { kind: "page", index: 1 },
+    });
+    loaderMocks.loadPdfDocument.mockResolvedValue({
+      numPages: 3,
+      getPage: loaderMocks.documentGetPage,
+    });
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByText("Page 2 of 3");
+    await waitFor(() => {
+      const pages = screen.getAllByRole("button", {
+        name: "mock page",
+      });
+      expect(pages).toHaveLength(1);
+      expect(pages[0]).toHaveAttribute("data-page-number", "2");
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "mock canvas rendered" }),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "mock page" })).toHaveLength(
+        3,
+      ),
+    );
+    expect(bridgeMocks.postPdfReaderMessage).toHaveBeenCalledWith({
+      type: "PDF_PAGE_RENDERED",
+      sourceId: "pdf:book-one:0",
+      pageIndex: 1,
+    });
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
   });
 
   it.each(["fresh", "refresh-pending", "refresh-failed"])(
@@ -1853,7 +1922,7 @@ describe("MobilePdfReaderView", () => {
     }
   });
 
-  it("mounts all pages when IntersectionObserver is unavailable", async () => {
+  it("mounts all pages after first paint when IntersectionObserver is unavailable", async () => {
     const originalIntersectionObserver = window.IntersectionObserver;
     Object.defineProperty(window, "IntersectionObserver", {
       configurable: true,
@@ -1893,6 +1962,10 @@ describe("MobilePdfReaderView", () => {
         </MemoryRouter>,
       );
 
+      await screen.findByRole("button", { name: "mock page" });
+      fireEvent.click(
+        screen.getByRole("button", { name: "mock canvas rendered" }),
+      );
       await waitFor(() =>
         expect(
           screen.getAllByRole("button", { name: "mock page" }),
