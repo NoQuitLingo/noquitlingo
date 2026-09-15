@@ -8,25 +8,44 @@ const pending = new Promise<never>(() => {});
 function Modal({
   onClose,
   closeDisabled = false,
+  focusContainerOnOpen = false,
   suspend = false,
 }: {
   onClose: () => void;
   closeDisabled?: boolean;
+  focusContainerOnOpen?: boolean;
   suspend?: boolean;
 }) {
   const ref = useModalFocus<HTMLDivElement>({
     open: true,
     onClose,
     closeDisabled,
+    focusContainerOnOpen,
   });
   if (suspend) throw pending;
   return (
-    <div ref={ref} role="dialog" aria-label="Test dialog">
+    <div ref={ref} role="dialog" aria-label="Test dialog" tabIndex={-1}>
       <button>First action</button>
       <button>Second action</button>
     </div>
   );
 }
+
+describe("modal focus", () => {
+  it("can focus the dialog shell initially without weakening the focus trap", () => {
+    render(<Modal onClose={vi.fn()} focusContainerOnOpen />);
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(screen.getByRole("button", { name: "First action" })).toHaveFocus();
+
+    dialog.focus();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(screen.getByRole("button", { name: "Second action" })).toHaveFocus();
+  });
+});
 
 describe("modal committed callbacks", () => {
   it("does not expose props from a suspended transition to the open dialog", () => {

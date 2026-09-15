@@ -233,6 +233,7 @@ const WordInspector = ({
   const cardRef = useModalFocus<HTMLDivElement>({
     open: Boolean(selectedWord),
     onClose,
+    focusContainerOnOpen: true,
   });
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const conversationAnchorRef = useRef<HTMLDivElement>(null);

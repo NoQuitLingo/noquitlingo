@@ -50,6 +50,7 @@ interface UseModalFocusOptions {
   open: boolean;
   onClose: () => void;
   closeDisabled?: boolean;
+  focusContainerOnOpen?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
@@ -61,20 +62,23 @@ export function useModalFocus<T extends HTMLElement>({
   open,
   onClose,
   closeDisabled = false,
+  focusContainerOnOpen = false,
   initialFocusRef,
 }: UseModalFocusOptions) {
   const containerRef = useRef<T>(null);
   const modalTokenRef = useRef(Symbol("modal"));
   const onCloseRef = useRef(onClose);
   const closeDisabledRef = useRef(closeDisabled);
+  const focusContainerOnOpenRef = useRef(focusContainerOnOpen);
   const initialFocusRefRef = useRef(initialFocusRef);
 
   // Keyboard events must see the latest committed props, never a suspended render.
   useLayoutEffect(() => {
     onCloseRef.current = onClose;
     closeDisabledRef.current = closeDisabled;
+    focusContainerOnOpenRef.current = focusContainerOnOpen;
     initialFocusRefRef.current = initialFocusRef;
-  }, [onClose, closeDisabled, initialFocusRef]);
+  }, [onClose, closeDisabled, focusContainerOnOpen, initialFocusRef]);
 
   useEffect(() => {
     if (!open) return;
@@ -110,7 +114,9 @@ export function useModalFocus<T extends HTMLElement>({
       const target =
         requestedInitialFocus && container.contains(requestedInitialFocus)
           ? requestedInitialFocus
-          : focusableElements()[0] || container;
+          : focusContainerOnOpenRef.current
+            ? container
+            : focusableElements()[0] || container;
       target.focus({ preventScroll: true });
     };
 
@@ -139,9 +145,13 @@ export function useModalFocus<T extends HTMLElement>({
       const last = focusable[focusable.length - 1];
       const activeElement = document.activeElement;
 
+      const activeFocusable =
+        activeElement instanceof HTMLElement &&
+        focusable.includes(activeElement);
       if (
         !(activeElement instanceof Node) ||
-        !container.contains(activeElement)
+        !container.contains(activeElement) ||
+        !activeFocusable
       ) {
         event.preventDefault();
         (event.shiftKey ? last : first).focus();

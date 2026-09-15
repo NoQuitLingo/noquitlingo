@@ -95,7 +95,7 @@ describe("WordInspector known-state action", () => {
     expect(onUserActivity).toHaveBeenCalledTimes(4);
   });
 
-  it("keeps tab navigation inside the inspector dialog", async () => {
+  it("focuses the dialog shell without highlighting TTS and traps Tab navigation", async () => {
     const user = userEvent.setup();
     const { container } = render(
       <>
@@ -127,8 +127,11 @@ describe("WordInspector known-state action", () => {
       name: /add to review/i,
     });
 
-    await waitFor(() => expect(document.activeElement).toBe(playButton));
-    expect(dialog.contains(document.activeElement)).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(dialog));
+    expect(document.activeElement).not.toBe(playButton);
+
+    await user.tab();
+    expect(document.activeElement).toBe(playButton);
 
     addToReviewButton.focus();
     await user.tab();
