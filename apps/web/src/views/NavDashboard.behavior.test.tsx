@@ -168,7 +168,7 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
   return {
     ...actual,
-    pickRandomPreviewSources: <T,>(items: T[], count: number) =>
+    pickStablePreviewSources: <T,>(items: T[], count: number) =>
       items.slice(0, count),
     subscribeContentProgressChanged: navMocks.subscribeContentProgressChanged,
   };

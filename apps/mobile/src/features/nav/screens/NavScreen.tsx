@@ -26,7 +26,7 @@ import {
   hasSentenceStudyCapableUnits,
   selectReadingResumeSourceId,
   selectSentenceStudyResumeSourceId,
-  pickRandomPreviewSources,
+  pickStablePreviewSources,
   subscribeContentProgressChanged,
 } from "@lumoralingo/shared";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
@@ -67,7 +67,7 @@ import {
 } from "../components/NavSourceDetail";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
-import { ContentEntrance } from "../../../components/ui/ContentEntrance";
+import { NavigationContentEntrance } from "../../../components/ui/NavigationContentEntrance";
 import { mobileCollectionRenderers } from "../collectionRenderers";
 import {
   NAV_SOURCE_GRID_COLUMN_GAP,
@@ -377,12 +377,13 @@ export default function NavScreen() {
   );
   const epubDetailRequestsRef = useRef<Set<string>>(new Set());
   const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
-  const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
+  const [sourcePreviewSeed, setSourcePreviewSeed] = useState(() =>
+    Math.floor(Math.random() * 0x100000000),
+  );
   const collectionScrollOffsetsRef = useRef<
     Partial<Record<CollectionId, number>>
   >({});
   const readingPageFetchInFlightRef = useRef(false);
-  const shouldAnimateHomeEntranceRef = useRef(true);
   const routeCollectionId = parseRouteCollectionId(routeParams.collection);
 
   useEffect(() => {
@@ -403,7 +404,7 @@ export default function NavScreen() {
   );
 
   const refreshSourcePreviews = useCallback(() => {
-    setSourcePreviewRefreshKey((value) => value + 1);
+    setSourcePreviewSeed(Math.floor(Math.random() * 0x100000000));
   }, []);
 
   useEffect(() => {
@@ -682,18 +683,30 @@ export default function NavScreen() {
   );
 
   const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
-    void sourcePreviewRefreshKey;
     const previewSources = sourceSummaryPreviewSources;
     return {
-      reading: pickRandomPreviewSources(previewSources.reading, 12),
-      podcast: pickRandomPreviewSources(previewSources.podcast, 12),
-      audiobook: pickRandomPreviewSources(previewSources.audiobook, 12),
-      "visual-reading": pickRandomPreviewSources(
+      reading: pickStablePreviewSources(
+        previewSources.reading,
+        12,
+        sourcePreviewSeed,
+      ),
+      podcast: pickStablePreviewSources(
+        previewSources.podcast,
+        12,
+        sourcePreviewSeed,
+      ),
+      audiobook: pickStablePreviewSources(
+        previewSources.audiobook,
+        12,
+        sourcePreviewSeed,
+      ),
+      "visual-reading": pickStablePreviewSources(
         previewSources["visual-reading"],
         12,
+        sourcePreviewSeed,
       ),
     };
-  }, [sourcePreviewRefreshKey, sourceSummaryPreviewSources]);
+  }, [sourcePreviewSeed, sourceSummaryPreviewSources]);
 
   const activeCollection =
     activeCollectionId === null
@@ -1192,7 +1205,7 @@ export default function NavScreen() {
       ),
     [formatMessage],
   );
-  const animateHomeEntrance = shouldAnimateHomeEntranceRef.current;
+  const homeEntranceActive = isNavScreenFocused && view === "home";
   const handleLoadMoreCollectionSources = useCallback(() => {
     if (
       !isReadingCollection ||
@@ -1227,12 +1240,6 @@ export default function NavScreen() {
     }
     void sourcesQuery.refetch();
   }, [isReadingCollection, readingSourcesQuery.refetch, sourcesQuery.refetch]);
-
-  useEffect(() => {
-    if (view === "home" && !loading && !error) {
-      shouldAnimateHomeEntranceRef.current = false;
-    }
-  }, [error, loading, view]);
 
   const activeCollectionSources = activeCollectionId
     ? collectionSources[activeCollectionId]
@@ -1407,7 +1414,7 @@ export default function NavScreen() {
 
           {!loading && !error && view === "home" ? (
             <>
-              <ContentEntrance animate={animateHomeEntrance} index={0}>
+              <NavigationContentEntrance active={homeEntranceActive}>
                 <View className="mb-2 mt-3">
                   <Text className="text-text-primary text-2xl font-bold tracking-tight">
                     {t("navigation:dashboard.home.continueTitle")}
@@ -1503,9 +1510,9 @@ export default function NavScreen() {
                     })}
                   </ScrollView>
                 )}
-              </ContentEntrance>
+              </NavigationContentEntrance>
 
-              <ContentEntrance animate={animateHomeEntrance} index={1}>
+              <NavigationContentEntrance active={homeEntranceActive}>
                 {homeSourcesLoading ? (
                   <NavHomeCollectionLoadingSkeleton />
                 ) : homeSourcesError ? (
@@ -1644,7 +1651,7 @@ export default function NavScreen() {
                     })}
                   </View>
                 )}
-              </ContentEntrance>
+              </NavigationContentEntrance>
             </>
           ) : null}
 

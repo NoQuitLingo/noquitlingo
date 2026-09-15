@@ -1,0 +1,24 @@
+/* If the initial cohort hits its deadline, remaining images arrive gently. */
+.source-shelf-cover-image,
+.source-shelf-cover-decoration {
+  transition: opacity var(--motion-duration-standard, 220ms) ease-out;
+}
+
+/* Do not animate images behind the loading surface: enter the decoded cohort
+   together, rather than mixing an entrance with many image fades. */
+.source-shelf-entrance[data-state="loading"] .source-shelf-cover-image,
+.source-shelf-entrance[data-state="loading"] .source-shelf-cover-decoration {
+  transition: none;
+}
+
+.source-shelf-cover:has(img[data-client-media-state="loading"])
+  .source-shelf-cover-decoration {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .source-shelf-cover-image,
+  .source-shelf-cover-decoration {
+    transition: none;
+  }
+}

@@ -9,6 +9,8 @@ type SourceCoverImageSource = {
 
 type SourceCoverImageOptions = {
   deferProtectedUntilToken?: boolean;
+  /** Cache-owned images keep a token-free identity and use headers for fallback. */
+  accessTokenQueryFallback?: boolean;
 };
 
 const appendAssetToken = (uri: string, accessToken: string) => {
@@ -45,7 +47,10 @@ export const buildSourceCoverImageSource = (
   }
 
   return {
-    uri: appendAssetToken(uri, accessToken),
+    uri:
+      options.accessTokenQueryFallback === false
+        ? uri
+        : appendAssetToken(uri, accessToken),
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },

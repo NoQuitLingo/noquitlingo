@@ -2,23 +2,33 @@ import { useEffect, useRef } from "react";
 import { Image, type ImageProps, type ImageSource } from "expo-image";
 import { useMobileCachedImage } from "../hooks/useMobileCachedImage";
 
-type Props = ImageProps & { version?: string | number };
+type Props = ImageProps & {
+  version?: string | number;
+  /** Native display or terminal unavailability; not a provider-fallback signal. */
+  onSettled?: () => void;
+};
 
 function RemoteCover({
   source,
   version,
   onError,
+  onDisplay,
+  onSettled,
   ...props
 }: Omit<Props, "source"> & { source: ImageSource & { uri: string } }) {
   const model = useMobileCachedImage(source.uri, version);
-  const errorHandler = useRef(onError);
-  errorHandler.current = onError;
+  const handlers = useRef({ onError, onSettled });
+  useEffect(() => {
+    handlers.current = { onError, onSettled };
+  }, [onError, onSettled]);
   useEffect(() => {
     if (model.data.status === "unavailable") {
-      errorHandler.current?.({ error: "cover_unavailable" });
+      handlers.current.onError?.({ error: "cover_unavailable" });
     }
-    // Confirmed authorization denials deliberately do not walk the parent's
-    // provider-URL fallbacks. A missing image is an empty frame, not an auth bypass.
+    // Denial settles the loading surface, never the parent's provider fallback.
+    if (model.data.status === "unavailable" || model.data.status === "denied") {
+      handlers.current.onSettled?.();
+    }
   }, [model.data.status]);
   const uri = model.data.uri;
   const identity = JSON.stringify([model.scope, source.uri, version ?? null]);
@@ -39,6 +49,14 @@ function RemoteCover({
       // memory images, with account-specific keys and explicit cell recycling.
       cachePolicy="memory"
       recyclingKey={identity}
+      onDisplay={
+        onSettled
+          ? () => {
+              onDisplay?.();
+              onSettled();
+            }
+          : onDisplay
+      }
       onError={() => {
         model.actions.failed();
       }}
@@ -48,7 +66,14 @@ function RemoteCover({
 
 /** Cover images only: explicit media downloads and full document page assets
  * keep their existing owners. FlatList mounting bounds background image work. */
-export function CachedCoverImage({ source, version, ...props }: Props) {
+export function CachedCoverImage({
+  source,
+  version,
+  onSettled,
+  onDisplay,
+  onError,
+  ...props
+}: Props) {
   const image = typeof source === "string" ? { uri: source } : source;
   if (
     image &&
@@ -63,8 +88,32 @@ export function CachedCoverImage({ source, version, ...props }: Props) {
         {...props}
         source={{ ...image, uri: image.uri }}
         version={version}
+        onDisplay={onDisplay}
+        onError={onError}
+        onSettled={onSettled}
       />
     );
   }
-  return <Image {...props} source={source} />;
+  return (
+    <Image
+      {...props}
+      source={source}
+      onDisplay={
+        onSettled
+          ? () => {
+              onDisplay?.();
+              onSettled();
+            }
+          : onDisplay
+      }
+      onError={
+        onSettled
+          ? (event) => {
+              onError?.(event);
+              onSettled();
+            }
+          : onError
+      }
+    />
+  );
 }

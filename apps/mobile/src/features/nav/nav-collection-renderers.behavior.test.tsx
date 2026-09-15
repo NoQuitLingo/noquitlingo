@@ -237,7 +237,7 @@ vi.mock("@lumoralingo/shared", async () => ({
         ? record.subtitle.trim()
         : fallbacks.continueLearning,
   }),
-  pickRandomPreviewSources: <T,>(items: T[], count: number) =>
+  pickStablePreviewSources: <T,>(items: T[], count: number) =>
     items.slice(0, count),
   selectSentenceStudyResumeSourceId: () => null,
   subscribeContentProgressChanged: () => () => undefined,

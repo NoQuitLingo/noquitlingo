@@ -163,6 +163,26 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
   libraryItemShell: {
     overflow: "visible",
   },
+  libraryItemPlaceholder: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.surface.canvas,
+  },
+  libraryItemMetadata: {
+    marginTop: 12,
+  },
+  libraryItemTitle: {
+    color: colors.text.primary,
+    fontSize: 14,
+    fontWeight: "600",
+    lineHeight: 20,
+    minHeight: 40,
+  },
+  libraryItemTime: {
+    color: colors.text.muted,
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 4,
+  },
   libraryItemCover: {
     borderColor: colors.border.default,
     width: "100%",

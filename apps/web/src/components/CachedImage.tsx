@@ -77,6 +77,13 @@ export default function CachedImage({
         ...style,
         opacity: imageUri && loadedUri === imageUri ? style?.opacity : 0,
       }}
+      data-client-media-state={
+        model.data.status === "denied" || model.data.status === "unavailable"
+          ? "unavailable"
+          : imageUri && loadedUri === imageUri
+            ? "ready"
+            : "loading"
+      }
       data-client-media-source={
         model.data.uri
           ? /^(blob:|lumoralingo-cover:)/.test(model.data.uri)

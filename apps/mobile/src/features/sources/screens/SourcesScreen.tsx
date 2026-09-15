@@ -59,6 +59,7 @@ import { refreshMobileLibraryIndex } from "../../../currentActivity/mobileLibrar
 import { rgbaToken } from "../../../styles/tokens";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
+import { NavigationContentEntrance } from "../../../components/ui/NavigationContentEntrance";
 import { showRefreshNotice } from "../../../components/ui/nativeNotice";
 import {
   GeneratedCover,
@@ -73,6 +74,7 @@ import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 import { SourceSelectorCard } from "./SourceSelectorCard";
 import { SourceShelfGrid } from "./SourceShelfGrid";
+import { SourceShelfControlsSkeleton } from "./SourceShelfSkeleton";
 import { styles } from "./SourcesScreen.styles";
 import {
   type LibraryCollectionOption,
@@ -90,7 +92,6 @@ import {
 } from "./SourcesScreen.helpers";
 import {
   EmptySourcesPrompt,
-  LoadingSourcesCard,
   SourcesBackButton,
   SourcesMessageBanner,
   SourcesPageTitle,
@@ -761,8 +762,10 @@ export function SourcesScreen({
   }, [accountScopeKey, activeLibraryCollectionKey, activeSourceId]);
 
   const activeSource = useMemo(
-    () => sources.find((source) => source.source_id === activeSourceId) ?? null,
-    [activeSourceId, sources],
+    () =>
+      sources.find((source) => source.source_id === library.data.sourceId) ??
+      null,
+    [library.data.sourceId, sources],
   );
 
   const libraryCollectionOptions = useMemo<LibraryCollectionOption[]>(() => {
@@ -1271,6 +1274,7 @@ export function SourcesScreen({
         onRefresh={() => void handleRefreshShelf()}
       />
       {feedbackBanner}
+      {loading ? <SourceShelfControlsSkeleton /> : null}
       {sources.length > 0 ? (
         <SourceSelectorCard
           activeSource={activeSource}
@@ -1311,72 +1315,63 @@ export function SourcesScreen({
     >
       <MobileNavBackdrop />
       <View style={themedStyles.pageShell}>
-        {loading ? (
-          <LoadingSourcesCard />
-        ) : sources.length === 0 ? (
-          <View style={themedStyles.foregroundLayer} className="px-4 pt-4">
-            {hideBack ? null : (
-              <SourcesBackButton onPress={() => router.back()} />
-            )}
-            <SourcesPageTitle
-              isRefreshPending={refreshing}
-              onRefresh={() => void handleRefreshShelf()}
+        <View style={themedStyles.foregroundLayer}>
+          <View
+            testID="source-shelf-pager"
+            style={themedStyles.sourcePagerViewport}
+          >
+            <SourceShelfGrid
+              key={accountScopeKey ?? "unbound"}
+              activeSourceType={activeSource?.source_type}
+              contentContainerStyle={pageContentContainerStyle}
+              emptyContent={
+                sources.length === 0 ? <EmptySourcesPrompt /> : undefined
+              }
+              emptyMessage={
+                shelfSearchQuery.trim()
+                  ? `${t("sources:library.search.noneTitle", {
+                      noun: formatShelfSearchNoun(activeSource?.source_type, t),
+                    })}. ${t("sources:library.search.noneMessage")}`
+                  : undefined
+              }
+              imageAuthToken={imageAuthToken}
+              initialScrollOffset={shelfScrollOffsetRef.current}
+              isLoading={
+                loading ||
+                refreshing ||
+                (shelfSearch.data.isActive
+                  ? shelfSearch.data.isInitialLoading
+                  : loadingMoreShelf)
+              }
+              items={filteredItems}
+              ListHeaderComponent={header}
+              ListFooterComponent={
+                library.data.isLoadMoreError ? (
+                  <SourcesMessageBanner
+                    message={describeMessage(
+                      "sources:library.errors.itemsMessage",
+                    )}
+                    onRetry={() => void library.actions.retryPages()}
+                  />
+                ) : null
+              }
+              loadingMessage={
+                shelfSearch.data.isActive
+                  ? t("sources:library.search.loading")
+                  : undefined
+              }
+              onEndReached={handleLoadMoreShelfItems}
+              onHorizontalSourceSwipe={handleCoverGridSourceSwipe}
+              onScrollOffsetChange={handleShelfScrollOffsetChange}
+              onSelectItem={handleSelectItem}
             />
-            {feedbackBanner}
-            <EmptySourcesPrompt />
           </View>
-        ) : (
-          <View style={themedStyles.foregroundLayer}>
-            <View
-              testID="source-shelf-pager"
-              style={themedStyles.sourcePagerViewport}
-            >
-              <SourceShelfGrid
-                activeSourceType={activeSource?.source_type}
-                contentContainerStyle={pageContentContainerStyle}
-                emptyMessage={
-                  shelfSearchQuery.trim()
-                    ? `${t("sources:library.search.noneTitle", {
-                        noun: formatShelfSearchNoun(
-                          activeSource?.source_type,
-                          t,
-                        ),
-                      })}. ${t("sources:library.search.noneMessage")}`
-                    : undefined
-                }
-                imageAuthToken={imageAuthToken}
-                initialScrollOffset={shelfScrollOffsetRef.current}
-                isLoading={
-                  refreshing ||
-                  (shelfSearch.data.isActive
-                    ? shelfSearch.data.isInitialLoading
-                    : loadingMoreShelf)
-                }
-                items={filteredItems}
-                ListHeaderComponent={header}
-                ListFooterComponent={
-                  library.data.isLoadMoreError ? (
-                    <SourcesMessageBanner
-                      message={describeMessage(
-                        "sources:library.errors.itemsMessage",
-                      )}
-                      onRetry={() => void library.actions.retryPages()}
-                    />
-                  ) : null
-                }
-                loadingMessage={
-                  shelfSearch.data.isActive
-                    ? t("sources:library.search.loading")
-                    : undefined
-                }
-                onEndReached={handleLoadMoreShelfItems}
-                onHorizontalSourceSwipe={handleCoverGridSourceSwipe}
-                onScrollOffsetChange={handleShelfScrollOffsetChange}
-                onSelectItem={handleSelectItem}
-              />
-            </View>
-            {selectedItem ? (
-              <View style={themedStyles.detailOverlay}>
+          {selectedItem ? (
+            <View style={themedStyles.detailOverlay}>
+              <NavigationContentEntrance
+                active={isSourceScreenFocused}
+                style={themedStyles.foregroundLayer}
+              >
                 <SourceShelfDetail
                   activeSourceType={activeSource?.source_type}
                   imageAuthToken={imageAuthToken}
@@ -1384,10 +1379,10 @@ export function SourcesScreen({
                   onBack={handleBackFromDetail}
                   onOpenItem={(item, mode) => void openItem(item, mode)}
                 />
-              </View>
-            ) : null}
-          </View>
-        )}
+              </NavigationContentEntrance>
+            </View>
+          ) : null}
+        </View>
       </View>
     </SafeAreaView>
   );

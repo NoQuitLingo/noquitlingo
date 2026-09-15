@@ -43,6 +43,7 @@ import {
 } from "../lib/webClientCache";
 
 import AppTopNav from "../components/layout/AppTopNav";
+import "../components/ui/navigationEntrance.css";
 import { BackIconButton } from "../components/ui";
 import { useToast } from "../components/ui/Toast";
 import { resolveListCoverImageUrl } from "../utils/coverResource";
@@ -50,6 +51,12 @@ import { sourceLibraryAdapter } from "../utils/sourceLibraryAdapter";
 import { CoverCard } from "./navDashboard/coverCard";
 import type { LearningMode, SourceCard } from "./navDashboard/types";
 import { LibraryCollectionOrganizer } from "./sourceLibrary/LibraryCollectionOrganizer";
+import { SourceShelfEntrance } from "./sourceLibrary/SourceShelfEntrance";
+import {
+  SourceLibraryLoadingPanel,
+  SourceShelfSkeleton,
+  sourceShelfGridClass,
+} from "./sourceLibrary/SourceShelfSkeleton";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 import { libraryActivity } from "@lumoralingo/shared/current-activity";
 import { resolveWebActionFailure } from "../utils/actionFailureReporting";
@@ -704,7 +711,7 @@ export function LocalShelfDetail({
   const indexState = getShelfIndexPresentation(item, localization);
 
   return (
-    <main className="relative z-10 mx-auto w-full max-w-5xl px-3 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-5 sm:pb-20 sm:pt-8 lg:px-10">
+    <main className="navigation-content-entrance relative z-10 mx-auto w-full max-w-5xl px-3 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-5 sm:pb-20 sm:pt-8 lg:px-10">
       <div className="mb-3 sm:mb-4">
         <BackIconButton
           label={t("sources:library.actions.back")}
@@ -802,89 +809,94 @@ export function LocalShelfGrid({
   const { formatter, t } = useI18n();
   const localization = { formatter, t };
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:gap-4">
-      {items.map((item, index) => {
-        const coverImageUrl = resolveListCoverImageUrl(item);
-        const indexState = getShelfIndexPresentation(item, localization);
-        const CoverFallbackIcon =
-          activeSourceType === "audiobook"
-            ? Headphones
-            : activeSourceType === "visual-reading"
-              ? Images
-              : BookOpen;
+    <SourceShelfEntrance count={items.length}>
+      <div className={sourceShelfGridClass}>
+        {items.map((item, index) => {
+          const coverImageUrl = resolveListCoverImageUrl(item);
+          const indexState = getShelfIndexPresentation(item, localization);
+          const CoverFallbackIcon =
+            activeSourceType === "audiobook"
+              ? Headphones
+              : activeSourceType === "visual-reading"
+                ? Images
+                : BookOpen;
 
-        return (
-          <button
-            key={item.item_db_id}
-            type="button"
-            aria-label={t(
-              activeSourceType === "visual-reading"
-                ? "sources:library.a11y.openItem"
-                : "sources:library.a11y.openItemDetails",
-              { title: item.title },
-            )}
-            onClick={() => onSelectItem(item)}
-            className="group flex h-full flex-col text-start transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
-          >
-            <div
-              className={`relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-gradient-to-br shadow-soft transition-all group-hover:shadow-card ${getShelfBookAccent(
-                item.title,
-              )}`}
-            >
-              {coverImageUrl ? (
-                <CachedImage
-                  src={coverImageUrl}
-                  alt={item.title}
-                  loading={index === 0 ? "eager" : "lazy"}
-                  decoding="async"
-                  fetchPriority={index === 0 ? "high" : "auto"}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.3),transparent_42%)]">
-                  <div className="absolute inset-x-3 top-5 rounded-md border border-border-default/60 bg-surface-card/80 px-2.5 py-2 text-center backdrop-blur-sm">
-                    <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
-                    <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary [overflow-wrap:anywhere]">
-                      {item.title}
-                    </p>
-                  </div>
-                </div>
+          return (
+            <button
+              key={item.item_db_id}
+              type="button"
+              aria-label={t(
+                activeSourceType === "visual-reading"
+                  ? "sources:library.a11y.openItem"
+                  : "sources:library.a11y.openItemDetails",
+                { title: item.title },
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/25" />
-              <span className="absolute bottom-2 start-2 text-base font-bold text-text-inverse/95">
-                {getShelfBookMonogram(item.title)}
-              </span>
-              {indexState ? (
-                <span
-                  aria-label={t("sources:library.index.statusA11y", {
-                    status: indexState.label,
-                  })}
-                  className={`absolute end-2 top-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-tight ${indexBadgeClass(
-                    indexState.tone,
-                  )}`}
-                >
-                  <span>{indexState.label}</span>
-                  {indexState.progressLabel ? (
-                    <span className="text-[10px] font-semibold text-text-inverse/80">
-                      {indexState.progressLabel}
-                    </span>
-                  ) : null}
+              onClick={() => onSelectItem(item)}
+              className="group flex h-full flex-col text-start transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
+            >
+              <div
+                className={`source-shelf-cover relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-surface-raised shadow-soft transition-all group-hover:shadow-card ${
+                  coverImageUrl
+                    ? ""
+                    : `bg-gradient-to-br ${getShelfBookAccent(item.title)}`
+                }`}
+              >
+                {coverImageUrl ? (
+                  <CachedImage
+                    src={coverImageUrl}
+                    alt={item.title}
+                    loading={index === 0 ? "eager" : "lazy"}
+                    decoding="async"
+                    fetchPriority={index === 0 ? "high" : "auto"}
+                    data-shelf-cover="true"
+                    className="source-shelf-cover-image h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.3),transparent_42%)]">
+                    <div className="absolute inset-x-3 top-5 rounded-md border border-border-default/60 bg-surface-card/80 px-2.5 py-2 text-center backdrop-blur-sm">
+                      <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
+                      <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary [overflow-wrap:anywhere]">
+                        {item.title}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                <div className="source-shelf-cover-decoration absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/25" />
+                <span className="source-shelf-cover-decoration absolute bottom-2 start-2 text-base font-bold text-text-inverse/95">
+                  {getShelfBookMonogram(item.title)}
                 </span>
-              ) : null}
-            </div>
+                {indexState ? (
+                  <span
+                    aria-label={t("sources:library.index.statusA11y", {
+                      status: indexState.label,
+                    })}
+                    className={`absolute end-2 top-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-tight ${indexBadgeClass(
+                      indexState.tone,
+                    )}`}
+                  >
+                    <span>{indexState.label}</span>
+                    {indexState.progressLabel ? (
+                      <span className="text-[10px] font-semibold text-text-inverse/80">
+                        {indexState.progressLabel}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
+              </div>
 
-            <div className="mt-2 flex flex-1 flex-col gap-1 sm:mt-3">
-              <h3 className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-text-primary [overflow-wrap:anywhere]">
-                {item.title}
-              </h3>
-              <p className="text-xs text-text-muted">
-                {formatShelfItemTime(item, localization)}
-              </p>
-            </div>
-          </button>
-        );
-      })}
-    </div>
+              <div className="mt-2 flex flex-1 flex-col gap-1 sm:mt-3">
+                <h3 className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-text-primary [overflow-wrap:anywhere]">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-text-muted">
+                  {formatShelfItemTime(item, localization)}
+                </p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </SourceShelfEntrance>
   );
 }
 
@@ -1475,7 +1487,10 @@ export default function SourceLibraryView() {
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab="sources" />
-      <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
+      <div
+        data-source-library-scroll
+        className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain"
+      >
         <div className="fixed inset-x-0 top-0 h-56 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-transparent" />
         <div
           className="fixed inset-0 opacity-[0.025] pointer-events-none"
@@ -1560,14 +1575,9 @@ export default function SourceLibraryView() {
             />
 
             {loading ? (
-              <div className="flex min-h-[16rem] items-center justify-center rounded-lg border border-border bg-surface-card p-6 text-sm text-text-muted shadow-soft">
-                <span className="inline-flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  {t("sources:library.loading.sources")}
-                </span>
-              </div>
+              <SourceLibraryLoadingPanel />
             ) : sources.length > 0 ? (
-              <>
+              <div>
                 <section
                   className="mb-4 sm:mb-5"
                   aria-labelledby="source-shelf-heading"
@@ -1667,6 +1677,16 @@ export default function SourceLibraryView() {
                       title: activeSource.title,
                     })}
                   >
+                    {!loadingInitialShelfSearch &&
+                    loadingMoreDisplayedItems &&
+                    filteredItems.length === 0 ? (
+                      <div
+                        role="status"
+                        aria-label={t("sources:library.loading.shelfItems")}
+                      >
+                        <SourceShelfSkeleton />
+                      </div>
+                    ) : null}
                     {!loadingInitialShelfSearch && filteredItems.length > 0 ? (
                       <LocalShelfGrid
                         activeSourceType={activeSource.source_type}
@@ -1752,9 +1772,9 @@ export default function SourceLibraryView() {
                     {t("sources:library.empty.shelf")}
                   </div>
                 )}
-              </>
+              </div>
             ) : (
-              <div className="rounded-lg border border-border bg-surface-card p-5 shadow-soft">
+              <div className="navigation-content-entrance rounded-lg border border-border bg-surface-card p-5 shadow-soft">
                 <h2 className="text-lg font-semibold text-text-primary">
                   {t("sources:library.empty.sourcesTitle")}
                 </h2>

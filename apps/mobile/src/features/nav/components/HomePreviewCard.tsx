@@ -1,6 +1,15 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useStagedPreview } from "@lumoralingo/shared";
+import { useEffect, type ReactNode } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import Animated, {
+  cancelAnimation,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { CoverCard } from "../../../components/nav/NavCards";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import type { SourceCard } from "../navTypes";
@@ -28,12 +37,11 @@ export function HomePreviewCard({
       {layers.map((item) => {
         const pending = identity(item) !== data.shownIdentity;
         return (
-          <View
+          <PreviewLayer
             key={identity(item)}
-            style={pending ? styles.pending : undefined}
-            pointerEvents={pending ? "none" : "auto"}
-            accessibilityElementsHidden={pending}
-            importantForAccessibility={pending ? "no-hide-descendants" : "auto"}
+            pending={pending}
+            transitioning={data.transitioning}
+            onComplete={actions.complete}
           >
             <TouchableOpacity
               accessibilityLabel={t("navigation:dashboard.a11y.openSource", {
@@ -41,7 +49,7 @@ export function HomePreviewCard({
               })}
               accessibilityRole="button"
               activeOpacity={0.78}
-              disabled={pending || item.isProblem}
+              disabled={pending || data.transitioning || item.isProblem}
               onPress={() => onOpenSource(item)}
             >
               <CoverCard
@@ -59,7 +67,7 @@ export function HomePreviewCard({
                 }
                 recyclingKey={item.id}
                 showBorder={false}
-                onCoverReady={pending ? actions.ready : undefined}
+                onCoverReady={pending ? actions.ready : actions.shownReady}
               />
               <View className="mt-2 min-h-[44px]">
                 <Text
@@ -76,13 +84,54 @@ export function HomePreviewCard({
                 </Text>
               </View>
             </TouchableOpacity>
-          </View>
+          </PreviewLayer>
         );
       })}
     </View>
   );
 }
 
+function PreviewLayer({
+  pending,
+  transitioning,
+  onComplete,
+  children,
+}: {
+  pending: boolean;
+  transitioning: boolean;
+  onComplete: () => void;
+  children: ReactNode;
+}) {
+  const opacity = useSharedValue(pending ? 0 : 1);
+  const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+
+  useEffect(() => {
+    if (!transitioning) {
+      opacity.value = pending ? 0 : 1;
+      return;
+    }
+    opacity.value = withTiming(
+      pending ? 1 : 0,
+      { duration: 240, reduceMotion: ReduceMotion.System },
+      (finished) => {
+        if (finished && pending) scheduleOnRN(onComplete);
+      },
+    );
+    return () => cancelAnimation(opacity);
+  }, [onComplete, opacity, pending, transitioning]);
+
+  return (
+    <Animated.View
+      style={[pending ? styles.pending : undefined, animatedStyle]}
+      pointerEvents={pending || transitioning ? "none" : "auto"}
+      accessibilityElementsHidden={pending}
+      importantForAccessibility={pending ? "no-hide-descendants" : "auto"}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
-  pending: { ...StyleSheet.absoluteFill, opacity: 0 },
+  pending: { ...StyleSheet.absoluteFill },
 });

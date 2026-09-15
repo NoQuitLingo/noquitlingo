@@ -116,9 +116,7 @@ vi.mock("react-native-gesture-handler", async () => {
 });
 
 vi.mock("react-native-reanimated", async () => {
-  return {
-    runOnJS: (callback: (...args: unknown[]) => unknown) => callback,
-  };
+  return await import("../../../test/reactNativeReanimatedMock");
 });
 
 vi.mock("expo-image", async () => {
@@ -786,7 +784,7 @@ describe("SourcesScreen local library", () => {
     ).toBeUndefined();
   });
 
-  it("pages sources from a shared row gesture without padding one-line titles", async () => {
+  it("pages sources from a shared row gesture with stable two-line title slots", async () => {
     await renderSourcesScreen();
 
     const bookPressable = screen.getByLabelText("Open Book One details");
@@ -810,8 +808,11 @@ describe("SourcesScreen local library", () => {
       flexDirection: "row",
     });
     expect(
-      flattenStyle(screen.getByText("Book One").props.style).minHeight,
-    ).toBeUndefined();
+      flattenStyle(screen.getByText("Book One").props.style),
+    ).toMatchObject({
+      lineHeight: 20,
+      minHeight: 40,
+    });
     const coverPanGesture = coverGestureSurface?.props.gesture as {
       __calls: Array<{ method: string; args: unknown[] }>;
       __handlers: {
@@ -1158,6 +1159,9 @@ describe("SourcesScreen local library", () => {
         "Bearer initial-token",
       );
     });
+    const coverUri = getProtectedCover()?.props.source?.uri;
+    expect(new URL(coverUri).searchParams.has("token")).toBe(false);
+    expect(new URL(coverUri).searchParams.has("access_token")).toBe(false);
 
     await act(async () => {
       currentToken = "rotated-token";
@@ -1185,6 +1189,7 @@ describe("SourcesScreen local library", () => {
         "Bearer resumed-token",
       );
     });
+    expect(getProtectedCover()?.props.source?.uri).toBe(coverUri);
     expect(sourcesScreenMocks.refreshAccessToken).toHaveBeenCalledTimes(1);
   });
 
@@ -1840,7 +1845,8 @@ describe("SourcesScreen local library", () => {
   it("restores the shelf scroll offset after returning from item details", async () => {
     await renderSourcesScreen();
 
-    fireEvent(screen.getByTestId("source-shelf-grid"), "onScroll", {
+    const shelf = screen.getByTestId("source-shelf-grid");
+    fireEvent(shelf, "onScroll", {
       nativeEvent: { contentOffset: { y: 1800 } },
     });
     sourcesScreenMocks.legendListScrollState.scroll = 1800;
@@ -1850,9 +1856,8 @@ describe("SourcesScreen local library", () => {
 
     fireEvent.press(screen.getByLabelText("Back to Library"));
 
-    expect(
-      screen.getByTestId("source-shelf-grid").props.initialScrollOffset,
-    ).toBe(1800);
+    expect(screen.getByTestId("source-shelf-grid")).toBe(shelf);
+    expect(shelf.props.initialScrollOffset).toBeUndefined();
     expect(sourcesScreenMocks.legendListScrollToOffset).toHaveBeenCalledWith({
       animated: false,
       offset: 1800,
@@ -1862,6 +1867,7 @@ describe("SourcesScreen local library", () => {
   it("captures the current list scroll from LegendList when opening item details", async () => {
     await renderSourcesScreen();
 
+    const shelf = screen.getByTestId("source-shelf-grid");
     sourcesScreenMocks.legendListScrollState.scroll = 1750;
     fireEvent.press(screen.getByLabelText("Open Book One details"));
     expect(screen.getByLabelText("Back to Library")).toBeTruthy();
@@ -1869,9 +1875,12 @@ describe("SourcesScreen local library", () => {
 
     fireEvent.press(screen.getByLabelText("Back to Library"));
 
-    expect(
-      screen.getByTestId("source-shelf-grid").props.initialScrollOffset,
-    ).toBe(1750);
+    expect(screen.getByTestId("source-shelf-grid")).toBe(shelf);
+    expect(shelf.props.initialScrollOffset).toBeUndefined();
+    expect(sourcesScreenMocks.legendListScrollToOffset).toHaveBeenCalledWith({
+      animated: false,
+      offset: 1750,
+    });
   });
 
   it("restores eligible books before all remote validations finish after the Query runtime restarts", async () => {
@@ -1891,7 +1900,7 @@ describe("SourcesScreen local library", () => {
     await renderSourcesScreen();
     expect(screen.getByText("Book One")).toBeTruthy();
     expect(pending).toHaveLength(3);
-    expect(screen.queryByText("Loading sources…")).toBeNull();
+    expect(screen.queryAllByRole("progressbar")).toHaveLength(0);
 
     await act(async () => {
       pending.forEach((done) => done(new Response(null, { status: 403 })));
@@ -1959,7 +1968,10 @@ describe("SourcesScreen local library", () => {
     await renderSourcesScreen();
     expect(screen.queryByText("Book One")).toBeNull();
     expect(screen.queryByText("Audio One")).toBeNull();
-    expect(screen.getByText("Loading sources…")).toBeTruthy();
+    expect(screen.getByText("Local Library")).toBeTruthy();
+    expect(
+      screen.getAllByRole("progressbar", { name: "Loading shelf items…" }),
+    ).toHaveLength(2);
     installLibraryFixtureTransport();
     await act(async () => {
       pending.forEach((done) => done(Response.json(localLibrary)));

@@ -23,6 +23,15 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Shelf mode capability tri-state is `native|derivable|unsupported`.
 - Old `/sources` web/mobile routes redirect to `/nav`.
 
+## Sources Navigation Entrance
+
+- Sources uses short, reduced-motion-aware transitions without remounting the shelf for navigation or image readiness. Web coordinates the initial shelf entrance; Mobile reveals covers independently so slow media never hides the page.
+- Web keeps `AppTopNav` and the Sources skeleton through the route-module and initial JSON waits. `SourceShelfEntrance` then retains a neutral skeleton while the mounted visible cover cohort loads/decodes, and only starts shared `navigationEntrance.css` after those image updates have committed. Offscreen images never gate entry; failure settles a cover, and a two-second ceiling prevents a stalled image from blocking the shelf. Keep the same keyed images mounted and retain existing lazy/cache admission. Known images use neutral loading surfaces, not generated colourful cover gradients; late images fade in after the ceiling.
+- Mobile keeps one visible `SourceShelfGrid` mounted through directory/page loading, empty results, and loaded rows. Keep the page title and controls in that list; loading uses two-column skeleton rows in the same virtualized data layer, not a separate full-screen loader or a tall `ListEmptyComponent` replaced by rows. Never hide the list behind focus, viewability, image-cohort readiness, or a timer. Preserve virtualization and scroll restoration; only actual account scope changes remount the shelf.
+- Each mobile `SourceShelfItemCard` retains a full-card skeleton over its mounted cover, title, and status until native `onDisplay`, then reveals them together with one reduced-motion-aware fade. Use the same `SourceShelfSkeletonCard` during metadata and image loading, reserve two title lines, and do not expose the intermediate title-with-unloaded-cover state on a cold collection switch. A slow image affects only its own card; the shelf and controls remain usable. Terminal unavailability settles to a local generated cover, never a provider-URL fallback. Key local display state by item/cover identity so recycled rows cannot reveal a different book's image.
+- Size the native image and card overlay with `StyleSheet.absoluteFill`: the pinned React Native no longer exports `absoluteFillObject`, and an unsized image never displays even when its cached file is ready. Do not add a second Expo image fade beneath the card reveal.
+- Mobile Sources shelf covers mount with stable token-free URLs even while the separate token lookup is pending. `CachedCoverImage` owns authenticated cache reads; optional fresh headers may support direct fallback but must not gate a local-file restoration or change the image identity with token query parameters. Terminal denial settles the local placeholder without invoking provider-URL fallback callbacks.
+
 ## Known Source Contracts
 
 - Podcast source id format: `podcast:rss:<base64url(rss_url)>`.

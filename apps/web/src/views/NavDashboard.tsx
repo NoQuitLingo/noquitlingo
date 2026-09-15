@@ -16,8 +16,9 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { HomePreviewCard } from "./navDashboard/HomePreviewCard";
+import "../components/ui/navigationEntrance.css";
 import {
-  pickRandomPreviewSources,
+  pickStablePreviewSources,
   subscribeContentProgressChanged,
 } from "@lumoralingo/shared";
 import {
@@ -306,7 +307,9 @@ export default function NavDashboard() {
   const [sourceSummary, setSourceSummary] =
     useState<SourceSummaryResponse | null>(null);
   const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
-  const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
+  const [sourcePreviewSeed, setSourcePreviewSeed] = useState(() =>
+    Math.floor(Math.random() * 0x100000000),
+  );
   const [collectionPullState, setCollectionPullState] = useState<{
     collectionId: CollectionId;
     startX: number;
@@ -344,7 +347,7 @@ export default function NavDashboard() {
   >({});
 
   const refreshSourcePreviews = useCallback(() => {
-    setSourcePreviewRefreshKey((value) => value + 1);
+    setSourcePreviewSeed(Math.floor(Math.random() * 0x100000000));
   }, []);
 
   const loadDashboard = useCallback(
@@ -645,27 +648,30 @@ export default function NavDashboard() {
   );
 
   const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
-    void sourcePreviewRefreshKey;
     const previewSources = sourceSummaryPreviewSources;
     return {
-      reading: pickRandomPreviewSources(
+      reading: pickStablePreviewSources(
         previewSources.reading,
         HOME_COLLECTION_PREVIEW_LIMIT,
+        sourcePreviewSeed,
       ),
-      podcast: pickRandomPreviewSources(
+      podcast: pickStablePreviewSources(
         previewSources.podcast,
         HOME_COLLECTION_PREVIEW_LIMIT,
+        sourcePreviewSeed,
       ),
-      audiobook: pickRandomPreviewSources(
+      audiobook: pickStablePreviewSources(
         previewSources.audiobook,
         HOME_COLLECTION_PREVIEW_LIMIT,
+        sourcePreviewSeed,
       ),
-      "visual-reading": pickRandomPreviewSources(
+      "visual-reading": pickStablePreviewSources(
         previewSources["visual-reading"],
         HOME_COLLECTION_PREVIEW_LIMIT,
+        sourcePreviewSeed,
       ),
     };
-  }, [sourcePreviewRefreshKey, sourceSummaryPreviewSources]);
+  }, [sourcePreviewSeed, sourceSummaryPreviewSources]);
 
   const activeCollection =
     activeCollectionId === null
@@ -967,7 +973,8 @@ export default function NavDashboard() {
 
   const goHome = () => {
     pendingCollectionScrollRestoreRef.current = null;
-    refreshSourcePreviews();
+    // Entering Home already rotates in the view effect; don't rotate twice.
+    if (view === "home") refreshSourcePreviews();
     void loadDashboard();
     setSearchParams({});
     scrollToTop();
@@ -1164,7 +1171,7 @@ export default function NavDashboard() {
 
                   {continueItems.length > 0 ? (
                     <div
-                      className="-mx-1 flex items-stretch gap-3 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-5 no-scrollbar sm:gap-4 sm:pb-2"
+                      className="navigation-content-entrance -mx-1 flex items-stretch gap-3 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-5 no-scrollbar sm:gap-4 sm:pb-2"
                       data-testid="continue-items-rail"
                     >
                       {continueItems.slice(0, 5).map((item, index) => {
@@ -1277,7 +1284,7 @@ export default function NavDashboard() {
                         return (
                           <section
                             key={collection.id}
-                            className="group/collection"
+                            className="navigation-content-entrance group/collection"
                           >
                             <div className="mb-3">
                               <button

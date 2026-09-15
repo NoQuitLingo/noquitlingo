@@ -468,7 +468,7 @@ describe("SourceLibraryView", () => {
     ).not.toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("button", { name: "Open Local Book details" }),
+      await screen.findByRole("button", { name: "Open Local Book details" }),
     );
 
     const backButton = screen.getByRole("button", {
@@ -711,7 +711,7 @@ describe("SourceLibraryView", () => {
       }),
     );
     expect(
-      screen.getAllByRole("button", {
+      await screen.findAllByRole("button", {
         name: /Open Course 101 Volume \d details/,
       }),
     ).toHaveLength(5);
@@ -856,9 +856,9 @@ describe("SourceLibraryView", () => {
       expect(screen.getAllByText("Second Book").length).toBeGreaterThan(0);
     });
     expect(
-      screen
-        .getAllByRole("heading", { level: 3 })
-        .map((heading) => heading.textContent),
+      (await screen.findAllByRole("heading", { level: 3 })).map(
+        (heading) => heading.textContent,
+      ),
     ).toEqual(["First Book", "Pending Book", "Second Book"]);
     expect(screen.getAllByText("First Book").length).toBeGreaterThan(0);
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(3, {
@@ -1542,7 +1542,9 @@ describe("SourceLibraryView", () => {
     );
 
     await vi.waitFor(() =>
-      expect(screen.getAllByText("Pending Book").length).toBeGreaterThan(0),
+      expect(
+        screen.getByRole("button", { name: "Open Pending Book details" }),
+      ).toBeVisible(),
     );
     const button = screen.getByRole("button", { name: "Indexing shelf" });
     const spinner = screen.getByTestId("shelf-refresh-spinner");
@@ -1900,12 +1902,12 @@ describe("SourceLibraryView", () => {
     expect(screen.getByText("Indexing")).toBeVisible();
     expect(
       within(
-        screen.getByRole("button", { name: "Open Queued Book details" }),
+        await screen.findByRole("button", { name: "Open Queued Book details" }),
       ).getByLabelText("Index status: Queued"),
     ).toBeVisible();
 
     await user.click(
-      screen.getByRole("button", { name: "Open Indexing Book details" }),
+      await screen.findByRole("button", { name: "Open Indexing Book details" }),
     );
 
     expect(
@@ -1966,7 +1968,9 @@ describe("SourceLibraryView", () => {
     ).toBeVisible();
 
     await user.click(
-      screen.getByRole("button", { name: "Open Migration Book details" }),
+      await screen.findByRole("button", {
+        name: "Open Migration Book details",
+      }),
     );
 
     expect(screen.getByText("Learning migration")).toBeVisible();
@@ -2053,7 +2057,7 @@ describe("SourceLibraryView", () => {
     );
 
     await user.click(
-      screen.getByRole("button", { name: "Open DRM Book details" }),
+      await screen.findByRole("button", { name: "Open DRM Book details" }),
     );
 
     expect(screen.getByText("DRM blocked")).toBeVisible();
@@ -2112,7 +2116,7 @@ describe("SourceLibraryView", () => {
     expect(screen.queryByText("Not ready")).not.toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("button", { name: "Open PDF Book details" }),
+      await screen.findByRole("button", { name: "Open PDF Book details" }),
     );
 
     expect(screen.getByText("Unsupported")).toBeVisible();
@@ -2160,7 +2164,7 @@ describe("SourceLibraryView", () => {
     ).not.toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("button", { name: "Open PDF Book details" }),
+      await screen.findByRole("button", { name: "Open PDF Book details" }),
     );
 
     expect(screen.getByRole("button", { name: /^Reading/i })).toBeEnabled();
@@ -2309,7 +2313,7 @@ describe("SourceLibraryView", () => {
     ).toBeVisible();
 
     await user.click(
-      screen.getByRole("button", { name: "Open Large Book details" }),
+      await screen.findByRole("button", { name: "Open Large Book details" }),
     );
 
     expect(screen.getByText("Too large")).toBeVisible();
