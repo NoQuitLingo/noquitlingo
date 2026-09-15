@@ -248,7 +248,7 @@ describe("AudioPlayerUI transcript render isolation", () => {
     ).toBe(shownWord);
   });
 
-  it("masks transcript text while retaining timestamps and remasks a manual peek after playback advances", () => {
+  it("reveals the timestamp with a manual transcript peek and remasks both after playback advances", () => {
     const segment = {
       index: 0,
       text: "Listen before reading this sentence.",
@@ -295,9 +295,9 @@ describe("AudioPlayerUI transcript render isolation", () => {
     ).toBe(false);
     expect(row?.getAttribute("data-audio-segment-masked")).toBe("true");
     expect(actions.seekToSegment).not.toHaveBeenCalled();
-    expect(
-      row?.querySelector("[data-audio-segment-time]")?.className,
-    ).toContain("blur-[3px]");
+    const revealedTime = row?.querySelector("[data-audio-segment-time]");
+    expect(revealedTime?.className).not.toContain("blur-[3px]");
+    expect(revealedTime?.getAttribute("aria-hidden")).toBeNull();
 
     rerender(
       <AudioPlayerUI
@@ -306,11 +306,17 @@ describe("AudioPlayerUI transcript render isolation", () => {
       />,
     );
 
-    expect(
-      container
-        .querySelector('[data-audio-segment-index="0"]')
-        ?.getAttribute("data-audio-segment-visible"),
-    ).toBe("false");
+    const remaskedRow = container.querySelector(
+      '[data-audio-segment-index="0"]',
+    );
+    expect(remaskedRow?.getAttribute("data-audio-segment-visible")).toBe(
+      "false",
+    );
+    const remaskedTime = remaskedRow?.querySelector(
+      "[data-audio-segment-time]",
+    );
+    expect(remaskedTime?.className).toContain("blur-[3px]");
+    expect(remaskedTime?.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("reveals replay-window text but keeps its timestamp blurred in Mask", () => {

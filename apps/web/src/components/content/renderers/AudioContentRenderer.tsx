@@ -142,6 +142,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
   const transcriptMasked = transcriptVisibility === "mask";
   const transcriptVisible =
     !transcriptMasked || replayContextRevealed || manuallyRevealed;
+  const timestampVisible = !transcriptMasked || manuallyRevealed;
   const maskedPeekAvailable = transcriptMasked && !replayContextRevealed;
   const segmentSentences = getSegmentSentences(segment);
   const bookmarkActionLabel = t(
@@ -246,8 +247,8 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
           <div className="flex items-center gap-2">
             <span
               data-audio-segment-time="true"
-              aria-hidden={transcriptMasked || undefined}
-              className={`font-mono text-xs tracking-wide ${isActive ? "font-bold text-action-primary-bg" : "text-text-muted group-hover:text-text-secondary"} ${transcriptMasked ? "select-none blur-[3px]" : ""}`}
+              aria-hidden={!timestampVisible || undefined}
+              className={`font-mono text-xs tracking-wide ${isActive ? "font-bold text-action-primary-bg" : "text-text-muted group-hover:text-text-secondary"} ${!timestampVisible ? "select-none blur-[3px]" : ""}`}
             >
               {formatTime(segment.startTime)}
             </span>
