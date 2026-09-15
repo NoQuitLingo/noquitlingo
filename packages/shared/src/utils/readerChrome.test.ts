@@ -28,6 +28,18 @@ describe("reader chrome scroll direction", () => {
     tracker.scrollTo(0, 664);
     expect(tracker.hidden).toBe(false);
   });
+  it("keeps programmatic restore and layout correction out of gesture travel", () => {
+    const tracker = new ReaderChromeTracker();
+    tracker.scrollTo(0, 600, false);
+    tracker.scrollTo(1200, 600, false);
+    expect(tracker.hidden).toBe(false);
+    tracker.scrollTo(1225, 600, true);
+    expect(tracker.hidden).toBe(true);
+    tracker.scrollTo(400, 600, false);
+    expect(tracker.hidden).toBe(true);
+    tracker.scrollTo(385, 600, true);
+    expect(tracker.hidden).toBe(false);
+  });
   it("supports paged readers without vertical scroll offsets", () => {
     const tracker = new ReaderChromeTracker();
     tracker.scrollBy(120);

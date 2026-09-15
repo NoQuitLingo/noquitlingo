@@ -4,6 +4,8 @@ module.exports = {
   setupFilesAfterEnv: ["<rootDir>/src/test/jestSetup.ts"],
   testMatch: ["<rootDir>/src/**/*.jest.test.ts?(x)"],
   moduleNameMapper: {
+    "^@lumoralingo/shared/reader-chrome$":
+      "<rootDir>/../../packages/shared/src/hooks/useReaderChrome.ts",
     "^@lumoralingo/shared/feedback$":
       "<rootDir>/../../packages/shared/src/utils/actionFailureFeedback.ts",
     "^@lumoralingo/shared/page-progress$":

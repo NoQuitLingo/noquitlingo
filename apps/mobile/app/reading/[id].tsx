@@ -165,6 +165,7 @@ import type {
   SentenceIndexRange,
 } from "../../src/features/reading/native/types";
 import { MobileReadingToolbar } from "../../src/features/reading/native/MobileReadingToolbar";
+import { CollapsibleReadingToolbar } from "../../src/features/reading/native/CollapsibleReadingToolbar";
 import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
 import { MobileReadingLoadState } from "../../src/features/reading/native/MobileReadingLoadState";
 import {
@@ -547,7 +548,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const [modalVisible, setModalVisible] = useState(false);
   const [lookupVisible, setLookupVisible] = useState(false);
   const [tocVisible, setTocVisible] = useState(false);
-  const chrome = useReaderChrome(articleSourceId, tocVisible);
+  const chrome = useReaderChrome(
+    articleSourceId,
+    tocVisible || Boolean(reader.progressLocalFailure),
+  );
+  const [toolbarHeight, setToolbarHeight] = useState(56);
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [renderLookupItems, setRenderLookupItems] = useState<
     ReadingLookupItem[]
@@ -3579,426 +3584,429 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     >
       <Stack.Screen options={{ headerShown: false }} />
 
-      <View
-        testID="reading-collapsible-toolbar"
-        style={
-          chrome.data.hidden ? { height: 0, overflow: "hidden" } : undefined
-        }
-        pointerEvents={chrome.data.hidden ? "none" : "auto"}
-        accessibilityElementsHidden={chrome.data.hidden}
-        importantForAccessibility={
-          chrome.data.hidden ? "no-hide-descendants" : "auto"
-        }
-      >
-        <MobileReadingToolbar
-          effectiveMarkerModeEnabled={effectiveMarkerModeEnabled}
-          isContentReviewMode={isContentReviewMode}
-          readerChromeState={readerChromeState}
-          readingSentenceStudySourceId={readingSentenceStudySourceId}
-          showHighlights={showHighlights}
-          tocItemsCount={tocItems.length}
-          tocNavigableCount={tocNavigableCount}
-          onBack={() => void returnToReadingReview()}
-          onOpenSentenceStudy={() => {
-            if (!readingSentenceStudySourceId) return;
-            router.push(
-              `/study/${encodeURIComponent(readingSentenceStudySourceId)}`,
-            );
-            trackEvent({
-              event_name: "reading_open_sentence_study",
-              module: "reading",
-              action: "open_sentence_study",
-              source_type: "reading",
-              content_id: readingSentenceStudySourceId,
-            });
+      <View style={{ flex: 1, overflow: "hidden" }}>
+        <CollapsibleReadingToolbar
+          hidden={chrome.data.hidden}
+          height={toolbarHeight}
+          onHeightChange={setToolbarHeight}
+        >
+          <MobileReadingToolbar
+            effectiveMarkerModeEnabled={effectiveMarkerModeEnabled}
+            isContentReviewMode={isContentReviewMode}
+            readerChromeState={readerChromeState}
+            readingSentenceStudySourceId={readingSentenceStudySourceId}
+            showHighlights={showHighlights}
+            tocItemsCount={tocItems.length}
+            tocNavigableCount={tocNavigableCount}
+            onBack={() => void returnToReadingReview()}
+            onOpenSentenceStudy={() => {
+              if (!readingSentenceStudySourceId) return;
+              router.push(
+                `/study/${encodeURIComponent(readingSentenceStudySourceId)}`,
+              );
+              trackEvent({
+                event_name: "reading_open_sentence_study",
+                module: "reading",
+                action: "open_sentence_study",
+                source_type: "reading",
+                content_id: readingSentenceStudySourceId,
+              });
+            }}
+            onOpenToc={() => setTocVisible(true)}
+            onToggleHighlights={() => setShowHighlights((prev) => !prev)}
+            onToggleMarkerMode={handleToggleMarkerMode}
+            wordWiseEnabled={wordWiseEnabled}
+            onToggleWordWise={() => setWordWiseEnabled(!wordWiseEnabled)}
+          />
+          {reader.progressLocalFailure ? (
+            <ReadingLocalSaveNotice onRetry={reader.retryProgress} />
+          ) : null}
+        </CollapsibleReadingToolbar>
+
+        {/* Native Reading Renderer */}
+        <ReadingWordWiseContext.Provider
+          value={isContentReviewMode ? null : wordWise}
+        >
+          <View className="flex-1 bg-surface-canvas" style={surfaces.page}>
+            {isPageReader ? (
+              <NativePageReadingRenderer
+                ref={pageRendererRef}
+                contentTopInset={toolbarHeight}
+                documentRevision={
+                  typeof renderArticle?.metadata.artifact_key === "string"
+                    ? renderArticle.metadata.artifact_key
+                    : undefined
+                }
+                key={articleSourceId}
+                nodes={normalizedArticleNodes.nodes}
+                sourceId={articleSourceId}
+                baseUrl={getApiBaseUrl()}
+                accessToken={accessToken}
+                initialPageIndex={resumePageIndex}
+                previousSection={
+                  previousPageSection
+                    ? {
+                        title: previousPageSection.item.title,
+                        sourceId: previousPageSection.sourceId,
+                      }
+                    : null
+                }
+                nextSection={
+                  nextPageSection
+                    ? {
+                        title: nextPageSection.item.title,
+                        sourceId: nextPageSection.sourceId,
+                      }
+                    : null
+                }
+                onNavigateToSection={handleNavigateToSourceId}
+                onImagePress={handleImagePress}
+                onVisiblePageChange={handleVisiblePageChange}
+                onScrollPositionChange={chrome.actions.scrollTo}
+                onUserScrollBegin={claimReaderProgressOwnership}
+              />
+            ) : shouldUsePinnedReadingRenderer ? (
+              <NativePinnedReadingRenderer
+                contentTopInset={toolbarHeight}
+                documentRevision={
+                  typeof renderArticle?.metadata.artifact_key === "string"
+                    ? renderArticle.metadata.artifact_key
+                    : undefined
+                }
+                key={articleSourceId}
+                ref={rendererRef}
+                nodes={normalizedArticleNodes.nodes}
+                sentenceToNodeIndex={normalizedArticleNodes.sentenceToNodeIndex}
+                collocationStore={filteredCollocationStore}
+                sourceId={articleSourceId}
+                baseUrl={getApiBaseUrl()}
+                accessToken={accessToken}
+                showHighlights={showHighlights}
+                interactiveLookupScope={
+                  isContentReviewMode ? "highlighted" : "all"
+                }
+                emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
+                emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
+                highlightSet={visibleHighlightSet}
+                studyWordSet={renderArticle?.studyWordSet}
+                studyPhraseSet={renderArticle?.studyPhraseSet}
+                wordbookPhraseSet={activeWordbookPhraseSet}
+                knownWords={effectiveKnownWords}
+                unclearSentenceMap={renderArticle?.unclearSentenceMap}
+                onWordPress={handleWordClick}
+                onSentencePress={handleRendererSentencePress}
+                onImagePress={handleImagePress}
+                onVisibleSentenceChange={handleVisibleSentenceChange}
+                onViewableSentenceAnchorChange={
+                  handleViewableSentenceAnchorChange
+                }
+                onViewableItemRangeChange={handleViewableItemRangeChange}
+                onScrollActivityChange={handleReaderScrollActivityChange}
+                onScrollPositionChange={chrome.actions.scrollTo}
+                onBenchmarkEvent={
+                  READING_PREVIEW_DIAGNOSTICS_ENABLED
+                    ? handlePreviewBenchmarkEvent
+                    : undefined
+                }
+                initialSentenceIndex={resumeSentenceIndex}
+                nextSection={proseNextSection}
+                onNavigateToSection={handleNavigateToSourceId}
+              />
+            ) : (
+              <NativeReadingRenderer
+                contentTopInset={toolbarHeight}
+                documentRevision={
+                  typeof renderArticle?.metadata.artifact_key === "string"
+                    ? renderArticle.metadata.artifact_key
+                    : undefined
+                }
+                key={articleSourceId}
+                ref={rendererRef}
+                nodes={normalizedArticleNodes.nodes}
+                sentenceToNodeIndex={normalizedArticleNodes.sentenceToNodeIndex}
+                collocationStore={filteredCollocationStore}
+                richSentenceWindow={richSentenceWindow}
+                criticalSentenceRange={criticalSentenceRange}
+                restoreLayoutLockRange={restoreLayoutLockRange}
+                onUserScrollBegin={handleReaderUserScrollBegin}
+                interactiveSentenceIndex={interactiveSentenceIndex}
+                sourceId={articleSourceId}
+                baseUrl={getApiBaseUrl()}
+                accessToken={accessToken}
+                showHighlights={showHighlights}
+                interactiveLookupScope={
+                  isContentReviewMode ? "highlighted" : "all"
+                }
+                emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
+                emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
+                highlightSet={visibleHighlightSet}
+                studyWordSet={renderArticle?.studyWordSet}
+                studyPhraseSet={renderArticle?.studyPhraseSet}
+                wordbookPhraseSet={activeWordbookPhraseSet}
+                knownWords={effectiveKnownWords}
+                unclearSentenceMap={renderArticle?.unclearSentenceMap}
+                onWordPress={handleWordClick}
+                onSentencePress={handleRendererSentencePress}
+                onImagePress={handleImagePress}
+                onVisibleSentenceChange={handleVisibleSentenceChange}
+                onViewableSentenceAnchorChange={
+                  handleViewableSentenceAnchorChange
+                }
+                onViewableItemRangeChange={handleViewableItemRangeChange}
+                onScrollActivityChange={handleReaderScrollActivityChange}
+                onScrollPositionChange={chrome.actions.scrollTo}
+                onBenchmarkEvent={
+                  READING_PREVIEW_DIAGNOSTICS_ENABLED
+                    ? handlePreviewBenchmarkEvent
+                    : undefined
+                }
+                initialSentenceIndex={resumeSentenceIndex}
+                nextSection={proseNextSection}
+                onNavigateToSection={handleNavigateToSourceId}
+              />
+            )}
+            {isWaitingForReviewSessionPosition ? (
+              <View
+                testID="reading-review-position-loading"
+                className="absolute inset-0 items-center justify-center bg-surface-canvas"
+                style={surfaces.page}
+              >
+                <ActivityIndicator
+                  size="large"
+                  color={colors.action.primaryBg}
+                />
+                <Text className="mt-3 text-xs font-semibold text-text-secondary">
+                  {t("reading:review.opening")}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        </ReadingWordWiseContext.Provider>
+
+        {isContentReviewMode && !isWaitingForReviewSessionPosition ? (
+          <View className="absolute bottom-6 left-4 right-4 gap-2">
+            <ReadingReviewHighlightNavigation
+              previousTarget={reviewHighlightNavigationTargets.previous}
+              nextTarget={reviewHighlightNavigationTargets.next}
+              onJumpToSentence={handleReviewJumpToSentence}
+            />
+            <TouchableOpacity
+              accessibilityLabel={t("reading:review.openDrawer")}
+              activeOpacity={1}
+              className="flex-row items-center justify-between rounded-2xl border border-border-default bg-surface-raised px-4 py-3 shadow-lg"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={() => setReviewSheetVisible(true)}
+            >
+              <View className="flex-1 min-w-0 pr-3">
+                <Text className="text-[10px] uppercase tracking-wider text-text-muted font-bold">
+                  {t("reading:articleReview")}
+                </Text>
+                <Text
+                  className="mt-1 text-xs leading-5 text-text-secondary"
+                  numberOfLines={1}
+                >
+                  {isReviewSessionLoading
+                    ? t("reading:review.starting")
+                    : reviewSessionId
+                      ? `${t("reading:review.targetCount", {
+                          count: reviewAgendaItems.length,
+                          formattedCount: formatter.formatNumber(
+                            reviewAgendaItems.length,
+                          ),
+                        })} · ${t("reading:review.lookupSaved", {
+                          count: reviewSignalsList.length,
+                          formattedCount: formatter.formatNumber(
+                            reviewSignalsList.length,
+                          ),
+                        })}`
+                      : t("reading:review.unavailableShort")}
+                </Text>
+              </View>
+              <View className="flex-row items-center rounded-full bg-action-primary-bg px-3 py-2">
+                <ListChecks color={colors.text.inverse} size={16} />
+                <Text className="ml-2 text-[11px] font-bold uppercase text-text-inverse">
+                  {t("reading:actions.open")}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {readerChromeState.showTextLearningControls && !isContentReviewMode ? (
+          <TouchableOpacity
+            accessibilityLabel={
+              isInitialLookupItemsLoading
+                ? t("reading:lookupTrigger.loading")
+                : lookupCountHint > 0
+                  ? t("reading:lookupTrigger.labelWithCount", {
+                      formattedCount: formatter.formatNumber(lookupCountHint),
+                    })
+                  : t("reading:lookupTrigger.label")
+            }
+            className="items-center gap-1 border border-r-0 border-border-default bg-surface-card px-2 py-2"
+            style={[
+              nativeWindFallbacks.borderDefault,
+              getReadingLookupTriggerStyle(),
+            ]}
+            onPress={() => setLookupVisible(true)}
+          >
+            <ListChecks color={colors.text.secondary} size={17} />
+            <Text className="text-text-muted font-bold text-[10px]">
+              {isInitialLookupItemsLoading ? "..." : lookupCountLabel}
+            </Text>
+            <ChevronLeft color={colors.text.secondary} size={15} />
+          </TouchableOpacity>
+        ) : null}
+
+        {!isContentReviewMode && !isPageReader ? (
+          <TouchableOpacity
+            className="absolute bottom-6 right-4 rounded-full border border-border-default bg-surface-raised px-3 py-2"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={() => rendererRef.current?.jumpToSentence(0)}
+          >
+            <Text className="text-text-secondary text-[10px] font-bold uppercase">
+              {t("reading:actions.top")}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+
+        <ReadingCollocationDiagnostics
+          visible={
+            READING_COLLOCATION_DIAGNOSTICS_ENABLED &&
+            readingCollocationBootstrapEligible &&
+            !isContentReviewMode &&
+            !isPageReader
+          }
+          sourceId={articleSourceId}
+          bootstrapEnabled={readingCollocationBootstrapEnabled}
+          snapshot={article?.collocation_bootstrap}
+          request={article?.readerDiagnostics}
+          loader={collocationLoaderDiagnostics}
+        />
+
+        <ReadingTocSheet
+          visible={tocVisible}
+          toc={tocItems}
+          currentSourceId={articleSourceId}
+          tocProgressBySourceId={tocProgressBySourceId}
+          isLoadingMore={isTocUnitsLoading}
+          hasMore={tocHasMore}
+          onLoadMore={() => {
+            if (!isTocUnitsLoading && tocHasMore) {
+              void loadTocUnits({ append: true });
+            }
           }}
-          onOpenToc={() => setTocVisible(true)}
-          onToggleHighlights={() => setShowHighlights((prev) => !prev)}
-          onToggleMarkerMode={handleToggleMarkerMode}
-          wordWiseEnabled={wordWiseEnabled}
-          onToggleWordWise={() => setWordWiseEnabled(!wordWiseEnabled)}
+          onClose={() => setTocVisible(false)}
+          onSelectSourceId={handleTocSelect}
+        />
+
+        <ReadingLookupSheet
+          visible={lookupVisible}
+          items={lookupItems}
+          loadFailed={lookupLoadFailed}
+          isLoading={isLookupItemsLoading}
+          hasMore={lookupHasMore}
+          onLoadMore={() => {
+            void loadLookupItems(articleSourceId, { append: true });
+          }}
+          onRetry={() => {
+            void loadLookupItems(articleSourceId);
+          }}
+          onClose={handleLookupSheetClose}
+          onJumpToSentence={handleLookupSheetJump}
+          onDeleteItem={handleDeleteLookupItem}
+        />
+
+        {isContentReviewMode ? (
+          <ReadingReviewSheet
+            visible={reviewSheetVisible}
+            title={article?.title || t("reading:articleReview")}
+            reviewSessionId={reviewSessionId}
+            isReviewSessionLoading={isReviewSessionLoading}
+            isReviewSubmitting={
+              isReviewSubmitting || pendingReviewSignalWrites > 0
+            }
+            targets={reviewAgendaItems}
+            savedLookupCount={reviewSignalsList.length}
+            onClose={() => setReviewSheetVisible(false)}
+            onJumpToSentence={handleReviewJumpToSentence}
+            onComplete={() => void completeContentReview()}
+            onUserActivity={recordArticleReviewInteraction}
+          />
+        ) : null}
+
+        {/* Dictionary Modal */}
+        <DictionaryModal
+          visible={modalVisible}
+          onClose={handleCloseModal}
+          inspectorData={explainer.inspectorData}
+          contextExplanation={explainer.contextExplanation}
+          explanationStore={explainer.explanationStore}
+          isInspecting={explainer.isInspecting}
+          onRetryDictionary={explainer.retryDictionary}
+          isExplaining={explainer.isExplaining}
+          selectedWord={explainer.selectedWord}
+          explainStyle={explainer.explainStyle}
+          generatedImage={explainer.generatedImage}
+          isGeneratingImage={explainer.isGeneratingImage}
+          imagePrompt={explainer.imagePrompt}
+          onExplainStyle={explainer.changeExplainStyle}
+          onGenerateImage={explainer.generateImage}
+          onMarkAsKnown={handleMarkAsKnown}
+          onAddToReview={handleAddToReview}
+          showVocabularyActions={!isContentReviewMode}
+          onPlayAudio={(text) => playTtsAudio(text, "lookup_term", "explicit")}
+          onLookupInteraction={explainer.recordLookupInteraction}
+          onLookupTerm={(term, origin) =>
+            handleWordClick(
+              term,
+              explainer.currentSentenceContext || "",
+              lastKnownSentenceIndexRef.current ?? undefined,
+              term,
+              origin,
+            )
+          }
+          onUserActivity={handleDictionaryUserActivity}
+          currentSentenceContext={explainer.currentSentenceContext}
+          lookupSourceMeta={{
+            sourceType: "epub",
+            sourceId: articleSourceId || null,
+            sourceTitle: lookupSourceTitle,
+            chapterTitle: article?.title || null,
+          }}
+          contextualLookupSessionKey={explainer.contextualLookupSession?.key}
+          conversation={
+            explainer.contextualLookupSession
+              ? explainer.conversation
+              : undefined
+          }
+        />
+
+        {/* Sentence Inspector Modal */}
+        <SentenceInspectorModal
+          visible={inspectorVisible}
+          onClose={() => {
+            setInspectorVisible(false);
+            setSelectedUnclearInfo(null);
+          }}
+          sentence={selectedSentence}
+          unclearType={selectedUnclearInfo?.unclear_choice}
+          onAssistanceRequested={handleSentenceAssistanceRequested}
+        />
+
+        {/* Image Lightbox */}
+        <ImageLightbox
+          visible={lightboxVisible}
+          imageUrl={lightboxImage}
+          altText={lightboxAltText}
+          caption={lightboxCaption}
+          onClose={() => {
+            setLightboxVisible(false);
+            setLightboxAltText(null);
+            setLightboxCaption(null);
+          }}
         />
       </View>
-
-      {reader.progressLocalFailure ? (
-        <ReadingLocalSaveNotice onRetry={reader.retryProgress} />
-      ) : null}
-
-      {/* Native Reading Renderer */}
-      <ReadingWordWiseContext.Provider
-        value={isContentReviewMode ? null : wordWise}
-      >
-        <View className="flex-1 bg-surface-canvas" style={surfaces.page}>
-          {isPageReader ? (
-            <NativePageReadingRenderer
-              ref={pageRendererRef}
-              documentRevision={
-                typeof renderArticle?.metadata.artifact_key === "string"
-                  ? renderArticle.metadata.artifact_key
-                  : undefined
-              }
-              key={articleSourceId}
-              nodes={normalizedArticleNodes.nodes}
-              sourceId={articleSourceId}
-              baseUrl={getApiBaseUrl()}
-              accessToken={accessToken}
-              initialPageIndex={resumePageIndex}
-              previousSection={
-                previousPageSection
-                  ? {
-                      title: previousPageSection.item.title,
-                      sourceId: previousPageSection.sourceId,
-                    }
-                  : null
-              }
-              nextSection={
-                nextPageSection
-                  ? {
-                      title: nextPageSection.item.title,
-                      sourceId: nextPageSection.sourceId,
-                    }
-                  : null
-              }
-              onNavigateToSection={handleNavigateToSourceId}
-              onImagePress={handleImagePress}
-              onVisiblePageChange={handleVisiblePageChange}
-              onScrollPositionChange={chrome.actions.scrollTo}
-              onUserScrollBegin={claimReaderProgressOwnership}
-            />
-          ) : shouldUsePinnedReadingRenderer ? (
-            <NativePinnedReadingRenderer
-              documentRevision={
-                typeof renderArticle?.metadata.artifact_key === "string"
-                  ? renderArticle.metadata.artifact_key
-                  : undefined
-              }
-              key={articleSourceId}
-              ref={rendererRef}
-              nodes={normalizedArticleNodes.nodes}
-              sentenceToNodeIndex={normalizedArticleNodes.sentenceToNodeIndex}
-              collocationStore={filteredCollocationStore}
-              sourceId={articleSourceId}
-              baseUrl={getApiBaseUrl()}
-              accessToken={accessToken}
-              showHighlights={showHighlights}
-              interactiveLookupScope={
-                isContentReviewMode ? "highlighted" : "all"
-              }
-              emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
-              emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
-              highlightSet={visibleHighlightSet}
-              studyWordSet={renderArticle?.studyWordSet}
-              studyPhraseSet={renderArticle?.studyPhraseSet}
-              wordbookPhraseSet={activeWordbookPhraseSet}
-              knownWords={effectiveKnownWords}
-              unclearSentenceMap={renderArticle?.unclearSentenceMap}
-              onWordPress={handleWordClick}
-              onSentencePress={handleRendererSentencePress}
-              onImagePress={handleImagePress}
-              onVisibleSentenceChange={handleVisibleSentenceChange}
-              onViewableSentenceAnchorChange={
-                handleViewableSentenceAnchorChange
-              }
-              onViewableItemRangeChange={handleViewableItemRangeChange}
-              onScrollActivityChange={handleReaderScrollActivityChange}
-              onScrollPositionChange={chrome.actions.scrollTo}
-              onBenchmarkEvent={
-                READING_PREVIEW_DIAGNOSTICS_ENABLED
-                  ? handlePreviewBenchmarkEvent
-                  : undefined
-              }
-              initialSentenceIndex={resumeSentenceIndex}
-              nextSection={proseNextSection}
-              onNavigateToSection={handleNavigateToSourceId}
-            />
-          ) : (
-            <NativeReadingRenderer
-              documentRevision={
-                typeof renderArticle?.metadata.artifact_key === "string"
-                  ? renderArticle.metadata.artifact_key
-                  : undefined
-              }
-              key={articleSourceId}
-              ref={rendererRef}
-              nodes={normalizedArticleNodes.nodes}
-              sentenceToNodeIndex={normalizedArticleNodes.sentenceToNodeIndex}
-              collocationStore={filteredCollocationStore}
-              richSentenceWindow={richSentenceWindow}
-              criticalSentenceRange={criticalSentenceRange}
-              restoreLayoutLockRange={restoreLayoutLockRange}
-              onUserScrollBegin={handleReaderUserScrollBegin}
-              interactiveSentenceIndex={interactiveSentenceIndex}
-              sourceId={articleSourceId}
-              baseUrl={getApiBaseUrl()}
-              accessToken={accessToken}
-              showHighlights={showHighlights}
-              interactiveLookupScope={
-                isContentReviewMode ? "highlighted" : "all"
-              }
-              emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
-              emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
-              highlightSet={visibleHighlightSet}
-              studyWordSet={renderArticle?.studyWordSet}
-              studyPhraseSet={renderArticle?.studyPhraseSet}
-              wordbookPhraseSet={activeWordbookPhraseSet}
-              knownWords={effectiveKnownWords}
-              unclearSentenceMap={renderArticle?.unclearSentenceMap}
-              onWordPress={handleWordClick}
-              onSentencePress={handleRendererSentencePress}
-              onImagePress={handleImagePress}
-              onVisibleSentenceChange={handleVisibleSentenceChange}
-              onViewableSentenceAnchorChange={
-                handleViewableSentenceAnchorChange
-              }
-              onViewableItemRangeChange={handleViewableItemRangeChange}
-              onScrollActivityChange={handleReaderScrollActivityChange}
-              onScrollPositionChange={chrome.actions.scrollTo}
-              onBenchmarkEvent={
-                READING_PREVIEW_DIAGNOSTICS_ENABLED
-                  ? handlePreviewBenchmarkEvent
-                  : undefined
-              }
-              initialSentenceIndex={resumeSentenceIndex}
-              nextSection={proseNextSection}
-              onNavigateToSection={handleNavigateToSourceId}
-            />
-          )}
-          {isWaitingForReviewSessionPosition ? (
-            <View
-              testID="reading-review-position-loading"
-              className="absolute inset-0 items-center justify-center bg-surface-canvas"
-              style={surfaces.page}
-            >
-              <ActivityIndicator size="large" color={colors.action.primaryBg} />
-              <Text className="mt-3 text-xs font-semibold text-text-secondary">
-                {t("reading:review.opening")}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      </ReadingWordWiseContext.Provider>
-
-      {isContentReviewMode && !isWaitingForReviewSessionPosition ? (
-        <View className="absolute bottom-6 left-4 right-4 gap-2">
-          <ReadingReviewHighlightNavigation
-            previousTarget={reviewHighlightNavigationTargets.previous}
-            nextTarget={reviewHighlightNavigationTargets.next}
-            onJumpToSentence={handleReviewJumpToSentence}
-          />
-          <TouchableOpacity
-            accessibilityLabel={t("reading:review.openDrawer")}
-            activeOpacity={1}
-            className="flex-row items-center justify-between rounded-2xl border border-border-default bg-surface-raised px-4 py-3 shadow-lg"
-            style={nativeWindFallbacks.borderDefault}
-            onPress={() => setReviewSheetVisible(true)}
-          >
-            <View className="flex-1 min-w-0 pr-3">
-              <Text className="text-[10px] uppercase tracking-wider text-text-muted font-bold">
-                {t("reading:articleReview")}
-              </Text>
-              <Text
-                className="mt-1 text-xs leading-5 text-text-secondary"
-                numberOfLines={1}
-              >
-                {isReviewSessionLoading
-                  ? t("reading:review.starting")
-                  : reviewSessionId
-                    ? `${t("reading:review.targetCount", {
-                        count: reviewAgendaItems.length,
-                        formattedCount: formatter.formatNumber(
-                          reviewAgendaItems.length,
-                        ),
-                      })} · ${t("reading:review.lookupSaved", {
-                        count: reviewSignalsList.length,
-                        formattedCount: formatter.formatNumber(
-                          reviewSignalsList.length,
-                        ),
-                      })}`
-                    : t("reading:review.unavailableShort")}
-              </Text>
-            </View>
-            <View className="flex-row items-center rounded-full bg-action-primary-bg px-3 py-2">
-              <ListChecks color={colors.text.inverse} size={16} />
-              <Text className="ml-2 text-[11px] font-bold uppercase text-text-inverse">
-                {t("reading:actions.open")}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      {readerChromeState.showTextLearningControls && !isContentReviewMode ? (
-        <TouchableOpacity
-          accessibilityLabel={
-            isInitialLookupItemsLoading
-              ? t("reading:lookupTrigger.loading")
-              : lookupCountHint > 0
-                ? t("reading:lookupTrigger.labelWithCount", {
-                    formattedCount: formatter.formatNumber(lookupCountHint),
-                  })
-                : t("reading:lookupTrigger.label")
-          }
-          className="items-center gap-1 border border-r-0 border-border-default bg-surface-card px-2 py-2"
-          style={[
-            nativeWindFallbacks.borderDefault,
-            getReadingLookupTriggerStyle(),
-          ]}
-          onPress={() => setLookupVisible(true)}
-        >
-          <ListChecks color={colors.text.secondary} size={17} />
-          <Text className="text-text-muted font-bold text-[10px]">
-            {isInitialLookupItemsLoading ? "..." : lookupCountLabel}
-          </Text>
-          <ChevronLeft color={colors.text.secondary} size={15} />
-        </TouchableOpacity>
-      ) : null}
-
-      {!isContentReviewMode && !isPageReader ? (
-        <TouchableOpacity
-          className="absolute bottom-6 right-4 rounded-full border border-border-default bg-surface-raised px-3 py-2"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={() => rendererRef.current?.jumpToSentence(0)}
-        >
-          <Text className="text-text-secondary text-[10px] font-bold uppercase">
-            {t("reading:actions.top")}
-          </Text>
-        </TouchableOpacity>
-      ) : null}
-
-      <ReadingCollocationDiagnostics
-        visible={
-          READING_COLLOCATION_DIAGNOSTICS_ENABLED &&
-          readingCollocationBootstrapEligible &&
-          !isContentReviewMode &&
-          !isPageReader
-        }
-        sourceId={articleSourceId}
-        bootstrapEnabled={readingCollocationBootstrapEnabled}
-        snapshot={article?.collocation_bootstrap}
-        request={article?.readerDiagnostics}
-        loader={collocationLoaderDiagnostics}
-      />
-
-      <ReadingTocSheet
-        visible={tocVisible}
-        toc={tocItems}
-        currentSourceId={articleSourceId}
-        tocProgressBySourceId={tocProgressBySourceId}
-        isLoadingMore={isTocUnitsLoading}
-        hasMore={tocHasMore}
-        onLoadMore={() => {
-          if (!isTocUnitsLoading && tocHasMore) {
-            void loadTocUnits({ append: true });
-          }
-        }}
-        onClose={() => setTocVisible(false)}
-        onSelectSourceId={handleTocSelect}
-      />
-
-      <ReadingLookupSheet
-        visible={lookupVisible}
-        items={lookupItems}
-        loadFailed={lookupLoadFailed}
-        isLoading={isLookupItemsLoading}
-        hasMore={lookupHasMore}
-        onLoadMore={() => {
-          void loadLookupItems(articleSourceId, { append: true });
-        }}
-        onRetry={() => {
-          void loadLookupItems(articleSourceId);
-        }}
-        onClose={handleLookupSheetClose}
-        onJumpToSentence={handleLookupSheetJump}
-        onDeleteItem={handleDeleteLookupItem}
-      />
-
-      {isContentReviewMode ? (
-        <ReadingReviewSheet
-          visible={reviewSheetVisible}
-          title={article?.title || t("reading:articleReview")}
-          reviewSessionId={reviewSessionId}
-          isReviewSessionLoading={isReviewSessionLoading}
-          isReviewSubmitting={
-            isReviewSubmitting || pendingReviewSignalWrites > 0
-          }
-          targets={reviewAgendaItems}
-          savedLookupCount={reviewSignalsList.length}
-          onClose={() => setReviewSheetVisible(false)}
-          onJumpToSentence={handleReviewJumpToSentence}
-          onComplete={() => void completeContentReview()}
-          onUserActivity={recordArticleReviewInteraction}
-        />
-      ) : null}
-
-      {/* Dictionary Modal */}
-      <DictionaryModal
-        visible={modalVisible}
-        onClose={handleCloseModal}
-        inspectorData={explainer.inspectorData}
-        contextExplanation={explainer.contextExplanation}
-        explanationStore={explainer.explanationStore}
-        isInspecting={explainer.isInspecting}
-        onRetryDictionary={explainer.retryDictionary}
-        isExplaining={explainer.isExplaining}
-        selectedWord={explainer.selectedWord}
-        explainStyle={explainer.explainStyle}
-        generatedImage={explainer.generatedImage}
-        isGeneratingImage={explainer.isGeneratingImage}
-        imagePrompt={explainer.imagePrompt}
-        onExplainStyle={explainer.changeExplainStyle}
-        onGenerateImage={explainer.generateImage}
-        onMarkAsKnown={handleMarkAsKnown}
-        onAddToReview={handleAddToReview}
-        showVocabularyActions={!isContentReviewMode}
-        onPlayAudio={(text) => playTtsAudio(text, "lookup_term", "explicit")}
-        onLookupInteraction={explainer.recordLookupInteraction}
-        onLookupTerm={(term, origin) =>
-          handleWordClick(
-            term,
-            explainer.currentSentenceContext || "",
-            lastKnownSentenceIndexRef.current ?? undefined,
-            term,
-            origin,
-          )
-        }
-        onUserActivity={handleDictionaryUserActivity}
-        currentSentenceContext={explainer.currentSentenceContext}
-        lookupSourceMeta={{
-          sourceType: "epub",
-          sourceId: articleSourceId || null,
-          sourceTitle: lookupSourceTitle,
-          chapterTitle: article?.title || null,
-        }}
-        contextualLookupSessionKey={explainer.contextualLookupSession?.key}
-        conversation={
-          explainer.contextualLookupSession ? explainer.conversation : undefined
-        }
-      />
-
-      {/* Sentence Inspector Modal */}
-      <SentenceInspectorModal
-        visible={inspectorVisible}
-        onClose={() => {
-          setInspectorVisible(false);
-          setSelectedUnclearInfo(null);
-        }}
-        sentence={selectedSentence}
-        unclearType={selectedUnclearInfo?.unclear_choice}
-        onAssistanceRequested={handleSentenceAssistanceRequested}
-      />
-
-      {/* Image Lightbox */}
-      <ImageLightbox
-        visible={lightboxVisible}
-        imageUrl={lightboxImage}
-        altText={lightboxAltText}
-        caption={lightboxCaption}
-        onClose={() => {
-          setLightboxVisible(false);
-          setLightboxAltText(null);
-          setLightboxCaption(null);
-        }}
-      />
     </SafeAreaView>
   );
 }

@@ -32,14 +32,28 @@ it("hides controls while reading down and restores them on reverse scroll and ke
   expect(screen.getByRole("button", { name: "Reader tools" })).toBeVisible();
 });
 
-it("receives nested renderer scroll events and resets for another book", () => {
+it("ignores programmatic nested scrolling, handles touch input, and resets for another book", () => {
   const { rerender } = render(<Reader />);
   const nested = screen.getByTestId("nested-scroll");
   fireEvent.scroll(nested, { target: { scrollTop: 100 } });
   fireEvent.scroll(nested, { target: { scrollTop: 140 } });
+  expect(screen.getByRole("button")).toBeVisible();
+  fireEvent.touchStart(nested, { touches: [{ clientX: 40, clientY: 180 }] });
+  fireEvent.touchMove(nested, { touches: [{ clientX: 40, clientY: 140 }] });
   expect(screen.queryByRole("button")).toBeNull();
   rerender(<Reader identity="next-book" />);
   expect(screen.getByRole("button")).toBeVisible();
+});
+
+it("does not double-count wheel input and its resulting scroll events", () => {
+  render(<Reader />);
+  const pages = screen.getByTestId("pages");
+  fireEvent.scroll(pages, { target: { scrollTop: 100 } });
+  fireEvent.wheel(pages, { deltaY: 12 });
+  fireEvent.scroll(pages, { target: { scrollTop: 112 } });
+  expect(screen.getByRole("button")).toBeVisible();
+  fireEvent.wheel(pages, { deltaY: 12 });
+  expect(screen.queryByRole("button")).toBeNull();
 });
 
 it("keeps open tools visible and does not treat pinch zoom as reading", () => {

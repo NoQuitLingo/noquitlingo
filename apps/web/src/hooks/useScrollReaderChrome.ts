@@ -4,13 +4,28 @@ import {
   type UIEvent,
   type WheelEvent,
   type TouchEvent,
+  type PointerEvent,
 } from "react";
 import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
 
 export function useScrollReaderChrome(identity: string, locked = false) {
   const { data, actions } = useReaderChrome(identity, locked);
   const touch = useRef<{ x: number; y: number } | null>(null);
+  const scrollbar = useRef<HTMLElement | null>(null);
   const { show, scrollBy, scrollTo } = actions;
+  useEffect(() => {
+    const release = () => {
+      scrollbar.current = null;
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      release();
+      touch.current = null;
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  }, [identity]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (
@@ -28,7 +43,7 @@ export function useScrollReaderChrome(identity: string, locked = false) {
         event.altKey ||
         (target instanceof Element &&
           target.closest(
-            "input, textarea, select, button, [contenteditable='true']",
+            "input, textarea, select, button, [data-player-title-scroll], [contenteditable='true']",
           ))
       )
         return;
@@ -44,10 +59,26 @@ export function useScrollReaderChrome(identity: string, locked = false) {
     hidden: data.hidden,
     show,
     scrollBindings: {
+      // Wheel/touch/key deltas already own their gesture. Counting the resulting
+      // scroll again doubles travel; restore/scrollIntoView are not gestures.
       onScrollCapture: (event: UIEvent<HTMLElement>) => {
         const target = event.target;
-        if (target instanceof HTMLElement)
+        if (target instanceof HTMLElement && scrollbar.current === target)
           scrollTo(target.scrollTop, target.clientHeight);
+      },
+      onPointerDownCapture: (event: PointerEvent<HTMLElement>) => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement) || event.pointerType !== "mouse")
+          return;
+        const rect = target.getBoundingClientRect();
+        if (
+          target.scrollHeight > target.clientHeight &&
+          (event.clientX < rect.left + target.clientLeft ||
+            event.clientX >= rect.left + target.clientLeft + target.clientWidth)
+        ) {
+          scrollbar.current = target;
+          scrollTo(target.scrollTop, target.clientHeight, false);
+        }
       },
       onWheelCapture: (event: WheelEvent<HTMLElement>) => {
         if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY))

@@ -87,7 +87,12 @@ interface NativePageReadingRendererProps {
   onImagePress?: (imageUrl: string, alt?: string, caption?: string) => void;
   onVisiblePageChange?: (event: VisiblePageProgressEvent) => void;
   onUserScrollBegin?: () => void;
-  onScrollPositionChange?: (offset: number, viewportHeight?: number) => void;
+  onScrollPositionChange?: (
+    offset: number,
+    viewportHeight?: number,
+    userDriven?: boolean,
+  ) => void;
+  contentTopInset?: number;
 }
 
 export interface NativePageReadingRendererHandle {
@@ -237,6 +242,7 @@ export const NativePageReadingRenderer = forwardRef<
     onVisiblePageChange,
     onUserScrollBegin,
     onScrollPositionChange,
+    contentTopInset = 0,
   },
   ref,
 ) {
@@ -911,6 +917,7 @@ export const NativePageReadingRenderer = forwardRef<
     ],
   );
 
+  const userScrollingRef = useRef(false);
   const handleScroll = useCallback(
     (event: {
       nativeEvent: {
@@ -923,6 +930,7 @@ export const NativePageReadingRenderer = forwardRef<
       onScrollPositionChange?.(
         offsetY,
         event.nativeEvent.layoutMeasurement?.height,
+        userScrollingRef.current,
       );
       scrollOffsetRef.current = offsetY;
       scrollOffsetValue.value = offsetY;
@@ -970,7 +978,19 @@ export const NativePageReadingRenderer = forwardRef<
           getItemType={getPageReadingItemType}
           scrollEventThrottle={16}
           onScroll={handleScroll}
-          onScrollBeginDrag={onUserScrollBegin}
+          onScrollBeginDrag={() => {
+            userScrollingRef.current = true;
+            onUserScrollBegin?.();
+          }}
+          onScrollEndDrag={() => {
+            userScrollingRef.current = false;
+          }}
+          onMomentumScrollBegin={() => {
+            userScrollingRef.current = true;
+          }}
+          onMomentumScrollEnd={() => {
+            userScrollingRef.current = false;
+          }}
           onTouchCancel={resetPullProgress}
           onViewableItemsChanged={handleViewableItemsChanged}
           onContentSizeChange={(_width: number, height: number) => {
@@ -990,7 +1010,10 @@ export const NativePageReadingRenderer = forwardRef<
             }
             publishCurrentPage();
           }}
-          contentContainerStyle={themedStyles.contentContainer}
+          contentContainerStyle={[
+            themedStyles.contentContainer,
+            { paddingTop: contentTopInset },
+          ]}
         />
       </GestureDetector>
     </View>

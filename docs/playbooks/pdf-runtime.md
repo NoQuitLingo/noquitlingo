@@ -42,9 +42,9 @@ Mobile native app
          └─ PDF.js pages; no desktop thumbnail sidebar
 ```
 
-Web/Desktop PDF and native-hosted Mobile PDF fold top chrome on downward scroll and reveal it on reverse travel. EPUB uses the same focused `@lumoralingo/shared/reader-chrome` direction owner, including native prose/image-page renderers and the native PDF visual fallback. Scroll hysteresis ignores viewport reflow; wheel/touch input also supports page-fit modes. Open tools remain visible, and Web Tab/Escape reveals controls for keyboard access. Fold chrome without unmounting the reader, changing page identity, or writing progress.
+Web/Desktop PDF and native-hosted Mobile PDF fold top chrome on downward scroll and reveal it on reverse travel. EPUB uses the same focused `@lumoralingo/shared/reader-chrome` direction owner, including native prose/image-page renderers and the native PDF visual fallback. Chrome is a translated overlay over a stable reader viewport, not an animated grid row/height. Reserve its measured height once in scrollable content (never toggle that inset on collapse), so folding cannot resize, rescale, or reposition pages. Only user wheel/touch/keyboard/scrollbar input owns folding; programmatic resume and page jumps must not hide the header. Open tools remain visible, and Web Tab/Escape reveals controls for keyboard access. Fold chrome without unmounting the reader, changing page identity, or writing progress.
 
-Long Mobile PDF header titles use the same measured `OverflowMarquee` as Desktop Podcast titles: loop only on overflow, remeasure after title/viewport changes, and preserve focus/manual scrolling plus reduced-motion behavior.
+Long Mobile PDF header titles use the same measured `OverflowMarquee` as Desktop Podcast titles: constrain the title viewport to the available width, loop only on overflow, remeasure after title/viewport changes, and preserve keyboard-focus/manual scrolling plus reduced-motion behavior. Hover pause applies only to real hover devices, not sticky touch hover. Keep title/page-count geometry stable while metadata and resume resolve; viewport observers must compare all currently visible pages, not just one callback's changed entries.
 
 Do not infer Mobile behavior from `/pdf`, or Desktop behavior from `/mobile-pdf`.
 A benchmark must use the supported entry and verify the native action, WebView

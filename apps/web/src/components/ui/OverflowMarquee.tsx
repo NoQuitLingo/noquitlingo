@@ -54,7 +54,7 @@ export function OverflowMarquee({
       tabIndex={0}
       aria-label={label}
       title={text}
-      className="no-scrollbar block min-w-0 max-w-full overflow-x-auto overscroll-x-contain whitespace-nowrap focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-action-primary-bg"
+      className="no-scrollbar block w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain whitespace-nowrap focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-action-primary-bg"
     >
       <span
         ref={trackRef}

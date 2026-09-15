@@ -162,8 +162,10 @@ function MobilePdfReaderLifetime({
   useLayoutEffect(() => {
     pdfDocumentRef.current = pdfDocument;
   }, [pdfDocument]);
-  const [pageIndex, setPageIndex] = useState(0);
-  const pageIndexRef = useRef(0);
+  const [pageIndex, setPageIndex] = useState(
+    reader.data.resume?.pageIndex ?? 0,
+  );
+  const pageIndexRef = useRef(pageIndex);
   useLayoutEffect(() => {
     pageIndexRef.current = pageIndex;
   }, [pageIndex]);
@@ -178,7 +180,6 @@ function MobilePdfReaderLifetime({
   const [highlightSelection, setHighlightSelection] =
     useState<PdfSavedHighlightClick | null>(null);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
-  const chrome = useScrollReaderChrome(sourceId ?? "", highlightsOpen);
   const [pendingDeleteHighlightId, setPendingDeleteHighlightId] = useState<
     number | null
   >(null);
@@ -343,6 +344,10 @@ function MobilePdfReaderLifetime({
     onFailure: handleTextWindowFailure,
   });
   const textLayerPages = textWindow.pages;
+  const chrome = useScrollReaderChrome(
+    sourceId ?? "",
+    highlightsOpen || Boolean(loadNotice) || Boolean(textWindow.error),
+  );
 
   useLayoutEffect(() => {
     aliveRef.current = true;
@@ -640,7 +645,7 @@ function MobilePdfReaderLifetime({
         )
           return;
         const rootRect = root.getBoundingClientRect();
-        let bestIndex = pageIndex;
+        let bestIndex = pageIndexRef.current;
         let bestDistance = Number.POSITIVE_INFINITY;
         pageElementsRef.current.forEach((element, index) => {
           const rect = element.getBoundingClientRect();
@@ -662,14 +667,25 @@ function MobilePdfReaderLifetime({
       syncPageFromScroll();
       return () => root.removeEventListener("scroll", syncPageFromScroll);
     }
+    const visiblePages = new Map<number, number>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        const nextIndex = Number(
-          (visible?.target as HTMLElement | undefined)?.dataset.pageIndex,
-        );
+        for (const entry of entries) {
+          const index = Number((entry.target as HTMLElement).dataset.pageIndex);
+          if (!Number.isFinite(index)) continue;
+          if (entry.isIntersecting)
+            visiblePages.set(index, entry.intersectionRatio);
+          else visiblePages.delete(index);
+        }
+        // IntersectionObserver reports changed entries, not the complete visible
+        // set. Keep the observer and compare every visible page to avoid toggling
+        // the page label back to a less-visible neighbor on partial callbacks.
+        const nextIndex = [...visiblePages.entries()].sort(
+          (a, b) =>
+            b[1] - a[1] ||
+            Number(b[0] === pageIndexRef.current) -
+              Number(a[0] === pageIndexRef.current),
+        )[0]?.[0];
         if (
           !initialRestoreScrolledRef.current &&
           initialRestoreIndexRef.current !== null
@@ -681,14 +697,14 @@ function MobilePdfReaderLifetime({
         )
           return;
         programmaticTargetRef.current = null;
-        if (Number.isFinite(nextIndex))
+        if (nextIndex !== undefined && Number.isFinite(nextIndex))
           setPageIndex(clampPageIndex(nextIndex, pageCount));
       },
       { root, threshold: [0.45, 0.65, 0.85] },
     );
     pageElementsRef.current.forEach((element) => observer.observe(element));
     return () => observer.disconnect();
-  }, [pageCount, pageIndex, pdfDocument, sourceId]);
+  }, [pageCount, pdfDocument, sourceId]);
 
   useEffect(() => {
     if (!pdfDocument || pageCount <= 0 || initialRestoreScrolledRef.current)
@@ -1251,40 +1267,66 @@ function MobilePdfReaderLifetime({
               testId="mobile-pdf-title"
             />
           </h1>
-          <p className="text-xs font-semibold text-text-muted">
-            {pageCount > 0
+          <p
+            data-testid="mobile-pdf-page-label"
+            className="min-h-4 text-xs font-semibold tabular-nums text-text-muted"
+          >
+            {pageCount > 0 &&
+            (reader.data.resume ||
+              hasNavigationIntent ||
+              reader.data.progressError)
               ? t("content:pdf.pageOf", {
                   page: formatter.formatNumber(
-                    clampPageIndex(pageIndex, pageCount) + 1,
+                    clampPageIndex(
+                      !hasNavigationIntent && appliedResumeIndex === null
+                        ? (reader.data.resume?.pageIndex ?? pageIndex)
+                        : pageIndex,
+                      pageCount,
+                    ) + 1,
                   ),
                   total: formatter.formatNumber(pageCount),
                 })
               : t("content:pdf.loading")}
           </p>
         </header>
-      </CollapsibleReaderChrome>
 
-      {loadNotice ? (
-        <div
-          role={loadNotice.retryable ? "alert" : "status"}
-          className="shrink-0 border-b border-border-default px-3 py-2 text-sm text-text-secondary"
-        >
-          <span>{formatMessage(loadNotice.message)}</span>
-          {loadNotice.retryable ? (
+        {loadNotice ? (
+          <div
+            role={loadNotice.retryable ? "alert" : "status"}
+            className="shrink-0 border-b border-border-default px-3 py-2 text-sm text-text-secondary"
+          >
+            <span>{formatMessage(loadNotice.message)}</span>
+            {loadNotice.retryable ? (
+              <button
+                type="button"
+                className="ms-3 underline"
+                onClick={() => {
+                  setError(null);
+                  setAuthRetryGeneration((value) => value + 1);
+                  void retry();
+                }}
+              >
+                {t("common:actions.retry")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {textWindow.error ? (
+          <div
+            role="alert"
+            className="mx-3 mb-3 rounded-md border border-border-default bg-surface-card px-3 py-2 text-sm text-text-muted"
+          >
+            {t("content:pdf.selectableTextUnavailable")}
             <button
               type="button"
+              onClick={textWindow.retry}
               className="ms-3 underline"
-              onClick={() => {
-                setError(null);
-                setAuthRetryGeneration((value) => value + 1);
-                void retry();
-              }}
             >
               {t("common:actions.retry")}
             </button>
-          ) : null}
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+      </CollapsibleReaderChrome>
 
       {highlightsOpen ? (
         <aside
@@ -1436,21 +1478,6 @@ function MobilePdfReaderLifetime({
         </button>
       )}
 
-      {textWindow.error ? (
-        <div
-          role="alert"
-          className="mx-3 mb-3 rounded-md border border-border-default bg-surface-card px-3 py-2 text-sm text-text-muted"
-        >
-          {t("content:pdf.selectableTextUnavailable")}
-          <button
-            type="button"
-            onClick={textWindow.retry}
-            className="ms-3 underline"
-          >
-            {t("common:actions.retry")}
-          </button>
-        </div>
-      ) : null}
       <main
         ref={scrollRef}
         {...chrome.scrollBindings}
@@ -1483,7 +1510,8 @@ function MobilePdfReaderLifetime({
           programmaticTargetRef.current = null;
           initialRestoreScrolledRef.current = true;
         }}
-        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-0 py-3"
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-0 pb-3 pt-[calc(var(--reader-chrome-height,0px)+0.75rem)]"
+        style={{ scrollPaddingTop: "var(--reader-chrome-height, 0px)" }}
       >
         {isReadOnlyMode ? (
           <div className="mx-3 mb-3 rounded-md border border-border-default bg-surface-card px-3 py-2 text-xs font-semibold text-text-muted">

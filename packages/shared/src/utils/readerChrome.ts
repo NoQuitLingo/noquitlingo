@@ -23,14 +23,14 @@ export class ReaderChromeTracker {
     if (direction < 0 && this.travel >= 12) this.hidden = false;
   }
 
-  scrollTo(offset: number, viewport?: number) {
+  scrollTo(offset: number, viewport?: number, userDriven = true) {
     if (!Number.isFinite(offset)) return;
     const next = Math.max(0, offset);
     const previous = this.offset;
     const resized = viewport !== undefined && this.viewport !== viewport;
     this.offset = next;
     this.viewport = viewport;
-    if (previous === null || resized) {
+    if (!userDriven || previous === null || resized) {
       this.travel = 0;
       this.direction = 0;
       return;

@@ -178,7 +178,7 @@ const ArticleHeader = ({
   const count = sentenceCount || 0;
 
   return (
-    <header className="mx-auto mb-12 max-w-3xl px-10 pt-12">
+    <header className="mx-auto mb-12 max-w-3xl px-10 pt-[calc(var(--reader-chrome-height,0px)+3rem)]">
       <div className="flex items-center gap-3 mb-6">
         <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
           {t("reading:modeTitle")}

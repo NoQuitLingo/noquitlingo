@@ -1194,13 +1194,13 @@ const ReaderView = ({
             )}
           </div>
         </header>
-      </CollapsibleReaderChrome>
 
-      {reviewWorkspaceHeader ? (
-        <div className="shrink-0 border-b border-border/60 bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl md:px-8">
-          {reviewWorkspaceHeader}
-        </div>
-      ) : null}
+        {reviewWorkspaceHeader ? (
+          <div className="shrink-0 border-b border-border/60 bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl md:px-8">
+            {reviewWorkspaceHeader}
+          </div>
+        ) : null}
+      </CollapsibleReaderChrome>
 
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
         {tocOpen && (
@@ -1218,6 +1218,14 @@ const ReaderView = ({
           ref={mainRef}
           {...chrome.scrollBindings}
           onClickCapture={handleQuickHighlight}
+          style={
+            useVirtualRenderer
+              ? undefined
+              : {
+                  paddingTop: "calc(var(--reader-chrome-height, 0px) + 3rem)",
+                  scrollPaddingTop: "var(--reader-chrome-height, 0px)",
+                }
+          }
           className={
             useVirtualRenderer
               ? "flex-1 min-h-0 overflow-hidden"

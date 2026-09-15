@@ -13,8 +13,8 @@ export function useReaderChrome(identity: string, locked = false) {
     );
   }, [locked, tracker]);
   const scrollTo = useCallback(
-    (offset: number, viewport?: number) => {
-      tracker.scrollTo(offset, viewport);
+    (offset: number, viewport?: number, userDriven = true) => {
+      tracker.scrollTo(offset, viewport, userDriven);
       publish();
     },
     [publish, tracker],

@@ -2092,6 +2092,97 @@ describe("MobilePdfReaderView", () => {
     }
   });
 
+  it("keeps one observer and the most-visible page when only a neighboring page changes", async () => {
+    const original = window.IntersectionObserver;
+    const observers: Array<{
+      callback: IntersectionObserverCallback;
+      targets: Element[];
+    }> = [];
+    class Observer {
+      targets: Element[] = [];
+      constructor(public callback: IntersectionObserverCallback) {
+        observers.push(this);
+      }
+      observe(target: Element) {
+        this.targets.push(target);
+      }
+      disconnect() {
+        this.targets = [];
+      }
+    }
+    Object.defineProperty(window, "IntersectionObserver", {
+      configurable: true,
+      value: Observer,
+    });
+    pdfApiMocks.getPdfBundle.mockResolvedValue({
+      id: "pdf:book-one:0",
+      source_type: "pdf",
+      title: "Book One",
+      blocks: [0, 1].map((index) => ({
+        type: "image",
+        page_index: index,
+        image_path: `pages/${index}`,
+        image_width: 500,
+        image_height: 700,
+      })),
+      metadata: {
+        page_count: 2,
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
+      },
+    });
+    try {
+      render(
+        <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+          <Routes>
+            <Route
+              path="/mobile-pdf/:itemId"
+              element={<MobilePdfReaderView />}
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
+      await screen.findByText("Page 1 of 2");
+      await screen.findByRole("button", { name: /^mock page$/ });
+      fireEvent.pointerDown(screen.getByTestId("mobile-pdf-scroll-root"));
+      const observer = observers.findLast((item) => item.targets.length === 2)!;
+      const [first, second] = observer.targets;
+      const emit = (entries: Array<[Element, number]>) =>
+        act(() =>
+          observer.callback(
+            entries.map(
+              ([target, ratio]) =>
+                ({
+                  target,
+                  intersectionRatio: ratio,
+                  isIntersecting: ratio > 0,
+                }) as IntersectionObserverEntry,
+            ),
+            observer as unknown as IntersectionObserver,
+          ),
+        );
+      const count = observers.length;
+      emit([
+        [first, 0.9],
+        [second, 0.6],
+      ]);
+      emit([[first, 0]]);
+      expect(screen.getByTestId("mobile-pdf-page-label")).toHaveTextContent(
+        "Page 2 of 2",
+      );
+      emit([[first, 0.5]]);
+      expect(screen.getByTestId("mobile-pdf-page-label")).toHaveTextContent(
+        "Page 2 of 2",
+      );
+      expect(observers).toHaveLength(count);
+    } finally {
+      Object.defineProperty(window, "IntersectionObserver", {
+        configurable: true,
+        value: original,
+      });
+    }
+  });
+
   it("tracks the current page from scroll position when IntersectionObserver is unavailable", async () => {
     const originalIntersectionObserver = window.IntersectionObserver;
     Object.defineProperty(window, "IntersectionObserver", {
@@ -2180,7 +2271,11 @@ describe("MobilePdfReaderView", () => {
         </MemoryRouter>,
       );
 
-      const scrollRoot = await screen.findByTestId("mobile-pdf-scroll-root");
+      await screen.findByText("Page 1 of 4");
+      await screen.findByRole("button", { name: /^mock page$/ });
+      // Revision admission replaces the loading lifetime; target its live root.
+      const scrollRoot = screen.getByTestId("mobile-pdf-scroll-root");
+      fireEvent.pointerDown(scrollRoot);
       fireEvent.scroll(scrollRoot);
 
       await waitFor(() =>

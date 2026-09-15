@@ -113,11 +113,13 @@
     will-change: transform;
   }
 
-  [data-player-title-scroll]:hover .podcast-title-marquee {
-    animation-play-state: paused;
+  @media (hover: hover) and (pointer: fine) {
+    [data-player-title-scroll]:hover .podcast-title-marquee {
+      animation-play-state: paused;
+    }
   }
 
-  [data-player-title-scroll]:focus .podcast-title-marquee {
+  [data-player-title-scroll]:focus-visible .podcast-title-marquee {
     animation: none;
     transform: translateX(0);
   }

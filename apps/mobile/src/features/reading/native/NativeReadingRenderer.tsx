@@ -101,7 +101,12 @@ interface NativeReadingRendererProps {
     direction: ReadingScrollDirection;
   }) => void;
   onScrollActivityChange?: (isScrolling: boolean) => void;
-  onScrollPositionChange?: (offset: number, viewportHeight?: number) => void;
+  onScrollPositionChange?: (
+    offset: number,
+    viewportHeight?: number,
+    userDriven?: boolean,
+  ) => void;
+  contentTopInset?: number;
   onUserScrollBegin?: () => void;
   onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
   initialSentenceIndex?: number | null;
@@ -293,6 +298,7 @@ const NativeReadingRendererBase = forwardRef<
     onViewableItemRangeChange,
     onScrollActivityChange,
     onScrollPositionChange,
+    contentTopInset = 0,
     onUserScrollBegin,
     onBenchmarkEvent,
     initialSentenceIndex,
@@ -722,13 +728,13 @@ const NativeReadingRendererBase = forwardRef<
   );
   const estimatedItemOffsets = useMemo(() => {
     const offsets = new Map<number, number>();
-    let offset = 0;
+    let offset = contentTopInset;
     nodes.forEach((node, index) => {
       offsets.set(index, offset);
       offset += getEstimatedReadingItemSize(index, node);
     });
     return offsets;
-  }, [nodes]);
+  }, [contentTopInset, nodes]);
 
   // FlatList treats getItemLayout as authoritative and stops recording actual
   // cell layouts. Our CellRenderer still measures them, so fold those height
@@ -1975,6 +1981,7 @@ const NativeReadingRendererBase = forwardRef<
   return (
     <GestureDetector gesture={continuation.gesture}>
       <FlatList
+        testID="native-reading-list"
         ref={listRef}
         data={nodes}
         CellRendererComponent={CellRendererComponent}
@@ -2025,7 +2032,11 @@ const NativeReadingRendererBase = forwardRef<
         }) => {
           const { contentOffset, contentSize, layoutMeasurement } =
             event.nativeEvent;
-          onScrollPositionChange?.(contentOffset.y, layoutMeasurement?.height);
+          onScrollPositionChange?.(
+            contentOffset.y,
+            layoutMeasurement?.height,
+            isDraggingRef.current || isMomentumRef.current,
+          );
           scheduleScrollIdle();
           const nextScrollOffset = contentOffset.y;
           const previousScrollOffset = scrollOffsetRef.current;
@@ -2160,7 +2171,10 @@ const NativeReadingRendererBase = forwardRef<
         onTouchCancel={continuation.resetPullProgress}
         viewabilityConfig={viewabilityConfigRef.current}
         style={themedStyles.list}
-        contentContainerStyle={themedStyles.contentContainer}
+        contentContainerStyle={[
+          themedStyles.contentContainer,
+          { paddingTop: contentTopInset },
+        ]}
       />
     </GestureDetector>
   );

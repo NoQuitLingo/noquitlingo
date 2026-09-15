@@ -93,7 +93,12 @@ interface NativePinnedReadingRendererProps {
     direction: ReadingScrollDirection;
   }) => void;
   onScrollActivityChange?: (isScrolling: boolean) => void;
-  onScrollPositionChange?: (offset: number, viewportHeight?: number) => void;
+  onScrollPositionChange?: (
+    offset: number,
+    viewportHeight?: number,
+    userDriven?: boolean,
+  ) => void;
+  contentTopInset?: number;
   onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
   debugLabel?: string;
   showChunkMarkers?: boolean;
@@ -301,6 +306,7 @@ const NativePinnedReadingRendererBase = forwardRef<
     onViewableItemRangeChange,
     onScrollActivityChange,
     onScrollPositionChange,
+    contentTopInset = 0,
     onBenchmarkEvent,
     debugLabel,
     showChunkMarkers = false,
@@ -1352,7 +1358,10 @@ const NativePinnedReadingRendererBase = forwardRef<
         ref={scrollRef}
         testID="pinned-reading-renderer"
         style={themedStyles.scrollView}
-        contentContainerStyle={themedStyles.contentContainer}
+        contentContainerStyle={[
+          themedStyles.contentContainer,
+          { paddingTop: contentTopInset },
+        ]}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="always"
         onScrollBeginDrag={() => {
@@ -1395,7 +1404,11 @@ const NativePinnedReadingRendererBase = forwardRef<
         onScroll={(event) => {
           const { contentOffset, contentSize, layoutMeasurement } =
             event.nativeEvent;
-          onScrollPositionChange?.(contentOffset.y, layoutMeasurement?.height);
+          onScrollPositionChange?.(
+            contentOffset.y,
+            layoutMeasurement?.height,
+            isDraggingRef.current || isMomentumRef.current,
+          );
           const nextOffsetY = contentOffset.y;
           const previousOffsetY = scrollOffsetRef.current;
           // Scroll events can carry geometry from before an appended chunk was
