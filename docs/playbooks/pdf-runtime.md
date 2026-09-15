@@ -220,8 +220,14 @@ describe:
   metadata from one backend with asset bytes from another.
 
 `GET /api/content/asset?...&path=document` is the authenticated PDF byte source
-and supports Range requests. The PDF.js worker is not loaded from this endpoint;
-it is part of the Web application bundle.
+and supports Range requests. Cross-origin native WebViews (for example Vite
+`:5173` calling backend `:8000`) first send an authenticated `HEAD` capability
+probe. CORS must allow both `HEAD` and `GET`, authorization/range request headers,
+and expose the length/range response headers. An allowed origin alone is not
+enough: a missing `HEAD` method rejects the preflight before document loading.
+Keep the explicit origin allowlist; do not bypass this failure with wildcard CORS
+or a full-file download fallback. The PDF.js worker is not loaded from this
+endpoint; it is part of the Web application bundle.
 
 ## Client Directory Cache And Resume
 

@@ -883,7 +883,8 @@ def configure_cors(app: FastAPI) -> None:
         CORSMiddleware,
         allow_origins=cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+        # Native PDF WebViews probe authenticated assets before Range reads.
+        allow_methods=["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
         allow_headers=["*"],
         expose_headers=DIAGNOSTIC_EXPOSE_HEADERS,
     )

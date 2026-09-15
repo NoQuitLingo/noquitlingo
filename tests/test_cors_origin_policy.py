@@ -1,3 +1,4 @@
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -22,12 +23,13 @@ def _preflight(
     client: TestClient,
     origin: str,
     request_headers: str = "content-type",
+    request_method: str = "GET",
 ):
     return client.options(
         "/health",
         headers={
             "Origin": origin,
-            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Method": request_method,
             "Access-Control-Request-Headers": request_headers,
         },
     )
@@ -51,7 +53,39 @@ def test_custom_cors_allowlist_applied(monkeypatch):
     )
 
 
-def test_custom_cors_allowlist_blocks_other_origins(monkeypatch):
+@pytest.mark.parametrize("method", ["HEAD", "GET"])
+def test_pdf_document_preflight_allows_authenticated_head_and_range(
+    monkeypatch, method
+):
+    origin = "http://192.168.0.101:5173"
+    app = _build_app(
+        monkeypatch,
+        debug="false",
+        allowed_origins=[origin],
+        allow_all=False,
+    )
+    client = TestClient(app)
+
+    response = client.options(
+        "/api/content/asset",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": method,
+            "Access-Control-Request-Headers": "authorization,range",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
+    assert method in response.headers["access-control-allow-methods"].split(", ")
+    assert {"authorization", "range"} <= {
+        value.strip().lower()
+        for value in response.headers["access-control-allow-headers"].split(",")
+    }
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+def test_custom_cors_allowlist_blocks_other_origins(monkeypatch, method):
     app = _build_app(
         monkeypatch,
         debug="false",
@@ -60,10 +94,23 @@ def test_custom_cors_allowlist_blocks_other_origins(monkeypatch):
     )
     client = TestClient(app)
 
-    response = _preflight(client, "https://not-allowed.example.com")
+    response = _preflight(
+        client, "https://not-allowed.example.com", request_method=method
+    )
 
     assert response.status_code == 400
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_cors_does_not_allow_arbitrary_methods(monkeypatch):
+    origin = "https://demo.example.com"
+    app = _build_app(
+        monkeypatch, debug="false", allowed_origins=[origin], allow_all=False
+    )
+    response = _preflight(TestClient(app), origin, request_method="TRACE")
+
+    assert response.status_code == 400
+    assert "TRACE" not in response.headers["access-control-allow-methods"]
 
 
 def test_debug_mode_includes_local_dev_origins(monkeypatch):
