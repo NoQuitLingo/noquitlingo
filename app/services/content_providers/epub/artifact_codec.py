@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -11,6 +11,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.models.content.content_schemas import ContentBlock
+from app.services.content_providers.epub.scratch import DiskText
 from app.services.content_providers.epub.rich_content import (
     CssPropertyDisposition,
     ParsedEpubArtifact,
@@ -250,6 +251,8 @@ def artifact_from_envelope(
 
 
 def _json_value(value: Any) -> Any:
+    if isinstance(value, DiskText):
+        return str(value)
     if value is None or isinstance(value, (bool, int, float, str)):
         return value
     if isinstance(value, Enum):
@@ -302,11 +305,57 @@ def _iter_canonical_json_tokens(
     state: _CanonicalStreamState | None = None,
 ) -> Iterator[bytes]:
     if isinstance(value, _CanonicalJsonSegment):
+        offset = state.position if state else 0
+        digest = hashlib.sha256()
+        for token in _iter_canonical_json_tokens(value.value_factory(), state=state):
+            if state is not None and value.fragment_kind is not None:
+                digest.update(token)
+            yield token
+        if state is not None and value.fragment_kind is not None:
+            state.fragments.append(
+                EpubArtifactJsonFragmentLayout(
+                    kind=value.fragment_kind,
+                    ordinal=value.fragment_ordinal,
+                    offset=offset,
+                    length=state.position - offset,
+                    sha256=digest.hexdigest(),
+                )
+            )
+        return
+    if isinstance(value, DiskText):
+        yield _observed_token(b'"', state)
+        for part in value.parts():
+            yield _observed_token(canonical_json_bytes(part)[1:-1], state)
+        yield _observed_token(b'"', state)
+        return
+    if isinstance(value, RichBlock):
+        yield _observed_token(canonical_json_bytes(_rich_block_payload(value)), state)
+        return
+    if isinstance(
+        value,
+        (
+            RichEvent,
+            RichSentenceSpan,
+            SourceDisposition,
+            SourceTextRange,
+            CssPropertyDisposition,
+        ),
+    ):
         yield _observed_token(
-            canonical_json_bytes(value.value_factory()),
+            canonical_json_bytes(
+                {field.name: getattr(value, field.name) for field in fields(value)}
+            ),
             state,
-            fragment_kind=value.fragment_kind,
-            fragment_ordinal=value.fragment_ordinal,
+        )
+        return
+    if isinstance(value, (RichDocument, RichInlineSpan)):
+        yield from _iter_canonical_json_tokens(
+            _LazyJsonObject(
+                lambda: (
+                    (field.name, getattr(value, field.name)) for field in fields(value)
+                )
+            ),
+            state=state,
         )
         return
     if isinstance(value, Enum):
@@ -423,21 +472,20 @@ def _artifact_semantic_stream_value(artifact: ParsedEpubArtifact) -> _LazyJsonOb
             ),
             (
                 "documents",
-                _LazyJsonArray(
-                    lambda: (
-                        _CanonicalJsonSegment(
-                            lambda document=document: _document_payload(document)
-                        )
-                        for document in artifact.documents
-                    )
-                ),
+                _LazyJsonArray(lambda: (document for document in artifact.documents)),
             ),
             (
                 "articles",
                 _LazyJsonArray(
                     lambda: (
                         _CanonicalJsonSegment(
-                            lambda article=article: _article_payload(article),
+                            lambda article=article: _LazyJsonObject(
+                                lambda: (
+                                    (str(key), value)
+                                    for key, value in article.items()
+                                    if key not in {"artifact_key", "parse_report"}
+                                )
+                            ),
                             fragment_kind="article",
                             fragment_ordinal=ordinal,
                         )
@@ -542,11 +590,13 @@ def epub_package_from_payload(
 
 
 def _article_payload(article: Mapping[str, Any]) -> dict[str, Any]:
-    payload = {str(key): _json_value(value) for key, value in article.items()}
-    payload.pop("artifact_key", None)
-    # The whole-book report is stored once and rebound after load.
-    payload.pop("parse_report", None)
-    return payload
+    # Filter whole-book diagnostics BEFORE recursively converting values. A
+    # report copied for every unit otherwise makes serialization quadratic.
+    return {
+        str(key): _json_value(value)
+        for key, value in article.items()
+        if key not in {"artifact_key", "parse_report"}
+    }
 
 
 def _parse_report_payload(report: Mapping[str, Any]) -> dict[str, Any]:
@@ -684,7 +734,7 @@ def _document_payload(document: RichDocument) -> dict[str, Any]:
         "parser_mode": document.parser_mode,
         "status": document.status,
         "title": document.title,
-        "text": document.text,
+        "text": str(document.text),
         "blocks": [_rich_block_payload(block) for block in document.blocks],
         "events": [
             {

@@ -118,6 +118,25 @@ Useful EPUB options:
 - `--suite-timeout-seconds <SECONDS>` bounds each full revision run and the
   performance subprocess.
 
+### Oversized single-XHTML memory regression
+
+The production-candidate probe can generate a deterministic single-document EPUB,
+run it under the normal worker RSS supervisor (no time deadline), and verify every
+indexed sentence against an independently generated ordered-text digest:
+
+```bash
+uv run python scripts/benchmarks/_epub_candidate_probe.py --synthetic-paragraphs 80000 --max-rss-mib 768 --output .local/benchmarks/oversized-epub.json
+```
+
+Start smaller to check the environment, then increase paragraph count. This uses
+temporary disk storage and may take minutes; it never imports content into the
+application database. For a real book, replace `--synthetic-paragraphs` with
+`--input <EPUB_PATH>`. Record peak RSS, wall time, artifact key and index counts.
+Run the real-corpus A/B as well: successful completion under a cap is not proof
+that CSS, source ranges, images, locators, migration maps or article text survived.
+Keep the original failed bounded run and any uncapped baseline measurements as
+separate evidence; never raise the production cap to make a benchmark green.
+
 ### Calibre EPUB structural reference
 
 Use `epub-reference` when correctness must be checked against the DOM prepared
@@ -194,6 +213,8 @@ SHA-256 values; they do not contain the input root. Reports may contain logical
 filenames and therefore remain local even though they exclude absolute paths.
 
 Correctness comes before speed:
+
+- **Lower-level EPUB revision isolation:** `_epub_runner._load_provider_type` currently loads only the historical provider file and imports its helpers from the current checkout. That is not a valid before/after oracle for changes in the canonical parser, codec, planner, or shared services. For those changes, use immutable pre-change reference ledgers, or run the current measurement harness separately against complete `git archive` source snapshots, then use the existing comparator/migration analyzer on the two outputs. Record the full baseline revision, frozen candidate patch hash and identical input manifest. Do not claim lower-level parity or historical performance from the provider-only loader; its in-process alternating performance mode has the same isolation limitation. Archive copies are not Git worktrees and must stay under ignored local storage.
 
 - MDict compares completion/error status, record counts, ordered content
   hashes, and optional reference parity before reporting speedups.

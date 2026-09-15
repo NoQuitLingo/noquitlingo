@@ -24,7 +24,9 @@ MAX_EPUB_ENTRY_COUNT = 10_000
 MAX_EPUB_EXPANDED_BYTES = 512 * 1024 * 1024
 MAX_EPUB_COMPRESSION_RATIO = 100
 MAX_EPUB_ENTRY_BYTES = 64 * 1024 * 1024
-MAX_EPUB_XHTML_BYTES = 8 * 1024 * 1024
+# Large XHTML uses worker-private disk-backed DOM/records, not a whole
+# BeautifulSoup chapter in RAM. Keep the same hard expanded-entry ceiling.
+MAX_EPUB_XHTML_BYTES = MAX_EPUB_ENTRY_BYTES
 _XHTML_SUFFIXES = (".xhtml", ".html", ".htm")
 _WINDOWS_DRIVE_PATH_RE = re.compile(r"^[A-Za-z]:")
 

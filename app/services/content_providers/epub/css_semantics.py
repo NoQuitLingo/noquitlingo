@@ -10,6 +10,7 @@ from types import MappingProxyType
 from typing import Any
 
 import soupsieve
+from app.services.content_providers.epub.disk_dom import iter_tags, node_identity
 import tinycss2
 from bs4 import BeautifulSoup, Tag
 
@@ -178,16 +179,16 @@ class CssSemanticResult:
 
     def semantics_for(self, tag: Tag | None) -> frozenset[str]:
         return (
-            self.semantic_kinds_by_tag.get(id(tag), frozenset())
+            self.semantic_kinds_by_tag.get(node_identity(tag), frozenset())
             if tag is not None
             else frozenset()
         )
 
     def is_display_none(self, tag: Tag) -> bool:
-        return id(tag) in self.display_none_tag_ids
+        return node_identity(tag) in self.display_none_tag_ids
 
     def is_visibility_hidden(self, tag: Tag | None) -> bool:
-        return tag is not None and id(tag) in self.visibility_hidden_tag_ids
+        return tag is not None and node_identity(tag) in self.visibility_hidden_tag_ids
 
 
 @dataclass(frozen=True)
@@ -280,7 +281,7 @@ def resolve_css_semantics(
             dispositions[("invalid", property_name)] += 1
 
     inline_declarations: list[tuple[Tag, tuple[_Declaration, ...]]] = []
-    for tag in soup.find_all(True):
+    for tag in iter_tags(soup):
         style = str(tag.get("style") or "")
         if not style:
             continue
@@ -367,11 +368,11 @@ def resolve_css_semantics(
                 )
                 _apply_cascade(cascaded, tag, declaration, priority)
                 matched_supported_tags.setdefault(declaration.property_name, set()).add(
-                    id(tag)
+                    node_identity(tag)
                 )
 
     for inline_index, (tag, declarations) in enumerate(inline_declarations, start=1):
-        if id(tag) not in potential_tags:
+        if node_identity(tag) not in potential_tags:
             continue
         for declaration_index, declaration in enumerate(declarations):
             _apply_cascade(
@@ -388,7 +389,7 @@ def resolve_css_semantics(
                 ),
             )
             matched_supported_tags.setdefault(declaration.property_name, set()).add(
-                id(tag)
+                node_identity(tag)
             )
 
     root = soup.find("html") or soup.find("body") or soup
@@ -396,6 +397,7 @@ def resolve_css_semantics(
     display_none_tag_ids: set[int] = set()
     visibility_hidden_tag_ids: set[int] = set()
     protected_tag_ids: set[int] = set()
+    semantic_sets: dict[tuple[str, ...], frozenset[str]] = {}
 
     def walk(
         tag: Tag,
@@ -408,7 +410,7 @@ def resolve_css_semantics(
         parent_semantics: frozenset[str] = frozenset(),
         parent_display_none: bool = False,
     ) -> None:
-        specified = cascaded.get(id(tag), {})
+        specified = cascaded.get(node_identity(tag), {})
         font_style = _computed_font_style(
             specified.get("font-style"), parent_font_style
         )
@@ -444,23 +446,25 @@ def resolve_css_semantics(
             semantics.add("strikethrough")
         if vertical_semantic is not None:
             semantics.add(vertical_semantic)
-        frozen_semantics = frozenset(semantics)
-        semantic_kinds_by_tag[id(tag)] = frozen_semantics
+        key = tuple(sorted(semantics))
+        frozen_semantics = semantic_sets.setdefault(key, frozenset(semantics))
+        if frozen_semantics:
+            semantic_kinds_by_tag[node_identity(tag)] = frozen_semantics
 
         if display_none:
-            display_none_tag_ids.add(id(tag))
+            display_none_tag_ids.add(node_identity(tag))
         if visibility in {"hidden", "collapse"}:
-            visibility_hidden_tag_ids.add(id(tag))
+            visibility_hidden_tag_ids.add(node_identity(tag))
         if (
             frozen_semantics != parent_semantics
             or own_display_none
             or visibility != parent_visibility
         ):
-            protected_tag_ids.add(id(tag))
+            protected_tag_ids.add(node_identity(tag))
 
         if display_none:
-            for descendant in tag.find_all(True):
-                display_none_tag_ids.add(id(descendant))
+            for descendant in iter_tags(tag):
+                display_none_tag_ids.add(node_identity(descendant))
             return
         for child in tag.children:
             if isinstance(child, Tag):
@@ -943,11 +947,11 @@ def _add_potential_tag(
     tag: Tag,
     declarations: tuple[_Declaration, ...],
 ) -> None:
-    potential_tags[id(tag)] = tag
+    potential_tags[node_identity(tag)] = tag
     for ancestor in tag.parents:
         if not isinstance(ancestor, Tag):
             continue
-        potential_tags[id(ancestor)] = ancestor
+        potential_tags[node_identity(ancestor)] = ancestor
         if len(potential_tags) >= _MAX_MATCHED_TAGS:
             return
     if any(
@@ -956,8 +960,8 @@ def _add_potential_tag(
         for declaration in declarations
         if _is_positive(declaration)
     ):
-        for descendant in tag.find_all(True):
-            potential_tags[id(descendant)] = descendant
+        for descendant in iter_tags(tag):
+            potential_tags[node_identity(descendant)] = descendant
             if len(potential_tags) >= _MAX_MATCHED_TAGS:
                 return
 
@@ -968,7 +972,7 @@ def _apply_cascade(
     declaration: _Declaration,
     priority: tuple[int, int, int, int, int, int],
 ) -> None:
-    tag_values = cascaded.setdefault(id(tag), {})
+    tag_values = cascaded.setdefault(node_identity(tag), {})
     previous = tag_values.get(declaration.property_name)
     if previous is None or priority >= previous.priority:
         tag_values[declaration.property_name] = _CascadeValue(

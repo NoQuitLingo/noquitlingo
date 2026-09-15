@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 
 from app.config import settings
+from app.services.content.reading.epub_worker import epub_worker_slot
 from app.services.content_providers.epub.artifact_store import (
     EpubArtifactAccessBackfillResult,
     FilesystemEpubArtifactStore,
@@ -149,14 +150,15 @@ async def backfill_missing_epub_access_sidecars(
 
     for artifact_key in missing:
         try:
-            result = await run_in_fresh_process(
-                _backfill_one_access_sidecar,
-                str(store.root),
-                artifact_key,
-                timeout_seconds=settings.CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS
-                or None,
-                max_rss_bytes=settings.CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES,
-            )
+            async with epub_worker_slot():
+                result = await run_in_fresh_process(
+                    _backfill_one_access_sidecar,
+                    str(store.root),
+                    artifact_key,
+                    timeout_seconds=settings.CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS
+                    or None,
+                    max_rss_bytes=settings.CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES,
+                )
         except Exception as exc:
             counters["failed"] += 1
             logger.warning(

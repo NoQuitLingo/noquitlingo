@@ -1,10 +1,26 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
+import io
+import json
+import pickle
+import asyncio
+import random
+
+from app.services.content_providers.epub import (
+    document_parser,
+    artifact as artifact_module,
+)
+from app.services.content_providers.epub.scratch import EpubScratch
+from app.services.content.reading.epub_worker import epub_worker_slot
 
 import pytest
 
-from app.services.content_providers.epub.access_scan import scan_access_metadata
+from app.services.content_providers.epub.access_scan import (
+    scan_access_metadata,
+    _CanonicalReader,
+)
 from app.services.content_providers.epub.artifact import build_parsed_epub_artifact
 from app.services.content_providers.epub.artifact_codec import (
     EpubArtifactCodecError,
@@ -79,6 +95,253 @@ def test_access_scan_matches_codec_layout_without_whole_artifact_load(
     monkeypatch.setattr(store, "load", no_load)
     if store.can_publish_access_sidecars():
         assert store.backfill_access_sidecar(artifact.artifact_key).status == "created"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<style>:root { text-decoration:underline } :scope p:last-child { vertical-align:super } "
+        "section:has(p:last-child) > p:first-child { font-weight:bold } "
+        "p + p { font-style:italic } .hidden { display:none } "
+        ".hide { visibility:hidden } .show { visibility:visible }</style>"
+        "<section><p><span><span>First sentence.</span></span> Second sentence. 第三句。</p>"
+        '<p class="hidden">Hidden legacy sentence.</p><p class="hide">Hidden <span class="show">Visible again.</span></p></section>',
+        '<a name="chapter"/><h1>Chapter One</h1><p>One. Two. Three.</p>'
+        '<div>Before <img src="image.png" alt="caption"/> after.</div>'
+        '<h1 id="two">Chapter Two</h1><p>Four. Five. Six.</p>'
+        '<ol start="4"><li>A sentence.<ul><li>Nested text.</li></ul>Tail.</li><li value="9">Last sentence.</li></ol>'
+        "<pre>\n  indentation\n\tretained\n</pre><!-- not body text -->",
+        '<h1>Broken markup</h1><p><a href="#n">One.<p>Two.</a> Three.</p>',
+        'Loose text. Another sentence. Third sentence.<img src="image.png" alt="image"/>',
+    ],
+)
+def test_disk_dom_and_record_spilling_preserve_canonical_bytes(
+    tmp_path, monkeypatch, body
+):
+    source = write_epub_fixture(
+        tmp_path / "parity.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="body", href="body.xhtml", title="Parity", body=body
+                )
+            ],
+            spine_ids=["body"],
+        ),
+    )
+    package = read_epub_package(source)
+    normal = build_parsed_epub_artifact(package)
+    monkeypatch.setattr(document_parser, "EPUB_DISK_DOM_THRESHOLD_BYTES", 0)
+    monkeypatch.setattr(artifact_module, "EPUB_DISK_DOM_THRESHOLD_BYTES", 0)
+    spilled = build_parsed_epub_artifact(package, spill_documents=True)
+    assert normal.artifact_key == spilled.artifact_key
+    assert b"".join(iter_artifact_envelope_bytes(normal)) == b"".join(
+        iter_artifact_envelope_bytes(spilled)
+    )
+    from app.services.content.core.content_catalog_service import (
+        _build_valid_epub_articles,
+    )
+    from app.services.content_providers.epub_provider import EpubProvider
+
+    provider = EpubProvider()
+
+    def project(value, indexing):
+        return _build_valid_epub_articles(
+            provider,
+            "parity.epub",
+            include_index_metadata=True,
+            articles_payload=list(
+                artifact_module.project_artifact_articles(value, for_indexing=indexing)
+            ),
+        )
+
+    expected = project(normal, False)
+    actual = project(spilled, True)
+    assert expected == actual
+    # No SQLite connection, handle or worker-private sequence may cross IPC.
+    assert pickle.loads(pickle.dumps(actual)) == expected
+
+
+def test_index_materialization_does_not_clone_whole_book_reports_per_unit(artifacts):
+    from app.services.content.core.content_catalog_service import (
+        _build_valid_epub_articles,
+    )
+    from app.services.content_providers.epub_provider import EpubProvider
+
+    articles = list(
+        artifact_module.project_artifact_articles(artifacts[1], for_indexing=True)
+    )
+    report = articles[0]["parse_report"]
+    assert all(article["parse_report"] is report for article in articles)
+    units = _build_valid_epub_articles(
+        EpubProvider(),
+        "book.epub",
+        include_index_metadata=True,
+        articles_payload=articles,
+    )
+    # A small report is enough to detect the alias break which becomes quadratic
+    # for real books with thousands of physical documents and logical units.
+    assert all(unit["epub_parse_report"] is report for unit in units)
+    assert isinstance(
+        units[0]["document_spans"][0]["previous_sentence_anchor_pairs"], list
+    )
+    assert pickle.loads(pickle.dumps(units)) == units
+    json.dumps(units)  # The shared report is already plain JSON, not worker storage.
+
+
+def test_reference_ledger_materializes_worker_private_values(artifacts, monkeypatch):
+    from scripts.benchmarks._epub_reference_ledger import build_lumora_ledger
+    from pathlib import Path
+
+    path = Path(artifacts[0].package.epub_path)
+    normal = build_lumora_ledger(path)
+    monkeypatch.setattr(document_parser, "EPUB_DISK_DOM_THRESHOLD_BYTES", 0)
+    monkeypatch.setattr(artifact_module, "EPUB_DISK_DOM_THRESHOLD_BYTES", 0)
+    spilled = build_lumora_ledger(path)
+    normal.pop("elapsed_seconds")
+    spilled.pop("elapsed_seconds")
+    assert spilled == normal
+
+
+def test_disk_dom_subtree_traversal_does_not_scan_following_chapters():
+    from app.services.content_providers.epub.disk_dom import iter_tags
+
+    content = (
+        "<html><body>" + "<p><em>Text.</em></p>" * 200 + "</body></html>"
+    ).encode()
+    soup, _, _ = document_parser._parse_markup(content, disk_backed=True)
+    paragraph = soup.find("p")
+    statements = []
+    paragraph._dom.db.set_trace_callback(statements.append)
+    assert [tag.name for tag in iter_tags(paragraph)] == ["em"]
+    # CSS hiding/inheritance traverses individual subtrees repeatedly. This
+    # work must depend on the selected subtree, not the rest of the chapter.
+    assert len(statements) < 20
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16", "windows-1252"])
+def test_disk_dom_preserves_declared_encoding_and_whitespace(encoding):
+    content = (
+        f'<?xml version="1.0" encoding="{encoding}"?>'
+        "<html><head><title>Café</title></head><body>"
+        "<pre>\n  Café\n\tindented\n</pre><p>First <em>sentence</em>. Last.</p>"
+        "</body></html>"
+    ).encode(encoding)
+    normal, mode, warnings = document_parser._parse_markup(content)
+    disk, disk_mode, disk_warnings = document_parser._parse_markup(
+        content, disk_backed=True
+    )
+    assert (disk_mode, disk_warnings) == (mode, warnings)
+    assert disk.get_text() == normal.get_text()
+    assert disk.find("pre").get_text() == normal.find("pre").get_text()
+
+
+def test_disk_legacy_alignment_matches_in_memory_with_duplicates_and_gaps():
+    randomizer = random.Random(42)
+    scratch = EpubScratch()
+    vocabulary = ["A.", "B.", "Repeated.", "é.", "漢字。", "\x00"]
+    for _ in range(200):
+        previous = tuple(
+            randomizer.choice(vocabulary) for _ in range(randomizer.randrange(20))
+        )
+        current = tuple(
+            randomizer.choice(vocabulary) for _ in range(randomizer.randrange(20))
+        )
+        expected = document_parser._ordered_unique_sentence_pairs(previous, current)
+        actual = document_parser._ordered_unique_sentence_pairs(
+            scratch.sequence(previous), scratch.sequence(current), scratch=scratch
+        )
+        assert tuple(actual) == expected
+
+
+def test_scratch_sequences_preserve_slices_sorting_and_unicode_text():
+    scratch = EpubScratch()
+    values = scratch.sequence([{"order": 2}, {"order": 0}, {"order": 1}])
+    values.sort(key=lambda value: value["order"])
+    assert list(values[::-1]) == [{"order": 2}, {"order": 1}, {"order": 0}]
+    assert list(values[1:][::-1]) == [{"order": 2}, {"order": 1}]
+    values.append({"order": 3})
+    assert list(values) == [{"order": index} for index in range(4)]
+    text = scratch.joined_text(['quoted " text', "漢字\n", "😀"])
+    from app.services.content_providers.epub.artifact_codec import (
+        iter_canonical_json_bytes,
+        canonical_json_bytes,
+    )
+
+    assert b"".join(iter_canonical_json_bytes(text)) == canonical_json_bytes(str(text))
+
+
+@pytest.mark.asyncio
+async def test_epub_worker_slot_serializes_jobs_and_releases_after_cancellation():
+    entered = asyncio.Event()
+    second_entered = asyncio.Event()
+    finished = asyncio.Event()
+
+    async def wait(signal):
+        async with epub_worker_slot():
+            signal.set()
+            await finished.wait()
+
+    first = asyncio.create_task(wait(entered))
+    await entered.wait()
+    second = asyncio.create_task(wait(second_entered))
+    await asyncio.sleep(0)
+    assert not second_entered.is_set()
+    second.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await second
+    first.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    async with asyncio.timeout(1):
+        async with epub_worker_slot():
+            pass
+
+
+def test_access_projection_does_not_assemble_large_discarded_strings():
+    from app.services.content_providers.epub.artifact_codec import canonical_json_bytes
+
+    encoded = canonical_json_bytes(
+        {"full_text": '漢字 😀 quoted " text\\\n' * 100000, "title": "Kept"}
+    )
+
+    class Reader(_CanonicalReader):
+        maximum_buffer = 0
+
+        def fill(self):
+            result = super().fill()
+            self.maximum_buffer = max(self.maximum_buffer, len(self.buffer))
+            return result
+
+    reader = Reader(io.StringIO(encoded.decode("utf-8")))
+    assert reader.projected_value(fields={"title"}) == {"title": "Kept"}
+    assert not reader.peek()
+    assert reader.envelope_digest.digest() == hashlib.sha256(encoded).digest()
+    assert reader.maximum_buffer <= 64 * 1024 + 5
+
+
+@pytest.mark.parametrize("chunk_size", [1, 2, 3, 5, 7])
+def test_discarded_string_validation_handles_escape_chunk_boundaries(chunk_size):
+    from app.services.content_providers.epub.artifact_codec import canonical_json_bytes
+
+    encoded = canonical_json_bytes('漢字 😀 " \\ \n \t \r \x00 \b')
+
+    class Stream(io.StringIO):
+        def read(self, size=-1):
+            return super().read(min(size, chunk_size))
+
+    reader = _CanonicalReader(Stream(encoded.decode("utf-8")))
+    assert reader.projected_value(retain=False) is None
+    assert not reader.peek()
+    assert reader.envelope_digest.digest() == hashlib.sha256(encoded).digest()
+
+
+@pytest.mark.parametrize(
+    "encoded", [r'"\/"', r'"\u0041"', r'"\ud800"', '"unfinished', '"\n"', r'"bad\q"']
+)
+def test_discarded_strings_still_reject_invalid_or_noncanonical_json(encoded):
+    with pytest.raises(EpubArtifactCodecError):
+        _CanonicalReader(io.StringIO(encoded)).projected_value(retain=False)
 
 
 @pytest.mark.parametrize("damage", ["payload", "header", "trailing", "truncated"])

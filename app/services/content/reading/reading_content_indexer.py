@@ -365,12 +365,15 @@ def _build_entries_for_filename(filename: str) -> EpubIndexCandidate:
 async def _build_epub_candidate_in_fresh_process(
     filename: str,
 ) -> EpubIndexCandidate:
-    return await run_in_fresh_process(
-        _build_entries_for_filename,
-        filename,
-        timeout_seconds=settings.CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS or None,
-        max_rss_bytes=settings.CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES,
-    )
+    from app.services.content.reading.epub_worker import epub_worker_slot
+
+    async with epub_worker_slot():
+        return await run_in_fresh_process(
+            _build_entries_for_filename,
+            filename,
+            timeout_seconds=settings.CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS or None,
+            max_rss_bytes=settings.CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES,
+        )
 
 
 def _zero_indexable_candidate_error(candidate: EpubIndexCandidate) -> str:

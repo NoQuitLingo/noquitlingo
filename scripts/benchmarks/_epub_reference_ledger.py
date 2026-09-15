@@ -1037,6 +1037,7 @@ def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
         build_parsed_epub_artifact,
         project_artifact_articles,
     )
+    from app.services.content_providers.epub.artifact_codec import _json_value
     from app.services.content_providers.epub.document_parser import (
         compare_image_projection,
     )
@@ -1047,7 +1048,9 @@ def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
     started = time.perf_counter()
     package = read_epub_package(epub_path)
     artifact = build_parsed_epub_artifact(package)
-    articles = artifact.articles
+    # The offline ledger deliberately materializes a full comparison payload;
+    # worker-private lazy values must not leak into JSON or scalar operations.
+    articles = tuple(_json_value(article) for article in artifact.articles)
 
     class ArtifactBackedProjectionProvider(EpubProvider):
         """Expose one immutable artifact through the canonical candidate facade."""
@@ -1240,6 +1243,7 @@ def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
             }
             for disposition in document.dispositions
         ]
+        document_text = str(document.text)
         document_payload: dict[str, Any] = {
             "document": document.document_path,
             "spine_index": document.spine_index,
@@ -1248,9 +1252,9 @@ def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
             "parser_mode": document.parser_mode,
             "warnings": list(document.warnings),
             "error": document.error,
-            "text": document.text,
-            "text_length": len(document.text),
-            "text_sha256": hashlib.sha256(document.text.encode("utf-8")).hexdigest(),
+            "text": document_text,
+            "text_length": len(document_text),
+            "text_sha256": hashlib.sha256(document_text.encode("utf-8")).hexdigest(),
             "blocks": document_blocks,
             "events": events,
             "semantic_counts": dict(document.semantic_counts),

@@ -11,6 +11,17 @@ from app.services.content_providers.epub.document_parser import (
 from app.services.content_providers.epub.projection import project_rich_blocks
 
 
+@pytest.fixture(autouse=True, params=["memory", "disk"])
+def dom_storage(request, monkeypatch):
+    if request.param == "disk":
+        original = parser_module._parse_markup
+        monkeypatch.setattr(
+            parser_module,
+            "_parse_markup",
+            lambda content, **kwargs: original(content, disk_backed=True),
+        )
+
+
 def _parse(body: str, *, path: str = "Text/chapter.xhtml"):
     return parse_epub_document(
         (
@@ -748,13 +759,14 @@ def test_parser_captures_v7_evidence_before_compacting(monkeypatch):
     original_extract = parser_module._extract_v7_sentence_stream
     original_compact = parser_module._compact_neutral_spans
 
-    def tracked_extract(root, *, document_path, legacy_css=None):
+    def tracked_extract(root, *, document_path, legacy_css=None, scratch=None):
         calls.append("legacy")
         assert root.find("span") is not None
         return original_extract(
             root,
             document_path=document_path,
             legacy_css=legacy_css,
+            scratch=scratch,
         )
 
     def tracked_compact(root, *, protected_tag_ids=frozenset()):

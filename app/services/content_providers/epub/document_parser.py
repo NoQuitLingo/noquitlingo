@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import hashlib
+import io
+from array import array
 import posixpath
 import re
+import sqlite3
 import unicodedata
 import warnings as warnings_module
 from bisect import bisect_left, bisect_right
+from itertools import chain
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from contextlib import closing
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,6 +20,13 @@ from bs4 import BeautifulSoup, NavigableString, Tag, XMLParsedAsHTMLWarning
 from bs4.element import Comment, Declaration, Doctype, ProcessingInstruction
 from lxml import etree
 
+from app.services.content_providers.epub.scratch import EpubScratch
+from app.services.content_providers.epub.disk_dom import (
+    EPUB_DISK_DOM_THRESHOLD_BYTES,
+    iter_tags,
+    node_identity,
+    parse_disk_dom,
+)
 from app.services.content_providers.epub.asset_service import resolve_document_href
 from app.services.content_providers.epub.css_semantics import (
     CssSemanticResult,
@@ -146,6 +158,7 @@ _INLINE_SEMANTICS = {
     "u": "underline",
 }
 _CLOSING_PUNCTUATION = "\"'’”)]}»」』】）》〕〗〙〛"
+_NEXT_WORD_RE = re.compile(rf"[{re.escape(_CLOSING_PUNCTUATION)}“‘\s(\[{{]*([\w’'-]+)")
 _SENTENCE_BOUNDARY_RE = re.compile(
     rf"(?P<ascii_terminal>[.!?]+[{re.escape(_CLOSING_PUNCTUATION)}]*)\s+"
     rf"|(?P<cjk_terminal>[。！？]+[{re.escape(_CLOSING_PUNCTUATION)}]*)\s*"
@@ -211,9 +224,9 @@ class ImageProjectionComparison:
 class _CompactionInvariants:
     visible_text_sha256: str
     visible_text_length: int
-    fragments: tuple[tuple[str, str], ...]
-    semantics: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...]
-    resources: tuple[tuple[str, tuple[tuple[str, str], ...], str | None], ...]
+    fragments: bytes
+    semantics: bytes
+    resources: bytes
 
 
 class EpubDocumentCompactionError(RuntimeError):
@@ -274,8 +287,9 @@ def split_sentence_spans(text: str) -> tuple[RichSentenceSpan, ...]:
         terminal_end = match.end(terminal_group)
         next_start = match.end()
         before = normalized[start:terminal_end]
-        after = normalized[next_start:]
-        if not is_cjk_boundary and _is_protected_boundary(before, after):
+        if not is_cjk_boundary and _is_protected_boundary(
+            before, normalized, start=next_start
+        ):
             continue
         spans.append(RichSentenceSpan(start=start, end=terminal_end))
         start = next_start
@@ -283,13 +297,10 @@ def split_sentence_spans(text: str) -> tuple[RichSentenceSpan, ...]:
     return tuple(span for span in spans if span.end > span.start)
 
 
-def _is_protected_boundary(before: str, after: str) -> bool:
-    if not after:
+def _is_protected_boundary(before: str, after: str, *, start: int = 0) -> bool:
+    if start >= len(after):
         return False
-    next_word_match = re.match(
-        rf"[{re.escape(_CLOSING_PUNCTUATION)}“‘\s(\[{{]*([\w’'-]+)",
-        after,
-    )
+    next_word_match = _NEXT_WORD_RE.match(after, pos=start)
     next_word = next_word_match.group(1) if next_word_match else ""
     terminal = before.rstrip(_CLOSING_PUNCTUATION)
     if terminal.endswith(("!", "?")):
@@ -340,12 +351,14 @@ def _legacy_v7_inline_hidden_semantics(root: Tag) -> CssSemanticResult:
     """Reproduce v7's literal inline-style hiding for migration evidence."""
 
     hidden_tag_ids: set[int] = set()
-    for tag in (root, *root.find_all(True)):
+    for tag in chain((root,), iter_tags(root)):
         style = str(tag.get("style") or "").replace(" ", "").lower()
         if "display:none" not in style and "visibility:hidden" not in style:
             continue
-        hidden_tag_ids.add(id(tag))
-        hidden_tag_ids.update(id(descendant) for descendant in tag.find_all(True))
+        hidden_tag_ids.add(node_identity(tag))
+        hidden_tag_ids.update(
+            node_identity(descendant) for descendant in iter_tags(tag)
+        )
     return CssSemanticResult(
         semantic_kinds_by_tag={},
         display_none_tag_ids=frozenset(hidden_tag_ids),
@@ -360,7 +373,8 @@ def _extract_v7_sentence_stream(
     *,
     document_path: str,
     legacy_css: CssSemanticResult | None = None,
-) -> tuple[str, ...]:
+    scratch: EpubScratch | None = None,
+) -> Sequence[str]:
     """Project the pre-green-CSS sentence stream used by unit model v7."""
 
     resolved_legacy_css = legacy_css or _legacy_v7_inline_hidden_semantics(root)
@@ -369,18 +383,27 @@ def _extract_v7_sentence_stream(
         document_path=document_path,
         tag_paths=_build_tag_paths(root),
         css_semantics=resolved_legacy_css,
+        scratch=scratch,
     )
-    blocks = _assign_source_ranges(raw_blocks, document_path=document_path)
-    return tuple(sentence for block in blocks for sentence in block.sentences)
+    blocks = _assign_source_ranges(
+        raw_blocks, document_path=document_path, scratch=scratch
+    )
+    sentences = (sentence for block in blocks for sentence in block.sentences)
+    return scratch.sequence(sentences) if scratch else tuple(sentences)
 
 
 def _ordered_unique_sentence_pairs(
-    previous: tuple[str, ...], current: tuple[str, ...]
-) -> tuple[tuple[int, int], ...]:
+    previous: Sequence[str],
+    current: Sequence[str],
+    *,
+    scratch: EpubScratch | None = None,
+) -> Sequence[tuple[int, int]]:
     """Return unambiguous ordered anchors while allowing removed sentences."""
 
     if not previous:
         return ()
+    if scratch is not None:
+        return _disk_ordered_unique_sentence_pairs(previous, current, scratch)
     positions: defaultdict[str, list[int]] = defaultdict(list)
     for index, sentence in enumerate(current):
         positions[sentence].append(index)
@@ -412,36 +435,65 @@ def _ordered_unique_sentence_pairs(
     )
 
 
+def _disk_ordered_unique_sentence_pairs(previous, current, scratch):
+    """The same forward/backward uniqueness test, with indexed disk lookups."""
+    pairs = scratch.sequence()
+    with closing(sqlite3.connect("")) as db:
+        db.executescript("""
+            PRAGMA journal_mode=OFF;
+            PRAGMA synchronous=OFF;
+            PRAGMA cache_size=-4096;
+            PRAGMA temp_store=FILE;
+            CREATE TABLE sentences (ordinal INTEGER PRIMARY KEY, text TEXT NOT NULL);
+            CREATE INDEX sentence_positions ON sentences(text, ordinal);
+            CREATE TABLE forward (old_index INTEGER PRIMARY KEY, new_index INTEGER);
+        """)
+        db.executemany("INSERT INTO sentences VALUES (?, ?)", enumerate(current))
+        cursor = -1
+        for old_index, sentence in enumerate(previous):
+            row = db.execute(
+                "SELECT ordinal FROM sentences WHERE text=? AND ordinal>? ORDER BY ordinal LIMIT 1",
+                (sentence, cursor),
+            ).fetchone()
+            if row is not None:
+                cursor = row[0]
+                db.execute("INSERT INTO forward VALUES (?, ?)", (old_index, cursor))
+        cursor = len(current)
+        for old_index in range(len(previous) - 1, -1, -1):
+            row = db.execute(
+                "SELECT ordinal FROM sentences WHERE text=? AND ordinal<? ORDER BY ordinal DESC LIMIT 1",
+                (previous[old_index], cursor),
+            ).fetchone()
+            if row is None:
+                continue
+            cursor = row[0]
+            match = db.execute(
+                "SELECT new_index FROM forward WHERE old_index=?", (old_index,)
+            ).fetchone()
+            if match is not None and match[0] == cursor:
+                pairs.append((old_index, cursor), sort_key=old_index)
+    pairs.sorted = True
+    return pairs
+
+
 def _compact_neutral_spans(
     root: Tag, *, protected_tag_ids: frozenset[int] = frozenset()
 ) -> int:
     """Unwrap text-only transparent spans with one bottom-up tree scan."""
 
-    tags = list(root.find_all(True))
-    transparent_subtrees: dict[int, bool] = {}
-    candidates: list[Tag] = []
-    for tag in reversed(tags):
-        attributes = {str(key).lower() for key in tag.attrs}
-        is_transparent = (
-            _local_tag_name(tag) == "span"
-            and id(tag) not in protected_tag_ids
-            and attributes <= _TRANSPARENT_SPAN_ATTRIBUTES
-            and all(
-                transparent_subtrees.get(id(child), False)
-                for child in tag.children
-                if isinstance(child, Tag)
-            )
-        )
-        transparent_subtrees[id(tag)] = is_transparent
-        if is_transparent:
-            candidates.append(tag)
-
     compacted = 0
-    for candidate in candidates:
-        if candidate.parent is None:
-            continue
-        candidate.unwrap()
-        compacted += 1
+    for tag in iter_tags(root, reverse=True):
+        # Children have already been compacted. A transparent subtree is now
+        # text-only; no whole-chapter tag map or candidate list is necessary.
+        if (
+            _local_tag_name(tag) == "span"
+            and node_identity(tag) not in protected_tag_ids
+            and {str(key).lower() for key in tag.attrs} <= _TRANSPARENT_SPAN_ATTRIBUTES
+            and not any(isinstance(child, Tag) for child in tag.children)
+            and tag.parent is not None
+        ):
+            tag.unwrap()
+            compacted += 1
     if compacted:
         root.smooth()
     return compacted
@@ -459,14 +511,21 @@ def _compaction_invariants(
         include_image_alt=False,
         css_semantics=resolved_css,
     )
-    fragments: list[tuple[str, str]] = []
-    semantics: list[tuple[str, str, tuple[tuple[str, str], ...]]] = []
-    resources: list[tuple[str, tuple[tuple[str, str], ...], str | None]] = []
-    for tag in root.find_all(True):
+    # Only equality is required here. Hash ordered records rather than keeping
+    # two complete copies of a huge chapter's source evidence beside its DOM.
+    fragments = hashlib.sha256()
+    semantics = hashlib.sha256()
+    resources = hashlib.sha256()
+
+    def observe(digest, value):
+        digest.update(repr(value).encode("utf-8"))
+        digest.update(b"\x00")
+
+    for tag in iter_tags(root):
         name = _local_tag_name(tag)
         fragment = _tag_fragment(tag)
         if fragment:
-            fragments.append((name, fragment))
+            observe(fragments, (name, fragment))
         parent = tag.parent if isinstance(tag.parent, Tag) else None
         css_kinds = resolved_css.semantics_for(tag) - resolved_css.semantics_for(parent)
         semantic_kinds = [
@@ -475,26 +534,29 @@ def _compaction_invariants(
             if semantic is not None
         ]
         for semantic in dict.fromkeys(semantic_kinds):
-            semantics.append((name, semantic, tuple(sorted(_attributes(tag).items()))))
+            observe(
+                semantics, (name, semantic, tuple(sorted(_attributes(tag).items())))
+            )
         resource_attributes = tuple(
             (key, str(tag.get(key)))
             for key in ("src", "href", "xlink:href")
             if tag.get(key)
         )
         if resource_attributes:
-            resources.append(
+            observe(
+                resources,
                 (
                     name,
                     resource_attributes,
                     _resource_value(tag, document_path=document_path),
-                )
+                ),
             )
     return _CompactionInvariants(
         visible_text_sha256=hashlib.sha256(visible_text.encode("utf-8")).hexdigest(),
         visible_text_length=len(visible_text),
-        fragments=tuple(fragments),
-        semantics=tuple(semantics),
-        resources=tuple(resources),
+        fragments=fragments.digest(),
+        semantics=semantics.digest(),
+        resources=resources.digest(),
     )
 
 
@@ -530,10 +592,14 @@ def parse_epub_document(
     spine_index: int,
     linear: bool = True,
     stylesheet_loader: StylesheetLoader | None = None,
+    scratch: EpubScratch | None = None,
 ) -> RichDocument:
     """Parse one physical EPUB document through the canonical parser interface."""
 
-    soup, parser_mode, warnings = _parse_markup(content)
+    large_document = len(content) >= EPUB_DISK_DOM_THRESHOLD_BYTES
+    if large_document and scratch is None:
+        scratch = EpubScratch()
+    soup, parser_mode, warnings = _parse_markup(content, disk_backed=large_document)
     title_tag = soup.find("title")
     document_title = normalize_text(title_tag.get_text(" ") if title_tag else "")
     root = soup.find("body") or soup
@@ -556,6 +622,7 @@ def parse_epub_document(
             root,
             document_path=document_path,
             legacy_css=legacy_v7_css,
+            scratch=scratch,
         )
         if legacy_hidden_ids != current_hidden_ids
         else None
@@ -573,6 +640,7 @@ def parse_epub_document(
         css_semantics=css_semantics,
     )
     _assert_compaction_invariants(before_compaction, after_compaction)
+    del before_compaction, after_compaction
 
     tag_paths = _build_tag_paths(root)
     semantic_counts, resources, events, dispositions = _document_events(
@@ -580,12 +648,14 @@ def parse_epub_document(
         document_path=document_path,
         tag_paths=tag_paths,
         css_semantics=css_semantics,
+        scratch=scratch,
     )
     raw_blocks = _extract_rich_blocks(
         root,
         document_path=document_path,
         tag_paths=tag_paths,
         css_semantics=css_semantics,
+        scratch=scratch,
     )
     source_visible_text = normalize_text(
         _raw_visible_text(
@@ -605,18 +675,25 @@ def parse_epub_document(
                 "source_fragment": None,
             }
         )
-    blocks = _assign_source_ranges(raw_blocks, document_path=document_path)
-    document_text = " ".join(block.text for block in blocks if block.text)
-    current_sentences = tuple(
-        sentence for block in blocks for sentence in block.sentences
+    blocks = _assign_source_ranges(
+        raw_blocks, document_path=document_path, scratch=scratch
     )
+    text_parts = (block.text for block in blocks if block.text)
+    document_text = scratch.joined_text(text_parts) if scratch else " ".join(text_parts)
     if previous_sentences is None:
-        previous_sentences = current_sentences
-    previous_anchor_pairs = _ordered_unique_sentence_pairs(
-        previous_sentences,
-        current_sentences,
-    )
-    if previous_sentences and len(previous_anchor_pairs) < len(previous_sentences):
+        # Identical streams have an exact positional map, including duplicates.
+        # Do not construct three whole-chapter sentence dictionaries to prove it.
+        previous_count = sum(len(block.sentence_spans) for block in blocks)
+        pairs = ((index, index) for index in range(previous_count))
+        previous_anchor_pairs = scratch.sequence(pairs) if scratch else tuple(pairs)
+    else:
+        sentences = (sentence for block in blocks for sentence in block.sentences)
+        current_sentences = scratch.sequence(sentences) if scratch else tuple(sentences)
+        previous_count = len(previous_sentences)
+        previous_anchor_pairs = _ordered_unique_sentence_pairs(
+            previous_sentences, current_sentences, scratch=scratch
+        )
+    if previous_count and len(previous_anchor_pairs) < previous_count:
         warnings.append("v7_sentence_map_partial")
     warnings.extend(f"duplicate_fragment:{value}" for value in duplicate_fragments)
     heading_title = next(
@@ -637,14 +714,14 @@ def parse_epub_document(
         title=title,
         text=document_text,
         blocks=blocks,
-        events=tuple(events),
-        dispositions=tuple(dispositions),
+        events=events if scratch else tuple(events),
+        dispositions=dispositions if scratch else tuple(dispositions),
         semantic_counts=dict(sorted(semantic_counts.items())),
         resources=tuple(sorted(resources)),
         css_property_dispositions=css_semantics.property_dispositions,
         warnings=tuple(warnings),
         previous_unit_model_version=_PREVIOUS_UNIT_MODEL_VERSION,
-        previous_sentence_count=len(previous_sentences),
+        previous_sentence_count=previous_count,
         previous_sentence_anchor_pairs=previous_anchor_pairs,
     )
 
@@ -681,7 +758,23 @@ def failed_document(
     )
 
 
-def _parse_markup(content: bytes) -> tuple[BeautifulSoup, str, list[str]]:
+class _XmlValidationTarget:
+    def start(self, tag, attrs):
+        pass
+
+    def end(self, tag):
+        pass
+
+    def data(self, value):
+        pass
+
+    def close(self):
+        pass
+
+
+def _parse_markup(
+    content: bytes, *, disk_backed: bool = False
+) -> tuple[Tag, str, list[str]]:
     warnings: list[str] = []
     try:
         parser = etree.XMLParser(
@@ -690,6 +783,7 @@ def _parse_markup(content: bytes) -> tuple[BeautifulSoup, str, list[str]]:
             no_network=True,
             load_dtd=False,
             huge_tree=False,
+            target=_XmlValidationTarget() if disk_backed else None,
         )
         etree.fromstring(content, parser=parser)
         # BeautifulSoup's XML builder drops indentation-only text nodes inside
@@ -700,7 +794,11 @@ def _parse_markup(content: bytes) -> tuple[BeautifulSoup, str, list[str]]:
         # footnote-bearing paragraphs across their owning chapter.
         with warnings_module.catch_warnings():
             warnings_module.simplefilter("ignore", XMLParsedAsHTMLWarning)
-            soup = BeautifulSoup(content, "lxml")
+            soup = (
+                parse_disk_dom(content)
+                if disk_backed
+                else BeautifulSoup(content, "lxml")
+            )
         if soup.find("body") is None:
             raise ValueError("strict XHTML document has no body")
         return soup, "xhtml", warnings
@@ -749,7 +847,7 @@ def _exclusion_reason(tag: Tag) -> str | None:
 
 
 def _build_tag_paths(root: Tag) -> dict[int, str]:
-    paths: dict[int, str] = {id(root): "body"}
+    paths: dict[int, str] = {node_identity(root): "body"}
 
     def walk(parent: Tag) -> None:
         counts: Counter[str] = Counter()
@@ -760,7 +858,9 @@ def _build_tag_paths(root: Tag) -> dict[int, str]:
             counts[name] += 1
             fragment = str(child.get("id") or child.get("xml:id") or "").strip()
             suffix = f"#{fragment}" if fragment else f":{counts[name]}"
-            paths[id(child)] = f"{paths[id(parent)]}/{name}{suffix}"
+            paths[node_identity(child)] = (
+                f"{paths[node_identity(parent)]}/{name}{suffix}"
+            )
             walk(child)
 
     walk(root)
@@ -779,7 +879,7 @@ def _raw_visible_text(
     include_image_alt: bool = True,
     css_semantics: CssSemanticResult | None = None,
 ) -> str:
-    parts: list[str] = []
+    parts = io.StringIO()
     resolved_css = css_semantics or CssSemanticResult.empty()
 
     def walk(node: Any) -> None:
@@ -787,7 +887,7 @@ def _raw_visible_text(
             if _is_body_text_node(node) and not resolved_css.is_visibility_hidden(
                 node.parent if isinstance(node.parent, Tag) else None
             ):
-                parts.append(str(node))
+                parts.write(str(node))
             return
         if (
             not isinstance(node, Tag)
@@ -798,19 +898,19 @@ def _raw_visible_text(
         name = _local_tag_name(node)
         if name == "br":
             if not resolved_css.is_visibility_hidden(node):
-                parts.append("\n")
+                parts.write("\n")
             return
         if name in {"img", "image"}:
             if include_image_alt and not resolved_css.is_visibility_hidden(node):
                 alt = str(node.get("alt") or "")
                 if alt:
-                    parts.append(alt)
+                    parts.write(alt)
             return
         for child in node.children:
             walk(child)
 
     walk(tag)
-    return "".join(parts)
+    return parts.getvalue()
 
 
 def _resource_value(tag: Tag, *, document_path: str) -> str | None:
@@ -831,12 +931,13 @@ def _document_events(
     document_path: str,
     tag_paths: dict[int, str],
     css_semantics: CssSemanticResult | None = None,
-) -> tuple[Counter[str], set[str], list[RichEvent], list[SourceDisposition]]:
+    scratch: EpubScratch | None = None,
+) -> tuple[Counter[str], set[str], Sequence[RichEvent], Sequence[SourceDisposition]]:
     resolved_css = css_semantics or CssSemanticResult.empty()
     semantic_counts: Counter[str] = Counter()
     resources: set[str] = set()
-    events: list[RichEvent] = []
-    dispositions: list[SourceDisposition] = []
+    events = scratch.sequence() if scratch else []
+    dispositions = scratch.sequence() if scratch else []
     text_offset = 0
 
     def emit(kind: str, path: str, **payload: Any) -> None:
@@ -879,7 +980,7 @@ def _document_events(
         if not isinstance(node, Tag):
             return
         name = _local_tag_name(node)
-        path = tag_paths.get(id(node), f"{parent_path}/{name}")
+        path = tag_paths.get(node_identity(node), f"{parent_path}/{name}")
         reason = _exclusion_reason(node)
         if resolved_css.is_display_none(node):
             reason = "css_display_none"
@@ -988,52 +1089,54 @@ def _document_events(
 
 def _duplicate_fragments(root: Tag) -> tuple[str, ...]:
     counts: Counter[str] = Counter()
-    for tag in root.find_all(True):
+    for tag in iter_tags(root):
         fragment = _tag_fragment(tag)
         if fragment:
             counts[fragment] += 1
     return tuple(sorted(value for value, count in counts.items() if count > 1))
 
 
-def _normalize_raw_with_map(raw: str) -> tuple[str, list[int]]:
-    output: list[str] = []
-    boundaries = [0] * (len(raw) + 1)
+def _normalize_raw_with_map(raw: str) -> tuple[str, Sequence[int]]:
+    return _text_with_map(raw, preserve=False)
+
+
+def _preserve_raw_with_map(raw: str) -> tuple[str, Sequence[int]]:
+    return _text_with_map(raw, preserve=True)
+
+
+def _text_with_map(raw: str, *, preserve: bool) -> tuple[str, Sequence[int]]:
+    # A legal XHTML entry fits in uint32 offsets. Python int/string lists cost
+    # tens of bytes per character and can OOM on one otherwise simple paragraph.
+    boundaries = array("I", [0]) * (len(raw) + 1)
+    output = io.StringIO()
+    length = 0
+    last = ""
     for index, char in enumerate(raw):
-        boundaries[index] = len(output)
+        boundaries[index] = length
         if char == "\u00ad":
-            boundaries[index + 1] = len(output)
+            boundaries[index + 1] = length
             continue
         char = " " if char == "\u00a0" else char
-        if char.isspace():
-            if output and output[-1] != " ":
-                output.append(" ")
-            boundaries[index + 1] = len(output)
-            continue
-        output.append(char)
-        boundaries[index + 1] = len(output)
-    text = "".join(output).rstrip()
-    limit = len(text)
-    return text, [min(value, limit) for value in boundaries]
-
-
-def _preserve_raw_with_map(raw: str) -> tuple[str, list[int]]:
-    output: list[str] = []
-    boundaries = [0] * (len(raw) + 1)
-    for index, char in enumerate(raw):
-        boundaries[index] = len(output)
-        if char == "\u00ad":
-            boundaries[index + 1] = len(output)
-            continue
-        if char == "\r":
+        if preserve and char == "\r":
             if index + 1 < len(raw) and raw[index + 1] == "\n":
-                boundaries[index + 1] = len(output)
+                boundaries[index + 1] = length
                 continue
             char = "\n"
-        elif char == "\u00a0":
-            char = " "
-        output.append(char)
-        boundaries[index + 1] = len(output)
-    return "".join(output), boundaries
+        elif not preserve and char.isspace():
+            char = " " if length and last != " " else ""
+        if char:
+            output.write(char)
+            length += 1
+            last = char
+        boundaries[index + 1] = length
+    text = output.getvalue()
+    if not preserve:
+        text = text.rstrip()
+        for index in range(len(boundaries) - 1, -1, -1):
+            if boundaries[index] <= len(text):
+                break
+            boundaries[index] = len(text)
+    return text, boundaries
 
 
 def _inline_content(
@@ -1119,6 +1222,7 @@ def _inline_content(
 
     walk(tag, is_root=True)
     raw = "".join(raw_parts)
+    raw_parts.clear()
     text, boundaries = (
         _preserve_raw_with_map(raw)
         if preserve_whitespace
@@ -1173,8 +1277,9 @@ def _extract_fragment(tag: Tag) -> str | None:
         current = current.parent if isinstance(current.parent, Tag) else None
 
     descendant = tag.find(
-        lambda candidate: isinstance(candidate, Tag)
-        and _tag_fragment(candidate) is not None
+        lambda candidate: (
+            isinstance(candidate, Tag) and _tag_fragment(candidate) is not None
+        )
     )
     if isinstance(descendant, Tag):
         return _tag_fragment(descendant)
@@ -1300,8 +1405,10 @@ def _first_projected_text_order(
                 break
             current = current.parent
         if not excluded and current is tag:
-            return dom_order.get(id(descendant), dom_order.get(id(tag), 0))
-    return dom_order.get(id(tag), 0)
+            return dom_order.get(
+                node_identity(descendant), dom_order.get(node_identity(tag), 0)
+            )
+    return dom_order.get(node_identity(tag), 0)
 
 
 def _extract_rich_blocks(
@@ -1310,13 +1417,15 @@ def _extract_rich_blocks(
     document_path: str,
     tag_paths: dict[int, str],
     css_semantics: CssSemanticResult | None = None,
-) -> list[dict[str, Any]]:
+    scratch: EpubScratch | None = None,
+) -> Sequence[dict[str, Any]]:
     resolved_css = css_semantics or CssSemanticResult.empty()
-    result: list[dict[str, Any]] = []
-    dom_order = {id(node): index for index, node in enumerate(root.descendants)}
-    tags = list(root.find_all(True))
+    result = scratch.sequence() if scratch else []
+    dom_order = {
+        node_identity(node): index for index, node in enumerate(root.descendants)
+    }
     contains_leaf: set[int] = set()
-    for leaf in tags:
+    for leaf in iter_tags(root):
         if (
             _local_tag_name(leaf) not in _LEAF_BLOCK_TAGS
             or _exclusion_reason(leaf)
@@ -1331,10 +1440,10 @@ def _extract_rich_blocks(
         for parent in leaf.parents:
             if not isinstance(parent, Tag) or parent is root:
                 break
-            contains_leaf.add(id(parent))
+            contains_leaf.add(node_identity(parent))
 
     claimed: set[int] = set()
-    for tag in tags:
+    for tag in iter_tags(root):
         name = _local_tag_name(tag)
         if (
             name in _IGNORED_TAGS
@@ -1360,14 +1469,16 @@ def _extract_rich_blocks(
                     {
                         "kind": "image",
                         "text": "",
-                        "source_path": tag_paths.get(id(tag), "body/unknown"),
+                        "source_path": tag_paths.get(
+                            node_identity(tag), "body/unknown"
+                        ),
                         "inline_spans": (),
                         "sentence_spans": (),
                         "source_fragment": _extract_fragment(tag),
                         "resource": resource,
                         "alt": str(tag.get("alt") or ""),
                         "caption": _find_caption(tag),
-                        "_dom_order": dom_order.get(id(tag), 0),
+                        "_dom_order": dom_order.get(node_identity(tag), 0),
                     }
                 )
             continue
@@ -1378,21 +1489,23 @@ def _extract_rich_blocks(
                 {
                     "kind": "horizontal_rule",
                     "text": "",
-                    "source_path": tag_paths.get(id(tag), "body/unknown"),
+                    "source_path": tag_paths.get(node_identity(tag), "body/unknown"),
                     "inline_spans": (),
                     "sentence_spans": (),
                     "source_fragment": _extract_fragment(tag),
-                    "_dom_order": dom_order.get(id(tag), 0),
+                    "_dom_order": dom_order.get(node_identity(tag), 0),
                 }
             )
-            claimed.add(id(tag))
+            claimed.add(node_identity(tag))
             continue
         if any(
-            id(parent) in claimed for parent in tag.parents if isinstance(parent, Tag)
+            node_identity(parent) in claimed
+            for parent in tag.parents
+            if isinstance(parent, Tag)
         ):
             continue
         is_leaf = name in _LEAF_BLOCK_TAGS
-        has_nested_leaf = id(tag) in contains_leaf
+        has_nested_leaf = node_identity(tag) in contains_leaf
         is_fallback = name in _BLOCK_TAGS and not has_nested_leaf
         if not is_leaf and not is_fallback:
             continue
@@ -1407,7 +1520,7 @@ def _extract_rich_blocks(
         if not text:
             continue
         if not has_nested_leaf:
-            claimed.add(id(tag))
+            claimed.add(node_identity(tag))
         heading_level = (
             int(name[1])
             if name.startswith("h") and len(name) == 2 and name[1].isdigit()
@@ -1423,7 +1536,7 @@ def _extract_rich_blocks(
             {
                 "kind": name,
                 "text": text,
-                "source_path": tag_paths.get(id(tag), "body/unknown"),
+                "source_path": tag_paths.get(node_identity(tag), "body/unknown"),
                 "inline_spans": inline_spans,
                 "sentence_spans": sentence_spans,
                 "heading_level": heading_level,
@@ -1441,24 +1554,26 @@ def _extract_rich_blocks(
             }
         )
     result.sort(key=lambda payload: int(payload.get("_dom_order") or 0))
-    for payload in result:
-        payload.pop("_dom_order", None)
     return result
 
 
 def _assign_source_ranges(
-    raw_blocks: list[dict[str, Any]], *, document_path: str
-) -> tuple[RichBlock, ...]:
-    blocks: list[RichBlock] = []
+    raw_blocks: Sequence[dict[str, Any]],
+    *,
+    document_path: str,
+    scratch: EpubScratch | None = None,
+) -> Sequence[RichBlock]:
+    blocks = scratch.sequence() if scratch else []
     cursor = 0
     for payload in raw_blocks:
         text = str(payload.get("text") or "")
         start = cursor
         end = start + len(text)
         source_range = SourceTextRange(document=document_path, start=start, end=end)
+        payload = {key: value for key, value in payload.items() if key != "_dom_order"}
         blocks.append(RichBlock(source_range=source_range, **payload))
         cursor = end + (1 if text else 0)
-    return tuple(blocks)
+    return blocks if scratch else tuple(blocks)
 
 
 def _find_caption(image: Tag) -> str | None:

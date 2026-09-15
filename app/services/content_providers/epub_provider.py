@@ -974,7 +974,9 @@ class EpubProvider(BaseContentProvider):
                         raise EpubArtifactConsistencyError(
                             "active EPUB artifact source item id does not match file"
                         )
-                    articles = project_artifact_articles(artifact)
+                    articles = project_artifact_articles(
+                        artifact, for_indexing=publish_access
+                    )
                     parse_report = dict(artifact.parse_report)
                     load_result = EpubLoadResult(
                         filename=filename,

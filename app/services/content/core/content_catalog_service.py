@@ -1,4 +1,5 @@
 from typing import Optional
+from collections.abc import Sequence
 import re
 
 from fastapi import HTTPException
@@ -7,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.content_schemas import SourceType
+from app.services.content_providers.epub.scratch import DiskText
 from app.models.orm import (
     ContentProgress,
     SentenceReviewItem,
@@ -66,15 +68,20 @@ _EPUB_INTERNAL_SPAN_FIELDS = {
 _WORD_RE = re.compile(r"[A-Za-z]+(?:['-][A-Za-z]+)?")
 
 
-def count_article_words(article: dict, full_text: str | None = None) -> int:
-    text = str(full_text if full_text is not None else article.get("full_text") or "")
+def count_article_words(article: dict, full_text: str | DiskText | None = None) -> int:
+    value = full_text if full_text is not None else article.get("full_text") or ""
+    if isinstance(value, DiskText) and any(part.strip() for part in value.value):
+        # Scratch text parts are complete blocks joined by spaces, never
+        # arbitrary byte chunks, so word boundaries cannot cross records.
+        return sum(1 for part in value.value for _ in _WORD_RE.finditer(part))
+    text = str(value)
     if not text.strip():
         sentences: list[str] = []
         for block in article.get("blocks") or []:
             if isinstance(block, dict):
                 sentences.extend(str(item) for item in block.get("sentences") or [])
         text = " ".join(sentences)
-    return len(_WORD_RE.findall(text))
+    return sum(1 for _ in _WORD_RE.finditer(text))
 
 
 def get_article_content_profile(article: dict, sentence_count: int) -> str:
@@ -175,6 +182,7 @@ def build_article_preview(provider, article: dict, full_text: str) -> str:
     if isinstance(cached_preview, str) and cached_preview.strip():
         return cached_preview
 
+    full_text = str(full_text)
     preview_sentences = provider.split_sentences(full_text)
     return preview_sentences[0] if preview_sentences else full_text[:200] + "..."
 
@@ -192,7 +200,7 @@ def build_epub_source_id(source_item_id: str, article_index: int, article: dict)
 def _article_migration_sentence_texts(article: dict) -> list[str]:
     sentences: list[str] = []
     blocks = article.get("blocks")
-    if not isinstance(blocks, list):
+    if not isinstance(blocks, Sequence) or isinstance(blocks, (str, bytes)):
         return sentences
     for block in blocks:
         block_sentences = (
@@ -294,6 +302,16 @@ def _build_valid_epub_articles(
             migration_sentence_texts = _article_migration_sentence_texts(article)
             if len(migration_sentence_texts) == sentence_count:
                 payload["_migration_sentence_texts"] = migration_sentence_texts
+            # The final candidate crosses IPC and is persisted as JSON. This
+            # includes anchors nested in document_spans, not just top-level maps.
+            from app.services.content_providers.epub.artifact_codec import _json_value
+
+            # Keep the already-materialized book report shared. Recursively
+            # copying it here multiplies all document diagnostics by unit count.
+            payload = {
+                key: value if key == "epub_parse_report" else _json_value(value)
+                for key, value in payload.items()
+            }
         valid_articles.append(payload)
     return valid_articles
 

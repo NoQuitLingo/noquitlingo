@@ -13,6 +13,7 @@ from app.services.content.core.content_catalog_service import get_article_progre
 from app.services.content_providers.epub.artifact_codec import (
     build_artifact_fingerprint as _build_artifact_fingerprint,
     compute_artifact_key,
+    _json_value,
 )
 from app.services.content_providers.epub.asset_service import read_resource_bytes
 from app.services.content_providers.epub.document_parser import (
@@ -27,7 +28,12 @@ from app.services.content_providers.epub.logical_units import (
     sentence_anchor_digest,
     toc_path_aliases,
 )
-from app.services.content_providers.epub.projection import project_rich_blocks
+from app.services.content_providers.epub.projection import (
+    project_rich_block,
+    project_rich_blocks,
+)
+from app.services.content_providers.epub.scratch import EpubScratch
+from app.services.content_providers.epub.disk_dom import EPUB_DISK_DOM_THRESHOLD_BYTES
 from app.services.content_providers.epub.rich_content import (
     EPUB_RICH_DOCUMENT_SCHEMA_VERSION,
     ParsedEpubArtifact,
@@ -117,6 +123,7 @@ def build_parsed_epub_artifact(
         read_resource=read_resource or read_resource_bytes,
         spill_documents=spill_documents,
     )
+    scratch = documents.scratch if isinstance(documents, EpubDocumentSpool) else None
     toc_titles = _build_toc_title_map(package)
     physical_articles = [
         _document_article(
@@ -124,6 +131,7 @@ def build_parsed_epub_artifact(
             package=package,
             toc_titles=toc_titles,
             physical_index=index,
+            scratch=scratch,
         )
         for index, document in enumerate(documents)
         if document.retained
@@ -139,6 +147,7 @@ def build_parsed_epub_artifact(
         package,
         extract_structured_blocks=no_reparse,
         get_block_sentence_count=_article_sentence_count,
+        scratch=scratch,
     )
     # Logical plans own the selected block references now. Release the complete
     # physical article wrappers before artifact hashing and publication.
@@ -253,7 +262,11 @@ def build_parsed_epub_artifact(
             copied["index_schema_version"] = EPUB_INDEX_SCHEMA_VERSION
             copied["parse_report"] = report
             copied["parse_quality_status"] = report.get("quality_status")
-            copied["blocks"] = tuple(article.get("blocks") or ())
+            copied["blocks"] = (
+                (article.get("blocks") or ())
+                if scratch
+                else tuple(article.get("blocks") or ())
+            )
             frozen.append(copied)
         return tuple(frozen)
 
@@ -296,6 +309,8 @@ def build_parsed_epub_artifact(
 
 def project_artifact_articles(
     artifact: ParsedEpubArtifact,
+    *,
+    for_indexing: bool = False,
 ) -> tuple[dict[str, Any], ...]:
     """Return caller-owned article projections from an immutable artifact."""
 
@@ -310,9 +325,17 @@ def project_artifact_articles(
             if key == "parse_report":
                 payload[key] = shared_parse_report
             elif key == "blocks":
-                payload[key] = [block.model_copy(deep=True) for block in value]
+                # Indexing only reads blocks; disk-backed sequences decode a fresh
+                # block per access. Public projections remain caller-owned lists.
+                payload[key] = (
+                    value
+                    if for_indexing
+                    else [block.model_copy(deep=True) for block in value]
+                )
             else:
-                payload[key] = copy.deepcopy(value)
+                payload[key] = (
+                    copy.deepcopy(value) if for_indexing else _json_value(value)
+                )
         articles.append(payload)
     return tuple(articles)
 
@@ -374,6 +397,14 @@ def _parse_documents(
             continue
         try:
             content = read_resource(package.epub_path, resource.normalized_path)
+            if len(content) >= EPUB_DISK_DOM_THRESHOLD_BYTES and not isinstance(
+                documents, EpubDocumentSpool
+            ):
+                previous_documents = documents
+                documents = EpubDocumentSpool()
+                for previous in previous_documents:
+                    documents.append(previous)
+                del previous_documents
             documents.append(
                 parse_epub_document(
                     content,
@@ -381,6 +412,9 @@ def _parse_documents(
                     spine_index=spine_index,
                     linear=True,
                     stylesheet_loader=load_stylesheet,
+                    scratch=documents.scratch
+                    if isinstance(documents, EpubDocumentSpool)
+                    else None,
                 )
             )
         except Exception as exc:
@@ -401,8 +435,13 @@ def _document_article(
     package: EpubPackage,
     toc_titles: dict[str, str],
     physical_index: int,
+    scratch: EpubScratch | None = None,
 ) -> dict[str, Any]:
-    blocks = project_rich_blocks(document.blocks)
+    blocks = (
+        scratch.sequence(project_rich_block(block) for block in document.blocks)
+        if scratch
+        else project_rich_blocks(document.blocks)
+    )
     sentence_count = _blocks_sentence_count(blocks)
     image_blocks = [block for block in blocks if block.type == BlockType.IMAGE]
     content_profile = classify_content_profile(
@@ -435,11 +474,13 @@ def _document_article(
         ),
         None,
     )
-    previous_pairs = [
+    pairs = (
         [old_index, new_index]
         for old_index, new_index in document.previous_sentence_anchor_pairs
-    ]
-    previous_map = [new_index for _old_index, new_index in previous_pairs]
+    )
+    previous_pairs = scratch.sequence(pairs) if scratch else list(pairs)
+    mapped = (new_index for _old_index, new_index in previous_pairs)
+    previous_map = scratch.sequence(mapped) if scratch else list(mapped)
     span = {
         "document_path": document.document_path,
         "spine_index": document.spine_index,

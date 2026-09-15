@@ -1,37 +1,53 @@
 from __future__ import annotations
 
-import json
-import tempfile
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from typing import overload
 
-from app.services.content_providers.epub.artifact_codec import (
-    _document_from_payload,
-    _document_payload,
-    canonical_json_bytes,
-)
 from app.services.content_providers.epub.rich_content import RichDocument
+from app.services.content_providers.epub.scratch import (
+    DiskSequence,
+    DiskText,
+    EpubScratch,
+)
 
 
 class EpubDocumentSpool(Sequence[RichDocument]):
-    """Worker-local scratch storage; retain only one decoded document at a time.
+    """Retain chapter descriptors, never serialize/reload a whole rich chapter.
 
-    The anonymous temporary file is reclaimed even when the RSS supervisor kills
-    the worker. This is not a persisted artifact or a source of parser identity.
+    Each block and provenance record lives in worker-local scratch storage.
+    Repeated book-wide passes read only the fields they actually consume.
     """
 
     def __init__(self) -> None:
-        self._file = tempfile.TemporaryFile()
-        self._offsets: list[tuple[int, int]] = []
+        self.scratch = EpubScratch()
+        self._documents: list[RichDocument] = []
 
     def append(self, document: RichDocument) -> None:
-        encoded = canonical_json_bytes(_document_payload(document))
-        self._file.seek(0, 2)
-        self._offsets.append((self._file.tell(), len(encoded)))
-        self._file.write(encoded)
+        def spill(values):
+            return (
+                values
+                if isinstance(values, DiskSequence)
+                else self.scratch.sequence(values)
+            )
+
+        self._documents.append(
+            replace(
+                document,
+                text=document.text
+                if isinstance(document.text, DiskText)
+                else self.scratch.text(document.text),
+                blocks=spill(document.blocks),
+                events=spill(document.events),
+                dispositions=spill(document.dispositions),
+                previous_sentence_anchor_pairs=spill(
+                    document.previous_sentence_anchor_pairs
+                ),
+            )
+        )
 
     def __len__(self) -> int:
-        return len(self._offsets)
+        return len(self._documents)
 
     @overload
     def __getitem__(self, index: int) -> RichDocument: ...
@@ -40,12 +56,7 @@ class EpubDocumentSpool(Sequence[RichDocument]):
     def __getitem__(self, index: slice) -> list[RichDocument]: ...
 
     def __getitem__(self, index: int | slice) -> RichDocument | list[RichDocument]:
-        if isinstance(index, slice):
-            return [self[i] for i in range(*index.indices(len(self)))]
-        offset, length = self._offsets[index]
-        self._file.seek(offset)
-        return _document_from_payload(json.loads(self._file.read(length)))
+        return self._documents[index]
 
     def __iter__(self) -> Iterator[RichDocument]:
-        for index in range(len(self)):
-            yield self[index]
+        return iter(self._documents)

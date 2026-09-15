@@ -19,7 +19,10 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 from cachetools import TTLCache
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.services.content_providers.epub.access_scan import EpubAccessMetadata
+from app.services.content_providers.epub.access_scan import (
+    EpubAccessMetadata,
+    _CanonicalReader,
+)
 from app.services.content_providers.epub.artifact_codec import (
     EpubArtifactCodecError,
     EpubArtifactEnvelopeLayout,
@@ -427,6 +430,28 @@ def _validate_imported_index(artifact_path: Path, index_bytes: bytes) -> None:
         raise EpubArtifactAccessCorruptError(
             f"EPUB access index for {artifact_path.name} failed import"
         ) from exc
+
+
+class _FragmentReader(io.RawIOBase):
+    """Bounded random-read view; closing it does not close the shared gzip."""
+
+    def __init__(self, stream, fragment):
+        self.stream = stream
+        self.offset = fragment.offset
+        self.remaining = fragment.length
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        size = min(len(buffer), self.remaining, 64 * 1024)
+        if not size:
+            return 0
+        chunk = self.stream.pread(size, self.offset)
+        buffer[: len(chunk)] = chunk
+        self.offset += len(chunk)
+        self.remaining -= len(chunk)
+        return len(chunk)
 
 
 def _decode_fragment(encoded: bytes, fragment: EpubArtifactAccessFragment) -> Any:
@@ -874,30 +899,42 @@ class EpubArtifactAccessStore:
             manifest.parse_report,
             *(manifest.articles[index] for index in sampled_articles),
         )
-        encoded_fragments = self._pread_fragments(descriptor, fragments)
-        decoded_fragments = tuple(
-            _decode_fragment(encoded, fragment)
-            for encoded, fragment in zip(encoded_fragments, fragments, strict=True)
-        )
-        if not isinstance(decoded_fragments[0], Mapping):
+        # Publication verifies seek results, but must not decode several giant
+        # chapters simultaneously merely to compare their identity fields.
+        try:
+            with _indexed_gzip.IndexedGzipFile(str(descriptor.artifact_path)) as stream:
+                stream.import_index(fileobj=io.BytesIO(descriptor.index_bytes))
+                for fragment in fragments:
+                    with io.TextIOWrapper(
+                        io.BufferedReader(_FragmentReader(stream, fragment)),
+                        encoding="utf-8",
+                        newline="",
+                    ) as text:
+                        reader = _CanonicalReader(text)
+                        if reader.peek() != "{":
+                            raise EpubArtifactAccessCorruptError(
+                                "canonical fragment must be an object"
+                            )
+                        article = isinstance(fragment, EpubArtifactAccessArticle)
+                        payload = reader.projected_value(
+                            retain=article, fields=_ARTICLE_DESCRIPTOR_FIELDS
+                        )
+                        if reader.peek() or reader.position != fragment.length:
+                            raise EpubArtifactAccessCorruptError(
+                                "random read returned an invalid fragment length"
+                            )
+                        if reader.envelope_digest.hexdigest() != fragment.sha256:
+                            raise EpubArtifactAccessCorruptError(
+                                "random-read fragment digest mismatch"
+                            )
+                        if article:
+                            self._validate_article_identity(payload, fragment)
+        except Exception as exc:
+            if isinstance(exc, EpubArtifactAccessCorruptError):
+                raise
             raise EpubArtifactAccessCorruptError(
-                "canonical package fragment must be an object"
-            )
-        if not isinstance(decoded_fragments[1], Mapping):
-            raise EpubArtifactAccessCorruptError(
-                "canonical parse report fragment must be an object"
-            )
-        for payload, article_index in zip(
-            decoded_fragments[2:], sampled_articles, strict=True
-        ):
-            if not isinstance(payload, Mapping):
-                raise EpubArtifactAccessCorruptError(
-                    "canonical article fragment must be an object"
-                )
-            self._validate_article_identity(
-                payload,
-                manifest.articles[article_index],
-            )
+                "indexed gzip fragment validation failed"
+            ) from exc
 
     @staticmethod
     def _validate_expected_identity(

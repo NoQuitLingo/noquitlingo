@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Mapping
 
+from app.services.content_providers.epub.scratch import DiskText
+
 
 EPUB_RICH_DOCUMENT_SCHEMA_VERSION = 5
 
@@ -124,10 +126,10 @@ class RichDocument:
     parser_mode: str
     status: str
     title: str | None
-    text: str
-    blocks: tuple[RichBlock, ...]
-    events: tuple[RichEvent, ...]
-    dispositions: tuple[SourceDisposition, ...]
+    text: str | DiskText
+    blocks: Sequence[RichBlock]
+    events: Sequence[RichEvent]
+    dispositions: Sequence[SourceDisposition]
     semantic_counts: Mapping[str, int]
     resources: tuple[str, ...]
     css_property_dispositions: tuple[CssPropertyDisposition, ...] = ()
@@ -135,7 +137,7 @@ class RichDocument:
     error: str | None = None
     previous_unit_model_version: int | None = None
     previous_sentence_count: int = 0
-    previous_sentence_anchor_pairs: tuple[tuple[int, int], ...] = ()
+    previous_sentence_anchor_pairs: Sequence[tuple[int, int]] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(

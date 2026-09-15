@@ -8,7 +8,7 @@ heading splits, and spine fallback units.
 import hashlib
 import posixpath
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import unquote
 
@@ -17,6 +17,7 @@ from bs4 import BeautifulSoup
 from app.models.content.content_schemas import BlockType, ContentBlock
 from app.services.content.core.content_catalog_service import get_article_progress_unit
 from app.services.content_providers.epub.types import EpubPackage, EpubTocItem
+from app.services.content_providers.epub.scratch import EpubScratch
 from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION
 
 StructuredBlockExtractor = Callable[[BeautifulSoup, str], List[ContentBlock]]
@@ -230,7 +231,9 @@ class _LogicalUnitPlanner:
         *,
         extract_structured_blocks: StructuredBlockExtractor,
         get_block_sentence_count: ArticleSentenceCounter,
+        scratch: EpubScratch | None = None,
     ) -> None:
+        self._scratch = scratch
         self._extract_blocks = extract_structured_blocks
         self._count_sentences = get_block_sentence_count
         self._eligible_document_paths: set[str] | None = None
@@ -479,10 +482,17 @@ class _LogicalUnitPlanner:
             return None
         return self._make_candidate("toc_spine_range", units, package)
 
-    def _article_blocks(self, article: Dict[str, Any]) -> List[ContentBlock]:
-        # Candidate plans never mutate blocks. Share them while comparing
-        # strategies and transfer ownership only after one strategy wins.
-        return list(article.get("blocks") or [])
+    def _article_blocks(self, article: Dict[str, Any]) -> Sequence[ContentBlock]:
+        # Candidate plans never mutate blocks. Keep scratch-backed sequences
+        # lazy, including heading/TOC slices within one oversized document.
+        return article.get("blocks") or ()
+
+    def _join_text(self, parts: Iterable[str]):
+        return self._scratch.joined_text(parts) if self._scratch else " ".join(parts)
+
+    def _copy_anchors(self, article, field):
+        values = article.get(field) or []
+        return values if self._scratch else list(values)
 
     _sentence_anchor_digest = staticmethod(sentence_anchor_digest)
     _v4_sentence_anchor_map = staticmethod(v4_sentence_anchor_map)
@@ -493,12 +503,13 @@ class _LogicalUnitPlanner:
         toc_item: EpubTocItem,
         fragment: Optional[str],
     ) -> Dict[str, Any]:
-        blocks: list[ContentBlock] = []
+        blocks = self._scratch.sequence() if self._scratch else []
         document_spans: list[dict[str, Any]] = []
         sentence_offset = 0
         for article in source_articles:
             article_blocks = self._article_blocks(article)
-            blocks.extend(article_blocks)
+            for block in article_blocks:
+                blocks.append(block)
             sentence_count = sum(
                 len(block.sentences or [])
                 for block in article_blocks
@@ -518,11 +529,11 @@ class _LogicalUnitPlanner:
                     "previous_unit_model_version": int(
                         article.get("previous_unit_model_version") or 0
                     ),
-                    "previous_sentence_anchor_map": list(
-                        article.get("previous_sentence_anchor_map") or []
+                    "previous_sentence_anchor_map": self._copy_anchors(
+                        article, "previous_sentence_anchor_map"
                     ),
-                    "previous_sentence_anchor_pairs": list(
-                        article.get("previous_sentence_anchor_pairs") or []
+                    "previous_sentence_anchor_pairs": self._copy_anchors(
+                        article, "previous_sentence_anchor_pairs"
                     ),
                 }
             )
@@ -546,7 +557,7 @@ class _LogicalUnitPlanner:
         return {
             **first,
             "title": toc_item.title,
-            "full_text": " ".join(
+            "full_text": self._join_text(
                 str(block.text or "").strip()
                 for block in blocks
                 if str(block.text or "").strip()
@@ -1123,7 +1134,7 @@ class _LogicalUnitPlanner:
         self,
         *,
         article: Dict[str, Any],
-        segment_blocks: List[ContentBlock],
+        segment_blocks: Sequence[ContentBlock],
         title: str,
         href: str,
         start_fragment: Optional[str],
@@ -1145,7 +1156,7 @@ class _LogicalUnitPlanner:
         image_count = sum(
             1 for block in segment_blocks if block.type == BlockType.IMAGE
         )
-        full_text = " ".join(
+        full_text = self._join_text(
             str(block.text or "").strip()
             for block in segment_blocks
             if str(block.text or "").strip()
@@ -1198,11 +1209,11 @@ class _LogicalUnitPlanner:
                 "previous_unit_model_version": int(
                     article.get("previous_unit_model_version") or 0
                 ),
-                "previous_sentence_anchor_map": list(
-                    article.get("previous_sentence_anchor_map") or []
+                "previous_sentence_anchor_map": self._copy_anchors(
+                    article, "previous_sentence_anchor_map"
                 ),
-                "previous_sentence_anchor_pairs": list(
-                    article.get("previous_sentence_anchor_pairs") or []
+                "previous_sentence_anchor_pairs": self._copy_anchors(
+                    article, "previous_sentence_anchor_pairs"
                 ),
                 "preview_sentence": preview_sentence,
                 "content_profile": content_profile,
@@ -1259,7 +1270,7 @@ class _LogicalUnitPlanner:
                 if boundary_index + 1 < len(boundaries)
                 else len(blocks)
             )
-            segment_blocks = list(blocks[start_block:end_block])
+            segment_blocks = blocks[start_block:end_block]
             sentence_start = sum(
                 len(block.sentences or [])
                 for block in blocks[:start_block]
@@ -1356,7 +1367,7 @@ class _LogicalUnitPlanner:
                 if candidate_index + 1 < len(candidates)
                 else len(blocks)
             )
-            segment_blocks = list(blocks[start_block:end_block])
+            segment_blocks = blocks[start_block:end_block]
             sentence_start = sum(
                 len(block.sentences or [])
                 for block in blocks[:start_block]
@@ -1391,11 +1402,13 @@ def plan_logical_units(
     *,
     extract_structured_blocks: StructuredBlockExtractor,
     get_block_sentence_count: ArticleSentenceCounter,
+    scratch: EpubScratch | None = None,
 ) -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """Plan complete logical units and their parse report without provider state."""
 
     planner = _LogicalUnitPlanner(
         extract_structured_blocks=extract_structured_blocks,
         get_block_sentence_count=get_block_sentence_count,
+        scratch=scratch,
     )
     return planner._plan_logical_articles(articles, package)
