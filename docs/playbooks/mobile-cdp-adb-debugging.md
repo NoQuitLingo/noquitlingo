@@ -245,6 +245,15 @@ adb shell rm /sdcard/window.xml
 
 Prefer visible text, `content-desc`, console, and network evidence together. RN/Fabric UI XML can be incomplete.
 
+For a retained Preview screen that goes blank while its tabs still work, capture
+`adb shell dumpsys activity com.lumoralingo.practice/.MainActivity` **before**
+switching tabs or restarting. Where the device includes `alpha` in `View Hierarchy`,
+check the content's ancestor views: mounted text/images below an `alpha=0.0`
+wrapper indicate invisible content, not missing query data or detached children.
+Compare the same wrapper after tab-switch recovery. A frozen background process
+may not provide a client dump until foregrounded. Mocked animation tests cannot
+verify this native state; repeat the background/resume check on the rebuilt APK.
+
 ## 8. Capture Native Performance
 
 Reset frame stats before the scenario:
