@@ -137,7 +137,9 @@ describe("AudioPlayerUI controls", () => {
     ).not.toBeNull();
     expect(markButton).toHaveTextContent("Mark");
     expect(markButton).toHaveAttribute("title", "Mark unclear (M)");
+    expect(saveButton).toHaveAttribute("title", "Save sentence (B)");
     expect(saveButton).toHaveAttribute("aria-pressed", "false");
+    expect(clipButton).toHaveAttribute("title", "Clip this moment (C)");
     expect(clipButton).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByText("3 flagged")).toBeInTheDocument();
     expect(screen.queryByText("Transcript")).not.toBeInTheDocument();
@@ -169,6 +171,44 @@ describe("AudioPlayerUI controls", () => {
     expect(
       screen.getByRole("button", { name: "Remove Clip (C)" }),
     ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("shows shortcuts in tooltips for Podcast playback controls", () => {
+    render(
+      <AudioPlayerUI
+        bundle={{
+          id: "podcast-shortcut-tooltips",
+          source_type: "podcast",
+          title: "Shortcut tooltips",
+          blocks: [],
+        }}
+        segments={[]}
+        state={state}
+        actions={actions}
+        showPodcastIntensiveControls
+        podcastKeymapMode="vim"
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Play audio" })).toHaveAttribute(
+      "title",
+      "Play audio (shortcut: Space)",
+    );
+    expect(
+      screen.getByRole("button", { name: "Previous sentence" }),
+    ).toHaveAttribute("title", "Previous sentence (shortcut: k)");
+    expect(
+      screen.getByRole("button", { name: "Next sentence" }),
+    ).toHaveAttribute("title", "Next sentence (shortcut: j)");
+    expect(
+      screen.getByRole("button", {
+        name: "Loop current subtitle segment",
+      }),
+    ).toHaveAttribute("title", "Loop current subtitle segment (shortcut: L)");
+    expect(screen.getByRole("button", { name: "1x" })).toHaveAttribute(
+      "title",
+      "Playback speed (shortcut: - / +)",
+    );
   });
 
   it("does not render the Podcast action dock without transcript segments", () => {

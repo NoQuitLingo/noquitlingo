@@ -216,6 +216,7 @@
     "mode": "मोड:",
     "playPause": "चलाएँ/रोकें",
     "space": "स्पेस",
+    "shortcutHint": "{{action}} (शॉर्टकट: {{shortcut}})",
     "prevNextSentence": "पिछला/अगला वाक्य",
     "prevNextBasket": "पिछला/अगला बास्केट आइटम (प्लेयर)",
     "seek": "−/+ 2से॰ जाएँ",

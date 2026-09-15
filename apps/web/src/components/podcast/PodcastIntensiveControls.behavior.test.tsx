@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import "@testing-library/jest-dom/vitest";
+import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -31,6 +32,8 @@ describe("PodcastIntensiveHeader", () => {
         transcriptVisibility="mask"
         onBack={vi.fn()}
         onToggleMenu={vi.fn()}
+        onCloseMenu={vi.fn()}
+        onOpenShortcutMap={vi.fn()}
         onTranscriptVisibilityChange={onTranscriptVisibilityChange}
         replayEnabled
         replayCount={2}
@@ -78,6 +81,96 @@ describe("PodcastIntensiveHeader", () => {
     expect(onAdjustSubtitleOffset).toHaveBeenCalledWith(-0.25);
     expect(onResetSubtitleOffset).toHaveBeenCalledTimes(1);
     expect(onSetKeymapMode).toHaveBeenCalledWith("vim");
+  });
+
+  it("dismisses Session Tools when the user clicks outside it", () => {
+    function Fixture() {
+      const [menuOpen, setMenuOpen] = useState(true);
+      return (
+        <>
+          <PodcastIntensiveHeader
+            title="Why spoken English feels fast"
+            feedTitle="Clear Speech Lab"
+            menuOpen={menuOpen}
+            transcriptVisibility="mask"
+            onBack={vi.fn()}
+            onToggleMenu={() => setMenuOpen((open) => !open)}
+            onCloseMenu={() => setMenuOpen(false)}
+            onOpenShortcutMap={vi.fn()}
+            onTranscriptVisibilityChange={vi.fn()}
+            replayEnabled
+            replayCount={2}
+            revealContextOnFinalReplay
+            subtitleOffsetLabel="0.00s"
+            keymapMode="standard"
+            onSetReplayEnabled={vi.fn()}
+            onSetReplayCount={vi.fn()}
+            onSetRevealContextOnFinalReplay={vi.fn()}
+            onAdjustSubtitleOffset={vi.fn()}
+            onResetSubtitleOffset={vi.fn()}
+            onSetKeymapMode={vi.fn()}
+          />
+          <button type="button">Outside control</button>
+        </>
+      );
+    }
+
+    render(<Fixture />);
+    expect(screen.getByRole("menu", { name: "Session tools" })).toBeVisible();
+
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "Outside control" }),
+    );
+
+    expect(
+      screen.queryByRole("menu", { name: "Session tools" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the shortcut map from Session Tools and labels shortcut controls", () => {
+    const onOpenShortcutMap = vi.fn();
+
+    render(
+      <PodcastIntensiveHeader
+        title="Why spoken English feels fast"
+        feedTitle="Clear Speech Lab"
+        menuOpen
+        transcriptVisibility="mask"
+        onBack={vi.fn()}
+        onToggleMenu={vi.fn()}
+        onCloseMenu={vi.fn()}
+        onOpenShortcutMap={onOpenShortcutMap}
+        onTranscriptVisibilityChange={vi.fn()}
+        replayEnabled
+        replayCount={2}
+        revealContextOnFinalReplay
+        subtitleOffsetLabel="0.00s"
+        keymapMode="standard"
+        onSetReplayEnabled={vi.fn()}
+        onSetReplayCount={vi.fn()}
+        onSetRevealContextOnFinalReplay={vi.fn()}
+        onAdjustSubtitleOffset={vi.fn()}
+        onResetSubtitleOffset={vi.fn()}
+        onSetKeymapMode={vi.fn()}
+      />,
+    );
+
+    const shortcutMap = screen.getByRole("button", {
+      name: "Shortcut map",
+    });
+    expect(shortcutMap).toHaveAttribute("title", "Shortcut map (shortcut: ?)");
+    expect(
+      screen.getByRole("button", { name: "Decrease subtitle offset" }),
+    ).toHaveAttribute("title", "Decrease subtitle offset (shortcut: [)");
+    expect(
+      screen.getByRole("button", { name: "Reset subtitle offset" }),
+    ).toHaveAttribute("title", "Reset subtitle offset (shortcut: \\)");
+    expect(
+      screen.getByRole("button", { name: "Increase subtitle offset" }),
+    ).toHaveAttribute("title", "Increase subtitle offset (shortcut: ])");
+
+    fireEvent.click(shortcutMap);
+    expect(onOpenShortcutMap).toHaveBeenCalledOnce();
   });
 });
 

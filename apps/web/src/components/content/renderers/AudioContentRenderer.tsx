@@ -42,6 +42,7 @@ import { getSegmentSentences } from "../../../views/player/segmentText";
 import {
   PodcastReplayNotice,
   PodcastTranscriptActionDock,
+  type PodcastKeymapMode,
   type PodcastReplayStatus,
   type PodcastTranscriptVisibility,
 } from "../../podcast/PodcastIntensiveControls";
@@ -489,6 +490,7 @@ interface SpeedMenuProps {
   onRateChange: (rate: number) => void;
   isOpen: boolean;
   onToggle: () => void;
+  title: string;
 }
 
 function SpeedMenu({
@@ -496,11 +498,13 @@ function SpeedMenu({
   onRateChange,
   isOpen,
   onToggle,
+  title,
 }: SpeedMenuProps) {
   return (
     <div className="relative z-40">
       <button
         onClick={onToggle}
+        title={title}
         className="flex items-center gap-1 px-2 py-1 text-xs bg-surface-card rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-raised border border-border"
       >
         <Gauge className="w-3 h-3" />
@@ -555,6 +559,8 @@ interface PlayerControlsProps {
   onSetABEnd: () => void;
   onClearABLoop: () => void;
   onToggleABLoop: () => void;
+  showShortcutHints: boolean;
+  keymapMode: PodcastKeymapMode;
 }
 
 function PlayerControls({
@@ -578,6 +584,8 @@ function PlayerControls({
   onSetABEnd,
   onClearABLoop,
   onToggleABLoop,
+  showShortcutHints,
+  keymapMode,
 }: PlayerControlsProps) {
   const { t } = useI18n();
   const [speedMenuOpen, setSpeedMenuOpen] = React.useState(false);
@@ -590,6 +598,15 @@ function PlayerControls({
         ? "player:loop.ab"
         : "player:loop.off",
   );
+  const withShortcut = (label: string, shortcut: string) =>
+    showShortcutHints
+      ? t("player:hotkeys.shortcutHint", { action: label, shortcut })
+      : label;
+  const playPauseLabel = t(
+    isPlaying ? "player:actions.pauseAudio" : "player:actions.playAudio",
+  );
+  const previousSentenceShortcut = keymapMode === "vim" ? "k" : "ArrowUp";
+  const nextSentenceShortcut = keymapMode === "vim" ? "j" : "ArrowDown";
 
   // Handle progress bar click
   const handleProgressClick = useCallback(
@@ -663,7 +680,10 @@ function PlayerControls({
             onClick={onPrevSegment}
             aria-label={t("content:audio.previousSentence")}
             className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95"
-            title={t("content:audio.previousSentence")}
+            title={withShortcut(
+              t("content:audio.previousSentence"),
+              previousSentenceShortcut,
+            )}
           >
             <SkipBack className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
@@ -672,11 +692,8 @@ function PlayerControls({
           <button
             onClick={onTogglePlay}
             disabled={isLoading}
-            aria-label={t(
-              isPlaying
-                ? "player:actions.pauseAudio"
-                : "player:actions.playAudio",
-            )}
+            aria-label={playPauseLabel}
+            title={withShortcut(playPauseLabel, t("player:hotkeys.space"))}
             className="p-3 sm:p-4 bg-action-primary-bg text-text-inverse rounded-full hover:bg-action-primary-bg/90 hover:scale-110 active:scale-95 transition-all duration-300 shadow-[0_0_18px_rgba(var(--color-action-primary-bg-rgb),0.25)] disabled:opacity-50 disabled:scale-100"
           >
             {isLoading ? (
@@ -693,7 +710,10 @@ function PlayerControls({
             onClick={onNextSegment}
             aria-label={t("content:audio.nextSentence")}
             className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95"
-            title={t("content:audio.nextSentence")}
+            title={withShortcut(
+              t("content:audio.nextSentence"),
+              nextSentenceShortcut,
+            )}
           >
             <SkipForward className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
@@ -726,7 +746,7 @@ function PlayerControls({
                   ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
                   : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
               }`}
-              title={t("player:loop.currentSegment")}
+              title={withShortcut(t("player:loop.currentSegment"), "L")}
             >
               <Repeat className="h-3 w-3" />
               <span data-audio-loop-mobile-label className="sm:hidden">
@@ -787,6 +807,7 @@ function PlayerControls({
               onRateChange={onRateChange}
               isOpen={speedMenuOpen}
               onToggle={() => setSpeedMenuOpen(!speedMenuOpen)}
+              title={withShortcut(t("player:hotkeys.playbackSpeed"), "- / +")}
             />
           </div>
 
@@ -836,6 +857,7 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   podcastReplayStatus?: PodcastReplayStatus | null;
   podcastReplayNotice?: string | null;
   showPodcastIntensiveControls?: boolean;
+  podcastKeymapMode?: PodcastKeymapMode;
   podcastUnclearCount?: number;
   onPodcastMark?: () => void;
   onTranscribe?: () => Promise<void>;
@@ -860,6 +882,7 @@ export function AudioPlayerUI({
   podcastReplayStatus = null,
   podcastReplayNotice = null,
   showPodcastIntensiveControls = false,
+  podcastKeymapMode = "standard",
   podcastUnclearCount = 0,
   onPodcastMark,
   highlightSet,
@@ -1347,6 +1370,8 @@ export function AudioPlayerUI({
         onSetABEnd={actions.setABEnd}
         onClearABLoop={actions.clearABLoop}
         onToggleABLoop={actions.toggleABLoop}
+        showShortcutHints={showPodcastIntensiveControls}
+        keymapMode={podcastKeymapMode}
       />
     </div>
   );

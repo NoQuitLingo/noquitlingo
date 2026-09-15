@@ -216,6 +216,7 @@
     "mode": "模式：",
     "playPause": "播放/暫停",
     "space": "空格",
+    "shortcutHint": "{{action}}（快捷鍵：{{shortcut}}）",
     "prevNextSentence": "上一句/下一句",
     "prevNextBasket": "上一個/下一個學習籃項目（播放器）",
     "seek": "前後跳轉 2 秒",

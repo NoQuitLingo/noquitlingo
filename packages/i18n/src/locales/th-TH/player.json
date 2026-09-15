@@ -212,6 +212,7 @@
     "mode": "โหมด:",
     "playPause": "เล่น/หยุดชั่วคราว",
     "space": "Space",
+    "shortcutHint": "{{action}} (ปุ่มลัด: {{shortcut}})",
     "prevNextSentence": "ประโยคก่อนหน้า/ถัดไป",
     "prevNextBasket": "รายการตะกร้าก่อนหน้า/ถัดไป (โปรแกรมเล่น)",
     "seek": "เลื่อน −/+ 2 วินาที",

@@ -18,7 +18,10 @@ import {
   getReplayWindowSegmentIndexes,
   resolveUnclearMarkReplaySelection,
 } from "../../views/player/focusMarking";
-import { StudyBasketPanel } from "../../views/player/PlayerPanels";
+import {
+  HotkeyHelpModal,
+  StudyBasketPanel,
+} from "../../views/player/PlayerPanels";
 
 const meta = {
   title: "Patterns/Web/Podcast Intensive Concepts",
@@ -260,6 +263,7 @@ function PodcastIntensiveFixture({
   const [visibility, setVisibility] =
     useState<PodcastTranscriptVisibility>(initialVisibility);
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
+  const [showHotkeyHelp, setShowHotkeyHelp] = useState(false);
   const [replayCount, setReplayCount] = useState(2);
   const [lastEnabledReplayCount, setLastEnabledReplayCount] = useState(2);
   const [revealContextOnFinalReplay, setRevealContextOnFinalReplay] =
@@ -556,6 +560,8 @@ function PodcastIntensiveFixture({
           transcriptVisibility={visibility}
           onBack={noop}
           onToggleMenu={() => setMenuOpen((value) => !value)}
+          onCloseMenu={() => setMenuOpen(false)}
+          onOpenShortcutMap={() => setShowHotkeyHelp(true)}
           onTranscriptVisibilityChange={changeVisibility}
           replayEnabled={replayCount > 0}
           replayCount={replayCount || lastEnabledReplayCount}
@@ -593,6 +599,7 @@ function PodcastIntensiveFixture({
             podcastReplayStatus={replayStatus}
             podcastReplayNotice={notice}
             showPodcastIntensiveControls
+            podcastKeymapMode={keymapMode}
             podcastUnclearCount={unclearCount}
             onPodcastMark={markUnclear}
             bookmarkedSentenceKeys={bookmarkedSentenceKeys}
@@ -631,6 +638,12 @@ function PodcastIntensiveFixture({
         selectStudyBasketItem={noop}
         activeSegmentIndex={playback.activeSegmentIndex}
         currentTime={playback.currentTime}
+      />
+
+      <HotkeyHelpModal
+        showHotkeyHelp={showHotkeyHelp}
+        setShowHotkeyHelp={setShowHotkeyHelp}
+        keymapMode={keymapMode}
       />
     </div>
   );

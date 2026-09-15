@@ -2174,6 +2174,7 @@ export const MESSAGE_KEYS = [
   "player:hotkeys.prevNextSentence",
   "player:hotkeys.quickJump",
   "player:hotkeys.seek",
+  "player:hotkeys.shortcutHint",
   "player:hotkeys.space",
   "player:hotkeys.standard",
   "player:hotkeys.subtitleOffset",

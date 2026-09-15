@@ -216,6 +216,7 @@
     "mode": "모드:",
     "playPause": "재생/일시 정지",
     "space": "Space",
+    "shortcutHint": "{{action}} (단축키: {{shortcut}})",
     "prevNextSentence": "이전/다음 문장",
     "prevNextBasket": "이전/다음 바구니 항목(플레이어)",
     "seek": "−/+ 2초 이동",

@@ -216,6 +216,7 @@
     "mode": "Modus:",
     "playPause": "Wiedergabe/Pause",
     "space": "Leertaste",
+    "shortcutHint": "{{action}} (Tastenkürzel: {{shortcut}})",
     "prevNextSentence": "Vorheriger/nächster Satz",
     "prevNextBasket": "Vorheriges/nächstes Korbelement (Player)",
     "seek": "−/+ 2 s springen",

@@ -212,6 +212,7 @@
     "mode": "Chế độ:",
     "playPause": "Phát/Tạm dừng",
     "space": "Phím cách",
+    "shortcutHint": "{{action}} (phím tắt: {{shortcut}})",
     "prevNextSentence": "Câu trước/tiếp theo",
     "prevNextBasket": "Mục giỏ trước/tiếp theo (trình phát)",
     "seek": "Tua −/+ 2 giây",

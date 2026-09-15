@@ -220,6 +220,7 @@
     "mode": "Mode :",
     "playPause": "Lecture/Pause",
     "space": "Espace",
+    "shortcutHint": "{{action}} (raccourci : {{shortcut}})",
     "prevNextSentence": "Phrase précédente/suivante",
     "prevNextBasket": "Élément précédent/suivant du panier (lecteur)",
     "seek": "Reculer/avancer de 2 s",

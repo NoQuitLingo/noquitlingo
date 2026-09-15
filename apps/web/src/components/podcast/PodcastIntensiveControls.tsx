@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Bookmark,
@@ -186,6 +186,7 @@ interface PodcastSessionToolsPanelProps {
   onAdjustSubtitleOffset: (delta: number) => void;
   onResetSubtitleOffset: () => void;
   onSetKeymapMode: (mode: PodcastKeymapMode) => void;
+  onOpenShortcutMap: () => void;
 }
 
 function PodcastSessionToolsPanel({
@@ -200,8 +201,12 @@ function PodcastSessionToolsPanel({
   onAdjustSubtitleOffset,
   onResetSubtitleOffset,
   onSetKeymapMode,
+  onOpenShortcutMap,
 }: PodcastSessionToolsPanelProps) {
   const { t } = useI18n();
+  const shortcutTitle = (action: string, shortcut: string) =>
+    t("player:hotkeys.shortcutHint", { action, shortcut });
+
   return (
     <div
       role="menu"
@@ -293,6 +298,10 @@ function PodcastSessionToolsPanel({
             <button
               type="button"
               aria-label={t("podcast:intensive.decreaseSubtitleOffset")}
+              title={shortcutTitle(
+                t("podcast:intensive.decreaseSubtitleOffset"),
+                "[",
+              )}
               onClick={() => onAdjustSubtitleOffset(-0.25)}
               className={`inline-flex h-8 w-8 items-center justify-center border-e border-border text-text-secondary hover:text-text-primary ${focusRingClass}`}
             >
@@ -301,6 +310,10 @@ function PodcastSessionToolsPanel({
             <button
               type="button"
               aria-label={t("podcast:intensive.resetSubtitleOffset")}
+              title={shortcutTitle(
+                t("podcast:intensive.resetSubtitleOffset"),
+                "\\",
+              )}
               onClick={onResetSubtitleOffset}
               className={`h-8 w-16 font-mono text-[10px] tabular-nums text-text-primary ${focusRingClass}`}
             >
@@ -309,6 +322,10 @@ function PodcastSessionToolsPanel({
             <button
               type="button"
               aria-label={t("podcast:intensive.increaseSubtitleOffset")}
+              title={shortcutTitle(
+                t("podcast:intensive.increaseSubtitleOffset"),
+                "]",
+              )}
               onClick={() => onAdjustSubtitleOffset(0.25)}
               className={`inline-flex h-8 w-8 items-center justify-center border-s border-border text-text-secondary hover:text-text-primary ${focusRingClass}`}
             >
@@ -323,10 +340,16 @@ function PodcastSessionToolsPanel({
         className="border-t border-border px-4 py-3"
       >
         <div className="flex items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-2 text-xs font-semibold text-text-primary">
+          <button
+            type="button"
+            onClick={onOpenShortcutMap}
+            aria-label={t("podcast:intensive.shortcutMap")}
+            title={shortcutTitle(t("podcast:intensive.shortcutMap"), "?")}
+            className={`inline-flex items-center gap-2 rounded px-1 py-1 text-xs font-semibold text-text-primary transition-colors hover:text-action-primary-bg ${focusRingClass}`}
+          >
             <Keyboard className="h-3.5 w-3.5 text-text-muted" />
             {t("podcast:intensive.shortcutMap")}
-          </span>
+          </button>
           <div
             role="group"
             aria-label={t("podcast:intensive.shortcutMap")}
@@ -362,6 +385,7 @@ export interface PodcastIntensiveHeaderProps extends PodcastSessionToolsPanelPro
   transcriptVisibility: PodcastTranscriptVisibility;
   onBack: () => void;
   onToggleMenu: () => void;
+  onCloseMenu: () => void;
   onTranscriptVisibilityChange: (
     visibility: PodcastTranscriptVisibility,
   ) => void;
@@ -375,10 +399,33 @@ export function PodcastIntensiveHeader({
   transcriptVisibility,
   onBack,
   onToggleMenu,
+  onCloseMenu,
+  onOpenShortcutMap,
   onTranscriptVisibilityChange,
   ...sessionToolsProps
 }: PodcastIntensiveHeaderProps) {
   const { t } = useI18n();
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        menuContainerRef.current?.contains(target)
+      ) {
+        return;
+      }
+      onCloseMenu();
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown, true);
+    return () =>
+      document.removeEventListener("pointerdown", handlePointerDown, true);
+  }, [menuOpen, onCloseMenu]);
+
   return (
     <header className="relative z-30 shrink-0 border-b border-border bg-surface-canvas/95 backdrop-blur-xl">
       <div className="mx-auto flex min-h-[3.75rem] max-w-6xl items-center gap-3 px-5 py-2">
@@ -405,19 +452,26 @@ export function PodcastIntensiveHeader({
           onChange={onTranscriptVisibilityChange}
         />
 
-        <div className="relative shrink-0">
+        <div ref={menuContainerRef} className="relative shrink-0">
           <button
             type="button"
             onClick={onToggleMenu}
             aria-expanded={menuOpen}
             aria-haspopup="menu"
             aria-label={t("podcast:intensive.sessionTools")}
+            title={t("podcast:intensive.sessionTools")}
             className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary ${focusRingClass}`}
           >
             <MoreHorizontal className="h-4 w-4" />
           </button>
           {menuOpen ? (
-            <PodcastSessionToolsPanel {...sessionToolsProps} />
+            <PodcastSessionToolsPanel
+              {...sessionToolsProps}
+              onOpenShortcutMap={() => {
+                onCloseMenu();
+                onOpenShortcutMap();
+              }}
+            />
           ) : null}
         </div>
       </div>
@@ -535,6 +589,11 @@ export function PodcastTranscriptActionDock({
               ? "podcast:intensive.removeSavedSentence"
               : "podcast:intensive.saveSentence",
           )}
+          title={t(
+            bookmarked
+              ? "podcast:intensive.removeSavedSentence"
+              : "podcast:intensive.saveSentence",
+          )}
           aria-pressed={bookmarked}
           className={`${secondaryClass} ${
             bookmarked
@@ -552,6 +611,11 @@ export function PodcastTranscriptActionDock({
             type="button"
             onClick={onToggleClip}
             aria-label={t(
+              clipped
+                ? "podcast:intensive.removeClip"
+                : "podcast:intensive.clipMoment",
+            )}
+            title={t(
               clipped
                 ? "podcast:intensive.removeClip"
                 : "podcast:intensive.clipMoment",

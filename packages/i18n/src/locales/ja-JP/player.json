@@ -212,6 +212,7 @@
     "mode": "モード:",
     "playPause": "再生/一時停止",
     "space": "Space",
+    "shortcutHint": "{{action}}（ショートカット：{{shortcut}}）",
     "prevNextSentence": "前/次の文",
     "prevNextBasket": "前/次のバスケット項目（プレーヤー）",
     "seek": "−/+ 2秒移動",

@@ -2874,6 +2874,8 @@ export default function UnifiedPlayerView() {
           transcriptVisibility={transcriptVisibility}
           onBack={() => navigate(-1)}
           onToggleMenu={() => setShowSessionSettings((prev) => !prev)}
+          onCloseMenu={() => setShowSessionSettings(false)}
+          onOpenShortcutMap={() => setShowHotkeyHelp(true)}
           onTranscriptVisibilityChange={handleTranscriptVisibilityChange}
           replayEnabled={unclearAutoReplayCount > 0}
           replayCount={unclearAutoReplayCount || lastEnabledReplayCount}
@@ -2970,6 +2972,7 @@ export default function UnifiedPlayerView() {
               podcastReplayStatus={podcastReplayStatus}
               podcastReplayNotice={focusReplayNotice}
               showPodcastIntensiveControls={sourceType === "podcast"}
+              podcastKeymapMode={settings.podcastKeymapMode || "vim"}
               podcastUnclearCount={sortedUnclearMarks.length}
               onPodcastMark={
                 sourceType === "podcast" ? handleRendererPodcastMark : undefined

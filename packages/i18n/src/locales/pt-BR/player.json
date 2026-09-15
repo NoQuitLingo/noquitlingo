@@ -220,6 +220,7 @@
     "mode": "Modo:",
     "playPause": "Reproduzir/Pausar",
     "space": "Espaço",
+    "shortcutHint": "{{action}} (atalho: {{shortcut}})",
     "prevNextSentence": "Frase anterior/próxima",
     "prevNextBasket": "Item anterior/próximo da cesta (player)",
     "seek": "Retroceder/avançar 2s",

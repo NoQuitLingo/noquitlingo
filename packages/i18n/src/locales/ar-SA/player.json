@@ -232,6 +232,7 @@
     "mode": "الوضع:",
     "playPause": "تشغيل/إيقاف مؤقت",
     "space": "مسافة",
+    "shortcutHint": "{{action}} (اختصار: {{shortcut}})",
     "prevNextSentence": "الجملة السابقة/التالية",
     "prevNextBasket": "عنصر السلة السابق/التالي (المشغّل)",
     "seek": "الانتقال −/+ ثانيتين",

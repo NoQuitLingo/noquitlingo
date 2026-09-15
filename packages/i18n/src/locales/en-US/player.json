@@ -216,6 +216,7 @@
     "mode": "Mode:",
     "playPause": "Play/Pause",
     "space": "Space",
+    "shortcutHint": "{{action}} (shortcut: {{shortcut}})",
     "prevNextSentence": "Previous/next sentence",
     "prevNextBasket": "Previous/next basket item (player)",
     "seek": "Seek −/+ 2s",

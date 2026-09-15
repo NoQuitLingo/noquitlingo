@@ -212,6 +212,7 @@
     "mode": "Mode:",
     "playPause": "Putar/Jeda",
     "space": "Spasi",
+    "shortcutHint": "{{action}} (pintasan: {{shortcut}})",
     "prevNextSentence": "Kalimat sebelumnya/berikutnya",
     "prevNextBasket": "Item keranjang sebelumnya/berikutnya (pemutar)",
     "seek": "Mundur/maju −/+ 2d",
