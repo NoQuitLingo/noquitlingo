@@ -538,7 +538,7 @@ export function PodcastTranscriptActionDock({
           aria-pressed={bookmarked}
           className={`${secondaryClass} ${
             bookmarked
-              ? "bg-action-primary-bg/10 text-action-primary-bg"
+              ? "text-action-primary-bg"
               : "text-text-secondary hover:bg-surface-raised hover:text-text-primary"
           }`}
         >

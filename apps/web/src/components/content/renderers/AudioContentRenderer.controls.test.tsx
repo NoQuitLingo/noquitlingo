@@ -158,9 +158,14 @@ describe("AudioPlayerUI controls", () => {
       />,
     );
 
-    expect(
-      screen.getByRole("button", { name: "Remove saved sentence (B)" }),
-    ).toHaveAttribute("aria-pressed", "true");
+    const savedButton = screen.getByRole("button", {
+      name: "Remove saved sentence (B)",
+    });
+    expect(savedButton).toHaveAttribute("aria-pressed", "true");
+    expect(savedButton.className.split(/\s+/)).not.toContain(
+      "bg-action-primary-bg/10",
+    );
+    expect(savedButton.querySelector("svg")).toHaveClass("fill-current");
     expect(
       screen.getByRole("button", { name: "Remove Clip (C)" }),
     ).toHaveAttribute("aria-pressed", "true");
