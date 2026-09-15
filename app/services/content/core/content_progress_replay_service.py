@@ -124,7 +124,7 @@ async def replay_reading_progress(
         user_id=user_id,
         progress=progress,
         metadata=state.metadata,
-        keep_max_position=request.document_revision is None,
+        keep_max_position=False,
     )
     response = project_content_progress(
         requested_source_type=request.source_type,

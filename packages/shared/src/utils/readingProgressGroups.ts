@@ -79,18 +79,9 @@ function selectWinner(members: ResolvedReceipt[]): {
   const candidates = [...heads.values()];
   if (candidates.length === 1)
     return { winner: candidates[0], ambiguous: duplicateCounter };
-  if (candidates.some(({ receipt }) => !receipt.savedAt))
-    return { winner: candidates[0], ambiguous: true };
-  candidates.sort(
-    (a, b) => Date.parse(b.receipt.savedAt!) - Date.parse(a.receipt.savedAt!),
-  );
-  return {
-    winner: candidates[0],
-    ambiguous:
-      duplicateCounter ||
-      Date.parse(candidates[0].receipt.savedAt!) ===
-        Date.parse(candidates[1].receipt.savedAt!),
-  };
+  // Independent runtimes have no causal ordering. Device wall clocks cannot
+  // authorize overwriting the server, even when their timestamps differ.
+  return { winner: candidates[0], ambiguous: true };
 }
 
 function makeGroup(

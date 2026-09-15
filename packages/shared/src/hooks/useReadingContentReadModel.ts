@@ -45,7 +45,6 @@ export type ReadingBookmarkFactory = (
 const EMPTY_BOOKMARK: ReadingBookmarkState = {
   ready: false,
   initialAnchor: null,
-  entryConflict: null,
   localFailure: false,
   restriction: null,
 };
@@ -436,10 +435,7 @@ export function useReadingContentReadModel({
     (localFirst || matching) &&
     prepared &&
     pending.isSuccess &&
-    (!localFirst ||
-      (bookmarkState.ready &&
-        !bookmarkState.entryConflict &&
-        !bookmarkState.restriction)),
+    (!localFirst || (bookmarkState.ready && !bookmarkState.restriction)),
   );
   useEffect(() => {
     // Interactive cleanup can just have persisted a newer dirty cursor. After

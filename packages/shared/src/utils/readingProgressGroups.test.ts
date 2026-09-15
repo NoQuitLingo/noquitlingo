@@ -141,6 +141,19 @@ beforeEach(() => {
 });
 
 describe("Reading canonical replay groups", () => {
+  it("never uses wall-clock order across independent runtimes", async () => {
+    const { older, winner } = await seedGroup();
+    replaceRaw(older, {
+      write_id: "device-a:1",
+      saved_at: "2030-01-01T00:00:00Z",
+    });
+    replaceRaw(winner, {
+      write_id: "device-b:1",
+      saved_at: "2020-01-01T00:00:00Z",
+    });
+    expect((await plan()).groups[0].conflict).toBe("ambiguous-order");
+    expect(send).not.toHaveBeenCalled();
+  });
   it("does not silently choose between aliases that reuse the same supposedly unique write identity", async () => {
     const { older, winner } = await seedGroup();
     replaceRaw(older, { write_id: winner.writeId });

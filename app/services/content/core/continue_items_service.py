@@ -286,23 +286,44 @@ async def _build_epub_continue_items(
     seen_source_ids: set[str] = set()
 
     cursor_result = await db.execute(
-        select(ContentProgressCursor)
+        select(ContentProgressCursor, ContentProgress)
+        .outerjoin(
+            ContentProgress,
+            and_(
+                ContentProgress.user_id == ContentProgressCursor.user_id,
+                ContentProgress.source_type == "epub",
+                ContentProgress.source_id == ContentProgressCursor.content_id,
+            ),
+        )
         .where(
             ContentProgressCursor.user_id == user_id,
             ContentProgressCursor.source_type == "epub",
-            ContentProgressCursor.is_finished.is_(False),
+            or_(
+                ContentProgress.is_completed.is_(False),
+                and_(
+                    ContentProgress.id.is_(None),
+                    ContentProgressCursor.is_finished.is_(False),
+                ),
+            ),
         )
-        .order_by(ContentProgressCursor.last_activity_at.desc())
+        .order_by(
+            func.coalesce(
+                ContentProgress.last_activity_at,
+                ContentProgressCursor.last_activity_at,
+            ).desc()
+        )
         .limit(3)
     )
-    epub_cursor_rows = cursor_result.scalars().all()
+    epub_cursor_rows = cursor_result.all()
     cursor_unit_map = await _indexed_units_by_source_id(
         db,
-        source_ids=[row.content_id for row in epub_cursor_rows if row.content_id],
+        source_ids=[
+            cursor.content_id for cursor, _ in epub_cursor_rows if cursor.content_id
+        ],
         source_type="epub",
     )
 
-    for cursor in epub_cursor_rows:
+    for cursor, progress in epub_cursor_rows:
         source_id = cursor.content_id
         if not source_id:
             continue
@@ -317,8 +338,21 @@ async def _build_epub_continue_items(
         unit, source_item = unit_row
 
         unit_label, chapter_title = _unit_label(unit)
-        duration = max(0.0, float(cursor.duration_seconds or 0.0))
-        position = max(0.0, float(cursor.position_seconds or 0.0))
+        # Reading and /progress/resolve use ContentProgress. A legacy cursor can
+        # retain an old furthest-read position; it is only a fallback, never a
+        # competing resume authority.
+        duration = max(
+            0.0,
+            float(unit.progress_total if progress else cursor.duration_seconds or 0.0),
+        )
+        position = max(
+            0.0,
+            float(
+                progress.anchor_index + 1
+                if progress
+                else cursor.position_seconds or 0.0
+            ),
+        )
         if duration > 0 and position >= duration:
             seen_source_ids.add(source_id)
             continue
@@ -340,7 +374,9 @@ async def _build_epub_continue_items(
                 "chapter_title": chapter_title,
                 "cover_image_url": build_list_cover_url(source_item),
                 "progress_percent": progress_percent,
-                "updated_at": _iso(progress_activity_at(cursor)),
+                "updated_at": _iso(
+                    progress_activity_at(progress if progress else cursor)
+                ),
                 "path": f"/reading?source_id={quote(source_id, safe='')}",
                 "source_collection_id": "reading",
                 "source_card_id": f"epub:{parsed.item_id}",

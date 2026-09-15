@@ -30,10 +30,15 @@ extends offline authentication leases nor promises downloaded books.
   own queued writes form one causal sequence. Accepted local writes can finish
   under their frozen identity after retirement, but retired callbacks cannot
   send HTTP.
-- A late response cannot move an active reader or open an interrupting conflict
-  prompt. Offer independent positions on entry. Local storage failure gets direct
-  retry; normal load/save/reconnect stays quiet. Preserve unresolved legacy
-  receipts and their explicit recovery path.
+- A late response cannot move an active reader. Entry gives sync a bounded
+  opportunity, then falls back to the retained device bookmark offline. Reconcile
+  independent/unknown positions to the freshly read server position automatically;
+  only intentional local navigation with an unchanged server basis may overwrite
+  it. Persist the result before retiring captured receipts. There is no position
+  chooser. Local storage failure gets direct retry; normal sync stays quiet.
+- Home and Reading prefer `content_progress` for server resume. Cursor-only legacy
+  records remain a fallback; furthest-read tracking never overrides a later
+  intentional backward navigation.
 - Statistics-only activity uses `update_resume: false` and the indexed document
   revision. Count words/time without creating a cursor, changing its anchor, or
   rotating its comparison token. Legacy/Study activity remains compatible.

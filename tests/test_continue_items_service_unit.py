@@ -382,6 +382,45 @@ async def test_epub_next_chapter_handoff_does_not_duplicate_active_book(
 
 
 @pytest.mark.asyncio
+async def test_home_uses_current_progress_instead_of_stale_furthest_cursor(db_session):
+    user_id = "resume-agreement"
+    source_id = "epub:resume-book:0"
+    await _seed_indexed_source_item(
+        db_session, unit_source_id=source_id, progress_total=201
+    )
+    earlier = datetime(2026, 9, 14, 3, 4, 9, tzinfo=UTC)
+    later = earlier + timedelta(seconds=15)
+    db_session.add_all(
+        [
+            ContentProgressCursor(
+                user_id=user_id,
+                source_type="epub",
+                content_id=source_id,
+                position_seconds=11,
+                duration_seconds=201,
+                is_finished=False,
+                last_mode="reading",
+                last_activity_at=earlier,
+            ),
+            ContentProgress(
+                user_id=user_id,
+                source_type="epub",
+                source_id=source_id,
+                anchor_kind="sentence",
+                anchor_index=2,
+                is_completed=False,
+                last_activity_at=later,
+            ),
+        ]
+    )
+    await db_session.commit()
+    items = await continue_items_service._build_epub_continue_items(db_session, user_id)
+    assert len(items) == 1
+    assert items[0]["progress_percent"] == 1
+    assert items[0]["updated_at"] == later.isoformat()
+
+
+@pytest.mark.asyncio
 async def test_epub_cursor_continue_prefers_local_book_thumbnail_cover(
     db_session, monkeypatch
 ):

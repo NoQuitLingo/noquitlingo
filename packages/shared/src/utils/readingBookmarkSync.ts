@@ -2,6 +2,7 @@ import { contentProgressApi, runWithRequestDeadline } from "@lumoralingo/api";
 import { CacheReadError } from "../clientCache/errors";
 import {
   acknowledgeReadingBookmark,
+  acceptRemoteReadingBookmark,
   assertReadingBookmarkResolution,
   observeReadingBookmark,
   readReadingBookmark,
@@ -96,12 +97,6 @@ export async function syncReadingBookmark(
     if (owner.signal.aborted || !owner.binding.isCurrent())
       throw new CacheReadError("obsolete");
     const branch = await disk(() => readReadingBookmark(owner));
-    if (branch?.value.alternatives?.length) {
-      const resolution = await resolveReadingBookmark(owner, branch, transport);
-      return (
-        await disk(() => observeReadingBookmark(owner, branch, resolution))
-      ).bookmark;
-    }
     const receipt = await disk(() =>
       readReadingProgressOutbox(
         owner.storage,
@@ -110,12 +105,30 @@ export async function syncReadingBookmark(
         owner.identity.sourceId,
       ),
     );
+    const replacedReceipt = Boolean(
+      receipt?.localCoreRevision &&
+      (receipt.localCoreRevision !== owner.identity.coreRevision ||
+        receipt.request.document_revision !== owner.identity.documentRevision),
+    );
+    if (branch?.value.alternatives?.length || replacedReceipt) {
+      // The current core is already validated. Never resolve/replay the OLD
+      // ordinal against replacement text; use the current document's server
+      // position (or its beginning), then durably retire the old receipt.
+      const resolution = await resolveReadingBookmark(owner, branch, transport);
+      const observed = await disk(() =>
+        observeReadingBookmark(owner, branch, resolution),
+      );
+      if (observed.obsolete || !observed.bookmark) continue;
+      return disk(() =>
+        acceptRemoteReadingBookmark(
+          owner,
+          observed.bookmark!,
+          receipt,
+          resolution,
+        ),
+      );
+    }
     if (receipt?.localCoreRevision) {
-      if (
-        receipt.localCoreRevision !== owner.identity.coreRevision ||
-        receipt.request.document_revision !== owner.identity.documentRevision
-      )
-        throw new CacheReadError("revision-changed");
       if (!receipt.replayRejected) {
         try {
           const replayed = await replayReadingProgressReceipt({
@@ -131,8 +144,8 @@ export async function syncReadingBookmark(
           return await disk(() => readReadingBookmark(owner));
         } catch (error) {
           if ((error as { status?: number })?.status !== 409) throw error;
-          // Known rejection stays sticky in the outbox. Reading the server below
-          // can record an entry decision, but cannot authorize a new automatic PUT.
+          // Read the server and retire the rejected intent below. Never rebase
+          // it into a fresh write that overwrites independent progress.
         }
       }
     } else {
@@ -148,17 +161,33 @@ export async function syncReadingBookmark(
       );
     }
     const captured = await disk(() => readReadingBookmark(owner));
+    const capturedReceipt = await disk(() =>
+      readReadingProgressOutbox(
+        owner.storage,
+        owner.binding,
+        owner.identity.sourceType,
+        owner.identity.sourceId,
+      ),
+    );
     const resolution = await resolveReadingBookmark(owner, captured, transport);
     const observed = await disk(() =>
       observeReadingBookmark(owner, captured, resolution),
     );
     if (observed.obsolete) continue;
     if (
-      observed.conflict ||
-      !observed.bookmark?.value.pending ||
-      receipt?.replayRejected
-    )
-      return observed.bookmark;
+      observed.bookmark &&
+      (observed.conflict || capturedReceipt?.replayRejected)
+    ) {
+      return disk(() =>
+        acceptRemoteReadingBookmark(
+          owner,
+          observed.bookmark!,
+          capturedReceipt,
+          resolution,
+        ),
+      );
+    }
+    if (!observed.bookmark?.value.pending) return observed.bookmark;
     // A rejection written during this pass must not be reinterpreted as a fresh
     // intent. stage returns it unchanged; replay on the next pass fails closed.
     await disk(() =>

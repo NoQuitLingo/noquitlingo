@@ -11,10 +11,7 @@ import {
   type ReadingProgressBinding,
 } from "../utils/readingProgressBinding";
 import { readReadingProgressOutbox } from "../utils/readingProgressOutbox";
-import {
-  createReadingProgressPreparer,
-  ReadingProgressConflict,
-} from "../utils/readingProgressPreparation";
+import { createReadingProgressPreparer } from "../utils/readingProgressPreparation";
 import { parseResumeAnchor } from "../utils/contentReaderMode";
 import {
   createReadingBookmarkController,
@@ -212,9 +209,6 @@ export function useCachedArticleReader(
       ? getArticleReaderErrorDescriptor(data.error)
       : null,
     errorCode: data.error ? getArticleReaderErrorCode(data.error) : null,
-    progressConflict:
-      data.bookmarkState.entryConflict ??
-      (data.error instanceof ReadingProgressConflict ? data.error : null),
     progressLocalFailure: data.bookmarkState.localFailure,
     retryProgress: data.bookmark?.retryLocal ?? actions.retry,
     learningStateReady: data.learningStateReady,

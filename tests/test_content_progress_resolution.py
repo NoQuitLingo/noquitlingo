@@ -158,6 +158,34 @@ async def resolve(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("revisioned", [False, True])
+async def test_backward_resume_keeps_home_cursor_and_sync_in_agreement(
+    db_session, revisioned
+):
+    from app.services.content.core.continue_items_service import (
+        _build_epub_continue_items,
+    )
+
+    await seed(db_session)
+    for index in (10, 2):
+        observed = await resolve(db_session, source_id=FIRST_ID, index=index)
+        request = replay_request(observed, source_id=FIRST_ID, index=index)
+        if revisioned:
+            request = request.model_copy(update={"document_revision": ARTIFACT})
+        await replay_reading_progress(db_session, user_id="owner", request=request)
+    remote = await resolve(db_session, source_id=FIRST_ID, index=0)
+    cursor = await db_session.scalar(
+        select(ContentProgressCursor).where(
+            ContentProgressCursor.content_id == FIRST_ID
+        )
+    )
+    assert remote.progress.anchor.index == cursor.locator["sentence_index"] == 2
+    home = await _build_epub_continue_items(db_session, "owner")
+    assert home[0]["source_id"] == FIRST_ID
+    assert home[0]["progress_percent"] == round(3 / 40 * 100)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("plain", [False, True])
 async def test_local_reading_replay_retains_completion_and_returns_current_version(
     db_session, plain

@@ -11,7 +11,7 @@ import {
 } from "./readingProgressOutbox";
 import {
   acknowledgeReadingBookmark,
-  chooseReadingBookmark,
+  acceptRemoteReadingBookmark,
   observeReadingBookmark,
   readReadingBookmark,
   recoverReadingBookmarkConfirmation,
@@ -136,14 +136,13 @@ describe.each(["epub", "plain_text"] as const)(
       expect(
         await stageReadingBookmark(o, observed.bookmark!, remote),
       ).toBeNull();
-      const chosen = await chooseReadingBookmark(
+      const chosen = await acceptRemoteReadingBookmark(
         o,
         observed.bookmark!,
         await pending(o),
         remote,
-        1,
       );
-      expect(chosen.value.anchor.index).toBe(70);
+      expect(chosen.value.anchor.index).toBe(0);
       expect(chosen.value.alternatives).toBeUndefined();
     });
     it("resumes offline after ACK, independently of the pending outbox and cache", async () => {
@@ -190,18 +189,17 @@ describe.each(["epub", "plain_text"] as const)(
       ).toBeNull();
       expect(await pending(o)).toBeNull();
     });
-    it("records explicit remote choice before removing a rejected intent, even across failure/restart", async () => {
+    it("records server reconciliation before retiring intent, even across failure/restart", async () => {
       const o = owner(sourceType);
       const intent = await prepared(o, 37);
       const captured = (await readReadingBookmark(o))!;
       storage.removeItem.mockRejectedValueOnce(new Error("disk fault"));
       await expect(
-        chooseReadingBookmark(
+        acceptRemoteReadingBookmark(
           o,
           captured,
           intent,
           resolution(o, 37, 80, "f"),
-          "remote",
         ),
       ).rejects.toThrow("disk fault");
       expect((await pending(o))?.raw).toBe(intent.raw);
@@ -269,14 +267,8 @@ describe.each(["epub", "plain_text"] as const)(
       ).toThrow("document changed");
       await saveReadingBookmark(o, { kind: "sentence", index: 50 });
       await expect(
-        chooseReadingBookmark(
-          o,
-          captured,
-          intent,
-          resolution(o, 37, 80),
-          "remote",
-        ),
-      ).rejects.toThrow("superseded");
+        acceptRemoteReadingBookmark(o, captured, intent, resolution(o, 37, 80)),
+      ).rejects.toMatchObject({ code: "obsolete" });
       current = false;
       await expect(
         saveReadingBookmark(o, { kind: "sentence", index: 60 }),

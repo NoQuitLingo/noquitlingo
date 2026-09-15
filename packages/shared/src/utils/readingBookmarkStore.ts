@@ -3,6 +3,7 @@ import type {
   ContentProgressResponse,
   ReadingProgressResolution,
 } from "@lumoralingo/api";
+import { CacheReadError } from "../clientCache/errors";
 import type { ReadingProgressBinding } from "./readingProgressBinding";
 import {
   newReadingProgressWriteId,
@@ -433,14 +434,13 @@ export function acknowledgeReadingBookmark(
     return true;
   });
 }
-/** Explicit entry choice compares both captured slots. Its tombstone also
- * survives a crash before the rejected/unknown old receipt can be removed. */
-export function chooseReadingBookmark(
+/** Resolve ambiguity to the server without overwriting a concurrently saved
+ * bookmark. Persist the result BEFORE retiring the captured outbox intent. */
+export function acceptRemoteReadingBookmark(
   owner: ReadingBookmarkOwner,
   expected: ReadingBookmarkSnapshot,
   receipt: ReadingProgressSnapshot | null,
   resolution: ReadingProgressResolution,
-  choice: "local" | "remote" | number,
 ) {
   assertReadingBookmarkResolution(owner.identity, resolution);
   if (
@@ -463,34 +463,20 @@ export function chooseReadingBookmark(
     const raw = await owner.storage.getItem(pendingKey);
     check();
     if (current?.raw !== expected.raw || raw !== (receipt?.raw ?? null))
-      throw new Error("Reading choice superseded");
-    const localChoice =
-      typeof choice === "number"
-        ? current.value.alternatives?.[choice - 1]
-        : current.value;
-    if (
-      typeof choice === "number" &&
-      (!Number.isSafeInteger(choice) || !localChoice)
-    )
-      throw new Error("Invalid Reading choice");
+      throw new CacheReadError("obsolete", "storage-fence");
     const value: ReadingBookmark = {
       ...current.value,
       alternatives: undefined,
-      anchor:
-        choice !== "remote"
-          ? localChoice!.anchor
-          : (resolution.progress.anchor ?? {
-              kind: owner.identity.kind,
-              index: 0,
-            }),
+      anchor: resolution.progress.anchor ?? {
+        kind: owner.identity.kind,
+        index: 0,
+      },
       basis: basis(resolution),
       writeId: newReadingProgressWriteId(),
       conflict: undefined,
       completed:
         current.value.completed || Boolean(resolution.progress.is_completed),
-      pending:
-        choice !== "remote" ||
-        (current.value.completed && !resolution.progress.is_completed),
+      pending: false,
       ...(receipt ? { confirmed: { key: receipt.key, raw: receipt.raw } } : {}),
     };
     const chosen = await put(owner, key, value);

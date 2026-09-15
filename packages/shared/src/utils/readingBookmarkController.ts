@@ -7,13 +7,7 @@ import { CacheReadError, cacheReadErrorForStatus } from "../clientCache/errors";
 import type { ReadingCore } from "../clientCache/resources/readingCore";
 import { getEpubClientReaderMode } from "./contentReaderMode";
 import { requestReadingBookmarkSync } from "./readingBookmarkLifecycle";
-import { readReadingProgressOutbox } from "./readingProgressOutbox";
 import {
-  ReadingProgressConflict,
-  type ReadingProgressDecisionHandle,
-} from "./readingProgressPreparation";
-import {
-  chooseReadingBookmark,
   readReadingBookmark,
   saveReadingBookmark,
   type ReadingBookmarkIdentity,
@@ -24,7 +18,6 @@ import {
   readingBookmarkDisk,
   ReadingBookmarkLocalFailure,
   readingBookmarkTransport,
-  resolveReadingBookmark,
   syncReadingBookmark,
   type ReadingBookmarkTransport,
 } from "./readingBookmarkSync";
@@ -74,84 +67,10 @@ export function withReadingBookmarkAnchor<T extends ReadingCore>(
   return { ...article, metadata };
 }
 
-class BookmarkDecision implements ReadingProgressDecisionHandle {
-  readonly candidates;
-  readonly remoteIndex;
-  constructor(
-    private owner: ReadingBookmarkOwner,
-    private captured: ReadingBookmarkSnapshot,
-    private transport: ReadingBookmarkTransport,
-  ) {
-    this.candidates = [
-      captured.value,
-      ...(captured.value.alternatives ?? []),
-    ].map((candidate) => ({ index: candidate.anchor.index, savedAt: null }));
-    this.remoteIndex = captured.value.conflict?.progress.anchor?.index ?? null;
-  }
-  get scope() {
-    return this.owner.binding.scope;
-  }
-  isCurrent() {
-    return !this.owner.signal.aborted && this.owner.binding.isCurrent();
-  }
-  async choose(choice: "remote" | number, signal: AbortSignal) {
-    if (
-      !this.isCurrent() ||
-      (choice !== "remote" &&
-        (!Number.isSafeInteger(choice) ||
-          choice < 0 ||
-          choice >= this.candidates.length))
-    )
-      throw new CacheReadError("obsolete");
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    this.owner.signal.addEventListener("abort", abort, { once: true });
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) abort();
-    const owner = { ...this.owner, signal: controller.signal };
-    try {
-      await runWithRequestDeadline(
-        async (activeSignal) => {
-          const active = { ...owner, signal: activeSignal };
-          const receipt = await readingBookmarkDisk(active, () =>
-            readReadingProgressOutbox(
-              active.storage,
-              active.binding,
-              active.identity.sourceType,
-              active.identity.sourceId,
-            ),
-          );
-          const resolution = await resolveReadingBookmark(
-            active,
-            this.captured,
-            this.transport,
-          );
-          await readingBookmarkDisk(active, () =>
-            chooseReadingBookmark(
-              active,
-              this.captured,
-              receipt,
-              resolution,
-              choice === 0 ? "local" : choice,
-            ),
-          );
-        },
-        35_000,
-        owner.signal,
-      );
-      if (this.isCurrent()) requestReadingBookmarkSync(owner.binding.scope);
-    } finally {
-      this.owner.signal.removeEventListener("abort", abort);
-      signal.removeEventListener("abort", abort);
-      abort();
-    }
-  }
-}
 export interface ReadingBookmarkState {
   ready: boolean;
   /** Frozen at entry. Background responses and saves never change restoration. */
   initialAnchor: ContentAnchor | null;
-  entryConflict: ReadingProgressDecisionHandle | null;
   localFailure: boolean;
   restriction: CacheReadError | null;
 }
@@ -173,7 +92,6 @@ export function createReadingBookmarkController(
   let state: ReadingBookmarkState = {
     ready: false,
     initialAnchor: null,
-    entryConflict: null,
     localFailure: false,
     restriction: null,
   };
@@ -184,7 +102,6 @@ export function createReadingBookmarkController(
   let unsaved: ContentAnchor | null = null;
   let localHead: ReadingBookmarkSnapshot | null = null;
   let localWrites: Promise<void> = Promise.resolve();
-  let legacyConflict: ReadingProgressConflict | null = null;
   const publish = (patch: Partial<ReadingBookmarkState>) => {
     if (!current()) return;
     state = { ...state, ...patch };
@@ -194,7 +111,6 @@ export function createReadingBookmarkController(
     if (!current()) return;
     if (error instanceof ReadingBookmarkLocalFailure)
       publish({ localFailure: true });
-    else if (error instanceof ReadingProgressConflict) legacyConflict = error;
     else {
       const status = (error as { status?: number })?.status;
       const mapped =
@@ -227,7 +143,16 @@ export function createReadingBookmarkController(
       try {
         do {
           rerun = false;
-          await syncReadingBookmark(owner, transport);
+          const previousWriteId = localHead?.value.writeId;
+          const synced = await syncReadingBookmark(owner, transport);
+          // A server reconciliation is our new baseline, not an independent
+          // device writer. Never replace the head of intervening navigation.
+          if (
+            localHead?.value.writeId === previousWriteId &&
+            synced &&
+            !synced.value.pending
+          )
+            localHead = synced;
         } while (rerun && current() && !unsaved);
       } catch (error) {
         failure(error);
@@ -305,10 +230,11 @@ export function createReadingBookmarkController(
             owner.signal,
           );
           if (!current()) return;
-          if (!bookmark) {
-            // First entry on this device has no local position. Give the indexed
-            // resolve path a small opportunity to restore it, without making an
-            // offline/hung provider a prerequisite for reading cached text.
+          localHead = bookmark;
+          {
+            // Give online reconciliation a bounded opportunity on every entry.
+            // Offline/slow requests retain the device bookmark; their eventual
+            // result updates disk only, never this entry's initial anchor.
             let deadline: ReturnType<typeof setTimeout> | undefined;
             try {
               await Promise.race([
@@ -321,6 +247,7 @@ export function createReadingBookmarkController(
               if (deadline) clearTimeout(deadline);
             }
             if (!current()) return;
+            const headBeforeRead = localHead?.value.writeId;
             bookmark = await runWithRequestDeadline(
               (signal) =>
                 readingBookmarkDisk({ ...owner, signal }, () =>
@@ -329,18 +256,14 @@ export function createReadingBookmarkController(
               2_000,
               owner.signal,
             );
+            if (localHead?.value.writeId === headBeforeRead)
+              localHead = bookmark;
+            else bookmark = localHead;
           }
-          localHead = bookmark;
           publish({
             ready: true,
             initialAnchor: bookmark?.value.anchor ?? null,
-            entryConflict:
-              bookmark &&
-              (bookmark.value.conflict || bookmark.value.alternatives?.length)
-                ? new BookmarkDecision(owner, bookmark, transport)
-                : legacyConflict,
           });
-          if (!state.entryConflict) void sync();
         } catch (error) {
           failure(error);
           publish({ ready: true, localFailure: true });
@@ -349,13 +272,7 @@ export function createReadingBookmarkController(
       return opened;
     },
     async save(request: ContentProgressRequest) {
-      if (
-        !current() ||
-        !state.ready ||
-        state.restriction ||
-        state.entryConflict
-      )
-        return;
+      if (!current() || !state.ready || state.restriction) return;
       if (
         request.source_type !== owner.identity.sourceType ||
         request.source_id !== owner.identity.sourceId ||

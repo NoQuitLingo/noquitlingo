@@ -8,12 +8,12 @@ import {
 } from "./helpers/apiMock";
 
 for (const scenario of [
-  { screen: "reading", decision: "remote" },
-  { screen: "reading", decision: "local" },
-  { screen: "sentence-study", decision: "remote" },
-  { screen: "sentence-study", decision: "local-conflict" },
+  { screen: "reading", race: false },
+  { screen: "reading", race: true },
+  { screen: "sentence-study", race: false },
+  { screen: "sentence-study", race: true },
 ] as const) {
-  test(`${scenario.screen}: explicit ${scenario.decision} resolves only captured progress and waits for a new live cursor`, async ({
+  test(`${scenario.screen}: automatically reconciles ${scenario.race ? "CAS race" : "ambiguous progress"} and waits for a fresh live cursor`, async ({
     page,
   }) => {
     await installAuthenticatedSession(page);
@@ -61,7 +61,7 @@ for (const scenario of [
     let resolveCount = 0,
       postDecisionReads = 0,
       ordinaryWrites = 0;
-    let conflictOnce = scenario.decision === "local-conflict";
+    let conflictOnce = scenario.race;
     const replays: Array<{
       source_id: string;
       anchor: { kind: string; index: number };
@@ -104,6 +104,7 @@ for (const scenario of [
         if (url.pathname === "/api/content/progress/resolve") {
           resolveCount++;
           if (phase === "held") await resolving;
+          if (resolveCount >= 2) phase = "decision-done";
           const requested = url.searchParams.get("source_id");
           expect(requested).toBe(oldId);
           expect(Number(url.searchParams.get("anchor_index"))).toBe(
@@ -121,7 +122,10 @@ for (const scenario of [
               progress: {
                 source_type: sourceType,
                 source_id: id,
-                anchor: { kind: "sentence", index: remoteIndex },
+                anchor:
+                  scenario.race && resolveCount === 1
+                    ? null
+                    : { kind: "sentence", index: remoteIndex },
                 is_completed: false,
               },
             },
@@ -283,36 +287,8 @@ for (const scenario of [
       await expect(controls()).toHaveCount(0);
       expect(replays).toHaveLength(0);
       const writesAtPreview = ordinaryWrites;
-      phase = "choosing";
+      phase = "resolving";
       releaseResolve();
-      const conflict = page.getByTestId("reading-progress-conflict");
-      await expect(conflict).toBeVisible();
-      if (scenario.decision === "remote") {
-        phase = "decision-done";
-        await conflict
-          .getByRole("button", { name: "Keep server position" })
-          .click();
-      } else {
-        await conflict
-          .getByRole("button", { name: "Use device position: sentence 3" })
-          .click();
-        if (scenario.decision === "local-conflict") {
-          await expect(conflict.getByRole("alert")).toBeVisible();
-          expect(replays).toHaveLength(1);
-          await conflict
-            .getByRole("button", { name: "Refresh choices" })
-            .click();
-          await expect(
-            conflict.getByRole("button", {
-              name: "Use device position: sentence 3",
-            }),
-          ).toBeVisible();
-          expect(replays).toHaveLength(1);
-          await conflict
-            .getByRole("button", { name: "Use device position: sentence 3" })
-            .click();
-        }
-      }
       await expect.poll(() => postDecisionReads).toBeGreaterThan(0);
       await expect(controls()).toHaveCount(0);
       expect(ordinaryWrites).toBe(writesAtPreview);
@@ -327,13 +303,13 @@ for (const scenario of [
       expect(retained).toEqual([null, seeded.raw]);
       releaseLive();
       await expect(controls()).toBeVisible();
-      expect(replays).toHaveLength(
-        scenario.decision === "remote"
-          ? 0
-          : scenario.decision === "local-conflict"
-            ? 2
-            : 1,
+      expect(replays).toHaveLength(scenario.race ? 1 : 0);
+      await expect(page.getByTestId("reading-progress-conflict")).toHaveCount(
+        0,
       );
+      await expect(
+        page.getByRole("button", { name: "Keep server position" }),
+      ).toHaveCount(0);
       if (scenario.screen === "sentence-study")
         await expect(page.getByText(`${remoteIndex + 1} / 3`)).toBeVisible();
       expect(ordinaryWrites).toBe(writesAtPreview);

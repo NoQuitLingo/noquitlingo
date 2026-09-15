@@ -979,7 +979,7 @@ describe("ReadingMode behavior", () => {
       expect(apiAuthMocks.apiPut.mock.calls[0][1].anchor.index).toBe(1);
     });
 
-    it("reads the retiring writer's just-saved cursor before installing a changed revision", async () => {
+    it("reconciles a retiring writer's ambiguous cursor before installing a changed revision", async () => {
       open();
       await ready();
       const old = cacheFixture.trackers[0];
@@ -999,16 +999,14 @@ describe("ReadingMode behavior", () => {
           "reading-core",
         ]),
       );
-      await userEvent.click(
-        await screen.findByRole("button", {
-          name: "Use device position: sentence 2",
-        }),
-      );
       await waitFor(() => expect(cacheFixture.trackers).toHaveLength(2));
       await ready();
       expect(screen.getByTestId("resume-anchor")).toHaveTextContent(
-        '"index":1',
+        '"index":0',
       );
+      expect(
+        screen.queryByTestId("reading-progress-conflict"),
+      ).not.toBeInTheDocument();
       expect(
         (
           await readReadingProgressOutbox(
@@ -1019,13 +1017,7 @@ describe("ReadingMode behavior", () => {
           )
         )?.request.anchor.index,
       ).toBeUndefined();
-      expect(contentProgressApi.replayReadingProgress).toHaveBeenCalledWith(
-        expect.objectContaining({
-          source_id: id,
-          anchor: { kind: "sentence", index: 1 },
-        }),
-        expect.anything(),
-      );
+      expect(contentProgressApi.replayReadingProgress).not.toHaveBeenCalled();
     });
 
     it.each(["invalidation", "foreground"])(
@@ -1063,16 +1055,11 @@ describe("ReadingMode behavior", () => {
             window.dispatchEvent(new Event("online"));
           });
         }
-        await userEvent.click(
-          await screen.findByRole("button", {
-            name: "Use device position: sentence 2",
-          }),
-        );
         await waitFor(() => expect(cacheFixture.trackers).toHaveLength(2));
         await ready();
         expect(cacheFixture.trackers[1].getCurrentSourceId()).toBe(nextId);
         expect(screen.getByTestId("resume-anchor")).toHaveTextContent(
-          '"index":1',
+          '"index":0',
         );
         expect(
           apiAuthMocks.authFetch.mock.calls.every(
@@ -1082,17 +1069,11 @@ describe("ReadingMode behavior", () => {
               ) === nextId,
           ),
         ).toBe(true);
-        expect(contentProgressApi.replayReadingProgress).toHaveBeenCalledWith(
-          expect.objectContaining({
-            source_id: nextId,
-            anchor: { kind: "sentence", index: 1 },
-          }),
-          expect.anything(),
-        );
+        expect(contentProgressApi.replayReadingProgress).not.toHaveBeenCalled();
       },
     );
 
-    it("resolves aliases before an explicit canonical choice without transplanting coordinates", async () => {
+    it("automatically resolves aliases to the server without transplanting coordinates", async () => {
       const canonical = "epub:book-new:0";
       await writeReadingProgressOutbox(
         window.localStorage,
@@ -1134,15 +1115,13 @@ describe("ReadingMode behavior", () => {
         ),
       );
       open();
-      await userEvent.click(
-        await screen.findByRole("button", {
-          name: "Use device position: sentence 2",
-        }),
-      );
       await ready();
       expect(screen.getByTestId("resume-anchor")).toHaveTextContent(
-        '"index":1',
+        '"index":0',
       );
+      expect(
+        screen.queryByTestId("reading-progress-conflict"),
+      ).not.toBeInTheDocument();
       expect(screen.getByTestId("reader-tracker-state")).toHaveTextContent(
         canonical,
       );
@@ -1163,13 +1142,7 @@ describe("ReadingMode behavior", () => {
         }),
         expect.anything(),
       );
-      expect(contentProgressApi.replayReadingProgress).toHaveBeenCalledWith(
-        expect.objectContaining({
-          source_id: canonical,
-          anchor: { kind: "sentence", index: 1 },
-        }),
-        expect.anything(),
-      );
+      expect(contentProgressApi.replayReadingProgress).not.toHaveBeenCalled();
     });
 
     it("prepares review without an interim reader or session, then retains the session on same-version refresh", async () => {

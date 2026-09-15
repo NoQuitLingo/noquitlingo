@@ -101,7 +101,9 @@ async function enableLocalBookmarks(index = 1) {
       ...owner,
       identity: readingBookmarkIdentity(core),
       transport: {
-        resolve: () => new Promise(() => {}),
+        resolve: async () => {
+          throw new Error("offline");
+        },
         send: async () => {
           throw new Error("offline");
         },

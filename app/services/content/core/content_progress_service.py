@@ -861,7 +861,7 @@ async def _sync_sentence_progress_cursor(
     user_id: str,
     progress: ContentProgress,
     metadata: ContentUnitProgressMetadata,
-    keep_max_position: bool = True,
+    keep_max_position: bool = False,
 ) -> bool:
     if (
         progress.source_type not in {SourceType.EPUB.value, SourceType.PLAIN_TEXT.value}

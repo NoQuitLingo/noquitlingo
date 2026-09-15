@@ -1375,8 +1375,8 @@ async def test_save_epub_content_progress_syncs_cursor_for_continue_cards(monkey
                 "sentence_index": 46,
                 "total_sentences": 100,
             },
-            "keep_max_position": True,
-            "preserve_finished": False,
+            "keep_max_position": False,
+            "preserve_finished": True,
         }
     ]
 
@@ -1580,7 +1580,9 @@ async def test_save_comic_reread_keeps_existing_completion_marker(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_save_epub_content_progress_keeps_continue_cursor_at_max(monkeypatch):
+async def test_save_epub_content_progress_keeps_continue_cursor_at_current_position(
+    monkeypatch,
+):
     existing = SimpleNamespace(
         source_type="epub",
         source_id="epub:stable-book:2",
@@ -1625,6 +1627,7 @@ async def test_save_epub_content_progress_keeps_continue_cursor_at_max(monkeypat
     assert cursor_calls[0]["content_id"] == "epub:stable-book:2"
     assert cursor_calls[0]["position_seconds"] == 8.0
     assert cursor_calls[0]["locator"]["sentence_index"] == 7
+    assert cursor_calls[0]["keep_max_position"] is False
     assert bumped == [("content", "user-1")]
 
 

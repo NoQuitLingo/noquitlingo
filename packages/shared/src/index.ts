@@ -95,7 +95,6 @@ export * from "./utils/pdfReaderSession";
 export * from "./utils/pdfTextWindows";
 export * from "./hooks/useCachedArticleReader";
 export * from "./hooks/useReadingContentReadModel";
-export * from "./hooks/useReadingProgressDecision";
 export * from "./utils/readingProgressPreparation";
 export * from "./hooks/useSentenceExplainer";
 export * from "./hooks/useAudioPlayer";

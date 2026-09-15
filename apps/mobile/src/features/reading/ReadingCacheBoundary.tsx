@@ -53,10 +53,8 @@ function ScopedReadingCacheBoundary({
   if (reader.stateReady) return children(reader);
   return (
     <ReadingEntryState
-      title={reader.article?.title}
       error={reader.errorDescriptor}
       isMigrationBlocked={reader.errorCode === "epub.migration.blocked"}
-      conflict={reader.progressConflict}
       onBack={onBack}
       onRetry={reader.refetch}
     />

@@ -47,7 +47,17 @@ incomplete. Live learning-state readiness must
 remain distinct from local progress readiness; Sentence Study and Review retain
 their live gates. Reading `content_version` is anchor-bound: new navigation compares
 `progress_version` after exact-document checks, then stages its own content token.
-Frozen outbox receipts must still retain both original tokens unchanged. See
+Frozen outbox receipts must still retain both original tokens unchanged.
+Reading resume reconciliation is automatic: ordered intentional local navigation
+may replay against its unchanged server basis; independent/unknown positions
+fall back to a freshly read server position. Never order by device clocks or the
+furthest sentence. Persist reconciliation before retiring captured pending writes;
+late ACKs cannot delete newer navigation. Entry gives synchronization a bounded
+opportunity, then resumes the retained device bookmark offline. Background sync
+never moves an already opened viewport. Account/access and exact-document fences
+remain mandatory; there is no position-choice UI. Home's server projection uses
+`content_progress` when present, just like Reading; the cursor is a legacy fallback.
+See
 [Local-first Reading progress](../plans/2026-09-14-local-first-reading-progress.md).
 
 ## Scope, Identity, And Authentication

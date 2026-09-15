@@ -26,6 +26,7 @@ import {
   readingBookmarkIdentity,
   readingBookmarkKey,
   observeReadingBookmark,
+  saveReadingBookmark,
   type ReadingBookmarkOwner,
 } from "@lumoralingo/shared";
 import {
@@ -447,42 +448,47 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
     expect(fixture.put).toHaveBeenCalledTimes(writes);
   });
 
-  it.each([
-    { choice: "Use device position: sentence 3", index: 2, replays: 1 },
-    { choice: "Keep server position", index: 1, replays: 0 },
-  ])(
-    "preserves legacy conflict choices and resumes without waiting for live decorations after $choice",
-    async ({ choice, index, replays }) => {
-      saved.clear();
-      saved.set(
-        pendingKey,
-        JSON.stringify({
-          source_type: "epub",
-          source_id: id,
-          anchor: { kind: "sentence", index: 2 },
-        }),
-      );
+  it.each(["legacy", "bookmark"])(
+    "automatically reconciles %s positions and opens without a chooser or waiting for decorations",
+    async (kind) => {
+      if (kind === "legacy") {
+        saved.clear();
+        saved.set(
+          pendingKey,
+          JSON.stringify({
+            source_type: "epub",
+            source_id: id,
+            anchor: { kind: "sentence", index: 2 },
+          }),
+        );
+      } else {
+        await saveReadingBookmark(
+          bookmarkOwner(),
+          { kind: "sentence", index: 2 },
+          null,
+        );
+      }
       await seed();
       const live = deferred<Response>();
       liveRequest.mockReturnValueOnce(live.promise);
       await mount();
-      await screen.findByRole("button", { name: choice });
+      await screen.findByTestId("interactive-reader");
+      expect(readyReader?.article?.metadata.resume_anchor.index).toBe(1);
+      expect(screen.queryByTestId("reading-progress-conflict")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Keep server position" }),
+      ).toBeNull();
       expect(fixture.preview).not.toHaveBeenCalled();
-      expect(fixture.mounted).not.toHaveBeenCalled();
+      expect(fixture.mounted).toHaveBeenCalledOnce();
       expect(fixture.put).not.toHaveBeenCalled();
       expect(fixture.replay).not.toHaveBeenCalled();
-      await fireEvent.press(
-        await screen.findByRole("button", { name: choice }),
-      );
-      await screen.findByTestId("interactive-reader");
-      expect(fixture.replay).toHaveBeenCalledTimes(replays);
       expect(saved.has(pendingKey)).toBe(false);
+      expect(bookmark().alternatives).toBeUndefined();
       await act(async () => {
-        live.resolve(Response.json(state(index === 1 ? 2 : 1)));
+        live.resolve(Response.json(state(2)));
       });
-      expect(readyReader?.article?.metadata.resume_anchor.index).toBe(index);
-      expect(fixture.put).not.toHaveBeenCalled();
-      if (replays) expect(fixture.replay.mock.calls[0][0].anchor.index).toBe(2);
+      expect(readyReader?.article?.metadata.resume_anchor.index).toBe(1);
+      expect(fixture.mounted).toHaveBeenCalledOnce();
     },
   );
   it("keeps available reading interactive and quiet on a transient live-state failure", async () => {

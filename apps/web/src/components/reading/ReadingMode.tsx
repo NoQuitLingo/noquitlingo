@@ -110,7 +110,6 @@ import {
   loadReadingContent,
   createReadingProgressBinding,
   createReadingProgressPreparer,
-  ReadingProgressConflict,
   readReadingProgressOutbox,
   type ReadingProgressBinding,
   parseResumeAnchor,
@@ -361,8 +360,6 @@ const ScopedReadingMode = () => {
   } | null>(null);
   const [cachedReadingPreview, setCachedReadingPreview] =
     useState<ReadingCore | null>(null);
-  const [progressConflict, setProgressConflict] =
-    useState<ReadingProgressConflict | null>(null);
   const requestedReadingSourceRef = useRef<string | null>(null);
   const readingRequestBusyRef = useRef(false);
   const refreshReadingQueuedRef = useRef(false);
@@ -1279,7 +1276,6 @@ const ScopedReadingMode = () => {
       setLookupLogsLoading(false);
       cancelDeferredLookupLogHydration();
       setArticleLoadFailure(null);
-      setProgressConflict(null);
       setIsLoading(true);
       let stoppingPrevious: Promise<void> | undefined;
       try {
@@ -1662,7 +1658,6 @@ const ScopedReadingMode = () => {
             message: failureMessage,
             code: getArticleReaderErrorCode(e),
           });
-          setProgressConflict(e instanceof ReadingProgressConflict ? e : null);
         }
       } finally {
         if (loadEpoch === articleLoadEpochRef.current) {
@@ -3179,9 +3174,7 @@ const ScopedReadingMode = () => {
   if (cachedReadingPreview) {
     return (
       <ReadingEntryState
-        title={cachedReadingPreview.title}
         error={articleLoadFailure?.message}
-        conflict={progressConflict}
         onRetry={() => {
           return loadArticle(
             articleLoadFailure?.targetId ??

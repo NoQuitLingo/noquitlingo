@@ -50,7 +50,6 @@ import {
   loadSentenceStudyContent,
   createReadingProgressBinding,
   createReadingProgressPreparer,
-  ReadingProgressConflict,
   createReadingProgressWriter,
   readReadingProgressOutbox,
   type ReadingProgressBinding,
@@ -183,8 +182,6 @@ const ScopedSentenceStudy = () => {
   const { t, formatMessage, locale } = useI18n();
   const cache = getWebClientCache();
   const [cachedPreview, setCachedPreview] = useState<ReadingCore | null>(null);
-  const [progressConflict, setProgressConflict] =
-    useState<ReadingProgressConflict | null>(null);
   const readAbortRef = useRef<AbortController | null>(null);
   const studyTargetRef = useRef<string | null>(null);
   const studyReadBusyRef = useRef(false);
@@ -1134,7 +1131,6 @@ const ScopedSentenceStudy = () => {
     setLoading(true);
     setLoadError(null);
     setSimplificationError(null);
-    setProgressConflict(null);
 
     try {
       if (!scope || !readCurrent()) throw new CacheReadError("obsolete");
@@ -1376,7 +1372,6 @@ const ScopedSentenceStudy = () => {
       );
       setLoadError(feedback.messageDescriptor);
       if (!studyOwnerRef.current) setView(VIEW_STATES.ARTICLE_LIST);
-      setProgressConflict(e instanceof ReadingProgressConflict ? e : null);
     } finally {
       if (sessionEpoch === sessionEpochRef.current && !isUnmountedRef.current) {
         studyReadBusyRef.current = false;
@@ -2088,9 +2083,7 @@ const ScopedSentenceStudy = () => {
     if (cachedPreview)
       return (
         <ReadingEntryState
-          title={cachedPreview.title}
           error={loadError}
-          conflict={progressConflict}
           onRetry={() => {
             const sourceId = studyTargetRef.current;
             if (sourceId) return startStudying(sourceId);

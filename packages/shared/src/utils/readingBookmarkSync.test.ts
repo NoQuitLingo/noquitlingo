@@ -146,16 +146,17 @@ describe.each(["epub", "plain_text"] as const)(
         pending: false,
       });
     });
-    it("records an entry conflict without writing over independent progress", async () => {
+    it("automatically resumes the server without writing over independent progress", async () => {
       const f = fixture(sourceType);
       await saveReadingBookmark(f.owner, { kind: "sentence", index: 37 });
       f.setRemote(80);
       const result = await syncReadingBookmark(f.owner, f.transport);
-      expect(result?.value.conflict?.progress.anchor?.index).toBe(80);
-      expect(result?.value.anchor.index).toBe(37);
+      expect(result?.value.conflict).toBeUndefined();
+      expect(result?.value.anchor.index).toBe(80);
+      expect(result?.value.pending).toBe(false);
       expect(f.transport.send).not.toHaveBeenCalled();
     });
-    it("retains a rejected intent instead of rebasing it on a fresh resolution", async () => {
+    it("retires a rejected intent without rebasing and resending it", async () => {
       const f = fixture(sourceType);
       await saveReadingBookmark(f.owner, { kind: "sentence", index: 37 });
       f.loseAck();
@@ -166,15 +167,110 @@ describe.each(["epub", "plain_text"] as const)(
       await syncReadingBookmark(f.owner, f.transport);
       await syncReadingBookmark(f.owner, f.transport);
       expect(f.transport.send).toHaveBeenCalledTimes(2);
+      expect((await readReadingBookmark(f.owner))?.value).toMatchObject({
+        anchor: { index: 80 },
+        pending: false,
+      });
       expect(
-        (await readReadingBookmark(f.owner))?.value.conflict?.progress.anchor
-          ?.index,
-      ).toBe(80);
-      expect(
-        [...f.rows.values()].some((raw) =>
-          raw.includes('"replay_rejected":true'),
+        [...f.rows.keys()].some((key) =>
+          key.includes("content-progress-pending"),
         ),
-      ).toBe(true);
+      ).toBe(false);
+    });
+    it("handles a server race with one rejected POST and no forced overwrite", async () => {
+      const f = fixture(sourceType);
+      await syncReadingBookmark(f.owner, f.transport);
+      await saveReadingBookmark(f.owner, { kind: "sentence", index: 10 });
+      f.transport.send.mockImplementationOnce(async () => {
+        f.setRemote(2);
+        throw { status: 409 };
+      });
+      const result = await syncReadingBookmark(f.owner, f.transport);
+      expect(result?.value).toMatchObject({
+        anchor: { index: 2 },
+        pending: false,
+      });
+      await syncReadingBookmark(f.owner, f.transport);
+      expect(f.transport.send).toHaveBeenCalledTimes(1);
+    });
+    it("uses server progress for independent device alternatives without replaying either", async () => {
+      const f = fixture(sourceType);
+      f.setRemote(2);
+      await saveReadingBookmark(f.owner, { kind: "sentence", index: 2 });
+      await saveReadingBookmark(f.owner, { kind: "sentence", index: 10 }, null);
+      const result = await syncReadingBookmark(f.owner, f.transport);
+      expect(result?.value).toMatchObject({
+        anchor: { index: 2 },
+        pending: false,
+      });
+      expect(result?.value.alternatives).toBeUndefined();
+      expect(f.transport.send).not.toHaveBeenCalled();
+    });
+    it.each([401, 403, 404])(
+      "never treats access denial %s as reconciliation",
+      async (status) => {
+        const f = fixture(sourceType);
+        const saved = await saveReadingBookmark(f.owner, {
+          kind: "sentence",
+          index: 10,
+        });
+        f.transport.resolve.mockRejectedValueOnce({ status });
+        await expect(
+          syncReadingBookmark(f.owner, f.transport),
+        ).rejects.toMatchObject({ status });
+        expect((await readReadingBookmark(f.owner))?.raw).toBe(saved.raw);
+        expect(f.transport.send).not.toHaveBeenCalled();
+      },
+    );
+    it("retires an old-document receipt only after saving the validated replacement's server position", async () => {
+      const f = fixture(sourceType);
+      await saveReadingBookmark(f.owner, { kind: "sentence", index: 37 });
+      f.loseAck();
+      await expect(syncReadingBookmark(f.owner, f.transport)).rejects.toThrow(
+        "offline",
+      );
+      f.owner.identity = {
+        ...f.owner.identity,
+        coreRevision: "1".repeat(64),
+        documentRevision: "2".repeat(64),
+      };
+      f.setRemote(2);
+      f.transport.resolve.mockClear();
+      const result = await syncReadingBookmark(f.owner, f.transport);
+      expect(result?.value).toMatchObject({
+        anchor: { index: 2 },
+        pending: false,
+      });
+      expect(
+        f.transport.resolve.mock.calls.map(([request]) => request.anchor.index),
+      ).toEqual([0]);
+      expect(f.transport.send).toHaveBeenCalledTimes(1);
+      expect(
+        [...f.rows.keys()].some((key) =>
+          key.includes("content-progress-pending"),
+        ),
+      ).toBe(false);
+    });
+    it("does not reinterpret an ordinal against replacement content", async () => {
+      const f = fixture(sourceType);
+      const saved = await saveReadingBookmark(f.owner, {
+        kind: "sentence",
+        index: 10,
+      });
+      const resolution = await f.transport.resolve({
+        source_type: sourceType,
+        source_id: f.owner.identity.sourceId,
+        anchor: saved.value.anchor,
+      });
+      f.transport.resolve.mockResolvedValueOnce({
+        ...resolution,
+        document_revision: "f".repeat(64),
+      });
+      await expect(
+        syncReadingBookmark(f.owner, f.transport),
+      ).rejects.toMatchObject({ code: "revision-changed" });
+      expect((await readReadingBookmark(f.owner))?.raw).toBe(saved.raw);
+      expect(f.transport.send).not.toHaveBeenCalled();
     });
     it("does no HTTP when local navigation failed to persist", async () => {
       const f = fixture(sourceType);

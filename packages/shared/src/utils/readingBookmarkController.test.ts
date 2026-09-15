@@ -4,7 +4,6 @@ import { createCacheScope } from "../clientCache/identity";
 import { createReadingProgressBinding } from "./readingProgressBinding";
 import { createReadingBookmarkController } from "./readingBookmarkController";
 import {
-  observeReadingBookmark,
   readReadingBookmark,
   saveReadingBookmark,
   type ReadingBookmarkOwner,
@@ -128,46 +127,101 @@ describe("Reading bookmark view lifecycle", () => {
     expect(controller.getSnapshot().initialAnchor?.index).toBe(37);
     controller.dispose();
   });
-  it("defers a late conflict until the next entry instead of interrupting the reader", async () => {
+  it("reconciles on reconnect without jumping the active reader", async () => {
     const f = fixture();
     await saveReadingBookmark(f.owner, { kind: "sentence", index: 37 });
+    const resolve = f.transport.resolve;
+    f.transport.resolve = async () => {
+      throw new Error("offline");
+    };
     const active = f.controller();
     await active.open();
+    f.transport.resolve = resolve;
     await active.sync();
-    expect(
-      (await readReadingBookmark(f.owner))?.value.conflict?.progress.anchor
-        ?.index,
-    ).toBe(80);
-    expect(active.getSnapshot().entryConflict).toBeNull();
-    expect(active.getSnapshot().initialAnchor?.index).toBe(37);
-    active.dispose();
-    const reopened = f.controller();
-    await reopened.open();
-    expect(reopened.getSnapshot().entryConflict?.remoteIndex).toBe(80);
-    reopened.dispose();
-  });
-  it("requires a fresh conditional entry choice and does not jump the old viewport", async () => {
-    const f = fixture();
-    const saved = await saveReadingBookmark(f.owner, {
-      kind: "sentence",
-      index: 37,
-    });
-    await observeReadingBookmark(f.owner, saved, f.resolution());
-    const controller = f.controller();
-    await controller.open();
-    await controller
-      .getSnapshot()
-      .entryConflict!.choose("remote", new AbortController().signal);
     expect((await readReadingBookmark(f.owner))?.value).toMatchObject({
       anchor: { index: 80 },
       pending: false,
     });
-    expect(controller.getSnapshot().initialAnchor?.index).toBe(37);
-    controller.dispose();
+    expect(active.getSnapshot().initialAnchor?.index).toBe(37);
+    active.dispose();
     const reopened = f.controller();
     await reopened.open();
     expect(reopened.getSnapshot().initialAnchor?.index).toBe(80);
     reopened.dispose();
+  });
+  it("opens retained conflicting device positions at the server position without a chooser", async () => {
+    const f = fixture();
+    const saved = await saveReadingBookmark(f.owner, {
+      kind: "sentence",
+      index: 10,
+    });
+    await saveReadingBookmark(f.owner, { kind: "sentence", index: 2 }, null);
+    const controller = f.controller();
+    await controller.open();
+    expect(controller.getSnapshot()).toMatchObject({
+      ready: true,
+      initialAnchor: { index: 80 },
+      localFailure: false,
+    });
+    expect((await readReadingBookmark(f.owner))?.value).toMatchObject({
+      anchor: { index: 80 },
+      pending: false,
+    });
+    expect(
+      (await readReadingBookmark(f.owner))?.value.alternatives,
+    ).toBeUndefined();
+    expect(f.transport.send).not.toHaveBeenCalled();
+    expect(saved.value.anchor.index).toBe(10);
+    controller.dispose();
+  });
+  it("keeps intentional navigation after slow reconciliation of an existing bookmark", async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    await saveReadingBookmark(f.owner, { kind: "sentence", index: 10 });
+    let finish!: (value: ReadingProgressResolution) => void;
+    f.transport.resolve = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    const controller = f.controller();
+    const opening = controller.open();
+    await vi.advanceTimersByTimeAsync(1_001);
+    await opening;
+    expect(controller.getSnapshot().initialAnchor?.index).toBe(10);
+    f.transport.resolve = async (request) => f.resolution(request.anchor.index);
+    finish(f.resolution(10));
+    // Let the original background work complete without requesting a second
+    // sync that would hide a stale controller head.
+    await vi.advanceTimersByTimeAsync(1);
+    await controller.save(f.request(3));
+    expect(
+      (await readReadingBookmark(f.owner))?.value.alternatives,
+    ).toBeUndefined();
+    expect(controller.getSnapshot().initialAnchor?.index).toBe(10);
+    controller.dispose();
+  });
+  it("does not mistake a late server seed for a second device writer", async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    let finish!: (value: ReadingProgressResolution) => void;
+    f.transport.resolve = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    const controller = f.controller();
+    const opening = controller.open();
+    await vi.advanceTimersByTimeAsync(1_001);
+    await opening;
+    expect(controller.getSnapshot().initialAnchor).toBeNull();
+    f.transport.resolve = async (request) => f.resolution(request.anchor.index);
+    finish(f.resolution(0));
+    await controller.sync();
+    await controller.save(f.request(3));
+    expect(
+      (await readReadingBookmark(f.owner))?.value.alternatives,
+    ).toBeUndefined();
+    expect(controller.getSnapshot().initialAnchor).toBeNull();
+    controller.dispose();
   });
   it("keeps the unsaved position for direct local retry and stays quiet after recovery", async () => {
     const f = fixture();
@@ -186,6 +240,26 @@ describe("Reading bookmark view lifecycle", () => {
     await controller.retryLocal();
     expect(controller.getSnapshot().localFailure).toBe(false);
     expect((await readReadingBookmark(f.owner))?.value.anchor.index).toBe(42);
+    controller.dispose();
+  });
+  it("opens the primary device bookmark offline even when alternatives were retained", async () => {
+    const f = fixture();
+    await saveReadingBookmark(f.owner, { kind: "sentence", index: 10 });
+    await saveReadingBookmark(f.owner, { kind: "sentence", index: 2 }, null);
+    f.transport.resolve = async () => {
+      throw new Error("offline");
+    };
+    const controller = f.controller();
+    await controller.open();
+    expect(controller.getSnapshot()).toMatchObject({
+      ready: true,
+      initialAnchor: { index: 2 },
+      localFailure: false,
+    });
+    expect(
+      (await readReadingBookmark(f.owner))?.value.alternatives,
+    ).toHaveLength(1);
+    expect(f.transport.send).not.toHaveBeenCalled();
     controller.dispose();
   });
   it("bounds first-device offline entry without saving a fabricated zero cursor", async () => {

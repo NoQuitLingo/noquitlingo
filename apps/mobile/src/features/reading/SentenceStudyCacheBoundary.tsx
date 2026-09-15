@@ -2,10 +2,7 @@ import React, { useCallback, useSyncExternalStore } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { message } from "@lumoralingo/i18n";
 import { authFetch } from "@lumoralingo/api";
-import {
-  useSentenceStudyReadModel,
-  ReadingProgressConflict,
-} from "@lumoralingo/shared";
+import { useSentenceStudyReadModel } from "@lumoralingo/shared";
 import type {
   SentenceStudyReadyContent,
   ReadingProgressBinding,
@@ -74,10 +71,6 @@ function ScopedBoundary({ sourceId, onBack, children }: Props) {
     );
   return (
     <ReadingEntryState
-      title={data.preview?.title}
-      conflict={
-        data.error instanceof ReadingProgressConflict ? data.error : null
-      }
       error={
         data.error
           ? message("learning:sentenceStudy.errors.sessionUnavailableMessage")
