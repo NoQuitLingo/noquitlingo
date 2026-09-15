@@ -36,11 +36,11 @@ describe("StreamingMarkdown", () => {
       </StreamingMarkdown>,
     );
 
-    expect(container.textContent).toBe("One two three");
+    expect(container.textContent).toBe("One two three four five six");
     const firstTail = container.querySelector(
       ".streaming-word-reveal",
     ) as HTMLElement;
-    expect(firstTail.textContent).toBe("One two three");
+    expect(firstTail.textContent).toBe("One two three four five six");
     expect(firstTail.style.getPropertyValue("--streaming-fade-duration")).toBe(
       `${STREAMING_FADE_DURATION_MS}ms`,
     );
@@ -51,10 +51,10 @@ describe("StreamingMarkdown", () => {
     act(() => {
       vi.advanceTimersByTime(STREAMING_REVEAL_INTERVAL_MS - 1);
     });
-    expect(container.textContent).toBe("One two three");
+    expect(container.textContent).toBe("One two three four five six");
 
     advanceRevealTicks();
-    expect(container.textContent).toBe("One two three four five six");
+    expect(container.textContent).toBe("One two three four five six seven");
     expect(container.querySelectorAll(".streaming-word-reveal")).toHaveLength(
       2,
     );
@@ -76,7 +76,7 @@ describe("StreamingMarkdown", () => {
 
     expect(container.textContent).toBe("First second");
     advanceRevealTicks();
-    expect(container.textContent).toBe("First second third fourth fifth");
+    expect(container.textContent).toBe("First second third fourth fifth sixth");
   });
 
   it("releases a final partial word on the paced completion tick", () => {

@@ -88,18 +88,43 @@ describe("streamingReveal", () => {
         renderer = create(<Harness />);
       });
 
-      expect(value.visibleText).toBe("One two three ");
-      expect(value.revealPlan).toEqual([{ start: 0, end: 14, step: 0 }]);
+      expect(value.visibleText).toBe("One two three four five six ");
+      expect(value.revealPlan).toEqual([{ start: 0, end: 28, step: 0 }]);
 
       act(() => {
         vi.advanceTimersByTime(STREAMING_REVEAL_INTERVAL_MS);
       });
 
-      expect(value.visibleText).toBe("One two three four five six ");
+      expect(value.visibleText).toBe(props.text);
       expect(value.revealPlan).toEqual([
-        { start: 0, end: 14, step: 1 },
-        { start: 14, end: 28, step: 0 },
+        { start: 0, end: 28, step: 1 },
+        { start: 28, end: 34, step: 0 },
       ]);
+
+      act(() => renderer.unmount());
+    });
+
+    it("drains a buffered 24-word SSE burst within three visual ticks", () => {
+      const text = `${Array.from({ length: 24 }, (_, index) => `word${index + 1}`).join(" ")} `;
+      let value!: ReturnType<typeof usePacedStreamingTextReveal>;
+
+      function Harness() {
+        value = usePacedStreamingTextReveal({ text, isStreaming: true });
+        return null;
+      }
+
+      let renderer: ReturnType<typeof create>;
+      act(() => {
+        renderer = create(<Harness />);
+      });
+
+      for (let tick = 0; tick < 3; tick += 1) {
+        act(() => {
+          vi.advanceTimersByTime(STREAMING_REVEAL_INTERVAL_MS);
+        });
+      }
+
+      expect(value.visibleText).toBe(text);
 
       act(() => renderer.unmount());
     });
@@ -107,7 +132,7 @@ describe("streamingReveal", () => {
     it("keeps draining buffered text after transport completion", () => {
       type Props = { text: string; isStreaming: boolean };
       let props: Props = {
-        text: "One two three four five six ",
+        text: "One two three four five six seven eight nine ten eleven twelve ",
         isStreaming: true,
       };
       let value!: ReturnType<typeof usePacedStreamingTextReveal>;
@@ -124,7 +149,7 @@ describe("streamingReveal", () => {
 
       props = { ...props, isStreaming: false };
       act(() => renderer.update(<Harness />));
-      expect(value.visibleText).toBe("One two three ");
+      expect(value.visibleText).toBe("One two three four five six ");
 
       act(() => {
         vi.advanceTimersByTime(STREAMING_REVEAL_INTERVAL_MS);

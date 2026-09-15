@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 export const STREAMING_REVEAL_INTERVAL_MS = 40;
-export const STREAMING_REVEAL_WORDS_PER_TICK = 3;
+export const STREAMING_REVEAL_WORDS_PER_TICK = 6;
 export const STREAMING_FADE_DURATION_MS = 760;
 export const STREAMING_FADE_INITIAL_OPACITY = 0.06;
 export const STREAMING_TAIL_SETTLE_STEPS =

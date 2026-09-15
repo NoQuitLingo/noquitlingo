@@ -52,24 +52,38 @@ describe("StreamingSimpleMarkdown", () => {
   it("paces a large provider burst in fixed complete-word groups", () => {
     render(
       <StreamingSimpleMarkdown isStreaming revealKey="answer-paced">
-        {"One two three four five six seven eight "}
+        {
+          "One two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+        }
       </StreamingSimpleMarkdown>,
     );
 
-    expect(screen.getByLabelText("One two three").type).toBe("Text");
-    expect(screen.queryByLabelText("One two three four five six")).toBeNull();
+    expect(screen.getByLabelText("One two three four five six").type).toBe(
+      "Text",
+    );
+    expect(
+      screen.queryByLabelText(
+        "One two three four five six seven eight nine ten eleven twelve",
+      ),
+    ).toBeNull();
 
     act(() => {
       jest.advanceTimersByTime(STREAMING_REVEAL_INTERVAL_MS - 1);
     });
-    expect(screen.getByLabelText("One two three")).toBeTruthy();
-
-    advanceRevealTicks();
     expect(screen.getByLabelText("One two three four five six")).toBeTruthy();
 
     advanceRevealTicks();
     expect(
-      screen.getByLabelText("One two three four five six seven eight"),
+      screen.getByLabelText(
+        "One two three four five six seven eight nine ten eleven twelve",
+      ),
+    ).toBeTruthy();
+
+    advanceRevealTicks();
+    expect(
+      screen.getByLabelText(
+        "One two three four five six seven eight nine ten eleven twelve thirteen fourteen",
+      ),
     ).toBeTruthy();
   });
 
@@ -89,7 +103,9 @@ describe("StreamingSimpleMarkdown", () => {
     });
 
     expect(timersQueuedBeforeCommit).toBe(0);
-    expect(screen.getByLabelText("One two three four five six")).toBeTruthy();
+    expect(
+      screen.getByLabelText("One two three four five six seven eight nine"),
+    ).toBeTruthy();
     expect(jest.getTimerCount()).toBe(1);
   });
 
@@ -111,11 +127,8 @@ describe("StreamingSimpleMarkdown", () => {
 
     advanceRevealTicks();
     expect(
-      screen.getByLabelText("First second third fourth fifth"),
+      screen.getByLabelText("First second third fourth fifth sixth"),
     ).toBeTruthy();
-    expect(
-      screen.queryByLabelText("First second third fourth fifth sixth"),
-    ).toBeNull();
   });
 
   it("continuously fades each recent group inside one text flow", () => {
@@ -165,10 +178,10 @@ describe("StreamingSimpleMarkdown", () => {
       </StreamingSimpleMarkdown>,
     );
 
-    expect(screen.getByLabelText("One two three")).toBeTruthy();
+    expect(screen.getByLabelText("One two three four five six")).toBeTruthy();
     expect(screen.queryByLabelText(answer.trim())).toBeNull();
 
-    advanceRevealTicks(2);
+    advanceRevealTicks();
     expect(screen.getByLabelText(answer.trim())).toBeTruthy();
     expect(screen.getAllByTestId("streaming-fade-tail").length).toBeGreaterThan(
       0,
