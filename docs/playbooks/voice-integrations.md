@@ -236,6 +236,11 @@ Podcast Live CC `continuous` modes.
 - `transcript.partial` is a complete replaceable hypothesis for `segment_id`;
   accept only increasing revisions. `transcript.final` seals a segment and
   `session.completed` is the only successful session terminal.
+- Client cleanup must preserve a structured caption error: do not dispatch a
+  generic disconnect first and let consumers discard the specific error code.
+  Closing during connection startup must also settle the pending connect promise.
+  Mobile pause/end retires its connection without treating that cancellation as a
+  failure; resume reconnects instead of leaving an upstream session idle.
 - `REALTIME_CAPTION_PROVIDER` and
   `REALTIME_CAPTION_ENABLED_PROVIDERS` select an explicit backend profile. The
   default is disabled and there is no fallback.

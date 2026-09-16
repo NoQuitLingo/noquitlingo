@@ -43,6 +43,8 @@ function createSample(frames: number[]): MobileLiveCaptionAudioSample {
 
 function createControllerHarness(
   sampleSubscriptionOverrides: Record<string, unknown> = {},
+  isPlaybackActive = () => true,
+  configureClient: (client: FakeCaptionClient) => void = () => {},
 ) {
   const statuses: string[] = [];
   const partials: string[] = [];
@@ -55,17 +57,24 @@ function createControllerHarness(
   let sampleListener: ((sample: MobileLiveCaptionAudioInput) => void) | null =
     null;
 
+  const startAudioSampleStream = vi.fn<
+    ConstructorParameters<
+      typeof MobileLiveCaptionController
+    >[0]["startAudioSampleStream"]
+  >((listener) => {
+    sampleListener = listener;
+    return { remove: removeSampleListener, ...sampleSubscriptionOverrides };
+  });
   const controller = new MobileLiveCaptionController({
     createCaptionClient: (callbacks) => {
       const client = new FakeCaptionClient(callbacks);
+      configureClient(client);
       clients.push(client);
       return client;
     },
-    startAudioSampleStream: vi.fn((listener) => {
-      sampleListener = listener;
-      return { remove: removeSampleListener, ...sampleSubscriptionOverrides };
-    }),
+    startAudioSampleStream,
     canStartLiveCaptions: () => true,
+    isPlaybackActive,
     onStatus: (status) => statuses.push(status),
     onPartial: (text) => partials.push(text),
     onDone: (text) => finals.push(text),
@@ -93,6 +102,7 @@ function createControllerHarness(
     unavailable,
     clearPartial,
     removeSampleListener,
+    startAudioSampleStream,
   };
 }
 
@@ -143,20 +153,129 @@ describe("mobile live caption controller", () => {
     expect(harness.removeSampleListener).toHaveBeenCalledOnce();
   });
 
-  it("pauses binary PCM forwarding without closing the caption session", async () => {
+  it("closes the idle caption connection on pause and reconnects on resume without an error", async () => {
     const harness = createControllerHarness();
     await harness.controller.start();
+    const previous = harness.client;
 
     harness.controller.pause();
+    expect(previous.disconnect).toHaveBeenCalledOnce();
+    expect(harness.statuses.at(-1)).toBe("paused");
     harness.sampleListener(createSample([0, 0.25, 0.5, 0.25]));
-    expect(harness.client.sendAudio).not.toHaveBeenCalled();
+    expect(previous.sendAudio).not.toHaveBeenCalled();
+    // Replay the error from the real-device idle session after it is retired.
+    previous.callbacks.onError?.({
+      type: "error",
+      code: "provider_protocol_error",
+      message: "realtime_caption_error",
+      retryable: false,
+    });
+    previous.callbacks.onDisconnect?.();
+    expect(harness.errors).toEqual([]);
+    expect(harness.removeSampleListener).not.toHaveBeenCalled();
 
     harness.controller.resume();
+    await vi.waitFor(() => expect(harness.statuses.at(-1)).toBe("listening"));
+    expect(harness.clients).toHaveLength(2);
     harness.sampleListener(createSample([0, 0.25, 0.5, 0.25]));
-    expect(harness.statuses.at(-1)).toBe("listening");
     expect(harness.client.sendAudio).toHaveBeenCalledWith(
       expect.any(ArrayBuffer),
     );
+    await harness.controller.dispose();
+  });
+
+  it("does not open an idle connection when enabled while audio is paused or finished", async () => {
+    const harness = createControllerHarness({}, () => false);
+    await harness.controller.start();
+    expect(harness.clients).toHaveLength(0);
+    expect(harness.statuses).toEqual(["paused"]);
+    harness.controller.seek(0);
+    expect(harness.clients).toHaveLength(0);
+
+    harness.controller.resume();
+    await vi.waitFor(() => expect(harness.statuses.at(-1)).toBe("listening"));
+    expect(harness.clients).toHaveLength(1);
+    harness.sampleListener(createSample([0, 0.25, 0.5, 0.25]));
+    expect(harness.client.sendAudio).toHaveBeenCalledOnce();
+    await harness.controller.dispose();
+  });
+
+  it("ignores an interrupted startup after a newer resume has connected", async () => {
+    let rejectFirst!: (error: Error) => void;
+    let first = true;
+    const harness = createControllerHarness(
+      {},
+      () => true,
+      (client) => {
+        if (!first) return;
+        first = false;
+        client.connect.mockImplementationOnce(
+          () =>
+            new Promise((_resolve, reject) => {
+              rejectFirst = reject;
+            }),
+        );
+      },
+    );
+    const starting = harness.controller.start();
+    harness.controller.pause();
+    harness.controller.resume();
+    await vi.waitFor(() => expect(harness.statuses.at(-1)).toBe("listening"));
+    rejectFirst(new Error("cancelled"));
+    await starting;
+    expect(harness.statuses.at(-1)).toBe("listening");
+    expect(harness.errors).toEqual([]);
+    expect(harness.startAudioSampleStream).toHaveBeenCalledOnce();
+    await harness.controller.dispose();
+  });
+
+  it("reuses a pending native sample subscription across pause and resume", async () => {
+    const harness = createControllerHarness();
+    const remove = vi.fn();
+    let resolveSamples!: (subscription: { remove: () => void }) => void;
+    harness.startAudioSampleStream.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSamples = resolve;
+        }),
+    );
+    const starting = harness.controller.start();
+    await vi.waitFor(() =>
+      expect(harness.startAudioSampleStream).toHaveBeenCalledOnce(),
+    );
+    harness.controller.pause();
+    harness.controller.resume();
+    await vi.waitFor(() => expect(harness.clients).toHaveLength(2));
+    resolveSamples({ remove });
+    await starting;
+    await vi.waitFor(() => expect(harness.statuses.at(-1)).toBe("listening"));
+    expect(harness.startAudioSampleStream).toHaveBeenCalledOnce();
+    expect(remove).not.toHaveBeenCalled();
+    await harness.controller.dispose();
+    expect(remove).toHaveBeenCalledOnce();
+  });
+
+  it("removes a late native sample subscription after disposal without reopening captions", async () => {
+    const harness = createControllerHarness();
+    const remove = vi.fn();
+    let resolveSamples!: (subscription: { remove: () => void }) => void;
+    harness.startAudioSampleStream.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSamples = resolve;
+        }),
+    );
+    const starting = harness.controller.start();
+    await vi.waitFor(() =>
+      expect(harness.startAudioSampleStream).toHaveBeenCalledOnce(),
+    );
+    await harness.controller.dispose();
+    resolveSamples({ remove });
+    await starting;
+    harness.controller.resume();
+    expect(harness.statuses).not.toContain("listening");
+    expect(remove).toHaveBeenCalledOnce();
+    expect(harness.clients).toHaveLength(1);
   });
 
   it("decodes native PCM chunks and sends binary rather than Base64 JSON", async () => {
@@ -193,10 +312,11 @@ describe("mobile live caption controller", () => {
 
     harness.controller.pause();
     harness.controller.resume();
+    await vi.waitFor(() => expect(harness.statuses.at(-1)).toBe("listening"));
     harness.controller.seek(42);
-    await vi.waitFor(() => expect(harness.clients).toHaveLength(2));
-    harness.controller.setCaptionLookaheadSeconds(4.5);
     await vi.waitFor(() => expect(harness.clients).toHaveLength(3));
+    harness.controller.setCaptionLookaheadSeconds(4.5);
+    await vi.waitFor(() => expect(harness.clients).toHaveLength(4));
     harness.controller.setPlaybackRate(1.25);
 
     expect(pause).toHaveBeenCalledOnce();

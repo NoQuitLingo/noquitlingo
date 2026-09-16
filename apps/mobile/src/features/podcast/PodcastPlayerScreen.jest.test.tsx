@@ -1,4 +1,5 @@
 import React from "react";
+import { StyleSheet } from "react-native";
 import {
   QueryClient,
   QueryClientProvider,
@@ -13,11 +14,22 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { useSettingsStore } from "@lumoralingo/store";
 
 import PodcastPlayerScreen from "../../../app/podcast/player";
 import { audioService } from "../../services/AudioService";
 import { mapBackendRouteToMobile } from "../../utils/mobileRouteMapper";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
+import { setupUser } from "../../test/renderWithProviders";
+import { MobileLiveCaptionController } from "./mobileLiveCaptionController";
+
+type CaptionOptions = ConstructorParameters<
+  typeof MobileLiveCaptionController
+>[0];
+const mockCaptionStart = jest.fn(async (options: CaptionOptions) => {
+  options.onStatus("connecting");
+  options.onStatus("listening");
+});
 
 const mockRouter = {
   back: jest.fn(),
@@ -28,7 +40,18 @@ let mockParams: Record<string, string>;
 const mockPodcastState = {
   currentEpisode: null as PodcastEpisode | null,
   playbackRate: 1,
+  isPlaying: true,
 };
+const mockPlaybackListeners = new Set<
+  (state: typeof mockPodcastState, previous: typeof mockPodcastState) => void
+>();
+function publishPlaybackState(update: Partial<typeof mockPodcastState>) {
+  const previous = { ...mockPodcastState };
+  Object.assign(mockPodcastState, update);
+  mockPlaybackListeners.forEach((listener) =>
+    listener(mockPodcastState, previous),
+  );
+}
 const mockDownloadState = { downloads: {}, activeDownloads: {} };
 
 jest.mock("expo-router", () => ({
@@ -58,43 +81,81 @@ jest.mock("@lumoralingo/shared", () => ({
   }),
 }));
 jest.mock("@lumoralingo/store", () => ({
-  usePodcastStore: (selector: (state: typeof mockPodcastState) => unknown) =>
-    selector(mockPodcastState),
+  usePodcastStore: Object.assign(
+    (selector: (state: typeof mockPodcastState) => unknown) =>
+      selector(mockPodcastState),
+    {
+      getState: () => mockPodcastState,
+      subscribe: (
+        listener: (
+          state: typeof mockPodcastState,
+          previous: typeof mockPodcastState,
+        ) => void,
+      ) => {
+        mockPlaybackListeners.add(listener);
+        return () => {
+          mockPlaybackListeners.delete(listener);
+        };
+      },
+    },
+  ),
   selectCurrentEpisode: (state: typeof mockPodcastState) =>
     state.currentEpisode,
   useDownloadStore: (selector: (state: typeof mockDownloadState) => unknown) =>
     selector(mockDownloadState),
-  useSettingsStore: (selector: (state: object) => unknown) => selector({}),
+  useSettingsStore: jest
+    .requireActual("zustand")
+    .create((set: (state: object) => void) => ({
+      podcastLiveCaptionLookaheadSeconds: 4,
+      setPodcastLiveCaptionLookaheadSeconds: jest.fn((seconds: number) =>
+        set({ podcastLiveCaptionLookaheadSeconds: seconds }),
+      ),
+    })),
 }));
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
-  return Object.fromEntries(
-    [
-      "Headphones",
-      "ChevronDown",
-      "SkipBack",
-      "SkipForward",
-      "Gauge",
-      "Heart",
-      "ListMusic",
-      "Download",
-      "CircleCheck",
-      "ListPlus",
-      "Minus",
-      "Plus",
-    ].map((name) => [name, Icon]),
-  );
+  const { View } = require("react-native");
+  return {
+    Square: (props: { testID?: string }) => <View {...props} />,
+    ...Object.fromEntries(
+      [
+        "Headphones",
+        "ChevronDown",
+        "SkipBack",
+        "SkipForward",
+        "Gauge",
+        "Heart",
+        "ListMusic",
+        "Download",
+        "CircleCheck",
+        "ListPlus",
+        "Minus",
+        "Plus",
+      ].map((name) => [name, Icon]),
+    ),
+  };
 });
 jest.mock("../../services/AudioService", () => ({
   audioService: {
     playEpisode: jest.fn(),
-    isLiveCaptionSamplingAvailable: () => false,
+    isLiveCaptionSamplingAvailable: jest.fn(() => false),
+    setRate: jest.fn(),
+    startLiveCaptionSampleStream: jest.fn(),
   },
 }));
 jest.mock("../../services/DownloadService", () => ({ downloadService: {} }));
 jest.mock("../../utils/podcastPlaylists", () => ({}));
 jest.mock("../../utils/mobileActionFailure", () => ({
-  getMobileActionFailureFeedback: jest.fn(),
+  getMobileActionFailureFeedback: () => ({
+    title: "Live captions stopped",
+    message: "Live captions stopped unexpectedly. Try again.",
+  }),
+}));
+jest.mock("../../components/ui/nativeDialog", () => ({
+  showNativeAlert: jest.fn(),
+}));
+jest.mock("../../components/ui/nativeNotice", () => ({
+  showNativeNotice: jest.fn(),
 }));
 jest.mock("../../lib/queryLifecycle", () => ({
   refreshMobileQueryConnectivity: jest.fn(),
@@ -114,7 +175,23 @@ jest.mock("./usePodcastIntensiveListeningAction", () => ({
   }),
 }));
 jest.mock("./mobileLiveCaptionController", () => ({
-  getMobileLiveCaptionAvailability: () => ({ canStartLiveCaptions: false }),
+  getMobileLiveCaptionAvailability: ({
+    hasAudioSource,
+    isAudioSamplingAvailable,
+  }: {
+    hasAudioSource: boolean;
+    isAudioSamplingAvailable: boolean;
+  }) => ({ canStartLiveCaptions: hasAudioSource && isAudioSamplingAvailable }),
+  MobileLiveCaptionController: jest
+    .fn()
+    .mockImplementation((options: CaptionOptions) => ({
+      start: jest.fn(() => mockCaptionStart(options)),
+      stop: jest.fn().mockResolvedValue(undefined),
+      dispose: jest.fn().mockResolvedValue(undefined),
+      setPlaybackRate: jest.fn(),
+      pause: jest.fn(() => options.onStatus("paused")),
+      resume: jest.fn(() => options.onStatus("listening")),
+    })),
 }));
 jest.mock("../../components/CachedCoverImage", () => ({
   CachedCoverImage: require("expo-image").Image,
@@ -129,9 +206,6 @@ jest.mock("./PodcastCurrentListModal", () => ({
 }));
 jest.mock("./PodcastPlaylistModal", () => ({
   PodcastPlaylistModal: () => null,
-}));
-jest.mock("./PodcastPlayerAdjustmentModal", () => ({
-  PodcastPlayerAdjustmentModal: () => null,
 }));
 jest.mock("./PodcastTranscriptActionButton", () => ({
   PodcastTranscriptActionButton: () => null,
@@ -160,14 +234,23 @@ function renderPlayer(client = createClient()) {
   return { ...view, client };
 }
 
-describe("PodcastPlayerScreen Home resume", () => {
+describe("PodcastPlayerScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(refreshMobileQueryConnectivity).mockReset();
     onlineManager.setOnline(true);
     mockRouter.canGoBack.mockReturnValue(true);
     mockPodcastState.currentEpisode = null;
+    mockPodcastState.isPlaying = true;
     mockDownloadState.downloads = {};
+    useSettingsStore.setState({ podcastLiveCaptionLookaheadSeconds: 4 });
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(false);
+    mockCaptionStart.mockImplementation(async (options) => {
+      options.onStatus("connecting");
+      options.onStatus("listening");
+    });
     const route = mapBackendRouteToMobile("/podcast/feed/7?resume_episode=42");
     mockParams = Object.fromEntries(new URLSearchParams(route.split("?")[1]));
     jest.mocked(podcastApi.getEpisode).mockResolvedValue(episode);
@@ -175,7 +258,530 @@ describe("PodcastPlayerScreen Home resume", () => {
 
   afterEach(() => {
     cleanup();
+    jest.useRealTimers();
     onlineManager.setOnline(true);
+  });
+
+  it("enables and expands Live CC with a stop icon and no background fill", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    const user = setupUser();
+    renderPlayer();
+    const enable = await screen.findByRole("button", { name: "Live CC" });
+    expect(enable).not.toBeSelected();
+    expect(enable).not.toBeExpanded();
+    const speedBorder = StyleSheet.flatten(
+      screen.getByRole("button", { name: /Playback speed/ }).props.style,
+    ).borderColor;
+    expect(screen.getByTestId("podcast-live-caption-control")).toHaveStyle({
+      backgroundColor: "transparent",
+      borderColor: speedBorder,
+      borderWidth: 1,
+    });
+    expect(screen.queryByTestId("podcast-live-caption-stop-icon")).toBeNull();
+
+    await user.press(enable);
+    expect(mockCaptionStart).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Listening for speech…")).toBeTruthy();
+    expect(screen.getByTestId("podcast-live-caption-stop-icon")).toBeTruthy();
+    expect(screen.getByTestId("podcast-live-caption-control")).toHaveStyle({
+      backgroundColor: "transparent",
+      borderColor: speedBorder,
+      borderWidth: 1,
+    });
+    expect(screen.queryByText("Live CC timing")).toBeNull();
+    const center = screen.getByRole("button", { name: "Turn off Live CC" });
+    expect(center).toBeSelected();
+    expect(center).toBeExpanded();
+    expect(center).toHaveAccessibilityValue({ text: "Current lead: +4 sec" });
+    expect(screen.queryByTestId("player-adjustment-overlay")).toBeNull();
+
+    await user.press(
+      screen.getByRole("button", { name: "Move captions earlier" }),
+    );
+    expect(useSettingsStore.getState().podcastLiveCaptionLookaheadSeconds).toBe(
+      4.5,
+    );
+    expect(screen.getByText("+4.5 sec")).toBeTruthy();
+    await user.press(
+      screen.getByRole("button", { name: "Move captions later" }),
+    );
+    expect(useSettingsStore.getState().podcastLiveCaptionLookaheadSeconds).toBe(
+      4,
+    );
+
+    await user.press(screen.getByRole("button", { name: "Turn off Live CC" }));
+    expect(screen.getByRole("button", { name: "Live CC" })).not.toBeSelected();
+    expect(screen.getByRole("button", { name: "Live CC" })).not.toBeExpanded();
+    expect(screen.queryByText("Listening for speech…")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Move captions earlier" }),
+    ).toBeNull();
+  });
+
+  it("shares expansion with speed without disabling or restarting Live CC", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    const user = setupUser();
+    renderPlayer();
+    await screen.findByRole("button", { name: "Live CC" });
+    await user.press(screen.getByRole("button", { name: /Playback speed/ }));
+    expect(screen.getByTestId("playback-speed-inline-control")).toBeTruthy();
+    await user.press(screen.getByRole("button", { name: "Live CC" }));
+    expect(screen.queryByTestId("playback-speed-inline-control")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Turn off Live CC" }),
+    ).toBeExpanded();
+
+    await user.press(screen.getByRole("button", { name: /Playback speed/ }));
+    expect(
+      screen.queryByRole("button", { name: "Move captions earlier" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", {
+        name: "Adjust Live CC offset",
+        selected: true,
+        expanded: false,
+      }),
+    ).toBeTruthy();
+    await user.press(screen.getByTestId("playback-speed-inline-increase"));
+    expect(audioService.setRate).toHaveBeenCalledWith(1.1);
+    await user.press(
+      screen.getByRole("button", { name: "Adjust Live CC offset" }),
+    );
+    expect(screen.queryByTestId("playback-speed-inline-control")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Turn off Live CC" }),
+    ).toBeTruthy();
+    expect(mockCaptionStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("can expand and turn off while connecting, ignoring a late startup result", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    let finishStart!: () => void;
+    mockCaptionStart.mockImplementationOnce(async (options) => {
+      options.onStatus("connecting");
+      await new Promise<void>((resolve) => {
+        finishStart = resolve;
+      });
+      options.onStatus("listening");
+    });
+    const user = setupUser();
+    renderPlayer();
+    await user.press(await screen.findByRole("button", { name: "Live CC" }));
+    expect(
+      screen.getByRole("button", {
+        name: "Turn off Live CC",
+        selected: true,
+        expanded: true,
+        busy: true,
+      }),
+    ).toBeTruthy();
+    expect(screen.getByTestId("podcast-live-caption-stop-icon")).toBeTruthy();
+    const controller = jest.mocked(MobileLiveCaptionController).mock.results[0]
+      .value;
+    let finishStop!: () => void;
+    controller.stop.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishStop = resolve;
+        }),
+    );
+    await user.press(screen.getByRole("button", { name: "Turn off Live CC" }));
+    expect(controller.stop).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("button", {
+        name: "Live CC",
+        selected: false,
+        expanded: false,
+        busy: false,
+      }),
+    ).toBeTruthy();
+    await act(async () => {
+      finishStart();
+      finishStop();
+    });
+    expect(screen.queryByText("Listening for speech…")).toBeNull();
+    expect(mockCaptionStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps timing bounds and re-anchors with the adjusted value without collapsing", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    useSettingsStore.setState({ podcastLiveCaptionLookaheadSeconds: 8 });
+    const user = setupUser();
+    renderPlayer();
+    await user.press(await screen.findByRole("button", { name: "Live CC" }));
+    expect(
+      screen.getByRole("button", { name: "Move captions earlier" }),
+    ).toBeDisabled();
+    await user.press(
+      screen.getByRole("button", { name: "Move captions earlier" }),
+    );
+    expect(
+      useSettingsStore.getState().setPodcastLiveCaptionLookaheadSeconds,
+    ).not.toHaveBeenCalled();
+    await user.press(
+      screen.getByRole("button", { name: "Move captions later" }),
+    );
+    expect(screen.getByText("+7.5 sec")).toBeTruthy();
+    await waitFor(() => expect(mockCaptionStart).toHaveBeenCalledTimes(2));
+    await mockCaptionStart.mock.calls[1][0].startAudioSampleStream(() => {});
+    expect(audioService.startLiveCaptionSampleStream).toHaveBeenCalledWith(
+      expect.any(Function),
+      episode.audio_url,
+      7.5,
+    );
+    expect(
+      screen.getByRole("button", { name: "Turn off Live CC" }),
+    ).toBeExpanded();
+
+    act(() =>
+      useSettingsStore.setState({ podcastLiveCaptionLookaheadSeconds: -3 }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Move captions later" }),
+    ).toBeDisabled();
+    await user.press(
+      screen.getByRole("button", { name: "Move captions earlier" }),
+    );
+    expect(screen.getByText("-2.5 sec")).toBeTruthy();
+  });
+
+  it.each(["speed", "captions"])(
+    "auto-folds %s after five seconds without changing playback or captions",
+    async (mode) => {
+      jest
+        .mocked(audioService.isLiveCaptionSamplingAvailable)
+        .mockReturnValue(true);
+      const user = setupUser();
+      renderPlayer();
+      await screen.findByRole("button", { name: "Live CC" });
+      jest.useFakeTimers();
+      await user.press(
+        screen.getByRole("button", {
+          name: mode === "speed" ? /Playback speed/ : "Live CC",
+        }),
+      );
+      const expanded = () =>
+        mode === "speed"
+          ? screen.queryByTestId("playback-speed-inline-control")
+          : screen.queryByRole("button", { name: "Turn off Live CC" });
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+      if (mode === "captions") {
+        // Incoming captions must not keep the settings control open indefinitely.
+        act(() =>
+          mockCaptionStart.mock.calls[0][0].onPartial("Caption update"),
+        );
+      }
+      await act(async () => {
+        jest.advanceTimersByTime(1999);
+      });
+      expect(expanded()).toBeTruthy();
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(expanded()).toBeNull();
+      expect(audioService.setRate).not.toHaveBeenCalled();
+      expect(
+        useSettingsStore.getState().podcastLiveCaptionLookaheadSeconds,
+      ).toBe(4);
+
+      if (mode === "captions") {
+        const folded = screen.getByRole("button", {
+          name: "Adjust Live CC offset",
+          selected: true,
+          expanded: false,
+        });
+        expect(screen.getByText("Caption update")).toBeTruthy();
+        expect(
+          screen.queryByTestId("podcast-live-caption-stop-icon"),
+        ).toBeNull();
+        const controller = jest.mocked(MobileLiveCaptionController).mock
+          .results[0].value;
+        expect(controller.stop).not.toHaveBeenCalled();
+        await user.press(folded);
+        expect(
+          screen.getByTestId("podcast-live-caption-stop-icon"),
+        ).toBeTruthy();
+        expect(
+          screen.getByRole("button", { name: "Turn off Live CC" }),
+        ).toBeExpanded();
+        expect(mockCaptionStart).toHaveBeenCalledTimes(1);
+        expect(controller.stop).not.toHaveBeenCalled();
+        await user.press(
+          screen.getByRole("button", { name: "Turn off Live CC" }),
+        );
+        expect(controller.stop).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
+
+  it.each(["speed", "captions"])(
+    "restarts the %s inactivity timeout after either timing adjustment",
+    async (mode) => {
+      jest
+        .mocked(audioService.isLiveCaptionSamplingAvailable)
+        .mockReturnValue(true);
+      const user = setupUser();
+      renderPlayer();
+      await screen.findByRole("button", { name: "Live CC" });
+      jest.useFakeTimers();
+      await user.press(
+        screen.getByRole("button", {
+          name: mode === "speed" ? /Playback speed/ : "Live CC",
+        }),
+      );
+      const expanded = () =>
+        mode === "speed"
+          ? screen.queryByTestId("playback-speed-inline-control")
+          : screen.queryByRole("button", { name: "Turn off Live CC" });
+      for (const direction of ["decrease", "increase"]) {
+        await act(async () => {
+          jest.advanceTimersByTime(4000);
+        });
+        expect(expanded()).toBeTruthy();
+        await user.press(
+          mode === "speed"
+            ? screen.getByTestId(`playback-speed-inline-${direction}`)
+            : screen.getByRole("button", {
+                name:
+                  direction === "decrease"
+                    ? "Move captions later"
+                    : "Move captions earlier",
+              }),
+        );
+      }
+      await act(async () => {
+        jest.advanceTimersByTime(4999);
+      });
+      expect(expanded()).toBeTruthy();
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(expanded()).toBeNull();
+      if (mode === "speed") {
+        expect(audioService.setRate).toHaveBeenNthCalledWith(1, 0.9);
+        expect(audioService.setRate).toHaveBeenNthCalledWith(2, 1.1);
+      } else {
+        expect(
+          useSettingsStore.getState().setPodcastLiveCaptionLookaheadSeconds,
+        ).toHaveBeenNthCalledWith(1, 3.5);
+        expect(
+          useSettingsStore.getState().setPodcastLiveCaptionLookaheadSeconds,
+        ).toHaveBeenNthCalledWith(2, 4);
+        expect(
+          screen.getByRole("button", { name: "Adjust Live CC offset" }),
+        ).toBeSelected();
+      }
+    },
+  );
+
+  it("gives a newly expanded control its own full timeout when switching from speed to Live CC", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    const user = setupUser();
+    renderPlayer();
+    await screen.findByRole("button", { name: "Live CC" });
+    jest.useFakeTimers();
+    await user.press(screen.getByRole("button", { name: /Playback speed/ }));
+    await act(async () => {
+      jest.advanceTimersByTime(4000);
+    });
+    await user.press(screen.getByRole("button", { name: "Live CC" }));
+    await act(async () => {
+      jest.advanceTimersByTime(4999);
+    });
+    expect(
+      screen.getByRole("button", { name: "Turn off Live CC" }),
+    ).toBeExpanded();
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(
+      screen.getByRole("button", { name: "Adjust Live CC offset" }),
+    ).toBeSelected();
+  });
+
+  it("cancels a pending timing restart when the center turns Live CC off", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    const user = setupUser();
+    renderPlayer();
+    await screen.findByRole("button", { name: "Live CC" });
+    jest.useFakeTimers();
+    await user.press(screen.getByRole("button", { name: "Live CC" }));
+    await user.press(
+      screen.getByRole("button", { name: "Move captions earlier" }),
+    );
+    await user.press(screen.getByRole("button", { name: "Turn off Live CC" }));
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(mockCaptionStart).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Live CC" })).toBeTruthy();
+  });
+
+  it("returns to the collapsed enable action after a stream failure", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    const user = setupUser();
+    renderPlayer();
+    await user.press(await screen.findByRole("button", { name: "Live CC" }));
+    act(() =>
+      jest
+        .mocked(MobileLiveCaptionController)
+        .mock.calls[0][0].onError("failed"),
+    );
+    expect(screen.getByRole("button", { name: "Live CC" })).not.toBeSelected();
+    expect(screen.getByRole("button", { name: "Live CC" })).not.toBeExpanded();
+    expect(
+      screen.queryByRole("button", { name: "Move captions earlier" }),
+    ).toBeNull();
+    await user.press(screen.getByRole("button", { name: "Live CC" }));
+    expect(mockCaptionStart).toHaveBeenCalledTimes(2);
+    expect(
+      screen.getByRole("button", {
+        name: "Turn off Live CC",
+        selected: true,
+        expanded: true,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("resets expansion on episode changes and ignores callbacks from the old session", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    const user = setupUser();
+    const view = renderPlayer();
+    await user.press(await screen.findByRole("button", { name: "Live CC" }));
+    const previous = jest.mocked(MobileLiveCaptionController).mock.calls[0][0];
+    const controller = jest.mocked(MobileLiveCaptionController).mock.results[0]
+      .value;
+    mockParams.episodeId = "43";
+    jest
+      .mocked(podcastApi.getEpisode)
+      .mockResolvedValueOnce({ ...episode, id: 43, title: "Next episode" });
+    view.rerender(
+      <QueryClientProvider client={view.client}>
+        <PodcastPlayerScreen />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Next episode");
+    expect(controller.dispose).toHaveBeenCalledTimes(1);
+    act(() => previous.onStatus("listening"));
+    expect(
+      screen.getByRole("button", {
+        name: "Live CC",
+        selected: false,
+        expanded: false,
+      }),
+    ).toBeTruthy();
+    await user.press(screen.getByRole("button", { name: "Live CC" }));
+    expect(
+      screen.getByRole("button", {
+        name: "Turn off Live CC",
+        expanded: true,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("can retry directly when sampling becomes unavailable during startup", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    mockCaptionStart.mockImplementationOnce(async (options) => {
+      options.onUnavailable("Live captions are unavailable on this device.");
+    });
+    const user = setupUser();
+    renderPlayer();
+    await user.press(await screen.findByRole("button", { name: "Live CC" }));
+    expect(
+      screen.getByRole("button", {
+        name: "Live CC",
+        selected: false,
+        expanded: false,
+      }),
+    ).toBeTruthy();
+    await user.press(screen.getByRole("button", { name: "Live CC" }));
+    expect(mockCaptionStart).toHaveBeenCalledTimes(2);
+    expect(
+      screen.getByRole("button", {
+        name: "Turn off Live CC",
+        selected: true,
+        expanded: true,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("suspends captions on native pause/end and resumes them from the actual playback state", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    mockPodcastState.currentEpisode = episode;
+    const user = setupUser();
+    const view = renderPlayer();
+    await user.press(await screen.findByRole("button", { name: "Live CC" }));
+    const options = jest.mocked(MobileLiveCaptionController).mock.calls[0][0];
+    const controller = jest.mocked(MobileLiveCaptionController).mock.results[0]
+      .value;
+    expect(options.isPlaybackActive?.()).toBe(true);
+
+    act(() => publishPlaybackState({ isPlaying: false }));
+    expect(options.isPlaybackActive?.()).toBe(false);
+    expect(controller.pause).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Live captions · Paused")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Turn off Live CC" }),
+    ).toBeSelected();
+    expect(controller.stop).not.toHaveBeenCalled();
+    act(() => publishPlaybackState({ isPlaying: false }));
+    expect(controller.pause).toHaveBeenCalledTimes(1);
+
+    act(() => publishPlaybackState({ isPlaying: true }));
+    expect(controller.resume).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Live captions · Listening")).toBeTruthy();
+    view.unmount();
+    expect(mockPlaybackListeners.size).toBe(0);
+  });
+
+  it("passes a paused initial state when captions are enabled before playback", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    mockPodcastState.currentEpisode = episode;
+    mockPodcastState.isPlaying = false;
+    const user = setupUser();
+    renderPlayer();
+    await user.press(await screen.findByRole("button", { name: "Live CC" }));
+    expect(
+      jest
+        .mocked(MobileLiveCaptionController)
+        .mock.calls[0][0].isPlaybackActive?.(),
+    ).toBe(false);
+  });
+
+  it("does not enable captions when native sampling is unavailable", async () => {
+    const user = setupUser();
+    renderPlayer();
+    const control = await screen.findByRole("button", { name: "Live CC" });
+    expect(control).toBeDisabled();
+    expect(control.props.accessibilityHint).toBe(
+      "Live captions are unavailable on this device.",
+    );
+    await user.press(control);
+    expect(mockCaptionStart).not.toHaveBeenCalled();
   });
 
   it("shows recovery instead of a blank screen after the episode request fails", async () => {
