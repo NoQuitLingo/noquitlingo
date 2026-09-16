@@ -286,20 +286,14 @@ class AudioService {
     if (Platform.OS === "android") {
       const androidAudioUri =
         this.currentLocalAudioUri || this.currentPlaybackAudioUri || audioUri;
-      if (this.media3PlaybackSession) {
-        return Boolean(
-          this.isLoaded && androidAudioUri && isMedia3AudioAvailable(),
-        );
-      }
-      if (ENABLE_ANDROID_MEDIA3_PCM_TAP_CC) {
-        return Boolean(
-          this.player &&
-          this.isLoaded &&
-          androidAudioUri &&
-          isMedia3AudioAvailable(),
-        );
-      }
-      return false;
+      // Eligibility is not player readiness. Home Resume paints before loading
+      // finishes; the caption controller defers sampling until playback starts.
+      // startLiveCaptionSampleStream still guards the actual player attachment.
+      return Boolean(
+        (this.media3PlaybackSession || ENABLE_ANDROID_MEDIA3_PCM_TAP_CC) &&
+        androidAudioUri &&
+        isMedia3AudioAvailable(),
+      );
     }
     return Boolean(
       this.player && this.isLoaded && this.player.isAudioSamplingSupported,

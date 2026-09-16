@@ -31,6 +31,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   ChevronDown,
@@ -653,11 +654,24 @@ export default function PodcastPlayerScreen() {
     refetchEpisode,
     transcriptStatusOverride,
   ]);
+  const getLiveCaptionSamplingAvailable = useCallback(
+    () => audioService.isLiveCaptionSamplingAvailable(liveCaptionAudioUri),
+    [liveCaptionAudioUri],
+  );
+  // Observe the derived boolean, not every playhead tick. Native readiness can
+  // change without changing this screen's episode metadata or playback rate.
+  const isLiveCaptionSamplingAvailable = useSyncExternalStore(
+    usePodcastStore.subscribe,
+    getLiveCaptionSamplingAvailable,
+  );
   const liveCaptionAvailability = getMobileLiveCaptionAvailability({
     hasAudioSource: Boolean(liveCaptionAudioUri),
-    isAudioSamplingAvailable:
-      audioService.isLiveCaptionSamplingAvailable(liveCaptionAudioUri),
+    isAudioSamplingAvailable: isLiveCaptionSamplingAvailable,
   });
+  const canStartLiveCaptions = useCallback(
+    () => Boolean(liveCaptionAudioUri) && getLiveCaptionSamplingAvailable(),
+    [getLiveCaptionSamplingAvailable, liveCaptionAudioUri],
+  );
   const liveCaptionUnavailableMessage = t(
     liveCaptionAvailability.unavailableReason === "missing-source"
       ? "podcast:player.liveCaptions.requiresSourceMessage"
@@ -828,8 +842,7 @@ export default function PodcastPlayerScreen() {
         isActivePlayerRequest(id);
 
       controller = new MobileLiveCaptionController({
-        canStartLiveCaptions: () =>
-          liveCaptionAvailability.canStartLiveCaptions,
+        canStartLiveCaptions,
         isPlaybackActive: () => {
           const state = usePodcastStore.getState();
           return state.isPlaying && selectCurrentEpisode(state)?.id === id;
@@ -918,7 +931,7 @@ export default function PodcastPlayerScreen() {
       collapseAdjustmentControl,
       id,
       isActivePlayerRequest,
-      liveCaptionAvailability.canStartLiveCaptions,
+      canStartLiveCaptions,
       liveCaptionUnavailableMessage,
       liveCaptionAudioUri,
       captionLookaheadSeconds,
@@ -982,7 +995,7 @@ export default function PodcastPlayerScreen() {
       return;
     }
 
-    if (!liveCaptionAvailability.canStartLiveCaptions) {
+    if (!canStartLiveCaptions()) {
       const message = liveCaptionUnavailableMessage;
       liveCaptionDispatch({ type: "unavailable", message });
       showNativeNotice({
@@ -1001,7 +1014,7 @@ export default function PodcastPlayerScreen() {
     cancelPendingLiveCaptionReanchor,
     collapseAdjustmentControl,
     expandAdjustmentControl,
-    liveCaptionAvailability.canStartLiveCaptions,
+    canStartLiveCaptions,
     liveCaptionUnavailableMessage,
     liveCaptionsOpen,
     startMobileLiveCaptions,

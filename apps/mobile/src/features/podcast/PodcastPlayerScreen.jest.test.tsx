@@ -772,6 +772,67 @@ describe("PodcastPlayerScreen", () => {
     ).toBe(false);
   });
 
+  it.each([false, true])(
+    "defers an early Live CC activation until Home Resume starts playing (cancelled: %s)",
+    async (cancelled) => {
+      mockPodcastState.currentEpisode = episode;
+      mockPodcastState.isPlaying = false;
+      jest
+        .mocked(audioService.isLiveCaptionSamplingAvailable)
+        .mockReturnValue(true);
+      mockCaptionStart.mockImplementation(async (options) => {
+        expect(options.canStartLiveCaptions?.()).toBe(true);
+        expect(options.isPlaybackActive?.()).toBe(false);
+        options.onStatus("paused");
+      });
+      const user = setupUser();
+      renderPlayer();
+      await user.press(await screen.findByRole("button", { name: "Live CC" }));
+      expect(screen.getByText("Live captions · Paused")).toBeTruthy();
+      const controller = jest.mocked(MobileLiveCaptionController).mock
+        .results[0].value;
+
+      if (cancelled) {
+        await user.press(
+          screen.getByRole("button", { name: "Turn off Live CC" }),
+        );
+      }
+      act(() => publishPlaybackState({ isPlaying: true }));
+      expect(mockCaptionStart).toHaveBeenCalledTimes(1);
+      if (cancelled) {
+        expect(controller.resume).not.toHaveBeenCalled();
+        expect(
+          screen.getByRole("button", { name: "Live CC" }),
+        ).not.toBeSelected();
+      } else {
+        expect(controller.resume).toHaveBeenCalledTimes(1);
+        expect(screen.getByText("Live captions · Listening")).toBeTruthy();
+      }
+    },
+  );
+
+  it("enables Live CC as soon as resumed native playback becomes ready", async () => {
+    mockPodcastState.currentEpisode = episode;
+    mockPodcastState.isPlaying = false;
+    const user = setupUser();
+    renderPlayer();
+    await screen.findByRole("button", { name: "Live CC" });
+
+    // Media3 becomes ready after the route painted its initial availability.
+    // Playback updates must not depend on a later metadata refresh to reach CC.
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    act(() => publishPlaybackState({ isPlaying: true }));
+
+    const control = screen.getByRole("button", { name: "Live CC" });
+    expect(control).toBeEnabled();
+    expect(control.props.accessibilityHint).toBeUndefined();
+    await user.press(control);
+    expect(mockCaptionStart).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Listening for speech…")).toBeTruthy();
+  });
+
   it("does not enable captions when native sampling is unavailable", async () => {
     const user = setupUser();
     renderPlayer();

@@ -263,6 +263,7 @@ describe("AudioService Live captions", () => {
     vi.mocked(createAudioPlayer).mockReturnValue(player as any);
     vi.mocked(getInfoAsync).mockResolvedValue({ exists: false } as any);
     (Platform as any).OS = "ios";
+    vi.mocked(isMedia3AudioAvailable).mockReturnValue(false);
     usePodcastStore.getState().reset();
     usePodcastStore.getState().setRate(1);
     useSettingsStore.setState({ podcastProxyPlaybackEnabled: false });
@@ -372,6 +373,30 @@ describe("AudioService Live captions", () => {
         "https://cdn.example.test/podcast.mp3",
       ),
     ).toBe(true);
+  });
+
+  it("keeps Android Live CC eligible while the resumed player is still loading", async () => {
+    (Platform as any).OS = "android";
+    vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+    (audioService as any).player = null;
+    (audioService as any).isLoaded = false;
+    const uri = "https://cdn.example.test/podcast.mp3";
+
+    expect(audioService.isLiveCaptionSamplingAvailable(uri)).toBe(true);
+    // Eligibility must not start a second player or attach a tap before loading.
+    expect(
+      await audioService.startLiveCaptionSampleStream(vi.fn(), uri),
+    ).toBeNull();
+    expect(startMedia3Audio).not.toHaveBeenCalled();
+    expect(startMedia3PcmTap).not.toHaveBeenCalled();
+  });
+
+  it("still requires the Media3 module and a source on Android", () => {
+    (Platform as any).OS = "android";
+    const uri = "https://cdn.example.test/podcast.mp3";
+    expect(audioService.isLiveCaptionSamplingAvailable(uri)).toBe(false);
+    vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+    expect(audioService.isLiveCaptionSamplingAvailable()).toBe(false);
   });
 
   it("waits for previous Media3 Live CC tap cleanup before starting a new tap", async () => {
