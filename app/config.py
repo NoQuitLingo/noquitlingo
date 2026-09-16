@@ -1,5 +1,6 @@
 import json
 import os
+from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
 from typing import Annotated
 from pydantic import field_validator, Field, AliasChoices
@@ -372,6 +373,30 @@ class Settings(BaseSettings):
     PODCAST_INDEX_USER_AGENT: str = "LumoraLingo/1.0 (podcast-discovery)"
     # Private RSS endpoints are an explicit self-host opt-in because they widen SSRF exposure.
     PODCAST_ALLOW_PRIVATE_FEED_URLS: bool = False
+    # Explicit operator trust in DNS destinations routed by the host (e.g. TUN).
+    # Audio fetching only; this never changes literal-IP validation.
+    PODCAST_TRUSTED_DNS_CIDRS: Annotated[list[IPv4Network | IPv6Network], NoDecode] = (
+        Field(default_factory=list)
+    )
+
+    @field_validator("PODCAST_TRUSTED_DNS_CIDRS", mode="before")
+    @classmethod
+    def parse_podcast_trusted_dns_cidrs(cls, value):
+        if isinstance(value, str):
+            value = json.loads(value)
+        if not isinstance(value, list):
+            raise ValueError("PODCAST_TRUSTED_DNS_CIDRS must be a JSON array")
+        networks = []
+        for entry in value:
+            if not isinstance(entry, str) or "/" not in entry:
+                raise ValueError(
+                    "PODCAST_TRUSTED_DNS_CIDRS entries must be CIDR strings"
+                )
+            # strict=True rejects host bits instead of silently widening a range.
+            network = ip_network(entry.strip(), strict=True)
+            if network not in networks:
+                networks.append(network)
+        return networks
 
     # Periodic backend refresh for subscribed podcast RSS feeds.
     PODCAST_AUTO_REFRESH_ENABLED: bool = True

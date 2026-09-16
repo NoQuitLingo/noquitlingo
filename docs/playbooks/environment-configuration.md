@@ -270,8 +270,31 @@ including operating-system-managed routing, while validating URL structure,
 literal unsafe destinations, redirects, timeouts, and response sizes. They
 intentionally do not pre-resolve hostnames for IP classification. Backend audio
 proxy/download fetches retain the strict DNS-pinned boundary: a domain's
-`198.18.0.0/15` fake-IP answer is accepted there only with an explicit trusted
-proxy, while literal fake-IP URLs and direct fallback are blocked.
+`198.18.0.0/15` fake-IP answer is accepted there with an explicit trusted proxy
+or an operator-configured DNS CIDR exception. Literal fake-IP URLs remain blocked;
+there is no automatic fallback after a rejected destination.
+
+For a trusted system/TUN route without an HTTP/SOCKS proxy, configure a JSON array
+in the backend environment and restart the backend (recreate App for Self-host):
+
+```env
+# Default: [] (no additional trusted DNS ranges).
+PODCAST_TRUSTED_DNS_CIDRS='["198.18.0.0/15"]'
+# Multiple ranges are supported, for example:
+# PODCAST_TRUSTED_DNS_CIDRS='["198.18.0.0/16","198.19.0.0/16"]'
+```
+
+Entries must be IPv4/IPv6 network CIDRs with no host bits. Surrounding whitespace
+is trimmed and duplicates are removed; invalid JSON, non-string entries, and
+invalid CIDRs fail startup. This is a deliberate trust decision for podcast
+backend audio fetching only, not a global network bypass or a Mobile setting.
+Mobile Podcast Proxy can stay on while `PROXY_URL` is unset. Every DNS answer and
+redirect must pass validation, and requests still connect to the approved IP
+with the logical HTTP Host/TLS SNI. The exception applies only to DNS answers,
+never literal-IP URLs, and cannot override loopback, link-local (including cloud
+metadata), multicast, or unspecified-address blocks, including IPv4-mapped IPv6.
+Unlisted non-public addresses remain blocked. A broad CIDR widens trust: the app
+cannot verify a public destination hidden behind the host's fake-IP mapping.
 
 The subscribed-feed scheduler remains independently configurable:
 

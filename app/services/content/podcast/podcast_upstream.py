@@ -418,6 +418,7 @@ async def send_upstream_request_with_retry(
                         current_url,
                         headers=headers,
                         proxy_url=proxy_url,
+                        trusted_dns_cidrs=settings.PODCAST_TRUSTED_DNS_CIDRS,
                         request_extensions={"trace": trace_timings},
                     ),
                     timeout=remaining_first_byte_seconds,

@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import datetime as dt
+import ipaddress
 import socket
 import ssl
 from contextlib import suppress
@@ -128,6 +129,118 @@ async def test_private_feed_opt_in_is_narrow_and_fake_proxy_ip_is_explicit():
         resolver=lambda hostname: _dns(FAKE_IP),
     )
     assert proxied.targets[0].address == FAKE_IP
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("address", ["198.18.0.27", "198.19.255.254", "2001:db8::7"])
+async def test_trusted_dns_cidrs_allow_matching_domains_without_proxy(address):
+    resolved = await resolve_podcast_url(
+        "https://audio.example.com/episode.mp3",
+        trusted_dns_cidrs=[
+            ipaddress.ip_network("198.18.0.0/16"),
+            ipaddress.ip_network("198.19.0.0/16"),
+            ipaddress.ip_network("2001:db8::/32"),
+        ],
+        resolver=lambda hostname: _dns(PUBLIC, address),
+    )
+
+    assert [target.address for target in resolved.targets] == [PUBLIC, address]
+    assert resolved.targets[1].host_header == "audio.example.com"
+    assert resolved.targets[1].server_hostname == "audio.example.com"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("address", [PRIVATE, "198.19.0.7", "2001:db8::7"])
+async def test_trusted_dns_cidrs_do_not_allow_unlisted_answers(address):
+    with pytest.raises(UnsafePodcastUrlError):
+        await resolve_podcast_url(
+            "https://audio.example.com/episode.mp3",
+            trusted_dns_cidrs=[ipaddress.ip_network("198.18.0.0/16")],
+            resolver=lambda hostname: _dns(PUBLIC, FAKE_IP, address),
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "address",
+    [
+        LOOPBACK,
+        LINK_LOCAL,
+        "0.0.0.0",
+        "224.0.0.1",
+        "::1",
+        "::",
+        "fe80::1",
+        "ff02::1",
+        "::ffff:127.0.0.1",
+        "::ffff:169.254.169.254",
+        "::ffff:0.0.0.0",
+        "::ffff:224.0.0.1",
+    ],
+)
+async def test_trusted_dns_cidrs_cannot_override_hard_blocks(address):
+    with pytest.raises(UnsafePodcastUrlError):
+        await resolve_podcast_url(
+            "https://audio.example.com/episode.mp3",
+            trusted_dns_cidrs=[
+                ipaddress.ip_network("0.0.0.0/0"),
+                ipaddress.ip_network("::/0"),
+            ],
+            resolver=lambda hostname: _dns(address),
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "host", [FAKE_IP, PRIVATE, LOOPBACK, LINK_LOCAL, "[2001:db8::7]"]
+)
+async def test_trusted_dns_cidrs_do_not_allow_unsafe_literal_urls(host):
+    with pytest.raises(UnsafePodcastUrlError):
+        await resolve_podcast_url(
+            f"https://{host}/episode.mp3",
+            trusted_dns_cidrs=[
+                ipaddress.ip_network("0.0.0.0/0"),
+                ipaddress.ip_network("::/0"),
+            ],
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("transport", ["send", "stream"])
+async def test_outbound_trusted_dns_keeps_pinned_ip_host_and_sni(
+    monkeypatch, transport
+):
+    from app.services.content.podcast import url_policy
+
+    monkeypatch.setattr(
+        url_policy, "_default_dns_resolver", lambda hostname: _dns(FAKE_IP)
+    )
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        return httpx.Response(200, content=b"audio")
+
+    kwargs = {"trusted_dns_cidrs": [ipaddress.ip_network("198.18.0.0/15")]}
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handle), trust_env=False
+    ) as client:
+        if transport == "send":
+            pinned = await outbound.send_pinned_podcast_request(
+                client, "GET", "https://audio.example.com/episode.mp3", **kwargs
+            )
+            await pinned.response.aclose()
+        else:
+            async with outbound.open_pinned_podcast_stream(
+                client, "GET", "https://audio.example.com/episode.mp3", **kwargs
+            ) as pinned:
+                assert pinned.connected_address == FAKE_IP
+
+    assert len(requests) == 1
+    assert str(requests[0].url) == f"https://{FAKE_IP}/episode.mp3"
+    assert requests[0].headers["Host"] == "audio.example.com"
+    assert requests[0].headers["Connection"] == "close"
+    assert requests[0].extensions["sni_hostname"] == "audio.example.com"
 
 
 class _Manager:

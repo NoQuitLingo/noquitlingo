@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from types import TracebackType
@@ -7,7 +8,10 @@ from typing import AsyncIterator
 
 import httpx
 
-from app.services.content.podcast.url_policy import resolve_podcast_url
+from app.services.content.podcast.url_policy import (
+    PodcastDnsNetwork,
+    resolve_podcast_url,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +31,7 @@ async def send_pinned_podcast_request(
     headers: dict[str, str] | None = None,
     allow_private_feed: bool = False,
     proxy_url: str | None = None,
+    trusted_dns_cidrs: Sequence[PodcastDnsNetwork] = (),
     request_extensions: dict[str, object] | None = None,
 ) -> PinnedPodcastResponse:
     """Send one request to a DNS-pinned target and leave its body open.
@@ -40,6 +45,7 @@ async def send_pinned_podcast_request(
         url,
         allow_private_feed=allow_private_feed,
         proxy_configured=bool(proxy_url),
+        trusted_dns_cidrs=trusted_dns_cidrs,
     )
     request_headers = {
         key: value
@@ -89,6 +95,7 @@ async def open_pinned_podcast_stream(
     headers: dict[str, str] | None = None,
     allow_private_feed: bool = False,
     proxy_url: str | None = None,
+    trusted_dns_cidrs: Sequence[PodcastDnsNetwork] = (),
 ) -> AsyncIterator[PinnedPodcastResponse]:
     """Open a response whose TCP destination is one validated DNS answer.
 
@@ -102,6 +109,7 @@ async def open_pinned_podcast_stream(
         url,
         allow_private_feed=allow_private_feed,
         proxy_configured=bool(proxy_url),
+        trusted_dns_cidrs=trusted_dns_cidrs,
     )
     request_headers = {
         key: value

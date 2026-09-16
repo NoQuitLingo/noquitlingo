@@ -1,4 +1,5 @@
 import asyncio
+import ipaddress
 import logging
 import socket
 from contextlib import asynccontextmanager
@@ -605,6 +606,126 @@ def _patch_httpx(monkeypatch):
     _FakeClient.instances = []
     monkeypatch.setattr(podcast_upstream.httpx, "AsyncClient", _FakeClient)
     monkeypatch.setattr(podcast_upstream, "PODCAST_RETRY_DELAYS", (0,))
+
+
+def _patch_audio_dns_answers(monkeypatch, addresses_by_host):
+    def dns(hostname):
+        address = addresses_by_host[hostname]
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (address, 0))
+        ]
+
+    async def resolve(value, **kwargs):
+        return await url_policy.resolve_podcast_url(value, resolver=dns, **kwargs)
+
+    monkeypatch.setattr(podcast_outbound, "resolve_podcast_url", resolve)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+async def test_audio_trusted_dns_setting_allows_system_routing_across_redirects(
+    monkeypatch, method
+):
+    _patch_httpx(monkeypatch)
+    monkeypatch.setattr(podcast_upstream.settings, "PROXY_URL", "")
+    monkeypatch.setattr(
+        podcast_upstream.settings,
+        "PODCAST_TRUSTED_DNS_CIDRS",
+        [ipaddress.ip_network("198.18.0.0/16"), ipaddress.ip_network("198.19.0.0/16")],
+    )
+    _patch_audio_dns_answers(
+        monkeypatch,
+        {
+            "cdn.example.com": "198.18.0.27",
+            "cdn2.example.com": "198.19.0.28",
+        },
+    )
+    redirect = _FakeStreamResponse(
+        status_code=302, headers={"Location": "https://cdn2.example.com/final.mp3"}
+    )
+    _FakeClient.send_results = [redirect, _FakeStreamResponse(status_code=200)]
+
+    client, response = await podcast_upstream.send_upstream_request_with_retry(
+        method=method,
+        audio_url="https://cdn.example.com/audio.mp3",
+        headers={"Range": "bytes=0-1"},
+        episode_id=42,
+    )
+    await response.aclose()
+    await client.aclose()
+
+    assert [request["url"] for request in _FakeClient.requests] == [
+        "https://198.18.0.27/audio.mp3",
+        "https://198.19.0.28/final.mp3",
+    ]
+    for request, host in zip(
+        _FakeClient.requests, ["cdn.example.com", "cdn2.example.com"]
+    ):
+        assert request["method"] == method
+        assert request["headers"]["Host"] == host
+        assert request["extensions"]["sni_hostname"] == host
+    assert all(instance.kwargs["proxy"] is None for instance in _FakeClient.instances)
+    assert redirect.closed is True
+
+
+@pytest.mark.asyncio
+async def test_audio_empty_trusted_dns_setting_still_rejects_fake_ip(monkeypatch):
+    _patch_httpx(monkeypatch)
+    monkeypatch.setattr(podcast_upstream.settings, "PROXY_URL", "")
+    monkeypatch.setattr(podcast_upstream.settings, "PODCAST_TRUSTED_DNS_CIDRS", [])
+    _patch_audio_dns_answers(monkeypatch, {"cdn.example.com": "198.18.0.27"})
+
+    with pytest.raises(HTTPException) as exc:
+        await podcast_upstream.send_upstream_request_with_retry(
+            method="GET",
+            audio_url="https://cdn.example.com/audio.mp3",
+            headers={},
+            episode_id=42,
+        )
+
+    assert exc.value.status_code == 502
+    assert _FakeClient.requests == []
+    assert _FakeClient.instances[0].closed is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "redirect_address", ["198.19.0.28", "10.0.0.7", "127.0.0.1", "169.254.169.254"]
+)
+async def test_audio_trusted_dns_still_rejects_untrusted_redirect_answers(
+    monkeypatch, redirect_address
+):
+    _patch_httpx(monkeypatch)
+    monkeypatch.setattr(podcast_upstream.settings, "PROXY_URL", "")
+    monkeypatch.setattr(
+        podcast_upstream.settings,
+        "PODCAST_TRUSTED_DNS_CIDRS",
+        [ipaddress.ip_network("198.18.0.0/16")],
+    )
+    _patch_audio_dns_answers(
+        monkeypatch,
+        {
+            "cdn.example.com": "198.18.0.27",
+            "cdn2.example.com": redirect_address,
+        },
+    )
+    redirect = _FakeStreamResponse(
+        status_code=302, headers={"Location": "https://cdn2.example.com/final.mp3"}
+    )
+    _FakeClient.send_results = [redirect]
+
+    with pytest.raises(HTTPException) as exc:
+        await podcast_upstream.send_upstream_request_with_retry(
+            method="GET",
+            audio_url="https://cdn.example.com/audio.mp3",
+            headers={},
+            episode_id=42,
+        )
+
+    assert exc.value.status_code == 502
+    assert len(_FakeClient.requests) == 1
+    assert redirect.closed is True
+    assert _FakeClient.instances[0].closed is True
 
 
 def test_podcast_upstream_uses_bounded_first_byte_budget():
