@@ -42,6 +42,7 @@ export function StackedContinueCard({
     return (
       <CoverCard
         item={item}
+        showLoadingSkeleton
         forceAspectClass="aspect-[2/3]"
         imagePriority={imagePriority}
       />
@@ -66,7 +67,11 @@ export function StackedContinueCard({
           data-continue-handoff-role="next"
           data-continue-stack-layer="back"
         >
-          <CoverCard item={next} forceAspectClass="aspect-[2/3]" />
+          <CoverCard
+            item={next}
+            showLoadingSkeleton
+            forceAspectClass="aspect-[2/3]"
+          />
         </div>
         <div
           aria-hidden="true"
@@ -80,6 +85,7 @@ export function StackedContinueCard({
         >
           <CoverCard
             item={completed}
+            showLoadingSkeleton
             forceAspectClass="aspect-[2/3]"
             imagePriority={imagePriority}
           />
@@ -119,7 +125,11 @@ export function StackedContinueCard({
           className="pointer-events-none absolute inset-0 z-0 origin-bottom translate-x-2 rotate-[8deg]"
           data-continue-stack-layer="back"
         >
-          <CoverCard item={back} forceAspectClass="aspect-[2/3]" />
+          <CoverCard
+            item={back}
+            showLoadingSkeleton
+            forceAspectClass="aspect-[2/3]"
+          />
         </div>
       ) : null}
       {middle ? (
@@ -128,7 +138,11 @@ export function StackedContinueCard({
           className={`pointer-events-none absolute inset-0 z-10 origin-bottom ${middleFanClass}`}
           data-continue-stack-layer={back ? "middle" : "back"}
         >
-          <CoverCard item={middle} forceAspectClass="aspect-[2/3]" />
+          <CoverCard
+            item={middle}
+            showLoadingSkeleton
+            forceAspectClass="aspect-[2/3]"
+          />
         </div>
       ) : null}
       <div
@@ -137,6 +151,7 @@ export function StackedContinueCard({
       >
         <CoverCard
           item={front}
+          showLoadingSkeleton
           forceAspectClass="aspect-[2/3]"
           imagePriority={imagePriority}
         />

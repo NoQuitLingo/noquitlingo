@@ -18,7 +18,13 @@ description: Use when changing /nav information architecture, no-history onboard
   Source summaries use the navigation policy; continue entries use the short
   user-state-preview policy. Cache raw backend summaries before Desktop's local
   audiobook merge so local overlays never masquerade as a server ETag entity.
-  An admitted publication must end initial skeletons while refresh is pending.
+  An admitted publication must end its own section's initial skeleton while
+  refresh is pending, not another section's. In particular, restoring the
+  one-day source summary cannot turn an expired fifteen-minute Continue preview
+  into a resolved empty Home. Reserve Continue's card geometry until its read
+  settles; a silent retry without admitted Continue is loading too. Cold cover
+  restoration should retain a cover skeleton until local bytes decode, with a
+  usable fallback on failure rather than an indefinitely hidden card.
   Cache age controls eligibility for a new restoration, not the lifetime of the
   mounted Home. Keep admitted Continue cards, summaries, valid empty results, and
   current Desktop overlays through age and transient refresh failure. Do not

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  e2eAccessToken,
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
   installAuthenticatedSession,
@@ -177,6 +178,173 @@ test("home JSON survives a page restart, paints before delayed validation, and r
   await expect(
     page.getByText("Cached Resume Chapter", { exact: true }),
   ).toHaveCount(0);
+});
+
+test("an eight-hour-old Home restores sources without collapsing pending Continue", async ({
+  page,
+}, testInfo) => {
+  // Measure layout, not the intentional navigation entrance's transient transform.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  await installAuthenticatedSession(page);
+  let refreshing = false;
+  let continueReads = 0;
+  let summaryReads = 0;
+  let releaseContinue!: () => void;
+  let releaseSummary!: () => void;
+  const continueWait = new Promise<void>((resolve) => {
+    releaseContinue = resolve;
+  });
+  const summaryWait = new Promise<void>((resolve) => {
+    releaseSummary = resolve;
+  });
+  await installStrictApiMock(
+    page,
+    "eight-hour Home return",
+    async (route, url) => {
+      if (
+        url.pathname === "/api/dictionary/sources" ||
+        url.pathname === "/api/settings/wordbooks"
+      ) {
+        await route.fulfill({ json: { items: [] } });
+        return true;
+      }
+      if (url.pathname === "/api/dictionary/local-imports/capabilities") {
+        await route.fulfill({
+          json: {
+            available: false,
+            reason: "disabled",
+            source_roots: [],
+            work_dir: null,
+            work_dir_writable: false,
+            max_concurrent_jobs: 0,
+          },
+        });
+        return true;
+      }
+      if (url.pathname === "/api/auth/refresh") {
+        await route.fulfill({
+          json: {
+            access_token: e2eAccessToken,
+            refresh_token: "e2e-refresh",
+            token_type: "bearer",
+            expires_in: 3600,
+          },
+        });
+        return true;
+      }
+      if (url.pathname === "/api/content/source-summary") {
+        if (refreshing) {
+          summaryReads++;
+          await summaryWait;
+        }
+        await route.fulfill({
+          json: summary("Cached Shelf Book"),
+          headers: { ETag: '"shelf-v1"' },
+        });
+        return true;
+      }
+      if (url.pathname === "/api/content/continue") {
+        if (refreshing) {
+          continueReads++;
+          await continueWait;
+        }
+        await route.fulfill({
+          json: resume("Cached Resume Chapter"),
+          headers: { ETag: '"resume-v1"' },
+        });
+        return true;
+      }
+      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+      return fulfillNavBootstrapRoute(route, url);
+    },
+  );
+  await page.goto("/nav");
+  await expect(
+    page.getByText("Cached Resume Chapter", { exact: true }).first(),
+  ).toBeVisible();
+  // Visible JSON is not a persistence ACK. Observe both durable rows before aging them.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const request = indexedDB.open("lumoralingo-client-read-cache");
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () =>
+            reject(new Error("Cannot inspect test cache"));
+        });
+        try {
+          const request = db
+            .transaction("entries", "readonly")
+            .objectStore("entries")
+            .getAll();
+          const rows = await new Promise<typeof request.result>((resolve) => {
+            request.onsuccess = () => resolve(request.result);
+          });
+          return rows.filter((row) =>
+            ["navigation", "user-state-preview"].includes(row.domain),
+          ).length;
+        } finally {
+          db.close();
+        }
+      }),
+    )
+    .toBe(2);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings/);
+  await page.clock.setFixedTime(
+    (await readResumeValidatedAt(page)) + 8 * 60 * 60_000,
+  );
+  refreshing = true;
+  try {
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    await expect(page).toHaveURL(/\/nav/);
+    await expect.poll(() => continueReads).toBe(1);
+    await expect.poll(() => summaryReads).toBe(1);
+    const shelf = page.getByRole("button", {
+      name: "Cached Shelf Book",
+      exact: true,
+    });
+    await expect(shelf).toBeEnabled();
+    await expect(
+      page.getByRole("heading", { name: "Home", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("status", { name: "Loading home dashboard" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Cached Resume Chapter", { exact: true }),
+    ).toHaveCount(0);
+    const sourceHeading = page.getByRole("button", {
+      name: "Open Reading Sources",
+      exact: true,
+    });
+    const top = (await sourceHeading.boundingBox())!.y;
+    const sourceNode = await shelf.elementHandle();
+    await page.screenshot({
+      path: testInfo.outputPath("pending-continue.png"),
+    });
+    releaseContinue();
+    await expect(
+      page.getByText("Cached Resume Chapter", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("status", { name: "Loading home dashboard" }),
+    ).toHaveCount(0);
+    expect(
+      Math.abs((await sourceHeading.boundingBox())!.y - top),
+    ).toBeLessThanOrEqual(1);
+    expect(await sourceNode!.evaluate((node) => node.isConnected)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("ready-continue.png") });
+    releaseSummary();
+    await expect(shelf).toBeEnabled();
+    expect(await sourceNode!.evaluate((node) => node.isConnected)).toBe(true);
+    expect(continueReads).toBe(1);
+    expect(summaryReads).toBe(1);
+  } finally {
+    releaseContinue();
+    releaseSummary();
+  }
 });
 
 test("home discards a forbidden cached source and does not loop background requests", async ({

@@ -49,6 +49,7 @@ export function HomePreviewCard({
           >
             <CoverCard
               item={item}
+              showLoadingSkeleton
               forceAspectClass="aspect-[2/3]"
               onCoverReady={pending ? actions.ready : actions.shownReady}
             />

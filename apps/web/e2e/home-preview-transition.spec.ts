@@ -32,6 +32,65 @@ const summary = (id: string) => ({
   },
 });
 
+test("failed cold Home artwork retires skeletons without blocking cards or other sections", async ({
+  page,
+}) => {
+  await installAuthenticatedSession(page);
+  let release!: () => void;
+  const coverWait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await installStrictApiMock(page, "Home cover failure", async (route, url) => {
+    if (url.pathname === "/api/content/source-summary") {
+      await route.fulfill({ json: summary("Old") });
+      return true;
+    }
+    if (url.pathname === "/api/content/continue") {
+      await route.fulfill({
+        json: {
+          items: [
+            {
+              id: "podcast:resume",
+              source_type: "podcast",
+              content_id: "resume",
+              mode: "podcast_normal",
+              title: "Continue podcast",
+              path: "/podcast",
+              cover_image_url:
+                summary("Old").collections.reading.previews[0].thumbnail_url,
+            },
+          ],
+        },
+      });
+      return true;
+    }
+    if (url.pathname === "/api/content/asset") {
+      await coverWait;
+      await route.fulfill({ status: 403, json: {} });
+      return true;
+    }
+    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    return fulfillNavBootstrapRoute(route, url);
+  });
+  await page.goto("/nav");
+  const source = page.getByRole("button", { name: "Old book", exact: true });
+  const resume = page.getByTestId("continue-items-rail").getByRole("button");
+  try {
+    await expect(source.locator("[data-cover-loading-skeleton]")).toBeVisible();
+    await expect(resume.locator("[data-cover-loading-skeleton]")).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(
+    source.locator("[data-cover-loading-skeleton]"),
+  ).not.toBeVisible();
+  await expect(
+    resume.locator("[data-cover-loading-skeleton]"),
+  ).not.toBeVisible();
+  await expect(source).toBeEnabled();
+  await expect(resume).toBeEnabled();
+});
+
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`Home fades a refreshed cover only after loading (${reducedMotion})`, async ({
     page,
@@ -41,6 +100,10 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     const runtimeErrors: string[] = [];
     page.on("pageerror", (error) => runtimeErrors.push(error.message));
     let refreshing = false;
+    let releaseInitialCover!: () => void;
+    const initialCoverWait = new Promise<void>((resolve) => {
+      releaseInitialCover = resolve;
+    });
     let releaseSummary!: () => void;
     let releaseCover!: () => void;
     const summaryWait = new Promise<void>((resolve) => {
@@ -60,6 +123,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         }
         if (url.pathname === "/api/content/asset") {
           if (url.searchParams.get("source_id") === "epub:New") await coverWait;
+          else await initialCoverWait;
           await route.fulfill({ body: png, contentType: "image/png" });
           return true;
         }
@@ -70,6 +134,12 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.goto("/nav");
     const old = page.getByRole("button", { name: "Old book", exact: true });
     await expect(old).toBeEnabled();
+    const initialSkeleton = old.locator("[data-cover-loading-skeleton]");
+    try {
+      await expect(initialSkeleton).toBeVisible();
+    } finally {
+      releaseInitialCover();
+    }
     await expect
       .poll(() =>
         old
@@ -79,6 +149,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
           ),
       )
       .toBe(true);
+    await expect(initialSkeleton).not.toBeVisible();
     refreshing = true;
     try {
       // Home's explicit navigation action refreshes the mounted preview rail.

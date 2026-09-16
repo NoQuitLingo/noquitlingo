@@ -68,6 +68,7 @@ import { elevatedCardClass } from "./navDashboard/coverCard";
 import { StackedContinueCard } from "./navDashboard/stackedContinueCard";
 import {
   NavCollectionsLoadingSkeleton,
+  NavContinueLoadingSkeleton,
   NavDashboardLoadingSkeleton,
 } from "./navDashboard/NavDashboardSkeleton";
 import { groupContinueItems } from "./navDashboard/continueItems";
@@ -352,15 +353,14 @@ export default function NavDashboard() {
 
   const loadDashboard = useCallback(
     async (options?: { silent?: boolean; force?: boolean }) => {
-      const silent = options?.silent === true;
       const force = options?.force ?? true;
       if (force) cacheDeniedRef.current = false;
       dashboardAbortRef.current?.abort();
       const controller = new AbortController();
       dashboardAbortRef.current = controller;
-      if (!silent) {
-        setLoading(true);
-      }
+      // A background retry is still an initial read for an unadmitted section.
+      // In particular, an expired Continue preview is not a known empty result.
+      setLoading(!admittedDomainsRef.current.has("user-state-preview"));
       setError(null);
       setSourcesError(null);
       setSourceSummaryLoading(!admittedDomainsRef.current.has("navigation"));
@@ -503,7 +503,7 @@ export default function NavDashboard() {
         finishDashboardRequestLoading({
           requestVersion,
           currentVersion: dashboardRequestVersionRef.current,
-          silent,
+          silent: false,
           setLoading,
         });
       }
@@ -1152,74 +1152,78 @@ export default function NavDashboard() {
                     </button>
                   </div>
                 ) : null}
-                <section className="mb-7 sm:mb-10" aria-busy={loading}>
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <h1
-                        className={
-                          continueItems.length > 0
-                            ? "text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl"
-                            : "font-sans text-2xl font-semibold tracking-tight text-text-primary"
-                        }
+                {loading && continueItems.length === 0 ? (
+                  <NavContinueLoadingSkeleton />
+                ) : (
+                  <section className="mb-7 sm:mb-10" aria-busy={loading}>
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <h1
+                          className={
+                            continueItems.length > 0
+                              ? "text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl"
+                              : "font-sans text-2xl font-semibold tracking-tight text-text-primary"
+                          }
+                        >
+                          {continueItems.length > 0
+                            ? t("navigation:dashboard.home.continueTitle")
+                            : t("navigation:tabs.home")}
+                        </h1>
+                      </div>
+                    </div>
+
+                    {continueItems.length > 0 ? (
+                      <div
+                        className="navigation-content-entrance -mx-1 flex items-stretch gap-3 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-5 no-scrollbar sm:gap-4 sm:pb-2"
+                        data-testid="continue-items-rail"
                       >
-                        {continueItems.length > 0
-                          ? t("navigation:dashboard.home.continueTitle")
-                          : t("navigation:tabs.home")}
-                      </h1>
-                    </div>
-                  </div>
+                        {continueItems.slice(0, 5).map((item, index) => {
+                          const isStacked = isStackedContinueItem(item);
 
-                  {continueItems.length > 0 ? (
-                    <div
-                      className="navigation-content-entrance -mx-1 flex items-stretch gap-3 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-5 no-scrollbar sm:gap-4 sm:pb-2"
-                      data-testid="continue-items-rail"
-                    >
-                      {continueItems.slice(0, 5).map((item, index) => {
-                        const isStacked = isStackedContinueItem(item);
-
-                        return (
-                          <div
-                            key={item.id}
-                            className={`group flex shrink-0 flex-col ${continueItemSlotClass(item)}`}
-                            data-continue-card-layout={
-                              isStacked ? "stacked" : "single"
-                            }
-                          >
-                            <button
-                              type="button"
-                              onClick={() => navigate(item.path)}
-                              className="flex w-full flex-1 flex-col text-start"
+                          return (
+                            <div
+                              key={item.id}
+                              className={`group flex shrink-0 flex-col ${continueItemSlotClass(item)}`}
+                              data-continue-card-layout={
+                                isStacked ? "stacked" : "single"
+                              }
                             >
-                              <StackedContinueCard
-                                item={item}
-                                imagePriority={
-                                  index === priorityContinueCoverIndex
-                                    ? "high"
-                                    : undefined
-                                }
-                              />
-                              <div
-                                className={`mt-2 min-h-[38px] sm:mt-3 sm:min-h-[44px] ${
-                                  isStacked
-                                    ? "w-[132px] self-center sm:w-[170px]"
-                                    : ""
-                                }`}
-                                data-continue-card-copy="true"
+                              <button
+                                type="button"
+                                onClick={() => navigate(item.path)}
+                                className="flex w-full flex-1 flex-col text-start"
                               >
-                                <p className="truncate text-xs font-bold text-text-primary sm:text-sm">
-                                  {item.title}
-                                </p>
-                                <p className="truncate text-[11px] text-text-muted sm:text-xs">
-                                  {item.subtitle}
-                                </p>
-                              </div>
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                </section>
+                                <StackedContinueCard
+                                  item={item}
+                                  imagePriority={
+                                    index === priorityContinueCoverIndex
+                                      ? "high"
+                                      : undefined
+                                  }
+                                />
+                                <div
+                                  className={`mt-2 min-h-[38px] sm:mt-3 sm:min-h-[44px] ${
+                                    isStacked
+                                      ? "w-[132px] self-center sm:w-[170px]"
+                                      : ""
+                                  }`}
+                                  data-continue-card-copy="true"
+                                >
+                                  <p className="truncate text-xs font-bold text-text-primary sm:text-sm">
+                                    {item.title}
+                                  </p>
+                                  <p className="truncate text-[11px] text-text-muted sm:text-xs">
+                                    {item.subtitle}
+                                  </p>
+                                </div>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </section>
+                )}
 
                 {!loading && !error && hasSourceData && !sourcesError && (
                   <NavSetupGuide

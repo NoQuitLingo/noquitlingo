@@ -47,11 +47,10 @@ function ContinueCardSkeleton({ index }: { index: number }) {
           <div className="h-full w-2/5 rounded-r-full bg-action-primary-bg/30" />
         </div>
       </div>
-      <div className="mt-3 space-y-2">
+      <div className="mt-2 min-h-[38px] space-y-2 sm:mt-3 sm:min-h-[44px]">
         <SkeletonBlock className="h-3.5 w-4/5" />
         <SkeletonBlock className="h-3 w-3/5" />
       </div>
-      <SkeletonBlock className="mt-3 h-7 w-20" />
     </div>
   );
 }
@@ -82,28 +81,35 @@ function SourceCardSkeleton({ index }: { index: number }) {
   );
 }
 
-export function NavDashboardLoadingSkeleton() {
+export function NavContinueLoadingSkeleton() {
   const { t } = useI18n();
   return (
-    <main
+    <section
       role="status"
       aria-live="polite"
       aria-label={t("navigation:dashboard.source.loadingHome")}
-      className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10"
+      data-skeleton-section="continue"
+      className="mb-7 sm:mb-10"
     >
       <span className="sr-only">
         {t("navigation:dashboard.source.loadingHome")}
       </span>
-      <section data-skeleton-section="continue" className="mb-7 sm:mb-10">
-        <div className="mb-4 sm:mb-5">
-          <SkeletonBlock className="h-8 w-72 max-w-full sm:h-10 sm:w-96" />
-        </div>
-        <div className="-mx-1 flex items-stretch gap-3 overflow-hidden px-1 pb-2 sm:gap-4">
-          {[0, 1, 2, 3].map((item) => (
-            <ContinueCardSkeleton key={item} index={item} />
-          ))}
-        </div>
-      </section>
+      <div className="mb-5">
+        <SkeletonBlock className="h-8 w-72 max-w-full sm:h-9 sm:w-96 lg:h-10" />
+      </div>
+      <div className="-mx-1 flex items-stretch gap-3 overflow-hidden px-1 pb-1 sm:gap-4 sm:pb-2">
+        {[0, 1, 2, 3].map((item) => (
+          <ContinueCardSkeleton key={item} index={item} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function NavDashboardLoadingSkeleton() {
+  return (
+    <main className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10">
+      <NavContinueLoadingSkeleton />
 
       <section data-skeleton-section="collections">
         <NavCollectionsLoadingSkeleton />

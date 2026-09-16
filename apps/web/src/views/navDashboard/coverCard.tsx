@@ -3,6 +3,7 @@ import { useEffect, type SyntheticEvent } from "react";
 
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
 import CachedImage from "../../components/CachedImage";
+import "./coverCard.css";
 
 interface CoverCardItem {
   id?: string;
@@ -125,11 +126,13 @@ export const CoverCard = ({
   forceAspectClass,
   imagePriority,
   onCoverReady,
+  showLoadingSkeleton = false,
 }: {
   item: CoverCardItem;
   forceAspectClass?: string;
   imagePriority?: "high";
   onCoverReady?: () => void;
+  showLoadingSkeleton?: boolean;
 }) => {
   const { formatter, t } = useI18n();
   const isPodcast =
@@ -166,8 +169,21 @@ export const CoverCard = ({
 
   return (
     <div
-      className={`relative w-full ${aspectClass} overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${item.coverTone} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
+      className={`${showLoadingSkeleton ? "cover-loading-boundary" : ""} relative w-full ${aspectClass} overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${item.coverTone} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
     >
+      {showLoadingSkeleton && coverImage ? (
+        <div
+          data-cover-loading-skeleton="true"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-surface-card"
+        >
+          <div
+            className={`absolute inset-0 bg-gradient-to-br ${item.coverTone}`}
+          />
+          <div className="absolute inset-0 -translate-x-full animate-skeleton-shimmer bg-gradient-to-r from-transparent via-surface-raised/80 to-transparent" />
+          <div className="absolute left-2 top-2 h-4 w-12 animate-pulse rounded-full bg-surface-raised" />
+        </div>
+      ) : null}
       {coverImage ? (
         <CoverArtwork
           src={coverImage}

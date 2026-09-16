@@ -1157,6 +1157,84 @@ describe("NavDashboard behavior", () => {
     );
   });
 
+  it("reserves Continue while only the eight-hour-old source summary can restore", async () => {
+    // Continue expires for restoration after 15 minutes; source summaries do not.
+    const pending = createDeferred<{ items: ContinueApiItem[] }>();
+    const cached = projectNavigationSummary(sourceSummaryWithReadingPreviews());
+    navMocks.getContinueItems.mockReturnValue(pending.promise);
+    navMocks.getSourceSummary.mockImplementation(
+      (_options: unknown, read: NavigationReadOptions<NavigationSummary>) => {
+        read.onData?.({
+          data: cached,
+          source: "disk",
+          stale: true,
+          refreshFailed: false,
+          updatedAt: Date.now() - 8 * 60 * 60_000,
+        });
+        return new Promise(() => undefined);
+      },
+    );
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("button", { name: "Book One" });
+    expect(screen.queryByRole("heading", { name: "Home" })).toBeNull();
+    expect(
+      screen.getByRole("status", { name: /loading home dashboard/i }),
+    ).toBeVisible();
+    await act(async () => {
+      pending.resolve({
+        items: [
+          {
+            id: "resume-book",
+            source_type: "epub",
+            content_id: "book-one",
+            source_id: "epub:book-one:0",
+            mode: "reading",
+            title: "Resume book",
+            path: "/reading?book_id=book-one",
+          },
+        ],
+      });
+    });
+    expect(screen.getByText("Pick up where you left off.")).toBeVisible();
+    expect(
+      screen.queryByRole("status", { name: /loading home dashboard/i }),
+    ).toBeNull();
+  });
+
+  it("keeps sources mounted and treats a silent Continue retry as loading, not empty", async () => {
+    navMocks.getSourceSummary.mockResolvedValue(
+      sourceSummaryWithReadingPreviews(),
+    );
+    navMocks.getContinueItems.mockRejectedValueOnce(
+      new CacheReadError("unavailable"),
+    );
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    await screen.findByText("We couldn't load your home screen. Try again.");
+    const source = screen.getByRole("button", { name: "Book One" });
+    const retry = createDeferred<{ items: ContinueApiItem[] }>();
+    navMocks.getContinueItems.mockReturnValue(retry.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      screen.getByRole("status", { name: /loading home dashboard/i }),
+    ).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Home" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Book One" })).toBe(source);
+    await act(async () => retry.resolve({ items: [] }));
+    expect(
+      screen.queryByRole("status", { name: /loading home dashboard/i }),
+    ).toBeNull();
+    expect(screen.getByRole("heading", { name: "Home" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Book One" })).toBe(source);
+  });
+
   it("keeps admitted sources past cache age while refresh is pending", async () => {
     vi.useFakeTimers();
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
