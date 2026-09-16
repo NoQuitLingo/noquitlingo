@@ -280,9 +280,12 @@ The catalog runner:
    the dev-client and Design System links.
 4. Captures only pending Story IDs into immutable `_attempts` directories and
    promotes valid PNGs into `<business-area>/<scenario>/screenshots`.
-5. On a lost transport/runtime or an owned Metro `EMFILE` failure, restarts the
-   affected owned state, reopens Storybook, and resumes pending IDs within the
-   configured recovery budget.
+5. On a lost transport/runtime, relaunches the dev client against a healthy
+   Metro instead of restarting it. It restarts an owned Metro only when Metro is
+   unavailable, reports `EMFILE`, or fails Storybook capability validation; a
+   restart waits for the retiring endpoint to disappear and the replacement to
+   become stably ready. Transient recovery-setup failures consume the bounded
+   recovery budget instead of aborting after the first failed setup.
 6. Restores command-owned Android settings/reverse changes, closes a dev client
    that would otherwise be stranded on command-owned Metro, and stops only Metro
    processes that it started.

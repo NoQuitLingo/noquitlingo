@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -16,6 +17,10 @@ import {
   needsAdbDaemonRestart,
   parseArgs,
   parseReverseMappings,
+  recoverEnvironment,
+  recoverEnvironmentWithinBudget,
+  restartOwnedMetro,
+  shouldRestartOwnedMetro,
 } from "./capture-storybook-catalog.mjs";
 import {
   assertResumeCompatible,
@@ -44,6 +49,17 @@ const miniTaxonomy = {
     },
   ],
 };
+
+function commandResult(stdout = "", overrides = {}) {
+  return {
+    ok: true,
+    exitCode: 0,
+    stdout,
+    stderr: "",
+    errorCode: null,
+    ...overrides,
+  };
+}
 
 function pngBuffer(width, height) {
   const buffer = Buffer.alloc(24);
@@ -216,6 +232,190 @@ describe("Mobile Storybook catalog options and recovery", () => {
         "Error: EMFILE: too many open files",
       ),
     ).toMatchObject({ metro: true, runtime: true, emfile: true });
+  });
+
+  it("keeps a healthy owned Metro for a runtime-only CDP disconnect", () => {
+    const analysis = analyzeCaptureFailure({
+      infrastructureFailure: {
+        detail: "[Tool:debugger-evaluate] CDP connection closed",
+      },
+    });
+
+    expect(analysis).toMatchObject({ metro: false, runtime: true });
+    expect(
+      shouldRestartOwnedMetro({ ownership: "owned" }, { ok: true }, analysis),
+    ).toBe(false);
+    expect(
+      shouldRestartOwnedMetro({ ownership: "owned" }, { ok: false }, analysis),
+    ).toBe(true);
+    expect(
+      shouldRestartOwnedMetro(
+        { ownership: "external" },
+        { ok: false },
+        { ...analysis, metro: true },
+      ),
+    ).toBe(false);
+  });
+
+  it("relaunches the runtime without restarting a healthy owned Metro", async () => {
+    const diagnostics = { recoveries: [], adbCommands: [] };
+    let openUrlCalls = 0;
+
+    await recoverEnvironment({
+      summary: {
+        infrastructureFailure: {
+          detail: "[Tool:debugger-evaluate] CDP connection closed",
+        },
+      },
+      metroState: {
+        ownership: "owned",
+        active: { logPath: path.join(os.tmpdir(), "missing-metro.log") },
+      },
+      androidState: null,
+      device: { platform: "ios", udid: "test-ios-simulator" },
+      appConfig: {
+        expo: {
+          slug: "lumoralingo-mobile",
+          scheme: "lumoralingo",
+        },
+      },
+      options: {
+        port: 8081,
+        maxRecoveries: 3,
+        runtimeTimeoutMs: 1000,
+      },
+      diagnostics,
+      dependencies: {
+        probeMetro: async () => ({ ok: true }),
+        delay: async () => {},
+        spawn: () => {
+          throw new Error("Metro must not restart for a runtime-only failure");
+        },
+        runCommand: async (command, args) => {
+          if (command === "xcrun") {
+            openUrlCalls += 1;
+            return commandResult();
+          }
+          if (command === "argent" && args[1] === "debugger-connect") {
+            return commandResult(JSON.stringify({ result: { ok: true } }));
+          }
+          if (command === "argent" && args[1] === "debugger-status") {
+            return commandResult(
+              JSON.stringify({ result: { connected: true } }),
+            );
+          }
+          if (command === "argent" && args[1] === "debugger-evaluate") {
+            return commandResult(
+              JSON.stringify({
+                result: {
+                  hasChannel: true,
+                  hasStoryIndex: true,
+                  storyIds: ["story-a"],
+                },
+              }),
+            );
+          }
+          throw new Error(`Unexpected command: ${command} ${args.join(" ")}`);
+        },
+      },
+    });
+
+    expect(openUrlCalls).toBe(2);
+    expect(diagnostics.recoveries).toEqual([
+      expect.objectContaining({
+        status: "passed",
+        metroRestarted: false,
+        metroRestartReason: null,
+      }),
+    ]);
+  });
+
+  it("waits for the retiring Metro endpoint before spawning its replacement", async () => {
+    const outputRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "mobile-storybook-metro-restart-"),
+    );
+    await fs.mkdir(path.join(outputRoot, "diagnostics"), { recursive: true });
+    const child = new EventEmitter();
+    child.pid = 1234;
+    child.stdout = null;
+    child.stderr = null;
+    child.kill = () => {};
+    const events = [];
+    let probeCount = 0;
+    const state = {
+      outputRoot,
+      ownership: "owned",
+      sequence: 0,
+      active: { exited: true },
+      instances: [],
+    };
+
+    try {
+      await restartOwnedMetro(
+        state,
+        { port: 8081, metroTimeoutMs: 1000 },
+        {
+          probeMetro: async () => {
+            probeCount += 1;
+            if (probeCount === 1) {
+              events.push("old-up");
+              return { ok: true };
+            }
+            if (probeCount === 2) {
+              events.push("down");
+              return { ok: false };
+            }
+            events.push("new-up");
+            return { ok: true };
+          },
+          delay: async () => {},
+          spawn: () => {
+            events.push("spawn");
+            return child;
+          },
+          runCommand: async () => {
+            throw new Error("No process command was expected");
+          },
+        },
+      );
+
+      expect(events).toEqual(["old-up", "down", "spawn", "new-up", "new-up"]);
+    } finally {
+      if (state.active?.exitPromise && !state.active.exited) {
+        child.emit("close", 0, null);
+        await state.active.exitPromise;
+      }
+      await fs.rm(outputRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("uses the remaining recovery budget after a transient setup failure", async () => {
+    const diagnostics = { recoveries: [] };
+    let calls = 0;
+    let delays = 0;
+
+    await recoverEnvironmentWithinBudget(
+      {
+        options: { maxRecoveries: 3 },
+        diagnostics,
+        dependencies: {
+          delay: async () => {
+            delays += 1;
+          },
+        },
+      },
+      async ({ diagnostics: currentDiagnostics }) => {
+        calls += 1;
+        currentDiagnostics.recoveries.push({
+          number: calls,
+          status: calls === 1 ? "failed" : "passed",
+        });
+        if (calls === 1) throw new Error("transient recovery failure");
+      },
+    );
+
+    expect(calls).toBe(2);
+    expect(delays).toBe(1);
   });
 });
 

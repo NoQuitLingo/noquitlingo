@@ -36,6 +36,8 @@ const mobileRoot = path.resolve(scriptDir, "..");
 const taxonomyPath = path.join(scriptDir, "storybook-catalog-taxonomy.json");
 const appConfigPath = path.join(mobileRoot, "app.json");
 
+const STORYBOOK_RUNTIME_NOT_ENABLED = "STORYBOOK_RUNTIME_NOT_ENABLED";
+
 const DEFAULT_OPTIONS = {
   device: null,
   port: 8081,
@@ -375,21 +377,40 @@ async function readLogTail(filePath, maximumBytes = 16000) {
   }
 }
 
+async function assertMetroInstanceRunning(instance) {
+  if (!instance.exited && !instance.spawnError) return;
+  const tail = await readLogTail(instance.logPath);
+  throw new Error(
+    `Storybook Metro exited before becoming ready (${instance.exitCode ?? instance.spawnError ?? "unknown exit"}). ${tail.slice(-2000)}`,
+  );
+}
+
 async function waitForMetro(instance, options, dependencies) {
   const deadline = Date.now() + options.metroTimeoutMs;
+  let consecutiveReadyChecks = 0;
   while (Date.now() <= deadline) {
+    await assertMetroInstanceRunning(instance);
     const status = await dependencies.probeMetro(options.port);
-    if (status.ok) return status;
-    if (instance.exited) {
-      const tail = await readLogTail(instance.logPath);
-      throw new Error(
-        `Storybook Metro exited before becoming ready (${instance.exitCode ?? instance.spawnError ?? "unknown exit"}). ${tail.slice(-2000)}`,
-      );
-    }
+    await assertMetroInstanceRunning(instance);
+    consecutiveReadyChecks = status.ok ? consecutiveReadyChecks + 1 : 0;
+    if (consecutiveReadyChecks >= 2) return status;
     await dependencies.delay(500);
   }
   throw new Error(
-    `Storybook Metro did not become ready on port ${options.port} within ${options.metroTimeoutMs}ms`,
+    `Storybook Metro did not become stably ready on port ${options.port} within ${options.metroTimeoutMs}ms`,
+  );
+}
+
+async function waitForMetroToStop(options, dependencies) {
+  const timeoutMs = Math.min(options.metroTimeoutMs, 15000);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() <= deadline) {
+    const status = await dependencies.probeMetro(options.port);
+    if (!status.ok) return;
+    await dependencies.delay(250);
+  }
+  throw new Error(
+    `Metro on port ${options.port} remained reachable after the owned process was stopped. Refusing to start a replacement against a stale listener.`,
   );
 }
 
@@ -503,7 +524,7 @@ async function initializeMetro(state, options, dependencies) {
   await startOwnedMetro(state, options, dependencies);
 }
 
-async function restartOwnedMetro(state, options, dependencies) {
+export async function restartOwnedMetro(state, options, dependencies) {
   if (state.ownership !== "owned") {
     throw new Error(
       `The Metro process on port ${options.port} was not started by this command, so it will not be restarted automatically. Restart it with Storybook enabled and rerun with --resume.`,
@@ -511,6 +532,7 @@ async function restartOwnedMetro(state, options, dependencies) {
   }
   await stopOwnedMetroInstance(state.active, dependencies);
   state.active = null;
+  await waitForMetroToStop(options, dependencies);
   await startOwnedMetro(state, options, dependencies);
 }
 
@@ -1059,9 +1081,11 @@ async function waitForStorybookRuntime(
       lastDetail = commandFailure(evaluation);
     }
     if (connectedCapabilityMisses >= 15) {
-      throw new Error(
-        "The connected Metro bundle is not Storybook-enabled. Stop or restart the external Metro with pnpm storybook:mobile, then resume the catalog.",
+      const error = new Error(
+        "The connected Metro bundle does not expose the Storybook channel/index. Restart Metro with pnpm storybook:mobile, then resume the catalog.",
       );
+      error.code = STORYBOOK_RUNTIME_NOT_ENABLED;
+      throw error;
     }
     await dependencies.delay(1000);
   }
@@ -1187,7 +1211,13 @@ export function analyzeCaptureFailure(summary, metroLog = "") {
   return { adb, metro, runtime, emfile, detail: text.slice(-4000) };
 }
 
-async function recoverEnvironment({
+export function shouldRestartOwnedMetro(metroState, metro, analysis) {
+  return (
+    metroState.ownership === "owned" && (!metro.ok || analysis.metro === true)
+  );
+}
+
+export async function recoverEnvironment({
   summary,
   metroState,
   androidState,
@@ -1222,18 +1252,24 @@ async function recoverEnvironment({
     }
 
     const metro = await dependencies.probeMetro(options.port);
-    const shouldRestartOwnedMetro =
-      metroState.ownership === "owned" &&
-      (!metro.ok || analysis.metro || analysis.runtime);
-    if (shouldRestartOwnedMetro) {
+    const restartMetro = shouldRestartOwnedMetro(metroState, metro, analysis);
+    if (restartMetro) {
       await restartOwnedMetro(metroState, options, dependencies);
       record.metroRestarted = true;
+      record.metroRestartReason = !metro.ok
+        ? "unreachable"
+        : analysis.emfile
+          ? "emfile"
+          : "metro-failure";
     } else if (!metro.ok) {
-      throw new Error(
+      const error = new Error(
         `External Metro on port ${options.port} stopped; it will not be restarted by this command.`,
       );
+      error.recoverable = false;
+      throw error;
     } else {
       record.metroRestarted = false;
+      record.metroRestartReason = null;
     }
 
     if (androidState) {
@@ -1244,13 +1280,42 @@ async function recoverEnvironment({
         dependencies,
       );
     }
-    await launchStorybookRuntime({
-      device,
-      appConfig,
-      options,
-      diagnostics,
-      dependencies,
-    });
+
+    const launchRuntime = () =>
+      launchStorybookRuntime({
+        device,
+        appConfig,
+        options,
+        diagnostics,
+        dependencies,
+      });
+    try {
+      await launchRuntime();
+    } catch (error) {
+      const latestMetro = await dependencies.probeMetro(options.port);
+      const canRestartOwnedMetro =
+        metroState.ownership === "owned" &&
+        record.metroRestarted !== true &&
+        (!latestMetro.ok || error?.code === STORYBOOK_RUNTIME_NOT_ENABLED);
+      if (!canRestartOwnedMetro) {
+        if (
+          metroState.ownership !== "owned" &&
+          error?.code === STORYBOOK_RUNTIME_NOT_ENABLED
+        ) {
+          error.recoverable = false;
+        }
+        throw error;
+      }
+
+      record.runtimeLaunchFailure =
+        error instanceof Error ? error.message : String(error);
+      await restartOwnedMetro(metroState, options, dependencies);
+      record.metroRestarted = true;
+      record.metroRestartReason = latestMetro.ok
+        ? "storybook-capability-missing"
+        : "became-unreachable";
+      await launchRuntime();
+    }
     record.status = "passed";
   } catch (error) {
     record.status = "failed";
@@ -1259,6 +1324,36 @@ async function recoverEnvironment({
   } finally {
     record.finishedAt = new Date().toISOString();
   }
+}
+
+export async function recoverEnvironmentWithinBudget(
+  context,
+  recover = recoverEnvironment,
+) {
+  const maximum = context.options.maxRecoveries;
+  const alreadyUsed = context.diagnostics.recoveries.length;
+  const remaining = Math.max(0, maximum - alreadyUsed);
+  if (remaining === 0) {
+    throw new Error(
+      `Capture recovery budget exhausted (${maximum}/${maximum})`,
+    );
+  }
+
+  let lastError = null;
+  for (let attempt = 0; attempt < remaining; attempt += 1) {
+    try {
+      return await recover(context);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      const used = alreadyUsed + attempt + 1;
+      if (error?.recoverable === false || used >= maximum) throw lastError;
+      console.warn(
+        `Recovery setup failed (${used}/${maximum}): ${lastError.message}`,
+      );
+      await context.dependencies.delay(Math.min(1000 * (attempt + 1), 3000));
+    }
+  }
+  throw lastError ?? new Error("Capture recovery failed");
 }
 
 async function importUnrecordedAttempts(outputRoot, manifest, manifestPath) {
@@ -1605,7 +1700,7 @@ export async function captureStorybookCatalog(
       if (getPendingStoryIds(manifest).length === 0 || attemptBudget === 0) {
         break;
       }
-      await recoverEnvironment({
+      await recoverEnvironmentWithinBudget({
         summary,
         metroState,
         androidState,
