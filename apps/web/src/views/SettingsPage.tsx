@@ -630,8 +630,8 @@ const SortableDictionarySourceRow = ({
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex w-full items-center gap-2 bg-surface-raised/30 px-3 py-2.5 transition-colors ${
-        queryable && !lockedOn ? "hover:bg-surface-card" : ""
+      className={`flex w-full items-center gap-2 bg-surface-card px-3 py-2.5 transition-colors ${
+        queryable && !lockedOn ? "hover:bg-surface-raised" : ""
       } ${rowDisabledClass}`}
     >
       <button
@@ -641,7 +641,7 @@ const SortableDictionarySourceRow = ({
           name: source.display_name,
         })}
         disabled={!canReorder}
-        className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-card hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
+        className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-raised hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
         title={t("settings:web.dictionary.source.dragToReorder")}
         {...handleProps}
       >
@@ -2562,7 +2562,7 @@ const SettingsPage = () => {
                     placeholder={t(
                       "settings:web.podcast.transcriptionPlaceholder",
                     )}
-                    className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
+                    className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
                   />
                 </SettingsRow>
               </SettingsSection>
@@ -2602,7 +2602,7 @@ const SettingsPage = () => {
                         updateSetting("backendBaseUrl", e.target.value)
                       }
                       placeholder={t("settings:server.addressPlaceholder")}
-                      className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
+                      className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
                     />
                   </SettingsRow>
                 ) : null}
@@ -2617,7 +2617,7 @@ const SettingsPage = () => {
                     <button
                       type="button"
                       onClick={openDesignSystemStorybook}
-                      className="w-full rounded-xl border border-border bg-surface-raised px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-action-primary-bg/40 hover:bg-surface-card"
+                      className="w-full rounded-xl border border-border bg-surface-card px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-action-primary-bg/40 hover:bg-surface-raised"
                     >
                       {t("settings:web.server.openDesignSystem")}
                     </button>

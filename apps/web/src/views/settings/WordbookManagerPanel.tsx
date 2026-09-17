@@ -66,7 +66,7 @@ export const WordbookManagerPanel = ({
           className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
             topActionBusy
               ? "cursor-not-allowed border-border bg-surface-card/70 text-text-muted"
-              : "cursor-pointer border-border bg-surface-raised text-text-primary hover:bg-surface-card"
+              : "cursor-pointer border-border bg-surface-card text-text-primary hover:bg-surface-raised"
           }`}
         >
           <FileUp className="h-4 w-4" />
@@ -88,7 +88,7 @@ export const WordbookManagerPanel = ({
             void onRefresh();
           }}
           disabled={topActionBusy}
-          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised transition hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60 ${
+          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-card transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60 ${
             isDesktop
               ? "text-text-primary"
               : "text-text-muted hover:text-text-primary"

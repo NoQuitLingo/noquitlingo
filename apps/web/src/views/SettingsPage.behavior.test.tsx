@@ -1269,8 +1269,9 @@ describe("SettingsPage Storybook opener", () => {
     });
 
     expect(reorderButton).toBeInTheDocument();
-    expect(reorderButton.parentElement).toHaveClass("hover:bg-surface-card");
-    expect(sourceCheckbox).not.toHaveClass("hover:bg-surface-card");
+    expect(reorderButton.parentElement).toHaveClass("bg-surface-card");
+    expect(reorderButton.parentElement).toHaveClass("hover:bg-surface-raised");
+    expect(sourceCheckbox).not.toHaveClass("hover:bg-surface-raised");
     expect(
       screen.queryByRole("button", { name: /Move Collins up/i }),
     ).not.toBeInTheDocument();

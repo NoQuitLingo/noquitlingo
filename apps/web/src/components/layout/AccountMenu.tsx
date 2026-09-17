@@ -368,7 +368,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               profileInitial
             )}
             {canEditAvatar ? (
-              <span className="absolute -bottom-0.5 -end-1 flex h-7 w-7 items-center justify-center rounded-full border border-border-default bg-surface-raised text-text-primary shadow-sm transition-colors group-hover:bg-surface-card">
+              <span className="absolute -bottom-0.5 -end-1 flex h-7 w-7 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-primary shadow-sm transition-colors group-hover:bg-surface-raised">
                 {isUploadingAvatar ? (
                   <span className="h-3.5 w-3.5 animate-spin rounded-full border border-border-default border-t-action-primary-bg" />
                 ) : (
@@ -414,7 +414,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         {accountMessage ? (
           <p
             role="status"
-            className="rounded-xl border border-border-default bg-surface-raised px-3 py-2 text-sm text-text-secondary"
+            className="rounded-xl border border-border-default bg-surface-card px-3 py-2 text-sm text-text-secondary"
           >
             {formatMessage(accountMessage)}
           </p>
@@ -425,7 +425,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             <h3 className="mb-4 text-lg font-serif font-bold text-text-primary">
               {t("auth:account.sections.savedAccounts")}
             </h3>
-            <div className="overflow-hidden rounded-xl border border-border-default bg-surface-raised/70">
+            <div className="overflow-hidden rounded-xl border border-border-default bg-surface-card">
               <div className="divide-y divide-border-default">
                 {switchableAccounts.map((account) => {
                   const isRemovingThis = removingAccountId === account.id;
@@ -433,7 +433,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                   return (
                     <div
                       key={account.id}
-                      className="flex items-center gap-3 px-3 py-4"
+                      className="flex items-center gap-3 px-3 py-4 transition-colors hover:bg-surface-raised"
                     >
                       <button
                         type="button"

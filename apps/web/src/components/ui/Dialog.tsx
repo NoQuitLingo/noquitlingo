@@ -135,7 +135,7 @@ export const DialogButton = ({
     danger:
       "bg-status-error-fg/10 text-status-error-fg hover:bg-status-error-fg/20 border border-status-error-fg/20",
     secondary:
-      "border border-border-default bg-surface-raised text-text-primary hover:bg-surface-card",
+      "border border-border-default bg-surface-card text-text-primary hover:bg-surface-raised",
     ghost:
       "bg-transparent text-text-muted hover:text-text-primary hover:bg-surface-raised",
   };

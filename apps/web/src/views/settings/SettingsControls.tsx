@@ -247,7 +247,7 @@ export const Select = ({
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
-          className="h-10 sm:h-11 w-full rounded-lg border border-border bg-surface-raised px-3 pe-9 text-start text-sm text-text-primary transition-colors hover:bg-surface-card focus:outline-none focus:border-action-primary-bg/60 focus:ring-2 focus:ring-action-primary-bg/20"
+          className="h-10 sm:h-11 w-full rounded-lg border border-border bg-surface-card px-3 pe-9 text-start text-sm text-text-primary transition-colors hover:bg-surface-raised focus:outline-none focus:border-action-primary-bg/60 focus:ring-2 focus:ring-action-primary-bg/20"
         >
           <span className="flex h-full items-center">
             <span className="truncate pe-2">{selectedLabel}</span>
@@ -303,7 +303,7 @@ export const Select = ({
 
   return (
     <div
-      className={`grid w-full gap-2 bg-surface-raised rounded-xl p-1.5 border border-border sm:w-auto sm:flex sm:flex-wrap sm:items-center ${
+      className={`grid w-full gap-2 bg-surface-card rounded-xl p-1.5 border border-border sm:w-auto sm:flex sm:flex-wrap sm:items-center ${
         options.length <= 2 ? "grid-cols-2" : "grid-cols-3"
       }`}
     >
@@ -315,7 +315,7 @@ export const Select = ({
           className={`w-full sm:w-auto px-3 sm:px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-colors active:scale-95 ${
             value === opt
               ? "bg-action-primary-bg text-text-inverse shadow-accent"
-              : "text-text-muted hover:bg-surface-canvas hover:text-text-primary"
+              : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
           }`}
         >
           {renderLabel(opt)}
