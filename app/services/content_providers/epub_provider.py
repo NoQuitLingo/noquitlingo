@@ -37,6 +37,10 @@ from app.services.content_providers.epub.artifact_access import (
     EpubArtifactAccessError,
     EpubArtifactAccessRead,
 )
+from app.services.content_providers.epub.artifact_builder import (
+    EpubArtifactBuilder,
+    create_default_epub_artifact_builder,
+)
 from app.services.content_providers.epub.artifact_store import (
     EpubArtifactCorruptError,
     EpubArtifactStore,
@@ -398,11 +402,24 @@ class EpubProvider(BaseContentProvider):
         self,
         artifact_store: EpubArtifactStore | None = None,
         *,
+        artifact_builder: EpubArtifactBuilder | None = None,
         indexed_gzip_reads_enabled: bool | None = None,
     ):
         self.EPUB_DIR = content_paths.converted_epub_cache
         self.LOCAL_CACHE_EPUB_DIR = content_paths.converted_epub_cache
         self.artifact_store = artifact_store or get_default_epub_artifact_store()
+        self.artifact_builder = (
+            artifact_builder
+            or create_default_epub_artifact_builder(
+                read_package=lambda path: read_epub_package(path),
+                build_artifact=lambda package, **kwargs: build_parsed_epub_artifact(
+                    package, **kwargs
+                ),
+                read_resource=lambda epub_path, resource_path: read_resource_bytes(
+                    epub_path, resource_path
+                ),
+            )
+        )
         self.indexed_gzip_reads_enabled = (
             settings.ENABLE_EPUB_INDEXED_GZIP_READS
             if indexed_gzip_reads_enabled is None
@@ -948,12 +965,11 @@ class EpubProvider(BaseContentProvider):
                             )
 
                     if artifact is None:
-                        package = read_epub_package(filepath)
-                        artifact = build_parsed_epub_artifact(
-                            package,
+                        artifact = self.artifact_builder.build(
+                            filepath,
                             source_sha256=source_sha256,
                             source_item_id=source_item_id,
-                            read_resource=read_resource_bytes,
+                            artifact_store=self.artifact_store,
                             spill_documents=publish_access,
                         )
                         if (

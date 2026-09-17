@@ -12,6 +12,7 @@ Use this playbook when changing provider-facing content contracts, especially EP
 - Provider facade: `app/services/content_providers/epub_provider.py`
 - Canonical document parser: `app/services/content_providers/epub/document_parser.py`
 - Whole-book artifact builder and codec: `app/services/content_providers/epub/{artifact,artifact_codec}.py`
+- Artifact implementation seam: `app/services/content_providers/epub/artifact_builder.py`; `EpubProvider` delegates cache-miss builds through its one-method `EpubArtifactBuilder`, with the in-process Python builder as the authoritative default.
 - Optional indexed-gzip access codec: `app/services/content_providers/epub/artifact_access.py`
 - Persistent artifact store: `app/services/content_providers/epub/artifact_store.py`
 - Deterministic logical-unit planning: `app/services/content_providers/epub/logical_units.py`
