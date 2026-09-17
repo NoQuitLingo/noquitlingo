@@ -368,7 +368,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               profileInitial
             )}
             {canEditAvatar ? (
-              <span className="absolute -bottom-0.5 -end-1 flex h-7 w-7 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-primary shadow-sm transition-colors group-hover:bg-surface-raised">
+              <span className="absolute -bottom-0.5 -end-1 flex h-7 w-7 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-primary shadow-sm transition-colors group-hover:bg-surface-raisedHover">
                 {isUploadingAvatar ? (
                   <span className="h-3.5 w-3.5 animate-spin rounded-full border border-border-default border-t-action-primary-bg" />
                 ) : (
@@ -433,7 +433,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                   return (
                     <div
                       key={account.id}
-                      className="flex items-center gap-3 px-3 py-4 transition-colors hover:bg-surface-raised"
+                      className="flex items-center gap-3 px-3 py-4 transition-colors hover:bg-surface-raisedHover"
                     >
                       <button
                         type="button"
@@ -639,7 +639,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               role="menuitem"
               onClick={() => setAccountPendingRemoval(activeAccount)}
               disabled={isLoggingOut || Boolean(removingAccountId)}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-cardHover hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
               aria-label={t("auth:account.actions.removeActiveFromDevice")}
               title={t("auth:account.actions.removeFromDevice")}
             >
@@ -678,7 +678,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                     role="menuitem"
                     onClick={() => void handleSwitchAccount(account)}
                     disabled={isSwitchingAccount || Boolean(removingAccountId)}
-                    className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-start text-sm text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-start text-sm text-text-primary transition-colors duration-200 hover:bg-surface-cardHover disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <ArrowLeftRight className="h-4 w-4 text-text-muted" />
                     <span className="min-w-0 flex-1">
@@ -699,7 +699,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                     role="menuitem"
                     onClick={() => setAccountPendingRemoval(account)}
                     disabled={Boolean(removingAccountId)}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-cardHover hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
                     aria-label={t(
                       "auth:account.actions.removeNamedFromDevice",
                       { email: account.email },
@@ -726,7 +726,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         disabled={
           isSwitchingAccount || isLoggingOut || Boolean(removingAccountId)
         }
-        className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
+        className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-surface-cardHover disabled:cursor-not-allowed disabled:opacity-60"
       >
         <UserPlus className="h-4 w-4" />
         <span>{t("auth:account.actions.addAccountCompact")}</span>

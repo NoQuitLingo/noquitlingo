@@ -589,7 +589,7 @@ export function LibraryCollectionOrganizerSurface({
                     key={example}
                     type="button"
                     onClick={() => actions.changeInstruction(example)}
-                    className="rounded-full border border-border-default bg-surface-card px-3 py-1.5 text-start text-xs text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/25"
+                    className="rounded-full border border-border-default bg-surface-card px-3 py-1.5 text-start text-xs text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/25"
                   >
                     {example}
                   </button>

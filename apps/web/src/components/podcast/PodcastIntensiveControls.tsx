@@ -433,7 +433,7 @@ export function PodcastIntensiveHeader({
           type="button"
           onClick={onBack}
           aria-label={t("podcast:intensive.backToEpisode")}
-          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary ${focusRingClass}`}
+          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${focusRingClass}`}
         >
           <BackArrowIcon className="h-4 w-4" />
         </button>
@@ -460,7 +460,7 @@ export function PodcastIntensiveHeader({
             aria-haspopup="menu"
             aria-label={t("podcast:intensive.sessionTools")}
             title={t("podcast:intensive.sessionTools")}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary ${focusRingClass}`}
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${focusRingClass}`}
           >
             <MoreHorizontal className="h-4 w-4" />
           </button>
@@ -498,7 +498,7 @@ export function PodcastTranscriptVisibilityControl({
       aria-label={actionLabel}
       title={actionLabel}
       onClick={() => onChange(nextValue)}
-      className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-card px-3 text-[10px] font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/45 hover:bg-surface-raised hover:text-text-primary ${focusRingClass}`}
+      className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-card px-3 text-[10px] font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/45 hover:bg-surface-raisedHover hover:text-text-primary ${focusRingClass}`}
     >
       {nextValue === "show" ? (
         <Eye className="h-3 w-3" />
@@ -598,7 +598,7 @@ export function PodcastTranscriptActionDock({
           className={`${secondaryClass} ${
             bookmarked
               ? "text-action-primary-bg"
-              : "text-text-secondary hover:bg-surface-raised hover:text-text-primary"
+              : "text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
           }`}
         >
           <Bookmark
@@ -624,7 +624,7 @@ export function PodcastTranscriptActionDock({
             className={`${secondaryClass} ${
               clipped
                 ? "bg-action-primary-bg/10 text-action-primary-bg"
-                : "text-text-secondary hover:bg-surface-raised hover:text-text-primary"
+                : "text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
             }`}
           >
             <Scissors className="h-3.5 w-3.5" />

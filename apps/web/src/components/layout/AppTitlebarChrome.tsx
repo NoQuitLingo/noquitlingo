@@ -45,7 +45,7 @@ export function DesktopWindowControls({
         aria-label={t("desktop:window.minimizeA11y")}
         title={t("desktop:window.minimize")}
         onClick={() => void desktopShell.minimizeWindow()}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
       >
         <Minus className="h-4 w-4" />
       </button>
@@ -54,7 +54,7 @@ export function DesktopWindowControls({
         aria-label={t("desktop:window.maximizeA11y")}
         title={t("desktop:window.maximize")}
         onClick={() => void desktopShell.toggleMaximizeWindow()}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
       >
         <Maximize2 className="h-3.5 w-3.5" />
       </button>
@@ -63,7 +63,7 @@ export function DesktopWindowControls({
         aria-label={t("desktop:window.closeA11y")}
         title={t("desktop:window.close")}
         onClick={() => void desktopShell.closeWindow()}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-status-error-fg"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-status-error-fg"
       >
         <X className="h-4 w-4" />
       </button>

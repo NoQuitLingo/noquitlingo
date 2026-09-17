@@ -66,7 +66,7 @@ export function DictionaryReadFailure({ onRetry }: { onRetry: () => void }) {
       <button
         type="button"
         onClick={onRetry}
-        className="shrink-0 rounded px-3 py-2 text-action-primary-bg hover:bg-surface-raised"
+        className="shrink-0 rounded px-3 py-2 text-action-primary-bg hover:bg-surface-raisedHover"
       >
         {t("common:actions.retry")}
       </button>
@@ -629,7 +629,7 @@ const WordInspector = ({
           <button
             aria-label={t("dictionary:actions.closeDictionary")}
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
           >
             <X className="w-5 h-5" />
           </button>
@@ -711,7 +711,7 @@ const WordInspector = ({
                         onExplainStyle("simple");
                         scrollContentToTop();
                       }}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-text-secondary/25 py-2 font-mono text-[10px] font-bold uppercase text-text-secondary transition-colors hover:bg-surface-raised/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-text-secondary/25 py-2 font-mono text-[10px] font-bold uppercase text-text-secondary transition-colors hover:bg-surface-raisedHover/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <BookOpen className="h-3 w-3" />
                       <span>{t("learning:dictionary.actions.simpler")}</span>
@@ -779,7 +779,7 @@ const WordInspector = ({
                             className={`min-w-[7.5rem] max-w-[10rem] flex-none py-2 text-[10px] font-bold uppercase tracking-widest transition-all rounded-t-lg border-b-2 ${
                               effectiveTab === tab.key
                                 ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
-                                : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"
+                                : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
                             }`}
                             title={tab.label}
                           >
@@ -798,7 +798,7 @@ const WordInspector = ({
                         className={`${hasDictionaryTabs ? "min-w-[5.75rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
                           effectiveTab === "USAGES"
                             ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
-                            : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"
+                            : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
                         }`}
                       >
                         {t("dictionary:tabs.usages", {
@@ -810,7 +810,7 @@ const WordInspector = ({
                         className={`${hasDictionaryTabs ? "min-w-[6rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
                           effectiveTab === "HISTORY"
                             ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
-                            : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"
+                            : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
                         }`}
                       >
                         {t("dictionary:tabs.history", {
@@ -973,13 +973,13 @@ const WordInspector = ({
                           return (
                             <div
                               key={idx}
-                              className="group relative overflow-hidden rounded-xl border border-border-subtle bg-surface-raised/50 backdrop-blur-sm transition-all duration-300 hover:border-border-hover hover:bg-surface-raised md:bg-surface-raised md:backdrop-blur-none"
+                              className="group relative overflow-hidden rounded-xl border border-border-subtle bg-surface-raised/50 backdrop-blur-sm transition-all duration-300 hover:border-border-hover hover:bg-surface-raisedHover md:bg-surface-raised md:backdrop-blur-none"
                             >
                               <div className="p-4">
                                 {/* Header */}
                                 <div className="flex items-center justify-between mb-3">
                                   <div className="flex items-center gap-2">
-                                    <div className="rounded bg-surface-raised p-1 text-text-muted transition-colors group-hover:bg-surface-card group-hover:text-text-secondary">
+                                    <div className="rounded bg-surface-raised p-1 text-text-muted transition-colors group-hover:bg-surface-cardHover group-hover:text-text-secondary">
                                       <SourceIcon className="h-3 w-3" />
                                     </div>
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
@@ -1138,7 +1138,7 @@ const WordInspector = ({
           <div className="flex shrink-0 gap-3 border-t border-border-default bg-surface-canvas/95 p-4 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
             <button
               onClick={() => onMarkAsKnown(selectedWord)}
-              className="group flex flex-1 items-center justify-center gap-2 rounded-xl border border-border-default py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-muted transition-all hover:border-border-hover hover:bg-surface-card hover:text-text-primary active:scale-95"
+              className="group flex flex-1 items-center justify-center gap-2 rounded-xl border border-border-default py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-muted transition-all hover:border-border-hover hover:bg-surface-cardHover hover:text-text-primary active:scale-95"
             >
               <Check className="w-4 h-4 text-action-primary-bg opacity-50 group-hover:opacity-100" />
               {isWordKnown

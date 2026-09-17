@@ -1268,7 +1268,7 @@ function PodcastEpisodeReviewContent({
           <button
             type="button"
             onClick={handleBackToPodcastReview}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary"
           >
             <BackArrowIcon className="h-3.5 w-3.5" />
             <span>{t("podcast:review.backShort")}</span>

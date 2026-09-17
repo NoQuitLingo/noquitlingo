@@ -5,6 +5,7 @@ module.exports = {
       colors: {
         surface: {
           canvas: "rgb(var(--color-surface-canvas-rgb) / <alpha-value>)",
+          desktopCanvas: "rgb(var(--color-surface-desktopCanvas-rgb) / <alpha-value>)",
           subtle: "rgb(var(--color-surface-subtle-rgb) / <alpha-value>)",
           page: "rgb(var(--color-surface-page-rgb) / <alpha-value>)",
           card: "rgb(var(--color-surface-card-rgb) / <alpha-value>)",
@@ -35,7 +36,8 @@ module.exports = {
           subtle: "rgb(var(--color-border-subtle-rgb) / <alpha-value>)",
           strong: "rgb(var(--color-border-strong-rgb) / <alpha-value>)",
           hover: "rgb(var(--color-border-hover-rgb) / <alpha-value>)",
-          focus: "rgb(var(--color-border-focus-rgb) / <alpha-value>)"
+          focus: "rgb(var(--color-border-focus-rgb) / <alpha-value>)",
+          input: "rgb(var(--color-border-input-rgb) / <alpha-value>)"
         },
         focus: {
           ring: "rgb(var(--color-focus-ring-rgb) / <alpha-value>)",

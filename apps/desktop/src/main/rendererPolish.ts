@@ -10,7 +10,7 @@ const DESKTOP_SCROLLBAR_CSS = `
   html {
     height: 100%;
     overflow: hidden;
-    background: var(--color-surface-canvas, ${desktopColorTokens.surfaceCanvas});
+    background: var(--color-surface-desktopCanvas, ${desktopColorTokens.surfaceDesktopCanvas});
   }
 
   body {
@@ -18,7 +18,7 @@ const DESKTOP_SCROLLBAR_CSS = `
     height: 100%;
     overflow: hidden;
     padding-top: 0;
-    background: var(--color-surface-canvas, ${desktopColorTokens.surfaceCanvas});
+    background: var(--color-surface-desktopCanvas, ${desktopColorTokens.surfaceDesktopCanvas});
   }
 
   #root {
@@ -51,8 +51,8 @@ const DESKTOP_SCROLLBAR_CSS = `
     align-items: center;
     gap: 8px;
     padding: 0 16px;
-    border-bottom: 1px solid rgb(var(--color-border-default-rgb, ${desktopColorTokens.borderDefaultRgb}) / 0.85);
-    background: var(--color-surface-canvas, ${desktopColorTokens.surfaceCanvas});
+    border-bottom: 1px solid var(--color-surface-desktopCanvas, ${desktopColorTokens.surfaceDesktopCanvas});
+    background: var(--color-surface-desktopCanvas, ${desktopColorTokens.surfaceDesktopCanvas});
     -webkit-user-select: none;
     user-select: none;
     z-index: 2147483000;
@@ -102,7 +102,7 @@ const DESKTOP_SCROLLBAR_CSS = `
   }
 
   .lumoralingo-desktop-shell-btn:hover {
-    background: var(--color-surface-raised, ${desktopColorTokens.surfaceRaised});
+    background: var(--color-surface-raisedHover, ${desktopColorTokens.surfaceRaisedHover});
     color: var(--color-text-primary, ${desktopColorTokens.textPrimary});
   }
 
@@ -144,12 +144,12 @@ const DESKTOP_SCROLLBAR_CSS = `
   ::-webkit-scrollbar-thumb {
     background: rgb(var(--color-text-primary-rgb, ${desktopColorTokens.textPrimaryRgb}) / 0.16);
     border-radius: 999px;
-    border: 1px solid rgb(var(--color-surface-canvas-rgb, ${desktopColorTokens.surfaceCanvasRgb}) / 0.85);
+    border: 1px solid rgb(var(--color-surface-desktopCanvas-rgb, ${desktopColorTokens.surfaceDesktopCanvasRgb}) / 0.85);
   }
 
   ::-webkit-scrollbar-thumb:hover {
     background: rgb(var(--color-text-primary-rgb, ${desktopColorTokens.textPrimaryRgb}) / 0.26);
-    border-color: rgb(var(--color-surface-canvas-rgb, ${desktopColorTokens.surfaceCanvasRgb}) / 0.9);
+    border-color: rgb(var(--color-surface-desktopCanvas-rgb, ${desktopColorTokens.surfaceDesktopCanvasRgb}) / 0.9);
   }
 `;
 

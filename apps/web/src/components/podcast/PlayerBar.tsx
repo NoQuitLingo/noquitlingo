@@ -489,7 +489,7 @@ export function CurrentPodcastListPanel({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-full p-1 text-text-muted transition hover:bg-surface-card hover:text-text-primary"
+          className="rounded-full p-1 text-text-muted transition hover:bg-surface-cardHover hover:text-text-primary"
           aria-label={t("podcast:currentList.close")}
         >
           <X className="h-3.5 w-3.5" />
@@ -527,7 +527,7 @@ export function CurrentPodcastListPanel({
                 className={`flex w-full items-center gap-2 rounded-xl px-2 py-2 text-start transition ${
                   isCurrent
                     ? "bg-action-primary-bg/10"
-                    : "hover:bg-surface-raised"
+                    : "hover:bg-surface-raisedHover"
                 }`}
               >
                 {isCurrent ? (
@@ -1256,7 +1256,7 @@ export function PlayerBarSurface({
             >
               <button
                 onClick={() => triggerPodcastSeek("backward")}
-                className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+                className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
                 title={skipBackLabel}
                 aria-label={skipBackLabel}
                 aria-keyshortcuts="ArrowLeft"
@@ -1284,7 +1284,7 @@ export function PlayerBarSurface({
 
               <button
                 onClick={() => triggerPodcastSeek("forward")}
-                className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+                className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
                 title={skipForwardLabel}
                 aria-label={skipForwardLabel}
                 aria-keyshortcuts="ArrowRight"
@@ -1303,7 +1303,7 @@ export function PlayerBarSurface({
                 className={`shrink-0 rounded-full p-2 transition-colors ${
                   isCurrentListOpen
                     ? "bg-action-primary-bg/10 text-action-primary-bg"
-                    : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                    : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
                 }`}
                 title={t("podcast:currentList.title")}
                 aria-label={t("podcast:player.openList")}
@@ -1320,7 +1320,7 @@ export function PlayerBarSurface({
                     type="button"
                     onClick={() => stepPlaybackRate(-1)}
                     disabled={!canDecreasePlaybackRate}
-                    className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-35"
+                    className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-cardHover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-35"
                     title={t("podcast:player.decreaseSpeed")}
                     aria-label={t("podcast:player.decreaseSpeed")}
                   >
@@ -1341,7 +1341,7 @@ export function PlayerBarSurface({
                     type="button"
                     onClick={() => stepPlaybackRate(1)}
                     disabled={!canIncreasePlaybackRate}
-                    className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-35"
+                    className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-cardHover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-35"
                     title={t("podcast:player.increaseSpeed")}
                     aria-label={t("podcast:player.increaseSpeed")}
                   >
@@ -1352,7 +1352,7 @@ export function PlayerBarSurface({
                 <button
                   type="button"
                   onClick={() => setDesktopSpeedExpandedManually(true)}
-                  className="shrink-0 rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+                  className="shrink-0 rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
                   title={t("podcast:player.playbackSpeed", {
                     rate: playbackRateLabel,
                   })}
@@ -1371,7 +1371,7 @@ export function PlayerBarSurface({
                 className={`shrink-0 rounded-full p-2 transition-colors ${
                   liveCaptionsActive
                     ? "bg-action-primary-bg/10 text-action-primary-bg"
-                    : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                    : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
                 }`}
                 title={liveCaptionButtonTitle}
                 aria-label={liveCaptionButtonLabel}
@@ -1390,7 +1390,7 @@ export function PlayerBarSurface({
 
               <button
                 onClick={stop}
-                className="shrink-0 rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-status-error-fg"
+                className="shrink-0 rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-status-error-fg"
                 title={t("podcast:player.close")}
               >
                 <X className="w-5 h-5" />
@@ -1450,7 +1450,7 @@ export function PlayerBarSurface({
                     <button
                       type="button"
                       onClick={() => setMobileHubView("menu")}
-                      className="inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-[10px] font-semibold text-text-muted transition hover:bg-surface-card hover:text-text-primary"
+                      className="inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-[10px] font-semibold text-text-muted transition hover:bg-surface-cardHover hover:text-text-primary"
                     >
                       <BackChevronIcon className="h-3.5 w-3.5" />
                       {t("podcast:player.hub")}
@@ -1461,7 +1461,7 @@ export function PlayerBarSurface({
                     <button
                       type="button"
                       onClick={() => setIsMobileHubOpen(false)}
-                      className="rounded-full p-1 text-text-muted transition hover:bg-surface-card hover:text-text-primary"
+                      className="rounded-full p-1 text-text-muted transition hover:bg-surface-cardHover hover:text-text-primary"
                       aria-label={t("podcast:player.closeHub")}
                     >
                       <X className="h-3.5 w-3.5" />
@@ -1509,7 +1509,7 @@ export function PlayerBarSurface({
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => triggerPodcastSeek("backward")}
-                        className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+                        className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
                         title={skipBackLabel}
                         aria-label={skipBackLabel}
                         aria-keyshortcuts="ArrowLeft"
@@ -1533,7 +1533,7 @@ export function PlayerBarSurface({
 
                       <button
                         onClick={() => triggerPodcastSeek("forward")}
-                        className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+                        className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
                         title={skipForwardLabel}
                         aria-label={skipForwardLabel}
                         aria-keyshortcuts="ArrowRight"
@@ -1548,7 +1548,7 @@ export function PlayerBarSurface({
                       className={`rounded-full p-1.5 transition-colors ${
                         isCurrentListOpen
                           ? "bg-action-primary-bg/10 text-action-primary-bg"
-                          : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                          : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
                       }`}
                       title={t("podcast:currentList.title")}
                       aria-label={t("podcast:player.openList")}
@@ -1582,7 +1582,7 @@ export function PlayerBarSurface({
                                 className={`w-full px-3 py-1.5 text-start text-xs font-mono ${
                                   playbackRate === speed
                                     ? "bg-action-primary-bg/20 text-action-primary-bg"
-                                    : "text-text-primary hover:bg-surface-raised"
+                                    : "text-text-primary hover:bg-surface-raisedHover"
                                 }`}
                               >
                                 {speed}x
@@ -1612,7 +1612,7 @@ export function PlayerBarSurface({
 
                     <button
                       onClick={stop}
-                      className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-status-error-fg"
+                      className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-status-error-fg"
                       title={t("podcast:player.close")}
                     >
                       <X className="h-4 w-4" />
@@ -1661,7 +1661,7 @@ export function PlayerBarSurface({
                     <button
                       type="button"
                       onClick={() => setIsMobileHubOpen(false)}
-                      className="rounded-full p-1 text-text-muted transition hover:bg-surface-card hover:text-text-primary"
+                      className="rounded-full p-1 text-text-muted transition hover:bg-surface-cardHover hover:text-text-primary"
                       aria-label={t("podcast:player.closeHub")}
                     >
                       <X className="h-3.5 w-3.5" />
@@ -1672,7 +1672,7 @@ export function PlayerBarSurface({
                       <button
                         type="button"
                         onClick={() => setMobileHubView("player")}
-                        className="flex items-center justify-between rounded-xl border border-border-default bg-surface-raised px-3 py-2.5 text-start transition hover:bg-surface-card"
+                        className="flex items-center justify-between rounded-xl border border-border-default bg-surface-raised px-3 py-2.5 text-start transition hover:bg-surface-cardHover"
                       >
                         <span className="inline-flex min-w-0 items-center gap-2">
                           <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-canvas text-action-primary-bg">
@@ -1758,7 +1758,7 @@ export function PlayerBarSurface({
                     r="22"
                     fill="none"
                     strokeWidth="2"
-                    stroke="rgb(var(--color-border-default-rgb))"
+                    stroke="var(--color-border-default)"
                     opacity="0.5"
                   />
                   <circle

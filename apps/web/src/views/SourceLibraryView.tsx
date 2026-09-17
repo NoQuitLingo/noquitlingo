@@ -556,7 +556,7 @@ export function SourceSwitcher({
             className={`inline-flex min-w-[5.5rem] flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25 sm:gap-2 sm:px-3 sm:text-sm ${
               active
                 ? "bg-action-primary-bg text-text-inverse"
-                : "text-text-secondary hover:bg-surface-raised hover:text-text-primary"
+                : "text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
             }`}
           >
             <Icon className="h-4 w-4 shrink-0" />
@@ -596,10 +596,10 @@ export function LibraryCollectionFilter({
   if (options.length === 0 && !action) return null;
 
   const buttonClass = (active: boolean) =>
-    `inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25 ${
+    `inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
       active
-        ? "bg-action-primary-bg text-text-inverse"
-        : "bg-surface-card text-text-secondary hover:bg-surface-raised hover:text-text-primary"
+        ? "border-action-primary-border bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bgHover active:bg-action-primary-bgPressed"
+        : "border-border-default bg-surface-card text-text-secondary hover:border-border-hover hover:bg-surface-cardHover hover:text-text-primary active:bg-action-secondary-bgHover"
     }`;
 
   return (
@@ -1485,18 +1485,18 @@ export default function SourceLibraryView() {
     : loadingMoreShelf;
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
       <AppTopNav activeTab="sources" />
       <div
         data-source-library-scroll
         className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain"
       >
-        <div className="fixed inset-x-0 top-0 h-56 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-transparent" />
+        <div className="fixed inset-x-0 top-0 h-56 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-transparent lg:hidden" />
         <div
-          className="fixed inset-0 opacity-[0.025] pointer-events-none"
+          className="fixed inset-0 opacity-[0.025] pointer-events-none lg:hidden"
           style={{
             backgroundImage:
-              "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
+              "linear-gradient(color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px)",
             backgroundSize: "80px 80px",
           }}
         />
@@ -1644,7 +1644,7 @@ export default function SourceLibraryView() {
                               "sources:library.actions.clearSearchTitle",
                             )}
                             onClick={() => setShelfSearchQuery("")}
-                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
                           >
                             <X className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -1756,7 +1756,7 @@ export default function SourceLibraryView() {
                             <button
                               type="button"
                               onClick={() => setShelfSearchQuery("")}
-                              className="mt-4 inline-flex rounded-full border border-border-default bg-surface-raised px-3 py-1.5 text-xs font-semibold text-text-primary transition-colors hover:border-action-primary-bg/35 hover:bg-surface-card"
+                              className="mt-4 inline-flex rounded-full border border-border-default bg-surface-raised px-3 py-1.5 text-xs font-semibold text-text-primary transition-colors hover:border-action-primary-bg/35 hover:bg-surface-cardHover"
                             >
                               {t("sources:library.actions.showAll")}
                             </button>

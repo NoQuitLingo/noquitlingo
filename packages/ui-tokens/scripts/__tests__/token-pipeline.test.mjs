@@ -820,11 +820,11 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     generatedFiles.get("css/variables.css"),
-    /--color-surface-canvas: #f4f5f7;/,
+    /--color-surface-canvas: #ffffff;/,
   );
   assert.match(
     generatedFiles.get("css/variables.css"),
-    /\[data-theme="dark"\] \{[\s\S]*--color-surface-canvas: #111827;/,
+    /\[data-theme="dark"\] \{[\s\S]*--color-surface-canvas: #0a0a0a;/,
   );
   assert.match(
     generatedFiles.get("css/variables.css"),
@@ -853,7 +853,7 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     generatedFiles.get("css/variables.rgb.css"),
-    /--color-surface-canvas-rgb: 244 245 247;/,
+    /--color-surface-canvas-rgb: 255 255 255;/,
   );
   assert.match(
     generatedFiles.get("tailwind/preset.cjs"),

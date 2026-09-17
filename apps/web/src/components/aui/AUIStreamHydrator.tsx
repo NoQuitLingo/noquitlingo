@@ -1067,7 +1067,7 @@ const InterruptBanner = ({
                         ? "bg-status-success-fg/20 border-status-success-fg/50 text-status-success-fg hover:bg-status-success-fg/30"
                         : option.action === "cancel"
                           ? "bg-status-error-fg/20 border-status-error-fg/50 text-status-error-fg hover:bg-status-error-fg/30"
-                          : "bg-surface-raised border-border text-text-primary hover:bg-surface-card"
+                          : "bg-surface-raised border-border text-text-primary hover:bg-surface-cardHover"
                   } ${isSubmitting ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
                 >
                   {getOptionLabel(option)}

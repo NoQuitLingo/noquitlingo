@@ -140,7 +140,7 @@ export function ReadingContentReviewSidebar({
                     onJumpToSentence(target.sentenceIndex);
                     onMobileOpenChange(false);
                   }}
-                  className="w-full rounded-xl border border-border bg-surface-canvas/65 p-3 text-start transition-colors hover:border-action-primary-bg/35 hover:bg-surface-raised"
+                  className="w-full rounded-xl border border-border bg-surface-canvas/65 p-3 text-start transition-colors hover:border-action-primary-bg/35 hover:bg-surface-raisedHover"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">

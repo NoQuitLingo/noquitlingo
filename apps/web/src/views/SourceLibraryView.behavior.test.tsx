@@ -1120,9 +1120,20 @@ describe("SourceLibraryView", () => {
     expect(collectionButtons[1]).toHaveAccessibleName("Technology");
     expect(collectionButtons[2]).toHaveAccessibleName("Reorganize with AI");
     expect(collectionButtons[2]).not.toHaveTextContent(/\S/);
+    expect(collectionButtons[0]).toHaveClass(
+      "border",
+      "border-action-primary-border",
+    );
+    expect(collectionButtons[1]).toHaveClass("border", "border-border-default");
 
     await user.click(screen.getByRole("button", { name: "Technology" }));
 
+    expect(collectionButtons[1]).toHaveAttribute("aria-pressed", "true");
+    expect(collectionButtons[1]).toHaveClass(
+      "border",
+      "border-action-primary-border",
+    );
+    expect(collectionButtons[0]).toHaveClass("border", "border-border-default");
     expect(screen.getAllByText("Technology Book").length).toBeGreaterThan(0);
     expect(screen.queryByText("General Book")).not.toBeInTheDocument();
   });

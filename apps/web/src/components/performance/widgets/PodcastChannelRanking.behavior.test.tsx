@@ -62,7 +62,7 @@ describe("PodcastChannelRanking", () => {
       "border-b",
       "border-border-subtle",
       "bg-surface-canvas/40",
-      "hover:bg-surface-raised/60",
+      "hover:bg-surface-raisedHover/60",
     );
     expect(row).not.toHaveClass(
       "border",

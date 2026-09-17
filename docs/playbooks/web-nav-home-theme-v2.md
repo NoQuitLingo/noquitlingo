@@ -77,6 +77,7 @@ description: Use when changing /nav information architecture, no-history onboard
 ## Top Navigation Contracts
 
 - Global top nav is centralized in `apps/web/src/components/layout/AppTopNav.tsx`.
+- Desktop tabs use the same background for hover and press so releasing a navigation click does not flash a second gray. Transition only text color: route-owned headers remount under a stationary pointer, so animating their backgrounds also replays a transparent-to-gray fade. Keep keyboard focus intact; other shared buttons retain distinct pressed feedback.
 - `/nav`, `/podcast`, `/review-queue`, `/performance`, `/settings` should reuse `AppTopNav`; old `/sources` routes redirect to `/nav`.
 - `AppTopNav` must include `Review` tab to `/review-queue`.
 - `ReviewQueue` should keep `AppTopNav` primary and use subtle secondary back action (not prominent icon-only back).

@@ -92,10 +92,10 @@ export const Toggle = ({ value, onChange, ariaLabel }: ToggleProps) => (
     aria-label={ariaLabel}
     onClick={() => onChange(!value)}
     aria-pressed={value}
-    className={`relative inline-flex h-8 w-14 items-center rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/50 focus:ring-offset-2 focus:ring-offset-surface-canvas ${
+    className={`relative inline-flex h-8 w-14 items-center rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
       value
-        ? "bg-action-primary-bg shadow-[0_0_15px_rgba(var(--color-action-primary-bg-rgb),0.4)]"
-        : "bg-surface-card border border-border"
+        ? "bg-action-primary-bg hover:bg-action-primary-bgHover active:bg-action-primary-bgPressed"
+        : "bg-action-secondary-bg border border-border hover:bg-action-secondary-bgHover active:bg-action-secondary-bgPressed"
     }`}
   >
     <span
@@ -247,7 +247,7 @@ export const Select = ({
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
-          className="h-10 sm:h-11 w-full rounded-lg border border-border bg-surface-card px-3 pe-9 text-start text-sm text-text-primary transition-colors hover:bg-surface-raised focus:outline-none focus:border-action-primary-bg/60 focus:ring-2 focus:ring-action-primary-bg/20"
+          className="h-10 sm:h-11 w-full rounded-lg border border-border bg-surface-card px-3 pe-9 text-start text-sm text-text-primary transition-colors hover:bg-surface-raisedHover active:bg-action-secondary-bgHover focus-visible:outline-none focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
         >
           <span className="flex h-full items-center">
             <span className="truncate pe-2">{selectedLabel}</span>
@@ -282,10 +282,10 @@ export const Select = ({
                           onChange(opt);
                           setOpen(false);
                         }}
-                        className={`flex w-full items-center rounded-md px-3 py-2 text-start text-sm transition-colors ${
+                        className={`flex w-full items-center rounded-md px-3 py-2 text-start text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring/50 ${
                           isSelected
-                            ? "bg-action-primary-bg/10 text-text-primary"
-                            : "text-text-primary hover:bg-surface-raised"
+                            ? "bg-action-primary-bg/10 text-text-primary hover:bg-action-primary-bg/15"
+                            : "text-text-primary hover:bg-surface-raisedHover"
                         }`}
                       >
                         <span className="truncate">{renderLabel(opt)}</span>
@@ -312,10 +312,10 @@ export const Select = ({
           type="button"
           key={opt}
           onClick={() => onChange(opt)}
-          className={`w-full sm:w-auto px-3 sm:px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-colors active:scale-95 ${
+          className={`w-full sm:w-auto px-3 sm:px-4 py-2 text-xs font-medium rounded-md transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
             value === opt
-              ? "bg-action-primary-bg text-text-inverse shadow-accent"
-              : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+              ? "bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bgHover active:bg-action-primary-bgPressed"
+              : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary active:bg-action-secondary-bgHover"
           }`}
         >
           {renderLabel(opt)}

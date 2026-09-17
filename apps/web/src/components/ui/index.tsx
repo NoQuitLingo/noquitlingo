@@ -79,27 +79,27 @@ export const Button = ({
 }: ButtonProps) => {
   const { t } = useI18n();
   const base =
-    "inline-flex items-center justify-center gap-2 font-semibold tracking-wide transition-all duration-200 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas";
+    "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
   const variants: Record<ButtonVariant, string> = {
     primary:
-      "bg-action-primary-bg text-text-inverse hover:bg-action-primary-bg/90 hover:shadow-accent shadow-soft",
+      "bg-action-primary-bg text-action-primary-fg enabled:hover:bg-action-primary-bgHover enabled:active:bg-action-primary-bgPressed",
     secondary:
-      "bg-transparent text-action-primary-bg border border-action-primary-bg/30 hover:bg-action-primary-bg/10 hover:border-action-primary-bg/50",
+      "bg-action-secondary-bg text-action-secondary-fg enabled:hover:bg-action-secondary-bgHover enabled:active:bg-action-secondary-bgPressed",
     outline:
-      "bg-transparent text-text-secondary border border-border hover:border-text-primary hover:text-text-primary",
+      "bg-surface-card text-text-primary border border-border-input enabled:hover:bg-action-ghost-bgHover enabled:active:bg-action-secondary-bgHover",
     ghost:
-      "bg-transparent text-text-secondary hover:text-text-primary hover:bg-surface-raised",
+      "bg-action-ghost-bg text-action-ghost-fg enabled:hover:bg-action-ghost-bgHover enabled:active:bg-action-secondary-bgHover",
     danger:
-      "bg-transparent text-status-error-fg border border-status-error-fg/30 hover:bg-status-error-fg/10 hover:border-status-error-fg/50",
-    text: "bg-transparent text-action-primary-bg hover:text-text-primary px-0 border-none",
+      "bg-transparent text-status-error-fg border border-status-error-fg/30 enabled:hover:bg-status-error-fg/10 enabled:hover:border-status-error-fg/50 enabled:active:bg-status-error-fg/20 focus-visible:ring-status-error-fg/20",
+    text: "bg-transparent text-action-primary-bg underline-offset-4 enabled:hover:underline px-0 border-none",
   };
 
   const sizes: Record<ButtonSize, string> = {
-    sm: "text-xs px-4 py-2",
-    md: "text-sm px-6 py-2.5",
-    lg: "text-base px-8 py-3",
-    icon: "p-2.5 aspect-square",
+    sm: "h-8 gap-1.5 px-3 text-xs",
+    md: "h-9 px-4 py-2 text-sm",
+    lg: "h-10 px-6 text-sm",
+    icon: "h-9 w-9",
   };
 
   const sizeClass = variant === "text" ? "" : sizes[size];
@@ -140,7 +140,7 @@ export const Input = ({
       )}
       <input
         type="text"
-        className={`w-full bg-surface-glass backdrop-blur-xl border border-border-subtle text-text-primary px-4 py-3 text-sm rounded-xl focus:outline-none focus:border-action-primary-bg/50 focus:ring-1 focus:ring-action-primary-bg/30 transition-all placeholder:text-text-muted/50 ${Icon ? "ps-10" : ""} ${error ? "border-status-error-fg/50 focus:border-status-error-fg focus:ring-status-error-fg/30" : ""}`}
+        className={`w-full bg-surface-subtle border text-text-primary px-4 py-3 text-sm rounded-xl focus:outline-none focus:ring-2 transition-all placeholder:text-text-muted ${Icon ? "ps-10" : ""} ${error ? "border-status-error-fg/50 focus:border-status-error-fg focus:ring-status-error-fg/30" : "border-border-input focus:border-border-focus focus:ring-focus-ring/50"}`}
         aria-invalid={!!error}
         aria-describedby={error ? errorId : undefined}
         {...props}
@@ -167,10 +167,8 @@ export const Card = ({
   actions,
 }: CardProps) => {
   const variants: Record<NonNullable<CardProps["variant"]>, string> = {
-    default:
-      "bg-surface-glass backdrop-blur-xl border border-border-subtle hover:border-action-primary-bg/30 rounded-2xl",
-    elevated:
-      "bg-surface-glass backdrop-blur-xl border border-border-subtle shadow-card rounded-2xl",
+    default: "bg-surface-card border border-border rounded-2xl",
+    elevated: "bg-surface-card border border-border shadow-card rounded-2xl",
     outline:
       "bg-transparent border border-border-subtle border-dashed rounded-2xl",
     highlight:
@@ -253,7 +251,7 @@ export const Select = ({
       <div className="relative">
         <select
           id={inputId}
-          className={`w-full bg-surface-glass backdrop-blur-xl border border-border-subtle text-text-primary px-4 py-2.5 text-sm rounded-xl focus:outline-none focus:border-action-primary-bg/50 focus:ring-1 focus:ring-action-primary-bg/30 transition-all appearance-none cursor-pointer ${error ? "border-status-error-fg/50 focus:border-status-error-fg focus:ring-status-error-fg/30" : ""}`}
+          className={`w-full bg-surface-subtle border text-text-primary px-4 py-2.5 text-sm rounded-xl focus:outline-none focus:ring-2 transition-all appearance-none cursor-pointer ${error ? "border-status-error-fg/50 focus:border-status-error-fg focus:ring-status-error-fg/30" : "border-border-input focus:border-border-focus focus:ring-focus-ring/50"}`}
           aria-invalid={!!error}
           aria-describedby={error ? errorId : undefined}
           {...props}

@@ -223,7 +223,7 @@ describe("PodcastDownloadsView", () => {
     expect(episodeSurface).toHaveClass(
       "border-border/60",
       "bg-surface-canvas/40",
-      "hover:bg-surface-raised/60",
+      "hover:bg-surface-raisedHover/60",
       "sm:rounded-lg",
     );
     expect(episodeSurface).not.toHaveClass("bg-surface-raised/50");

@@ -17,7 +17,7 @@ For cross-platform batch visual acceptance, use the [Visual Automation Verificat
 
 Theme stories must use the production theme scopes and generated theme outputs. Do not create Storybook-only colors.
 
-- Web has an interactive theme toolbar for exploratory review and explicit Light/Dark story parameters for deterministic captures.
+- Web has an interactive theme toolbar for exploratory review and explicit Light/Dark story parameters for deterministic captures. `Foundations/Themes` renders the Web/Desktop Neutral palette with real cards, controls, and retained domain accents; `Foundations/Tokens` labels resolve Web-target values, not Mobile defaults.
 - Web preview must await an isolated `createI18nRuntime` loader and wrap all stories in the production `I18nProvider`, with `dir` and `lang` on the outer theme scope. Directional Tailwind variants (including closed swipe rails) require an explicit direction ancestor. Do not rely on the normal app bootstrap or render `useI18n` consumers before initialization. A successful static build or PNG capture is not proof of rendering: check semantic content and console/page errors before accepting screenshots.
 - Mobile has no on-device Controls panel, so visually accepted theme states need explicit Light and Dark story IDs.
 - A scoped theme changes semantic CSS/NativeWind variables and the corresponding generated RN token/style map together.
@@ -815,6 +815,8 @@ Use the subset that matches the files touched. Always run `storybook-generate` f
 ## Troubleshooting
 
 If the Web Settings button opens a blank or unreachable page, make sure `pnpm storybook:web` is running.
+
+After changing the generated Tailwind preset, restart an already-running Web Storybook server before visual acceptance. It can retain old utility definitions while loading new token variables (for example, turning translucent dark borders opaque). A fresh static Storybook build is another deterministic check; token freshness alone does not prove the running CSS is fresh.
 
 If Mobile Settings does not show `Design System`, make sure Metro was started with `pnpm storybook:mobile` rather than the normal `dev` script.
 

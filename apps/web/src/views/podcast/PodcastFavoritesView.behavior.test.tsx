@@ -222,7 +222,7 @@ describe("PodcastFavoritesView", () => {
       "sm:rounded-lg",
       "border-border-subtle",
       "bg-surface-canvas/40",
-      "hover:bg-surface-raised/60",
+      "hover:bg-surface-raisedHover/60",
     );
     expect(screen.getByTestId("favorite-surface-42")).not.toHaveClass(
       "backdrop-blur-sm",

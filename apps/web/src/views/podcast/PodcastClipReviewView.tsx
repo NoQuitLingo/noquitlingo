@@ -126,7 +126,7 @@ export default function PodcastClipReviewView() {
             type="button"
             aria-label={t("podcast:review.back")}
             onClick={() => navigate("/review?tab=podcast")}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
           >
             <BackArrowIcon className="h-4 w-4" />
           </button>

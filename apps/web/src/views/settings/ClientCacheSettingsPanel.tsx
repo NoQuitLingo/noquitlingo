@@ -173,7 +173,7 @@ export function ClientCacheSettingsPanelView({
               </div>
               <button
                 type="button"
-                className="rounded-lg border border-border-default bg-surface-card px-3 py-2 text-sm text-text-primary transition-colors hover:bg-surface-raised disabled:opacity-50"
+                className="rounded-lg border border-border-default bg-surface-card px-3 py-2 text-sm text-text-primary transition-colors hover:bg-surface-raisedHover disabled:opacity-50"
                 disabled={busy}
                 aria-label={t("settings:clientCache.clearTitle", {
                   category: label,

@@ -24,7 +24,7 @@ export default function DebugIndexView() {
           <button
             aria-label={t("diagnostics:index.backHome")}
             onClick={() => navigate("/nav")}
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary"
           >
             <BackChevronIcon className="h-5 w-5" />
           </button>
@@ -45,7 +45,7 @@ export default function DebugIndexView() {
               <Link
                 key={tool.path}
                 to={tool.path}
-                className="group rounded-2xl border border-border bg-surface-card p-5 transition hover:border-action-primary-bg/40 hover:bg-surface-raised"
+                className="group rounded-2xl border border-border bg-surface-card p-5 transition hover:border-action-primary-bg/40 hover:bg-surface-raisedHover"
               >
                 <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-action-primary-bg/10 text-action-primary-bg">
                   <Icon className="h-5 w-5" />

@@ -2,9 +2,23 @@
   "component": {
     "input": {
       "default": {
-        "bg": { "$value": "{color.surface.card}", "$type": "color" },
+        "bg": {
+          "$value": "{color.surface.card}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "targets": { "web": "{color.surface.subtle}" }
+            }
+          }
+        },
         "fg": { "$value": "{color.text.primary}", "$type": "color" },
-        "border": { "$value": "{color.border.default}", "$type": "color" },
+        "border": {
+          "$value": "{color.border.default}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": { "targets": { "web": "{color.border.input}" } }
+          }
+        },
         "placeholder": { "$value": "{color.text.muted}", "$type": "color" }
       },
       "focus": {

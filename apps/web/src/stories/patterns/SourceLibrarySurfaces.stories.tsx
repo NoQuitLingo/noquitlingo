@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import type {
   LocalSourceLibrarySource,
   SourceShelfItem,
@@ -136,6 +137,37 @@ const collections = [
     matchRules: { folder_prefixes: ["reading/reference"] },
   },
 ];
+
+function CollectionControls() {
+  const [activeCollectionKey, setActiveCollectionKey] = useState<string | null>(
+    null,
+  );
+  return (
+    <div className="min-h-screen bg-surface-canvas p-6">
+      <StorySection
+        title="Library collections"
+        description="Every collection keeps a visible outline; selection, hover, and keyboard focus remain distinct."
+      >
+        <LibraryCollectionFilter
+          activeCollectionKey={activeCollectionKey}
+          itemCount={40}
+          options={collections}
+          onSelect={setActiveCollectionKey}
+        />
+      </StorySection>
+    </div>
+  );
+}
+
+export const CollectionControlsLight: Story = {
+  parameters: { theme: "light" },
+  render: () => <CollectionControls />,
+};
+
+export const CollectionControlsDark: Story = {
+  parameters: { theme: "dark" },
+  render: () => <CollectionControls />,
+};
 
 export const LibraryChromeAndShelf: Story = {
   render: () => (

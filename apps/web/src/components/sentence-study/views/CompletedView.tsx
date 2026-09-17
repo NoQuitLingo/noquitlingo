@@ -158,7 +158,7 @@ const CompletedView = ({
       <div
         className="fixed inset-0 opacity-[0.02] pointer-events-none"
         style={{
-          backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
+          backgroundImage: `linear-gradient(color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px)`,
           backgroundSize: "80px 80px",
         }}
       />
@@ -167,7 +167,7 @@ const CompletedView = ({
       <header className="relative z-10 flex h-16 items-center justify-between border-b border-border-default bg-surface-canvas/90 px-6 backdrop-blur-xl md:px-8">
         <button
           onClick={onBack}
-          className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors group px-3 py-1.5 rounded-lg hover:bg-surface-card"
+          className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors group px-3 py-1.5 rounded-lg hover:bg-surface-cardHover"
         >
           <BackChevronIcon className="w-4 h-4 transition-transform ltr:group-hover:-translate-x-1 rtl:group-hover:translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-wider">
@@ -263,7 +263,7 @@ const CompletedView = ({
                   const unclearInfo = unclearMap[idx];
                   const isUnclear = !!unclearInfo;
                   const sentenceClass = isUnclear
-                    ? `text-text-primary py-2 px-2 -mx-2 rounded transition-all cursor-pointer hover:bg-surface-raised ${getUnclearSentenceStyle(unclearInfo.unclear_choice)}`
+                    ? `text-text-primary py-2 px-2 -mx-2 rounded transition-all cursor-pointer hover:bg-surface-raisedHover ${getUnclearSentenceStyle(unclearInfo.unclear_choice)}`
                     : "text-text-secondary";
 
                   return (
@@ -310,7 +310,7 @@ const CompletedView = ({
             </button>
             <button
               onClick={onBack}
-              className="flex items-center justify-center gap-3 px-8 py-4 bg-surface-card border border-border text-text-primary font-bold uppercase tracking-widest text-sm rounded-xl hover:bg-surface-raised hover:border-border-hover transition-all active:scale-95"
+              className="flex items-center justify-center gap-3 px-8 py-4 bg-surface-card border border-border text-text-primary font-bold uppercase tracking-widest text-sm rounded-xl hover:bg-surface-raisedHover hover:border-border-hover transition-all active:scale-95"
             >
               {t("learning:sentenceStudy.completed.backToLibrary")}
             </button>

@@ -112,7 +112,7 @@ export function SentenceReviewHelpActions({
           aria-label={t("learning:sentenceReview.stillUnclear")}
           onClick={() => onHelpResponse(false)}
           disabled={isSubmitting}
-          className={`${actionClass} border-border bg-surface-card text-text-primary hover:bg-surface-raised`}
+          className={`${actionClass} border-border bg-surface-card text-text-primary hover:bg-surface-raisedHover`}
         >
           <span>{t("learning:sentenceReview.stillUnclear")}</span>
           <span className="text-[11px] font-normal leading-4 text-text-muted">

@@ -182,19 +182,19 @@ const PerformanceReport = () => {
   });
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
       <AppTopNav activeTab="stats" />
-      <section className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-surface-canvas">
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
-        <div className="fixed inset-0 opacity-30 pointer-events-none">
+      <section className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-surface-canvas lg:bg-surface-desktopCanvas">
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas lg:hidden" />
+        <div className="fixed inset-0 opacity-30 pointer-events-none lg:hidden">
           <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
           <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
-          className="fixed inset-0 opacity-[0.02] pointer-events-none"
+          className="fixed inset-0 opacity-[0.02] pointer-events-none lg:hidden"
           style={{
             backgroundImage:
-              "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
+              "linear-gradient(color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px)",
             backgroundSize: "80px 80px",
           }}
         />
@@ -223,7 +223,7 @@ const PerformanceReport = () => {
                     className={`px-4 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
                       granularity === option.value
                         ? "bg-action-primary-bg text-text-inverse shadow-accent"
-                        : "text-text-muted hover:bg-surface-card hover:text-text-primary"
+                        : "text-text-muted hover:bg-surface-cardHover hover:text-text-primary"
                     }`}
                   >
                     {t(GRANULARITY_LABEL_KEYS[option.value])}
@@ -402,7 +402,7 @@ const PerformanceReport = () => {
                         a.click();
                         URL.revokeObjectURL(url);
                       }}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-default bg-surface-raised text-text-muted transition-all hover:border-border-hover hover:bg-surface-card hover:text-text-primary"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-default bg-surface-raised text-text-muted transition-all hover:border-border-hover hover:bg-surface-cardHover hover:text-text-primary"
                     >
                       <Download className="w-3.5 h-3.5" />
                     </button>

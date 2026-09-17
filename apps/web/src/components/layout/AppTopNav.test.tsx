@@ -149,22 +149,46 @@ describe("AppTopNav desktop contrast styling", () => {
     );
   });
 
-  it("uses one account-colored rail without per-tab backgrounds", () => {
+  it("renders the five desktop tabs without group container chrome", () => {
     renderNav();
 
     const tabRegion = document.querySelector("[data-lumoralingo-top-nav-tabs]");
     const navButtons = Array.from(tabRegion?.querySelectorAll("button") ?? []);
     const tabList = navButtons[0]?.parentElement;
+    const tabListClasses = tabList?.className.split(" ") ?? [];
 
     expect(navButtons).toHaveLength(5);
-    expect(tabList?.className).toContain("bg-surface-card");
+    expect(tabListClasses).not.toContain("rounded-full");
+    expect(tabListClasses).not.toContain("border");
+    expect(tabListClasses).not.toContain("bg-surface-card");
+    expect(tabListClasses).not.toContain("p-1");
 
     navButtons.forEach((button) => {
       const backgroundClasses = button.className
         .split(" ")
         .filter((className) => /^(?:hover:)?bg-/.test(className));
-      expect(backgroundClasses).toEqual([]);
+      // Keep the resting tabs container-free, with feedback only on interaction.
+      expect(backgroundClasses).toEqual(["hover:bg-action-ghost-bgHover"]);
+      // Remounting the destination header must not fade its hovered tab from transparent.
+      expect(button.className.split(" ")).toContain("transition-[color]");
+      expect(button.className.split(" ")).not.toContain("transition-colors");
+      expect(button.className.split(" ")).toContain(
+        "active:bg-action-ghost-bgHover",
+      );
     });
+  });
+
+  it("uses the same opaque canvas background as desktop page content", () => {
+    renderNav();
+
+    const desktopNav = screen
+      .getByRole("button", { name: "Go home" })
+      .closest("nav");
+    const navClasses = desktopNav?.className.split(" ") ?? [];
+
+    expect(navClasses).toContain("bg-surface-desktopCanvas");
+    expect(navClasses).not.toContain("bg-surface-canvas/90");
+    expect(navClasses).not.toContain("backdrop-blur-md");
   });
 
   it("preserves mobile nav button styling independently", () => {
@@ -241,7 +265,7 @@ describe("AppTopNav brand", () => {
     expect(minimizeWindow).toHaveBeenCalledTimes(1);
     expect(toggleMaximizeWindow).toHaveBeenCalledTimes(1);
     expect(closeWindow).toHaveBeenCalledTimes(1);
-    expect(closeButton.className).toContain("hover:bg-surface-raised");
+    expect(closeButton.className).toContain("hover:bg-surface-raisedHover");
     expect(closeButton.className).toContain("hover:text-status-error-fg");
     expect(
       screen

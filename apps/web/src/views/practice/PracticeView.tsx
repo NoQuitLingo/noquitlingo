@@ -355,7 +355,7 @@ export default function PracticeView() {
                 <button
                   type="button"
                   onClick={showSettings}
-                  className="rounded-full border border-transparent bg-transparent px-3 py-2 text-sm font-semibold text-text-muted transition-colors hover:border-border hover:bg-surface-raised hover:text-text-primary"
+                  className="rounded-full border border-transparent bg-transparent px-3 py-2 text-sm font-semibold text-text-muted transition-colors hover:border-border hover:bg-surface-raisedHover hover:text-text-primary"
                 >
                   {t("learning:practice.tabs.preferences")}
                 </button>
@@ -448,7 +448,7 @@ export default function PracticeView() {
                   }
                   setLoadRetryKey((value) => value + 1);
                 }}
-                className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold text-text-primary hover:bg-surface-raised"
+                className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold text-text-primary hover:bg-surface-raisedHover"
               >
                 {t(
                   today

@@ -176,7 +176,7 @@ export function ReviewQueueSurface({
             <button
               type="button"
               onClick={onBack}
-              className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-2 text-sm text-text-secondary transition-colors hover:bg-surface-card hover:text-text-primary ${focusClass}`}
+              className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-2 text-sm text-text-secondary transition-colors hover:bg-surface-cardHover hover:text-text-primary ${focusClass}`}
             >
               <BackArrowIcon aria-hidden="true" className="h-4 w-4" />
               <span>{t("learning:sentenceReview.back")}</span>
@@ -250,7 +250,7 @@ export function ReviewQueueSurface({
                 <button
                   type="button"
                   onClick={onRefreshQueue}
-                  className={`inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-border-default bg-surface-card px-5 py-3 text-sm font-medium transition-colors hover:bg-surface-raised ${focusClass}`}
+                  className={`inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-border-default bg-surface-card px-5 py-3 text-sm font-medium transition-colors hover:bg-surface-raisedHover ${focusClass}`}
                 >
                   <RefreshCw
                     aria-hidden="true"
@@ -430,7 +430,7 @@ export function ReviewQueueSurface({
                         (selectedAction === "forgot" && action !== "forgot")
                       }
                       aria-pressed={selectedAction === action}
-                      className={`flex min-h-[64px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-3 text-center text-[13px] font-semibold leading-5 transition-colors sm:min-h-[56px] sm:flex-row sm:gap-2 ${focusClass} disabled:cursor-not-allowed disabled:opacity-50 ${selectedAction === action ? "border-action-primary-bg bg-action-primary-bg text-action-primary-fg" : "border-border-default bg-surface-card text-text-primary hover:bg-surface-raised"}`}
+                      className={`flex min-h-[64px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-3 text-center text-[13px] font-semibold leading-5 transition-colors sm:min-h-[56px] sm:flex-row sm:gap-2 ${focusClass} disabled:cursor-not-allowed disabled:opacity-50 ${selectedAction === action ? "border-action-primary-bg bg-action-primary-bg text-action-primary-fg" : "border-border-default bg-surface-card text-text-primary hover:bg-surface-raisedHover"}`}
                     >
                       <Icon
                         aria-hidden="true"

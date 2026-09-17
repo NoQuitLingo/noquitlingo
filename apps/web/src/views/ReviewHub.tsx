@@ -635,11 +635,11 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
   }, [activeMode]);
 
   return (
-    <div className="relative flex h-safe-viewport flex-col overflow-hidden bg-surface-canvas text-text-primary">
+    <div className="relative flex h-safe-viewport flex-col overflow-hidden bg-surface-canvas text-text-primary lg:bg-surface-desktopCanvas">
       {showTopNav && <AppTopNav activeTab="review" />}
 
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-surface-raised via-surface-canvas to-surface-canvas" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-surface-raised via-surface-canvas to-surface-canvas lg:hidden" />
         <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4 pt-4 md:px-8 md:pb-6 md:pt-8">
           <div className="mx-auto flex min-h-full w-full max-w-6xl flex-1 flex-col">
             <ReviewModeNavigator

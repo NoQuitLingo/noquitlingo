@@ -13,6 +13,7 @@ type TokenRow = {
   type: string;
   resolvedValue: TokenValue;
   resolvedValues?: Partial<Record<ThemeId, TokenValue>>;
+  webValuesByTheme?: Partial<Record<ThemeId, TokenValue>>;
   webCssVar?: string | null;
 };
 
@@ -246,7 +247,9 @@ const groupColorSubgroups = (items: TokenRow[]) => {
 };
 
 const getThemeValue = (row: TokenRow, themeId: ThemeId) =>
-  row.resolvedValues?.[themeId] ?? row.resolvedValue;
+  row.webValuesByTheme?.[themeId] ??
+  row.resolvedValues?.[themeId] ??
+  row.resolvedValue;
 
 const ColorCard = ({ row }: { row: TokenRow }) => {
   const { themeId } = useWebTheme();
@@ -331,7 +334,7 @@ const ColorLayerSections = ({ items }: { items: TokenRow[] }) => (
   <div className="space-y-6">
     {getOrderedColorGroups(items).map(([layer, layerRows]) => (
       <details key={layer} className="space-y-3" open>
-        <summary className="cursor-pointer rounded-xl border border-border bg-surface-raised/60 p-3 transition hover:bg-surface-raised">
+        <summary className="cursor-pointer rounded-xl border border-border bg-surface-raised/60 p-3 transition hover:bg-surface-raisedHover">
           <div className="space-y-1">
             <h3 className="text-sm font-semibold uppercase tracking-[0.22em] text-text-muted">
               {layer} ({layerRows.length})

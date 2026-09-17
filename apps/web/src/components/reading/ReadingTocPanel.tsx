@@ -103,7 +103,7 @@ const ReadingTocPanel = ({
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
           aria-label={t("reading:toc.close")}
         >
           <X className="h-4 w-4" />
@@ -148,7 +148,7 @@ const ReadingTocPanel = ({
                     isCurrent
                       ? "border-action-primary-bg/50 bg-action-primary-bg/12 text-action-primary-bg"
                       : action
-                        ? "border-transparent text-text-secondary hover:border-border hover:bg-surface-raised hover:text-text-primary"
+                        ? "border-transparent text-text-secondary hover:border-border hover:bg-surface-raisedHover hover:text-text-primary"
                         : "cursor-not-allowed border-transparent text-text-muted/60"
                   }`}
                   style={{ paddingInlineStart: `${0.75 + depth * 1}rem` }}

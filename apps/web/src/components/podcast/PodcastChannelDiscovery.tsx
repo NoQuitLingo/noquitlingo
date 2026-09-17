@@ -429,7 +429,7 @@ export default function PodcastChannelDiscovery({
             className={
               compact
                 ? "w-full ps-12 pe-4 py-3 bg-surface-raised border border-border rounded-xl text-text-primary placeholder:text-text-muted"
-                : "w-full ps-12 pe-4 py-3.5 bg-surface-card hover:bg-surface-raised backdrop-blur-md border border-border rounded-2xl focus:border-action-primary-bg/50 focus:outline-none focus:ring-1 focus:ring-action-primary-bg/50 text-text-primary placeholder:text-text-muted transition-all font-serif text-lg shadow-inner shadow-border/40"
+                : "w-full ps-12 pe-4 py-3.5 bg-surface-card hover:bg-surface-raisedHover backdrop-blur-md border border-border rounded-2xl focus:border-action-primary-bg/50 focus:outline-none focus:ring-1 focus:ring-action-primary-bg/50 text-text-primary placeholder:text-text-muted transition-all font-serif text-lg shadow-inner shadow-border/40"
             }
           />
         </div>
@@ -459,7 +459,7 @@ export default function PodcastChannelDiscovery({
             className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all border ${
               !selectedCategory
                 ? "bg-action-primary-bg text-text-inverse border-action-primary-bg"
-                : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
+                : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover"
             }`}
           >
             {t("podcast:discovery.allCategories")}
@@ -471,7 +471,7 @@ export default function PodcastChannelDiscovery({
               className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all border ${
                 selectedCategory?.slug === cat.slug
                   ? "bg-action-primary-bg text-text-inverse border-action-primary-bg"
-                  : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
+                  : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover"
               }`}
             >
               {cat.name}

@@ -378,7 +378,7 @@ const UnifiedArticleListView = ({
           <div className="flex items-center gap-3 mb-4">
             <button
               onClick={handleBackClick}
-              className="w-8 h-8 rounded-full bg-surface-raised flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-card transition-all"
+              className="w-8 h-8 rounded-full bg-surface-raised flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-cardHover transition-all"
             >
               <BackChevronIcon className="w-5 h-5" />
             </button>
@@ -423,7 +423,7 @@ const UnifiedArticleListView = ({
                           }
                           setIsBookMenuOpen(false);
                         }}
-                        className={`w-full p-4 text-start rounded-xl transition-all flex items-center justify-between group/item ${selectedBookId === book.filename || selectedBookId === book.id ? "bg-action-primary-bg/10 border border-action-primary-bg/20" : "hover:bg-surface-raised border border-transparent"}`}
+                        className={`w-full p-4 text-start rounded-xl transition-all flex items-center justify-between group/item ${selectedBookId === book.filename || selectedBookId === book.id ? "bg-action-primary-bg/10 border border-action-primary-bg/20" : "hover:bg-surface-raisedHover border border-transparent"}`}
                       >
                         <div className="flex flex-col gap-1">
                           <span
@@ -468,7 +468,7 @@ const UnifiedArticleListView = ({
                   <button
                     onClick={() => setSearchQuery("")}
                     aria-label={t("reading:library.actions.clearSearch")}
-                    className="absolute end-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-surface-raised text-text-muted hover:text-text-primary transition-colors"
+                    className="absolute end-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-surface-raisedHover text-text-muted hover:text-text-primary transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>

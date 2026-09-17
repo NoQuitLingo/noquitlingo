@@ -72,8 +72,8 @@ const preview: Preview = {
             lang={context.loaded.i18nRuntime.locale}
             className={
               context.parameters.layout === "fullscreen"
-                ? "min-h-screen bg-surface-canvas text-text-primary"
-                : "min-h-screen bg-surface-canvas p-4 text-text-primary md:p-8"
+                ? "min-h-screen bg-surface-canvas text-text-primary lg:bg-surface-desktopCanvas"
+                : "min-h-screen bg-surface-canvas p-4 text-text-primary md:p-8 lg:bg-surface-desktopCanvas"
             }
           >
             <Story />

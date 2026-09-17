@@ -75,7 +75,7 @@ export const ImageBlock = memo(function ImageBlock({
           <button
             type="button"
             onClick={retry}
-            className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary"
+            className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
           >
             <RotateCcw aria-hidden="true" className="h-4 w-4" />
             {t("content:generic.retryImage")}

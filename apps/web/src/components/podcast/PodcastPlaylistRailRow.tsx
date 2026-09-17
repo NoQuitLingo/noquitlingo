@@ -104,7 +104,7 @@ export default function PodcastPlaylistRailRow({
         setIsConfirmingDelete(false);
         onOpenPlaylist(playlist);
       }}
-      className="group/row flex min-h-20 cursor-pointer items-center gap-3 bg-surface-canvas/50 px-2 py-2.5 transition-colors hover:bg-surface-card/70 sm:gap-4"
+      className="group/row flex min-h-20 cursor-pointer items-center gap-3 bg-surface-canvas/50 px-2 py-2.5 transition-colors hover:bg-surface-cardHover/70 sm:gap-4"
     >
       <button
         type="button"
@@ -287,7 +287,7 @@ export default function PodcastPlaylistRailRow({
                 setRenameValue(playlist.name);
                 setIsEditingName(true);
               }}
-              className="pointer-events-none flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted opacity-0 transition-colors hover:bg-surface-raised hover:text-text-primary focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100"
+              className="pointer-events-none flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted opacity-0 transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100"
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>

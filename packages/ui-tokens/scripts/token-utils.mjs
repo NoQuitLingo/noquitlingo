@@ -65,6 +65,7 @@ export async function validateTokenRoot(root = PACKAGE_ROOT) {
       }
     }
     validateThemeOverrides(token, model.byName);
+    validateTargetOverrides(token, model.byName);
   }
 
   for (const token of model.tokens) {
@@ -112,6 +113,17 @@ export async function loadTokenModel(root = PACKAGE_ROOT) {
         resolveTokenValue(token, byName, [], themeId),
       ]),
     );
+    const resolvedValuesByTarget = Object.fromEntries(
+      ["web", "rn"].map((target) => [
+        target,
+        Object.fromEntries(
+          themeIds.map((themeId) => [
+            themeId,
+            resolveTokenValue(token, byName, [], themeId, target),
+          ]),
+        ),
+      ]),
+    );
     const rgbTriplets = Object.fromEntries(
       themeIds.map((themeId) => [
         themeId,
@@ -125,6 +137,7 @@ export async function loadTokenModel(root = PACKAGE_ROOT) {
       name: token.path.join("-"),
       resolvedValue: resolvedValues[defaultThemeId],
       resolvedValues,
+      resolvedValuesByTarget,
       rgbTriplet: rgbTriplets[defaultThemeId],
       rgbTriplets,
     };
@@ -210,7 +223,9 @@ function buildCssVariables(model) {
         : `[data-theme="${theme.id}"]`;
     lines.push(`${selector} {`, `  color-scheme: ${theme.colorScheme};`);
     for (const token of model.tokens) {
-      const value = formatCssValue(token.resolvedValues[theme.id]);
+      const value = formatCssValue(
+        getResolvedValueForTarget(token, "web", theme.id),
+      );
       lines.push(`  --${token.name}: ${value};`);
     }
     lines.push("}", "");
@@ -231,7 +246,10 @@ function buildCssRgbVariables(model) {
         : `[data-theme="${theme.id}"]`;
     lines.push(`${selector} {`);
     for (const token of model.tokens) {
-      const rgbTriplet = token.rgbTriplets[theme.id];
+      const rgbTriplet =
+        token.type === "color"
+          ? webRgbTriplet(getResolvedValueForTarget(token, "web", theme.id))
+          : null;
       if (rgbTriplet) {
         lines.push(`  --${token.name}-rgb: ${rgbTriplet};`);
       }
@@ -240,6 +258,16 @@ function buildCssRgbVariables(model) {
   }
 
   return lines.join("\n");
+}
+
+function webRgbTriplet(value) {
+  const hex = hexToRgbTriplet(value);
+  if (hex) return hex;
+  if (value === "transparent") return "0 0 0";
+  const rgba = String(value).match(
+    /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*[\d.]+)?\s*\)$/,
+  );
+  return rgba ? rgba.slice(1, 4).join(" ") : null;
 }
 
 function buildTailwindPreset(model) {
@@ -254,7 +282,7 @@ function buildTailwindPresetMjs(model) {
 
 function buildTailwindPresetObject(model, target) {
   const get = createTokenGetter(model, target);
-  const rgb = (path) => toTailwindColorVar(model, path);
+  const rgb = (path) => toTailwindColorVar(model, path, target);
   const raw = (path) => toTailwindVar(model, path);
 
   return {
@@ -263,6 +291,7 @@ function buildTailwindPresetObject(model, target) {
         colors: {
           surface: {
             canvas: rgb("color.surface.canvas"),
+            desktopCanvas: rgb("color.surface.desktopCanvas"),
             subtle: rgb("color.surface.subtle"),
             page: rgb("color.surface.page"),
             card: rgb("color.surface.card"),
@@ -294,35 +323,36 @@ function buildTailwindPresetObject(model, target) {
             strong: rgb("color.border.strong"),
             hover: rgb("color.border.hover"),
             focus: rgb("color.border.focus"),
+            input: rgb("color.border.input"),
           },
-          focus: mapColorGroup(get, "color.focus", ["ring", "ringOffset"]),
+          focus: mapColorGroup(rgb, "color.focus", ["ring", "ringOffset"]),
           action: {
-            primary: mapColorGroup(get, "color.action.primary", [
+            primary: mapColorGroup(rgb, "color.action.primary", [
               "bg",
               "bgHover",
               "bgPressed",
               "fg",
               "border",
             ]),
-            secondary: mapColorGroup(get, "color.action.secondary", [
+            secondary: mapColorGroup(rgb, "color.action.secondary", [
               "bg",
               "bgHover",
               "bgPressed",
               "fg",
               "border",
             ]),
-            info: mapColorGroup(get, "color.action.info", [
+            info: mapColorGroup(rgb, "color.action.info", [
               "bg",
               "fg",
               "border",
             ]),
-            ghost: mapColorGroup(get, "color.action.ghost", [
+            ghost: mapColorGroup(rgb, "color.action.ghost", [
               "bg",
               "bgHover",
               "fg",
               "border",
             ]),
-            destructive: mapColorGroup(get, "color.action.destructive", [
+            destructive: mapColorGroup(rgb, "color.action.destructive", [
               "bg",
               "bgHover",
               "bgPressed",
@@ -365,7 +395,7 @@ function buildTailwindPresetObject(model, target) {
             },
           },
           data: {
-            series: mapColorGroup(get, "color.data.series", [
+            series: mapColorGroup(rgb, "color.data.series", [
               "1",
               "2",
               "3",
@@ -375,7 +405,7 @@ function buildTailwindPresetObject(model, target) {
               "7",
               "8",
             ]),
-            studyTime: mapColorGroup(get, "color.data.studyTime", [
+            studyTime: mapColorGroup(rgb, "color.data.studyTime", [
               "reading",
               "sentence",
               "visual",
@@ -389,7 +419,7 @@ function buildTailwindPresetObject(model, target) {
             negative: rgb("color.data.negative"),
             neutral: rgb("color.data.neutral"),
             warning: rgb("color.data.warning"),
-            heatmap: mapColorGroup(get, "color.data.heatmap", [
+            heatmap: mapColorGroup(rgb, "color.data.heatmap", [
               "0",
               "1",
               "2",
@@ -410,7 +440,7 @@ function buildTailwindPresetObject(model, target) {
               "analytics",
             ].map((key) => [
               key,
-              mapColorGroup(get, `color.category.${key}`, [
+              mapColorGroup(rgb, `color.category.${key}`, [
                 "bg",
                 "fg",
                 "border",
@@ -418,55 +448,55 @@ function buildTailwindPresetObject(model, target) {
             ]),
           ),
           learning: {
-            lookup: mapColorGroup(get, "color.learning.lookup", [
+            lookup: mapColorGroup(rgb, "color.learning.lookup", [
               "bg",
               "fg",
               "border",
             ]),
-            wordHighlight: mapColorGroup(get, "color.learning.wordHighlight", [
+            wordHighlight: mapColorGroup(rgb, "color.learning.wordHighlight", [
               "bg",
               "fg",
               "border",
             ]),
             phraseHighlight: mapColorGroup(
-              get,
+              rgb,
               "color.learning.phraseHighlight",
               ["bg", "fg", "border"],
             ),
-            collocation: mapColorGroup(get, "color.learning.collocation", [
+            collocation: mapColorGroup(rgb, "color.learning.collocation", [
               "underline",
             ]),
             dictionaryMatch: mapColorGroup(
-              get,
+              rgb,
               "color.learning.dictionaryMatch",
               ["bg", "fg", "border"],
             ),
-            mastered: mapColorGroup(get, "color.learning.mastered", [
+            mastered: mapColorGroup(rgb, "color.learning.mastered", [
               "bg",
               "fg",
               "border",
             ]),
-            reviewDue: mapColorGroup(get, "color.learning.reviewDue", [
+            reviewDue: mapColorGroup(rgb, "color.learning.reviewDue", [
               "bg",
               "fg",
               "border",
             ]),
-            reviewOverdue: mapColorGroup(get, "color.learning.reviewOverdue", [
+            reviewOverdue: mapColorGroup(rgb, "color.learning.reviewOverdue", [
               "bg",
               "fg",
               "border",
             ]),
             transcriptCurrent: mapColorGroup(
-              get,
+              rgb,
               "color.learning.transcriptCurrent",
               ["bg", "fg", "border"],
             ),
             audioActiveLine: mapColorGroup(
-              get,
+              rgb,
               "color.learning.audioActiveLine",
               ["bg", "fg", "border"],
             ),
-            grammar: mapColorGroup(get, "color.learning.grammar", [
+            grammar: mapColorGroup(rgb, "color.learning.grammar", [
               "past",
               "present",
               "future",
@@ -513,6 +543,7 @@ function buildJsIndex(model) {
     value: token.value,
     resolvedValue: token.resolvedValue,
     resolvedValues: token.resolvedValues,
+    resolvedValuesByTarget: token.resolvedValuesByTarget,
     description: token.description ?? "",
     extensions: token.extensions ?? {},
   }));
@@ -528,7 +559,7 @@ function buildThemeIdUnion(model) {
 }
 
 function buildJsTypes(model) {
-  return `export declare const themeIds: readonly ${buildThemeIdTuple(model)};\nexport type TokenThemeId = (typeof themeIds)[number];\nexport declare const defaultThemeId: TokenThemeId;\nexport interface ThemeDescriptor {\n  id: TokenThemeId;\n  colorScheme: "light" | "dark";\n}\nexport declare const themeDescriptors: readonly ThemeDescriptor[];\nexport interface GeneratedToken {\n  name: string;\n  path: string[];\n  type: string;\n  value: unknown;\n  resolvedValue: unknown;\n  resolvedValues: Record<TokenThemeId, unknown>;\n  description: string;\n  extensions: Record<string, unknown>;\n}\nexport declare const tokens: GeneratedToken[];\nexport default tokens;\n`;
+  return `export declare const themeIds: readonly ${buildThemeIdTuple(model)};\nexport type TokenThemeId = (typeof themeIds)[number];\nexport declare const defaultThemeId: TokenThemeId;\nexport interface ThemeDescriptor {\n  id: TokenThemeId;\n  colorScheme: "light" | "dark";\n}\nexport declare const themeDescriptors: readonly ThemeDescriptor[];\nexport interface GeneratedToken {\n  name: string;\n  path: string[];\n  type: string;\n  value: unknown;\n  resolvedValue: unknown;\n  resolvedValues: Record<TokenThemeId, unknown>;\n  resolvedValuesByTarget: Record<"web" | "rn", Record<TokenThemeId, unknown>>;\n  description: string;\n  extensions: Record<string, unknown>;\n}\nexport declare const tokens: GeneratedToken[];\nexport default tokens;\n`;
 }
 
 function buildTsTokens(model) {
@@ -575,7 +606,9 @@ function buildRnShadows(model) {
           .filter((token) => token.path[0] === "shadow")
           .map((token) => [
             token.path.slice(1).join("."),
-            transformToRnShadow(token.resolvedValues[themeId]),
+            transformToRnShadow(
+              getResolvedValueForTarget(token, "rn", themeId),
+            ),
           ]),
       ),
     ]),
@@ -659,9 +692,11 @@ function buildNativeWindThemeVars(model) {
       for (const token of model.tokens) {
         if (token.type !== "color") continue;
         variables[`--${token.name}`] = formatCssValue(
-          token.resolvedValues[themeId],
+          getResolvedValueForTarget(token, "rn", themeId),
         );
-        const rgbTriplet = token.rgbTriplets[themeId];
+        const rgbTriplet = hexToRgbTriplet(
+          getResolvedValueForTarget(token, "rn", themeId),
+        );
         if (rgbTriplet) {
           variables[`--${token.name}-rgb`] = rgbTriplet;
         }
@@ -702,7 +737,11 @@ function buildDocsTable(model) {
       ]),
     ),
     webCssVar: `--${token.name}`,
-    webRgbVar: token.rgbTriplet ? `--${token.name}-rgb` : null,
+    webRgbVar:
+      token.type === "color" &&
+      webRgbTriplet(getResolvedValueForTarget(token, "web"))
+        ? `--${token.name}-rgb`
+        : null,
     description: token.description ?? "",
     extensions: token.extensions ?? {},
     generatedOutputs: getGeneratedOutputsForToken(token),
@@ -752,7 +791,7 @@ function buildDocsManifest(model, files) {
 }
 
 function buildRnTokenObject(model, themeId = model.defaultThemeId) {
-  const get = createTokenGetter(model, null, themeId);
+  const get = createTokenGetter(model, "rn", themeId);
   const rgbComma = (path) => hexToRgbTriplet(get(path))?.replaceAll(" ", ", ");
   const numberPx = (path) =>
     Number.parseFloat(String(get(path)).replace("px", ""));
@@ -1015,19 +1054,25 @@ function buildNativeWindFallbackObject(model, themeId = model.defaultThemeId) {
   );
 }
 
-function mapColorGroup(get, prefix, keys) {
+function mapColorGroup(color, prefix, keys) {
   return Object.fromEntries(
-    keys.map((key) => {
-      const path = `${prefix}.${key}`;
-      get(path);
-      return [key, toTailwindColorVarFromPath(path)];
-    }),
+    keys.map((key) => [key, color(`${prefix}.${key}`)]),
   );
 }
 
-function toTailwindColorVar(model, path) {
-  const get = createTokenGetter(model);
-  get(path);
+function toTailwindColorVar(model, path, target = "web") {
+  const token = model.tokens.find((entry) => entry.path.join(".") === path);
+  if (!token) throw new Error(`Missing token: ${path}`);
+  if (
+    target === "web" &&
+    model.themeIds.some(
+      (themeId) =>
+        !hexToRgbTriplet(getResolvedValueForTarget(token, target, themeId)),
+    )
+  ) {
+    // Preserve a token's own alpha in addition to Tailwind opacity modifiers.
+    return `color-mix(in srgb, var(--${pathToCssVarName(path)}) calc(<alpha-value> * 100%), transparent)`;
+  }
   return toTailwindColorVarFromPath(path);
 }
 
@@ -1088,11 +1133,11 @@ function createTokenGetter(
 }
 
 function getResolvedValueForTarget(token, target, themeId = defaultThemeId) {
-  if (target) {
-    const targets = getLumoralingoExtensions(token.extensions)?.targets;
-    if (targets && Object.hasOwn(targets, target)) return targets[target];
-  }
-  return token.resolvedValues?.[themeId] ?? token.resolvedValue;
+  return (
+    token.resolvedValuesByTarget?.[target]?.[themeId] ??
+    token.resolvedValues?.[themeId] ??
+    token.resolvedValue
+  );
 }
 
 function createTokenLookup(model) {
@@ -1126,7 +1171,7 @@ function buildComponentStyleObject(
 }
 
 function formatStyleToken(token, themeId = defaultThemeId) {
-  const resolvedValue = token.resolvedValues?.[themeId] ?? token.resolvedValue;
+  const resolvedValue = getResolvedValueForTarget(token, "rn", themeId);
   const opacity = getLumoralingoExtensions(token.extensions)?.opacity;
   if (token.type === "color" && typeof opacity === "number") {
     const rgb = hexToRgbTriplet(resolvedValue)?.replaceAll(" ", ", ");
@@ -1182,28 +1227,36 @@ function resolveTokenValue(
   byName,
   stack = [],
   themeId = defaultThemeId,
+  target = null,
 ) {
-  const sourceValue = getTokenValueForTheme(token, themeId);
+  const sourceValue = getTokenValueForTheme(token, themeId, target);
   const aliasPath = getAliasPath(sourceValue);
   if (!aliasPath) {
-    return resolveCompositeTokenValue(sourceValue, byName, stack, themeId);
+    return resolveCompositeTokenValue(
+      sourceValue,
+      byName,
+      stack,
+      themeId,
+      target,
+    );
   }
   if (stack.includes(aliasPath)) {
     throw new Error(
       `Circular token alias: ${[...stack, aliasPath].join(" -> ")}`,
     );
   }
-  const target = byName.get(aliasPath);
-  if (!target) throw new Error(`Missing token alias target: ${aliasPath}`);
+  const aliasToken = byName.get(aliasPath);
+  if (!aliasToken) throw new Error(`Missing token alias target: ${aliasPath}`);
   return resolveTokenValue(
-    target,
+    aliasToken,
     byName,
     [...stack, token.path.join(".")],
     themeId,
+    target,
   );
 }
 
-function resolveCompositeTokenValue(value, byName, stack, themeId) {
+function resolveCompositeTokenValue(value, byName, stack, themeId, target) {
   const aliasPath = getAliasPath(value);
   if (aliasPath) {
     if (stack.includes(aliasPath)) {
@@ -1211,28 +1264,43 @@ function resolveCompositeTokenValue(value, byName, stack, themeId) {
         `Circular token alias: ${[...stack, aliasPath].join(" -> ")}`,
       );
     }
-    const target = byName.get(aliasPath);
-    if (!target) throw new Error(`Missing token alias target: ${aliasPath}`);
-    return resolveTokenValue(target, byName, stack, themeId);
+    const aliasToken = byName.get(aliasPath);
+    if (!aliasToken)
+      throw new Error(`Missing token alias target: ${aliasPath}`);
+    return resolveTokenValue(aliasToken, byName, stack, themeId, target);
   }
   if (Array.isArray(value)) {
     return value.map((item) =>
-      resolveCompositeTokenValue(item, byName, stack, themeId),
+      resolveCompositeTokenValue(item, byName, stack, themeId, target),
     );
   }
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
-        resolveCompositeTokenValue(item, byName, stack, themeId),
+        resolveCompositeTokenValue(item, byName, stack, themeId, target),
       ]),
     );
   }
   return value;
 }
 
-function getTokenValueForTheme(token, themeId) {
-  const themeValues = getLumoralingoExtensions(token.extensions)?.themes;
+function getTokenValueForTheme(token, themeId, target = null) {
+  const extensions = getLumoralingoExtensions(token.extensions);
+  const targetValue = extensions?.targets?.[target];
+  if (targetValue !== undefined) {
+    if (
+      isPlainObject(targetValue) &&
+      ("value" in targetValue || "themes" in targetValue)
+    ) {
+      if (Object.hasOwn(targetValue.themes ?? {}, themeId))
+        return targetValue.themes[themeId];
+      if (Object.hasOwn(targetValue, "value")) return targetValue.value;
+    } else {
+      return targetValue;
+    }
+  }
+  const themeValues = extensions?.themes;
   if (themeValues && Object.hasOwn(themeValues, themeId)) {
     return themeValues[themeId];
   }
@@ -1297,31 +1365,78 @@ function validateThemeOverrides(token, byName) {
   }
 }
 
+function validateTargetOverrides(token, byName) {
+  const targets = getLumoralingoExtensions(token.extensions)?.targets;
+  if (targets === undefined) return;
+  if (!isPlainObject(targets))
+    throw new Error(
+      `target overrides must be an object: ${token.path.join(".")}`,
+    );
+  for (const [target, override] of Object.entries(targets)) {
+    if (!["web", "rn"].includes(target))
+      throw new Error(
+        `unknown target "${target}" on token: ${token.path.join(".")}`,
+      );
+    const structured =
+      isPlainObject(override) && ("value" in override || "themes" in override);
+    const values = structured
+      ? [override.value].filter((value) => value !== undefined)
+      : [override];
+    if (structured && override.themes !== undefined) {
+      validateThemeOverrides(
+        {
+          ...token,
+          extensions: { "com.lumoralingo": { themes: override.themes } },
+        },
+        byName,
+      );
+      values.push(...Object.values(override.themes));
+    }
+    for (const value of values) {
+      const alias = getAliasPath(value);
+      if (isSemanticToken(token) && !isPrimitiveAlias(alias, byName))
+        throw new Error(
+          `semantic target overrides must alias primitive tokens: ${token.path.join(".")} (${target})`,
+        );
+      if (isComponentColorToken(token) && !isSemanticAlias(alias, byName))
+        throw new Error(
+          `component target overrides must alias semantic tokens: ${token.path.join(".")} (${target})`,
+        );
+    }
+  }
+}
+
 function validateRequiredThemeContrast(model) {
   const tokenByPath = new Map(
     model.tokens.map((token) => [token.path.join("."), token]),
   );
-  for (const themeId of model.themeIds) {
-    for (const [
-      foregroundPath,
-      backgroundPath,
-      minimum,
-    ] of REQUIRED_THEME_CONTRAST_PAIRS) {
-      const foreground =
-        tokenByPath.get(foregroundPath)?.resolvedValues[themeId];
-      const background =
-        tokenByPath.get(backgroundPath)?.resolvedValues[themeId];
-      if (foreground === undefined || background === undefined) continue;
-      const ratio = colorContrastRatio(foreground, background);
-      if (ratio === null) {
-        throw new Error(
-          `theme contrast tokens must resolve to hex colors: ${foregroundPath} on ${backgroundPath} (${themeId})`,
-        );
-      }
-      if (ratio < minimum) {
-        throw new Error(
-          `theme contrast ${foregroundPath} on ${backgroundPath} is ${ratio.toFixed(2)}; expected at least ${minimum} (${themeId})`,
-        );
+  for (const target of [null, "web", "rn"]) {
+    for (const themeId of model.themeIds) {
+      for (const [
+        foregroundPath,
+        backgroundPath,
+        minimum,
+      ] of REQUIRED_THEME_CONTRAST_PAIRS) {
+        const foregroundToken = tokenByPath.get(foregroundPath);
+        const backgroundToken = tokenByPath.get(backgroundPath);
+        const foreground =
+          foregroundToken &&
+          getResolvedValueForTarget(foregroundToken, target, themeId);
+        const background =
+          backgroundToken &&
+          getResolvedValueForTarget(backgroundToken, target, themeId);
+        if (foreground === undefined || background === undefined) continue;
+        const ratio = colorContrastRatio(foreground, background);
+        if (ratio === null) {
+          throw new Error(
+            `theme contrast tokens must resolve to hex colors: ${foregroundPath} on ${backgroundPath} (${themeId})`,
+          );
+        }
+        if (ratio < minimum) {
+          throw new Error(
+            `theme contrast ${foregroundPath} on ${backgroundPath} is ${ratio.toFixed(2)}; expected at least ${minimum} (${themeId})`,
+          );
+        }
       }
     }
   }

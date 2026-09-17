@@ -221,7 +221,7 @@ export default function PlaylistPickerDialog({
                   <button
                     key={playlist.id}
                     onClick={() => void addToPlaylist(playlist)}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-start hover:bg-surface-raised"
+                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-start hover:bg-surface-raisedHover"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm text-text-primary">

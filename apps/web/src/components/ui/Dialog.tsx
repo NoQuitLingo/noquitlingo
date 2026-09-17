@@ -99,7 +99,7 @@ export const Dialog = ({
             type="button"
             onClick={handleClose}
             disabled={closeDisabled}
-            className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg disabled:cursor-not-allowed disabled:opacity-50"
             aria-label={t("common:a11y.closeDialog")}
           >
             <X className="w-5 h-5" />
@@ -131,13 +131,13 @@ export const DialogButton = ({
 }: DialogButtonProps) => {
   const variants: Record<NonNullable<DialogButtonProps["variant"]>, string> = {
     primary:
-      "bg-action-primary-bg text-text-inverse hover:bg-action-primary-bg/90",
+      "bg-action-primary-bg text-action-primary-fg enabled:hover:bg-action-primary-bgHover enabled:active:bg-action-primary-bgPressed",
     danger:
-      "bg-status-error-fg/10 text-status-error-fg hover:bg-status-error-fg/20 border border-status-error-fg/20",
+      "bg-status-error-fg/10 text-status-error-fg enabled:hover:bg-status-error-fg/20 enabled:active:bg-status-error-fg/30 border border-status-error-fg/20",
     secondary:
-      "border border-border-default bg-surface-card text-text-primary hover:bg-surface-raised",
+      "border border-border-input bg-surface-card text-text-primary enabled:hover:bg-surface-raisedHover enabled:active:bg-action-secondary-bgHover",
     ghost:
-      "bg-transparent text-text-muted hover:text-text-primary hover:bg-surface-raised",
+      "bg-transparent text-text-primary enabled:hover:bg-surface-raisedHover enabled:active:bg-action-secondary-bgHover",
   };
 
   return (
@@ -146,8 +146,9 @@ export const DialogButton = ({
       onClick={onClick}
       disabled={disabled}
       className={`
-                inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-colors
-                disabled:opacity-50 disabled:cursor-not-allowed
+                inline-flex h-9 items-center gap-1.5 px-4 py-2 rounded-md text-sm font-medium transition-colors
+                focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50
+                disabled:pointer-events-none disabled:opacity-50
                 ${variants[variant]}
             `}
     >

@@ -5,6 +5,7 @@ module.exports = {
       colors: {
         surface: {
           canvas: "rgb(var(--color-surface-canvas-rgb) / <alpha-value>)",
+          desktopCanvas: "rgb(var(--color-surface-desktopCanvas-rgb) / <alpha-value>)",
           subtle: "rgb(var(--color-surface-subtle-rgb) / <alpha-value>)",
           page: "rgb(var(--color-surface-page-rgb) / <alpha-value>)",
           card: "rgb(var(--color-surface-card-rgb) / <alpha-value>)",
@@ -30,12 +31,13 @@ module.exports = {
           linkHover: "rgb(var(--color-text-linkHover-rgb) / <alpha-value>)"
         },
         border: {
-          DEFAULT: "rgb(var(--color-border-default-rgb) / <alpha-value>)",
-          default: "rgb(var(--color-border-default-rgb) / <alpha-value>)",
-          subtle: "rgb(var(--color-border-subtle-rgb) / <alpha-value>)",
-          strong: "rgb(var(--color-border-strong-rgb) / <alpha-value>)",
-          hover: "rgb(var(--color-border-hover-rgb) / <alpha-value>)",
-          focus: "rgb(var(--color-border-focus-rgb) / <alpha-value>)"
+          DEFAULT: "color-mix(in srgb, var(--color-border-default) calc(<alpha-value> * 100%), transparent)",
+          default: "color-mix(in srgb, var(--color-border-default) calc(<alpha-value> * 100%), transparent)",
+          subtle: "color-mix(in srgb, var(--color-border-subtle) calc(<alpha-value> * 100%), transparent)",
+          strong: "color-mix(in srgb, var(--color-border-strong) calc(<alpha-value> * 100%), transparent)",
+          hover: "color-mix(in srgb, var(--color-border-hover) calc(<alpha-value> * 100%), transparent)",
+          focus: "rgb(var(--color-border-focus-rgb) / <alpha-value>)",
+          input: "color-mix(in srgb, var(--color-border-input) calc(<alpha-value> * 100%), transparent)"
         },
         focus: {
           ring: "rgb(var(--color-focus-ring-rgb) / <alpha-value>)",
@@ -54,7 +56,7 @@ module.exports = {
             bgHover: "rgb(var(--color-action-secondary-bgHover-rgb) / <alpha-value>)",
             bgPressed: "rgb(var(--color-action-secondary-bgPressed-rgb) / <alpha-value>)",
             fg: "rgb(var(--color-action-secondary-fg-rgb) / <alpha-value>)",
-            border: "rgb(var(--color-action-secondary-border-rgb) / <alpha-value>)"
+            border: "color-mix(in srgb, var(--color-action-secondary-border) calc(<alpha-value> * 100%), transparent)"
           },
           info: {
             bg: "rgb(var(--color-action-info-bg-rgb) / <alpha-value>)",
@@ -62,10 +64,10 @@ module.exports = {
             border: "rgb(var(--color-action-info-border-rgb) / <alpha-value>)"
           },
           ghost: {
-            bg: "rgb(var(--color-action-ghost-bg-rgb) / <alpha-value>)",
+            bg: "color-mix(in srgb, var(--color-action-ghost-bg) calc(<alpha-value> * 100%), transparent)",
             bgHover: "rgb(var(--color-action-ghost-bgHover-rgb) / <alpha-value>)",
             fg: "rgb(var(--color-action-ghost-fg-rgb) / <alpha-value>)",
-            border: "rgb(var(--color-action-ghost-border-rgb) / <alpha-value>)"
+            border: "color-mix(in srgb, var(--color-action-ghost-border) calc(<alpha-value> * 100%), transparent)"
           },
           destructive: {
             bg: "rgb(var(--color-action-destructive-bg-rgb) / <alpha-value>)",

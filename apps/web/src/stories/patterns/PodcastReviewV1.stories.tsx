@@ -127,7 +127,7 @@ function PlayerHeader() {
         <button
           type="button"
           aria-label="Back"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
         >
           <BackArrowIcon className="h-4 w-4" />
         </button>
@@ -165,7 +165,7 @@ function SmallIconButton({
       className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 ${
         active
           ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
-          : "border-border bg-surface-card text-text-muted hover:bg-surface-raised hover:text-text-primary"
+          : "border-border bg-surface-card text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
       }`}
     >
       {children}
@@ -635,7 +635,7 @@ function FirstLearningFixture() {
                   setAnswered([]);
                 }}
                 aria-label="Restart prototype"
-                className="mx-auto mt-6 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-canvas text-text-secondary hover:bg-surface-raised"
+                className="mx-auto mt-6 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-canvas text-text-secondary hover:bg-surface-raisedHover"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>

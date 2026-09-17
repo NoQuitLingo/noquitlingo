@@ -242,7 +242,7 @@ export function SourceDetailPanel({
                     type="button"
                     aria-label={mode.title}
                     onClick={() => onNavigateMode(mode.path)}
-                    className={`group flex min-h-[148px] flex-col items-start px-5 py-6 text-start transition-colors hover:bg-surface-card/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/50 sm:px-6 ${
+                    className={`group flex min-h-[148px] flex-col items-start px-5 py-6 text-start transition-colors hover:bg-surface-cardHover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/50 sm:px-6 ${
                       index > 0
                         ? "border-t border-border-default sm:border-s sm:border-t-0"
                         : ""

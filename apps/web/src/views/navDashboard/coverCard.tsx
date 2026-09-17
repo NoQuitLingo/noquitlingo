@@ -64,7 +64,7 @@ const isAudiobookItem = (item: CoverCardItem) => {
 };
 
 export const backButtonClass =
-  "inline-flex items-center gap-2 rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-semibold text-text-primary shadow-soft backdrop-blur-xl transition hover:bg-surface-raised";
+  "inline-flex items-center gap-2 rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-semibold text-text-primary shadow-soft backdrop-blur-xl transition hover:bg-surface-raisedHover";
 
 export const elevatedCardClass =
   "rounded-2xl border border-border bg-surface-card/95 shadow-card backdrop-blur-xl";

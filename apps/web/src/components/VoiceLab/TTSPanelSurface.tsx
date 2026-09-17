@@ -101,7 +101,7 @@ export function TTSPanelSurface({
               <a
                 href={state.audioUrl}
                 download={downloadName}
-                className="inline-flex items-center rounded-xl px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
+                className="inline-flex items-center rounded-xl px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
               >
                 <Download size={14} className="me-2" />
                 {t("voice:lab.ttsTool.download")}

@@ -51,7 +51,7 @@ export function AppTopNavTabList({
               className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-semibold ${
                 active
                   ? "bg-action-primary-bg text-text-inverse"
-                  : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                  : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -65,19 +65,20 @@ export function AppTopNavTabList({
 
   return (
     <div
-      className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-card p-1 lg:flex"
+      className="hidden items-center gap-1 lg:flex"
       style={desktopNoDragRegionStyle}
     >
       {APP_TOP_NAV_TABS.map((tab) => {
         const Icon = tab.icon;
         const active = activeTab === tab.id;
+        // Route-owned headers remount under the pointer; do not replay a background fade.
         return (
           <button
             key={tab.id}
             type="button"
             aria-current={active ? "page" : undefined}
             onClick={() => onTabClick(tab.id, tab.path)}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-[color] hover:bg-action-ghost-bgHover active:bg-action-ghost-bgHover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
               active
                 ? "text-action-primary-bg"
                 : "text-text-muted hover:text-text-primary"
@@ -197,7 +198,7 @@ export default function AppTopNav({
     <>
       <nav
         data-lumoralingo-app-top-nav="true"
-        className="sticky top-0 z-50 hidden border-b border-border-default/80 bg-surface-canvas/90 py-2.5 backdrop-blur-md lg:block"
+        className="sticky top-0 z-50 hidden border-b border-surface-desktopCanvas bg-surface-desktopCanvas py-2.5 lg:block"
         style={desktopShell ? desktopDragRegionStyle : undefined}
       >
         <div className="relative flex min-h-10 w-full items-center px-5 lg:px-10">

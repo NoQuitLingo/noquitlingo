@@ -160,7 +160,7 @@ const PodcastFavoriteSortControls = memo(function PodcastFavoriteSortControls({
         className={`px-3 py-1.5 rounded-lg border text-xs transition ${
           selectedSortMode === "favorite-time"
             ? "border-transparent text-action-primary-bg bg-action-primary-bg/10"
-            : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
+            : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover"
         }`}
       >
         {t("podcast:favorites.sortByTime")}
@@ -172,7 +172,7 @@ const PodcastFavoriteSortControls = memo(function PodcastFavoriteSortControls({
         className={`px-3 py-1.5 rounded-lg border text-xs transition ${
           selectedSortMode === "channel-grouped"
             ? "border-transparent text-action-primary-bg bg-action-primary-bg/10"
-            : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
+            : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover"
         }`}
       >
         {t("podcast:favorites.groupByChannel")}
@@ -238,7 +238,7 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
                   type="button"
                   onClick={() => onToggleFeedCollapsed(row.feed.id)}
                   aria-expanded={!row.isCollapsed}
-                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-canvas/40 px-4 py-2.5 text-start text-sm text-text-primary transition hover:border-border hover:bg-surface-raised/60"
+                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-canvas/40 px-4 py-2.5 text-start text-sm text-text-primary transition hover:border-border hover:bg-surface-raisedHover/60"
                 >
                   <span className="min-w-0 flex items-center gap-2">
                     {row.isCollapsed ? (
@@ -1313,7 +1313,7 @@ export default function PodcastFavoritesView() {
           </p>
           <button
             onClick={() => navigate("/podcast")}
-            className="px-5 py-2 rounded-lg border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
+            className="px-5 py-2 rounded-lg border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover"
           >
             {t("podcast:favorites.goToLibrary")}
           </button>

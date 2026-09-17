@@ -78,8 +78,8 @@ const resumeEpisode = {
 function mockPlaylistRowRects() {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
     function getBoundingClientRect(this: HTMLElement) {
-      const episodeId = this.closest<HTMLElement>("[data-episode-id]")?.dataset
-        .episodeId;
+      const episodeId =
+        this.closest<HTMLElement>("[data-episode-id]")?.dataset.episodeId;
       const top = episodeId === "43" ? 100 : 0;
       return new DOMRect(0, top, 400, 80);
     },
@@ -197,8 +197,8 @@ describe("PodcastPlaylistDetailView", () => {
       isDefault: false,
       items: [{ episodeId: 43 }, { episodeId: 42 }],
     };
-    let resolveReorder: (value: typeof reorderedPlaylist) => void =
-      () => undefined;
+    let resolveReorder: (value: typeof reorderedPlaylist) => void = () =>
+      undefined;
     mocks.reorderEpisodeInPlaylist.mockReturnValueOnce(
       new Promise((resolve) => {
         resolveReorder = resolve;
@@ -225,9 +225,9 @@ describe("PodcastPlaylistDetailView", () => {
 
     await waitFor(() => {
       expect(mocks.reorderEpisodeInPlaylist).toHaveBeenCalledTimes(1);
-      expect(
-        screen.getAllByRole("button", { name: /^Reorder / }),
-      ).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: /^Reorder / })).toHaveLength(
+        2,
+      );
     });
     for (const handle of screen.getAllByRole("button", { name: /^Reorder / })) {
       expect(handle).toBeDisabled();
@@ -266,7 +266,7 @@ describe("PodcastPlaylistDetailView", () => {
       "rounded-lg",
       "border-border-subtle",
       "bg-surface-canvas/40",
-      "hover:bg-surface-raised/60",
+      "hover:bg-surface-raisedHover/60",
     );
     expect(firstRow).not.toHaveClass("bg-surface-card");
     expect(firstRow?.parentElement).toHaveClass("space-y-2");
@@ -294,6 +294,6 @@ describe("PodcastPlaylistDetailView", () => {
     ).toHaveAttribute("aria-roledescription", "sortable");
     expect(
       screen.getByRole("button", { name: "Reorder Current episode" }),
-    ).not.toHaveClass("hover:bg-surface-raised", "hover:border-border");
+    ).not.toHaveClass("hover:bg-surface-raisedHover", "hover:border-border");
   });
 });

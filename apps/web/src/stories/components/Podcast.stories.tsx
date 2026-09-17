@@ -134,7 +134,7 @@ function PodcastFavoriteGroupedRowsFixture() {
                   return next;
                 })
               }
-              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-start text-sm text-text-primary transition hover:bg-surface-raised"
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-start text-sm text-text-primary transition hover:bg-surface-raisedHover"
             >
               <span className="min-w-0 flex items-center gap-2">
                 {collapsed ? (

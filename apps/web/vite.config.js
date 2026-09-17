@@ -6,10 +6,11 @@ import { tokens } from "@lumoralingo/ui-tokens/generated/ts";
 
 function resolveTokenColor(tokenPath) {
   const token = tokens.find((entry) => entry.path.join(".") === tokenPath);
-  if (!token || typeof token.resolvedValue !== "string") {
+  const value = token?.resolvedValuesByTarget.web.light;
+  if (typeof value !== "string") {
     throw new Error(`Missing generated color token: ${tokenPath}`);
   }
-  return token.resolvedValue;
+  return value;
 }
 
 const pwaThemeColor = resolveTokenColor("color.action.primary.bg");

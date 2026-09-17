@@ -1058,7 +1058,7 @@ const ReaderView = ({
         <header className="relative z-[60] min-h-16 border-b border-border/60 flex items-center justify-between px-2 sm:px-4 md:px-8 bg-surface-canvas/80 backdrop-blur-xl shrink-0">
           <button
             onClick={onBackToLibrary}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary"
           >
             <BackArrowIcon className="h-3.5 w-3.5" />
             <span>{t("reading:actions.back")}</span>
@@ -1103,7 +1103,7 @@ const ReaderView = ({
                           ? "cursor-not-allowed text-text-muted/50"
                           : showWordlistHighlights
                             ? "bg-action-primary-bg/20 text-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.2)]"
-                            : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                            : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
                       }`}
                       title={
                         wordbookSize > 0
@@ -1125,7 +1125,7 @@ const ReaderView = ({
                       className={`rounded-lg p-1.5 transition-all duration-200 ${
                         markerModeEnabled
                           ? "border border-category-reading-border/40 bg-category-reading-bg/20 text-category-reading-fg"
-                          : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                          : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
                       }`}
                       title={
                         markerModeEnabled
@@ -1140,7 +1140,7 @@ const ReaderView = ({
                       aria-label={t("reading:wordWise.toggle")}
                       aria-pressed={wordWiseEnabled}
                       title={t("reading:wordWise.shortcut")}
-                      className={`rounded-lg p-1.5 transition-colors ${wordWiseEnabled ? "bg-category-reading-bg/20 text-category-reading-fg" : "text-text-muted hover:bg-surface-raised hover:text-text-primary"}`}
+                      className={`rounded-lg p-1.5 transition-colors ${wordWiseEnabled ? "bg-category-reading-bg/20 text-category-reading-fg" : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"}`}
                     >
                       <Languages className="h-3.5 w-3.5" />
                     </button>
@@ -1156,7 +1156,7 @@ const ReaderView = ({
                     className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${
                       tocOpen
                         ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-                        : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
+                        : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover"
                     }`}
                     title={t("reading:actions.tableOfContents")}
                     aria-expanded={tocOpen}
@@ -1394,7 +1394,7 @@ const ReaderView = ({
         {showBackToTop && (
           <button
             onClick={handleScrollToTop}
-            className="absolute bottom-4 end-4 md:bottom-6 md:end-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-surface-card/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-surface-raised hover:text-text-primary"
+            className="absolute bottom-4 end-4 md:bottom-6 md:end-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-surface-card/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-surface-raisedHover hover:text-text-primary"
             title={t("reading:actions.backToTop")}
           >
             <ArrowUp className="h-3.5 w-3.5" />

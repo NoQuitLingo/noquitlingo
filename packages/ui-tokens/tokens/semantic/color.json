@@ -8,6 +8,33 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.950}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.core.white}",
+                "themes": {
+                  "dark": "{color.neutral.990}"
+                }
+              }
+            }
+          }
+        }
+      },
+      "desktopCanvas": {
+        "$value": "{color.core.white}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.975}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.core.white}",
+                "themes": {
+                  "dark": "{color.neutral.990}"
+                }
+              }
             }
           }
         }
@@ -19,6 +46,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.900}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.75}",
+                "themes": {
+                  "dark": "{color.neutral.850}"
+                }
+              }
             }
           }
         }
@@ -30,6 +65,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.950}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.core.white}",
+                "themes": {
+                  "dark": "{color.neutral.990}"
+                }
+              }
             }
           }
         }
@@ -41,6 +84,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.900}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.core.white}",
+                "themes": {
+                  "dark": "{color.neutral.925}"
+                }
+              }
             }
           }
         }
@@ -52,6 +103,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.800}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.75}",
+                "themes": {
+                  "dark": "{color.neutral.850}"
+                }
+              }
             }
           }
         }
@@ -63,6 +122,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.800}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.core.white}",
+                "themes": {
+                  "dark": "{color.neutral.925}"
+                }
+              }
             }
           }
         }
@@ -74,6 +141,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.700}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.75}",
+                "themes": {
+                  "dark": "{color.neutral.850}"
+                }
+              }
             }
           }
         }
@@ -85,6 +160,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.alpha.black.40}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.core.white}",
+                "themes": {
+                  "dark": "{color.neutral.925}"
+                }
+              }
             }
           }
         }
@@ -96,6 +179,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.800}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.75}",
+                "themes": {
+                  "dark": "{color.neutral.850}"
+                }
+              }
             }
           }
         }
@@ -107,6 +198,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.50}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.990}",
+                "themes": {
+                  "dark": "{color.neutral.25}"
+                }
+              }
             }
           }
         }
@@ -123,6 +222,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.950}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.core.white}",
+                  "themes": {
+                    "dark": "{color.neutral.990}"
+                  }
+                }
               }
             }
           }
@@ -134,6 +241,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.900}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.neutral.75}",
+                  "themes": {
+                    "dark": "{color.neutral.925}"
+                  }
+                }
               }
             }
           }
@@ -148,6 +263,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.50}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.990}",
+                "themes": {
+                  "dark": "{color.neutral.25}"
+                }
+              }
             }
           }
         }
@@ -159,6 +282,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.300}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.575}",
+                "themes": {
+                  "dark": "{color.neutral.425}"
+                }
+              }
             }
           }
         }
@@ -170,6 +301,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.400}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.575}",
+                "themes": {
+                  "dark": "{color.neutral.425}"
+                }
+              }
             }
           }
         }
@@ -181,6 +320,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.500}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.425}",
+                "themes": {
+                  "dark": "{color.neutral.575}"
+                }
+              }
             }
           }
         }
@@ -192,6 +339,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.900}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.25}",
+                "themes": {
+                  "dark": "{color.neutral.925}"
+                }
+              }
             }
           }
         }
@@ -203,6 +358,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.hue.blue.300}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.925}",
+                "themes": {
+                  "dark": "{color.neutral.225}"
+                }
+              }
             }
           }
         }
@@ -214,6 +377,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.hue.blue.200}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.990}",
+                "themes": {
+                  "dark": "{color.neutral.25}"
+                }
+              }
             }
           }
         }
@@ -227,6 +398,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.700}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.225}",
+                "themes": {
+                  "dark": "{color.alpha.white.10}"
+                }
+              }
             }
           }
         }
@@ -238,6 +417,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.800}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.225}",
+                "themes": {
+                  "dark": "{color.alpha.white.10}"
+                }
+              }
             }
           }
         }
@@ -249,6 +436,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.400}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.275}",
+                "themes": {
+                  "dark": "{color.alpha.white.20}"
+                }
+              }
             }
           }
         }
@@ -260,6 +455,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.200}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.425}",
+                "themes": {
+                  "dark": "{color.alpha.white.20}"
+                }
+              }
             }
           }
         }
@@ -271,6 +474,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.hue.blue.400}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.425}",
+                "themes": {
+                  "dark": "{color.neutral.575}"
+                }
+              }
             }
           }
         }
@@ -278,6 +489,25 @@
       "transparent": {
         "$value": "{color.core.transparent}",
         "$type": "color"
+      },
+      "input": {
+        "$value": "{color.neutral.250}",
+        "$type": "color",
+        "$extensions": {
+          "com.lumoralingo": {
+            "themes": {
+              "dark": "{color.neutral.700}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.225}",
+                "themes": {
+                  "dark": "{color.alpha.white.15}"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "action": {
@@ -289,6 +519,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.50}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.neutral.925}",
+                  "themes": {
+                    "dark": "{color.neutral.225}"
+                  }
+                }
               }
             }
           }
@@ -300,6 +538,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.200}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.neutral.850}",
+                  "themes": {
+                    "dark": "{color.neutral.275}"
+                  }
+                }
               }
             }
           }
@@ -311,6 +557,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.300}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.neutral.990}",
+                  "themes": {
+                    "dark": "{color.neutral.425}"
+                  }
+                }
               }
             }
           }
@@ -322,6 +576,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.950}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.neutral.25}",
+                  "themes": {
+                    "dark": "{color.neutral.925}"
+                  }
+                }
               }
             }
           }
@@ -333,6 +595,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.50}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.neutral.925}",
+                  "themes": {
+                    "dark": "{color.neutral.225}"
+                  }
+                }
               }
             }
           }
@@ -346,6 +616,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.700}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.neutral.75}",
+                  "themes": {
+                    "dark": "{color.neutral.850}"
+                  }
+                }
               }
             }
           }
@@ -357,6 +635,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.600}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.neutral.225}",
+                  "themes": {
+                    "dark": "{color.neutral.775}"
+                  }
+                }
               }
             }
           }
@@ -368,6 +654,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.800}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.neutral.275}",
+                  "themes": {
+                    "dark": "{color.neutral.725}"
+                  }
+                }
               }
             }
           }
@@ -379,6 +673,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.core.white}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.neutral.925}",
+                  "themes": {
+                    "dark": "{color.neutral.25}"
+                  }
+                }
               }
             }
           }
@@ -390,6 +692,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.700}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.core.transparent}",
+                  "themes": {
+                    "dark": "{color.core.transparent}"
+                  }
+                }
               }
             }
           }
@@ -449,6 +759,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.800}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.neutral.75}",
+                  "themes": {
+                    "dark": "{color.neutral.850}"
+                  }
+                }
               }
             }
           }
@@ -460,6 +778,14 @@
             "com.lumoralingo": {
               "themes": {
                 "dark": "{color.neutral.300}"
+              },
+              "targets": {
+                "web": {
+                  "value": "{color.neutral.925}",
+                  "themes": {
+                    "dark": "{color.neutral.25}"
+                  }
+                }
               }
             }
           }
@@ -794,6 +1120,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.hue.blue.400}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.neutral.425}",
+                "themes": {
+                  "dark": "{color.neutral.575}"
+                }
+              }
             }
           }
         }
@@ -805,6 +1139,14 @@
           "com.lumoralingo": {
             "themes": {
               "dark": "{color.neutral.950}"
+            },
+            "targets": {
+              "web": {
+                "value": "{color.core.white}",
+                "themes": {
+                  "dark": "{color.neutral.990}"
+                }
+              }
             }
           }
         }

@@ -1577,7 +1577,7 @@ export default function PodcastFeedDetailView() {
                   navigate("/podcast");
                 }
               }}
-              className="w-10 h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-all group"
+              className="w-10 h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover transition-all group"
               aria-label={t("podcast:feed.back")}
             >
               <BackArrowIcon className="w-5 h-5 transition-transform ltr:group-hover:-translate-x-0.5 rtl:group-hover:translate-x-0.5" />
@@ -1619,7 +1619,7 @@ export default function PodcastFeedDetailView() {
               type="button"
               onClick={() => handleRefresh()}
               disabled={isRefreshing}
-              className="absolute end-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-card/95 text-text-secondary backdrop-blur transition-colors hover:bg-surface-raised hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
+              className="absolute end-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-card/95 text-text-secondary backdrop-blur transition-colors hover:bg-surface-raisedHover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
               aria-label={t(
                 isRefreshing
                   ? "podcast:feed.refreshing"
@@ -1708,7 +1708,7 @@ export default function PodcastFeedDetailView() {
                     href={feed.website_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="col-span-2 inline-flex w-full items-center justify-center gap-2 px-3 py-2 text-xs font-bold uppercase tracking-wider bg-surface-card text-text-primary rounded-xl hover:bg-surface-raised transition-colors border border-border sm:col-auto sm:w-auto"
+                    className="col-span-2 inline-flex w-full items-center justify-center gap-2 px-3 py-2 text-xs font-bold uppercase tracking-wider bg-surface-card text-text-primary rounded-xl hover:bg-surface-raisedHover transition-colors border border-border sm:col-auto sm:w-auto"
                   >
                     <ExternalLink className="w-3 h-3" />
                     {t("podcast:feed.website")}
@@ -1804,7 +1804,7 @@ export default function PodcastFeedDetailView() {
                   className={`rounded-full border px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-colors ${
                     isActive
                       ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
-                      : "border-border bg-surface-canvas/40 text-text-muted hover:border-border-hover hover:bg-surface-raised/60 hover:text-text-primary"
+                      : "border-border bg-surface-canvas/40 text-text-muted hover:border-border-hover hover:bg-surface-raisedHover/60 hover:text-text-primary"
                   }`}
                 >
                   {t(label)}
@@ -2016,7 +2016,7 @@ export default function PodcastFeedDetailView() {
               <button
                 onClick={loadMoreEpisodes}
                 disabled={loadingMore}
-                className="px-8 py-3 bg-surface-card hover:bg-surface-raised border border-border rounded-xl text-text-primary font-mono text-xs uppercase tracking-widest transition-colors flex items-center gap-3"
+                className="px-8 py-3 bg-surface-card hover:bg-surface-raisedHover border border-border rounded-xl text-text-primary font-mono text-xs uppercase tracking-widest transition-colors flex items-center gap-3"
               >
                 {loadingMore ? (
                   <>

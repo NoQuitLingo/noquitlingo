@@ -78,7 +78,7 @@ export default function AnalyticsTrackerDebugView() {
             <button
               aria-label={t("diagnostics:analytics.back")}
               onClick={() => navigate("/debug")}
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary"
             >
               <BackChevronIcon className="h-5 w-5" />
             </button>
@@ -105,7 +105,7 @@ export default function AnalyticsTrackerDebugView() {
                 void flushAnalyticsTrackerNow();
                 void loadServerEvents();
               }}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-surface-raised"
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-surface-raisedHover"
             >
               <RefreshCw className="h-4 w-4" />
               {t("diagnostics:analytics.actions.flushNow")}
@@ -115,7 +115,7 @@ export default function AnalyticsTrackerDebugView() {
                 clearAnalyticsTrackerDebugState();
                 void loadServerEvents();
               }}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-surface-raised"
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-surface-raisedHover"
             >
               <Trash2 className="h-4 w-4" />
               {t("diagnostics:analytics.actions.clearDebugState")}
@@ -177,14 +177,14 @@ export default function AnalyticsTrackerDebugView() {
                     setPage(0);
                     void loadServerEvents(0);
                   }}
-                  className="rounded border border-border px-2 py-1 text-xs text-text-secondary hover:bg-surface-raised"
+                  className="rounded border border-border px-2 py-1 text-xs text-text-secondary hover:bg-surface-raisedHover"
                 >
                   {t("diagnostics:common.apply")}
                 </button>
                 <button
                   disabled={page === 0}
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  className="rounded border border-border px-2 py-1 text-xs text-text-secondary disabled:opacity-40 hover:bg-surface-raised"
+                  className="rounded border border-border px-2 py-1 text-xs text-text-secondary disabled:opacity-40 hover:bg-surface-raisedHover"
                 >
                   {t("diagnostics:common.previous")}
                 </button>
@@ -196,7 +196,7 @@ export default function AnalyticsTrackerDebugView() {
                 <button
                   disabled={(page + 1) * PAGE_SIZE >= total}
                   onClick={() => setPage((p) => p + 1)}
-                  className="rounded border border-border px-2 py-1 text-xs text-text-secondary disabled:opacity-40 hover:bg-surface-raised"
+                  className="rounded border border-border px-2 py-1 text-xs text-text-secondary disabled:opacity-40 hover:bg-surface-raisedHover"
                 >
                   {t("diagnostics:common.next")}
                 </button>

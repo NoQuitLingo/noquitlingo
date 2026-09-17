@@ -283,7 +283,7 @@ export function ContextualLookupComposer({
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
               dictation.phase === "listening"
                 ? "border-status-error-fg/40 bg-status-error-fg/10 text-status-error-fg"
-                : "border-border-subtle text-text-secondary hover:bg-surface-raised"
+                : "border-border-subtle text-text-secondary hover:bg-surface-raisedHover"
             }`}
           >
             {dictation.phase === "connecting" ||

@@ -42,7 +42,7 @@ const BookShelfView = ({
       <div
         className="fixed inset-0 opacity-[0.02] pointer-events-none"
         style={{
-          backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
+          backgroundImage: `linear-gradient(color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px)`,
           backgroundSize: "80px 80px",
         }}
       />
@@ -52,7 +52,7 @@ const BookShelfView = ({
           type="button"
           onClick={() => navigateBackOr(navigate)}
           aria-label={t("learning:sentenceStudy.library.back")}
-          className="w-10 h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all group me-4"
+          className="w-10 h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raisedHover transition-all group me-4"
         >
           <BackChevronIcon className="w-5 h-5 transition-transform ltr:group-hover:-translate-x-0.5 rtl:group-hover:translate-x-0.5" />
         </button>
@@ -90,7 +90,7 @@ const BookShelfView = ({
                 <button
                   key={i}
                   onClick={() => onSelectBook(book.id || book.filename || "")}
-                  className="group relative text-start p-6 border border-border bg-surface-card hover:bg-surface-raised hover:border-action-primary-bg/30 transition-all rounded-2xl flex flex-col h-full overflow-hidden hover:shadow-card hover:-translate-y-1"
+                  className="group relative text-start p-6 border border-border bg-surface-card hover:bg-surface-raisedHover hover:border-action-primary-bg/30 transition-all rounded-2xl flex flex-col h-full overflow-hidden hover:shadow-card hover:-translate-y-1"
                   disabled={!book.id && !book.filename}
                 >
                   <div className="absolute inset-0 bg-gradient-to-br from-action-primary-bg/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
@@ -117,7 +117,7 @@ const BookShelfView = ({
                   <p className="text-text-muted font-mono mb-4">
                     {t("learning:sentenceStudy.library.empty")}
                   </p>
-                  <button className="px-6 py-2 bg-surface-card hover:bg-surface-raised border border-border rounded-lg text-xs font-bold uppercase tracking-wider transition-all">
+                  <button className="px-6 py-2 bg-surface-card hover:bg-surface-raisedHover border border-border rounded-lg text-xs font-bold uppercase tracking-wider transition-all">
                     {t("learning:sentenceStudy.library.refresh")}
                   </button>
                 </div>

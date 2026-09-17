@@ -936,7 +936,7 @@ describe("SettingsPage Storybook opener", () => {
       name: /choose/i,
     });
     expect(chooseButton.className).toContain("bg-surface-card");
-    expect(chooseButton.className).toContain("hover:bg-surface-raised");
+    expect(chooseButton.className).toContain("hover:bg-surface-raisedHover");
     expect(chooseButton.className.split(" ")).not.toContain(
       "bg-surface-raised",
     );
@@ -1270,8 +1270,10 @@ describe("SettingsPage Storybook opener", () => {
 
     expect(reorderButton).toBeInTheDocument();
     expect(reorderButton.parentElement).toHaveClass("bg-surface-card");
-    expect(reorderButton.parentElement).toHaveClass("hover:bg-surface-raised");
-    expect(sourceCheckbox).not.toHaveClass("hover:bg-surface-raised");
+    expect(reorderButton.parentElement).toHaveClass(
+      "hover:bg-surface-raisedHover",
+    );
+    expect(sourceCheckbox).not.toHaveClass("hover:bg-surface-raisedHover");
     expect(
       screen.queryByRole("button", { name: /Move Collins up/i }),
     ).not.toBeInTheDocument();

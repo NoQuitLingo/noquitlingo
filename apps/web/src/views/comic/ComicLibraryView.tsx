@@ -281,7 +281,7 @@ export default function ComicLibraryView() {
             <button
               type="button"
               onClick={() => void loadComics("refresh")}
-              className="inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-card px-3 py-2 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-soft transition hover:bg-surface-raised hover:text-text-primary"
+              className="inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-card px-3 py-2 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-soft transition hover:bg-surface-raisedHover hover:text-text-primary"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}

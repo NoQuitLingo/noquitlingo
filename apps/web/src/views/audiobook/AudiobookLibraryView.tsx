@@ -110,7 +110,7 @@ function AudiobookLibraryContent({
       <header className="sticky top-0 z-50 flex h-14 items-center border-b border-border-default bg-surface-canvas/90 px-4 backdrop-blur-xl sm:h-16 sm:px-6">
         <button
           onClick={() => navigateBackOr(navigate)}
-          className="flex items-center gap-1.5 sm:gap-2 text-text-muted hover:text-text-primary transition-colors group px-2 sm:px-3 py-1.5 rounded-lg hover:bg-surface-card"
+          className="flex items-center gap-1.5 sm:gap-2 text-text-muted hover:text-text-primary transition-colors group px-2 sm:px-3 py-1.5 rounded-lg hover:bg-surface-cardHover"
         >
           <BackChevronIcon className="w-4 h-4 transition-transform ltr:group-hover:-translate-x-1 rtl:group-hover:translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">

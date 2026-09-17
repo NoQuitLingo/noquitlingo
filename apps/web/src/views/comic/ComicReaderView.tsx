@@ -475,7 +475,7 @@ function ComicOcrTokenChooser({
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 rounded-full border border-border-default px-2 py-1 text-xs font-semibold text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
+            className="shrink-0 rounded-full border border-border-default px-2 py-1 text-xs font-semibold text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary"
           >
             {t("common:actions.close")}
           </button>
@@ -508,7 +508,7 @@ function ComicProgressSeekPill({
         label,
       })}
       onPointerDown={handlePointerDown}
-      className="pointer-events-auto min-w-[132px] rounded-full border border-border-default bg-surface-canvas/90 px-3 py-2 text-center shadow-lg backdrop-blur-xl transition hover:bg-surface-raised"
+      className="pointer-events-auto min-w-[132px] rounded-full border border-border-default bg-surface-canvas/90 px-3 py-2 text-center shadow-lg backdrop-blur-xl transition hover:bg-surface-raisedHover"
     >
       <span className="block text-xs font-bold text-text-primary">{label}</span>
       <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-raised">
@@ -2047,7 +2047,7 @@ export function ComicReaderShell({
             onClick={() =>
               onChangeReaderMode(readerMode === "scroll" ? "paged" : "scroll")
             }
-            className="rounded-full border border-border-default bg-surface-card px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-surface-raised hover:text-text-primary sm:hidden"
+            className="rounded-full border border-border-default bg-surface-card px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-surface-raisedHover hover:text-text-primary sm:hidden"
           >
             {t(
               readerMode === "scroll"
@@ -2124,7 +2124,7 @@ export function ComicReaderShell({
               className={`min-w-[6.75rem] whitespace-nowrap rounded-full border px-3 py-1.5 text-center text-[11px] font-bold uppercase tracking-wider shadow-sm transition ${
                 ocrOverlayVisible
                   ? "border-action-primary-bg bg-action-primary-bg text-text-inverse"
-                  : "border-border-default bg-surface-card text-text-secondary hover:bg-surface-raised hover:text-text-primary"
+                  : "border-border-default bg-surface-card text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
               } ${ocrBusy ? "cursor-wait opacity-70" : ""}`}
             >
               {ocrButtonLabel}
@@ -2250,7 +2250,7 @@ export function ComicReaderShell({
                   type="button"
                   onClick={() => onGoToPage(currentPage - 1)}
                   disabled={currentPage <= 0}
-                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised disabled:opacity-35"
+                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raisedHover disabled:opacity-35"
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
@@ -2263,7 +2263,7 @@ export function ComicReaderShell({
                   type="button"
                   onClick={() => onGoToPage(currentPage + 1)}
                   disabled={currentPage >= pageCount - 1}
-                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised disabled:opacity-35"
+                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raisedHover disabled:opacity-35"
                 >
                   <ChevronRight className="h-5 w-5" />
                 </button>
@@ -2385,7 +2385,7 @@ export function ComicReaderShell({
                   type="button"
                   onClick={() => onGoToPage(currentPage - 1)}
                   disabled={currentPage <= 0}
-                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised disabled:opacity-35"
+                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raisedHover disabled:opacity-35"
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
@@ -2398,7 +2398,7 @@ export function ComicReaderShell({
                   type="button"
                   onClick={() => onGoToPage(currentPage + 1)}
                   disabled={currentPage >= pageCount - 1}
-                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raised disabled:opacity-35"
+                  className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas/90 text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-surface-raisedHover disabled:opacity-35"
                 >
                   <ChevronRight className="h-5 w-5" />
                 </button>

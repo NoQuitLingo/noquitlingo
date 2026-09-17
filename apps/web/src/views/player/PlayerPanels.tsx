@@ -426,7 +426,7 @@ export function getStudyBasketItemCardClass(
 }
 
 export function getStudyBasketActionButtonClass(_isScrolling = false) {
-  return "px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-surface-raised";
+  return "px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover";
 }
 
 interface LookupStudyBasketCardProps {
@@ -720,7 +720,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
         <button
           onClick={returnToLastJumpPosition}
           className={`w-full px-2 py-1.5 rounded border border-border bg-surface-card text-xs text-text-secondary ${
-            isScrolling ? "" : "hover:bg-surface-raised"
+            isScrolling ? "" : "hover:bg-surface-raisedHover"
           }`}
         >
           {t("player:basket.backToPrevious")}
@@ -1062,7 +1062,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
       {!showStudySidebarDesktop && (
         <button
           onClick={() => setShowStudySidebarDesktop(true)}
-          className="hidden lg:flex fixed end-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-s-2xl border border-e-0 border-border bg-surface-card px-2 py-2 text-[10px] text-text-secondary shadow-lg hover:text-text-primary hover:bg-surface-raised transition-colors"
+          className="hidden lg:flex fixed end-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-s-2xl border border-e-0 border-border bg-surface-card px-2 py-2 text-[10px] text-text-secondary shadow-lg hover:text-text-primary hover:bg-surface-raisedHover transition-colors"
           title={t("player:basket.expand")}
         >
           <ListChecks className="w-4 h-4" />
@@ -1089,7 +1089,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
               {podcastClipTrigger}
               <button
                 onClick={() => setShowStudySidebarDesktop(false)}
-                className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
+                className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raisedHover transition-colors"
                 title={t("player:basket.collapse")}
               >
                 <ForwardArrowIcon className="w-3.5 h-3.5" />

@@ -53,7 +53,7 @@ export default function LocalRecoveryControls({
           type="button"
           disabled={disabled || busy}
           onClick={() => void perform(false)}
-          className="rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raisedHover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {t("desktop:localRecovery.create")}
         </button>
@@ -61,7 +61,7 @@ export default function LocalRecoveryControls({
           type="button"
           disabled={disabled || busy}
           onClick={() => void perform(true)}
-          className="rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raisedHover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {t("desktop:localRecovery.restore")}
         </button>

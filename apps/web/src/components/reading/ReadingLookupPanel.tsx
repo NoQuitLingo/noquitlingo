@@ -62,7 +62,7 @@ export function ReadingLookupPanel({
       {!isDesktopOpen ? (
         <button
           onClick={onOpenDesktop}
-          className={`hidden lg:flex fixed end-0 -translate-y-1/2 ${READING_LOOKUP_PANEL_Z_CLASS} flex-col items-center gap-1 rounded-s-2xl border border-e-0 border-border bg-surface-card/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-surface-raised transition-colors`}
+          className={`hidden lg:flex fixed end-0 -translate-y-1/2 ${READING_LOOKUP_PANEL_Z_CLASS} flex-col items-center gap-1 rounded-s-2xl border border-e-0 border-border bg-surface-card/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-surface-raisedHover transition-colors`}
           style={getDesktopLookupTriggerStyle()}
           title={t("dictionary:readingLookups.expand")}
         >
@@ -81,7 +81,7 @@ export function ReadingLookupPanel({
             </div>
             <button
               onClick={onCloseDesktop}
-              className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
+              className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raisedHover transition-colors"
               title={t("dictionary:readingLookups.collapse")}
             >
               <ForwardArrowIcon className="w-3.5 h-3.5" />
@@ -235,7 +235,7 @@ function LookupLoadControl({
       <button
         type="button"
         onClick={onRetry}
-        className="mt-2 w-full rounded-lg border border-border px-3 py-2 text-xs text-text-secondary hover:bg-surface-raised"
+        className="mt-2 w-full rounded-lg border border-border px-3 py-2 text-xs text-text-secondary hover:bg-surface-raisedHover"
       >
         {t("dictionary:readingLookups.retry")}
       </button>
@@ -246,7 +246,7 @@ function LookupLoadControl({
     <button
       type="button"
       onClick={onLoadMore}
-      className="mt-2 w-full rounded-lg border border-border px-3 py-2 text-xs text-text-secondary hover:bg-surface-raised"
+      className="mt-2 w-full rounded-lg border border-border px-3 py-2 text-xs text-text-secondary hover:bg-surface-raisedHover"
     >
       {t("dictionary:readingLookups.loadMore")}
     </button>

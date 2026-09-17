@@ -18,10 +18,10 @@ function NavPreview({ activeTab }: { activeTab: TopNavTabId }) {
   return (
     <div className="space-y-6">
       <StorySection
-        title="Desktop tab chrome"
-        description="The extracted navigation tab list without auth, router, or account-menu state."
+        title="Desktop tabs"
+        description="The extracted, container-free navigation tabs without auth, router, or account-menu state."
       >
-        <div className="flex min-h-24 items-center justify-center rounded-2xl border border-border bg-surface-canvas p-6">
+        <div className="flex min-h-24 items-center justify-center rounded-2xl border border-border bg-surface-desktopCanvas p-6">
           <AppTopNavTabList
             activeTab={activeTab}
             onTabClick={noop}
@@ -45,7 +45,7 @@ function NavPreview({ activeTab }: { activeTab: TopNavTabId }) {
 
 export const HomeActive: Story = {
   render: () => (
-    <div className="min-h-screen bg-surface-canvas p-6">
+    <div className="min-h-screen bg-surface-canvas p-6 lg:bg-surface-desktopCanvas">
       <NavPreview activeTab="home" />
     </div>
   ),
@@ -53,7 +53,7 @@ export const HomeActive: Story = {
 
 export const SettingsActiveNarrow: Story = {
   render: () => (
-    <div className="min-h-screen bg-surface-canvas p-4">
+    <div className="min-h-screen bg-surface-canvas p-4 lg:bg-surface-desktopCanvas">
       <div className="mx-auto max-w-md">
         <NavPreview activeTab="settings" />
       </div>

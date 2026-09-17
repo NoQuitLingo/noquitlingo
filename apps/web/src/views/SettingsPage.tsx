@@ -574,7 +574,7 @@ const SortableDictionarySourceRow = ({
             name: source.display_name,
           })}
           disabled={!canReorder}
-          className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-card hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
+          className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-cardHover hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
           title={t("settings:web.dictionary.source.dragToReorder")}
           {...handleProps}
         >
@@ -631,7 +631,7 @@ const SortableDictionarySourceRow = ({
       ref={setNodeRef}
       style={style}
       className={`flex w-full items-center gap-2 bg-surface-card px-3 py-2.5 transition-colors ${
-        queryable && !lockedOn ? "hover:bg-surface-raised" : ""
+        queryable && !lockedOn ? "hover:bg-surface-raisedHover" : ""
       } ${rowDisabledClass}`}
     >
       <button
@@ -641,7 +641,7 @@ const SortableDictionarySourceRow = ({
           name: source.display_name,
         })}
         disabled={!canReorder}
-        className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-raised hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
+        className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-raisedHover hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
         title={t("settings:web.dictionary.source.dragToReorder")}
         {...handleProps}
       >
@@ -2061,19 +2061,19 @@ const SettingsPage = () => {
   );
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
       <AppTopNav activeTab="settings" />
       <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
         {/* Background Ambience */}
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
-        <div className="fixed inset-0 opacity-30 pointer-events-none">
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas lg:hidden" />
+        <div className="fixed inset-0 opacity-30 pointer-events-none lg:hidden">
           <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
           <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
-          className="fixed inset-0 opacity-[0.02] pointer-events-none"
+          className="fixed inset-0 opacity-[0.02] pointer-events-none lg:hidden"
           style={{
-            backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
+            backgroundImage: `linear-gradient(color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px)`,
             backgroundSize: "80px 80px",
           }}
         />
@@ -2373,7 +2373,7 @@ const SettingsPage = () => {
                             onClick={() => {
                               void handleChooseDictionaryArtifactDir();
                             }}
-                            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-card px-3 text-sm font-medium text-text-primary transition hover:bg-surface-raised"
+                            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-card px-3 text-sm font-medium text-text-primary transition hover:bg-surface-raisedHover"
                           >
                             <FolderOpen className="h-4 w-4" />
                             {t("settings:web.dictionary.choose")}
@@ -2617,7 +2617,7 @@ const SettingsPage = () => {
                     <button
                       type="button"
                       onClick={openDesignSystemStorybook}
-                      className="w-full rounded-xl border border-border bg-surface-card px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-action-primary-bg/40 hover:bg-surface-raised"
+                      className="w-full rounded-xl border border-border bg-surface-card px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-action-primary-bg/40 hover:bg-surface-raisedHover"
                     >
                       {t("settings:web.server.openDesignSystem")}
                     </button>
@@ -2678,7 +2678,7 @@ const SettingsPage = () => {
                             type="button"
                             onClick={() => void handleOpenDesktopLogs()}
                             disabled={desktopLogsOpening}
-                            className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-wait disabled:opacity-60"
+                            className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raisedHover border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-wait disabled:opacity-60"
                           >
                             <FolderOpen className="w-4 h-4" />
                             {desktopLogsOpening
@@ -2697,7 +2697,7 @@ const SettingsPage = () => {
                             <button
                               type="button"
                               onClick={() => void handleCopyEnvironmentInfo()}
-                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
+                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raisedHover"
                             >
                               {environmentCopyStatus === "copied" ? (
                                 <Check className="h-4 w-4" />
@@ -2719,7 +2719,7 @@ const SettingsPage = () => {
                               onClick={() =>
                                 void handleExportDiagnosticsBundle()
                               }
-                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
+                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raisedHover"
                             >
                               <FolderOpen className="h-4 w-4" />
                               {t(
@@ -2792,7 +2792,7 @@ const SettingsPage = () => {
                                     void handleExportDesktopLocalBackup()
                                   }
                                   disabled={localBackupExportBusy}
-                                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raisedHover disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   <FileUp className="h-4 w-4" />
                                   {localBackupExportBusy
@@ -2805,7 +2805,7 @@ const SettingsPage = () => {
                                     void refreshDesktopLocalBackupPreview()
                                   }
                                   disabled={localBackupLoading}
-                                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raisedHover disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   <RefreshCw className="h-4 w-4" />
                                   {t(
@@ -2994,7 +2994,7 @@ const SettingsPage = () => {
                                   );
                                 }
                               }}
-                              className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                              className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raisedHover border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
                             >
                               <FolderOpen className="w-4 h-4" />
                               {t("settings:web.desktop.contentFolder.choose")}

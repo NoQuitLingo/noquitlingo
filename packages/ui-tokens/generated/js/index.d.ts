@@ -13,6 +13,7 @@ export interface GeneratedToken {
   value: unknown;
   resolvedValue: unknown;
   resolvedValues: Record<TokenThemeId, unknown>;
+  resolvedValuesByTarget: Record<"web" | "rn", Record<TokenThemeId, unknown>>;
   description: string;
   extensions: Record<string, unknown>;
 }

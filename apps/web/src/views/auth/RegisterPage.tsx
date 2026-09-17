@@ -261,7 +261,7 @@ export default function RegisterPage() {
                   value={formData.email}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
+                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raisedHover"
                   placeholder={t("auth:login.email.placeholder")}
                 />
               </div>
@@ -279,7 +279,7 @@ export default function RegisterPage() {
                   name="username"
                   value={formData.username}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
+                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raisedHover"
                   placeholder={t("auth:register.usernamePlaceholder")}
                 />
               </div>
@@ -298,7 +298,7 @@ export default function RegisterPage() {
                   value={formData.password}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
+                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raisedHover"
                   placeholder={t("auth:register.passwordPlaceholder")}
                 />
                 {/* Password strength indicator */}
@@ -337,7 +337,7 @@ export default function RegisterPage() {
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
+                  className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raisedHover"
                   placeholder={t("auth:register.confirmPasswordPlaceholder")}
                 />
               </div>

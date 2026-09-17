@@ -1084,7 +1084,7 @@ const VoicePracticeInterface = () => {
           className={`relative p-8 rounded-3xl border transition-all duration-500 ${
             isSpeaking
               ? "border-action-primary-bg/50 bg-action-primary-bg/5 shadow-accent"
-              : "border-border-subtle bg-surface-card/70 hover:bg-surface-raised shadow-card"
+              : "border-border-subtle bg-surface-card/70 hover:bg-surface-raisedHover shadow-card"
           } backdrop-blur-xl`}
         >
           {/* Sentence Text */}
@@ -1176,7 +1176,7 @@ const VoicePracticeInterface = () => {
               <button
                 onClick={handleGoBack}
                 disabled={historyIndex <= 0}
-                className="p-2 rounded-full bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all disabled:opacity-30"
+                className="p-2 rounded-full bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raisedHover transition-all disabled:opacity-30"
                 title={t("voice:legacyPractice.previousStep")}
                 aria-label={t("voice:legacyPractice.previousStep")}
               >
@@ -1188,7 +1188,7 @@ const VoicePracticeInterface = () => {
             {canGoForward && (
               <button
                 onClick={handleGoForward}
-                className="p-2 rounded-full bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all"
+                className="p-2 rounded-full bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raisedHover transition-all"
                 title={t("voice:legacyPractice.nextStep")}
                 aria-label={t("voice:legacyPractice.nextStep")}
               >
@@ -1203,7 +1203,7 @@ const VoicePracticeInterface = () => {
               className={`flex items-center gap-2 px-5 py-2.5 rounded-full font-mono text-sm transition-all ${
                 isSpeaking
                   ? "bg-status-warning-fg text-text-inverse"
-                  : "bg-surface-card text-text-secondary hover:bg-surface-raised"
+                  : "bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
               }`}
             >
               <Volume2

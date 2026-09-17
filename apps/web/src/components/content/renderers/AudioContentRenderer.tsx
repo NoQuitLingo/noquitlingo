@@ -233,7 +233,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
             ? "bg-surface-card border-s-4 border-action-primary-bg shadow-soft opacity-100 sm:scale-[1.01]"
             : replayContextRevealed
               ? "bg-surface-card/75 border-s-4 border-transparent opacity-100"
-              : "hover:bg-surface-raised border-s-4 border-transparent opacity-70 hover:opacity-100"
+              : "hover:bg-surface-raisedHover border-s-4 border-transparent opacity-70 hover:opacity-100"
         }
       `}
     >
@@ -318,7 +318,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
                 className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
                   isClipped
                     ? "border-action-primary-bg/45 bg-action-primary-bg/10 text-action-primary-bg"
-                    : "border-border bg-surface-card text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                    : "border-border bg-surface-card text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
                 }`}
               >
                 <Scissors aria-hidden="true" className="h-3.5 w-3.5" />
@@ -505,7 +505,7 @@ function SpeedMenu({
       <button
         onClick={onToggle}
         title={title}
-        className="flex items-center gap-1 px-2 py-1 text-xs bg-surface-card rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-raised border border-border"
+        className="flex items-center gap-1 px-2 py-1 text-xs bg-surface-card rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover border border-border"
       >
         <Gauge className="w-3 h-3" />
         <span>{currentRate}x</span>
@@ -521,7 +521,7 @@ function SpeedMenu({
                 onToggle();
               }}
               className={`
-                block w-full px-4 py-2 text-sm text-left hover:bg-surface-raised transition-colors
+                block w-full px-4 py-2 text-sm text-left hover:bg-surface-raisedHover transition-colors
                 ${rate === currentRate ? "text-action-primary-bg bg-action-primary-bg/10" : "text-text-primary"}
               `}
             >
@@ -669,7 +669,7 @@ function PlayerControls({
           <button
             onClick={() => onSkip(-30)}
             aria-label={t("content:audio.jumpBack30")}
-            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95 border border-border"
+            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-surface-raisedHover rounded-full hover:scale-105 active:scale-95 border border-border"
             title={t("content:audio.jumpBack30")}
           >
             -30s
@@ -679,7 +679,7 @@ function PlayerControls({
           <button
             onClick={onPrevSegment}
             aria-label={t("content:audio.previousSentence")}
-            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95"
+            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raisedHover rounded-full hover:scale-105 active:scale-95"
             title={withShortcut(
               t("content:audio.previousSentence"),
               previousSentenceShortcut,
@@ -709,7 +709,7 @@ function PlayerControls({
           <button
             onClick={onNextSegment}
             aria-label={t("content:audio.nextSentence")}
-            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95"
+            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raisedHover rounded-full hover:scale-105 active:scale-95"
             title={withShortcut(
               t("content:audio.nextSentence"),
               nextSentenceShortcut,
@@ -722,7 +722,7 @@ function PlayerControls({
           <button
             onClick={() => onSkip(30)}
             aria-label={t("content:audio.jumpForward30")}
-            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95 border border-border"
+            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-surface-raisedHover rounded-full hover:scale-105 active:scale-95 border border-border"
             title={t("content:audio.jumpForward30")}
           >
             +30s
@@ -744,7 +744,7 @@ function PlayerControls({
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
                 loopMode === "segment"
                   ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
-                  : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
+                  : "bg-surface-card text-text-secondary border-border hover:bg-surface-raisedHover"
               }`}
               title={withShortcut(t("player:loop.currentSegment"), "L")}
             >
@@ -763,7 +763,7 @@ function PlayerControls({
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
                 loopStart != null
                   ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
+                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
               }`}
               title={t("player:loop.setA")}
             >
@@ -777,7 +777,7 @@ function PlayerControls({
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
                 loopEnd != null
                   ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
+                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
               }`}
               title={t("player:loop.setB")}
             >
@@ -794,7 +794,7 @@ function PlayerControls({
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-40 ${
                 loopMode === "ab"
                   ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
-                  : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
+                  : "bg-surface-card text-text-secondary border-border hover:bg-surface-raisedHover"
               }`}
               title={t("player:loop.toggleAb")}
             >
@@ -1300,7 +1300,7 @@ export function AudioPlayerUI({
                 disabled={isTranscribing}
                 className="
                     inline-flex items-center gap-2 px-4 py-2
-                    bg-surface-card hover:bg-surface-raised active:bg-border/40
+                    bg-surface-card hover:bg-surface-raisedHover active:bg-border/40
                     border border-border rounded-full
                     text-sm font-medium text-text-secondary transition-all
                     disabled:opacity-50 disabled:cursor-not-allowed

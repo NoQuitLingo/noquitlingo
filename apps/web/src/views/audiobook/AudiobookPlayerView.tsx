@@ -789,7 +789,7 @@ export function AudiobookPlayerShell({
       <header className="z-50 flex h-14 shrink-0 items-center border-b border-border-subtle bg-surface-canvas/80 px-4 backdrop-blur-xl">
         <button
           onClick={onBack}
-          className="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary"
+          className="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
         >
           <BackChevronIcon className="w-4 h-4 transition-transform ltr:group-hover:-translate-x-1 rtl:group-hover:translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
@@ -810,7 +810,7 @@ export function AudiobookPlayerShell({
             className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors ms-4 ${
               showTrackList
                 ? "bg-action-primary-bg/10 border-action-primary-bg/20 text-action-primary-bg"
-                : "bg-surface-raised border-border-default hover:bg-surface-card text-text-secondary"
+                : "bg-surface-raised border-border-default hover:bg-surface-cardHover text-text-secondary"
             }`}
             title={t("content:audiobook.toggleChapters")}
           >
@@ -894,7 +894,7 @@ export function AudiobookPlayerShell({
               <button
                 onClick={onCloseTrackList}
                 aria-label={t("content:audiobook.closeChapters")}
-                className="rounded-md p-1 hover:bg-surface-raised lg:hidden"
+                className="rounded-md p-1 hover:bg-surface-raisedHover lg:hidden"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -907,7 +907,7 @@ export function AudiobookPlayerShell({
                   className={`w-full px-2.5 py-2 lg:px-3 lg:py-3 text-start rounded-lg mb-1 transition-all flex items-start gap-2 lg:gap-3 group ${
                     track.index === currentTrack
                       ? "bg-action-primary-bg/10 text-action-primary-bg ring-1 ring-action-primary-bg/20"
-                      : "text-text-secondary hover:bg-surface-raised hover:text-text-primary"
+                      : "text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
                   }`}
                 >
                   <span

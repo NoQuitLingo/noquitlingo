@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillJson,
+  fulfillNavBootstrapRoute,
   installAuthenticatedSession,
   installStrictApiMock,
 } from "./helpers/apiMock";
@@ -348,6 +349,87 @@ test("performance dashboard renders KPI data and refreshes when granularity chan
     )
     .toBe(true);
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`navigation keeps the same hover and pressed background in ${theme} mode`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await mockSettingsApis(page);
+    await page.route("**/api/**", async (route) => {
+      if (await fulfillNavBootstrapRoute(route, new URL(route.request().url())))
+        return;
+      await route.fallback();
+    });
+    await page.goto("/settings");
+    const hoverColor =
+      theme === "light" ? "rgb(245, 245, 245)" : "rgb(38, 38, 38)";
+    for (const [label, path] of [
+      ["Home", "/nav"],
+      ["Settings", "/settings"],
+    ]) {
+      const button = page
+        .locator("[data-lumoralingo-top-nav-tabs]")
+        .getByRole("button", { name: label, exact: true });
+      await button.hover();
+      await expect(button).toHaveCSS("background-color", hoverColor);
+      await expect(button).toHaveCSS("transition-property", "color");
+      // Hold before navigation; releasing must not change the hover fill.
+      await page.mouse.down();
+      await expect(button).toHaveCSS("background-color", hoverColor);
+      await page.mouse.up();
+      await expect(page).toHaveURL(path);
+      await expect(button).toHaveAttribute("aria-current", "page");
+      await expect(button).toHaveCSS("background-color", hoverColor);
+      await page.mouse.move(0, 0);
+      await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    }
+  });
+
+  test(`settings buttons visibly respond to hover in ${theme} mode`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await mockSettingsApis(page);
+    await page.goto("/settings");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    const trigger = page.getByRole("button", {
+      name: "Follow system",
+      exact: true,
+    });
+    await expect(trigger).toBeVisible();
+    const background = () =>
+      trigger.evaluate((element) => getComputedStyle(element).backgroundColor);
+    await page.mouse.move(0, 0);
+    const normal = await background();
+    await trigger.hover();
+    await expect
+      .poll(background, {
+        message: "Settings dropdown must change background on hover",
+      })
+      .not.toBe(normal);
+    await trigger.click();
+    await expect(
+      page.getByRole("button", { name: "ไทย", exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    const navButton = page.getByRole("button", { name: "Review", exact: true });
+    await page.mouse.move(0, 0);
+    const navBackground = await navButton.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    await navButton.hover();
+    await expect
+      .poll(() =>
+        navButton.evaluate(
+          (element) => getComputedStyle(element).backgroundColor,
+        ),
+      )
+      .not.toBe(navBackground);
+    await navButton.focus();
+    await expect(navButton).toBeFocused();
+  });
+}
 
 test("settings bounds language choices and persists other preferences", async ({
   page,

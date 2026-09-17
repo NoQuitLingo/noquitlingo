@@ -175,7 +175,7 @@ export default function PodcastLayout({
                     <button
                       aria-label={t("common:actions.back")}
                       onClick={() => navigateBackOr(navigate)}
-                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-all group"
+                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover transition-all group"
                     >
                       <BackArrowIcon className="w-4 h-4 sm:w-5 sm:h-5 transition-transform ltr:group-hover:-translate-x-0.5 rtl:group-hover:translate-x-0.5" />
                     </button>
@@ -220,7 +220,7 @@ export default function PodcastLayout({
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isLibrary
                       ? "border-action-primary-bg text-action-primary-bg"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover rounded-t-lg"
                   }`}
                 >
                   <Library className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -233,7 +233,7 @@ export default function PodcastLayout({
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isSearch
                       ? "border-action-primary-bg text-action-primary-bg"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover rounded-t-lg"
                   }`}
                 >
                   <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -246,7 +246,7 @@ export default function PodcastLayout({
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isDownloads
                       ? "border-action-primary-bg text-action-primary-bg"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover rounded-t-lg"
                   }`}
                 >
                   <CloudOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -266,7 +266,7 @@ export default function PodcastLayout({
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isFavorites
                       ? "border-action-primary-bg text-action-primary-bg"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover rounded-t-lg"
                   }`}
                 >
                   <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -279,7 +279,7 @@ export default function PodcastLayout({
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isPlaylists
                       ? "border-action-primary-bg text-action-primary-bg"
-                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-card rounded-t-lg"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover rounded-t-lg"
                   }`}
                 >
                   <ListMusic className="w-3.5 h-3.5 sm:w-4 sm:h-4" />

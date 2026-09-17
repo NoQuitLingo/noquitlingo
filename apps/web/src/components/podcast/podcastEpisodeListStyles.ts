@@ -16,7 +16,7 @@ export const PODCAST_EPISODE_CURRENT_CARD_CLASS =
   "border-action-primary-bg/30 bg-action-primary-bg/10";
 
 export const PODCAST_EPISODE_FINISHED_CARD_CLASS =
-  "border-border/60 bg-surface-canvas/40 hover:border-border hover:bg-surface-raised/60";
+  "border-border/60 bg-surface-canvas/40 hover:border-border hover:bg-surface-raisedHover/60";
 
 export const PODCAST_EPISODE_IDLE_CARD_CLASS =
-  "border-border-subtle bg-surface-canvas/40 hover:border-border hover:bg-surface-raised/60";
+  "border-border-subtle bg-surface-canvas/40 hover:border-border hover:bg-surface-raisedHover/60";

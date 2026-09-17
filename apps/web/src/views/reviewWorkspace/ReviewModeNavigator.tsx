@@ -53,7 +53,7 @@ export function ReviewModeNavigator({
                   event.preventDefault();
                 }
               }}
-              className="flex min-w-0 items-center justify-center gap-2 px-2 py-4 text-center transition-colors hover:bg-surface-raised sm:px-4"
+              className="flex min-w-0 items-center justify-center gap-2 px-2 py-4 text-center transition-colors hover:bg-surface-raisedHover sm:px-4"
             >
               <span
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${

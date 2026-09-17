@@ -129,8 +129,8 @@ assert.match(
 );
 assert.match(
   rendererPolishSource,
-  /desktopColorTokens\.surfaceCanvas/,
-  "desktop injected renderer CSS should use the generated light surface fallback before web tokens load",
+  /desktopColorTokens\.surfaceDesktopCanvas/,
+  "desktop injected renderer CSS should use the generated desktop surface fallback before web tokens load",
 );
 assert.match(
   rendererPolishSource,
@@ -174,8 +174,8 @@ assert.doesNotMatch(
 );
 assert.match(
   windowFrameSource,
-  /backgroundColor:\s*desktopColorTokens\.surfaceCanvas/,
-  "desktop window background should use the same generated surface token as the renderer fallback",
+  /backgroundColor:\s*desktopColorTokens\.surfaceDesktopCanvas/,
+  "desktop window background should use the same generated desktop surface token as the renderer fallback",
 );
 assert.match(
   windowFrameSource,

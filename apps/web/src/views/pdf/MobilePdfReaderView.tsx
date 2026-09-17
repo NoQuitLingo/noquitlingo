@@ -1372,7 +1372,7 @@ function MobilePdfReaderLifetime({
                       {pageHighlights.map((highlight) => (
                         <div
                           key={highlight.id}
-                          className="group relative rounded border border-border-default bg-surface-canvas/70 pe-11 transition-colors hover:bg-surface-raised"
+                          className="group relative rounded border border-border-default bg-surface-canvas/70 pe-11 transition-colors hover:bg-surface-raisedHover"
                         >
                           <button
                             type="button"
@@ -1434,7 +1434,7 @@ function MobilePdfReaderLifetime({
                                 }
                                 setPendingDeleteHighlightId(highlight.id);
                               }}
-                              className="absolute end-0 top-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
+                              className="absolute end-0 top-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-cardHover hover:text-status-error-fg"
                             >
                               <span
                                 className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${

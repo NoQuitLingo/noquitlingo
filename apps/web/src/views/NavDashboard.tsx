@@ -1053,7 +1053,7 @@ export default function NavDashboard() {
   const showHomeError = Boolean(error) && !hasAnyHomeData && view === "home";
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
       <AppTopNav
         activeTab={activeTab}
         onHomeClick={goHome}
@@ -1064,7 +1064,7 @@ export default function NavDashboard() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-surface-canvas/70 px-6 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-surface-canvas/70 px-6 backdrop-blur-sm lg:bg-surface-desktopCanvas/70"
         >
           <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface-card/95 px-5 py-4 shadow-float">
             <Loader2 className="h-5 w-5 animate-spin text-action-primary-bg" />
@@ -1085,16 +1085,16 @@ export default function NavDashboard() {
         data-testid="nav-dashboard-scroll-root"
         className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-24 lg:pb-0"
       >
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
-        <div className="fixed inset-0 opacity-30 pointer-events-none">
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas lg:hidden" />
+        <div className="fixed inset-0 opacity-30 pointer-events-none lg:hidden">
           <div className="absolute top-0 left-1/4 h-[600px] w-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
           <div className="absolute bottom-0 right-1/4 h-[800px] w-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
-          className="fixed inset-0 pointer-events-none opacity-[0.02]"
+          className="fixed inset-0 pointer-events-none opacity-[0.02] lg:hidden"
           style={{
             backgroundImage:
-              "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
+              "linear-gradient(color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--color-border-default) 50%, transparent) 1px, transparent 1px)",
             backgroundSize: "80px 80px",
           }}
         />
@@ -1350,7 +1350,7 @@ export default function NavDashboard() {
                                       : "navigation:dashboard.a11y.scrollCollectionLeft",
                                     { title: collection.title },
                                   )}
-                                  className="absolute start-2 top-[42%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border-default bg-surface-card/95 text-text-primary shadow-card backdrop-blur-xl transition hover:bg-surface-raised sm:flex"
+                                  className="absolute start-2 top-[42%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border-default bg-surface-card/95 text-text-primary shadow-card backdrop-blur-xl transition hover:bg-surface-raisedHover sm:flex"
                                 >
                                   <BackChevronIcon className="h-4 w-4" />
                                 </button>
@@ -1369,7 +1369,7 @@ export default function NavDashboard() {
                                   )}
                                   className="absolute end-0 top-0 z-10 hidden h-[156px] w-16 items-center justify-end pe-2 text-text-primary transition-opacity hover:opacity-90 sm:flex sm:h-[192px] sm:w-20"
                                 >
-                                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-surface-card/95 shadow-card backdrop-blur-xl transition hover:bg-surface-raised">
+                                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-surface-card/95 shadow-card backdrop-blur-xl transition hover:bg-surface-raisedHover">
                                     <ForwardChevronIcon className="h-4 w-4" />
                                   </span>
                                 </button>
@@ -1444,7 +1444,7 @@ export default function NavDashboard() {
                                         ? openCollection(collection.id)
                                         : openSetupDestination(collection.id)
                                     }
-                                    className="flex h-[156px] w-[176px] shrink-0 flex-col justify-between rounded-xl border border-dashed border-border-default bg-surface-card/80 p-3 text-start transition hover:border-action-primary-bg/40 hover:bg-surface-card sm:h-[192px] sm:w-[216px] sm:p-4"
+                                    className="flex h-[156px] w-[176px] shrink-0 flex-col justify-between rounded-xl border border-dashed border-border-default bg-surface-card/80 p-3 text-start transition hover:border-action-primary-bg/40 hover:bg-surface-cardHover sm:h-[192px] sm:w-[216px] sm:p-4"
                                     aria-label={
                                       collection.count > 0
                                         ? emptyMeta.browseActionLabel
@@ -1491,7 +1491,7 @@ export default function NavDashboard() {
                                 }}
                               >
                                 <span
-                                  className={`flex h-9 w-9 items-center justify-center rounded-full bg-[conic-gradient(rgb(var(--color-action-primary-bg-rgb))_calc(var(--pull-progress)*1turn),rgb(var(--color-border-default-rgb)/0.42)_0)] p-[2px] transition-transform duration-150 ${
+                                  className={`flex h-9 w-9 items-center justify-center rounded-full bg-[conic-gradient(rgb(var(--color-action-primary-bg-rgb))_calc(var(--pull-progress)*1turn),color-mix(in_srgb,var(--color-border-default)_42%,transparent)_0)] p-[2px] transition-transform duration-150 ${
                                     pullReady ? "scale-110" : "scale-95"
                                   }`}
                                   style={

@@ -12,7 +12,7 @@ export function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructor
   if (process.platform === "darwin") {
     return {
       titleBarStyle: "hiddenInset",
-      backgroundColor: desktopColorTokens.surfaceCanvas,
+      backgroundColor: desktopColorTokens.surfaceDesktopCanvas,
       vibrancy: "under-window",
       visualEffectState: "active",
     };
@@ -24,7 +24,7 @@ export function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructor
       titleBarStyle: "hidden",
       roundedCorners: true,
       thickFrame: true,
-      backgroundColor: desktopColorTokens.surfaceCanvas,
+      backgroundColor: desktopColorTokens.surfaceDesktopCanvas,
       hasShadow: true,
     };
   }
@@ -32,12 +32,12 @@ export function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructor
   if (process.platform === "linux") {
     return {
       titleBarStyle: "hidden",
-      backgroundColor: desktopColorTokens.surfaceCanvas,
+      backgroundColor: desktopColorTokens.surfaceDesktopCanvas,
     };
   }
 
   return {
-    backgroundColor: desktopColorTokens.surfaceCanvas,
+    backgroundColor: desktopColorTokens.surfaceDesktopCanvas,
   };
 }
 

@@ -219,7 +219,7 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
             type="button"
             aria-label={t("auth:login.options.close")}
             onClick={actions.closeAdvanced}
-            className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-subtle text-text-secondary hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-subtle text-text-secondary hover:bg-action-secondary-bgHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
           >
             <X className="h-[21px] w-[21px]" />
           </button>
