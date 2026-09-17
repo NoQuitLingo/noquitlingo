@@ -41,13 +41,13 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import type { LayoutChangeEvent } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 import { rgbaToken } from "../../styles/tokens";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import { StyledPressable } from "../../components/ui/StyledPressable";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -148,8 +148,8 @@ const pickerHostStyle: ViewStyle = {
 
 const nativeControlValuesByTheme = createThemedValues(({ colors }) => {
   const settingsPickerBackgroundColor = colors.surface.subtle;
-  const settingsActiveColor = colors.text.primary;
-  const settingsActiveForegroundColor = colors.surface.canvas;
+  const settingsActiveColor = colors.action.primaryBg;
+  const settingsActiveForegroundColor = colors.action.primaryFg;
 
   return {
     pickerStyle: {
@@ -169,9 +169,9 @@ const nativeControlValuesByTheme = createThemedValues(({ colors }) => {
       focusedContainerColor: settingsPickerBackgroundColor,
       unfocusedContainerColor: settingsPickerBackgroundColor,
       disabledContainerColor: colors.surface.subtle,
-      focusedIndicatorColor: colors.border.subtle,
-      unfocusedIndicatorColor: colors.border.subtle,
-      disabledIndicatorColor: colors.border.subtle,
+      focusedIndicatorColor: colors.focus.ring,
+      unfocusedIndicatorColor: colors.border.input,
+      disabledIndicatorColor: colors.border.input,
     },
     settingsDropdownMenuItemColors: {
       textColor: colors.text.primary,
@@ -210,17 +210,26 @@ const checkboxHostStyle: ViewStyle = {
 const getActionButtonStyle = (
   themedStyles: (typeof styles)["light"],
   variant: SettingsActionButtonVariant,
+  pressed: boolean,
 ) => {
   switch (variant) {
     case "primary":
-      return themedStyles.actionButtonPrimary;
+      return pressed
+        ? themedStyles.actionButtonPrimaryPressed
+        : themedStyles.actionButtonPrimary;
     case "danger":
-      return themedStyles.actionButtonDanger;
+      return pressed
+        ? themedStyles.actionButtonDangerPressed
+        : themedStyles.actionButtonDanger;
     case "ghost":
-      return themedStyles.actionButtonGhost;
+      return pressed
+        ? themedStyles.actionButtonGhostPressed
+        : themedStyles.actionButtonGhost;
     case "secondary":
     default:
-      return themedStyles.actionButtonSecondary;
+      return pressed
+        ? themedStyles.actionButtonSecondaryPressed
+        : themedStyles.actionButtonSecondary;
   }
 };
 
@@ -243,7 +252,7 @@ const getActionButtonLabelStyle = (
 const styles = createThemedStyles(({ colors }) => ({
   segmentedAndroid: {
     alignSelf: "stretch",
-    borderColor: rgbaToken(colors.border.defaultRgb, 0.45),
+    borderColor: colors.border.default,
     borderRadius: 999,
     borderWidth: 1,
     flexDirection: "row",
@@ -262,7 +271,7 @@ const styles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.action.primaryBg,
   },
   segmentedAndroidSeparator: {
-    borderStartColor: rgbaToken(colors.border.defaultRgb, 0.35),
+    borderStartColor: colors.border.default,
     borderStartWidth: 1,
   },
   segmentedAndroidText: {
@@ -282,7 +291,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   actionButtonBase: {
     alignItems: "center",
-    borderRadius: 12,
+    borderRadius: 8,
     borderWidth: 1,
     flexDirection: "row",
     justifyContent: "center",
@@ -298,34 +307,49 @@ const styles = createThemedStyles(({ colors }) => ({
     paddingVertical: 12,
   },
   actionButtonPrimary: {
-    backgroundColor: colors.text.primary,
-    borderColor: colors.text.primary,
+    backgroundColor: colors.action.primaryBg,
+    borderColor: colors.action.primaryBorder,
+  },
+  actionButtonPrimaryPressed: {
+    backgroundColor: colors.action.primaryBgPressed,
+    borderColor: colors.action.primaryBorder,
   },
   actionButtonSecondary: {
-    backgroundColor: colors.surface.canvas,
-    borderColor: colors.border.subtle,
+    backgroundColor: colors.action.secondaryBg,
+    borderColor: colors.action.secondaryBorder,
+  },
+  actionButtonSecondaryPressed: {
+    backgroundColor: colors.action.secondaryBgPressed,
+    borderColor: colors.action.secondaryBorder,
   },
   actionButtonDanger: {
-    backgroundColor: colors.surface.canvas,
-    borderColor: colors.border.subtle,
+    backgroundColor: colors.action.ghostBg,
+    borderColor: rgbaToken(colors.status.errorRgb, 0.3),
+  },
+  actionButtonDangerPressed: {
+    backgroundColor: rgbaToken(colors.status.errorRgb, 0.2),
+    borderColor: rgbaToken(colors.status.errorRgb, 0.5),
   },
   actionButtonGhost: {
-    backgroundColor: "transparent",
+    backgroundColor: colors.action.ghostBg,
+    borderColor: "transparent",
+  },
+  actionButtonGhostPressed: {
+    backgroundColor: colors.action.secondaryBgHover,
     borderColor: "transparent",
   },
   actionButtonDisabled: {
     opacity: 0.5,
   },
   actionButtonLabel: {
-    fontSize: 12,
-    fontWeight: "800",
-    textTransform: "uppercase",
+    fontSize: 14,
+    fontWeight: "500",
   },
   actionButtonLabelPrimary: {
-    color: colors.text.inverse,
+    color: colors.action.primaryFg,
   },
   actionButtonLabelSecondary: {
-    color: colors.text.primary,
+    color: colors.action.secondaryFg,
   },
   actionButtonLabelDanger: {
     color: colors.status.error,
@@ -334,12 +358,15 @@ const styles = createThemedStyles(({ colors }) => ({
     marginStart: 8,
   },
   textFieldInput: {
-    backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.8),
-    borderColor: colors.surface.subtle,
-    borderRadius: 12,
+    backgroundColor: colors.surface.subtle,
+    borderColor: colors.border.input,
+    borderRadius: 8,
     borderWidth: 1,
     color: colors.text.primary,
     padding: 14,
+  },
+  textFieldFocused: {
+    borderColor: colors.focus.ring,
   },
   textFieldLabel: {
     color: colors.text.muted,
@@ -693,23 +720,33 @@ export function SettingsActionButton({
     variant === "danger" ? colors.status.error : colors.text.primary;
 
   return (
-    <TouchableOpacity
+    <StyledPressable
       accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityRole="button"
+      accessibilityState={{
+        disabled: Boolean(disabled || loading),
+        busy: Boolean(loading),
+      }}
       disabled={disabled || loading}
+      hitSlop={size === "sm" ? 4 : undefined}
       onPress={onPress}
-      style={[
+      style={({ pressed }) => [
         themedStyles.actionButtonBase,
         size === "sm"
           ? themedStyles.actionButtonSm
           : themedStyles.actionButtonMd,
-        getActionButtonStyle(themedStyles, variant),
+        getActionButtonStyle(
+          themedStyles,
+          variant,
+          pressed && !disabled && !loading,
+        ),
         disabled || loading ? themedStyles.actionButtonDisabled : null,
         style,
       ]}
     >
       {loading ? (
         <ActivityIndicator
-          color={variant === "primary" ? colors.text.inverse : spinnerColor}
+          color={variant === "primary" ? colors.action.primaryFg : spinnerColor}
           size="small"
         />
       ) : (
@@ -726,7 +763,7 @@ export function SettingsActionButton({
           {label}
         </Text>
       ) : null}
-    </TouchableOpacity>
+    </StyledPressable>
   );
 }
 
@@ -741,17 +778,25 @@ export function SettingsTextField({
 }: SettingsTextFieldProps) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const [focused, setFocused] = useState(false);
   return (
     <View style={themedStyles.textFieldShell}>
       <Text style={themedStyles.textFieldLabel}>{label}</Text>
       <TextInput
+        accessibilityLabel={label}
         autoCapitalize={autoCapitalize}
         autoCorrect={autoCorrect}
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={colors.text.muted}
         secureTextEntry={secureTextEntry}
-        style={themedStyles.textFieldInput}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        selectionColor={colors.action.primaryBg}
+        style={[
+          themedStyles.textFieldInput,
+          focused ? themedStyles.textFieldFocused : null,
+        ]}
         value={value}
       />
     </View>

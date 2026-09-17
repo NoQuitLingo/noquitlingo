@@ -32,6 +32,7 @@ import {
 } from "lucide-react-native";
 
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
+import { StyledPressable } from "../../../components/ui/StyledPressable";
 import {
   AI_ICON_SHEEN_WIDTH,
   organizerStyles,
@@ -657,7 +658,7 @@ export function LibraryCollectionOrganizerSurface({
 
   return (
     <>
-      <Pressable
+      <StyledPressable
         accessibilityHint={
           trigger.disabled
             ? trigger.disabledHint
@@ -676,7 +677,7 @@ export function LibraryCollectionOrganizerSurface({
         ]}
       >
         <GlossyBotIcon />
-      </Pressable>
+      </StyledPressable>
 
       <NativeBottomSheet
         backgroundColor={colors.surface.card}

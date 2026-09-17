@@ -9,7 +9,7 @@ import {
   validateTokenRoot,
 } from "../token-utils.mjs";
 
-// Independent sRGB expectations for the Web/Desktop Neutral palette.
+// Independent sRGB expectations for the shared Neutral palette.
 const neutral = {
   "color.surface.canvas": ["#ffffff", "#0a0a0a"],
   "color.surface.desktopCanvas": ["#ffffff", "#0a0a0a"],
@@ -51,6 +51,12 @@ test("Web CSS, JS and Storybook documentation resolve the same Neutral palette",
         .resolvedValuesByTarget.web,
       expected,
       path,
+    );
+    assert.deepEqual(
+      tokens.find((token) => token.path.join(".") === path)
+        .resolvedValuesByTarget.rn,
+      expected,
+      `Mobile ${path}`,
     );
     assert.deepEqual(
       docs.find((row) => row.path === path).webValuesByTheme,
@@ -118,7 +124,7 @@ test("neutral interaction roles remain visibly distinct from resting surfaces", 
   }
 });
 
-test("Mobile palette and domain colors remain independent of Web chrome", async () => {
+test("Mobile shares Neutral chrome while domain colors stay platform-independent", async () => {
   const model = await loadTokenModel();
   for (const token of model.tokens.filter((entry) => entry.type === "color")) {
     assert.deepEqual(
@@ -141,8 +147,8 @@ test("Mobile palette and domain colors remain independent of Web chrome", async 
   const nw = await importGenerated(files.get("nativewind/theme-vars.js"));
   const surfaces = await importGenerated(files.get("rn/surfaces.js"));
   for (const [theme, canvas, card, text] of [
-    ["light", "#f4f5f7", "#f9fafb", "#1b1f24"],
-    ["dark", "#111827", "#1b1f24", "#f9fafb"],
+    ["light", "#ffffff", "#ffffff", "#0a0a0a"],
+    ["dark", "#0a0a0a", "#171717", "#fafafa"],
   ]) {
     assert.equal(rn.colorTokensByTheme[theme].surface.canvas, canvas);
     assert.equal(rn.colorTokensByTheme[theme].surface.card, card);
@@ -156,6 +162,49 @@ test("Mobile palette and domain colors remain independent of Web chrome", async 
       canvas,
     );
   }
+});
+
+test("RN control roles and NativeWind preserve translucent border and ghost alpha", async () => {
+  const files = buildGeneratedFiles(await loadTokenModel());
+  const { colorTokensByTheme: rn } = await importGenerated(
+    files.get("rn/index.js"),
+  );
+  const { themeVariablesByTheme: vars } = await importGenerated(
+    files.get("nativewind/theme-vars.js"),
+  );
+  const { default: preset } = await importGenerated(
+    files.get("nativewind/preset.mjs"),
+  );
+  const { surfaceStylesByTheme: surfaces } = await importGenerated(
+    files.get("rn/surfaces.js"),
+  );
+  for (const theme of ["light", "dark"]) {
+    assert.notEqual(rn[theme].surface.card, rn[theme].surface.cardHover);
+    assert.notEqual(
+      rn[theme].action.primaryBg,
+      rn[theme].action.primaryBgPressed,
+    );
+    assert.notEqual(
+      rn[theme].action.secondaryBg,
+      rn[theme].action.secondaryBgPressed,
+    );
+    assert.equal(rn[theme].action.ghostBg, "transparent");
+    assert.equal(surfaces[theme].input.borderColor, rn[theme].border.input);
+    assert.equal(
+      surfaces[theme].input.backgroundColor,
+      rn[theme].surface.subtle,
+    );
+  }
+  assert.equal(rn.dark.border.default, "rgba(255, 255, 255, 0.1)");
+  assert.equal(vars.dark["--color-border-default-rgb"], "255 255 255");
+  assert.equal(vars.dark["--color-border-default-alpha"], 0.1);
+  assert.equal(vars.dark["--color-border-input-alpha"], 0.15);
+  assert.equal(vars.light["--color-border-default-alpha"], 1);
+  assert.equal(vars.dark["--color-action-ghost-bg-alpha"], 0);
+  assert.equal(
+    preset.theme.extend.colors.border.DEFAULT,
+    "rgb(var(--color-border-default-rgb) / calc(var(--color-border-default-alpha) * <alpha-value>))",
+  );
 });
 
 async function withTargetFixture(run) {

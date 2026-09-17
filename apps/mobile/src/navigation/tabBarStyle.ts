@@ -52,7 +52,7 @@ export function createFloatingTabBarOptions(
     tabBarLabelStyle: {
       fontFamily: "Inter",
       fontSize: 10,
-      fontWeight: "700",
+      fontWeight: "600",
       lineHeight: 11,
       marginTop: -1,
       marginBottom: 0,
@@ -62,7 +62,7 @@ export function createFloatingTabBarOptions(
       marginBottom: -1,
     },
     tabBarActiveBackgroundColor: colors.action.primaryBg,
-    tabBarActiveTintColor: colors.text.inverse,
+    tabBarActiveTintColor: colors.action.primaryFg,
     tabBarInactiveTintColor: colors.text.muted,
   };
 }

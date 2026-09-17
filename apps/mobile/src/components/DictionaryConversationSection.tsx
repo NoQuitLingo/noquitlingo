@@ -17,6 +17,7 @@ import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared"
 
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
+import { StyledPressable } from "./ui/StyledPressable";
 import { useRealtimeDictation } from "../features/contextualLookup/useRealtimeDictation";
 import { rgbaToken } from "../styles/tokens";
 import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
@@ -385,7 +386,7 @@ export const DictionaryConversationComposer = memo(
             style={themedStyles.input}
           />
           {dictation.available ? (
-            <Pressable
+            <StyledPressable
               accessibilityRole="button"
               accessibilityLabel={
                 dictation.phase === "listening"
@@ -430,7 +431,7 @@ export const DictionaryConversationComposer = memo(
               ) : (
                 <Mic size={17} color={colors.text.secondary} />
               )}
-            </Pressable>
+            </StyledPressable>
           ) : null}
           <Pressable
             accessibilityRole="button"

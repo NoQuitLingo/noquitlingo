@@ -191,9 +191,13 @@ const styles = createThemedStyles(({ colors, themeId }) => ({
   libraryListContent: {
     paddingBottom: 24,
   },
+  libraryToolbarButton: {
+    borderRadius: 999,
+  },
   discoverySearchButton: {
     backgroundColor: colors.action.primaryBg,
     borderColor: colors.action.primaryBg,
+    borderRadius: 16,
     height: 56,
     width: 56,
   },
@@ -1451,7 +1455,8 @@ export function PodcastHomeScreen() {
                     <IconButton
                       accessibilityLabel={t("podcast:actions.refreshLibrary")}
                       onPress={handleRefreshLibrary}
-                      className="mr-2 h-8 w-8 rounded-full"
+                      className="mr-2"
+                      style={themedStyles.libraryToolbarButton}
                       icon={<RefreshCw size={14} color={colors.text.muted} />}
                     />
                     <IconButton
@@ -1460,7 +1465,8 @@ export function PodcastHomeScreen() {
                       )}
                       onPress={handleImportOpml}
                       disabled={importing}
-                      className="mr-2 h-8 w-8 rounded-full"
+                      className="mr-2"
+                      style={themedStyles.libraryToolbarButton}
                       icon={<Upload size={14} color={colors.text.muted} />}
                     />
                     <IconButton
@@ -1469,7 +1475,7 @@ export function PodcastHomeScreen() {
                       )}
                       onPress={handleExportOpml}
                       disabled={exporting}
-                      className="h-8 w-8 rounded-full"
+                      style={themedStyles.libraryToolbarButton}
                       icon={
                         exporting ? (
                           <ActivityIndicator
@@ -1666,7 +1672,7 @@ export function PodcastHomeScreen() {
                 void handleSubmitSearch();
               }}
               disabled={searchSubmitBusy}
-              className="ml-3 rounded-2xl"
+              className="ml-3"
               style={themedStyles.discoverySearchButton}
               icon={
                 searchSubmitBusy ? (

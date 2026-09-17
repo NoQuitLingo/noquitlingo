@@ -17,9 +17,9 @@ For cross-platform batch visual acceptance, use the [Visual Automation Verificat
 
 Theme stories must use the production theme scopes and generated theme outputs. Do not create Storybook-only colors.
 
-- Web has an interactive theme toolbar for exploratory review and explicit Light/Dark story parameters for deterministic captures. `Foundations/Themes` renders the Web/Desktop Neutral palette with real cards, controls, and retained domain accents; `Foundations/Tokens` labels resolve Web-target values, not Mobile defaults.
+- Web has an interactive theme toolbar for exploratory review and explicit Light/Dark story parameters for deterministic captures. `Foundations/Themes` renders the Web/Desktop Neutral palette with real cards, controls, and retained domain accents; `Foundations/Tokens` labels resolve Web-target values rather than unqualified token metadata.
 - Web preview must await an isolated `createI18nRuntime` loader and wrap all stories in the production `I18nProvider`, with `dir` and `lang` on the outer theme scope. Directional Tailwind variants (including closed swipe rails) require an explicit direction ancestor. Do not rely on the normal app bootstrap or render `useI18n` consumers before initialization. A successful static build or PNG capture is not proof of rendering: check semantic content and console/page errors before accepting screenshots.
-- Mobile has no on-device Controls panel, so visually accepted theme states need explicit Light and Dark story IDs.
+- Mobile has no on-device Controls panel, so visually accepted theme states need explicit Light and Dark story IDs. `Foundations/Themes` includes production neutral actions, disabled/loading controls, and interactive collection filters through `ControlsLight` / `ControlsDark`.
 - A scoped theme changes semantic CSS/NativeWind variables and the corresponding generated RN token/style map together.
 - Storybook proves palette, contrast, and reusable component presentation. Persistence, startup paint, system chrome, Electron `nativeTheme`, and native splash behavior require platform tests.
 

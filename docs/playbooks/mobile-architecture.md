@@ -185,6 +185,8 @@ per job**, and **bounded request fan-out**. Satisfying one does not imply the ot
 
 ## Mobile Style Guardrails
 
+- NativeWind's current Pressable interop drops function-valued `style` props before the native view, including when no `className` is set. Use `StyledPressable` from `src/components/ui/StyledPressable.tsx` for pressed-state style callbacks; it resolves them to ordinary style values before the NativeWind boundary. Plain RN `Pressable` remains fine for static styles. Test this boundary with real `cssInterop(Pressable, { className: "style" })` registration: NativeWind intentionally skips automatic native registration in Jest, so bare RN tests alone miss this failure. Keep the callback-style source guard green.
+- Mobile chrome shares the canonical Neutral palette with Web/Desktop in both themes; learning/status/category/chart colors remain domain-owned. Use paired action foregrounds on filled controls. Native tab selection must not add an opacity pulse or Android ripple; regular actions use explicit pressed colors. Keep touch targets at least 44 points including hit slop, and keep collection-chip borders visible in selected and unselected states.
 - Mobile parity card shells (Library/Discover/Review/Stats/Settings) must keep critical visuals in RN `StyleSheet` (`rgba` background, radius, border, optional shadow/elevation); avoid relying on NativeWind alpha slash classes for these shells.
 - A translated Review pager strip must span all measured panes, not just its
   viewport. Keep the strip and accessibility-owning pane wrappers non-collapsible

@@ -547,6 +547,28 @@ describe("PodcastHomeScreen FlatList layout", () => {
     expect(await screen.findByText("Manually refreshed episode")).toBeTruthy();
   });
 
+  it("keeps library toolbar buttons round with at least 44-point touch targets", async () => {
+    routerMocks.params = {};
+    render(<PodcastHomeScreen />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    for (const label of [
+      "Refresh podcast library",
+      "Import podcast subscriptions",
+      "Export podcast subscriptions",
+    ]) {
+      const button = screen.getByLabelText(label);
+      expect(StyleSheet.flatten(button.props.style)).toMatchObject({
+        height: 36,
+        width: 36,
+        borderRadius: 999,
+      });
+      expect(button.props.hitSlop).toBe(4);
+    }
+  });
+
   it("remounts the list when switching from downloads to the library grid", async () => {
     render(<PodcastHomeScreen />);
 
@@ -655,13 +677,11 @@ describe("PodcastHomeScreen FlatList layout", () => {
       expect.arrayContaining([expect.objectContaining({ height: 56 })]),
     );
     expect(
-      screen.getByLabelText("Search podcasts or enter a podcast feed link")
-        .props.style,
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ height: 56, width: 56 }),
-      ]),
-    );
+      StyleSheet.flatten(
+        screen.getByLabelText("Search podcasts or enter a podcast feed link")
+          .props.style,
+      ),
+    ).toMatchObject({ height: 56, width: 56, borderRadius: 16 });
 
     fireEvent.press(screen.getByText("Education"));
     expect(screen.getByText("Trending in Education")).toBeTruthy();

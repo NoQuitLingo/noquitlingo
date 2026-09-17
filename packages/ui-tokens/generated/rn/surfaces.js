@@ -4,27 +4,27 @@ export const surfaceStylesByTheme = {
   light: {
     appRoot: {
       flex: 1,
-      backgroundColor: "#f4f5f7"
+      backgroundColor: "#ffffff"
     },
     page: {
       flex: 1,
-      backgroundColor: "#f4f5f7"
+      backgroundColor: "#ffffff"
     },
     pageBackground: {
-      backgroundColor: "#f4f5f7"
+      backgroundColor: "#ffffff"
     },
     card: {
-      backgroundColor: "#f9fafb",
-      borderColor: "#dde1e7"
+      backgroundColor: "#ffffff",
+      borderColor: "#e5e5e5"
     },
     elevatedCard: {
       backgroundColor: "#ffffff",
-      borderColor: "#dde1e7"
+      borderColor: "#e5e5e5"
     },
     glassCard: {
-      backgroundColor: "rgba(249, 250, 251, 0.94)",
-      borderColor: "#e8ebf0",
-      shadowColor: "#1b1f24",
+      backgroundColor: "rgba(255, 255, 255, 0.94)",
+      borderColor: "#e5e5e5",
+      shadowColor: "#0a0a0a",
       shadowOpacity: 0.08,
       shadowRadius: 14,
       elevation: 2,
@@ -34,8 +34,8 @@ export const surfaceStylesByTheme = {
       }
     },
     subtleCard: {
-      backgroundColor: "#f9fafb",
-      borderColor: "#e8ebf0"
+      backgroundColor: "#ffffff",
+      borderColor: "#e5e5e5"
     },
     podcastCurrentEpisodeCard: {
       backgroundColor: "#f8faff",
@@ -43,40 +43,40 @@ export const surfaceStylesByTheme = {
     },
     softGlassCard: {
       backgroundColor: "rgba(255, 255, 255, 0.82)",
-      borderColor: "#e8ebf0"
+      borderColor: "#e5e5e5"
     },
     input: {
-      backgroundColor: "#f9fafb",
-      borderColor: "#dde1e7"
+      backgroundColor: "#f5f5f5",
+      borderColor: "#e5e5e5"
     },
     headerBorder: {
-      borderBottomColor: "#dde1e7"
+      borderBottomColor: "#e5e5e5"
     }
   },
   dark: {
     appRoot: {
       flex: 1,
-      backgroundColor: "#111827"
+      backgroundColor: "#0a0a0a"
     },
     page: {
       flex: 1,
-      backgroundColor: "#111827"
+      backgroundColor: "#0a0a0a"
     },
     pageBackground: {
-      backgroundColor: "#111827"
+      backgroundColor: "#0a0a0a"
     },
     card: {
-      backgroundColor: "#1b1f24",
-      borderColor: "#4b5563"
+      backgroundColor: "#171717",
+      borderColor: "rgba(255, 255, 255, 0.1)"
     },
     elevatedCard: {
-      backgroundColor: "#303741",
-      borderColor: "#4b5563"
+      backgroundColor: "#171717",
+      borderColor: "rgba(255, 255, 255, 0.1)"
     },
     glassCard: {
-      backgroundColor: "rgba(27, 31, 36, 0.94)",
-      borderColor: "#303741",
-      shadowColor: "#f9fafb",
+      backgroundColor: "rgba(23, 23, 23, 0.94)",
+      borderColor: "rgba(255, 255, 255, 0.1)",
+      shadowColor: "#fafafa",
       shadowOpacity: 0.08,
       shadowRadius: 14,
       elevation: 2,
@@ -86,23 +86,23 @@ export const surfaceStylesByTheme = {
       }
     },
     subtleCard: {
-      backgroundColor: "#1b1f24",
-      borderColor: "#303741"
+      backgroundColor: "#171717",
+      borderColor: "rgba(255, 255, 255, 0.1)"
     },
     podcastCurrentEpisodeCard: {
       backgroundColor: "#172554",
       borderColor: "#1e40af"
     },
     softGlassCard: {
-      backgroundColor: "rgba(48, 55, 65, 0.82)",
-      borderColor: "#303741"
+      backgroundColor: "rgba(23, 23, 23, 0.82)",
+      borderColor: "rgba(255, 255, 255, 0.1)"
     },
     input: {
-      backgroundColor: "#1b1f24",
-      borderColor: "#4b5563"
+      backgroundColor: "#262626",
+      borderColor: "rgba(255, 255, 255, 0.15)"
     },
     headerBorder: {
-      borderBottomColor: "#4b5563"
+      borderBottomColor: "rgba(255, 255, 255, 0.1)"
     }
   }
 };

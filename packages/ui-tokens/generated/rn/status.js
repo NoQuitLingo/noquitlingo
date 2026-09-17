@@ -3,14 +3,14 @@ export const defaultThemeId = "light";
 export const statusStylesByTheme = {
   light: {
     neutral: {
-      borderColor: "#dde1e7",
+      borderColor: "#e5e5e5",
       backgroundColor: "#ffffff",
-      textColor: "#6b7280"
+      textColor: "#737373"
     },
     primary: {
-      borderColor: "rgba(28, 28, 30, 0.25)",
-      backgroundColor: "rgba(28, 28, 30, 0.1)",
-      textColor: "#1c1c1e"
+      borderColor: "rgba(23, 23, 23, 0.25)",
+      backgroundColor: "rgba(23, 23, 23, 0.1)",
+      textColor: "#171717"
     },
     success: {
       borderColor: "rgba(46, 125, 50, 0.25)",
@@ -30,14 +30,14 @@ export const statusStylesByTheme = {
   },
   dark: {
     neutral: {
-      borderColor: "#4b5563",
-      backgroundColor: "#303741",
-      textColor: "#9aa3af"
+      borderColor: "rgba(255, 255, 255, 0.1)",
+      backgroundColor: "#171717",
+      textColor: "#a1a1a1"
     },
     primary: {
-      borderColor: "rgba(249, 250, 251, 0.25)",
-      backgroundColor: "rgba(249, 250, 251, 0.1)",
-      textColor: "#f9fafb"
+      borderColor: "rgba(229, 229, 229, 0.25)",
+      backgroundColor: "rgba(229, 229, 229, 0.1)",
+      textColor: "#e5e5e5"
     },
     success: {
       borderColor: "rgba(74, 222, 128, 0.25)",

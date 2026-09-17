@@ -2091,7 +2091,7 @@ const styles = createThemedStyles(({ colors }) => ({
     paddingVertical: 10,
   },
   collocationExampleDivider: {
-    borderTopColor: rgbaToken(colors.border.defaultRgb, 0.72),
+    borderTopColor: colors.border.default,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   incrementalListControl: {
@@ -2116,7 +2116,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   extraExampleSeparatedRow: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: rgbaToken(colors.border.defaultRgb, 0.72),
+    borderTopColor: colors.border.default,
     marginTop: 10,
     paddingTop: 10,
   },

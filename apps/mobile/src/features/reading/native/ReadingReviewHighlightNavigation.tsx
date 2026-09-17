@@ -1,6 +1,7 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { StyledPressable } from "../../../components/ui/StyledPressable";
 
 import {
   useMobileTheme,
@@ -30,7 +31,7 @@ export function ReadingReviewHighlightNavigation({
       style={themedStyles.container}
       testID="reading-review-highlight-navigation"
     >
-      <Pressable
+      <StyledPressable
         accessibilityHint={t("reading:review.previousHighlightHint")}
         accessibilityLabel={t("reading:review.previousHighlight")}
         accessibilityRole="button"
@@ -53,8 +54,8 @@ export function ReadingReviewHighlightNavigation({
           size={18}
           strokeWidth={2.5}
         />
-      </Pressable>
-      <Pressable
+      </StyledPressable>
+      <StyledPressable
         accessibilityHint={t("reading:review.nextHighlightHint")}
         accessibilityLabel={t("reading:review.nextHighlight")}
         accessibilityRole="button"
@@ -75,7 +76,7 @@ export function ReadingReviewHighlightNavigation({
           size={18}
           strokeWidth={2.5}
         />
-      </Pressable>
+      </StyledPressable>
     </View>
   );
 }

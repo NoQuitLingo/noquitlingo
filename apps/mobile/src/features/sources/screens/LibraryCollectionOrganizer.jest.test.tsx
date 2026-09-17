@@ -1,5 +1,11 @@
 import React from "react";
-import { AccessibilityInfo, Dimensions, StyleSheet } from "react-native";
+import {
+  AccessibilityInfo,
+  Dimensions,
+  Pressable,
+  StyleSheet,
+} from "react-native";
+import { cssInterop } from "nativewind";
 import {
   fireEvent,
   render,
@@ -18,6 +24,10 @@ import { colorTokensByTheme } from "../../../styles/tokens";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 
 const mockPush = jest.fn();
+
+beforeAll(() => {
+  cssInterop(Pressable, { className: "style" });
+});
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
@@ -212,6 +222,13 @@ describe("LibraryCollectionOrganizer", () => {
     );
 
     expect(client.previewLibraryCollectionAI).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Organize with AI")).toHaveStyle({
+      height: 34,
+      width: 34,
+      alignItems: "center",
+      justifyContent: "center",
+    });
+    expect(screen.getByLabelText("Organize with AI").props.hitSlop).toBe(8);
     fireEvent.press(screen.getByLabelText("Organize with AI"));
     expect(screen.getByText("Organize books with AI")).toBeTruthy();
     const closeButton = screen.getByRole("button", { name: "Close dialog" });

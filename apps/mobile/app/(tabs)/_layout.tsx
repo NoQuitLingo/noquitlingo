@@ -14,6 +14,7 @@ import {
 } from "../../src/navigation/tabBarStyle";
 
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
+import { MobileTabBarButton } from "../../src/navigation/MobileTabBarButton";
 export default function TabsLayout() {
   const { t } = useI18n();
   const { colors, surfaces } = useMobileTheme();
@@ -27,6 +28,7 @@ export default function TabsLayout() {
         sceneStyle: surfaces.page,
         ...tabBarOptions,
         tabBarHideOnKeyboard: true,
+        tabBarButton: (props) => <MobileTabBarButton {...props} />,
       }}
     >
       <Tabs.Screen

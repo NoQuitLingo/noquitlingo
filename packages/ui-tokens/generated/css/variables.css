@@ -190,7 +190,7 @@
   --engineering-rn-surfaceStyles-podcastCurrentEpisodeCard-border: #c7d2fe;
   --engineering-rn-surfaceStyles-softGlassCard-background: #ffffff;
   --engineering-rn-surfaceStyles-softGlassCard-border: #e5e5e5;
-  --engineering-rn-surfaceStyles-input-background: #ffffff;
+  --engineering-rn-surfaceStyles-input-background: #f5f5f5;
   --engineering-rn-surfaceStyles-input-border: #e5e5e5;
   --engineering-rn-surfaceStyles-headerBorder-borderBottom: #e5e5e5;
   --color-core-black: #000000;
@@ -762,8 +762,8 @@
   --engineering-rn-surfaceStyles-podcastCurrentEpisodeCard-border: #1e40af;
   --engineering-rn-surfaceStyles-softGlassCard-background: #171717;
   --engineering-rn-surfaceStyles-softGlassCard-border: rgba(255, 255, 255, 0.1);
-  --engineering-rn-surfaceStyles-input-background: #171717;
-  --engineering-rn-surfaceStyles-input-border: rgba(255, 255, 255, 0.1);
+  --engineering-rn-surfaceStyles-input-background: #262626;
+  --engineering-rn-surfaceStyles-input-border: rgba(255, 255, 255, 0.15);
   --engineering-rn-surfaceStyles-headerBorder-borderBottom: rgba(255, 255, 255, 0.1);
   --color-core-black: #000000;
   --color-core-white: #ffffff;

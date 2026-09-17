@@ -248,7 +248,7 @@ function buildCssRgbVariables(model) {
     for (const token of model.tokens) {
       const rgbTriplet =
         token.type === "color"
-          ? webRgbTriplet(getResolvedValueForTarget(token, "web", theme.id))
+          ? colorRgbTriplet(getResolvedValueForTarget(token, "web", theme.id))
           : null;
       if (rgbTriplet) {
         lines.push(`  --${token.name}-rgb: ${rgbTriplet};`);
@@ -260,7 +260,7 @@ function buildCssRgbVariables(model) {
   return lines.join("\n");
 }
 
-function webRgbTriplet(value) {
+function colorRgbTriplet(value) {
   const hex = hexToRgbTriplet(value);
   if (hex) return hex;
   if (value === "transparent") return "0 0 0";
@@ -268,6 +268,14 @@ function webRgbTriplet(value) {
     /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*[\d.]+)?\s*\)$/,
   );
   return rgba ? rgba.slice(1, 4).join(" ") : null;
+}
+
+function colorOpacity(value) {
+  if (value === "transparent") return 0;
+  const alpha = String(value).match(
+    /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\s*\)$/,
+  );
+  return alpha ? Number(alpha[1]) : 1;
 }
 
 function buildTailwindPreset(model) {
@@ -694,9 +702,16 @@ function buildNativeWindThemeVars(model) {
         variables[`--${token.name}`] = formatCssValue(
           getResolvedValueForTarget(token, "rn", themeId),
         );
-        const rgbTriplet = hexToRgbTriplet(
-          getResolvedValueForTarget(token, "rn", themeId),
-        );
+        const value = getResolvedValueForTarget(token, "rn", themeId);
+        const rgbTriplet = colorRgbTriplet(value);
+        if (
+          model.themeIds.some(
+            (id) =>
+              !hexToRgbTriplet(getResolvedValueForTarget(token, "rn", id)),
+          )
+        ) {
+          variables[`--${token.name}-alpha`] = colorOpacity(value);
+        }
         if (rgbTriplet) {
           variables[`--${token.name}-rgb`] = rgbTriplet;
         }
@@ -739,7 +754,7 @@ function buildDocsTable(model) {
     webCssVar: `--${token.name}`,
     webRgbVar:
       token.type === "color" &&
-      webRgbTriplet(getResolvedValueForTarget(token, "web"))
+      colorRgbTriplet(getResolvedValueForTarget(token, "web"))
         ? `--${token.name}-rgb`
         : null,
     description: token.description ?? "",
@@ -792,7 +807,7 @@ function buildDocsManifest(model, files) {
 
 function buildRnTokenObject(model, themeId = model.defaultThemeId) {
   const get = createTokenGetter(model, "rn", themeId);
-  const rgbComma = (path) => hexToRgbTriplet(get(path))?.replaceAll(" ", ", ");
+  const rgbComma = (path) => colorRgbTriplet(get(path))?.replaceAll(" ", ", ");
   const numberPx = (path) =>
     Number.parseFloat(String(get(path)).replace("px", ""));
   const numberMs = (path) =>
@@ -817,6 +832,8 @@ function buildRnTokenObject(model, themeId = model.defaultThemeId) {
         page: get("color.surface.page"),
         pageRgb: rgbComma("color.surface.page"),
         card: get("color.surface.card"),
+        cardHover: get("color.surface.cardHover"),
+        raisedHover: get("color.surface.raisedHover"),
         cardRgb: rgbComma("color.surface.card"),
         raised: get("color.surface.raised"),
         raisedRgb: rgbComma("color.surface.raised"),
@@ -832,17 +849,31 @@ function buildRnTokenObject(model, themeId = model.defaultThemeId) {
         strong: get("color.border.strong"),
         hover: get("color.border.hover"),
         focus: get("color.border.focus"),
+        input: get("color.border.input"),
       },
       action: {
         primaryBg: get("color.action.primary.bg"),
+        primaryBgHover: get("color.action.primary.bgHover"),
+        primaryBgPressed: get("color.action.primary.bgPressed"),
         primaryBgRgb: rgbComma("color.action.primary.bg"),
         primaryFg: get("color.action.primary.fg"),
         primaryBorder: get("color.action.primary.border"),
         secondaryBg: get("color.action.secondary.bg"),
+        secondaryBgHover: get("color.action.secondary.bgHover"),
+        secondaryBgPressed: get("color.action.secondary.bgPressed"),
+        secondaryFg: get("color.action.secondary.fg"),
+        secondaryBorder: get("color.action.secondary.border"),
+        ghostBg: get("color.action.ghost.bg"),
+        ghostBgHover: get("color.action.ghost.bgHover"),
+        ghostFg: get("color.action.ghost.fg"),
         secondaryBgRgb: rgbComma("color.action.secondary.bg"),
         infoBg: get("color.action.info.bg"),
         infoBgRgb: rgbComma("color.action.info.bg"),
         destructiveBg: get("color.action.destructive.bg"),
+        destructiveBgHover: get("color.action.destructive.bgHover"),
+        destructiveBgPressed: get("color.action.destructive.bgPressed"),
+        destructiveFg: get("color.action.destructive.fg"),
+        destructiveBorder: get("color.action.destructive.border"),
         destructiveBgRgb: rgbComma("color.action.destructive.bg"),
       },
       status: {
@@ -1064,14 +1095,17 @@ function toTailwindColorVar(model, path, target = "web") {
   const token = model.tokens.find((entry) => entry.path.join(".") === path);
   if (!token) throw new Error(`Missing token: ${path}`);
   if (
-    target === "web" &&
     model.themeIds.some(
       (themeId) =>
         !hexToRgbTriplet(getResolvedValueForTarget(token, target, themeId)),
     )
   ) {
-    // Preserve a token's own alpha in addition to Tailwind opacity modifiers.
-    return `color-mix(in srgb, var(--${pathToCssVarName(path)}) calc(<alpha-value> * 100%), transparent)`;
+    // Preserve intrinsic alpha on both runtimes; NativeWind cannot use color-mix.
+    const name = pathToCssVarName(path);
+    if (target === "rn") {
+      return `rgb(var(--${name}-rgb) / calc(var(--${name}-alpha) * <alpha-value>))`;
+    }
+    return `color-mix(in srgb, var(--${name}) calc(<alpha-value> * 100%), transparent)`;
   }
   return toTailwindColorVarFromPath(path);
 }
@@ -1174,9 +1208,10 @@ function formatStyleToken(token, themeId = defaultThemeId) {
   const resolvedValue = getResolvedValueForTarget(token, "rn", themeId);
   const opacity = getLumoralingoExtensions(token.extensions)?.opacity;
   if (token.type === "color" && typeof opacity === "number") {
-    const rgb = hexToRgbTriplet(resolvedValue)?.replaceAll(" ", ", ");
+    const rgb = colorRgbTriplet(resolvedValue)?.replaceAll(" ", ", ");
     if (!rgb) return formatCssValue(resolvedValue);
-    return `rgba(${rgb}, ${opacity})`;
+    const alpha = Number((colorOpacity(resolvedValue) * opacity).toFixed(6));
+    return `rgba(${rgb}, ${alpha})`;
   }
   return resolvedValue;
 }

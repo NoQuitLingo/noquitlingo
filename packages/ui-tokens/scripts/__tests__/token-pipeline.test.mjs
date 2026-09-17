@@ -569,19 +569,19 @@ test("semantic neutral-facing colors alias the single neutral ramp", async () =>
   );
   assert.equal(
     model.byName.get("color.surface.canvas")?.value,
-    "{color.neutral.100}",
+    "{color.core.white}",
   );
   assert.equal(
     model.byName.get("color.surface.subtle")?.value,
-    "{color.neutral.150}",
+    "{color.neutral.75}",
   );
   assert.equal(
     model.byName.get("color.surface.card")?.value,
-    "{color.neutral.50}",
+    "{color.core.white}",
   );
   assert.equal(
     model.byName.get("color.surface.inverse")?.value,
-    "{color.neutral.950}",
+    "{color.neutral.990}",
   );
   assert.equal(model.byName.get("color.neutral.1000")?.value, "#050505");
   assert.equal(
@@ -596,27 +596,27 @@ test("semantic neutral-facing colors alias the single neutral ramp", async () =>
   );
   assert.equal(
     model.byName.get("color.text.primary")?.value,
-    "{color.neutral.900}",
+    "{color.neutral.990}",
   );
   assert.equal(
     model.byName.get("color.text.secondary")?.value,
-    "{color.neutral.700}",
+    "{color.neutral.575}",
   );
   assert.equal(
     model.byName.get("color.text.muted")?.value,
-    "{color.neutral.600}",
+    "{color.neutral.575}",
   );
   assert.equal(
     model.byName.get("color.border.default")?.value,
-    "{color.neutral.250}",
+    "{color.neutral.225}",
   );
   assert.equal(
     model.byName.get("color.border.subtle")?.value,
-    "{color.neutral.200}",
+    "{color.neutral.225}",
   );
   assert.equal(
     model.byName.get("color.border.hover")?.value,
-    "{color.neutral.900}",
+    "{color.neutral.425}",
   );
 });
 
@@ -885,7 +885,7 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   assert.match(generatedFiles.get("rn/index.js"), /colorTokensByTheme/);
   assert.match(
     generatedFiles.get("rn/index.js"),
-    /dark:\s*\{[\s\S]*canvas: "#111827"/,
+    /dark:\s*\{[\s\S]*canvas: "#0a0a0a"/,
   );
   assert.match(generatedFiles.get("rn/index.d.ts"), /blackRgb/);
   assert.match(generatedFiles.get("rn/index.d.ts"), /whiteRgb/);
@@ -937,7 +937,7 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     generatedFiles.get("nativewind/theme-vars.js"),
-    /"--color-surface-canvas": "#111827"/,
+    /"--color-surface-canvas": "#0a0a0a"/,
   );
   assert.match(
     generatedFiles.get("nativewind/fallbacks.d.ts"),

@@ -1952,13 +1952,13 @@ describe("SettingsScreen saved accounts", () => {
 
     expect(expoUiMockState.switchProps.at(-1)?.modifiers).toContainEqual(
       expect.objectContaining({
-        color: colorTokensByTheme.light.text.primary,
+        color: colorTokensByTheme.light.action.primaryBg,
         type: "tint",
       }),
     );
     expect(expoUiMockState.checkboxProps.at(-1)?.modifiers).toContainEqual(
       expect.objectContaining({
-        color: colorTokensByTheme.light.text.primary,
+        color: colorTokensByTheme.light.action.primaryBg,
         type: "tint",
       }),
     );
@@ -1981,14 +1981,14 @@ describe("SettingsScreen saved accounts", () => {
 
       expect(expoUiMockState.composeSwitchProps.at(-1)?.colors).toEqual(
         expect.objectContaining({
-          checkedTrackColor: colorTokensByTheme.light.text.primary,
-          checkedThumbColor: colorTokensByTheme.light.surface.canvas,
+          checkedTrackColor: colorTokensByTheme.light.action.primaryBg,
+          checkedThumbColor: colorTokensByTheme.light.action.primaryFg,
         }),
       );
       expect(expoUiMockState.composeCheckboxProps.at(-1)?.colors).toEqual(
         expect.objectContaining({
-          checkedColor: colorTokensByTheme.light.text.primary,
-          checkmarkColor: colorTokensByTheme.light.surface.canvas,
+          checkedColor: colorTokensByTheme.light.action.primaryBg,
+          checkmarkColor: colorTokensByTheme.light.action.primaryFg,
         }),
       );
     } finally {

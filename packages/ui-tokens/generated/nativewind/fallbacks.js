@@ -3,40 +3,40 @@ export const defaultThemeId = "light";
 export const nativeWindFallbackObjectsByTheme = {
   light: {
     borderDefault: {
-      borderColor: "#dde1e7"
+      borderColor: "#e5e5e5"
     },
     borderSubtle: {
-      borderColor: "#e8ebf0"
+      borderColor: "#e5e5e5"
     },
     borderTransparent: {
       borderColor: "transparent"
     },
     borderTopDefault: {
-      borderTopColor: "#dde1e7"
+      borderTopColor: "#e5e5e5"
     },
     borderTopSubtle: {
-      borderTopColor: "#e8ebf0"
+      borderTopColor: "#e5e5e5"
     },
     borderBottomDefault: {
-      borderBottomColor: "#dde1e7"
+      borderBottomColor: "#e5e5e5"
     },
     borderBottomSubtle: {
-      borderBottomColor: "#e8ebf0"
+      borderBottomColor: "#e5e5e5"
     },
     borderBottomTransparent: {
       borderBottomColor: "transparent"
     },
     borderLeftDefault: {
-      borderLeftColor: "#dde1e7"
+      borderLeftColor: "#e5e5e5"
     },
     borderLeftSubtle: {
-      borderLeftColor: "#e8ebf0"
+      borderLeftColor: "#e5e5e5"
     },
     primaryBorder: {
-      borderColor: "#1c1c1e"
+      borderColor: "#171717"
     },
     primaryBottomBorder: {
-      borderBottomColor: "#1c1c1e"
+      borderBottomColor: "#171717"
     },
     infoLeftBorder: {
       borderLeftColor: "#2563eb"
@@ -69,26 +69,26 @@ export const nativeWindFallbackObjectsByTheme = {
       borderColor: "#c62828"
     },
     primarySoft: {
-      backgroundColor: "rgba(28, 28, 30, 0.1)",
-      borderColor: "rgba(28, 28, 30, 0.3)"
+      backgroundColor: "rgba(23, 23, 23, 0.1)",
+      borderColor: "rgba(23, 23, 23, 0.3)"
     },
     primarySubtle: {
-      backgroundColor: "rgba(28, 28, 30, 0.05)",
-      borderColor: "rgba(28, 28, 30, 0.2)"
+      backgroundColor: "rgba(23, 23, 23, 0.05)",
+      borderColor: "rgba(23, 23, 23, 0.2)"
     },
     primaryTopBorder20: {
-      borderTopColor: "rgba(28, 28, 30, 0.2)"
+      borderTopColor: "rgba(23, 23, 23, 0.2)"
     },
     primaryLeftBorder30: {
-      borderLeftColor: "rgba(28, 28, 30, 0.3)"
+      borderLeftColor: "rgba(23, 23, 23, 0.3)"
     },
     primaryStrong: {
-      backgroundColor: "rgba(28, 28, 30, 0.15)",
-      borderColor: "rgba(28, 28, 30, 0.3)"
+      backgroundColor: "rgba(23, 23, 23, 0.15)",
+      borderColor: "rgba(23, 23, 23, 0.3)"
     },
     primarySelected: {
-      backgroundColor: "rgba(28, 28, 30, 0.1)",
-      borderColor: "rgba(28, 28, 30, 0.4)"
+      backgroundColor: "rgba(23, 23, 23, 0.1)",
+      borderColor: "rgba(23, 23, 23, 0.4)"
     },
     infoSoft: {
       backgroundColor: "rgba(37, 99, 235, 0.1)",
@@ -127,16 +127,16 @@ export const nativeWindFallbackObjectsByTheme = {
       borderColor: "rgba(46, 125, 50, 0.3)"
     },
     bgBase20: {
-      backgroundColor: "rgba(244, 245, 247, 0.2)"
+      backgroundColor: "rgba(255, 255, 255, 0.2)"
     },
     bgBase40: {
-      backgroundColor: "rgba(244, 245, 247, 0.4)"
+      backgroundColor: "rgba(255, 255, 255, 0.4)"
     },
     bgBase50: {
-      backgroundColor: "rgba(244, 245, 247, 0.5)"
+      backgroundColor: "rgba(255, 255, 255, 0.5)"
     },
     bgSurface80: {
-      backgroundColor: "rgba(249, 250, 251, 0.8)"
+      backgroundColor: "rgba(255, 255, 255, 0.8)"
     },
     bgElevated30: {
       backgroundColor: "rgba(255, 255, 255, 0.3)"
@@ -144,40 +144,40 @@ export const nativeWindFallbackObjectsByTheme = {
   },
   dark: {
     borderDefault: {
-      borderColor: "#4b5563"
+      borderColor: "rgba(255, 255, 255, 0.1)"
     },
     borderSubtle: {
-      borderColor: "#303741"
+      borderColor: "rgba(255, 255, 255, 0.1)"
     },
     borderTransparent: {
       borderColor: "transparent"
     },
     borderTopDefault: {
-      borderTopColor: "#4b5563"
+      borderTopColor: "rgba(255, 255, 255, 0.1)"
     },
     borderTopSubtle: {
-      borderTopColor: "#303741"
+      borderTopColor: "rgba(255, 255, 255, 0.1)"
     },
     borderBottomDefault: {
-      borderBottomColor: "#4b5563"
+      borderBottomColor: "rgba(255, 255, 255, 0.1)"
     },
     borderBottomSubtle: {
-      borderBottomColor: "#303741"
+      borderBottomColor: "rgba(255, 255, 255, 0.1)"
     },
     borderBottomTransparent: {
       borderBottomColor: "transparent"
     },
     borderLeftDefault: {
-      borderLeftColor: "#4b5563"
+      borderLeftColor: "rgba(255, 255, 255, 0.1)"
     },
     borderLeftSubtle: {
-      borderLeftColor: "#303741"
+      borderLeftColor: "rgba(255, 255, 255, 0.1)"
     },
     primaryBorder: {
-      borderColor: "#f9fafb"
+      borderColor: "#e5e5e5"
     },
     primaryBottomBorder: {
-      borderBottomColor: "#f9fafb"
+      borderBottomColor: "#e5e5e5"
     },
     infoLeftBorder: {
       borderLeftColor: "#93c5fd"
@@ -210,26 +210,26 @@ export const nativeWindFallbackObjectsByTheme = {
       borderColor: "#f87171"
     },
     primarySoft: {
-      backgroundColor: "rgba(249, 250, 251, 0.1)",
-      borderColor: "rgba(249, 250, 251, 0.3)"
+      backgroundColor: "rgba(229, 229, 229, 0.1)",
+      borderColor: "rgba(229, 229, 229, 0.3)"
     },
     primarySubtle: {
-      backgroundColor: "rgba(249, 250, 251, 0.05)",
-      borderColor: "rgba(249, 250, 251, 0.2)"
+      backgroundColor: "rgba(229, 229, 229, 0.05)",
+      borderColor: "rgba(229, 229, 229, 0.2)"
     },
     primaryTopBorder20: {
-      borderTopColor: "rgba(249, 250, 251, 0.2)"
+      borderTopColor: "rgba(229, 229, 229, 0.2)"
     },
     primaryLeftBorder30: {
-      borderLeftColor: "rgba(249, 250, 251, 0.3)"
+      borderLeftColor: "rgba(229, 229, 229, 0.3)"
     },
     primaryStrong: {
-      backgroundColor: "rgba(249, 250, 251, 0.15)",
-      borderColor: "rgba(249, 250, 251, 0.3)"
+      backgroundColor: "rgba(229, 229, 229, 0.15)",
+      borderColor: "rgba(229, 229, 229, 0.3)"
     },
     primarySelected: {
-      backgroundColor: "rgba(249, 250, 251, 0.1)",
-      borderColor: "rgba(249, 250, 251, 0.4)"
+      backgroundColor: "rgba(229, 229, 229, 0.1)",
+      borderColor: "rgba(229, 229, 229, 0.4)"
     },
     infoSoft: {
       backgroundColor: "rgba(147, 197, 253, 0.1)",
@@ -268,19 +268,19 @@ export const nativeWindFallbackObjectsByTheme = {
       borderColor: "rgba(74, 222, 128, 0.3)"
     },
     bgBase20: {
-      backgroundColor: "rgba(17, 24, 39, 0.2)"
+      backgroundColor: "rgba(10, 10, 10, 0.2)"
     },
     bgBase40: {
-      backgroundColor: "rgba(17, 24, 39, 0.4)"
+      backgroundColor: "rgba(10, 10, 10, 0.4)"
     },
     bgBase50: {
-      backgroundColor: "rgba(17, 24, 39, 0.5)"
+      backgroundColor: "rgba(10, 10, 10, 0.5)"
     },
     bgSurface80: {
-      backgroundColor: "rgba(27, 31, 36, 0.8)"
+      backgroundColor: "rgba(23, 23, 23, 0.8)"
     },
     bgElevated30: {
-      backgroundColor: "rgba(48, 55, 65, 0.3)"
+      backgroundColor: "rgba(23, 23, 23, 0.3)"
     }
   }
 };

@@ -47,15 +47,34 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
     borderWidth: 1,
     flexDirection: "row",
     gap: 6,
-    minHeight: 34,
+    minHeight: 44,
     paddingHorizontal: 12,
+  },
+  collectionFilterLabel: {
+    color: colors.text.secondary,
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  collectionFilterCount: {
+    color: colors.text.muted,
+    fontSize: 12,
+  },
+  collectionFilterLabelActive: {
+    color: colors.action.primaryFg,
+  },
+  collectionFilterChipPressed: {
+    backgroundColor: colors.surface.cardHover,
+    borderColor: colors.border.hover,
+  },
+  collectionFilterChipActivePressed: {
+    backgroundColor: colors.action.primaryBgPressed,
   },
   collectionFilterChipActive: {
     backgroundColor: colors.action.primaryBg,
     borderColor: colors.action.primaryBg,
   },
   collectionFilterChipInactive: {
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
+    backgroundColor: colors.surface.card,
   },
   librarySearchSection: {
     marginBottom: 14,

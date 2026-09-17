@@ -25,10 +25,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.subtle}",
-    resolvedValue: "#eef1f5",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#eef1f5",
-      dark: "#1b1f24"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -36,8 +36,8 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#eef1f5",
-        dark: "#1b1f24"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
@@ -53,10 +53,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.secondary}",
-    resolvedValue: "#4b5563",
+    resolvedValue: "#737373",
     resolvedValues: {
-      light: "#4b5563",
-      dark: "#cbd1d9"
+      light: "#737373",
+      dark: "#a1a1a1"
     },
     resolvedValuesByTarget: {
       web: {
@@ -64,8 +64,8 @@ export const tokens = [
         dark: "#a1a1a1"
       },
       rn: {
-        light: "#4b5563",
-        dark: "#cbd1d9"
+        light: "#737373",
+        dark: "#a1a1a1"
       }
     },
     description: "",
@@ -81,10 +81,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -92,8 +92,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -445,10 +445,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -456,8 +456,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -473,10 +473,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.fg}",
-    resolvedValue: "#ffffff",
+    resolvedValue: "#fafafa",
     resolvedValues: {
-      light: "#ffffff",
-      dark: "#111827"
+      light: "#fafafa",
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -484,8 +484,8 @@ export const tokens = [
         dark: "#171717"
       },
       rn: {
-        light: "#ffffff",
-        dark: "#111827"
+        light: "#fafafa",
+        dark: "#171717"
       }
     },
     description: "",
@@ -501,10 +501,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.border}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -512,8 +512,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -529,10 +529,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bgHover}",
-    resolvedValue: "#30333a",
+    resolvedValue: "#262626",
     resolvedValues: {
-      light: "#30333a",
-      dark: "#e8ebf0"
+      light: "#262626",
+      dark: "#d4d4d4"
     },
     resolvedValuesByTarget: {
       web: {
@@ -540,8 +540,8 @@ export const tokens = [
         dark: "#d4d4d4"
       },
       rn: {
-        light: "#30333a",
-        dark: "#e8ebf0"
+        light: "#262626",
+        dark: "#d4d4d4"
       }
     },
     description: "",
@@ -557,10 +557,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bgPressed}",
-    resolvedValue: "#111113",
+    resolvedValue: "#0a0a0a",
     resolvedValues: {
-      light: "#111113",
-      dark: "#cbd1d9"
+      light: "#0a0a0a",
+      dark: "#a1a1a1"
     },
     resolvedValuesByTarget: {
       web: {
@@ -568,8 +568,8 @@ export const tokens = [
         dark: "#a1a1a1"
       },
       rn: {
-        light: "#111113",
-        dark: "#cbd1d9"
+        light: "#0a0a0a",
+        dark: "#a1a1a1"
       }
     },
     description: "",
@@ -585,10 +585,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.subtle}",
-    resolvedValue: "#eef1f5",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#eef1f5",
-      dark: "#1b1f24"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -596,8 +596,8 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#eef1f5",
-        dark: "#1b1f24"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
@@ -613,10 +613,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.disabled}",
-    resolvedValue: "#7d8794",
+    resolvedValue: "#a1a1a1",
     resolvedValues: {
-      light: "#7d8794",
-      dark: "#7d8794"
+      light: "#a1a1a1",
+      dark: "#737373"
     },
     resolvedValuesByTarget: {
       web: {
@@ -624,8 +624,8 @@ export const tokens = [
         dark: "#737373"
       },
       rn: {
-        light: "#7d8794",
-        dark: "#7d8794"
+        light: "#a1a1a1",
+        dark: "#737373"
       }
     },
     description: "",
@@ -641,10 +641,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.secondary.bg}",
-    resolvedValue: "#8e8e93",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#8e8e93",
-      dark: "#4b5563"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -652,8 +652,8 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#8e8e93",
-        dark: "#4b5563"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
@@ -669,10 +669,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.secondary.fg}",
-    resolvedValue: "#ffffff",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#ffffff",
-      dark: "#ffffff"
+      light: "#171717",
+      dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
@@ -680,8 +680,8 @@ export const tokens = [
         dark: "#fafafa"
       },
       rn: {
-        light: "#ffffff",
-        dark: "#ffffff"
+        light: "#171717",
+        dark: "#fafafa"
       }
     },
     description: "",
@@ -697,10 +697,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.secondary.border}",
-    resolvedValue: "#8e8e93",
+    resolvedValue: "transparent",
     resolvedValues: {
-      light: "#8e8e93",
-      dark: "#4b5563"
+      light: "transparent",
+      dark: "transparent"
     },
     resolvedValuesByTarget: {
       web: {
@@ -708,8 +708,8 @@ export const tokens = [
         dark: "transparent"
       },
       rn: {
-        light: "#8e8e93",
-        dark: "#4b5563"
+        light: "transparent",
+        dark: "transparent"
       }
     },
     description: "",
@@ -725,10 +725,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.secondary.bgHover}",
-    resolvedValue: "#727278",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#727278",
-      dark: "#6b7280"
+      light: "#e5e5e5",
+      dark: "#404040"
     },
     resolvedValuesByTarget: {
       web: {
@@ -736,8 +736,8 @@ export const tokens = [
         dark: "#404040"
       },
       rn: {
-        light: "#727278",
-        dark: "#6b7280"
+        light: "#e5e5e5",
+        dark: "#404040"
       }
     },
     description: "",
@@ -753,10 +753,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.secondary.bgPressed}",
-    resolvedValue: "#5b5b61",
+    resolvedValue: "#d4d4d4",
     resolvedValues: {
-      light: "#5b5b61",
-      dark: "#303741"
+      light: "#d4d4d4",
+      dark: "#525252"
     },
     resolvedValuesByTarget: {
       web: {
@@ -764,8 +764,8 @@ export const tokens = [
         dark: "#525252"
       },
       rn: {
-        light: "#5b5b61",
-        dark: "#303741"
+        light: "#d4d4d4",
+        dark: "#525252"
       }
     },
     description: "",
@@ -781,10 +781,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.subtle}",
-    resolvedValue: "#eef1f5",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#eef1f5",
-      dark: "#1b1f24"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -792,8 +792,8 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#eef1f5",
-        dark: "#1b1f24"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
@@ -809,10 +809,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.disabled}",
-    resolvedValue: "#7d8794",
+    resolvedValue: "#a1a1a1",
     resolvedValues: {
-      light: "#7d8794",
-      dark: "#7d8794"
+      light: "#a1a1a1",
+      dark: "#737373"
     },
     resolvedValuesByTarget: {
       web: {
@@ -820,8 +820,8 @@ export const tokens = [
         dark: "#737373"
       },
       rn: {
-        light: "#7d8794",
-        dark: "#7d8794"
+        light: "#a1a1a1",
+        dark: "#737373"
       }
     },
     description: "",
@@ -865,10 +865,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.ghost.fg}",
-    resolvedValue: "#4b5563",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#4b5563",
-      dark: "#cbd1d9"
+      light: "#171717",
+      dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
@@ -876,8 +876,8 @@ export const tokens = [
         dark: "#fafafa"
       },
       rn: {
-        light: "#4b5563",
-        dark: "#cbd1d9"
+        light: "#171717",
+        dark: "#fafafa"
       }
     },
     description: "",
@@ -921,10 +921,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.ghost.bgHover}",
-    resolvedValue: "#eef1f5",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#eef1f5",
-      dark: "#303741"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -932,8 +932,8 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#eef1f5",
-        dark: "#303741"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
@@ -949,10 +949,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.subtle}",
-    resolvedValue: "#eef1f5",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#eef1f5",
-      dark: "#1b1f24"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -960,8 +960,8 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#eef1f5",
-        dark: "#1b1f24"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
@@ -977,10 +977,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.disabled}",
-    resolvedValue: "#7d8794",
+    resolvedValue: "#a1a1a1",
     resolvedValues: {
-      light: "#7d8794",
-      dark: "#7d8794"
+      light: "#a1a1a1",
+      dark: "#737373"
     },
     resolvedValuesByTarget: {
       web: {
@@ -988,8 +988,8 @@ export const tokens = [
         dark: "#737373"
       },
       rn: {
-        light: "#7d8794",
-        dark: "#7d8794"
+        light: "#a1a1a1",
+        dark: "#737373"
       }
     },
     description: "",
@@ -1145,10 +1145,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.subtle}",
-    resolvedValue: "#eef1f5",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#eef1f5",
-      dark: "#1b1f24"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1156,8 +1156,8 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#eef1f5",
-        dark: "#1b1f24"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
@@ -1173,10 +1173,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.disabled}",
-    resolvedValue: "#7d8794",
+    resolvedValue: "#a1a1a1",
     resolvedValues: {
-      light: "#7d8794",
-      dark: "#7d8794"
+      light: "#a1a1a1",
+      dark: "#737373"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1184,8 +1184,8 @@ export const tokens = [
         dark: "#737373"
       },
       rn: {
-        light: "#7d8794",
-        dark: "#7d8794"
+        light: "#a1a1a1",
+        dark: "#737373"
       }
     },
     description: "",
@@ -1201,10 +1201,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.card}",
-    resolvedValue: "#f9fafb",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f9fafb",
-      dark: "#1b1f24"
+      light: "#ffffff",
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1212,8 +1212,8 @@ export const tokens = [
         dark: "#171717"
       },
       rn: {
-        light: "#f9fafb",
-        dark: "#1b1f24"
+        light: "#ffffff",
+        dark: "#171717"
       }
     },
     description: "",
@@ -1229,10 +1229,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1240,8 +1240,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -1260,7 +1260,7 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#303741"
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1269,7 +1269,7 @@ export const tokens = [
       },
       rn: {
         light: "#ffffff",
-        dark: "#303741"
+        dark: "#171717"
       }
     },
     description: "",
@@ -1285,10 +1285,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1296,8 +1296,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -1313,10 +1313,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.glass}",
-    resolvedValue: "rgba(255, 255, 255, 0.8)",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "rgba(255, 255, 255, 0.8)",
-      dark: "rgba(0, 0, 0, 0.4)"
+      light: "#ffffff",
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1324,8 +1324,8 @@ export const tokens = [
         dark: "#171717"
       },
       rn: {
-        light: "rgba(255, 255, 255, 0.8)",
-        dark: "rgba(0, 0, 0, 0.4)"
+        light: "#ffffff",
+        dark: "#171717"
       }
     },
     description: "",
@@ -1341,10 +1341,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.subtle}",
-    resolvedValue: "#e8ebf0",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#e8ebf0",
-      dark: "#303741"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1352,8 +1352,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#e8ebf0",
-        dark: "#303741"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -1369,10 +1369,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.glassHover}",
-    resolvedValue: "#ffffff",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#ffffff",
-      dark: "#303741"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1380,8 +1380,8 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#ffffff",
-        dark: "#303741"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
@@ -1397,10 +1397,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.subtle}",
-    resolvedValue: "#eef1f5",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#eef1f5",
-      dark: "#1b1f24"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1408,8 +1408,8 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#eef1f5",
-        dark: "#1b1f24"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
@@ -1425,10 +1425,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.subtle}",
-    resolvedValue: "#e8ebf0",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#e8ebf0",
-      dark: "#303741"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1436,8 +1436,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#e8ebf0",
-        dark: "#303741"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -1452,11 +1452,11 @@ export const tokens = [
       "bg"
     ],
     type: "color",
-    value: "{color.surface.card}",
-    resolvedValue: "#f9fafb",
+    value: "{color.surface.subtle}",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#f9fafb",
-      dark: "#1b1f24"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1464,18 +1464,12 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#f9fafb",
-        dark: "#1b1f24"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
-    extensions: {
-      "com.lumoralingo": {
-        targets: {
-          web: "{color.surface.subtle}"
-        }
-      }
-    }
+    extensions: {}
   },
   {
     name: "component-input-default-fg",
@@ -1487,10 +1481,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.primary}",
-    resolvedValue: "#1b1f24",
+    resolvedValue: "#0a0a0a",
     resolvedValues: {
-      light: "#1b1f24",
-      dark: "#f9fafb"
+      light: "#0a0a0a",
+      dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1498,8 +1492,8 @@ export const tokens = [
         dark: "#fafafa"
       },
       rn: {
-        light: "#1b1f24",
-        dark: "#f9fafb"
+        light: "#0a0a0a",
+        dark: "#fafafa"
       }
     },
     description: "",
@@ -1514,11 +1508,11 @@ export const tokens = [
       "border"
     ],
     type: "color",
-    value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    value: "{color.border.input}",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.15)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1526,18 +1520,12 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.15)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.15)"
       }
     },
     description: "",
-    extensions: {
-      "com.lumoralingo": {
-        targets: {
-          web: "{color.border.input}"
-        }
-      }
-    }
+    extensions: {}
   },
   {
     name: "component-input-default-placeholder",
@@ -1549,10 +1537,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.muted}",
-    resolvedValue: "#6b7280",
+    resolvedValue: "#737373",
     resolvedValues: {
-      light: "#6b7280",
-      dark: "#9aa3af"
+      light: "#737373",
+      dark: "#a1a1a1"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1560,8 +1548,8 @@ export const tokens = [
         dark: "#a1a1a1"
       },
       rn: {
-        light: "#6b7280",
-        dark: "#9aa3af"
+        light: "#737373",
+        dark: "#a1a1a1"
       }
     },
     description: "",
@@ -1577,10 +1565,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.focus}",
-    resolvedValue: "#2563eb",
+    resolvedValue: "#a1a1a1",
     resolvedValues: {
-      light: "#2563eb",
-      dark: "#60a5fa"
+      light: "#a1a1a1",
+      dark: "#737373"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1588,8 +1576,8 @@ export const tokens = [
         dark: "#737373"
       },
       rn: {
-        light: "#2563eb",
-        dark: "#60a5fa"
+        light: "#a1a1a1",
+        dark: "#737373"
       }
     },
     description: "",
@@ -1605,10 +1593,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.focus.ring}",
-    resolvedValue: "#2563eb",
+    resolvedValue: "#a1a1a1",
     resolvedValues: {
-      light: "#2563eb",
-      dark: "#60a5fa"
+      light: "#a1a1a1",
+      dark: "#737373"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1616,8 +1604,8 @@ export const tokens = [
         dark: "#737373"
       },
       rn: {
-        light: "#2563eb",
-        dark: "#60a5fa"
+        light: "#a1a1a1",
+        dark: "#737373"
       }
     },
     description: "",
@@ -1717,10 +1705,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.primary}",
-    resolvedValue: "#1b1f24",
+    resolvedValue: "#0a0a0a",
     resolvedValues: {
-      light: "#1b1f24",
-      dark: "#f9fafb"
+      light: "#0a0a0a",
+      dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1728,8 +1716,8 @@ export const tokens = [
         dark: "#fafafa"
       },
       rn: {
-        light: "#1b1f24",
-        dark: "#f9fafb"
+        light: "#0a0a0a",
+        dark: "#fafafa"
       }
     },
     description: "",
@@ -1773,10 +1761,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.muted}",
-    resolvedValue: "#6b7280",
+    resolvedValue: "#737373",
     resolvedValues: {
-      light: "#6b7280",
-      dark: "#9aa3af"
+      light: "#737373",
+      dark: "#a1a1a1"
     },
     resolvedValuesByTarget: {
       web: {
@@ -1784,8 +1772,8 @@ export const tokens = [
         dark: "#a1a1a1"
       },
       rn: {
-        light: "#6b7280",
-        dark: "#9aa3af"
+        light: "#737373",
+        dark: "#a1a1a1"
       }
     },
     description: "",
@@ -2137,10 +2125,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.primary}",
-    resolvedValue: "#1b1f24",
+    resolvedValue: "#0a0a0a",
     resolvedValues: {
-      light: "#1b1f24",
-      dark: "#f9fafb"
+      light: "#0a0a0a",
+      dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
@@ -2148,8 +2136,8 @@ export const tokens = [
         dark: "#fafafa"
       },
       rn: {
-        light: "#1b1f24",
-        dark: "#f9fafb"
+        light: "#0a0a0a",
+        dark: "#fafafa"
       }
     },
     description: "",
@@ -2618,10 +2606,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.primary}",
-    resolvedValue: "#1b1f24",
+    resolvedValue: "#0a0a0a",
     resolvedValues: {
-      light: "#1b1f24",
-      dark: "#f9fafb"
+      light: "#0a0a0a",
+      dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
@@ -2629,8 +2617,8 @@ export const tokens = [
         dark: "#fafafa"
       },
       rn: {
-        light: "#1b1f24",
-        dark: "#f9fafb"
+        light: "#0a0a0a",
+        dark: "#fafafa"
       }
     },
     description: "",
@@ -2674,10 +2662,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.muted}",
-    resolvedValue: "#6b7280",
+    resolvedValue: "#737373",
     resolvedValues: {
-      light: "#6b7280",
-      dark: "#9aa3af"
+      light: "#737373",
+      dark: "#a1a1a1"
     },
     resolvedValuesByTarget: {
       web: {
@@ -2685,8 +2673,8 @@ export const tokens = [
         dark: "#a1a1a1"
       },
       rn: {
-        light: "#6b7280",
-        dark: "#9aa3af"
+        light: "#737373",
+        dark: "#a1a1a1"
       }
     },
     description: "",
@@ -2702,10 +2690,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -2713,8 +2701,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -2737,10 +2725,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.subtle}",
-    resolvedValue: "#e8ebf0",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#e8ebf0",
-      dark: "#303741"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -2748,8 +2736,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#e8ebf0",
-        dark: "#303741"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -2807,10 +2795,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -2818,8 +2806,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -2842,10 +2830,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.subtle}",
-    resolvedValue: "#e8ebf0",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#e8ebf0",
-      dark: "#303741"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -2853,8 +2841,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#e8ebf0",
-        dark: "#303741"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -2877,10 +2865,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -2888,8 +2876,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -2912,10 +2900,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.subtle}",
-    resolvedValue: "#e8ebf0",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#e8ebf0",
-      dark: "#303741"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -2923,8 +2911,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#e8ebf0",
-        dark: "#303741"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -2982,10 +2970,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -2993,8 +2981,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -3017,10 +3005,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.subtle}",
-    resolvedValue: "#e8ebf0",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#e8ebf0",
-      dark: "#303741"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3028,8 +3016,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#e8ebf0",
-        dark: "#303741"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -3052,10 +3040,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3063,8 +3051,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -3087,10 +3075,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3098,8 +3086,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -3551,10 +3539,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3562,8 +3550,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -3589,10 +3577,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3600,8 +3588,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -3627,10 +3615,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3638,8 +3626,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -3665,10 +3653,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3676,8 +3664,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -3703,10 +3691,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3714,8 +3702,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -3741,10 +3729,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3752,8 +3740,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -3779,10 +3767,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3790,8 +3778,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -3817,10 +3805,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3828,8 +3816,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -3855,10 +3843,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3866,8 +3854,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -3893,10 +3881,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -3904,8 +3892,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -4539,10 +4527,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.canvas}",
-    resolvedValue: "#f4f5f7",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f4f5f7",
-      dark: "#111827"
+      light: "#ffffff",
+      dark: "#0a0a0a"
     },
     resolvedValuesByTarget: {
       web: {
@@ -4550,8 +4538,8 @@ export const tokens = [
         dark: "#0a0a0a"
       },
       rn: {
-        light: "#f4f5f7",
-        dark: "#111827"
+        light: "#ffffff",
+        dark: "#0a0a0a"
       }
     },
     description: "",
@@ -4577,10 +4565,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.canvas}",
-    resolvedValue: "#f4f5f7",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f4f5f7",
-      dark: "#111827"
+      light: "#ffffff",
+      dark: "#0a0a0a"
     },
     resolvedValuesByTarget: {
       web: {
@@ -4588,8 +4576,8 @@ export const tokens = [
         dark: "#0a0a0a"
       },
       rn: {
-        light: "#f4f5f7",
-        dark: "#111827"
+        light: "#ffffff",
+        dark: "#0a0a0a"
       }
     },
     description: "",
@@ -4615,10 +4603,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.canvas}",
-    resolvedValue: "#f4f5f7",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f4f5f7",
-      dark: "#111827"
+      light: "#ffffff",
+      dark: "#0a0a0a"
     },
     resolvedValuesByTarget: {
       web: {
@@ -4626,8 +4614,8 @@ export const tokens = [
         dark: "#0a0a0a"
       },
       rn: {
-        light: "#f4f5f7",
-        dark: "#111827"
+        light: "#ffffff",
+        dark: "#0a0a0a"
       }
     },
     description: "",
@@ -4653,10 +4641,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.card}",
-    resolvedValue: "#f9fafb",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f9fafb",
-      dark: "#1b1f24"
+      light: "#ffffff",
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -4664,8 +4652,8 @@ export const tokens = [
         dark: "#171717"
       },
       rn: {
-        light: "#f9fafb",
-        dark: "#1b1f24"
+        light: "#ffffff",
+        dark: "#171717"
       }
     },
     description: "",
@@ -4694,7 +4682,7 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#303741"
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -4703,7 +4691,7 @@ export const tokens = [
       },
       rn: {
         light: "#ffffff",
-        dark: "#303741"
+        dark: "#171717"
       }
     },
     description: "",
@@ -4730,10 +4718,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -4741,8 +4729,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -4769,7 +4757,7 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#303741"
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -4778,7 +4766,7 @@ export const tokens = [
       },
       rn: {
         light: "#ffffff",
-        dark: "#303741"
+        dark: "#171717"
       }
     },
     description: "",
@@ -4802,10 +4790,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.muted}",
-    resolvedValue: "#6b7280",
+    resolvedValue: "#737373",
     resolvedValues: {
-      light: "#6b7280",
-      dark: "#9aa3af"
+      light: "#737373",
+      dark: "#a1a1a1"
     },
     resolvedValuesByTarget: {
       web: {
@@ -4813,8 +4801,8 @@ export const tokens = [
         dark: "#a1a1a1"
       },
       rn: {
-        light: "#6b7280",
-        dark: "#9aa3af"
+        light: "#737373",
+        dark: "#a1a1a1"
       }
     },
     description: "",
@@ -4838,10 +4826,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -4849,8 +4837,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -4877,10 +4865,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -4888,8 +4876,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -4916,10 +4904,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bg}",
-    resolvedValue: "#1c1c1e",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -4927,8 +4915,8 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
@@ -5330,10 +5318,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.canvas}",
-    resolvedValue: "#f4f5f7",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f4f5f7",
-      dark: "#111827"
+      light: "#ffffff",
+      dark: "#0a0a0a"
     },
     resolvedValuesByTarget: {
       web: {
@@ -5341,8 +5329,8 @@ export const tokens = [
         dark: "#0a0a0a"
       },
       rn: {
-        light: "#f4f5f7",
-        dark: "#111827"
+        light: "#ffffff",
+        dark: "#0a0a0a"
       }
     },
     description: "",
@@ -5402,10 +5390,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.page}",
-    resolvedValue: "#f4f5f7",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f4f5f7",
-      dark: "#111827"
+      light: "#ffffff",
+      dark: "#0a0a0a"
     },
     resolvedValuesByTarget: {
       web: {
@@ -5413,8 +5401,8 @@ export const tokens = [
         dark: "#0a0a0a"
       },
       rn: {
-        light: "#f4f5f7",
-        dark: "#111827"
+        light: "#ffffff",
+        dark: "#0a0a0a"
       }
     },
     description: "",
@@ -5438,10 +5426,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.canvas}",
-    resolvedValue: "#f4f5f7",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f4f5f7",
-      dark: "#111827"
+      light: "#ffffff",
+      dark: "#0a0a0a"
     },
     resolvedValuesByTarget: {
       web: {
@@ -5449,8 +5437,8 @@ export const tokens = [
         dark: "#0a0a0a"
       },
       rn: {
-        light: "#f4f5f7",
-        dark: "#111827"
+        light: "#ffffff",
+        dark: "#0a0a0a"
       }
     },
     description: "",
@@ -5474,10 +5462,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.card}",
-    resolvedValue: "#f9fafb",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f9fafb",
-      dark: "#1b1f24"
+      light: "#ffffff",
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -5485,8 +5473,8 @@ export const tokens = [
         dark: "#171717"
       },
       rn: {
-        light: "#f9fafb",
-        dark: "#1b1f24"
+        light: "#ffffff",
+        dark: "#171717"
       }
     },
     description: "",
@@ -5510,10 +5498,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -5521,8 +5509,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -5549,7 +5537,7 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#303741"
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -5558,7 +5546,7 @@ export const tokens = [
       },
       rn: {
         light: "#ffffff",
-        dark: "#303741"
+        dark: "#171717"
       }
     },
     description: "",
@@ -5582,10 +5570,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -5593,8 +5581,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -5618,10 +5606,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.card}",
-    resolvedValue: "#f9fafb",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f9fafb",
-      dark: "#1b1f24"
+      light: "#ffffff",
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -5629,8 +5617,8 @@ export const tokens = [
         dark: "#171717"
       },
       rn: {
-        light: "#f9fafb",
-        dark: "#1b1f24"
+        light: "#ffffff",
+        dark: "#171717"
       }
     },
     description: "",
@@ -5657,10 +5645,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.subtle}",
-    resolvedValue: "#e8ebf0",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#e8ebf0",
-      dark: "#303741"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -5668,8 +5656,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#e8ebf0",
-        dark: "#303741"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -5693,10 +5681,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.primary}",
-    resolvedValue: "#1b1f24",
+    resolvedValue: "#0a0a0a",
     resolvedValues: {
-      light: "#1b1f24",
-      dark: "#f9fafb"
+      light: "#0a0a0a",
+      dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
@@ -5704,8 +5692,8 @@ export const tokens = [
         dark: "#fafafa"
       },
       rn: {
-        light: "#1b1f24",
-        dark: "#f9fafb"
+        light: "#0a0a0a",
+        dark: "#fafafa"
       }
     },
     description: "",
@@ -5909,10 +5897,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.surface.card}",
-    resolvedValue: "#f9fafb",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f9fafb",
-      dark: "#1b1f24"
+      light: "#ffffff",
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -5920,8 +5908,8 @@ export const tokens = [
         dark: "#171717"
       },
       rn: {
-        light: "#f9fafb",
-        dark: "#1b1f24"
+        light: "#ffffff",
+        dark: "#171717"
       }
     },
     description: "",
@@ -5945,10 +5933,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.subtle}",
-    resolvedValue: "#e8ebf0",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#e8ebf0",
-      dark: "#303741"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -5956,8 +5944,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#e8ebf0",
-        dark: "#303741"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -6056,7 +6044,7 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#303741"
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -6065,7 +6053,7 @@ export const tokens = [
       },
       rn: {
         light: "#ffffff",
-        dark: "#303741"
+        dark: "#171717"
       }
     },
     description: "",
@@ -6092,10 +6080,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.subtle}",
-    resolvedValue: "#e8ebf0",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#e8ebf0",
-      dark: "#303741"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -6103,8 +6091,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#e8ebf0",
-        dark: "#303741"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -6127,20 +6115,20 @@ export const tokens = [
       "background"
     ],
     type: "color",
-    value: "{color.surface.card}",
-    resolvedValue: "#f9fafb",
+    value: "{component.input.default.bg}",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#f9fafb",
-      dark: "#1b1f24"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
-        light: "#ffffff",
-        dark: "#171717"
+        light: "#f5f5f5",
+        dark: "#262626"
       },
       rn: {
-        light: "#f9fafb",
-        dark: "#1b1f24"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
@@ -6163,20 +6151,20 @@ export const tokens = [
       "border"
     ],
     type: "color",
-    value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    value: "{component.input.default.border}",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.15)"
     },
     resolvedValuesByTarget: {
       web: {
         light: "#e5e5e5",
-        dark: "rgba(255, 255, 255, 0.1)"
+        dark: "rgba(255, 255, 255, 0.15)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.15)"
       }
     },
     description: "",
@@ -6200,10 +6188,10 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.border.default}",
-    resolvedValue: "#dde1e7",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -6211,8 +6199,8 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
@@ -12324,11 +12312,11 @@ export const tokens = [
       "canvas"
     ],
     type: "color",
-    value: "{color.neutral.100}",
-    resolvedValue: "#f4f5f7",
+    value: "{color.core.white}",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f4f5f7",
-      dark: "#111827"
+      light: "#ffffff",
+      dark: "#0a0a0a"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12336,23 +12324,15 @@ export const tokens = [
         dark: "#0a0a0a"
       },
       rn: {
-        light: "#f4f5f7",
-        dark: "#111827"
+        light: "#ffffff",
+        dark: "#0a0a0a"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.950}"
-        },
-        targets: {
-          web: {
-            value: "{color.core.white}",
-            themes: {
-              dark: "{color.neutral.990}"
-            }
-          }
+          dark: "{color.neutral.990}"
         }
       }
     }
@@ -12369,7 +12349,7 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#0f0f0f"
+      dark: "#0a0a0a"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12378,22 +12358,14 @@ export const tokens = [
       },
       rn: {
         light: "#ffffff",
-        dark: "#0f0f0f"
+        dark: "#0a0a0a"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.975}"
-        },
-        targets: {
-          web: {
-            value: "{color.core.white}",
-            themes: {
-              dark: "{color.neutral.990}"
-            }
-          }
+          dark: "{color.neutral.990}"
         }
       }
     }
@@ -12406,11 +12378,11 @@ export const tokens = [
       "subtle"
     ],
     type: "color",
-    value: "{color.neutral.150}",
-    resolvedValue: "#eef1f5",
+    value: "{color.neutral.75}",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#eef1f5",
-      dark: "#1b1f24"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12418,23 +12390,15 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#eef1f5",
-        dark: "#1b1f24"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.900}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.75}",
-            themes: {
-              dark: "{color.neutral.850}"
-            }
-          }
+          dark: "{color.neutral.850}"
         }
       }
     }
@@ -12447,11 +12411,11 @@ export const tokens = [
       "page"
     ],
     type: "color",
-    value: "{color.neutral.100}",
-    resolvedValue: "#f4f5f7",
+    value: "{color.core.white}",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f4f5f7",
-      dark: "#111827"
+      light: "#ffffff",
+      dark: "#0a0a0a"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12459,23 +12423,15 @@ export const tokens = [
         dark: "#0a0a0a"
       },
       rn: {
-        light: "#f4f5f7",
-        dark: "#111827"
+        light: "#ffffff",
+        dark: "#0a0a0a"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.950}"
-        },
-        targets: {
-          web: {
-            value: "{color.core.white}",
-            themes: {
-              dark: "{color.neutral.990}"
-            }
-          }
+          dark: "{color.neutral.990}"
         }
       }
     }
@@ -12488,11 +12444,11 @@ export const tokens = [
       "card"
     ],
     type: "color",
-    value: "{color.neutral.50}",
-    resolvedValue: "#f9fafb",
+    value: "{color.core.white}",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f9fafb",
-      dark: "#1b1f24"
+      light: "#ffffff",
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12500,23 +12456,15 @@ export const tokens = [
         dark: "#171717"
       },
       rn: {
-        light: "#f9fafb",
-        dark: "#1b1f24"
+        light: "#ffffff",
+        dark: "#171717"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.900}"
-        },
-        targets: {
-          web: {
-            value: "{color.core.white}",
-            themes: {
-              dark: "{color.neutral.925}"
-            }
-          }
+          dark: "{color.neutral.925}"
         }
       }
     }
@@ -12529,11 +12477,11 @@ export const tokens = [
       "cardHover"
     ],
     type: "color",
-    value: "{color.core.white}",
-    resolvedValue: "#ffffff",
+    value: "{color.neutral.75}",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#ffffff",
-      dark: "#303741"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12541,23 +12489,15 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#ffffff",
-        dark: "#303741"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.800}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.75}",
-            themes: {
-              dark: "{color.neutral.850}"
-            }
-          }
+          dark: "{color.neutral.850}"
         }
       }
     }
@@ -12574,7 +12514,7 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#303741"
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12583,22 +12523,14 @@ export const tokens = [
       },
       rn: {
         light: "#ffffff",
-        dark: "#303741"
+        dark: "#171717"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.800}"
-        },
-        targets: {
-          web: {
-            value: "{color.core.white}",
-            themes: {
-              dark: "{color.neutral.925}"
-            }
-          }
+          dark: "{color.neutral.925}"
         }
       }
     }
@@ -12611,11 +12543,11 @@ export const tokens = [
       "raisedHover"
     ],
     type: "color",
-    value: "{color.neutral.50}",
-    resolvedValue: "#f9fafb",
+    value: "{color.neutral.75}",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#f9fafb",
-      dark: "#4b5563"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12623,23 +12555,15 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#f9fafb",
-        dark: "#4b5563"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.700}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.75}",
-            themes: {
-              dark: "{color.neutral.850}"
-            }
-          }
+          dark: "{color.neutral.850}"
         }
       }
     }
@@ -12652,11 +12576,11 @@ export const tokens = [
       "glass"
     ],
     type: "color",
-    value: "{color.alpha.white.80}",
-    resolvedValue: "rgba(255, 255, 255, 0.8)",
+    value: "{color.core.white}",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "rgba(255, 255, 255, 0.8)",
-      dark: "rgba(0, 0, 0, 0.4)"
+      light: "#ffffff",
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12664,23 +12588,15 @@ export const tokens = [
         dark: "#171717"
       },
       rn: {
-        light: "rgba(255, 255, 255, 0.8)",
-        dark: "rgba(0, 0, 0, 0.4)"
+        light: "#ffffff",
+        dark: "#171717"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.alpha.black.40}"
-        },
-        targets: {
-          web: {
-            value: "{color.core.white}",
-            themes: {
-              dark: "{color.neutral.925}"
-            }
-          }
+          dark: "{color.neutral.925}"
         }
       }
     }
@@ -12693,11 +12609,11 @@ export const tokens = [
       "glassHover"
     ],
     type: "color",
-    value: "{color.core.white}",
-    resolvedValue: "#ffffff",
+    value: "{color.neutral.75}",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#ffffff",
-      dark: "#303741"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12705,23 +12621,15 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#ffffff",
-        dark: "#303741"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.800}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.75}",
-            themes: {
-              dark: "{color.neutral.850}"
-            }
-          }
+          dark: "{color.neutral.850}"
         }
       }
     }
@@ -12734,11 +12642,11 @@ export const tokens = [
       "inverse"
     ],
     type: "color",
-    value: "{color.neutral.950}",
-    resolvedValue: "#111827",
+    value: "{color.neutral.990}",
+    resolvedValue: "#0a0a0a",
     resolvedValues: {
-      light: "#111827",
-      dark: "#f9fafb"
+      light: "#0a0a0a",
+      dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12746,23 +12654,15 @@ export const tokens = [
         dark: "#fafafa"
       },
       rn: {
-        light: "#111827",
-        dark: "#f9fafb"
+        light: "#0a0a0a",
+        dark: "#fafafa"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.50}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.990}",
-            themes: {
-              dark: "{color.neutral.25}"
-            }
-          }
+          dark: "{color.neutral.25}"
         }
       }
     }
@@ -12803,11 +12703,11 @@ export const tokens = [
       "start"
     ],
     type: "color",
-    value: "{color.neutral.50}",
-    resolvedValue: "#f9fafb",
+    value: "{color.core.white}",
+    resolvedValue: "#ffffff",
     resolvedValues: {
-      light: "#f9fafb",
-      dark: "#111827"
+      light: "#ffffff",
+      dark: "#0a0a0a"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12815,23 +12715,15 @@ export const tokens = [
         dark: "#0a0a0a"
       },
       rn: {
-        light: "#f9fafb",
-        dark: "#111827"
+        light: "#ffffff",
+        dark: "#0a0a0a"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.950}"
-        },
-        targets: {
-          web: {
-            value: "{color.core.white}",
-            themes: {
-              dark: "{color.neutral.990}"
-            }
-          }
+          dark: "{color.neutral.990}"
         }
       }
     }
@@ -12845,11 +12737,11 @@ export const tokens = [
       "end"
     ],
     type: "color",
-    value: "{color.neutral.150}",
-    resolvedValue: "#eef1f5",
+    value: "{color.neutral.75}",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#eef1f5",
-      dark: "#1b1f24"
+      light: "#f5f5f5",
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12857,23 +12749,15 @@ export const tokens = [
         dark: "#171717"
       },
       rn: {
-        light: "#eef1f5",
-        dark: "#1b1f24"
+        light: "#f5f5f5",
+        dark: "#171717"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.900}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.75}",
-            themes: {
-              dark: "{color.neutral.925}"
-            }
-          }
+          dark: "{color.neutral.925}"
         }
       }
     }
@@ -12886,11 +12770,11 @@ export const tokens = [
       "primary"
     ],
     type: "color",
-    value: "{color.neutral.900}",
-    resolvedValue: "#1b1f24",
+    value: "{color.neutral.990}",
+    resolvedValue: "#0a0a0a",
     resolvedValues: {
-      light: "#1b1f24",
-      dark: "#f9fafb"
+      light: "#0a0a0a",
+      dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12898,23 +12782,15 @@ export const tokens = [
         dark: "#fafafa"
       },
       rn: {
-        light: "#1b1f24",
-        dark: "#f9fafb"
+        light: "#0a0a0a",
+        dark: "#fafafa"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.50}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.990}",
-            themes: {
-              dark: "{color.neutral.25}"
-            }
-          }
+          dark: "{color.neutral.25}"
         }
       }
     }
@@ -12927,11 +12803,11 @@ export const tokens = [
       "secondary"
     ],
     type: "color",
-    value: "{color.neutral.700}",
-    resolvedValue: "#4b5563",
+    value: "{color.neutral.575}",
+    resolvedValue: "#737373",
     resolvedValues: {
-      light: "#4b5563",
-      dark: "#cbd1d9"
+      light: "#737373",
+      dark: "#a1a1a1"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12939,23 +12815,15 @@ export const tokens = [
         dark: "#a1a1a1"
       },
       rn: {
-        light: "#4b5563",
-        dark: "#cbd1d9"
+        light: "#737373",
+        dark: "#a1a1a1"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.300}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.575}",
-            themes: {
-              dark: "{color.neutral.425}"
-            }
-          }
+          dark: "{color.neutral.425}"
         }
       }
     }
@@ -12968,11 +12836,11 @@ export const tokens = [
       "muted"
     ],
     type: "color",
-    value: "{color.neutral.600}",
-    resolvedValue: "#6b7280",
+    value: "{color.neutral.575}",
+    resolvedValue: "#737373",
     resolvedValues: {
-      light: "#6b7280",
-      dark: "#9aa3af"
+      light: "#737373",
+      dark: "#a1a1a1"
     },
     resolvedValuesByTarget: {
       web: {
@@ -12980,23 +12848,15 @@ export const tokens = [
         dark: "#a1a1a1"
       },
       rn: {
-        light: "#6b7280",
-        dark: "#9aa3af"
+        light: "#737373",
+        dark: "#a1a1a1"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.400}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.575}",
-            themes: {
-              dark: "{color.neutral.425}"
-            }
-          }
+          dark: "{color.neutral.425}"
         }
       }
     }
@@ -13009,11 +12869,11 @@ export const tokens = [
       "disabled"
     ],
     type: "color",
-    value: "{color.neutral.500}",
-    resolvedValue: "#7d8794",
+    value: "{color.neutral.425}",
+    resolvedValue: "#a1a1a1",
     resolvedValues: {
-      light: "#7d8794",
-      dark: "#7d8794"
+      light: "#a1a1a1",
+      dark: "#737373"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13021,23 +12881,15 @@ export const tokens = [
         dark: "#737373"
       },
       rn: {
-        light: "#7d8794",
-        dark: "#7d8794"
+        light: "#a1a1a1",
+        dark: "#737373"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.500}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.425}",
-            themes: {
-              dark: "{color.neutral.575}"
-            }
-          }
+          dark: "{color.neutral.575}"
         }
       }
     }
@@ -13050,11 +12902,11 @@ export const tokens = [
       "inverse"
     ],
     type: "color",
-    value: "{color.core.white}",
-    resolvedValue: "#ffffff",
+    value: "{color.neutral.25}",
+    resolvedValue: "#fafafa",
     resolvedValues: {
-      light: "#ffffff",
-      dark: "#1b1f24"
+      light: "#fafafa",
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13062,23 +12914,15 @@ export const tokens = [
         dark: "#171717"
       },
       rn: {
-        light: "#ffffff",
-        dark: "#1b1f24"
+        light: "#fafafa",
+        dark: "#171717"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.900}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.25}",
-            themes: {
-              dark: "{color.neutral.925}"
-            }
-          }
+          dark: "{color.neutral.925}"
         }
       }
     }
@@ -13091,11 +12935,11 @@ export const tokens = [
       "link"
     ],
     type: "color",
-    value: "{color.hue.blue.600}",
-    resolvedValue: "#2563eb",
+    value: "{color.neutral.925}",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#2563eb",
-      dark: "#93c5fd"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13103,23 +12947,15 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#2563eb",
-        dark: "#93c5fd"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.hue.blue.300}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.925}",
-            themes: {
-              dark: "{color.neutral.225}"
-            }
-          }
+          dark: "{color.neutral.225}"
         }
       }
     }
@@ -13132,11 +12968,11 @@ export const tokens = [
       "linkHover"
     ],
     type: "color",
-    value: "{color.hue.blue.700}",
-    resolvedValue: "#1d4ed8",
+    value: "{color.neutral.990}",
+    resolvedValue: "#0a0a0a",
     resolvedValues: {
-      light: "#1d4ed8",
-      dark: "#bfdbfe"
+      light: "#0a0a0a",
+      dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13144,23 +12980,15 @@ export const tokens = [
         dark: "#fafafa"
       },
       rn: {
-        light: "#1d4ed8",
-        dark: "#bfdbfe"
+        light: "#0a0a0a",
+        dark: "#fafafa"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.hue.blue.200}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.990}",
-            themes: {
-              dark: "{color.neutral.25}"
-            }
-          }
+          dark: "{color.neutral.25}"
         }
       }
     }
@@ -13173,11 +13001,11 @@ export const tokens = [
       "default"
     ],
     type: "color",
-    value: "{color.neutral.250}",
-    resolvedValue: "#dde1e7",
+    value: "{color.neutral.225}",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13185,23 +13013,15 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.700}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.225}",
-            themes: {
-              dark: "{color.alpha.white.10}"
-            }
-          }
+          dark: "{color.alpha.white.10}"
         }
       }
     }
@@ -13214,11 +13034,11 @@ export const tokens = [
       "subtle"
     ],
     type: "color",
-    value: "{color.neutral.200}",
-    resolvedValue: "#e8ebf0",
+    value: "{color.neutral.225}",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#e8ebf0",
-      dark: "#303741"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.1)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13226,23 +13046,15 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.1)"
       },
       rn: {
-        light: "#e8ebf0",
-        dark: "#303741"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.1)"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.800}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.225}",
-            themes: {
-              dark: "{color.alpha.white.10}"
-            }
-          }
+          dark: "{color.alpha.white.10}"
         }
       }
     }
@@ -13255,11 +13067,11 @@ export const tokens = [
       "strong"
     ],
     type: "color",
-    value: "{color.neutral.600}",
-    resolvedValue: "#6b7280",
+    value: "{color.neutral.275}",
+    resolvedValue: "#d4d4d4",
     resolvedValues: {
-      light: "#6b7280",
-      dark: "#9aa3af"
+      light: "#d4d4d4",
+      dark: "rgba(255, 255, 255, 0.2)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13267,23 +13079,15 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.2)"
       },
       rn: {
-        light: "#6b7280",
-        dark: "#9aa3af"
+        light: "#d4d4d4",
+        dark: "rgba(255, 255, 255, 0.2)"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.400}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.275}",
-            themes: {
-              dark: "{color.alpha.white.20}"
-            }
-          }
+          dark: "{color.alpha.white.20}"
         }
       }
     }
@@ -13296,11 +13100,11 @@ export const tokens = [
       "hover"
     ],
     type: "color",
-    value: "{color.neutral.900}",
-    resolvedValue: "#1b1f24",
+    value: "{color.neutral.425}",
+    resolvedValue: "#a1a1a1",
     resolvedValues: {
-      light: "#1b1f24",
-      dark: "#e8ebf0"
+      light: "#a1a1a1",
+      dark: "rgba(255, 255, 255, 0.2)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13308,23 +13112,15 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.2)"
       },
       rn: {
-        light: "#1b1f24",
-        dark: "#e8ebf0"
+        light: "#a1a1a1",
+        dark: "rgba(255, 255, 255, 0.2)"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.200}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.425}",
-            themes: {
-              dark: "{color.alpha.white.20}"
-            }
-          }
+          dark: "{color.alpha.white.20}"
         }
       }
     }
@@ -13337,11 +13133,11 @@ export const tokens = [
       "focus"
     ],
     type: "color",
-    value: "{color.hue.blue.600}",
-    resolvedValue: "#2563eb",
+    value: "{color.neutral.425}",
+    resolvedValue: "#a1a1a1",
     resolvedValues: {
-      light: "#2563eb",
-      dark: "#60a5fa"
+      light: "#a1a1a1",
+      dark: "#737373"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13349,23 +13145,15 @@ export const tokens = [
         dark: "#737373"
       },
       rn: {
-        light: "#2563eb",
-        dark: "#60a5fa"
+        light: "#a1a1a1",
+        dark: "#737373"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.hue.blue.400}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.425}",
-            themes: {
-              dark: "{color.neutral.575}"
-            }
-          }
+          dark: "{color.neutral.575}"
         }
       }
     }
@@ -13405,11 +13193,11 @@ export const tokens = [
       "input"
     ],
     type: "color",
-    value: "{color.neutral.250}",
-    resolvedValue: "#dde1e7",
+    value: "{color.neutral.225}",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#dde1e7",
-      dark: "#4b5563"
+      light: "#e5e5e5",
+      dark: "rgba(255, 255, 255, 0.15)"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13417,23 +13205,15 @@ export const tokens = [
         dark: "rgba(255, 255, 255, 0.15)"
       },
       rn: {
-        light: "#dde1e7",
-        dark: "#4b5563"
+        light: "#e5e5e5",
+        dark: "rgba(255, 255, 255, 0.15)"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.700}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.225}",
-            themes: {
-              dark: "{color.alpha.white.15}"
-            }
-          }
+          dark: "{color.alpha.white.15}"
         }
       }
     }
@@ -13447,11 +13227,11 @@ export const tokens = [
       "bg"
     ],
     type: "color",
-    value: "{color.brand.primary.900}",
-    resolvedValue: "#1c1c1e",
+    value: "{color.neutral.925}",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13459,23 +13239,15 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.50}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.925}",
-            themes: {
-              dark: "{color.neutral.225}"
-            }
-          }
+          dark: "{color.neutral.225}"
         }
       }
     }
@@ -13489,11 +13261,11 @@ export const tokens = [
       "bgHover"
     ],
     type: "color",
-    value: "{color.brand.primary.800}",
-    resolvedValue: "#30333a",
+    value: "{color.neutral.850}",
+    resolvedValue: "#262626",
     resolvedValues: {
-      light: "#30333a",
-      dark: "#e8ebf0"
+      light: "#262626",
+      dark: "#d4d4d4"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13501,23 +13273,15 @@ export const tokens = [
         dark: "#d4d4d4"
       },
       rn: {
-        light: "#30333a",
-        dark: "#e8ebf0"
+        light: "#262626",
+        dark: "#d4d4d4"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.200}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.850}",
-            themes: {
-              dark: "{color.neutral.275}"
-            }
-          }
+          dark: "{color.neutral.275}"
         }
       }
     }
@@ -13531,11 +13295,11 @@ export const tokens = [
       "bgPressed"
     ],
     type: "color",
-    value: "{color.brand.primary.950}",
-    resolvedValue: "#111113",
+    value: "{color.neutral.990}",
+    resolvedValue: "#0a0a0a",
     resolvedValues: {
-      light: "#111113",
-      dark: "#cbd1d9"
+      light: "#0a0a0a",
+      dark: "#a1a1a1"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13543,23 +13307,15 @@ export const tokens = [
         dark: "#a1a1a1"
       },
       rn: {
-        light: "#111113",
-        dark: "#cbd1d9"
+        light: "#0a0a0a",
+        dark: "#a1a1a1"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.300}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.990}",
-            themes: {
-              dark: "{color.neutral.425}"
-            }
-          }
+          dark: "{color.neutral.425}"
         }
       }
     }
@@ -13573,11 +13329,11 @@ export const tokens = [
       "fg"
     ],
     type: "color",
-    value: "{color.core.white}",
-    resolvedValue: "#ffffff",
+    value: "{color.neutral.25}",
+    resolvedValue: "#fafafa",
     resolvedValues: {
-      light: "#ffffff",
-      dark: "#111827"
+      light: "#fafafa",
+      dark: "#171717"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13585,23 +13341,15 @@ export const tokens = [
         dark: "#171717"
       },
       rn: {
-        light: "#ffffff",
-        dark: "#111827"
+        light: "#fafafa",
+        dark: "#171717"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.950}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.25}",
-            themes: {
-              dark: "{color.neutral.925}"
-            }
-          }
+          dark: "{color.neutral.925}"
         }
       }
     }
@@ -13615,11 +13363,11 @@ export const tokens = [
       "border"
     ],
     type: "color",
-    value: "{color.brand.primary.900}",
-    resolvedValue: "#1c1c1e",
+    value: "{color.neutral.925}",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#1c1c1e",
-      dark: "#f9fafb"
+      light: "#171717",
+      dark: "#e5e5e5"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13627,23 +13375,15 @@ export const tokens = [
         dark: "#e5e5e5"
       },
       rn: {
-        light: "#1c1c1e",
-        dark: "#f9fafb"
+        light: "#171717",
+        dark: "#e5e5e5"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.50}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.925}",
-            themes: {
-              dark: "{color.neutral.225}"
-            }
-          }
+          dark: "{color.neutral.225}"
         }
       }
     }
@@ -13657,11 +13397,11 @@ export const tokens = [
       "bg"
     ],
     type: "color",
-    value: "{color.brand.secondary.500}",
-    resolvedValue: "#8e8e93",
+    value: "{color.neutral.75}",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#8e8e93",
-      dark: "#4b5563"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13669,23 +13409,15 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#8e8e93",
-        dark: "#4b5563"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.700}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.75}",
-            themes: {
-              dark: "{color.neutral.850}"
-            }
-          }
+          dark: "{color.neutral.850}"
         }
       }
     }
@@ -13699,11 +13431,11 @@ export const tokens = [
       "bgHover"
     ],
     type: "color",
-    value: "{color.brand.secondary.600}",
-    resolvedValue: "#727278",
+    value: "{color.neutral.225}",
+    resolvedValue: "#e5e5e5",
     resolvedValues: {
-      light: "#727278",
-      dark: "#6b7280"
+      light: "#e5e5e5",
+      dark: "#404040"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13711,23 +13443,15 @@ export const tokens = [
         dark: "#404040"
       },
       rn: {
-        light: "#727278",
-        dark: "#6b7280"
+        light: "#e5e5e5",
+        dark: "#404040"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.600}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.225}",
-            themes: {
-              dark: "{color.neutral.775}"
-            }
-          }
+          dark: "{color.neutral.775}"
         }
       }
     }
@@ -13741,11 +13465,11 @@ export const tokens = [
       "bgPressed"
     ],
     type: "color",
-    value: "{color.brand.secondary.700}",
-    resolvedValue: "#5b5b61",
+    value: "{color.neutral.275}",
+    resolvedValue: "#d4d4d4",
     resolvedValues: {
-      light: "#5b5b61",
-      dark: "#303741"
+      light: "#d4d4d4",
+      dark: "#525252"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13753,23 +13477,15 @@ export const tokens = [
         dark: "#525252"
       },
       rn: {
-        light: "#5b5b61",
-        dark: "#303741"
+        light: "#d4d4d4",
+        dark: "#525252"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.800}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.275}",
-            themes: {
-              dark: "{color.neutral.725}"
-            }
-          }
+          dark: "{color.neutral.725}"
         }
       }
     }
@@ -13783,11 +13499,11 @@ export const tokens = [
       "fg"
     ],
     type: "color",
-    value: "{color.core.white}",
-    resolvedValue: "#ffffff",
+    value: "{color.neutral.925}",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#ffffff",
-      dark: "#ffffff"
+      light: "#171717",
+      dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13795,23 +13511,15 @@ export const tokens = [
         dark: "#fafafa"
       },
       rn: {
-        light: "#ffffff",
-        dark: "#ffffff"
+        light: "#171717",
+        dark: "#fafafa"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.core.white}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.925}",
-            themes: {
-              dark: "{color.neutral.25}"
-            }
-          }
+          dark: "{color.neutral.25}"
         }
       }
     }
@@ -13825,11 +13533,11 @@ export const tokens = [
       "border"
     ],
     type: "color",
-    value: "{color.brand.secondary.500}",
-    resolvedValue: "#8e8e93",
+    value: "{color.core.transparent}",
+    resolvedValue: "transparent",
     resolvedValues: {
-      light: "#8e8e93",
-      dark: "#4b5563"
+      light: "transparent",
+      dark: "transparent"
     },
     resolvedValuesByTarget: {
       web: {
@@ -13837,23 +13545,15 @@ export const tokens = [
         dark: "transparent"
       },
       rn: {
-        light: "#8e8e93",
-        dark: "#4b5563"
+        light: "transparent",
+        dark: "transparent"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.700}"
-        },
-        targets: {
-          web: {
-            value: "{color.core.transparent}",
-            themes: {
-              dark: "{color.core.transparent}"
-            }
-          }
+          dark: "{color.core.transparent}"
         }
       }
     }
@@ -14003,11 +13703,11 @@ export const tokens = [
       "bgHover"
     ],
     type: "color",
-    value: "{color.neutral.150}",
-    resolvedValue: "#eef1f5",
+    value: "{color.neutral.75}",
+    resolvedValue: "#f5f5f5",
     resolvedValues: {
-      light: "#eef1f5",
-      dark: "#303741"
+      light: "#f5f5f5",
+      dark: "#262626"
     },
     resolvedValuesByTarget: {
       web: {
@@ -14015,23 +13715,15 @@ export const tokens = [
         dark: "#262626"
       },
       rn: {
-        light: "#eef1f5",
-        dark: "#303741"
+        light: "#f5f5f5",
+        dark: "#262626"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.800}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.75}",
-            themes: {
-              dark: "{color.neutral.850}"
-            }
-          }
+          dark: "{color.neutral.850}"
         }
       }
     }
@@ -14045,11 +13737,11 @@ export const tokens = [
       "fg"
     ],
     type: "color",
-    value: "{color.neutral.700}",
-    resolvedValue: "#4b5563",
+    value: "{color.neutral.925}",
+    resolvedValue: "#171717",
     resolvedValues: {
-      light: "#4b5563",
-      dark: "#cbd1d9"
+      light: "#171717",
+      dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
@@ -14057,23 +13749,15 @@ export const tokens = [
         dark: "#fafafa"
       },
       rn: {
-        light: "#4b5563",
-        dark: "#cbd1d9"
+        light: "#171717",
+        dark: "#fafafa"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.300}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.925}",
-            themes: {
-              dark: "{color.neutral.25}"
-            }
-          }
+          dark: "{color.neutral.25}"
         }
       }
     }
@@ -15038,11 +14722,11 @@ export const tokens = [
       "ring"
     ],
     type: "color",
-    value: "{color.hue.blue.600}",
-    resolvedValue: "#2563eb",
+    value: "{color.neutral.425}",
+    resolvedValue: "#a1a1a1",
     resolvedValues: {
-      light: "#2563eb",
-      dark: "#60a5fa"
+      light: "#a1a1a1",
+      dark: "#737373"
     },
     resolvedValuesByTarget: {
       web: {
@@ -15050,23 +14734,15 @@ export const tokens = [
         dark: "#737373"
       },
       rn: {
-        light: "#2563eb",
-        dark: "#60a5fa"
+        light: "#a1a1a1",
+        dark: "#737373"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.hue.blue.400}"
-        },
-        targets: {
-          web: {
-            value: "{color.neutral.425}",
-            themes: {
-              dark: "{color.neutral.575}"
-            }
-          }
+          dark: "{color.neutral.575}"
         }
       }
     }
@@ -15083,7 +14759,7 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#111827"
+      dark: "#0a0a0a"
     },
     resolvedValuesByTarget: {
       web: {
@@ -15092,22 +14768,14 @@ export const tokens = [
       },
       rn: {
         light: "#ffffff",
-        dark: "#111827"
+        dark: "#0a0a0a"
       }
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.neutral.950}"
-        },
-        targets: {
-          web: {
-            value: "{color.core.white}",
-            themes: {
-              dark: "{color.neutral.990}"
-            }
-          }
+          dark: "{color.neutral.990}"
         }
       }
     }

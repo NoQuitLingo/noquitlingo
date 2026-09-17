@@ -1,7 +1,8 @@
 import React from "react";
 import { fireEvent, render } from "@testing-library/react-native";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
-import { StyleSheet } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
+import { cssInterop } from "nativewind";
 
 import { DictionaryConversationComposer } from "./DictionaryConversationSection";
 
@@ -44,6 +45,10 @@ const conversation: ContextualLookupConversationViewModel = {
 };
 
 describe("DictionaryConversationComposer dictation", () => {
+  beforeAll(() => {
+    cssInterop(Pressable, { className: "style" });
+  });
+
   beforeEach(() => {
     mockDictation.available = true;
     mockDictation.canStart = true;
@@ -62,6 +67,14 @@ describe("DictionaryConversationComposer dictation", () => {
       />,
     );
 
+    expect(screen.getByLabelText("Start voice input")).toHaveStyle({
+      height: 34,
+      width: 34,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: StyleSheet.hairlineWidth,
+    });
+    expect(screen.getByLabelText("Start voice input").props.hitSlop).toBe(8);
     fireEvent.press(screen.getByLabelText("Start voice input"));
     expect(mockDictation.start).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Send follow-up question")).toBeTruthy();

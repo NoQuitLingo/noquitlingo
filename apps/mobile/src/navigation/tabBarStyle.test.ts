@@ -48,7 +48,7 @@ describe("createFloatingTabBarOptions", () => {
     expect(options.tabBarLabelStyle).toMatchObject({
       fontFamily: "Inter",
       fontSize: 10,
-      fontWeight: "700",
+      fontWeight: "600",
       lineHeight: 11,
       marginTop: -1,
       marginBottom: 0,
@@ -61,7 +61,7 @@ describe("createFloatingTabBarOptions", () => {
       colorTokensByTheme.light.action.primaryBg,
     );
     expect(options.tabBarActiveTintColor).toBe(
-      colorTokensByTheme.light.text.inverse,
+      colorTokensByTheme.light.action.primaryFg,
     );
     expect(options.tabBarInactiveTintColor).toBe(
       colorTokensByTheme.light.text.muted,

@@ -10,6 +10,8 @@ import {
   SurfaceCard,
 } from "../../components/ui";
 import { useMobileTheme } from "../../theme";
+import { SettingsActionButton } from "../../features/settings/ExpoSettingsControls";
+import { LibraryCollectionFilter } from "../../features/sources/screens/LibraryCollectionFilter";
 
 const meta = {
   title: "Foundations/Themes",
@@ -74,6 +76,66 @@ function ThemeGallery() {
     </View>
   );
 }
+
+function ControlsGallery() {
+  const [selection, setSelection] = useState<string | null>(null);
+  const [pressCount, setPressCount] = useState(0);
+  return (
+    <View className="gap-4">
+      <SurfaceCard className="gap-3">
+        <Text className="text-text-primary text-base font-medium">
+          Neutral controls
+        </Text>
+        <Text className="text-text-secondary">Actions: {pressCount}</Text>
+        {(["primary", "secondary", "ghost", "danger"] as const).map(
+          (variant) => (
+            <SettingsActionButton
+              key={variant}
+              variant={variant}
+              label={`${variant} action`}
+              onPress={() => setPressCount((count) => count + 1)}
+            />
+          ),
+        )}
+        <SettingsActionButton
+          variant="primary"
+          label="Disabled action"
+          disabled
+        />
+        <SettingsActionButton
+          variant="primary"
+          label="Loading action"
+          loading
+        />
+      </SurfaceCard>
+      <SurfaceCard className="gap-3">
+        <Text className="text-text-primary text-base font-medium">
+          Library collections
+        </Text>
+        <LibraryCollectionFilter
+          activeCollectionKey={selection}
+          itemCount={40}
+          options={[
+            { key: "graded", label: "Graded Readers", count: 32 },
+            { key: "reference", label: "Reference", count: 8 },
+          ]}
+          onSelect={setSelection}
+          resetVersion={0}
+        />
+      </SurfaceCard>
+    </View>
+  );
+}
+
+export const ControlsLight = {
+  parameters: { theme: "light" },
+  render: () => <ControlsGallery />,
+};
+
+export const ControlsDark = {
+  parameters: { theme: "dark" },
+  render: () => <ControlsGallery />,
+};
 
 export const Light = {
   parameters: { theme: "light" },

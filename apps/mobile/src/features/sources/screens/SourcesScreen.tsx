@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ReactNode,
 } from "react";
 import {
   Pressable,
@@ -72,6 +71,7 @@ import { useProtectedImageAuthToken } from "../../../hooks/useProtectedImageAuth
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
+import { LibraryCollectionFilter } from "./LibraryCollectionFilter";
 import { SourceSelectorCard } from "./SourceSelectorCard";
 import { SourceShelfGrid } from "./SourceShelfGrid";
 import { SourceShelfControlsSkeleton } from "./SourceShelfSkeleton";
@@ -170,103 +170,6 @@ const getGeneratedCoverKindForShelfItem = (
   if (sourceFormat?.trim().toLowerCase() === "pdf") return "pdf";
   return getGeneratedCoverKind(sourceType);
 };
-
-function LibraryCollectionFilter({
-  action,
-  activeCollectionKey,
-  itemCount,
-  onSelect,
-  options,
-  resetVersion,
-}: {
-  action?: ReactNode;
-  activeCollectionKey: string | null;
-  itemCount: number;
-  onSelect: (collectionKey: string | null) => void;
-  options: LibraryCollectionOption[];
-  resetVersion: number;
-}) {
-  const themedStyles = useThemedStyles(styles);
-  const { formatter, t } = useI18n();
-  if (options.length === 0 && !action) return null;
-
-  const renderChip = ({
-    count,
-    key,
-    label,
-  }: {
-    count: number;
-    key: string | null;
-    label: string;
-  }) => {
-    const active = activeCollectionKey === key;
-    const countLabel = t("sources:library.itemCount", {
-      count,
-      formattedCount: formatter.formatNumber(count),
-    });
-    return (
-      <Pressable
-        key={key ?? "all"}
-        accessibilityLabel={t("sources:library.a11y.collection", {
-          label,
-          count: countLabel,
-        })}
-        accessibilityRole="button"
-        accessibilityState={{ selected: active }}
-        onPress={() => onSelect(key)}
-        style={[
-          themedStyles.collectionFilterChip,
-          active
-            ? themedStyles.collectionFilterChipActive
-            : themedStyles.collectionFilterChipInactive,
-        ]}
-      >
-        <Text
-          className={active ? "text-text-inverse" : "text-text-secondary"}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
-        <Text
-          className={active ? "text-text-inverse" : "text-text-muted"}
-          numberOfLines={1}
-        >
-          {formatter.formatNumber(count, {
-            maximumFractionDigits: 1,
-            notation: "compact",
-          })}
-        </Text>
-      </Pressable>
-    );
-  };
-
-  return (
-    <View style={themedStyles.collectionFilterSection}>
-      <ScrollView
-        key={resetVersion}
-        horizontal
-        removeClippedSubviews={false}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={themedStyles.collectionFilterContent}
-        testID={`library-collection-filter-scroll-${resetVersion}`}
-      >
-        {renderChip({
-          count: itemCount,
-          key: null,
-          label: t("sources:library.collections.all"),
-        })}
-        {options.map((option) =>
-          renderChip({
-            count: option.count,
-            key: option.key,
-            label: option.label,
-          }),
-        )}
-        {action}
-      </ScrollView>
-    </View>
-  );
-}
 
 function LibraryShelfSearch({
   onChange,
