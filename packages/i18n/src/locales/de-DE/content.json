@@ -349,6 +349,8 @@
     "wordKnownTitle": "Wort nicht als bekannt markiert",
     "wordKnownMessage": "Diese Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
     "wordReviewTitle": "Wort nicht zur Wiederholung hinzugefügt",
-    "wordReviewMessage": "Dieses Wort konnte nicht hinzugefügt werden. Versuchen Sie es erneut."
+    "wordReviewMessage": "Dieses Wort konnte nicht hinzugefügt werden. Versuchen Sie es erneut.",
+    "addFile": "Datei hinzufügen",
+    "addFolder": "Ordner hinzufügen"
   }
 }

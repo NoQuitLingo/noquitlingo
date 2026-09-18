@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   getLocalPosition: vi.fn(),
   resolvePodcastAudioSource: vi.fn(),
   getEpisode: vi.fn(),
+  getAudiobookMediaAccess: vi.fn(),
 }));
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => mocks.cache,
@@ -49,10 +50,17 @@ vi.mock("../../utils/localProgress", () => ({
 vi.mock("./podcastAudioSource", () => ({
   resolvePodcastAudioSource: mocks.resolvePodcastAudioSource,
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
-  podcastApi: { getEpisode: mocks.getEpisode },
-}));
+vi.mock("@lumoralingo/api", async (original) => {
+  const actual = await original<typeof import("@lumoralingo/api")>();
+  return {
+    ...actual,
+    audiobookApi: {
+      ...actual.audiobookApi,
+      getMediaAccess: mocks.getAudiobookMediaAccess,
+    },
+    podcastApi: { getEpisode: mocks.getEpisode },
+  };
+});
 import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
 
 const podcast = {
@@ -121,6 +129,10 @@ beforeEach(() => {
   mocks.localBundle.mockResolvedValue(null);
   mocks.sharesActiveBackend.mockResolvedValue(false);
   mocks.getEpisode.mockResolvedValue({ id: 7, audio_url: podcast.audio_url });
+  mocks.getAudiobookMediaAccess.mockResolvedValue({
+    audio_url: "/api/content/audiobook/Book/media?track=3&token=signed",
+    expires_at: "2026-09-18T12:00:00Z",
+  });
   mocks.resolvePodcastAudioSource.mockImplementation(
     async (_id: number, audioUrl: string) => ({ audioUrl, source: "remote" }),
   );
@@ -133,6 +145,31 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("unified player cached core and live owners", () => {
+  it("replaces a managed audiobook core URL with live signed media access", async () => {
+    mocks.request.mockImplementation(async () =>
+      Response.json({
+        ...book,
+        audio_url: "/api/content/audiobook/Book/audio?track=3#chapter=2",
+      }),
+    );
+
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "audiobook",
+        contentId: "Book",
+        audiobookTrackIndex: 3,
+        audiobookOrigin: "remote",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(result.current.audioUrl).toContain("token=signed"),
+    );
+    expect(mocks.getAudiobookMediaAccess).toHaveBeenCalledWith("Book", 3, {
+      signal: expect.any(AbortSignal),
+    });
+  });
+
   it("refreshes a changed audiobook revision without clearing its readable cached core", async () => {
     const saved = {
       ...book,

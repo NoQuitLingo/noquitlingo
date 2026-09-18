@@ -10,11 +10,42 @@ from app.api.routers.content_interfaces import content_uploads as router
 from app.api.security.auth_deps import UserAccessContext
 from app.app_factory import register_exception_handlers
 from app.models.content.content_upload_schemas import (
+    ContentUploadChunkResponse,
     ContentUploadListResponse,
     ContentUploadRemovalResponse,
     ContentUploadResponse,
+    ContentUploadSessionFileResponse,
+    ContentUploadSessionListResponse,
+    ContentUploadSessionResponse,
 )
 from app.services.content.upload.module import ContentUploadModuleError
+
+
+def _session_result(*, status: str = "receiving") -> ContentUploadSessionResponse:
+    now = datetime.now(UTC)
+    return ContentUploadSessionResponse(
+        session_id="session-1",
+        content_kind="audiobook",
+        input_kind="file",
+        name="fixture.mp3",
+        status=status,
+        total_size_bytes=12,
+        received_size_bytes=0,
+        file_count=1,
+        files=[
+            ContentUploadSessionFileResponse(
+                file_id="file-1",
+                ordinal=0,
+                relative_path="fixture.mp3",
+                size_bytes=12,
+                received_size_bytes=0,
+            )
+        ],
+        max_chunk_bytes=4 * 1024 * 1024,
+        expires_at=now,
+        created_at=now,
+        updated_at=now,
+    )
 
 
 def _result(
@@ -46,6 +77,9 @@ class _FakeModule:
         self.get_call = None
         self.list_call = None
         self.removed_asset_id = None
+        self.session = _session_result()
+        self.session_call = None
+        self.chunk_call = None
         self.error: ContentUploadModuleError | None = None
 
     async def accept(self, *, user_id, upload):
@@ -77,6 +111,47 @@ class _FakeModule:
             status="removed",
             retained_claims=2,
         )
+
+    async def create_session(self, **kwargs):
+        if self.error:
+            raise self.error
+        self.session_call = ("create", kwargs)
+        return self.session
+
+    async def list_active_sessions(self, **kwargs):
+        if self.error:
+            raise self.error
+        self.session_call = ("list", kwargs)
+        return ContentUploadSessionListResponse(items=[self.session])
+
+    async def get_session(self, **kwargs):
+        if self.error:
+            raise self.error
+        self.session_call = ("get", kwargs)
+        return self.session
+
+    async def append_session_chunk(self, **kwargs):
+        if self.error:
+            raise self.error
+        self.chunk_call = kwargs
+        return ContentUploadChunkResponse(
+            file_id=kwargs["file_id"],
+            received_size_bytes=kwargs["offset"] + len(kwargs["payload"]),
+            session_received_size_bytes=len(kwargs["payload"]),
+            session_total_size_bytes=12,
+        )
+
+    async def complete_session(self, **kwargs):
+        if self.error:
+            raise self.error
+        self.session_call = ("complete", kwargs)
+        return self.session.model_copy(update={"status": "finalizing"})
+
+    async def cancel_session(self, **kwargs):
+        if self.error:
+            raise self.error
+        self.session_call = ("cancel", kwargs)
+        return self.session.model_copy(update={"status": "canceled"})
 
 
 def _client(
@@ -217,6 +292,92 @@ async def test_create_maps_safe_retryable_module_error():
         "request_id": response.json()["request_id"],
     }
     assert "secret-content" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_resumable_session_routes_are_registered_before_dynamic_upload_route():
+    module = _FakeModule()
+    async with _client(module) as client:
+        created = await client.post(
+            "/api/content/uploads/sessions",
+            json={
+                "content_kind": "audiobook",
+                "input_kind": "file",
+                "name": "fixture.mp3",
+                "files": [{"relative_path": "fixture.mp3", "size_bytes": 12}],
+            },
+        )
+        listed = await client.get("/api/content/uploads/sessions?active=true&limit=5")
+        fetched = await client.get("/api/content/uploads/sessions/session-1")
+        chunked = await client.patch(
+            "/api/content/uploads/sessions/session-1/files/file-1",
+            content=b"abc",
+            headers={
+                "Content-Type": "application/offset+octet-stream",
+                "Content-Length": "3",
+                "Upload-Offset": "0",
+            },
+        )
+        completed = await client.post(
+            "/api/content/uploads/sessions/session-1/complete"
+        )
+        canceled = await client.delete("/api/content/uploads/sessions/session-1")
+
+    assert created.status_code == 201
+    assert listed.status_code == 200
+    assert fetched.status_code == 200
+    assert chunked.status_code == 200
+    assert chunked.headers["upload-offset"] == "3"
+    assert module.chunk_call == {
+        "user_id": "user-1",
+        "session_id": "session-1",
+        "file_id": "file-1",
+        "offset": 0,
+        "payload": b"abc",
+    }
+    assert completed.status_code == 202
+    assert completed.json()["status"] == "finalizing"
+    assert canceled.status_code == 200
+    assert canceled.json()["status"] == "canceled"
+
+
+@pytest.mark.asyncio
+async def test_chunk_route_rejects_wrong_media_type_before_module_call():
+    module = _FakeModule()
+    async with _client(module) as client:
+        response = await client.patch(
+            "/api/content/uploads/sessions/session-1/files/file-1",
+            content=b"abc",
+            headers={"Content-Type": "application/json", "Upload-Offset": "0"},
+        )
+
+    assert response.status_code == 415
+    assert response.json()["error"] == "content.upload.invalid.request"
+    assert module.chunk_call is None
+
+
+@pytest.mark.asyncio
+async def test_chunk_offset_error_exposes_only_expected_offset():
+    module = _FakeModule()
+    module.error = ContentUploadModuleError(
+        code="content_upload.offset_mismatch",
+        status_code=409,
+        safe_message="Resume the upload from the server offset.",
+        safe_params={"expected_offset": 7},
+    )
+    async with _client(module) as client:
+        response = await client.patch(
+            "/api/content/uploads/sessions/session-1/files/file-1",
+            content=b"abc",
+            headers={
+                "Content-Type": "application/offset+octet-stream",
+                "Content-Length": "3",
+                "Upload-Offset": "0",
+            },
+        )
+
+    assert response.status_code == 409
+    assert response.json()["params"] == {"expected_offset": 7}
 
 
 @pytest.mark.asyncio

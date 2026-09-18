@@ -14,6 +14,8 @@ import {
   BookOpen,
   Heart,
   Cloud,
+  FileUp,
+  FolderOpen,
   HardDrive,
   RefreshCw,
 } from "lucide-react";
@@ -28,6 +30,7 @@ import {
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
+import { useOptionalWebContentUploads } from "../../features/content-upload/ContentUploadExperience";
 
 export default function AudiobookLibraryView() {
   const model = useAudiobookLibraryReadModel();
@@ -44,6 +47,7 @@ function AudiobookLibraryContent({
   const { data, actions } = model;
   const { books: audiobooks, isLoading, failure: error } = data;
   const { addToast } = useToast();
+  const uploads = useOptionalWebContentUploads();
   const [refreshing, setRefreshing] = useState(false);
   const refreshFlight = useRef<object | null>(null);
   useEffect(
@@ -121,15 +125,39 @@ function AudiobookLibraryContent({
         <h1 className="ms-3 sm:ms-6 text-base sm:text-lg font-bold tracking-tight">
           {t("content:audiobook.title")}
         </h1>
-        <button
-          type="button"
-          aria-label={t("common:actions.refresh")}
-          disabled={refreshing}
-          onClick={() => void refresh()}
-          className="ms-auto rounded-lg p-3 text-text-muted hover:text-text-primary disabled:opacity-50"
-        >
-          <RefreshCw className="h-4 w-4" aria-hidden="true" />
-        </button>
+        <div className="ms-auto flex items-center gap-1 sm:gap-2">
+          <button
+            type="button"
+            title={t("sources:uploads.selection.audiobookFormats")}
+            disabled={!uploads}
+            onClick={() => uploads?.openFilePicker()}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border-default px-2.5 text-xs font-semibold text-text-primary hover:bg-surface-cardHover disabled:opacity-50 sm:px-3"
+          >
+            <FileUp className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden sm:inline">
+              {t("content:audiobook.addFile")}
+            </span>
+          </button>
+          {uploads?.canSelectFolders ? (
+            <button
+              type="button"
+              onClick={() => uploads.openFolderPicker()}
+              className="hidden min-h-9 items-center gap-1.5 rounded-lg border border-border-default px-3 text-xs font-semibold text-text-primary hover:bg-surface-cardHover sm:inline-flex"
+            >
+              <FolderOpen className="h-4 w-4" aria-hidden="true" />
+              {t("content:audiobook.addFolder")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            aria-label={t("common:actions.refresh")}
+            disabled={refreshing}
+            onClick={() => void refresh()}
+            className="rounded-lg p-3 text-text-muted hover:text-text-primary disabled:opacity-50"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </header>
 
       {/* Content */}
@@ -159,13 +187,29 @@ function AudiobookLibraryContent({
               {t("content:audiobook.empty")}
             </h2>
             <p className="text-sm">{t("content:audiobook.emptyHint")}</p>
-            <button
-              type="button"
-              onClick={() => navigate("/sources")}
-              className="mt-5 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
-            >
-              {t("content:audiobook.openSources")}
-            </button>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                title={t("sources:uploads.selection.audiobookFormats")}
+                disabled={!uploads}
+                onClick={() => uploads?.openFilePicker()}
+                className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse disabled:opacity-50"
+              >
+                {t("content:audiobook.addFile")}
+              </button>
+              {uploads?.canSelectFolders ? (
+                <button
+                  type="button"
+                  onClick={() => uploads.openFolderPicker()}
+                  className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+                >
+                  {t("content:audiobook.addFolder")}
+                </button>
+              ) : null}
+            </div>
+            <p className="mt-3 text-xs text-text-muted">
+              {t("sources:uploads.selection.audiobookFormats")}
+            </p>
           </div>
         ) : (
           <>

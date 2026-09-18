@@ -5,6 +5,7 @@ import {
   useAudiobookSubtitleUpdates,
   usePodcastSubtitleUpdates,
 } from "@lumoralingo/shared";
+import { audiobookApi } from "@lumoralingo/api";
 import { authFetch } from "../../api/auth";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import {
@@ -18,6 +19,7 @@ import {
   getWebClientReadQueryClient,
 } from "../../lib/webClientCache";
 import { useWebClientReadModel } from "../../hooks/useWebClientReadModel";
+import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 
 const INVALID_LINK = new Error("incomplete_content_link");
 
@@ -145,7 +147,75 @@ export function useUnifiedPlayerCore(options: {
     locale,
   });
   const remote = useWebClientReadModel(resource, remoteEnabled);
-  const bundle = currentLocal?.bundle ?? remote.data.value;
+  const coreBundle = (currentLocal?.bundle ?? remote.data.value) as
+    ContentBundle | undefined;
+  const usesLocalAudiobookMedia = Boolean(
+    sourceType === "audiobook" && localProbe && currentLocal?.bundle,
+  );
+  const [liveAudiobookMedia, setLiveAudiobookMedia] = useState<{
+    identity: string;
+    audioUrl?: string;
+    error?: unknown;
+  }>();
+  useEffect(() => {
+    if (
+      sourceType !== "audiobook" ||
+      !contentId ||
+      !coreBundle ||
+      usesLocalAudiobookMedia
+    ) {
+      setLiveAudiobookMedia(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    setLiveAudiobookMedia((previous) =>
+      previous?.identity === identity ? previous : { identity },
+    );
+    void audiobookApi
+      .getMediaAccess(contentId, audiobookTrackIndex, {
+        signal: controller.signal,
+      })
+      .then((access) => {
+        if (controller.signal.aborted || cache.getScope() !== scope) return;
+        const fragment =
+          typeof coreBundle.audio_url === "string" &&
+          coreBundle.audio_url.includes("#")
+            ? `#${coreBundle.audio_url.split("#").slice(1).join("#")}`
+            : "";
+        setLiveAudiobookMedia({
+          identity,
+          audioUrl: `${resolveBackendResourceUrl(access.audio_url, { accessTokenFallback: "never" })}${fragment}`,
+        });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted && cache.getScope() === scope)
+          setLiveAudiobookMedia({ identity, error });
+      });
+    return () => controller.abort();
+  }, [
+    audiobookTrackIndex,
+    cache,
+    contentId,
+    coreBundle,
+    identity,
+    scope,
+    sourceType,
+    usesLocalAudiobookMedia,
+  ]);
+  const currentLiveMedia =
+    liveAudiobookMedia?.identity === identity ? liveAudiobookMedia : undefined;
+  const needsLiveAudiobookMedia = Boolean(
+    sourceType === "audiobook" && coreBundle && !usesLocalAudiobookMedia,
+  );
+  const bundle: ContentBundle | undefined =
+    needsLiveAudiobookMedia && currentLiveMedia?.audioUrl
+      ? {
+          ...(coreBundle as ContentBundle),
+          audio_url: currentLiveMedia.audioUrl,
+        }
+      : needsLiveAudiobookMedia
+        ? undefined
+        : coreBundle;
   const { refresh: refreshRemote } = remote.actions;
   const refreshCore = useCallback(() => {
     if (currentLocal?.bundle || currentLocal?.error)
@@ -195,12 +265,17 @@ export function useUnifiedPlayerCore(options: {
     bundle: bundle as ContentBundle | undefined,
     error: !validLink
       ? INVALID_LINK
-      : (currentLocal?.error ?? (remoteEnabled ? remote.data.error : null)),
+      : (currentLocal?.error ??
+        currentLiveMedia?.error ??
+        (remoteEnabled ? remote.data.error : null)),
     loading: Boolean(
       validLink &&
       !bundle &&
       !currentLocal?.error &&
-      (!remoteEnabled || remote.data.isLoading),
+      !currentLiveMedia?.error &&
+      ((needsLiveAudiobookMedia && !currentLiveMedia?.audioUrl) ||
+        !remoteEnabled ||
+        remote.data.isLoading),
     ),
     refreshFailed: Boolean(
       remote.data.cacheResult?.refreshFailed ||

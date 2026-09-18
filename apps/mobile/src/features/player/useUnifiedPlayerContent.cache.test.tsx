@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   statusRequest: vi.fn(),
   playback: vi.fn(),
+  audiobookPlayback: vi.fn(),
   cache: null as unknown as ClientReadCache,
   downloads: {} as Record<string, unknown>,
 }));
@@ -23,6 +24,7 @@ vi.mock("@lumoralingo/api", async (original) => ({
     path === "/api/podcast/transcription-jobs/batch"
       ? mocks.statusRequest(path, init)
       : mocks.request(path, init),
+  audiobookApi: { getMediaAccess: mocks.audiobookPlayback },
   podcastApi: { getEpisode: mocks.playback },
 }));
 vi.mock("../../lib/mobileClientCache", () => ({
@@ -98,6 +100,10 @@ beforeEach(() => {
     }),
   );
   mocks.playback.mockResolvedValue({ id: 7, audio_url: bundle.audio_url });
+  mocks.audiobookPlayback.mockResolvedValue({
+    audio_url: "/api/content/audiobook/7/audio?track=0&playback_token=signed",
+    expires_in: 43_200,
+  });
   mocks.downloads = {};
   sourceType = "podcast";
   downloadScope = "download-a";
@@ -272,6 +278,10 @@ describe("mobile player durable content and live playback", () => {
     );
     await mount();
     expect(model.title).toBe("Saved transcript");
+    expect(model.playbackUrl).toContain("playback_token=signed");
+    expect(mocks.audiobookPlayback).toHaveBeenCalledWith("7", 0, {
+      signal: expect.any(AbortSignal),
+    });
     mocks.request.mockReturnValue(new Promise(() => undefined));
     await act(async () => mocks.cache.setScope("backend-b/account-a"));
     await flush();

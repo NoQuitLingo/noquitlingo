@@ -346,6 +346,8 @@
     "wordKnownTitle": "単語を既知にできませんでした",
     "wordKnownMessage": "変更を保存できませんでした。もう一度お試しください。",
     "wordReviewTitle": "単語を復習に追加できませんでした",
-    "wordReviewMessage": "この単語を追加できませんでした。もう一度お試しください。"
+    "wordReviewMessage": "この単語を追加できませんでした。もう一度お試しください。",
+    "addFile": "ファイルを追加",
+    "addFolder": "フォルダーを追加"
   }
 }

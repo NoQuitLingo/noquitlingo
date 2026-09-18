@@ -19,6 +19,7 @@ import AudiobookPlayerScreen from "../../../app/audiobook/[bookId]";
 const fixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
   request: vi.fn(),
+  getMediaAccess: vi.fn(),
   getProgress: vi.fn(),
   putProgress: vi.fn(),
   transcribe: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
   authFetch: fixture.request,
   audiobookApi: {
+    getMediaAccess: fixture.getMediaAccess,
     getProgress: fixture.getProgress,
     putProgress: fixture.putProgress,
     transcribe: fixture.transcribe,
@@ -151,6 +153,11 @@ beforeEach(async () => {
   fixture.cache.setScope("account-a");
   fixture.startAt = undefined;
   fixture.request.mockResolvedValue(Response.json(bundle()));
+  fixture.getMediaAccess.mockResolvedValue({
+    audio_url:
+      "/api/content/audiobook/book/audio?track=0&playback_token=signed",
+    expires_in: 43_200,
+  });
   fixture.getProgress.mockResolvedValue({
     track_index: 0,
     position_seconds: 32,
@@ -210,6 +217,21 @@ describe("native audiobook cached screen and playback ownership", () => {
     );
     expect(screen.getByText("Saved audiobook subtitles")).toBeTruthy();
   });
+  it("loads playback from live signed media access rather than the cached core URL", async () => {
+    mount();
+
+    await waitFor(() => expect(fixture.createPlayer).toHaveBeenCalled());
+    expect(fixture.getMediaAccess).toHaveBeenCalledWith("book", 0, {
+      signal: expect.any(AbortSignal),
+    });
+    expect(fixture.createPlayer).toHaveBeenCalledWith(
+      {
+        uri: "https://a.test/api/content/audiobook/book/audio?track=0&playback_token=signed",
+      },
+      { updateInterval: 250 },
+    );
+  });
+
   it("shows restored subtitles before live progress, and leaving early never writes zero", async () => {
     fixture.getProgress.mockReturnValue(new Promise(() => {}));
     const view = mount();

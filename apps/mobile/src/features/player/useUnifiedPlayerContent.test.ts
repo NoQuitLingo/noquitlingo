@@ -17,9 +17,9 @@ describe("Podcast unified-player query scope", () => {
 
   it("keeps Podcast content loading until the active account scope resolves", () => {
     expect(isPodcastPlayerScopePending("podcast", null)).toBe(true);
-    expect(isPodcastPlayerScopePending("podcast", "account=1|backend=api-a")).toBe(
-      false,
-    );
+    expect(
+      isPodcastPlayerScopePending("podcast", "account=1|backend=api-a"),
+    ).toBe(false);
     expect(isPodcastPlayerScopePending("audiobook", null)).toBe(false);
   });
 });
@@ -49,6 +49,21 @@ describe("resolveUnifiedPlayerPlaybackUrl", () => {
     ).toBe("https://cdn.example.com/42.mp3");
   });
 
+  it("resolves a live signed audiobook URL against the active backend", () => {
+    setApiBaseUrl("http://localhost:8000");
+
+    expect(
+      resolveUnifiedPlayerPlaybackUrl({
+        sourceType: "audiobook",
+        contentId: "book-1",
+        serverAudioUrl:
+          "/api/content/audiobook/book-1/audio?playback_token=signed",
+      }),
+    ).toBe(
+      "http://localhost:8000/api/content/audiobook/book-1/audio?playback_token=signed",
+    );
+  });
+
   it("waits for podcast download scope before falling back to the server URL", () => {
     expect(
       resolveUnifiedPlayerPlaybackUrl({
@@ -70,7 +85,9 @@ describe("resolveUnifiedPlayerArtworkUrl", () => {
         sourceType: "podcast",
         contentId: "42",
       }),
-    ).toBe("http://localhost:8000/api/podcast/episode/42/artwork?variant=thumb");
+    ).toBe(
+      "http://localhost:8000/api/podcast/episode/42/artwork?variant=thumb",
+    );
   });
 
   it("does not build artwork for audiobook player content", () => {

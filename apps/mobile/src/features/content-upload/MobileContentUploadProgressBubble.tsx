@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   FileUp,
+  Pause,
+  Play,
   RotateCcw,
   X,
 } from "lucide-react-native";
@@ -34,22 +36,29 @@ const UPLOAD_RING_RADIUS = 18;
 const UPLOAD_RING_CIRCUMFERENCE = 2 * Math.PI * UPLOAD_RING_RADIUS;
 
 function isSettledUploadPhase(phase: ContentUploadQueueItem["phase"]): boolean {
-  return phase === "ready" || phase === "failed" || phase === "removed";
+  return ["ready", "failed", "removed", "canceled", "expired"].includes(phase);
 }
 
 function getUploadErrorDescriptor(
   item: ContentUploadQueueItem,
 ): MessageDescriptor {
-  if (item.failure) {
-    return getActionFailureFeedback(item.failure, {
-      titleDescriptor: describeMessage("sources:uploads.errors.title"),
-      messageDescriptor: describeMessage(
-        "sources:uploads.errors.defaultMessage",
-      ),
-    }).messageDescriptor;
+  const failureCode =
+    item.failure && typeof item.failure === "object" && "code" in item.failure
+      ? (item.failure as { code?: unknown }).code
+      : undefined;
+  const code =
+    (typeof failureCode === "string" ? failureCode : undefined) ??
+    item.upload?.error?.code ??
+    "";
+  if (code === "content_upload.session_expired") {
+    return describeMessage("sources:uploads.errors.expired");
   }
-
-  const code = item.upload?.error?.code ?? "";
+  if (
+    code === "content_upload.insufficient_storage" ||
+    code === "content_upload.storage_failed"
+  ) {
+    return describeMessage("sources:uploads.errors.storage");
+  }
   if (code === "content_upload.protected_file") {
     return describeMessage("sources:uploads.errors.protectedFile");
   }
@@ -57,10 +66,15 @@ function getUploadErrorDescriptor(
     code === "content_upload.unsupported_format" ||
     code === "content_upload.format_mismatch" ||
     code === "content_upload.unsafe_archive" ||
+    code === "content_upload.unsupported_audio_format" ||
     code === "content_upload.empty" ||
     code.startsWith("content_upload.invalid_")
   ) {
-    return describeMessage("sources:uploads.errors.invalidFile");
+    return describeMessage(
+      item.contentKind === "audiobook"
+        ? "sources:uploads.errors.invalidAudiobook"
+        : "sources:uploads.errors.invalidFile",
+    );
   }
   if (
     code === "content_upload.disabled" ||
@@ -70,6 +84,14 @@ function getUploadErrorDescriptor(
   }
   if (code === "content_upload.removed_by_admin") {
     return describeMessage("sources:uploads.errors.removed");
+  }
+  if (item.failure) {
+    return getActionFailureFeedback(item.failure, {
+      titleDescriptor: describeMessage("sources:uploads.errors.title"),
+      messageDescriptor: describeMessage(
+        "sources:uploads.errors.defaultMessage",
+      ),
+    }).messageDescriptor;
   }
   return describeMessage("sources:uploads.errors.defaultMessage");
 }
@@ -83,6 +105,12 @@ function phaseLabel(
       return t("sources:uploads.status.waiting");
     case "uploading":
       return t("sources:uploads.status.uploading");
+    case "paused":
+      return t("sources:uploads.status.paused");
+    case "checking":
+      return t("sources:uploads.status.checking");
+    case "reselect":
+      return t("sources:uploads.status.reselect");
     case "queued":
       return t("sources:uploads.status.queued");
     case "validating":
@@ -95,23 +123,31 @@ function phaseLabel(
       return t("sources:uploads.status.failed");
     case "removed":
       return t("sources:uploads.status.removed");
+    case "canceled":
+      return t("sources:uploads.status.canceled");
+    case "expired":
+      return t("sources:uploads.status.expired");
   }
 }
 
 function MobileUploadQueueRing({
+  committedSizeBytes,
   current,
   failed,
   finished,
   phase,
   ready,
   total,
+  totalSizeBytes,
 }: {
+  committedSizeBytes: number;
   current: number;
   failed: boolean;
   finished: number;
   phase: ContentUploadQueueItem["phase"];
   ready: boolean;
   total: number;
+  totalSizeBytes: number;
 }) {
   const themedStyles = useThemedStyles(styles);
   const { colors } = useMobileTheme();
@@ -142,17 +178,25 @@ function MobileUploadQueueRing({
   const phaseFraction =
     phase === "waiting"
       ? 0.05
-      : phase === "uploading"
+      : phase === "uploading" || phase === "paused" || phase === "reselect"
         ? 0.2
         : phase === "queued"
           ? 0.35
-          : phase === "validating"
+          : phase === "validating" || phase === "checking"
             ? 0.6
             : phase === "indexing"
               ? 0.8
               : 0;
+  const transferFraction =
+    totalSizeBytes > 0
+      ? Math.min(1, Math.max(0, committedSizeBytes / totalSizeBytes))
+      : phaseFraction;
+  const itemFraction =
+    phase === "uploading" || phase === "paused"
+      ? Math.max(phaseFraction, transferFraction * 0.5)
+      : phaseFraction;
   const progress =
-    total > 0 ? Math.min(1, (finished + phaseFraction) / total) : 0;
+    total > 0 ? Math.min(1, (finished + itemFraction) / total) : 0;
 
   return (
     <View style={themedStyles.queueRingShell}>
@@ -190,13 +234,21 @@ function MobileUploadQueueRing({
 }
 
 export function MobileContentUploadProgressCard({
+  onCancel,
   onChooseFiles,
   onDismiss,
+  onPause,
+  onReselect,
+  onResume,
   onRetry,
   snapshot,
 }: {
+  onCancel?: (id: string) => void;
   onChooseFiles: () => void;
   onDismiss: () => void;
+  onPause?: (id: string) => void;
+  onReselect?: (id: string) => void;
+  onResume?: (id: string) => void;
   onRetry: (id: string) => void;
   snapshot: ContentUploadQueueSnapshot;
 }) {
@@ -209,8 +261,8 @@ export function MobileContentUploadProgressCard({
     snapshot.items.find(
       (item) => !isSettledUploadPhase(item.phase) && item.phase !== "waiting",
     ) ?? snapshot.items.find((item) => !isSettledUploadPhase(item.phase));
-  const failedItem = snapshot.items.find(
-    (item) => item.phase === "failed" || item.phase === "removed",
+  const failedItem = snapshot.items.find((item) =>
+    ["failed", "removed", "canceled", "expired"].includes(item.phase),
   );
   const displayItem =
     activeItem ?? failedItem ?? snapshot.items[snapshot.items.length - 1];
@@ -220,17 +272,31 @@ export function MobileContentUploadProgressCard({
     (item) => item.id === displayItem.id,
   );
   const current = Math.max(1, itemIndex + 1);
-  const failed =
-    displayItem.phase === "failed" || displayItem.phase === "removed";
+  const failed = ["failed", "removed", "canceled", "expired"].includes(
+    displayItem.phase,
+  );
   const complete = !snapshot.isActive && snapshot.failedCount === 0;
   const position = `${formatter.formatNumber(current)}/${formatter.formatNumber(
     snapshot.totalCount,
   )}`;
+  const transferPercent =
+    displayItem.totalSizeBytes > 0
+      ? Math.min(
+          1,
+          Math.max(
+            0,
+            displayItem.committedSizeBytes / displayItem.totalSizeBytes,
+          ),
+        )
+      : 0;
   const status = failed
     ? formatMessage(getUploadErrorDescriptor(displayItem))
     : complete
       ? t("sources:uploads.progress.completeTitle")
-      : phaseLabel(displayItem.phase, t);
+      : ["uploading", "paused"].includes(displayItem.phase) &&
+          displayItem.totalSizeBytes > 0
+        ? `${phaseLabel(displayItem.phase, t)} · ${formatter.formatNumber(transferPercent, { style: "percent", maximumFractionDigits: 0 })}`
+        : phaseLabel(displayItem.phase, t);
   const statusWithPosition =
     !failed && snapshot.totalCount > 1 ? `${status} · ${position}` : status;
 
@@ -245,12 +311,14 @@ export function MobileContentUploadProgressCard({
         importantForAccessibility="no-hide-descendants"
       >
         <MobileUploadQueueRing
+          committedSizeBytes={displayItem.committedSizeBytes}
           current={current}
           failed={failed}
           finished={snapshot.finishedCount}
           phase={displayItem.phase}
           ready={complete}
           total={snapshot.totalCount}
+          totalSizeBytes={displayItem.totalSizeBytes}
         />
       </View>
       <View style={themedStyles.copy}>
@@ -261,6 +329,53 @@ export function MobileContentUploadProgressCard({
           {statusWithPosition}
         </Text>
       </View>
+      {displayItem.phase === "reselect" && onReselect ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => onReselect(displayItem.id)}
+          style={themedStyles.action}
+        >
+          <FileUp color={colors.text.primary} size={14} />
+          <Text style={themedStyles.actionText}>
+            {t("sources:uploads.actions.reselect")}
+          </Text>
+        </Pressable>
+      ) : null}
+      {displayItem.phase === "uploading" && onPause ? (
+        <Pressable
+          accessibilityLabel={t("sources:uploads.actions.pause")}
+          accessibilityRole="button"
+          hitSlop={6}
+          onPress={() => onPause(displayItem.id)}
+          style={themedStyles.control}
+        >
+          <Pause color={colors.text.muted} size={16} />
+        </Pressable>
+      ) : null}
+      {displayItem.phase === "paused" && onResume ? (
+        <Pressable
+          accessibilityLabel={t("sources:uploads.actions.resume")}
+          accessibilityRole="button"
+          hitSlop={6}
+          onPress={() => onResume(displayItem.id)}
+          style={themedStyles.control}
+        >
+          <Play color={colors.text.muted} size={16} />
+        </Pressable>
+      ) : null}
+      {["uploading", "paused", "reselect"].includes(displayItem.phase) &&
+      displayItem.contentKind === "audiobook" &&
+      onCancel ? (
+        <Pressable
+          accessibilityLabel={t("common:actions.cancel")}
+          accessibilityRole="button"
+          hitSlop={6}
+          onPress={() => onCancel(displayItem.id)}
+          style={themedStyles.control}
+        >
+          <X color={colors.text.muted} size={16} />
+        </Pressable>
+      ) : null}
       {failed ? (
         <Pressable
           accessibilityRole="button"
@@ -301,15 +416,23 @@ export function MobileContentUploadProgressCard({
 
 export function MobileContentUploadProgressBubbleView({
   bottomOffset = 16,
+  onCancel,
   onChooseFiles,
   onDismiss,
+  onPause,
+  onReselect,
+  onResume,
   onRetry,
   safeAreaBottom = 0,
   snapshot,
 }: {
   bottomOffset?: number;
+  onCancel?: (id: string) => void;
   onChooseFiles: () => void;
   onDismiss: () => void;
+  onPause?: (id: string) => void;
+  onReselect?: (id: string) => void;
+  onResume?: (id: string) => void;
   onRetry: (id: string) => void;
   safeAreaBottom?: number;
   snapshot: ContentUploadQueueSnapshot;
@@ -327,8 +450,12 @@ export function MobileContentUploadProgressBubbleView({
       testID="mobile-content-upload-progress-root"
     >
       <MobileContentUploadProgressCard
+        onCancel={onCancel}
         onChooseFiles={onChooseFiles}
         onDismiss={onDismiss}
+        onPause={onPause}
+        onReselect={onReselect}
+        onResume={onResume}
         onRetry={onRetry}
         snapshot={snapshot}
       />
@@ -343,13 +470,18 @@ export function MobileContentUploadProgressBubble({
 }) {
   const insets = useSafeAreaInsets();
   const snapshot = useMobileContentUploadSnapshot();
-  const { chooseFiles, clearSettled, retry } = useMobileContentUploadActions();
+  const { cancel, chooseFiles, clearSettled, pause, reselect, resume, retry } =
+    useMobileContentUploadActions();
 
   return (
     <MobileContentUploadProgressBubbleView
       bottomOffset={bottomOffset}
+      onCancel={(id) => void cancel(id)}
       onChooseFiles={() => void chooseFiles()}
       onDismiss={clearSettled}
+      onPause={(id) => pause(id)}
+      onReselect={reselect}
+      onResume={(id) => resume(id)}
       onRetry={(id) => {
         retry(id);
       }}
@@ -437,6 +569,13 @@ const styles = createThemedStyles(
       color: colors.text.primary,
       fontSize: 11,
       fontWeight: "700",
+    },
+    control: {
+      alignItems: "center",
+      borderRadius: 999,
+      height: 40,
+      justifyContent: "center",
+      width: 36,
     },
     dismiss: {
       alignItems: "center",

@@ -14,6 +14,7 @@ class ContentResourcePaths:
     managed_book_uploads: Path
     local_comics: Path
     local_audiobooks: Path
+    managed_audiobook_uploads: Path
     downloaded_podcasts: Path
     converted_epub_cache: Path
     parsed_epub_artifacts: Path
@@ -34,6 +35,9 @@ class ContentResourcePaths:
             managed_book_uploads=(root_path / "library" / "books" / "managed-uploads"),
             local_comics=root_path / "library" / "comics",
             local_audiobooks=root_path / "library" / "audiobooks",
+            managed_audiobook_uploads=(
+                root_path / "library" / "audiobooks" / "managed-uploads"
+            ),
             downloaded_podcasts=root_path / "downloads" / "podcasts",
             converted_epub_cache=root_path / "cache" / "converted-epub",
             parsed_epub_artifacts=root_path / "cache" / "epub-artifacts",
@@ -56,6 +60,7 @@ class ContentResourcePaths:
             self.managed_book_uploads,
             self.local_comics,
             self.local_audiobooks,
+            self.managed_audiobook_uploads,
             self.downloaded_podcasts,
             self.converted_epub_cache,
             self.parsed_epub_artifacts,

@@ -162,7 +162,7 @@ describe("audiobook api", () => {
     ]);
   });
 
-  it("does not duplicate the catalog when the active backend is the Desktop content plane", async () => {
+  it("uses the authenticated catalog on the shared Desktop backend without duplicating operator books", async () => {
     mocks.desktopLocalAudiobookSharesActiveBackend.mockResolvedValue(true);
     mocks.tryGetDesktopLocalAudiobookCatalogSnapshot.mockResolvedValue({
       catalog: [{ id: "device-book", title: "Device book" }],
@@ -170,6 +170,7 @@ describe("audiobook api", () => {
     });
     mocks.apiGet.mockResolvedValue([
       { id: "device-book", title: "Device book" },
+      { id: "managed-book", title: "Managed book", managed: true },
     ]);
 
     await expect(listAudiobooks()).resolves.toMatchObject([
@@ -178,8 +179,15 @@ describe("audiobook api", () => {
         origin: "auto",
         availability: ["local"],
       },
+      {
+        id: "managed-book",
+        origin: "remote",
+        availability: ["remote"],
+      },
     ]);
-    expect(mocks.apiGet).not.toHaveBeenCalled();
+    expect(mocks.apiGet).toHaveBeenCalledExactlyOnceWith(
+      "/api/content/audiobook/",
+    );
   });
 
   it("honors explicit local and remote bundle selection", async () => {

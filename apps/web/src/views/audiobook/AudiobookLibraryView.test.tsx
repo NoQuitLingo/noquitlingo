@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   localCatalog: vi.fn(),
   cache: null as unknown as ClientReadCache,
   client: null as unknown as QueryClient,
+  openFilePicker: vi.fn(),
+  openFolderPicker: vi.fn(),
 }));
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => mocks.cache,
@@ -33,6 +35,14 @@ vi.mock("../../api/auth", async (importOriginal) => ({
 }));
 vi.mock("../../api/audiobookLocalContent", () => ({
   desktopLocalAudiobookSharesActiveBackend: async () => false,
+}));
+
+vi.mock("../../features/content-upload/ContentUploadExperience", () => ({
+  useOptionalWebContentUploads: () => ({
+    openFilePicker: mocks.openFilePicker,
+    openFolderPicker: mocks.openFolderPicker,
+    canSelectFolders: true,
+  }),
 }));
 
 vi.mock("../../api/audiobook", async (importOriginal) => {
@@ -126,6 +136,20 @@ describe("AudiobookLibraryView card actions", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Back" }));
     expect(screen.getByLabelText("current location").textContent).toBe("/nav");
+  });
+
+  it("opens the shared upload pickers from the audiobook library", async () => {
+    render(
+      <MemoryRouter>
+        <AudiobookLibraryView />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add file" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add folder" }));
+
+    expect(mocks.openFilePicker).toHaveBeenCalledOnce();
+    expect(mocks.openFolderPicker).toHaveBeenCalledOnce();
   });
 
   it("keeps the primary card action and desktop controls as sibling buttons", async () => {

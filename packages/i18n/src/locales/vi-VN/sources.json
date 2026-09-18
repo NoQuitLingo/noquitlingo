@@ -159,7 +159,10 @@
       "retryAll": "Thử lại tất cả",
       "expand": "Hiện chi tiết tải lên",
       "collapse": "Ẩn chi tiết tải lên",
-      "dismiss": "Đóng trạng thái tải lên"
+      "dismiss": "Đóng trạng thái tải lên",
+      "pause": "Tạm dừng",
+      "resume": "Tiếp tục",
+      "reselect": "Chọn lại tệp"
     },
     "drop": {
       "title": "Thả để tải lên",
@@ -184,10 +187,17 @@
       "indexing": "Đang chuẩn bị để đọc",
       "ready": "Sẵn sàng",
       "failed": "Chưa được thêm",
-      "removed": "Đã xóa"
+      "removed": "Đã xóa",
+      "paused": "Đã tạm dừng",
+      "checking": "Đang kiểm tra sách nói",
+      "reselect": "Chọn tệp để tiếp tục",
+      "canceled": "Đã hủy",
+      "expired": "Đã hết hạn"
     },
     "selection": {
-      "unsupported": "Chỉ có thể thêm các tệp ebook được hỗ trợ."
+      "unsupported": "Chỉ có thể thêm tệp sách điện tử hoặc sách nói được hỗ trợ.",
+      "audiobookFormats": "Sách nói: MP3, M4A, M4B, WAV hoặc ZIP.",
+      "audiobookGrouping": "Chọn một thư mục để thêm thành một sách nói."
     },
     "errors": {
       "title": "Chưa thêm tệp",
@@ -195,7 +205,10 @@
       "invalidFile": "Không thể đọc tệp này. Hãy chọn một tệp khác được hỗ trợ và không có DRM.",
       "protectedFile": "Tệp này được bảo vệ. Hãy chọn tệp không có DRM.",
       "unavailable": "Máy chủ này không hỗ trợ tải lên. Hãy thử lại sau hoặc hỏi quản trị viên.",
-      "removed": "Quản trị viên máy chủ đã xóa tệp này. Hãy chọn tệp khác."
+      "removed": "Quản trị viên máy chủ đã xóa tệp này. Hãy chọn tệp khác.",
+      "invalidAudiobook": "Không thể đọc sách nói này. Hãy chọn tệp hoặc thư mục được hỗ trợ.",
+      "storage": "Không đủ dung lượng để thêm sách nói này.",
+      "expired": "Lượt tải lên đã hết hạn. Hãy chọn lại tệp."
     },
     "mobile": {
       "tabUploading": "Nguồn, đang tải lên",

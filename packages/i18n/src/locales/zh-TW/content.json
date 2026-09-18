@@ -349,6 +349,8 @@
     "wordKnownTitle": "未將單字標記為已掌握",
     "wordKnownMessage": "無法儲存此更改，請重試。",
     "wordReviewTitle": "單字未加入複習",
-    "wordReviewMessage": "無法新增此單字，請重試。"
+    "wordReviewMessage": "無法新增此單字，請重試。",
+    "addFile": "加入檔案",
+    "addFolder": "加入資料夾"
   }
 }

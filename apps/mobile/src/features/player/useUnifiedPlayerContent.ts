@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  audiobookApi,
   authFetch,
   podcastApi,
   runWithRequestDeadline,
@@ -23,6 +24,10 @@ import type { SegmentItem, UnifiedSourceType } from "./unifiedPlayerTypes";
 import { resolveUnifiedPlayerArtworkUrl } from "./unifiedPlayerArtworkUrl";
 import { resolveUnifiedPlayerPlaybackUrl } from "./unifiedPlayerPlaybackUrl";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
+
+type MobilePlayerPlaybackAccess = {
+  audio_url?: string | null;
+};
 
 type UseUnifiedPlayerContentOptions = {
   sourceType?: string | null;
@@ -191,25 +196,34 @@ export function useUnifiedPlayerContent({
   }, [contentId, downloadMap, normalizedSourceType, podcastScopeKey]);
 
   // This Query is live-only, independently scoped and never persisted with
-  // transcripts. Explicit downloads do not wait for fresh signed media URLs.
-  const playbackQuery = useQuery({
-    queryKey: [
-      ...buildPodcastPlayerQueryKey(podcastScopeKey, contentId),
-      "playback",
-      scope,
-    ],
+  // transcripts. Explicit podcast downloads do not wait for fresh media URLs.
+  const playbackQuery = useQuery<MobilePlayerPlaybackAccess>({
+    queryKey:
+      normalizedSourceType === "audiobook"
+        ? ["mobile-unified-player", "audiobook", scope, contentId, "playback"]
+        : [
+            ...buildPodcastPlayerQueryKey(podcastScopeKey, contentId),
+            "playback",
+            scope,
+          ],
     queryFn: ({ signal }) =>
-      runWithRequestDeadline(
-        (signal) => podcastApi.getEpisode(Number(contentId), { signal }),
+      runWithRequestDeadline<MobilePlayerPlaybackAccess>(
+        async (signal) => {
+          if (normalizedSourceType === "audiobook") {
+            return audiobookApi.getMediaAccess(contentId || "", 0, { signal });
+          }
+          return podcastApi.getEpisode(Number(contentId), { signal });
+        },
         15_000,
         signal,
       ),
     enabled: Boolean(
       scope &&
       validId &&
-      normalizedSourceType === "podcast" &&
-      podcastScopeKey &&
-      !downloadedPodcastAudioPath,
+      ((normalizedSourceType === "audiobook" && contentId) ||
+        (normalizedSourceType === "podcast" &&
+          podcastScopeKey &&
+          !downloadedPodcastAudioPath)),
     ),
     staleTime: 0,
     gcTime: 0,
@@ -233,17 +247,15 @@ export function useUnifiedPlayerContent({
       !contentId ||
       !scope ||
       !coreQuery.data ||
-      playbackDenied
+      playbackDenied ||
+      (normalizedSourceType === "audiobook" && !playbackQuery.data)
     )
       return null;
 
     return resolveUnifiedPlayerPlaybackUrl({
       sourceType: normalizedSourceType,
       contentId,
-      serverAudioUrl:
-        normalizedSourceType === "podcast"
-          ? playbackQuery.data?.audio_url
-          : coreQuery.data?.audio_url,
+      serverAudioUrl: playbackQuery.data?.audio_url,
       downloadedAudioPath: downloadedPodcastAudioPath,
       podcastDownloadScopeReady:
         normalizedSourceType !== "podcast" || podcastScopeKey !== null,
@@ -271,7 +283,10 @@ export function useUnifiedPlayerContent({
     normalizedSourceType,
     loading:
       isPodcastPlayerScopePending(normalizedSourceType, podcastScopeKey) ||
-      (coreQuery.isLoading && !playbackDenied),
+      (coreQuery.isLoading && !playbackDenied) ||
+      (normalizedSourceType === "audiobook" &&
+        Boolean(coreQuery.data) &&
+        playbackQuery.isLoading),
     error: playbackDenied
       ? playbackQuery.error
       : coreQuery.data
@@ -302,8 +317,9 @@ export function useUnifiedPlayerContent({
         ...(normalizedSourceType === "podcast"
           ? [podcastUpdates.actions.retry()]
           : []),
-        ...(normalizedSourceType === "podcast" &&
-        !downloadedPodcastAudioPath &&
+        ...((normalizedSourceType === "audiobook" ||
+          (normalizedSourceType === "podcast" &&
+            !downloadedPodcastAudioPath)) &&
         playbackQuery.error
           ? [playbackQuery.refetch()]
           : []),

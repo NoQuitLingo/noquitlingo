@@ -7,11 +7,18 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native/pure";
-import type { ContentUpload, ContentUploadWaitOptions } from "@lumoralingo/api";
+import type {
+  ContentUpload,
+  ContentUploadSession,
+  ContentUploadWaitOptions,
+} from "@lumoralingo/api";
+import type { ContentUploadQueueExecutionOptions } from "@lumoralingo/shared";
 import { useAuthStore } from "@lumoralingo/store";
 
 const uploadMocks = vi.hoisted(() => ({
+  cancelSession: vi.fn(),
   getDocumentAsync: vi.fn(),
+  listSessions: vi.fn(),
   notifyBatchCompleted: vi.fn(),
 }));
 
@@ -27,15 +34,27 @@ vi.mock("expo-document-picker", () => ({
 }));
 
 vi.mock("../../lib/contentUploads", () => ({
+  cancelContentUploadSession: uploadMocks.cancelSession,
+  createMobileContentUploadSource: (asset: { name: string; size?: number }) =>
+    /\.(?:mp3|m4a|m4b|wav|zip)$/i.test(asset.name)
+      ? {
+          name: asset.name,
+          asset,
+          contentKind: "audiobook",
+          inputKind: asset.name.toLowerCase().endsWith(".zip") ? "zip" : "file",
+          totalSizeBytes: asset.size ?? 0,
+        }
+      : asset,
   getMobileContentUploadPickerOptions: () => ({
     type: ["application/epub+zip", "application/pdf"],
-    copyToCacheDirectory: true,
+    copyToCacheDirectory: false,
     multiple: true,
   }),
   isSupportedContentUploadFilename: (name: string) =>
-    /\.(?:epub|pdf|mobi|azw|azw3)$/i.test(name),
+    /\.(?:epub|pdf|mobi|azw|azw3|mp3|m4a|m4b|wav|zip)$/i.test(name),
+  listActiveContentUploadSessions: uploadMocks.listSessions,
   notifyContentUploadBatchCompleted: uploadMocks.notifyBatchCompleted,
-  uploadMobileLearningContentAndWait: vi.fn(),
+  uploadMobileContentSourceAndWait: vi.fn(),
 }));
 
 import { Pressable, Text, View } from "react-native";
@@ -57,11 +76,18 @@ const secondAsset = {
   mimeType: "application/pdf",
   size: 256,
 };
+const audioAsset = {
+  uri: "content://library/chapter.mp3",
+  name: "chapter.mp3",
+  mimeType: "audio/mpeg",
+  size: 512,
+};
 
 function upload(status: ContentUpload["status"]): ContentUpload {
   return {
     upload_id: "upload-1",
     asset_id: "asset-1",
+    content_kind: "reading",
     status,
     reused: false,
     format: "epub",
@@ -87,11 +113,17 @@ function ActionsOnlyHarness({ onRender }: { onRender: () => void }) {
 }
 
 function Harness() {
-  const { addAssets, chooseFiles, snapshot } = useMobileContentUploads();
+  const { addAssets, chooseFiles, reselect, snapshot } =
+    useMobileContentUploads();
   return (
     <View>
       <Text testID="upload-counts">
         {snapshot.activeCount}:{snapshot.readyCount}:{snapshot.failedCount}
+      </Text>
+      <Text testID="upload-current">
+        {snapshot.items[0]
+          ? `${snapshot.items[0].phase}:${snapshot.items[0].contentKind}:${snapshot.items[0].committedSizeBytes}`
+          : "none"}
       </Text>
       <Pressable accessibilityRole="button" onPress={() => addAssets([asset])}>
         <Text>Add</Text>
@@ -102,8 +134,23 @@ function Harness() {
       >
         <Text>Add two</Text>
       </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => addAssets([audioAsset])}
+      >
+        <Text>Add audio</Text>
+      </Pressable>
       <Pressable accessibilityRole="button" onPress={() => void chooseFiles()}>
         <Text>Choose</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          const id = snapshot.items[0]?.id;
+          if (id) reselect(id);
+        }}
+      >
+        <Text>Reselect</Text>
       </Pressable>
     </View>
   );
@@ -116,6 +163,9 @@ describe("MobileContentUploadProvider", () => {
       canceled: true,
       assets: [],
     });
+    uploadMocks.listSessions.mockReset();
+    uploadMocks.listSessions.mockResolvedValue({ items: [] });
+    uploadMocks.cancelSession.mockReset();
     uploadMocks.notifyBatchCompleted.mockReset();
     useAuthStore.setState({ sessionScope: "scope-a" });
   });
@@ -218,7 +268,7 @@ describe("MobileContentUploadProvider", () => {
     await waitFor(() =>
       expect(uploadMocks.getDocumentAsync).toHaveBeenCalledWith(
         expect.objectContaining({
-          copyToCacheDirectory: true,
+          copyToCacheDirectory: false,
           multiple: true,
         }),
       ),
@@ -226,6 +276,92 @@ describe("MobileContentUploadProvider", () => {
     await waitFor(() =>
       expect(executor).toHaveBeenCalledWith(asset, expect.any(Object)),
     );
+  });
+
+  it("classifies direct audio for resumable byte progress", async () => {
+    let options: ContentUploadQueueExecutionOptions | undefined;
+    const executor = vi.fn(
+      (source: unknown, nextOptions: ContentUploadQueueExecutionOptions) => {
+        options = nextOptions;
+        expect(source).toMatchObject({
+          name: "chapter.mp3",
+          asset: audioAsset,
+          contentKind: "audiobook",
+          inputKind: "file",
+          totalSizeBytes: 512,
+        });
+        return new Promise<ContentUpload>(() => undefined);
+      },
+    );
+    render(
+      <MobileContentUploadProvider executor={executor}>
+        <Harness />
+      </MobileContentUploadProvider>,
+    );
+
+    fireEvent.press(screen.getByText("Add audio"));
+    await waitFor(() => expect(executor).toHaveBeenCalledOnce());
+    act(() => options?.onProgress?.(256, 512));
+    expect(screen.getByTestId("upload-current").props.children).toBe(
+      "uploading:audiobook:256",
+    );
+  });
+
+  it("restores a receiving session and asks for the same source again", async () => {
+    const receiving: ContentUploadSession = {
+      session_id: "session-1",
+      content_kind: "audiobook",
+      input_kind: "file",
+      name: "chapter.mp3",
+      status: "receiving",
+      total_size_bytes: 512,
+      received_size_bytes: 128,
+      file_count: 1,
+      files: [
+        {
+          file_id: "file-1",
+          ordinal: 0,
+          relative_path: "chapter.mp3",
+          size_bytes: 512,
+          received_size_bytes: 128,
+        },
+      ],
+      max_chunk_bytes: 64,
+      expires_at: "2026-09-18T12:00:00Z",
+      upload: null,
+      error: null,
+      created_at: "2026-09-18T00:00:00Z",
+      updated_at: "2026-09-18T00:00:01Z",
+    };
+    uploadMocks.listSessions.mockResolvedValue({ items: [receiving] });
+    uploadMocks.getDocumentAsync.mockResolvedValue({
+      canceled: false,
+      assets: [audioAsset],
+    });
+    const executor = vi.fn(
+      (_source: unknown, _options: ContentUploadQueueExecutionOptions) =>
+        new Promise<ContentUpload>(() => undefined),
+    );
+    render(
+      <MobileContentUploadProvider executor={executor}>
+        <Harness />
+      </MobileContentUploadProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("upload-current").props.children).toBe(
+        "reselect:audiobook:128",
+      ),
+    );
+    fireEvent.press(screen.getByText("Reselect"));
+
+    await waitFor(() =>
+      expect(uploadMocks.getDocumentAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ multiple: false }),
+      ),
+    );
+    await waitFor(() => expect(executor).toHaveBeenCalledOnce());
+    expect(executor.mock.calls[0]?.[1]).toMatchObject({ session: receiving });
   });
 
   it("aborts and clears uploads when the account scope changes", async () => {

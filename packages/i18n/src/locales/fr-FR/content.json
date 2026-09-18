@@ -352,6 +352,8 @@
     "wordKnownTitle": "Mot non marqué comme connu",
     "wordKnownMessage": "Impossible d’enregistrer cette modification. Réessayez.",
     "wordReviewTitle": "Mot non ajouté à la révision",
-    "wordReviewMessage": "Impossible d’ajouter ce mot. Réessayez."
+    "wordReviewMessage": "Impossible d’ajouter ce mot. Réessayez.",
+    "addFile": "Ajouter un fichier",
+    "addFolder": "Ajouter un dossier"
   }
 }

@@ -163,7 +163,10 @@
       "retryAll": "모두 다시 시도",
       "expand": "업로드 세부 정보 보기",
       "collapse": "업로드 세부 정보 접기",
-      "dismiss": "업로드 상태 닫기"
+      "dismiss": "업로드 상태 닫기",
+      "pause": "일시 중지",
+      "resume": "계속",
+      "reselect": "파일 다시 선택"
     },
     "drop": {
       "title": "놓으면 업로드됩니다",
@@ -188,10 +191,17 @@
       "indexing": "읽기용으로 준비 중",
       "ready": "준비됨",
       "failed": "추가되지 않음",
-      "removed": "삭제됨"
+      "removed": "삭제됨",
+      "paused": "일시 중지됨",
+      "checking": "오디오북 확인 중",
+      "reselect": "계속할 파일 선택",
+      "canceled": "취소됨",
+      "expired": "만료됨"
     },
     "selection": {
-      "unsupported": "지원되는 전자책 파일만 추가할 수 있습니다."
+      "unsupported": "지원되는 전자책 또는 오디오북 파일만 추가할 수 있습니다.",
+      "audiobookFormats": "오디오북: MP3, M4A, M4B, WAV 또는 ZIP.",
+      "audiobookGrouping": "폴더 하나를 오디오북 한 권으로 추가합니다."
     },
     "errors": {
       "title": "파일이 추가되지 않았습니다",
@@ -199,7 +209,10 @@
       "invalidFile": "이 파일을 읽을 수 없습니다. 지원되는 DRM 없는 다른 파일을 선택하세요.",
       "protectedFile": "이 파일은 보호되어 있습니다. DRM 없는 파일을 선택하세요.",
       "unavailable": "이 서버에서는 업로드를 사용할 수 없습니다. 나중에 다시 시도하거나 관리자에게 문의하세요.",
-      "removed": "서버 관리자가 이 파일을 삭제했습니다. 다른 파일을 선택하세요."
+      "removed": "서버 관리자가 이 파일을 삭제했습니다. 다른 파일을 선택하세요.",
+      "invalidAudiobook": "이 오디오북을 읽을 수 없습니다. 지원되는 파일이나 폴더를 선택하세요.",
+      "storage": "이 오디오북을 추가할 저장 공간이 부족합니다.",
+      "expired": "업로드가 만료되었습니다. 파일을 다시 선택하세요."
     },
     "mobile": {
       "tabUploading": "소스, 업로드 중",

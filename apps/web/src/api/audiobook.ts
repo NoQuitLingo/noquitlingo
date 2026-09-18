@@ -80,12 +80,17 @@ function normalizeCatalog(
 function normalizeSharedActiveBackendCatalog(
   payload: unknown,
 ): AudiobookLibraryItem[] {
-  return normalizeCatalog(payload, "local").map((item) => ({
-    ...item,
-    // There is only one adapter in Local-Only mode. Retain the legacy progress
-    // identity while still presenting the media as device-local.
-    origin: "auto",
-  }));
+  return normalizeCatalog(payload, "local").map((item) => {
+    if (item.managed !== true) return { ...item, origin: "auto" };
+    // Managed uploads share this backend but still require authenticated bundle
+    // and signed media access. Operator folders retain the direct local plane.
+    return {
+      ...item,
+      catalog_key: catalogKey("remote", item.id),
+      availability: ["remote"],
+      origin: "remote",
+    };
+  });
 }
 
 export interface DesktopLocalAudiobookCatalog {
@@ -282,11 +287,15 @@ export const listAudiobooks = async (): Promise<AudiobookLibraryItem[]> => {
   const path = "/api/content/audiobook/";
 
   if (await desktopLocalAudiobookSharesActiveBackend()) {
-    const sharedCatalog = await listDesktopLocalAudiobooks();
-    if (sharedCatalog) {
-      return sharedCatalog.items;
+    try {
+      // Prefer the authenticated catalog: the unauthenticated loopback plane
+      // intentionally excludes user-managed uploads.
+      return normalizeSharedActiveBackendCatalog(await apiGet(path));
+    } catch (error) {
+      const sharedCatalog = await listDesktopLocalAudiobooks();
+      if (sharedCatalog) return sharedCatalog.items;
+      throw error;
     }
-    return normalizeSharedActiveBackendCatalog(await apiGet(path));
   }
 
   const remotePromise: Promise<RemoteCatalogResult> = apiGet(path).then(

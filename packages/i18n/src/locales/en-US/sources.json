@@ -163,7 +163,10 @@
       "retryAll": "Try again",
       "expand": "Show upload details",
       "collapse": "Hide upload details",
-      "dismiss": "Dismiss upload status"
+      "dismiss": "Dismiss upload status",
+      "pause": "Pause",
+      "resume": "Resume",
+      "reselect": "Select files"
     },
     "drop": {
       "title": "Release to upload",
@@ -188,10 +191,17 @@
       "indexing": "Preparing for reading",
       "ready": "Ready",
       "failed": "Not added",
-      "removed": "Removed"
+      "removed": "Removed",
+      "paused": "Paused",
+      "checking": "Checking audiobook",
+      "reselect": "Select files to continue",
+      "canceled": "Canceled",
+      "expired": "Expired"
     },
     "selection": {
-      "unsupported": "Only supported ebook files can be added."
+      "unsupported": "Only supported ebook or audiobook files can be added.",
+      "audiobookFormats": "Audiobooks: MP3, M4A, M4B, WAV, or ZIP.",
+      "audiobookGrouping": "Select one folder to add it as one audiobook."
     },
     "errors": {
       "title": "File not added",
@@ -199,7 +209,10 @@
       "invalidFile": "This file couldn't be read. Choose another supported, DRM-free file.",
       "protectedFile": "This file is protected. Choose a DRM-free file.",
       "unavailable": "Uploads aren't available on this server. Try again later or ask its administrator.",
-      "removed": "This file was removed by the server administrator. Choose another file."
+      "removed": "This file was removed by the server administrator. Choose another file.",
+      "invalidAudiobook": "This audiobook couldn't be read. Choose a supported file or folder.",
+      "storage": "There isn't enough storage to add this audiobook.",
+      "expired": "This upload expired. Select the files again."
     },
     "mobile": {
       "tabUploading": "Sources, upload in progress",

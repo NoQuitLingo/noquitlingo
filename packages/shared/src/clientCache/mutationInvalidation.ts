@@ -21,6 +21,11 @@ const podcast: readonly CacheDomain[] = [
   "navigation",
   "user-state-preview",
 ];
+const audiobookLibrary: readonly CacheDomain[] = [
+  "navigation",
+  "player-core",
+  "user-state-preview",
+];
 type Mutation = Pick<ApiMutation, "method" | "path">;
 type Change = {
   domains: readonly CacheDomain[];
@@ -87,6 +92,11 @@ function changeForMutation({ method, path }: Mutation): Change | null {
     /^\/api\/content\/library-collections\/ai\/(?:pending\/)?apply$/.test(path)
   )
     return refresh(["navigation", "user-state-preview"]);
+  if (
+    method === "POST" &&
+    /^\/api\/content\/uploads\/sessions\/[^/]+\/complete$/.test(path)
+  )
+    return refresh(audiobookLibrary);
   if (
     (method === "POST" &&
       (path === "/api/content/index/refresh" ||

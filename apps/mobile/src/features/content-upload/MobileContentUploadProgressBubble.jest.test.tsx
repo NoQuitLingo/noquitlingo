@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import type { ContentUpload } from "@lumoralingo/api";
 import type {
   ContentUploadQueueItem,
   ContentUploadQueueSnapshot,
@@ -27,6 +28,8 @@ jest.mock("lucide-react-native", () => {
     AlertTriangle: Icon,
     CheckCircle2: Icon,
     FileUp: Icon,
+    Pause: Icon,
+    Play: Icon,
     RotateCcw: Icon,
     X: Icon,
   };
@@ -43,33 +46,47 @@ function item(
   phase: ContentUploadQueueItem["phase"],
   retryable = false,
 ): ContentUploadQueueItem {
+  const backendPhase: ContentUpload["status"] | null = [
+    "queued",
+    "validating",
+    "indexing",
+    "ready",
+    "failed",
+    "removed",
+  ].includes(phase)
+    ? (phase as ContentUpload["status"])
+    : null;
   return {
     id,
     name,
     phase,
     attempt: 1,
     retryable,
-    upload:
-      phase === "waiting" || phase === "uploading"
-        ? undefined
-        : {
-            upload_id: `upload-${id}`,
-            asset_id: `asset-${id}`,
-            status: phase,
-            reused: false,
-            format: "epub",
-            size_bytes: 128,
-            title: null,
-            item_id: null,
-            source_item_id: null,
-            original_filename: name,
-            error:
-              phase === "failed"
-                ? { code: "content_upload.index_failed", retryable }
-                : null,
-            created_at: "2026-09-17T00:00:00Z",
-            updated_at: "2026-09-17T00:00:00Z",
-          },
+    contentKind: "reading",
+    inputKind: "file",
+    totalSizeBytes: 128,
+    committedSizeBytes: phase === "uploading" ? 64 : 0,
+    upload: backendPhase
+      ? {
+          upload_id: `upload-${id}`,
+          asset_id: `asset-${id}`,
+          content_kind: "reading",
+          status: backendPhase,
+          reused: false,
+          format: "epub",
+          size_bytes: 128,
+          title: null,
+          item_id: null,
+          source_item_id: null,
+          original_filename: name,
+          error:
+            phase === "failed"
+              ? { code: "content_upload.index_failed", retryable }
+              : null,
+          created_at: "2026-09-17T00:00:00Z",
+          updated_at: "2026-09-17T00:00:00Z",
+        }
+      : undefined,
   };
 }
 
@@ -164,6 +181,31 @@ describe("MobileContentUploadProgressBubble", () => {
     expect(retry).toHaveBeenCalledWith("failed");
     fireEvent.press(screen.getByLabelText("Dismiss upload status"));
     expect(dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows byte progress and pause/cancel controls for an audiobook", () => {
+    const pause = jest.fn();
+    const cancel = jest.fn();
+    const active = {
+      ...item("audio", "Chapter.mp3", "uploading"),
+      contentKind: "audiobook" as const,
+    };
+    render(
+      <MobileContentUploadProgressCard
+        onCancel={cancel}
+        onChooseFiles={noop}
+        onDismiss={noop}
+        onPause={pause}
+        onRetry={noop}
+        snapshot={snapshot([active])}
+      />,
+    );
+
+    expect(screen.getByText("Uploading · 50%")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Pause"));
+    fireEvent.press(screen.getByLabelText("Cancel"));
+    expect(pause).toHaveBeenCalledWith("audio");
+    expect(cancel).toHaveBeenCalledWith("audio");
   });
 
   it("positions the bubble above bottom chrome and keeps it right-aligned", () => {

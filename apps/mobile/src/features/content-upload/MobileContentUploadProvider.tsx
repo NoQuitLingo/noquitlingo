@@ -19,11 +19,15 @@ import {
 } from "@lumoralingo/shared";
 
 import {
+  cancelContentUploadSession,
+  createMobileContentUploadSource,
   getMobileContentUploadPickerOptions,
   isSupportedContentUploadFilename,
+  listActiveContentUploadSessions,
   notifyContentUploadBatchCompleted,
-  uploadMobileLearningContentAndWait,
+  uploadMobileContentSourceAndWait,
   type MobileContentUploadAsset,
+  type MobileContentUploadSource,
 } from "../../lib/contentUploads";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import {
@@ -41,6 +45,10 @@ interface MobileContentUploadActions {
     assets: readonly MobileContentUploadAsset[],
   ) => AddMobileContentUploadAssetsResult;
   chooseFiles: () => Promise<void>;
+  pause: (id: string) => boolean;
+  resume: (id: string) => boolean;
+  cancel: (id: string) => Promise<boolean>;
+  reselect: (id: string) => void;
   retry: (id: string) => boolean;
   retryAll: () => number;
   clearSettled: () => void;
@@ -52,7 +60,7 @@ interface MobileContentUploadContextValue extends MobileContentUploadActions {
 
 interface MobileContentUploadProviderProps {
   children: ReactNode;
-  executor?: ContentUploadQueueExecutor<MobileContentUploadAsset>;
+  executor?: ContentUploadQueueExecutor<MobileContentUploadSource>;
 }
 
 const MobileContentUploadActionsContext =
@@ -62,15 +70,18 @@ const MobileContentUploadSnapshotContext =
 
 export function MobileContentUploadProvider({
   children,
-  executor = uploadMobileLearningContentAndWait,
+  executor = uploadMobileContentSourceAndWait,
 }: MobileContentUploadProviderProps) {
   const scopeKey = useAuthStore((state) => state.sessionScope);
   const batchScopeRef = useRef<string | null>(null);
+  const reselectTargetRef = useRef<string | null>(null);
   const previousScopeRef = useRef(scopeKey);
   const reportedFailuresRef = useRef(new Set<string>());
   const [queue] = useState(
     () =>
       new ContentUploadQueue(executor, {
+        cancelSession: (session, options) =>
+          cancelContentUploadSession(session, options),
         onBatchSettled: ({ readyCount }) => {
           const completedScope = batchScopeRef.current;
           batchScopeRef.current = null;
@@ -90,6 +101,7 @@ export function MobileContentUploadProvider({
     if (previousScopeRef.current === scopeKey) return;
     previousScopeRef.current = scopeKey;
     batchScopeRef.current = null;
+    reselectTargetRef.current = null;
     reportedFailuresRef.current.clear();
     queue.reset();
   }, [queue, scopeKey]);
@@ -97,8 +109,32 @@ export function MobileContentUploadProvider({
   useEffect(() => {
     if (scopeKey) return;
     batchScopeRef.current = null;
+    reselectTargetRef.current = null;
     reportedFailuresRef.current.clear();
     queue.reset();
+  }, [queue, scopeKey]);
+
+  useEffect(() => {
+    if (!scopeKey) return;
+    const controller = new AbortController();
+    void listActiveContentUploadSessions({
+      active: true,
+      limit: 20,
+      signal: controller.signal,
+    })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        batchScopeRef.current ??= scopeKey;
+        queue.reattach(result.items);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        reportMobileActionFailure(error, {
+          operation: "content_upload.session.restore",
+          severity: "warning",
+        });
+      });
+    return () => controller.abort();
   }, [queue, scopeKey]);
 
   useEffect(
@@ -132,7 +168,7 @@ export function MobileContentUploadProvider({
       const rejected = assets.length - accepted.length;
       if (accepted.length > 0) {
         batchScopeRef.current ??= scopeKey;
-        queue.enqueue(accepted);
+        queue.enqueue(accepted.map(createMobileContentUploadSource));
       }
       return { accepted: accepted.length, rejected };
     },
@@ -140,11 +176,20 @@ export function MobileContentUploadProvider({
   );
 
   const chooseFiles = useCallback(async () => {
+    const targetId = reselectTargetRef.current;
     try {
-      const result = await DocumentPicker.getDocumentAsync(
-        getMobileContentUploadPickerOptions(),
-      );
+      const result = await DocumentPicker.getDocumentAsync({
+        ...getMobileContentUploadPickerOptions(),
+        multiple: targetId ? false : true,
+      });
       if (result.canceled) return;
+      if (targetId) {
+        const selected = result.assets[0];
+        if (selected) {
+          queue.reselect(targetId, createMobileContentUploadSource(selected));
+        }
+        return;
+      }
       const selection = addAssets(result.assets);
       if (selection.rejected > 0) {
         showNativeNotice({
@@ -174,8 +219,21 @@ export function MobileContentUploadProvider({
         durationMs: 5000,
         dedupeKey: "content-upload-selection-failed",
       });
+    } finally {
+      reselectTargetRef.current = null;
     }
-  }, [addAssets]);
+  }, [addAssets, queue]);
+
+  const pause = useCallback((id: string) => queue.pause(id), [queue]);
+  const resume = useCallback((id: string) => queue.resume(id), [queue]);
+  const cancel = useCallback((id: string) => queue.cancel(id), [queue]);
+  const reselect = useCallback(
+    (id: string) => {
+      reselectTargetRef.current = id;
+      void chooseFiles();
+    },
+    [chooseFiles],
+  );
 
   const retry = useCallback(
     (id: string) => {
@@ -196,8 +254,28 @@ export function MobileContentUploadProvider({
   }, [queue, scopeKey]);
   const clearSettled = useCallback(() => queue.clearSettled(), [queue]);
   const actions = useMemo<MobileContentUploadActions>(
-    () => ({ addAssets, chooseFiles, retry, retryAll, clearSettled }),
-    [addAssets, chooseFiles, clearSettled, retry, retryAll],
+    () => ({
+      addAssets,
+      chooseFiles,
+      pause,
+      resume,
+      cancel,
+      reselect,
+      retry,
+      retryAll,
+      clearSettled,
+    }),
+    [
+      addAssets,
+      cancel,
+      chooseFiles,
+      clearSettled,
+      pause,
+      reselect,
+      resume,
+      retry,
+      retryAll,
+    ],
   );
 
   return (

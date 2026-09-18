@@ -72,6 +72,9 @@ async function mockAuthenticatedNavApis(page: Page) {
       case "/api/settings/preferences":
         await fulfillSyncedPreferences(route);
         return;
+      case "/api/content/uploads/sessions":
+        await fulfillJson(route, { items: [] });
+        return;
       case "/api/content/continue":
       case "/api/content/catalog/epub":
       case "/api/content/catalog/comic":
@@ -138,6 +141,9 @@ async function mockAuthenticatedReadingApis(page: Page) {
         return;
       case "/api/settings/preferences":
         await fulfillSyncedPreferences(route);
+        return;
+      case "/api/content/uploads/sessions":
+        await fulfillJson(route, { items: [] });
         return;
       case "/api/learning/highlight-state":
         await fulfillJson(route, {

@@ -1,5 +1,6 @@
 from collections import namedtuple
 from io import BytesIO
+import json
 import os
 
 import pytest
@@ -202,3 +203,72 @@ def test_store_rejects_unowned_paths_and_cleans_only_stale_unowned_parts(tmp_pat
     assert fresh.exists()
     with pytest.raises(ContentUploadStoreError):
         store.resolve_storage_path("../outside.pdf")
+
+
+def test_resumable_session_files_append_fsync_and_truncate(tmp_path):
+    store = _store(tmp_path)
+    store.initialize_session(session_id="session-1", file_ids=["file-1"])
+
+    first_offset = store.append_session_chunk(
+        session_id="session-1",
+        file_id="file-1",
+        offset=0,
+        payload=b"first",
+        min_free_bytes=0,
+    )
+    second_offset = store.append_session_chunk(
+        session_id="session-1",
+        file_id="file-1",
+        offset=first_offset,
+        payload=b"-second",
+        min_free_bytes=0,
+    )
+
+    path = store.session_file_path(session_id="session-1", file_id="file-1")
+    assert first_offset == 5
+    assert second_offset == 12
+    assert path.read_bytes() == b"first-second"
+    store.truncate_session_file(session_id="session-1", file_id="file-1", size_bytes=5)
+    assert path.read_bytes() == b"first"
+    assert store.session_ids() == {"session-1"}
+    store.delete_session("session-1")
+    assert store.session_ids() == set()
+
+
+def test_managed_audiobook_publication_is_asset_scoped_and_atomic(tmp_path):
+    store = _store(tmp_path)
+    fingerprint = "a" * 64
+    work = store.create_audiobook_work_dir("session-1")
+    (work / "media").mkdir()
+    (work / "media" / "000001.mp3").write_bytes(b"audio")
+    (work / "manifest.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "kind": "managed_audiobook",
+                "fingerprint": fingerprint,
+                "tracks": [{"media_path": "media/000001.mp3"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    store.finalize_audiobook_manifest(work, asset_id="asset-1", fingerprint=fingerprint)
+    published = store.publish_audiobook(
+        work, asset_id="asset-1", fingerprint=fingerprint
+    )
+
+    manifest = json.loads(published.file_path.read_text(encoding="utf-8"))
+    assert published.reused is False
+    assert manifest["asset_id"] == "asset-1"
+    assert manifest["book_id"] == "managed-asset-1"
+    assert store.find_published_audiobook(asset_id="asset-1") == published.__class__(
+        file_path=published.file_path,
+        storage_rel_path=published.storage_rel_path,
+        reused=True,
+    )
+    removed = store.quarantine_removed_audiobook(
+        published.storage_rel_path, asset_id="asset-1"
+    )
+    assert removed is not None
+    assert (removed / "media" / "000001.mp3").read_bytes() == b"audio"

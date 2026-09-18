@@ -23,6 +23,7 @@ describe("explicit mutation to cache-domain map", () => {
     ["POST", "/api/content/library-collections/ai/pending/apply", "navigation"],
     ["POST", "/api/content/index/refresh", "reading-core"],
     ["POST", "/api/content/uploads", "reading-core"],
+    ["POST", "/api/content/uploads/sessions/session-1/complete", "player-core"],
     ["DELETE", "/api/content/uploads/assets/asset-7", "navigation"],
     ["POST", "/api/shelf/items/175/prepare-mode", "visual-content"],
     ["POST", "/api/shelf/items/175/download", "player-core"],
@@ -59,6 +60,19 @@ describe("explicit mutation to cache-domain map", () => {
       expect(cacheDomainsForMutation({ method: "POST", path })).toEqual([]);
     },
   );
+
+  it("keeps audiobook upload completion out of Reading-only cache domains", () => {
+    const domains = cacheDomainsForMutation({
+      method: "POST",
+      path: "/api/content/uploads/sessions/session-1/complete",
+    });
+    expect(domains).toEqual([
+      "navigation",
+      "player-core",
+      "user-state-preview",
+    ]);
+    expect(domains).not.toContain("reading-core");
+  });
 
   it("clears unmounted data in the original account without clearing the new account", async () => {
     const storage = createMemoryCacheStorage();

@@ -33,6 +33,7 @@ function upload(
   return {
     upload_id: `upload-${itemId}`,
     asset_id: `asset-${itemId}`,
+    content_kind: "reading",
     status,
     reused: false,
     format: "epub",
@@ -55,14 +56,26 @@ function queueItem(
   phase: ContentUploadQueueItem["phase"],
   options: UploadItemOptions = {},
 ): ContentUploadQueueItem {
-  const backendPhase =
-    phase === "waiting" || phase === "uploading" ? null : phase;
+  const backendPhase: ContentUpload["status"] | null = [
+    "queued",
+    "validating",
+    "indexing",
+    "ready",
+    "failed",
+    "removed",
+  ].includes(phase)
+    ? (phase as ContentUpload["status"])
+    : null;
   return {
     id,
     name,
     phase,
     attempt: options.retryable ? 2 : 1,
     retryable: Boolean(options.retryable),
+    contentKind: "reading",
+    inputKind: "file",
+    totalSizeBytes: 4_194_304,
+    committedSizeBytes: phase === "uploading" ? 2_097_152 : 0,
     upload: backendPhase ? upload(backendPhase, id, options) : undefined,
   };
 }
@@ -71,8 +84,8 @@ function queueSnapshot(
   items: readonly ContentUploadQueueItem[],
 ): ContentUploadQueueSnapshot {
   const readyCount = items.filter((item) => item.phase === "ready").length;
-  const failedCount = items.filter(
-    (item) => item.phase === "failed" || item.phase === "removed",
+  const failedCount = items.filter((item) =>
+    ["failed", "removed", "canceled", "expired"].includes(item.phase),
   ).length;
   const finishedCount = readyCount + failedCount;
   const activeCount = items.length - finishedCount;
@@ -136,6 +149,21 @@ const partialSuccess = queueSnapshot([
   }),
 ]);
 
+function audiobookSnapshot(
+  phase: ContentUploadQueueItem["phase"],
+): ContentUploadQueueSnapshot {
+  return queueSnapshot([
+    {
+      ...queueItem("audiobook", "Listening Practice.m4b", phase),
+      contentKind: "audiobook",
+      totalSizeBytes: 536_870_912,
+      committedSizeBytes: ["uploading", "paused"].includes(phase)
+        ? 201_326_592
+        : 536_870_912,
+    },
+  ]);
+}
+
 function LibraryBackdrop({ children }: { children?: ReactNode }) {
   return (
     <div className="min-h-screen bg-surface-canvas px-5 py-6 md:px-10 lg:bg-surface-desktopCanvas">
@@ -182,8 +210,12 @@ function UploadProgressPreview({
   return (
     <LibraryBackdrop>
       <ContentUploadProgressPanel
+        cancel={async () => true}
         clearSettled={() => undefined}
         openFilePicker={() => undefined}
+        pause={() => true}
+        reselect={() => undefined}
+        resume={() => true}
         retry={() => true}
         snapshot={snapshot}
       />
@@ -218,6 +250,36 @@ export const DragBeforeReleaseDark: Story = {
 
 export const FileTransferUploading: Story = {
   render: () => <UploadProgressPreview snapshot={fileTransferUploading} />,
+};
+
+export const AudiobookUploading: Story = {
+  render: () => (
+    <UploadProgressPreview snapshot={audiobookSnapshot("uploading")} />
+  ),
+};
+
+export const AudiobookPaused: Story = {
+  render: () => (
+    <UploadProgressPreview snapshot={audiobookSnapshot("paused")} />
+  ),
+};
+
+export const AudiobookChecking: Story = {
+  render: () => (
+    <UploadProgressPreview snapshot={audiobookSnapshot("checking")} />
+  ),
+};
+
+export const AudiobookReselect: Story = {
+  render: () => (
+    <UploadProgressPreview snapshot={audiobookSnapshot("reselect")} />
+  ),
+};
+
+export const AudiobookExpired: Story = {
+  render: () => (
+    <UploadProgressPreview snapshot={audiobookSnapshot("expired")} />
+  ),
 };
 
 export const WaitingForServerProcessing: Story = {

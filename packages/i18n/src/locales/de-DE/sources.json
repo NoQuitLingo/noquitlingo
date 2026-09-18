@@ -163,7 +163,10 @@
       "retryAll": "Alle erneut versuchen",
       "expand": "Upload-Details anzeigen",
       "collapse": "Upload-Details ausblenden",
-      "dismiss": "Upload-Status schließen"
+      "dismiss": "Upload-Status schließen",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "reselect": "Dateien erneut auswählen"
     },
     "drop": {
       "title": "Zum Hochladen loslassen",
@@ -188,10 +191,17 @@
       "indexing": "Wird zum Lesen vorbereitet",
       "ready": "Bereit",
       "failed": "Nicht hinzugefügt",
-      "removed": "Entfernt"
+      "removed": "Entfernt",
+      "paused": "Pausiert",
+      "checking": "Hörbuch wird geprüft",
+      "reselect": "Dateien zum Fortsetzen auswählen",
+      "canceled": "Abgebrochen",
+      "expired": "Abgelaufen"
     },
     "selection": {
-      "unsupported": "Nur unterstützte E-Book-Dateien können hinzugefügt werden."
+      "unsupported": "Nur unterstützte E-Book- oder Hörbuchdateien können hinzugefügt werden.",
+      "audiobookFormats": "Hörbücher: MP3, M4A, M4B, WAV oder ZIP.",
+      "audiobookGrouping": "Wähle einen Ordner aus, um ihn als ein Hörbuch hinzuzufügen."
     },
     "errors": {
       "title": "Datei nicht hinzugefügt",
@@ -199,7 +209,10 @@
       "invalidFile": "Diese Datei konnte nicht gelesen werden. Wähle eine andere unterstützte, DRM-freie Datei.",
       "protectedFile": "Diese Datei ist geschützt. Wähle eine DRM-freie Datei.",
       "unavailable": "Uploads sind auf diesem Server nicht verfügbar. Versuche es später erneut oder frage die Administration.",
-      "removed": "Die Serveradministration hat diese Datei entfernt. Wähle eine andere Datei."
+      "removed": "Die Serveradministration hat diese Datei entfernt. Wähle eine andere Datei.",
+      "invalidAudiobook": "Dieses Hörbuch konnte nicht gelesen werden. Wähle eine unterstützte Datei oder einen Ordner.",
+      "storage": "Für dieses Hörbuch ist nicht genügend Speicherplatz verfügbar.",
+      "expired": "Dieser Upload ist abgelaufen. Wähle die Dateien erneut aus."
     },
     "mobile": {
       "tabUploading": "Quellen, Upload läuft",

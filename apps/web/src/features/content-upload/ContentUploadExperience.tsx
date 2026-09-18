@@ -14,8 +14,11 @@ import {
   AlertTriangle,
   BookOpen,
   CheckCircle2,
+  FileAudio,
   FileText,
   FileUp,
+  Pause,
+  Play,
   RotateCcw,
   UploadCloud,
   X,
@@ -35,9 +38,14 @@ import {
 
 import {
   CONTENT_UPLOAD_ACCEPT,
+  cancelContentUploadSession,
+  createWebAudiobookFolderSource,
+  createWebContentUploadSource,
   isSupportedContentUploadFilename,
+  listActiveContentUploadSessions,
   notifyContentUploadBatchCompleted,
-  uploadLearningContentFileAndWait,
+  uploadWebContentSourceAndWait,
+  type WebContentUploadSource,
 } from "../../api/contentUploads";
 import { getAuthSessionScope, subscribeAuthSessionScope } from "../../api/auth";
 import { useAuth } from "../../context/AuthContext";
@@ -51,7 +59,14 @@ type AddFilesResult = {
 interface WebContentUploadContextValue {
   snapshot: ContentUploadQueueSnapshot;
   addFiles: (files: readonly File[]) => AddFilesResult;
+  addFolder: (files: readonly File[]) => AddFilesResult;
   openFilePicker: () => void;
+  openFolderPicker: () => void;
+  canSelectFolders: boolean;
+  pause: (id: string) => boolean;
+  resume: (id: string) => boolean;
+  cancel: (id: string) => Promise<boolean>;
+  reselect: (id: string) => void;
   retry: (id: string) => boolean;
   retryAll: () => number;
   clearSettled: () => void;
@@ -61,7 +76,7 @@ interface WebContentUploadProviderProps {
   children: ReactNode;
   enabled: boolean;
   scopeKey: string | null;
-  executor?: ContentUploadQueueExecutor<File>;
+  executor?: ContentUploadQueueExecutor<WebContentUploadSource>;
 }
 
 const WebContentUploadContext =
@@ -77,16 +92,23 @@ function isFileDrag(event: DragEvent): boolean {
 function getUploadErrorDescriptor(
   item: ContentUploadQueueItem,
 ): MessageDescriptor {
-  if (item.failure) {
-    return getActionFailureFeedback(item.failure, {
-      titleDescriptor: describeMessage("sources:uploads.errors.title"),
-      messageDescriptor: describeMessage(
-        "sources:uploads.errors.defaultMessage",
-      ),
-    }).messageDescriptor;
+  const failureCode =
+    item.failure && typeof item.failure === "object" && "code" in item.failure
+      ? (item.failure as { code?: unknown }).code
+      : undefined;
+  const code =
+    (typeof failureCode === "string" ? failureCode : undefined) ??
+    item.upload?.error?.code ??
+    "";
+  if (code === "content_upload.session_expired") {
+    return describeMessage("sources:uploads.errors.expired");
   }
-
-  const code = item.upload?.error?.code ?? "";
+  if (
+    code === "content_upload.insufficient_storage" ||
+    code === "content_upload.storage_failed"
+  ) {
+    return describeMessage("sources:uploads.errors.storage");
+  }
   if (code === "content_upload.protected_file") {
     return describeMessage("sources:uploads.errors.protectedFile");
   }
@@ -94,10 +116,15 @@ function getUploadErrorDescriptor(
     code === "content_upload.unsupported_format" ||
     code === "content_upload.format_mismatch" ||
     code === "content_upload.unsafe_archive" ||
+    code === "content_upload.unsupported_audio_format" ||
     code === "content_upload.empty" ||
     code.startsWith("content_upload.invalid_")
   ) {
-    return describeMessage("sources:uploads.errors.invalidFile");
+    return describeMessage(
+      item.contentKind === "audiobook"
+        ? "sources:uploads.errors.invalidAudiobook"
+        : "sources:uploads.errors.invalidFile",
+    );
   }
   if (
     code === "content_upload.disabled" ||
@@ -107,6 +134,14 @@ function getUploadErrorDescriptor(
   }
   if (code === "content_upload.removed_by_admin") {
     return describeMessage("sources:uploads.errors.removed");
+  }
+  if (item.failure) {
+    return getActionFailureFeedback(item.failure, {
+      titleDescriptor: describeMessage("sources:uploads.errors.title"),
+      messageDescriptor: describeMessage(
+        "sources:uploads.errors.defaultMessage",
+      ),
+    }).messageDescriptor;
   }
   return describeMessage("sources:uploads.errors.defaultMessage");
 }
@@ -120,6 +155,12 @@ function phaseLabel(
       return t("sources:uploads.status.waiting");
     case "uploading":
       return t("sources:uploads.status.uploading");
+    case "paused":
+      return t("sources:uploads.status.paused");
+    case "checking":
+      return t("sources:uploads.status.checking");
+    case "reselect":
+      return t("sources:uploads.status.reselect");
     case "queued":
       return t("sources:uploads.status.queued");
     case "validating":
@@ -132,27 +173,35 @@ function phaseLabel(
       return t("sources:uploads.status.failed");
     case "removed":
       return t("sources:uploads.status.removed");
+    case "canceled":
+      return t("sources:uploads.status.canceled");
+    case "expired":
+      return t("sources:uploads.status.expired");
   }
 }
 
 function isSettledUploadPhase(phase: ContentUploadQueueItem["phase"]): boolean {
-  return phase === "ready" || phase === "failed" || phase === "removed";
+  return ["ready", "failed", "removed", "canceled", "expired"].includes(phase);
 }
 
 function UploadQueueRing({
+  committedSizeBytes,
   current,
   failed,
   finished,
   phase,
   ready,
   total,
+  totalSizeBytes,
 }: {
+  committedSizeBytes: number;
   current: number;
   failed: boolean;
   finished: number;
   phase: ContentUploadQueueItem["phase"];
   ready: boolean;
   total: number;
+  totalSizeBytes: number;
 }) {
   if (failed) {
     return (
@@ -174,15 +223,25 @@ function UploadQueueRing({
       ? 0.05
       : phase === "uploading"
         ? 0.2
-        : phase === "queued"
-          ? 0.35
-          : phase === "validating"
-            ? 0.6
-            : phase === "indexing"
-              ? 0.8
-              : 0;
+        : phase === "paused" || phase === "reselect"
+          ? 0.2
+          : phase === "queued"
+            ? 0.35
+            : phase === "validating" || phase === "checking"
+              ? 0.6
+              : phase === "indexing"
+                ? 0.8
+                : 0;
+  const transferFraction =
+    totalSizeBytes > 0
+      ? Math.min(1, Math.max(0, committedSizeBytes / totalSizeBytes))
+      : phaseFraction;
+  const itemFraction =
+    phase === "uploading" || phase === "paused"
+      ? Math.max(phaseFraction, transferFraction * 0.5)
+      : phaseFraction;
   const progress =
-    total > 0 ? Math.min(100, ((finished + phaseFraction) / total) * 100) : 0;
+    total > 0 ? Math.min(100, ((finished + itemFraction) / total) * 100) : 0;
   return (
     <span
       aria-hidden="true"
@@ -220,13 +279,21 @@ function UploadQueueRing({
 }
 
 export function ContentUploadProgressPanel({
+  cancel,
   clearSettled,
   openFilePicker,
+  pause,
+  reselect,
+  resume,
   retry,
   snapshot,
 }: {
+  cancel?: (id: string) => Promise<boolean>;
   clearSettled: () => void;
   openFilePicker: () => void;
+  pause?: (id: string) => boolean;
+  reselect?: (id: string) => void;
+  resume?: (id: string) => boolean;
   retry: (id: string) => boolean;
   snapshot: ContentUploadQueueSnapshot;
 }) {
@@ -237,8 +304,8 @@ export function ContentUploadProgressPanel({
     snapshot.items.find(
       (item) => !isSettledUploadPhase(item.phase) && item.phase !== "waiting",
     ) ?? snapshot.items.find((item) => !isSettledUploadPhase(item.phase));
-  const failedItem = snapshot.items.find(
-    (item) => item.phase === "failed" || item.phase === "removed",
+  const failedItem = snapshot.items.find((item) =>
+    ["failed", "removed", "canceled", "expired"].includes(item.phase),
   );
   const displayItem =
     activeItem ?? failedItem ?? snapshot.items[snapshot.items.length - 1];
@@ -248,17 +315,31 @@ export function ContentUploadProgressPanel({
     (item) => item.id === displayItem.id,
   );
   const current = Math.max(1, itemIndex + 1);
-  const failed =
-    displayItem.phase === "failed" || displayItem.phase === "removed";
+  const failed = ["failed", "removed", "canceled", "expired"].includes(
+    displayItem.phase,
+  );
   const ready = !snapshot.isActive && snapshot.failedCount === 0;
   const position = `${formatter.formatNumber(current)}/${formatter.formatNumber(
     snapshot.totalCount,
   )}`;
+  const transferPercent =
+    displayItem.totalSizeBytes > 0
+      ? Math.min(
+          1,
+          Math.max(
+            0,
+            displayItem.committedSizeBytes / displayItem.totalSizeBytes,
+          ),
+        )
+      : 0;
   const status = failed
     ? formatMessage(getUploadErrorDescriptor(displayItem))
     : ready
       ? t("sources:uploads.progress.completeTitle")
-      : phaseLabel(displayItem.phase, t);
+      : ["uploading", "paused"].includes(displayItem.phase) &&
+          displayItem.totalSizeBytes > 0
+        ? `${phaseLabel(displayItem.phase, t)} · ${formatter.formatNumber(transferPercent, { style: "percent", maximumFractionDigits: 0 })}`
+        : phaseLabel(displayItem.phase, t);
   const summary = t("sources:uploads.progress.summary", {
     finished: formatter.formatNumber(snapshot.finishedCount),
     total: formatter.formatNumber(snapshot.totalCount),
@@ -273,12 +354,14 @@ export function ContentUploadProgressPanel({
       data-testid="content-upload-progress"
     >
       <UploadQueueRing
+        committedSizeBytes={displayItem.committedSizeBytes}
         current={current}
         failed={failed}
         finished={snapshot.finishedCount}
         phase={displayItem.phase}
         ready={ready}
         total={snapshot.totalCount}
+        totalSizeBytes={displayItem.totalSizeBytes}
       />
       <div className="min-w-0 flex-1">
         <p
@@ -294,6 +377,48 @@ export function ContentUploadProgressPanel({
         </p>
         <span className="sr-only">{summary}</span>
       </div>
+      {displayItem.phase === "reselect" && reselect ? (
+        <button
+          type="button"
+          onClick={() => reselect(displayItem.id)}
+          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border-default bg-surface-card px-3 text-xs font-semibold text-text-primary transition-colors hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/60"
+        >
+          <FileUp aria-hidden="true" className="h-3.5 w-3.5" />
+          {t("sources:uploads.actions.reselect")}
+        </button>
+      ) : null}
+      {displayItem.phase === "uploading" && pause ? (
+        <button
+          type="button"
+          aria-label={t("sources:uploads.actions.pause")}
+          onClick={() => pause(displayItem.id)}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/60"
+        >
+          <Pause aria-hidden="true" className="h-4 w-4" />
+        </button>
+      ) : null}
+      {displayItem.phase === "paused" && resume ? (
+        <button
+          type="button"
+          aria-label={t("sources:uploads.actions.resume")}
+          onClick={() => resume(displayItem.id)}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/60"
+        >
+          <Play aria-hidden="true" className="h-4 w-4" />
+        </button>
+      ) : null}
+      {["uploading", "paused", "reselect"].includes(displayItem.phase) &&
+      cancel &&
+      displayItem.contentKind === "audiobook" ? (
+        <button
+          type="button"
+          aria-label={t("common:actions.cancel")}
+          onClick={() => void cancel(displayItem.id)}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/60"
+        >
+          <X aria-hidden="true" className="h-4 w-4" />
+        </button>
+      ) : null}
       {failed ? (
         <button
           type="button"
@@ -413,9 +538,10 @@ export function WebContentUploadPickerButton({
 function UploadFormatGlyph({
   format,
 }: {
-  format: "EPUB" | "PDF" | "MOBI" | "AZW" | "AZW3";
+  format: "EPUB" | "PDF" | "MP3" | "MOBI" | "AZW" | "AZW3";
 }) {
-  const Icon = format === "PDF" ? FileText : BookOpen;
+  const Icon =
+    format === "MP3" ? FileAudio : format === "PDF" ? FileText : BookOpen;
   return (
     <span
       aria-label={format}
@@ -456,10 +582,13 @@ export function ContentUploadDropOverlay() {
           <span className="absolute end-1 top-[30%] -translate-y-1/2">
             <UploadFormatGlyph format="PDF" />
           </span>
-          <span className="absolute bottom-[3%] end-[13%]">
+          <span className="absolute bottom-[16%] end-[4%]">
+            <UploadFormatGlyph format="MP3" />
+          </span>
+          <span className="absolute bottom-0 start-1/2 -translate-x-1/2">
             <UploadFormatGlyph format="MOBI" />
           </span>
-          <span className="absolute bottom-[3%] start-[13%]">
+          <span className="absolute bottom-[16%] start-[4%]">
             <UploadFormatGlyph format="AZW" />
           </span>
           <span className="absolute start-1 top-[30%] -translate-y-1/2">
@@ -473,7 +602,8 @@ export function ContentUploadDropOverlay() {
           {t("sources:uploads.drop.message")}
         </p>
         <span className="sr-only">
-          {t("sources:uploads.drop.supportedA11y")}
+          {t("sources:uploads.drop.supportedA11y")}{" "}
+          {t("sources:uploads.selection.audiobookFormats")}
         </span>
       </section>
     </div>
@@ -484,15 +614,25 @@ export function WebContentUploadProvider({
   children,
   enabled,
   scopeKey,
-  executor = uploadLearningContentFileAndWait,
+  executor = uploadWebContentSourceAndWait,
 }: WebContentUploadProviderProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const canSelectFolders = useMemo(
+    () =>
+      typeof document !== "undefined" &&
+      "webkitdirectory" in document.createElement("input"),
+    [],
+  );
+  const reselectTargetRef = useRef<string | null>(null);
   const dragDepthRef = useRef(0);
   const previousScopeRef = useRef(scopeKey);
   const reportedFailuresRef = useRef(new Set<string>());
   const [queue] = useState(
     () =>
       new ContentUploadQueue(executor, {
+        cancelSession: (session, options) =>
+          cancelContentUploadSession(session, options),
         onBatchSettled: ({ readyCount }) => {
           if (readyCount > 0) notifyContentUploadBatchCompleted();
         },
@@ -510,8 +650,16 @@ export function WebContentUploadProvider({
   } | null>(null);
 
   const openFilePicker = useCallback(() => {
-    if (enabled) inputRef.current?.click();
+    if (!enabled) return;
+    reselectTargetRef.current = null;
+    inputRef.current?.click();
   }, [enabled]);
+
+  const openFolderPicker = useCallback(() => {
+    if (!enabled || !canSelectFolders) return;
+    reselectTargetRef.current = null;
+    folderInputRef.current?.click();
+  }, [canSelectFolders, enabled]);
 
   const addFiles = useCallback(
     (files: readonly File[]): AddFilesResult => {
@@ -522,7 +670,9 @@ export function WebContentUploadProvider({
       const rejectedFiles = files.filter(
         (file) => !isSupportedContentUploadFilename(file.name),
       );
-      if (accepted.length > 0) queue.enqueue(accepted);
+      if (accepted.length > 0) {
+        queue.enqueue(accepted.map(createWebContentUploadSource));
+      }
       if (rejectedFiles.length > 0) {
         setUnsupportedSelection({
           fileName: rejectedFiles[0]?.name ?? "",
@@ -534,6 +684,29 @@ export function WebContentUploadProvider({
       return { accepted: accepted.length, rejected: rejectedFiles.length };
     },
     [enabled, queue],
+  );
+
+  const addFolder = useCallback(
+    (files: readonly File[]): AddFilesResult => {
+      if (!enabled) return { accepted: 0, rejected: files.length };
+      const source = createWebAudiobookFolderSource(files);
+      if (!source) return { accepted: 0, rejected: files.length };
+      queue.enqueue([source]);
+      setUnsupportedSelection(null);
+      return { accepted: files.length, rejected: 0 };
+    },
+    [enabled, queue],
+  );
+
+  const reselect = useCallback(
+    (id: string) => {
+      const item = snapshot.items.find((candidate) => candidate.id === id);
+      if (!item || item.phase !== "reselect") return;
+      reselectTargetRef.current = id;
+      if (item.inputKind === "folder") folderInputRef.current?.click();
+      else inputRef.current?.click();
+    },
+    [snapshot.items],
   );
 
   useEffect(() => {
@@ -560,6 +733,27 @@ export function WebContentUploadProvider({
     },
     [queue],
   );
+
+  useEffect(() => {
+    if (!enabled || !scopeKey) return;
+    const controller = new AbortController();
+    void listActiveContentUploadSessions({
+      active: true,
+      limit: 20,
+      signal: controller.signal,
+    })
+      .then((result) => {
+        if (!controller.signal.aborted) queue.reattach(result.items);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        reportWebActionFailure(error, {
+          operation: "content_upload.session.restore",
+          severity: "warning",
+        });
+      });
+    return () => controller.abort();
+  }, [enabled, queue, scopeKey]);
 
   useEffect(() => {
     for (const item of snapshot.items) {
@@ -630,12 +824,28 @@ export function WebContentUploadProvider({
     () => ({
       snapshot,
       addFiles,
+      addFolder,
       openFilePicker,
+      openFolderPicker,
+      canSelectFolders,
+      pause: (id) => queue.pause(id),
+      resume: (id) => queue.resume(id),
+      cancel: (id) => queue.cancel(id),
+      reselect,
       retry: (id) => queue.retry(id),
       retryAll: () => queue.retryAll(),
       clearSettled: () => queue.clearSettled(),
     }),
-    [addFiles, openFilePicker, queue, snapshot],
+    [
+      addFiles,
+      addFolder,
+      canSelectFolders,
+      openFilePicker,
+      openFolderPicker,
+      queue,
+      reselect,
+      snapshot,
+    ],
   );
 
   return (
@@ -652,7 +862,32 @@ export function WebContentUploadProvider({
         aria-hidden="true"
         data-testid="content-upload-input"
         onChange={(event) => {
-          addFiles(Array.from(event.currentTarget.files ?? []));
+          const files = Array.from(event.currentTarget.files ?? []);
+          const targetId = reselectTargetRef.current;
+          reselectTargetRef.current = null;
+          if (targetId && files[0]) {
+            queue.reselect(targetId, createWebContentUploadSource(files[0]));
+          } else addFiles(files);
+          event.currentTarget.value = "";
+        }}
+      />
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        disabled={!enabled}
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        data-testid="content-upload-folder-input"
+        {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? []);
+          const source = createWebAudiobookFolderSource(files);
+          const targetId = reselectTargetRef.current;
+          reselectTargetRef.current = null;
+          if (targetId && source) queue.reselect(targetId, source);
+          else addFolder(files);
           event.currentTarget.value = "";
         }}
       />
@@ -670,8 +905,12 @@ export function WebContentUploadProvider({
         />
       ) : null}
       <ContentUploadProgressPanel
+        cancel={(id) => queue.cancel(id)}
         clearSettled={() => queue.clearSettled()}
         openFilePicker={openFilePicker}
+        pause={(id) => queue.pause(id)}
+        reselect={reselect}
+        resume={(id) => queue.resume(id)}
         retry={(id) => queue.retry(id)}
         snapshot={snapshot}
       />
@@ -700,8 +939,12 @@ export function AuthenticatedWebContentUploadProvider({
   );
 }
 
+export function useOptionalWebContentUploads(): WebContentUploadContextValue | null {
+  return useContext(WebContentUploadContext);
+}
+
 export function useWebContentUploads(): WebContentUploadContextValue {
-  const context = useContext(WebContentUploadContext);
+  const context = useOptionalWebContentUploads();
   if (!context) {
     throw new Error(
       "useWebContentUploads must be used within WebContentUploadProvider",

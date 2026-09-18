@@ -33,6 +33,7 @@ function upload(
   return {
     upload_id: `upload-${itemId}`,
     asset_id: `asset-${itemId}`,
+    content_kind: "reading",
     status,
     reused: false,
     format: "epub",
@@ -55,14 +56,26 @@ function queueItem(
   phase: ContentUploadQueueItem["phase"],
   options: UploadItemOptions = {},
 ): ContentUploadQueueItem {
-  const backendPhase =
-    phase === "waiting" || phase === "uploading" ? null : phase;
+  const backendPhase: ContentUpload["status"] | null = [
+    "queued",
+    "validating",
+    "indexing",
+    "ready",
+    "failed",
+    "removed",
+  ].includes(phase)
+    ? (phase as ContentUpload["status"])
+    : null;
   return {
     id,
     name,
     phase,
     attempt: options.retryable ? 2 : 1,
     retryable: Boolean(options.retryable),
+    contentKind: "reading",
+    inputKind: "file",
+    totalSizeBytes: 4_194_304,
+    committedSizeBytes: phase === "uploading" ? 2_097_152 : 0,
     upload: backendPhase ? upload(backendPhase, id, options) : undefined,
   };
 }
@@ -71,8 +84,8 @@ function queueSnapshot(
   items: readonly ContentUploadQueueItem[],
 ): ContentUploadQueueSnapshot {
   const readyCount = items.filter((item) => item.phase === "ready").length;
-  const failedCount = items.filter(
-    (item) => item.phase === "failed" || item.phase === "removed",
+  const failedCount = items.filter((item) =>
+    ["failed", "removed", "canceled", "expired"].includes(item.phase),
   ).length;
   const finishedCount = readyCount + failedCount;
   const activeCount = items.length - finishedCount;
@@ -121,6 +134,21 @@ const partialSuccess = queueSnapshot([
   }),
 ]);
 
+function audiobookSnapshot(
+  phase: ContentUploadQueueItem["phase"],
+): ContentUploadQueueSnapshot {
+  return queueSnapshot([
+    {
+      ...queueItem("audiobook", "Listening Practice.m4b", phase),
+      contentKind: "audiobook",
+      totalSizeBytes: 536_870_912,
+      committedSizeBytes: ["uploading", "paused"].includes(phase)
+        ? 201_326_592
+        : 536_870_912,
+    },
+  ]);
+}
+
 function UploadScreenPreview({
   snapshot,
 }: {
@@ -145,8 +173,12 @@ function UploadScreenPreview({
       {snapshot ? (
         <View style={storyStyles.uploadBubbleRow}>
           <MobileContentUploadProgressCard
+            onCancel={noop}
             onChooseFiles={noop}
             onDismiss={noop}
+            onPause={noop}
+            onReselect={noop}
+            onResume={noop}
             onRetry={noop}
             snapshot={snapshot}
           />
@@ -231,6 +263,32 @@ export const MultipleFilesUploading = {
 export const MultipleFilesUploadingDark = {
   ...MultipleFilesUploading,
   parameters: { theme: "dark" },
+};
+
+export const AudiobookUploading = {
+  render: () => (
+    <UploadScreenPreview snapshot={audiobookSnapshot("uploading")} />
+  ),
+};
+
+export const AudiobookPaused = {
+  render: () => <UploadScreenPreview snapshot={audiobookSnapshot("paused")} />,
+};
+
+export const AudiobookChecking = {
+  render: () => (
+    <UploadScreenPreview snapshot={audiobookSnapshot("checking")} />
+  ),
+};
+
+export const AudiobookReselect = {
+  render: () => (
+    <UploadScreenPreview snapshot={audiobookSnapshot("reselect")} />
+  ),
+};
+
+export const AudiobookExpired = {
+  render: () => <UploadScreenPreview snapshot={audiobookSnapshot("expired")} />,
 };
 
 export const UploadComplete = {

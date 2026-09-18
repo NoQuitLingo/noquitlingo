@@ -22,6 +22,8 @@ from app.models.content.content_orm import (
 from app.models.content.content_upload_orm import (
     ContentUploadAsset,
     ContentUploadClaim,
+    ContentUploadSession,
+    ContentUploadSessionFile,
 )
 from app.models.learning.learning_orm import (
     VocabLearningLog,
@@ -82,6 +84,8 @@ __all__ = [
     "AudiobookTranscriptionJob",
     "ContentUploadAsset",
     "ContentUploadClaim",
+    "ContentUploadSession",
+    "ContentUploadSessionFile",
     "User",
     "DesktopLocalMutation",
     "UserPreference",

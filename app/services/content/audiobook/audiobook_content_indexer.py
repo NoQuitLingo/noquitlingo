@@ -164,19 +164,37 @@ async def index_audiobook_content(
 
     for book, tracks in scan.books:
         item_id = book["id"]
+        managed = bool(book.get("managed"))
+        managed_fingerprint = (
+            str(book.get("_managed_fingerprint") or "") if managed else None
+        )
+        if managed and len(managed_fingerprint or "") != 64:
+            stats["skipped"] += 1
+            continue
         active_item_ids.add(item_id)
         detail_json = {
             "book_id": item_id,
-            "canonical_id": book.get("canonical_id"),
+            "canonical_id": None if managed else book.get("canonical_id"),
             "author": book.get("author"),
+            "narrator": book.get("narrator"),
             "description": book.get("description"),
             "track_count": book.get("track_count") or len(tracks),
             "transcript_status": book.get("transcript_status"),
             "index_status": "indexed" if tracks else "no_tracks",
             "indexed_generation": generation,
             "indexed_at": utc_now().isoformat(),
+            **(
+                {"ingest_origin": "user_upload", "manifest_version": 1}
+                if managed
+                else {}
+            ),
         }
         item = existing_items.get(item_id)
+        desired_status = (
+            "active"
+            if not managed or (item is not None and item.status == "active")
+            else "processing"
+        )
         if item is None:
             item = SourceItem(
                 source_db_id=source.id,
@@ -185,7 +203,8 @@ async def index_audiobook_content(
                 cover_url=book.get("cover_image_url"),
                 summary=book.get("description") or "Local audiobook resource",
                 item_type="audiobook_book",
-                status="active",
+                checksum=managed_fingerprint,
+                status=desired_status,
                 capabilities_json=mode_capabilities,
                 detail_json=detail_json,
                 resources_json={"native": []},
@@ -197,7 +216,8 @@ async def index_audiobook_content(
             item.cover_url = book.get("cover_image_url")
             item.summary = book.get("description") or "Local audiobook resource"
             item.item_type = "audiobook_book"
-            item.status = "active"
+            item.checksum = managed_fingerprint
+            item.status = desired_status
             item.capabilities_json = mode_capabilities
             item.detail_json = detail_json
             item.resources_json = {"native": []}
@@ -229,7 +249,7 @@ async def index_audiobook_content(
                     "content_profile": "audio_timeline",
                     "capabilities_json": scan.capabilities,
                     "detail_json": track_detail,
-                    "status": "active",
+                    "status": desired_status,
                 },
                 generation=generation,
             )

@@ -131,6 +131,51 @@ async def test_index_audiobook_content_rerun_is_idempotent(db_session, monkeypat
 
 
 @pytest.mark.asyncio
+async def test_managed_audiobook_stays_processing_until_upload_activation(
+    db_session, monkeypatch
+):
+    fingerprint = "b" * 64
+    book_id = "managed-12345678-1234-4567-89ab-123456789abc"
+    _patch_provider(
+        monkeypatch,
+        [
+            {
+                "id": book_id,
+                "title": "Managed Book",
+                "canonical_id": "must-not-be-used",
+                "managed": True,
+                "_managed_fingerprint": fingerprint,
+                "track_count": 1,
+            }
+        ],
+        {
+            book_id: [
+                {
+                    "index": 0,
+                    "title": "Track 1",
+                    "has_subtitles": False,
+                    "start_time": 0,
+                    "end_time": None,
+                }
+            ]
+        },
+    )
+
+    await index_audiobook_content(
+        db_session, generation=1, scan=await scan_audiobook_content()
+    )
+
+    item = (await db_session.scalars(select(SourceItem))).one()
+    unit = (await db_session.scalars(select(SourceItemUnit))).one()
+    assert item.status == "processing"
+    assert unit.status == "processing"
+    assert item.checksum == fingerprint
+    assert item.detail_json["canonical_id"] is None
+    assert item.detail_json["ingest_origin"] == "user_upload"
+    assert item.detail_json["manifest_version"] == 1
+
+
+@pytest.mark.asyncio
 async def test_audiobook_scan_preserves_invalid_item_counts(db_session, monkeypatch):
     _patch_provider(
         monkeypatch,

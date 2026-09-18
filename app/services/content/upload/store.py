@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
 import shutil
 import threading
@@ -106,6 +108,46 @@ class ContentUploadStore(Protocol):
         now: float | None = None,
     ) -> int: ...
 
+    def initialize_session(self, *, session_id: str, file_ids: list[str]) -> None: ...
+
+    def session_file_path(self, *, session_id: str, file_id: str) -> Path: ...
+
+    def append_session_chunk(
+        self,
+        *,
+        session_id: str,
+        file_id: str,
+        offset: int,
+        payload: bytes,
+        min_free_bytes: int,
+    ) -> int: ...
+
+    def truncate_session_file(
+        self, *, session_id: str, file_id: str, size_bytes: int
+    ) -> None: ...
+
+    def delete_session(self, session_id: str) -> None: ...
+
+    def session_ids(self) -> set[str]: ...
+
+    def create_audiobook_work_dir(self, token: str) -> Path: ...
+
+    def finalize_audiobook_manifest(
+        self, work_dir: Path, *, asset_id: str, fingerprint: str
+    ) -> None: ...
+
+    def delete_audiobook_work_dir(self, work_dir: Path) -> None: ...
+
+    def publish_audiobook(
+        self, work_dir: Path, *, asset_id: str, fingerprint: str
+    ) -> PublishedUpload: ...
+
+    def find_published_audiobook(self, *, asset_id: str) -> PublishedUpload | None: ...
+
+    def quarantine_removed_audiobook(
+        self, storage_rel_path: str, *, asset_id: str
+    ) -> Path | None: ...
+
     def file_sha256(self, path: Path) -> str: ...
 
 
@@ -116,13 +158,17 @@ class FilesystemContentUploadStore:
         self.paths = paths
         self.root = paths.root.resolve()
         self.managed_root = paths.managed_book_uploads.resolve()
+        self.managed_audiobook_root = paths.managed_audiobook_uploads.resolve()
         self.staging_root = paths.content_upload_staging.resolve()
         self.incoming_root = self.staging_root / "incoming"
+        self.session_root = self.staging_root / "sessions"
         self.work_root = self.staging_root / "work"
         self.removed_root = self.staging_root / "removed"
         for path in (
             self.managed_root,
+            self.managed_audiobook_root,
             self.incoming_root,
+            self.session_root,
             self.work_root,
             self.removed_root,
         ):
@@ -422,6 +468,224 @@ class FilesystemContentUploadStore:
             except FileNotFoundError:
                 continue
         return removed
+
+    def initialize_session(self, *, session_id: str, file_ids: list[str]) -> None:
+        safe_session_id = self._safe_token(session_id)
+        safe_file_ids = [self._safe_token(file_id) for file_id in file_ids]
+        if not safe_file_ids or len(safe_file_ids) != len(set(safe_file_ids)):
+            raise ContentUploadStoreError("invalid managed upload session files")
+        directory = self._assert_owned(
+            self.session_root / safe_session_id / "files", self.session_root
+        )
+        if directory.parent.exists():
+            raise ContentUploadStoreError("managed upload session already exists")
+        try:
+            directory.mkdir(parents=True, exist_ok=False)
+            for file_id in safe_file_ids:
+                self._assert_owned(directory / f"{file_id}.part", directory).touch(
+                    exist_ok=False
+                )
+        except BaseException:
+            shutil.rmtree(directory.parent, ignore_errors=True)
+            raise
+
+    def session_file_path(self, *, session_id: str, file_id: str) -> Path:
+        safe_session_id = self._safe_token(session_id)
+        safe_file_id = self._safe_token(file_id)
+        directory = self._assert_owned(
+            self.session_root / safe_session_id / "files", self.session_root
+        )
+        return self._assert_owned(directory / f"{safe_file_id}.part", directory)
+
+    def append_session_chunk(
+        self,
+        *,
+        session_id: str,
+        file_id: str,
+        offset: int,
+        payload: bytes,
+        min_free_bytes: int,
+    ) -> int:
+        committed_offset = int(offset)
+        if committed_offset < 0 or not payload:
+            raise ContentUploadStoreError("invalid managed upload chunk")
+        self.ensure_capacity(required_bytes=len(payload), min_free_bytes=min_free_bytes)
+        path = self.session_file_path(session_id=session_id, file_id=file_id)
+        try:
+            with path.open("r+b") as output:
+                output.seek(0, os.SEEK_END)
+                if output.tell() != committed_offset:
+                    raise ContentUploadStoreError(
+                        "managed upload staging length did not match its offset"
+                    )
+                output.write(payload)
+                output.flush()
+                os.fsync(output.fileno())
+        except FileNotFoundError as exc:
+            raise ContentUploadStoreError(
+                "managed upload session file is missing"
+            ) from exc
+        return committed_offset + len(payload)
+
+    def truncate_session_file(
+        self, *, session_id: str, file_id: str, size_bytes: int
+    ) -> None:
+        size = int(size_bytes)
+        if size < 0:
+            raise ContentUploadStoreError("invalid managed upload durable offset")
+        path = self.session_file_path(session_id=session_id, file_id=file_id)
+        try:
+            with path.open("r+b") as output:
+                output.truncate(size)
+                output.flush()
+                os.fsync(output.fileno())
+        except FileNotFoundError as exc:
+            raise ContentUploadStoreError(
+                "managed upload session file is missing"
+            ) from exc
+
+    def delete_session(self, session_id: str) -> None:
+        safe_session_id = self._safe_token(session_id)
+        directory = self._assert_owned(
+            self.session_root / safe_session_id, self.session_root
+        )
+        shutil.rmtree(directory, ignore_errors=True)
+
+    def session_ids(self) -> set[str]:
+        result: set[str] = set()
+        for path in self.session_root.iterdir():
+            if path.is_dir() and _SAFE_TOKEN_RE.fullmatch(path.name):
+                result.add(path.name)
+        return result
+
+    def create_audiobook_work_dir(self, token: str) -> Path:
+        safe_token = self._safe_token(token)
+        path = self._assert_owned(
+            self.work_root / f"audiobook-{safe_token}.tmp", self.work_root
+        )
+        if path.exists():
+            shutil.rmtree(path)
+        path.mkdir(parents=True, exist_ok=False)
+        return path
+
+    def finalize_audiobook_manifest(
+        self, work_dir: Path, *, asset_id: str, fingerprint: str
+    ) -> None:
+        safe_asset_id = self._safe_token(asset_id)
+        safe_fingerprint = self._safe_sha256(fingerprint)
+        owned_work = self._assert_owned(Path(work_dir), self.work_root)
+        manifest_path = self._assert_owned(owned_work / "manifest.json", owned_work)
+        try:
+            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ContentUploadStoreError(
+                "managed audiobook manifest is invalid"
+            ) from exc
+        if (
+            not isinstance(payload, dict)
+            or payload.get("kind") != "managed_audiobook"
+            or payload.get("fingerprint") != safe_fingerprint
+        ):
+            raise ContentUploadStoreError("managed audiobook manifest is invalid")
+        payload["asset_id"] = safe_asset_id
+        payload["book_id"] = f"managed-{safe_asset_id}"
+        temporary = manifest_path.with_suffix(".json.tmp")
+        temporary.write_text(
+            json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        temporary.replace(manifest_path)
+
+    def delete_audiobook_work_dir(self, work_dir: Path) -> None:
+        owned = self._assert_owned(Path(work_dir), self.work_root)
+        shutil.rmtree(owned, ignore_errors=True)
+
+    def _audiobook_target_dir(self, asset_id: str) -> Path:
+        safe_asset_id = self._safe_token(asset_id)
+        return self._assert_owned(
+            self.managed_audiobook_root / safe_asset_id[:2] / safe_asset_id,
+            self.managed_audiobook_root,
+        )
+
+    def publish_audiobook(
+        self, work_dir: Path, *, asset_id: str, fingerprint: str
+    ) -> PublishedUpload:
+        safe_fingerprint = self._safe_sha256(fingerprint)
+        source = self._assert_owned(Path(work_dir), self.work_root)
+        manifest = self._assert_owned(source / "manifest.json", source)
+        if not manifest.is_file():
+            raise ContentUploadStoreError("managed audiobook manifest is missing")
+        target_dir = self._audiobook_target_dir(asset_id)
+        target_manifest = target_dir / "manifest.json"
+        target_dir.parent.mkdir(parents=True, exist_ok=True)
+
+        def verify_existing() -> None:
+            try:
+                payload = json.loads(target_manifest.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ContentUploadStoreError(
+                    "managed audiobook publication was incomplete"
+                ) from exc
+            if payload.get("fingerprint") != safe_fingerprint:
+                raise ContentUploadStoreError(
+                    "managed audiobook publication contained different bytes"
+                )
+
+        if target_dir.exists():
+            verify_existing()
+            reused = True
+            shutil.rmtree(source, ignore_errors=True)
+        else:
+            try:
+                source.replace(target_dir)
+                reused = False
+            except OSError:
+                if not target_dir.exists():
+                    raise
+                verify_existing()
+                reused = True
+                shutil.rmtree(source, ignore_errors=True)
+        relative = target_manifest.resolve().relative_to(self.root).as_posix()
+        return PublishedUpload(
+            file_path=target_manifest.resolve(),
+            storage_rel_path=relative,
+            reused=reused,
+        )
+
+    def find_published_audiobook(self, *, asset_id: str) -> PublishedUpload | None:
+        target_dir = self._audiobook_target_dir(asset_id)
+        manifest = target_dir / "manifest.json"
+        if not manifest.is_file():
+            return None
+        return PublishedUpload(
+            file_path=manifest.resolve(),
+            storage_rel_path=manifest.resolve().relative_to(self.root).as_posix(),
+            reused=True,
+        )
+
+    def resolve_audiobook_storage_path(self, storage_rel_path: str) -> Path:
+        relative = Path(str(storage_rel_path or ""))
+        if relative.is_absolute() or any(
+            part in {"", ".", ".."} for part in relative.parts
+        ):
+            raise ContentUploadStoreError("invalid managed audiobook storage key")
+        return self._assert_owned(self.root / relative, self.managed_audiobook_root)
+
+    def quarantine_removed_audiobook(
+        self, storage_rel_path: str, *, asset_id: str
+    ) -> Path | None:
+        safe_asset_id = self._safe_token(asset_id)
+        manifest_path = self.resolve_audiobook_storage_path(storage_rel_path)
+        source_dir = manifest_path.parent
+        if not source_dir.exists():
+            return None
+        destination = self._assert_owned(
+            self.removed_root / safe_asset_id, self.removed_root
+        )
+        if destination.exists():
+            shutil.rmtree(destination)
+        source_dir.replace(destination)
+        return destination
 
     def file_sha256(self, path: Path) -> str:
         owned = self._assert_owned(Path(path), self.root)

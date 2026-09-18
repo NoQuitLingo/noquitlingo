@@ -40,13 +40,21 @@ def prepare_transcription_target(
     track_index: int,
     audio_path: Path,
     current_subtitle: Path | None,
+    output_path: Path | None = None,
+    observed_subtitles: tuple[Path, ...] | None = None,
 ) -> AudiobookTranscriptionTarget:
     root = root.resolve()
     audio = audio_path.resolve(strict=True)
     relative = audio.relative_to(root)
-    output = audio.with_suffix(".srt")
+    output = (output_path or audio.with_suffix(".srt")).resolve()
+    if not output.is_relative_to(root):
+        raise ValueError("Subtitle target escaped the audiobook root")
+    output.parent.mkdir(parents=True, exist_ok=True)
     if output.is_symlink() or output.resolve() != output:
         raise ValueError("Subtitle target must be a regular content file")
+    candidates = observed_subtitles or tuple(
+        audio.with_suffix(ext) for ext in SUBTITLE_EXTENSIONS
+    )
     key = relative.as_posix()
     if os.name == "nt":
         key = key.casefold()
@@ -57,10 +65,7 @@ def prepare_transcription_target(
         output,
         hashlib.sha256(key.encode()).hexdigest(),
         subtitle_revision(audio),
-        tuple(
-            (audio.with_suffix(ext), subtitle_revision(audio.with_suffix(ext)))
-            for ext in SUBTITLE_EXTENSIONS
-        ),
+        tuple((path, subtitle_revision(path)) for path in candidates),
         subtitle_revision(current_subtitle),
     )
 

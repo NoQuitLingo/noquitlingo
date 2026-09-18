@@ -352,6 +352,8 @@
     "wordKnownTitle": "La palabra no se marcó como conocida",
     "wordKnownMessage": "No pudimos guardar este cambio. Inténtalo de nuevo.",
     "wordReviewTitle": "La palabra no se agregó al repaso",
-    "wordReviewMessage": "No pudimos agregar esta palabra. Inténtalo de nuevo."
+    "wordReviewMessage": "No pudimos agregar esta palabra. Inténtalo de nuevo.",
+    "addFile": "Agregar archivo",
+    "addFolder": "Agregar carpeta"
   }
 }

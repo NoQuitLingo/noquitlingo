@@ -142,7 +142,7 @@ const parseApiErrorPayload = (
   };
 };
 
-async function apiErrorFromResponse(
+export async function apiErrorFromResponse(
   response: Response,
   fallback: string,
 ): Promise<ApiError> {

@@ -159,7 +159,10 @@
       "retryAll": "Coba semua lagi",
       "expand": "Tampilkan detail unggahan",
       "collapse": "Sembunyikan detail unggahan",
-      "dismiss": "Tutup status unggahan"
+      "dismiss": "Tutup status unggahan",
+      "pause": "Jeda",
+      "resume": "Lanjutkan",
+      "reselect": "Pilih ulang file"
     },
     "drop": {
       "title": "Lepaskan untuk mengunggah",
@@ -184,10 +187,17 @@
       "indexing": "Menyiapkan untuk dibaca",
       "ready": "Siap",
       "failed": "Tidak ditambahkan",
-      "removed": "Dihapus"
+      "removed": "Dihapus",
+      "paused": "Dijeda",
+      "checking": "Memeriksa buku audio",
+      "reselect": "Pilih file untuk melanjutkan",
+      "canceled": "Dibatalkan",
+      "expired": "Kedaluwarsa"
     },
     "selection": {
-      "unsupported": "Hanya file ebook yang didukung yang dapat ditambahkan."
+      "unsupported": "Hanya file ebook atau buku audio yang didukung yang dapat ditambahkan.",
+      "audiobookFormats": "Buku audio: MP3, M4A, M4B, WAV, atau ZIP.",
+      "audiobookGrouping": "Pilih satu folder untuk menambahkannya sebagai satu buku audio."
     },
     "errors": {
       "title": "File tidak ditambahkan",
@@ -195,7 +205,10 @@
       "invalidFile": "File ini tidak dapat dibaca. Pilih file lain yang didukung dan bebas DRM.",
       "protectedFile": "File ini dilindungi. Pilih file bebas DRM.",
       "unavailable": "Unggahan tidak tersedia di server ini. Coba lagi nanti atau hubungi administrator.",
-      "removed": "Administrator server menghapus file ini. Pilih file lain."
+      "removed": "Administrator server menghapus file ini. Pilih file lain.",
+      "invalidAudiobook": "Buku audio ini tidak dapat dibaca. Pilih file atau folder yang didukung.",
+      "storage": "Penyimpanan tidak cukup untuk menambahkan buku audio ini.",
+      "expired": "Unggahan ini kedaluwarsa. Pilih ulang file."
     },
     "mobile": {
       "tabUploading": "Sumber, unggahan berlangsung",

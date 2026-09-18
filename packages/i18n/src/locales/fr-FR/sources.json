@@ -167,7 +167,10 @@
       "retryAll": "Tout réessayer",
       "expand": "Afficher les détails de l’envoi",
       "collapse": "Masquer les détails de l’envoi",
-      "dismiss": "Fermer l’état de l’envoi"
+      "dismiss": "Fermer l’état de l’envoi",
+      "pause": "Mettre en pause",
+      "resume": "Reprendre",
+      "reselect": "Resélectionner les fichiers"
     },
     "drop": {
       "title": "Relâchez pour envoyer",
@@ -192,10 +195,17 @@
       "indexing": "Préparation pour la lecture",
       "ready": "Prêt",
       "failed": "Non ajouté",
-      "removed": "Supprimé"
+      "removed": "Supprimé",
+      "paused": "En pause",
+      "checking": "Vérification du livre audio",
+      "reselect": "Sélectionnez les fichiers pour continuer",
+      "canceled": "Annulé",
+      "expired": "Expiré"
     },
     "selection": {
-      "unsupported": "Seuls les ebooks compatibles peuvent être ajoutés."
+      "unsupported": "Seuls les ebooks et livres audio compatibles peuvent être ajoutés.",
+      "audiobookFormats": "Livres audio : MP3, M4A, M4B, WAV ou ZIP.",
+      "audiobookGrouping": "Sélectionnez un dossier pour l’ajouter comme un livre audio."
     },
     "errors": {
       "title": "Fichier non ajouté",
@@ -203,7 +213,10 @@
       "invalidFile": "Ce fichier n’a pas pu être lu. Choisissez un autre fichier compatible et sans DRM.",
       "protectedFile": "Ce fichier est protégé. Choisissez un fichier sans DRM.",
       "unavailable": "Les envois ne sont pas disponibles sur ce serveur. Réessayez plus tard ou contactez son administrateur.",
-      "removed": "L’administrateur du serveur a supprimé ce fichier. Choisissez un autre fichier."
+      "removed": "L’administrateur du serveur a supprimé ce fichier. Choisissez un autre fichier.",
+      "invalidAudiobook": "Impossible de lire ce livre audio. Sélectionnez un fichier ou dossier compatible.",
+      "storage": "L’espace disponible est insuffisant pour ajouter ce livre audio.",
+      "expired": "Cet envoi a expiré. Resélectionnez les fichiers."
     },
     "mobile": {
       "tabUploading": "Sources, envoi en cours",

@@ -1105,7 +1105,7 @@ export default function PdfReaderView() {
           </nav>
         ) : null}
 
-        <aside className="pointer-events-none absolute bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)] end-0 top-[57px] z-40 flex items-start sm:top-[65px] lg:bottom-0">
+        <aside className="pointer-events-none absolute bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)] end-0 top-[var(--reader-chrome-height,0px)] z-40 flex items-start lg:bottom-0">
           {highlightsOpen ? (
             <div
               role="region"

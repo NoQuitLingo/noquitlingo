@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { BookOpen, Headphones } from "lucide-react-native";
+import { BookOpen, FileUp, Headphones } from "lucide-react-native";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -21,6 +21,7 @@ import { createThemedStyles } from "../../../theme/mobileTheme";
 
 type AudiobookLibraryContentProps = {
   books: AudiobookLibraryItem[];
+  onAddFile?: () => void;
   onOpenBook: (bookId: string) => void;
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -73,19 +74,35 @@ export function AudiobookLibraryErrorState({
 
 export function AudiobookLibraryContent({
   books,
+  onAddFile,
   onOpenBook,
   refreshing = false,
   onRefresh,
 }: AudiobookLibraryContentProps) {
   const { t } = useI18n();
-  const { surfaces } = useMobileTheme();
+  const { surfaces, colors } = useMobileTheme();
   const themedAudiobookLibraryStyles = useThemedStyles(audiobookLibraryStyles);
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View className="flex-1 px-4 pt-4">
-        <Text className="text-text-primary text-2xl font-bold font-serif mb-6">
-          {t("content:audiobook.title")}
-        </Text>
+        <View style={themedAudiobookLibraryStyles.header}>
+          <Text className="text-text-primary text-2xl font-bold font-serif">
+            {t("content:audiobook.title")}
+          </Text>
+          {onAddFile ? (
+            <Pressable
+              accessibilityLabel={t("content:audiobook.addFile")}
+              accessibilityRole="button"
+              onPress={onAddFile}
+              style={themedAudiobookLibraryStyles.addButton}
+            >
+              <FileUp size={16} color={colors.text.primary} />
+              <Text style={themedAudiobookLibraryStyles.addButtonText}>
+                {t("content:audiobook.addFile")}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
 
         <FlatList
           data={books}
@@ -100,7 +117,9 @@ export function AudiobookLibraryContent({
               onPress={() => onOpenBook(item.id)}
             />
           )}
-          ListEmptyComponent={<AudiobookLibraryEmptyState />}
+          ListEmptyComponent={
+            <AudiobookLibraryEmptyState onAddFile={onAddFile} />
+          }
         />
       </View>
     </SafeAreaView>
@@ -181,22 +200,76 @@ export function AudiobookLibraryCard({
   );
 }
 
-export function AudiobookLibraryEmptyState() {
+export function AudiobookLibraryEmptyState({
+  onAddFile,
+}: {
+  onAddFile?: () => void;
+}) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
+  const themedAudiobookLibraryStyles = useThemedStyles(audiobookLibraryStyles);
   return (
     <View className="items-center py-20">
       <BookOpen size={48} color={colors.text.muted} />
       <Text className="text-text-muted mt-4">
         {t("content:audiobook.emptyFound")}
       </Text>
+      {onAddFile ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onAddFile}
+          style={themedAudiobookLibraryStyles.emptyAddButton}
+        >
+          <Text style={themedAudiobookLibraryStyles.emptyAddButtonText}>
+            {t("content:audiobook.addFile")}
+          </Text>
+        </Pressable>
+      ) : null}
+      <Text className="mt-3 text-center text-xs text-text-muted">
+        {t("sources:uploads.selection.audiobookFormats")}
+      </Text>
     </View>
   );
 }
 
 const audiobookLibraryStyles = createThemedStyles(({ colors }) => ({
+  addButton: {
+    alignItems: "center",
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  addButtonText: {
+    color: colors.text.primary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
   card: {
     backgroundColor: colors.surface.card,
+  },
+  emptyAddButton: {
+    backgroundColor: colors.action.primaryBg,
+    borderRadius: 999,
+    marginTop: 20,
+    minHeight: 44,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  emptyAddButtonText: {
+    color: colors.action.primaryFg,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  header: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 24,
   },
   iconTile: {
     backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.15),

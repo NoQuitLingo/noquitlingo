@@ -9,6 +9,7 @@ import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useManualRefresh } from "../../../hooks/useManualRefresh";
 import { mobileRoutes } from "../../../navigation/routes";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
+import { useMobileContentUploadActions } from "../../content-upload/MobileContentUploadProvider";
 import {
   AudiobookLibraryContent,
   AudiobookLibraryErrorState,
@@ -18,6 +19,7 @@ import {
 export default function AudiobookTabScreen() {
   const router = useRouter();
   const { locale } = useI18n();
+  const { chooseFiles } = useMobileContentUploadActions();
   const { data, actions } = useAudiobookLibraryReadModel({
     cache: getMobileClientCache(),
     request: authFetch,
@@ -54,6 +56,7 @@ export default function AudiobookTabScreen() {
   return (
     <AudiobookLibraryContent
       books={data.books}
+      onAddFile={() => void chooseFiles()}
       onOpenBook={openBook}
       refreshing={manualRefresh.refreshing}
       onRefresh={() => void manualRefresh.refresh()}

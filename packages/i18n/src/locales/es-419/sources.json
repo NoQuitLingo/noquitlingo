@@ -167,7 +167,10 @@
       "retryAll": "Reintentar todo",
       "expand": "Mostrar detalles de carga",
       "collapse": "Ocultar detalles de carga",
-      "dismiss": "Cerrar estado de carga"
+      "dismiss": "Cerrar estado de carga",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "reselect": "Volver a elegir archivos"
     },
     "drop": {
       "title": "Suelta para subir",
@@ -192,10 +195,17 @@
       "indexing": "Preparando para leer",
       "ready": "Listo",
       "failed": "No se agregó",
-      "removed": "Eliminado"
+      "removed": "Eliminado",
+      "paused": "En pausa",
+      "checking": "Revisando audiolibro",
+      "reselect": "Elige archivos para continuar",
+      "canceled": "Cancelado",
+      "expired": "Vencido"
     },
     "selection": {
-      "unsupported": "Solo se pueden agregar libros electrónicos compatibles."
+      "unsupported": "Solo se pueden agregar ebooks o audiolibros compatibles.",
+      "audiobookFormats": "Audiolibros: MP3, M4A, M4B, WAV o ZIP.",
+      "audiobookGrouping": "Elige una carpeta para agregarla como un audiolibro."
     },
     "errors": {
       "title": "No se agregó el archivo",
@@ -203,7 +213,10 @@
       "invalidFile": "No pudimos leer este archivo. Elige otro archivo compatible y sin DRM.",
       "protectedFile": "Este archivo está protegido. Elige un archivo sin DRM.",
       "unavailable": "Las cargas no están disponibles en este servidor. Inténtalo más tarde o consulta al administrador.",
-      "removed": "El administrador del servidor eliminó este archivo. Elige otro archivo."
+      "removed": "El administrador del servidor eliminó este archivo. Elige otro archivo.",
+      "invalidAudiobook": "No se pudo leer este audiolibro. Elige un archivo o una carpeta compatible.",
+      "storage": "No hay suficiente espacio para agregar este audiolibro.",
+      "expired": "Esta carga venció. Vuelve a elegir los archivos."
     },
     "mobile": {
       "tabUploading": "Fuentes, carga en curso",

@@ -10,6 +10,7 @@ test("a narrow library stays stable through an outage and only a manual refresh 
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install();
   await installAuthenticatedSession(page);
   let failing = false;

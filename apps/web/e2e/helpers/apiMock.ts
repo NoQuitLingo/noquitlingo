@@ -194,6 +194,30 @@ export async function installStrictApiMock(
 }
 
 export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
+  if (
+    url.pathname === "/api/content/uploads/sessions" &&
+    route.request().method() === "GET"
+  ) {
+    await fulfillJson(route, { items: [] });
+    return true;
+  }
+
+  const audiobookMediaAccess = url.pathname.match(
+    /^\/api\/content\/audiobook\/([^/]+)\/media-access$/,
+  );
+  if (audiobookMediaAccess) {
+    const track = Math.max(
+      0,
+      Number(url.searchParams.get("track") || "0") || 0,
+    );
+    await fulfillJson(route, {
+      audio_url: `/api/content/audiobook/${audiobookMediaAccess[1]}/audio?track=${track}`,
+      cover_url: null,
+      expires_in: 12 * 60 * 60,
+    });
+    return true;
+  }
+
   if (url.pathname === "/api/auth/me") {
     await fulfillJson(route, e2eUser);
     return true;

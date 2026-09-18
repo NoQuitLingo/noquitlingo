@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ContentUpload, ContentUploadWaitOptions } from "@lumoralingo/api";
+import type {
+  ContentUpload,
+  ContentUploadSession,
+  ContentUploadWaitOptions,
+} from "@lumoralingo/api";
 
-import { ContentUploadQueue } from "./contentUploadQueue";
+import {
+  ContentUploadQueue,
+  type ContentUploadQueueExecutionOptions,
+} from "./contentUploadQueue";
 
 type Source = { name: string };
 
@@ -28,6 +35,7 @@ function upload(
   return {
     upload_id: "upload-1",
     asset_id: "asset-1",
+    content_kind: "reading",
     status,
     reused: false,
     format: "epub",
@@ -40,6 +48,36 @@ function upload(
     created_at: "2026-09-17T00:00:00Z",
     updated_at: "2026-09-17T00:00:00Z",
     ...overrides,
+  };
+}
+
+function session(
+  status: ContentUploadSession["status"] = "receiving",
+): ContentUploadSession {
+  return {
+    session_id: "session-1",
+    content_kind: "audiobook",
+    input_kind: "file",
+    name: "book.mp3",
+    status,
+    total_size_bytes: 100,
+    received_size_bytes: status === "receiving" ? 40 : 100,
+    file_count: 1,
+    files: [
+      {
+        file_id: "file-1",
+        ordinal: 0,
+        relative_path: "book.mp3",
+        size_bytes: 100,
+        received_size_bytes: status === "receiving" ? 40 : 100,
+      },
+    ],
+    max_chunk_bytes: 20,
+    expires_at: "2026-09-18T12:00:00Z",
+    upload: null,
+    error: null,
+    created_at: "2026-09-18T00:00:00Z",
+    updated_at: "2026-09-18T00:00:01Z",
   };
 }
 
@@ -156,6 +194,85 @@ describe("ContentUploadQueue", () => {
       }),
     );
     expect(queue.retry(id)).toBe(false);
+  });
+
+  it("reports byte progress and pauses an audiobook between attempts", async () => {
+    const second = deferred<ContentUpload>();
+    const options: ContentUploadQueueExecutionOptions[] = [];
+    const executor = vi.fn(
+      (
+        _source: Source & { contentKind: "audiobook" },
+        runOptions: ContentUploadQueueExecutionOptions,
+      ) => {
+        options.push(runOptions);
+        if (options.length === 2) return second.promise;
+        return new Promise<ContentUpload>((_resolve, reject) => {
+          runOptions.signal?.addEventListener(
+            "abort",
+            () => {
+              const error = new Error("Request aborted");
+              error.name = "AbortError";
+              reject(error);
+            },
+            { once: true },
+          );
+        });
+      },
+    );
+    const queue = new ContentUploadQueue(executor);
+    const [id] = queue.enqueue([
+      {
+        name: "book.mp3",
+        contentKind: "audiobook" as const,
+        inputKind: "file" as const,
+        totalSizeBytes: 100,
+      },
+    ]);
+
+    options[0]?.onSession?.(session());
+    options[0]?.onProgress?.(40, 100);
+    expect(queue.getSnapshot().items[0]).toMatchObject({
+      phase: "uploading",
+      committedSizeBytes: 40,
+      totalSizeBytes: 100,
+      session: { session_id: "session-1" },
+    });
+    expect(queue.pause(id)).toBe(true);
+    expect(queue.getSnapshot().items[0]?.phase).toBe("paused");
+    expect(queue.resume(id)).toBe(true);
+
+    await vi.waitFor(() => expect(executor).toHaveBeenCalledTimes(2));
+    expect(options[1]?.session?.session_id).toBe("session-1");
+    second.resolve(upload("ready", { content_kind: "audiobook" }));
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot().items[0]?.phase).toBe("ready"),
+    );
+  });
+
+  it("reattaches post-transfer sessions and asks for receiving sources again", async () => {
+    const completed = deferred<ContentUpload>();
+    const executor = vi.fn(() => completed.promise);
+    const queue = new ContentUploadQueue(executor);
+
+    const [receivingId, finalizingId] = queue.reattach([
+      session("receiving"),
+      { ...session("finalizing"), session_id: "session-2" },
+    ]);
+
+    expect(queue.getSnapshot().items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: receivingId, phase: "reselect" }),
+        expect.objectContaining({ id: finalizingId, phase: "checking" }),
+      ]),
+    );
+    expect(executor).toHaveBeenCalledTimes(1);
+    completed.resolve(upload("ready", { content_kind: "audiobook" }));
+    await vi.waitFor(() =>
+      expect(
+        queue.getSnapshot().items.find((item) => item.id === finalizingId)
+          ?.phase,
+      ).toBe("ready"),
+    );
   });
 
   it("aborts and retires account-scoped work on reset", async () => {

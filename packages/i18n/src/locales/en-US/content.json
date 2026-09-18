@@ -349,6 +349,8 @@
     "wordKnownTitle": "Word not marked as known",
     "wordKnownMessage": "We couldn't save this change. Try again.",
     "wordReviewTitle": "Word not added to review",
-    "wordReviewMessage": "We couldn't add this word. Try again."
+    "wordReviewMessage": "We couldn't add this word. Try again.",
+    "addFile": "Add file",
+    "addFolder": "Add folder"
   }
 }

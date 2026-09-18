@@ -56,11 +56,14 @@ def test_environment_templates_expose_managed_content_upload_limits():
     expected = {
         "CONTENT_UPLOADS_ENABLED=true",
         "CONTENT_UPLOAD_MAX_BYTES=268435456",
+        "CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES=2147483648",
+        "CONTENT_UPLOAD_SESSION_TTL_SECONDS=43200",
         "CONTENT_UPLOAD_MAX_ACTIVE_PER_USER=1",
         "CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL=2",
         "CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR=10",
         "CONTENT_UPLOAD_MIN_FREE_BYTES=2147483648",
         "CONTENT_UPLOAD_STALE_PART_SECONDS=86400",
+        "AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES=720",
     }
 
     for path in (Path(".env.example"), Path("deploy/self-host/.env.example")):

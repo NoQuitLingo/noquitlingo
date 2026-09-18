@@ -159,7 +159,10 @@
       "retryAll": "全部重试",
       "expand": "显示上传详情",
       "collapse": "收起上传详情",
-      "dismiss": "关闭上传状态"
+      "dismiss": "关闭上传状态",
+      "pause": "暂停",
+      "resume": "继续",
+      "reselect": "重新选择文件"
     },
     "drop": {
       "title": "松开即可上传",
@@ -184,10 +187,17 @@
       "indexing": "正在准备阅读内容",
       "ready": "已就绪",
       "failed": "未添加",
-      "removed": "已移除"
+      "removed": "已移除",
+      "paused": "已暂停",
+      "checking": "正在检查有声书",
+      "reselect": "请选择文件以继续",
+      "canceled": "已取消",
+      "expired": "已过期"
     },
     "selection": {
-      "unsupported": "只能添加支持的电子书文件。"
+      "unsupported": "仅可添加支持的电子书或有声书文件。",
+      "audiobookFormats": "有声书：MP3、M4A、M4B、WAV 或 ZIP。",
+      "audiobookGrouping": "选择一个文件夹，将其作为一本有声书添加。"
     },
     "errors": {
       "title": "文件未添加",
@@ -195,7 +205,10 @@
       "invalidFile": "无法读取此文件。请选择其他受支持且不含 DRM 的文件。",
       "protectedFile": "此文件受保护。请选择不含 DRM 的文件。",
       "unavailable": "此服务器暂不支持上传。请稍后重试或联系管理员。",
-      "removed": "服务器管理员已移除此文件。请选择其他文件。"
+      "removed": "服务器管理员已移除此文件。请选择其他文件。",
+      "invalidAudiobook": "无法读取此有声书。请选择受支持的文件或文件夹。",
+      "storage": "存储空间不足，无法添加此有声书。",
+      "expired": "此上传已过期。请重新选择文件。"
     },
     "mobile": {
       "tabUploading": "资源：正在上传",

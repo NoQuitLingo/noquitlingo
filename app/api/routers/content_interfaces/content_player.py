@@ -291,13 +291,28 @@ async def _get_audiobook_player_content(
     db: AsyncSession,
 ):
     """Get audiobook content for unified player."""
+    from app.models.content.content_upload_orm import ContentUploadAsset
     from app.models.orm import ContentProgressCursor
     from app.services.content_providers.audiobook_provider import AudiobookProvider
 
     provider = AudiobookProvider()
 
     try:
+        is_managed = bool(
+            callable(getattr(provider, "is_managed_book_id", None))
+            and provider.is_managed_book_id(book_id)
+        )
         bundle = await provider.fetch(book_id=book_id, track_index=track_index)
+        if is_managed:
+            asset_id = str(book_id).removeprefix("managed-")
+            ready_asset = await db.scalar(
+                select(ContentUploadAsset.id)
+                .where(ContentUploadAsset.id == asset_id)
+                .where(ContentUploadAsset.content_kind == "audiobook")
+                .where(ContentUploadAsset.status == "ready")
+            )
+            if ready_asset is None:
+                raise FileNotFoundError
         progress_stmt = select(ContentProgressCursor).where(
             ContentProgressCursor.user_id == user_id,
             ContentProgressCursor.source_type == "audiobook",
@@ -313,7 +328,10 @@ async def _get_audiobook_player_content(
             metadata["last_mode"] = progress.last_mode
             bundle.metadata = metadata
         return bundle
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Audiobook not found") from None
+    except Exception:
+        logger.exception("Audiobook player content failed")
+        raise HTTPException(
+            status_code=500, detail="Audiobook content is unavailable"
+        ) from None

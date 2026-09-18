@@ -159,7 +159,10 @@
       "retryAll": "全部重試",
       "expand": "顯示上傳詳情",
       "collapse": "收合上傳詳情",
-      "dismiss": "關閉上傳狀態"
+      "dismiss": "關閉上傳狀態",
+      "pause": "暫停",
+      "resume": "繼續",
+      "reselect": "重新選擇檔案"
     },
     "drop": {
       "title": "放開即可上傳",
@@ -184,10 +187,17 @@
       "indexing": "正在準備閱讀內容",
       "ready": "已就緒",
       "failed": "未加入",
-      "removed": "已移除"
+      "removed": "已移除",
+      "paused": "已暫停",
+      "checking": "正在檢查有聲書",
+      "reselect": "請選擇檔案以繼續",
+      "canceled": "已取消",
+      "expired": "已過期"
     },
     "selection": {
-      "unsupported": "只能加入支援的電子書檔案。"
+      "unsupported": "僅可加入支援的電子書或有聲書檔案。",
+      "audiobookFormats": "有聲書：MP3、M4A、M4B、WAV 或 ZIP。",
+      "audiobookGrouping": "選擇一個資料夾，將它加入為一本有聲書。"
     },
     "errors": {
       "title": "檔案未加入",
@@ -195,7 +205,10 @@
       "invalidFile": "無法讀取此檔案。請選擇其他受支援且不含 DRM 的檔案。",
       "protectedFile": "此檔案受到保護。請選擇不含 DRM 的檔案。",
       "unavailable": "此伺服器目前無法上傳。請稍後重試或聯絡管理員。",
-      "removed": "伺服器管理員已移除此檔案。請選擇其他檔案。"
+      "removed": "伺服器管理員已移除此檔案。請選擇其他檔案。",
+      "invalidAudiobook": "無法讀取此有聲書。請選擇支援的檔案或資料夾。",
+      "storage": "儲存空間不足，無法加入此有聲書。",
+      "expired": "此上傳已過期。請重新選擇檔案。"
     },
     "mobile": {
       "tabUploading": "資源：正在上傳",

@@ -29,6 +29,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (5, "podcast-transcript-revision-v1"),
     (6, "comic-ocr-job-revision-v1"),
     (7, "content-upload-assets-v1"),
+    (8, "managed-audiobook-upload-sessions-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -866,6 +867,45 @@ async def ensure_local_sqlite_schema(
                 )
                 await conn.run_sync(
                     lambda connection: ContentUploadClaim.__table__.create(
+                        connection, checkfirst=True
+                    )
+                )
+            elif revision == 8:
+                from app.models.content.content_upload_orm import (
+                    ContentUploadAsset,
+                    ContentUploadSession,
+                    ContentUploadSessionFile,
+                )
+
+                asset_columns = {
+                    row[1]
+                    for row in await conn.execute(
+                        text("PRAGMA table_info(content_upload_assets)")
+                    )
+                }
+                if "content_kind" not in asset_columns:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE content_upload_assets "
+                            "ADD COLUMN content_kind VARCHAR(16) NOT NULL "
+                            "DEFAULT 'reading' CHECK "
+                            "(content_kind IN ('reading', 'audiobook'))"
+                        )
+                    )
+                await conn.run_sync(
+                    lambda connection: next(
+                        index
+                        for index in ContentUploadAsset.__table__.indexes
+                        if index.name == "idx_content_upload_assets_kind_status_updated"
+                    ).create(connection, checkfirst=True)
+                )
+                await conn.run_sync(
+                    lambda connection: ContentUploadSession.__table__.create(
+                        connection, checkfirst=True
+                    )
+                )
+                await conn.run_sync(
+                    lambda connection: ContentUploadSessionFile.__table__.create(
                         connection, checkfirst=True
                     )
                 )

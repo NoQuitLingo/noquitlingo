@@ -54,26 +54,32 @@ CONTENT_ROOT=
 
 ## Managed Learning-Content Uploads
 
-Authenticated EPUB/PDF/MOBI/AZW/AZW3 imports are enabled by default and publish
-into the shared Reading source. MOBI/AZW/AZW3 also require the existing Calibre
-`ebook-convert` runtime. These controls bound one-shot multipart ingestion and
-staging cleanup:
+Authenticated Reading and audiobook imports are enabled by default. Reading
+accepts EPUB/PDF/MOBI/AZW/AZW3; MOBI-family imports require Calibre
+`ebook-convert`. Audiobook sessions accept MP3, AAC-in-M4A/M4B, compatible PCM
+WAV, and ZIP/folder package manifests. These controls bound one-shot Reading
+intake, resumable audiobook intake, playback URLs, and staging cleanup:
 
 ```env
 CONTENT_UPLOADS_ENABLED=true
 CONTENT_UPLOAD_MAX_BYTES=268435456
+CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES=2147483648
+CONTENT_UPLOAD_SESSION_TTL_SECONDS=43200
 CONTENT_UPLOAD_MAX_ACTIVE_PER_USER=1
 CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL=2
 CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR=10
 CONTENT_UPLOAD_MIN_FREE_BYTES=2147483648
 CONTENT_UPLOAD_STALE_PART_SECONDS=86400
+AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES=720
 ```
 
 Admission and hourly counters are process-local and assume the supported
 single-App runtime. Revisit them before adding App replicas. The free-space
 reserve applies to the filesystem containing `CONTENT_ROOT`; lowering it shifts
 capacity risk to the operator. Final uploads are durable content, not cache.
-See `docs/playbooks/content-upload.md` for lifecycle, recovery, privacy, and
+Session expiry is measured from the last committed chunk. Playback URLs are
+live credentials and must not be persisted. See
+`docs/playbooks/content-upload.md` for lifecycle, recovery, privacy, and
 coordinated backup requirements.
 
 For installed Self-host, edit `/opt/lumoralingo/shared/.env` and recreate App;

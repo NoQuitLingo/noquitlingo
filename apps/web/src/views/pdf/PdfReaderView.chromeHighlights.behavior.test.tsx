@@ -516,8 +516,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
 
     expect(highlightsRail).toHaveClass("pointer-events-none");
     expect(highlightsRail).toHaveClass("absolute");
-    expect(highlightsRail).toHaveClass("top-[57px]");
-    expect(highlightsRail).toHaveClass("sm:top-[65px]");
+    expect(highlightsRail).toHaveClass("top-[var(--reader-chrome-height,0px)]");
     expect(highlightsRail).toHaveClass(
       "bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)]",
     );

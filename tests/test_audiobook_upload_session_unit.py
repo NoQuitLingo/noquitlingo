@@ -1,0 +1,232 @@
+from __future__ import annotations
+
+import io
+import json
+import wave
+
+import pytest
+from sqlalchemy import select
+
+from app.models.content.content_upload_orm import ContentUploadAsset
+from app.models.content.content_upload_schemas import (
+    ContentUploadSessionCreate,
+    ContentUploadSessionFileCreate,
+)
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.services.content.audiobook.audiobook_content_indexer import (
+    BUILTIN_AUDIOBOOK_SOURCE_ID,
+)
+from app.services.content.upload.module import ContentUploadModuleError
+from tests.helpers.content_upload_fixtures import create_content_upload_runtime
+
+
+def _pcm_wav_bytes() -> bytes:
+    payload = io.BytesIO()
+    with wave.open(payload, "wb") as output:
+        output.setnchannels(1)
+        output.setsampwidth(2)
+        output.setframerate(16_000)
+        output.writeframes(b"\x00\x00" * 1600)
+    return payload.getvalue()
+
+
+def _create_request(name: str, size_bytes: int) -> ContentUploadSessionCreate:
+    return ContentUploadSessionCreate(
+        content_kind="audiobook",
+        input_kind="file",
+        name=name,
+        files=[
+            ContentUploadSessionFileCreate(
+                relative_path=name,
+                size_bytes=size_bytes,
+            )
+        ],
+    )
+
+
+def _index_runner(runtime):
+    async def index():
+        async with runtime.session_factory() as db:
+            asset = await db.scalar(
+                select(ContentUploadAsset).where(
+                    ContentUploadAsset.content_kind == "audiobook"
+                )
+            )
+            assert asset is not None
+            published = runtime.store.find_published_audiobook(asset_id=asset.id)
+            assert published is not None
+            manifest = json.loads(published.file_path.read_text(encoding="utf-8"))
+            source = await db.scalar(
+                select(ContentSource).where(
+                    ContentSource.source_id == BUILTIN_AUDIOBOOK_SOURCE_ID
+                )
+            )
+            if source is None:
+                source = ContentSource(
+                    source_id=BUILTIN_AUDIOBOOK_SOURCE_ID,
+                    source_type="audiobook",
+                    title="Audiobook Library",
+                    detail_json={"provider": "builtin_local"},
+                    status="active",
+                )
+                db.add(source)
+                await db.flush()
+            item = await db.scalar(
+                select(SourceItem).where(
+                    SourceItem.source_db_id == source.id,
+                    SourceItem.item_id == f"managed-{asset.id}",
+                )
+            )
+            if item is None:
+                item = SourceItem(
+                    source_db_id=source.id,
+                    item_id=f"managed-{asset.id}",
+                    title=manifest["title"],
+                    item_type="audiobook_book",
+                    checksum=asset.sha256,
+                    status="processing",
+                    capabilities_json={"audiobook_casual": "native"},
+                    detail_json={"index_status": "indexed"},
+                    resources_json={"native": []},
+                )
+                db.add(item)
+                await db.flush()
+                for track in manifest["tracks"]:
+                    db.add(
+                        SourceItemUnit(
+                            source_item_id=item.id,
+                            source_id=(
+                                f"audiobook:managed-{asset.id}:{track['index']}"
+                            ),
+                            source_type="audiobook",
+                            unit_index=track["index"],
+                            title=track["title"],
+                            progress_unit="time",
+                            progress_total=0,
+                            status="processing",
+                        )
+                    )
+            await db.commit()
+        return {"status": "completed"}
+
+    return index
+
+
+@pytest.mark.asyncio
+async def test_resumable_audiobook_session_commits_offsets_and_becomes_ready(tmp_path):
+    runtime = await create_content_upload_runtime(tmp_path)
+    payload = _pcm_wav_bytes()
+    module = runtime.module(
+        schedule_background=False,
+        audiobook_index_runner=_index_runner(runtime),
+    )
+    try:
+        created = await module.create_session(
+            user_id="account-1",
+            request=_create_request("fixture.wav", len(payload)),
+        )
+        file_id = created.files[0].file_id
+
+        first = await module.append_session_chunk(
+            user_id="account-1",
+            session_id=created.session_id,
+            file_id=file_id,
+            offset=0,
+            payload=payload[:100],
+        )
+        second = await module.append_session_chunk(
+            user_id="account-1",
+            session_id=created.session_id,
+            file_id=file_id,
+            offset=first.received_size_bytes,
+            payload=payload[100:],
+        )
+        assert second.session_received_size_bytes == len(payload)
+
+        accepted = await module.complete_session(
+            user_id="account-1", session_id=created.session_id
+        )
+        assert accepted.status == "finalizing"
+        await module._finalize_session(created.session_id)
+        completed = await module.get_session(
+            user_id="account-1", session_id=created.session_id
+        )
+
+        assert completed.status == "linked"
+        assert completed.upload is not None
+        assert completed.upload.status == "ready"
+        assert completed.upload.content_kind == "audiobook"
+        assert completed.upload.item_id == f"managed-{completed.upload.asset_id}"
+        assert runtime.store.session_ids() == set()
+        published = runtime.store.find_published_audiobook(
+            asset_id=completed.upload.asset_id
+        )
+        assert published is not None
+        manifest = json.loads(published.file_path.read_text(encoding="utf-8"))
+        assert manifest["book_id"] == f"managed-{completed.upload.asset_id}"
+    finally:
+        await module.shutdown()
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_chunk_offset_mismatch_preserves_committed_bytes(tmp_path):
+    runtime = await create_content_upload_runtime(tmp_path)
+    payload = _pcm_wav_bytes()
+    module = runtime.module(schedule_background=False)
+    try:
+        created = await module.create_session(
+            user_id="account-1",
+            request=_create_request("fixture.wav", len(payload)),
+        )
+        file_id = created.files[0].file_id
+        await module.append_session_chunk(
+            user_id="account-1",
+            session_id=created.session_id,
+            file_id=file_id,
+            offset=0,
+            payload=payload[:10],
+        )
+
+        with pytest.raises(ContentUploadModuleError) as mismatch:
+            await module.append_session_chunk(
+                user_id="account-1",
+                session_id=created.session_id,
+                file_id=file_id,
+                offset=0,
+                payload=payload[10:20],
+            )
+
+        assert mismatch.value.code == "content_upload.offset_mismatch"
+        assert mismatch.value.safe_params == {"expected_offset": 10}
+        path = runtime.store.session_file_path(
+            session_id=created.session_id, file_id=file_id
+        )
+        assert path.read_bytes() == payload[:10]
+    finally:
+        await module.shutdown()
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_cancel_is_owner_scoped_and_removes_staging(tmp_path):
+    runtime = await create_content_upload_runtime(tmp_path)
+    payload = _pcm_wav_bytes()
+    module = runtime.module(schedule_background=False)
+    try:
+        created = await module.create_session(
+            user_id="owner",
+            request=_create_request("fixture.wav", len(payload)),
+        )
+        with pytest.raises(ContentUploadModuleError) as hidden:
+            await module.cancel_session(user_id="other", session_id=created.session_id)
+        assert hidden.value.code == "content_upload.session_not_found"
+
+        canceled = await module.cancel_session(
+            user_id="owner", session_id=created.session_id
+        )
+        assert canceled.status == "canceled"
+        assert runtime.store.session_ids() == set()
+    finally:
+        await module.shutdown()
+        await runtime.close()

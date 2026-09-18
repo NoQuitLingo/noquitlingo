@@ -1,9 +1,15 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.datetime_utils import ensure_utc_datetime
+
+
+class AudiobookMediaAccessResponse(BaseModel):
+    audio_url: str = Field(min_length=1)
+    cover_url: str | None = None
+    expires_in: int = Field(gt=0)
 
 
 class AudiobookTranscriptionJobResponse(BaseModel):

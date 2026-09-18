@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   cache: null as ClientReadCache | null,
   refresh: vi.fn(),
   token: vi.fn(),
+  chooseUploadFiles: vi.fn(),
 }));
 vi.mock("@lumoralingo/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/api")>()),
@@ -41,6 +42,11 @@ vi.mock("./useComicOcrItemJobs", () => ({
   useComicOcrItemJobs: () => ({
     data: { jobsBySourceId: {}, startingSourceIds: {} },
     actions: { startJob: vi.fn() },
+  }),
+}));
+vi.mock("../content-upload/MobileContentUploadProvider", () => ({
+  useMobileContentUploadActions: () => ({
+    chooseFiles: mocks.chooseUploadFiles,
   }),
 }));
 vi.mock("../../utils/analyticsTracker", () => ({

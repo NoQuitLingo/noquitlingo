@@ -349,6 +349,8 @@
     "wordKnownTitle": "未将单词标记为已掌握",
     "wordKnownMessage": "无法保存此更改，请重试。",
     "wordReviewTitle": "单词未加入复习",
-    "wordReviewMessage": "无法添加此单词，请重试。"
+    "wordReviewMessage": "无法添加此单词，请重试。",
+    "addFile": "添加文件",
+    "addFolder": "添加文件夹"
   }
 }

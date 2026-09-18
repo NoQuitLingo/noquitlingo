@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import json
 import logging
 import time
 from collections import defaultdict, deque
@@ -14,22 +15,30 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.config import Settings, settings
-from app.core.datetime_utils import utc_now
+from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.core.db import AsyncSessionFactory, open_async_session
 from app.models.content.content_upload_orm import (
     ContentUploadAsset,
     ContentUploadClaim,
+    ContentUploadSession,
+    ContentUploadSessionFile,
 )
 from app.models.content.content_upload_schemas import (
+    ContentUploadChunkResponse,
     ContentUploadError,
     ContentUploadListResponse,
     ContentUploadRemovalResponse,
     ContentUploadResponse,
+    ContentUploadSessionCreate,
+    ContentUploadSessionFileResponse,
+    ContentUploadSessionListResponse,
+    ContentUploadSessionResponse,
 )
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.index.content_index_service import refresh_content_index
@@ -37,8 +46,23 @@ from app.services.content.reading.book_conversion_service import (
     is_ebook_converter_available,
 )
 from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS
+from app.services.content.audiobook.audiobook_content_indexer import (
+    BUILTIN_AUDIOBOOK_SOURCE_ID,
+)
 from app.services.content.subscription.source_subscription_service import (
     BUILTIN_READING_SOURCE_ID,
+)
+from app.services.content.upload.adapters import (
+    AudiobookUploadAdapter,
+    ContentUploadDomainAdapter,
+    ReadingUploadAdapter,
+)
+from app.services.content.upload.audiobook_validation import (
+    AudiobookPackageFile,
+    AudiobookPackageValidationResult,
+    AudiobookPackageError,
+    normalize_audiobook_relative_path,
+    validate_audiobook_package,
 )
 from app.services.content.upload.store import (
     ContentUploadEmptyError,
@@ -70,11 +94,18 @@ logger = logging.getLogger(__name__)
 
 _VALIDATION_TIMEOUT_SECONDS = 120.0
 _VALIDATION_MAX_RSS_BYTES = 768 * 1024 * 1024
+_AUDIOBOOK_VALIDATION_TIMEOUT_SECONDS = 10 * 60.0
+_AUDIOBOOK_VALIDATION_MAX_RSS_BYTES = 1024 * 1024 * 1024
+_CONTENT_UPLOAD_MAX_CHUNK_BYTES = 4 * 1024 * 1024
+_MAX_SESSION_FILES = 2048
+_AUDIOBOOK_MEDIA_TYPE = "application/vnd.lumoralingo.audiobook+json"
 _PUBLIC_STATUS = {
     "publishing": "validating",
     "removing": "removed",
 }
 _ACTIVE_ASSET_STATUSES = {"queued", "validating", "publishing", "indexing"}
+_ACTIVE_SESSION_STATUSES = {"receiving", "finalizing"}
+_AUDIOBOOK_DIRECT_EXTENSIONS = {".mp3", ".m4a", ".m4b", ".wav"}
 
 
 def _byte_size_bucket(size_bytes: int) -> str:
@@ -92,6 +123,16 @@ def _byte_size_bucket(size_bytes: int) -> str:
 
 def _duration_ms(started_at: float) -> int:
     return max(0, round((time.monotonic() - started_at) * 1000))
+
+
+def _read_managed_audiobook_manifest(path: Path) -> dict[str, Any]:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or payload.get("kind") != "managed_audiobook":
+        raise ValueError("invalid managed audiobook manifest")
+    tracks = payload.get("tracks")
+    if not isinstance(tracks, list) or not tracks:
+        raise ValueError("invalid managed audiobook tracks")
+    return payload
 
 
 async def _invalidate_content_users(user_ids: list[str]) -> None:
@@ -116,12 +157,14 @@ class ContentUploadModuleError(RuntimeError):
         safe_message: str,
         retryable: bool = False,
         retry_after: int | None = None,
+        safe_params: dict[str, Any] | None = None,
     ) -> None:
         self.code = code
         self.status_code = status_code
         self.safe_message = safe_message
         self.retryable = retryable
         self.retry_after = retry_after
+        self.safe_params = dict(safe_params or {})
         super().__init__(code)
 
 
@@ -278,7 +321,27 @@ class _UploadProjection:
     item_id: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class _AudiobookClaimOutcome:
+    asset_id: str
+    claim_id: str
+    asset_status: str
+    reused: bool
+    should_publish: bool
+
+
+@dataclass(frozen=True, slots=True)
+class _SessionProjection:
+    session: ContentUploadSession
+    files: tuple[ContentUploadSessionFile, ...]
+    upload: _UploadProjection | None
+
+
 ValidationRunner = Callable[[Path, str], Awaitable[UploadValidationResult]]
+AudiobookValidationRunner = Callable[
+    [list[AudiobookPackageFile], str, str, Path, int],
+    Awaitable[AudiobookPackageValidationResult],
+]
 IndexRunner = Callable[[], Awaitable[dict[str, Any]]]
 
 
@@ -298,9 +361,50 @@ async def _default_validation_runner(
     )
 
 
+def _validate_audiobook_in_worker(
+    files: list[AudiobookPackageFile],
+    input_kind: str,
+    original_name: str,
+    work_dir: str,
+    max_bytes: int,
+) -> AudiobookPackageValidationResult:
+    return validate_audiobook_package(
+        files,
+        input_kind=input_kind,
+        original_name=original_name,
+        work_dir=work_dir,
+        max_bytes=max_bytes,
+    )
+
+
+async def _default_audiobook_validation_runner(
+    files: list[AudiobookPackageFile],
+    input_kind: str,
+    original_name: str,
+    work_dir: Path,
+    max_bytes: int,
+) -> AudiobookPackageValidationResult:
+    return await run_in_fresh_process(
+        _validate_audiobook_in_worker,
+        files,
+        input_kind,
+        original_name,
+        str(work_dir),
+        max_bytes,
+        timeout_seconds=_AUDIOBOOK_VALIDATION_TIMEOUT_SECONDS,
+        max_rss_bytes=_AUDIOBOOK_VALIDATION_MAX_RSS_BYTES,
+    )
+
+
 async def _default_index_runner() -> dict[str, Any]:
     return await refresh_content_index(
         scope="reading", wait=True, reason="content_upload"
+    )
+
+
+async def _default_audiobook_index_runner() -> dict[str, Any]:
+    return await refresh_content_index(
+        scope="audiobook", wait=True, reason="content_upload"
     )
 
 
@@ -327,7 +431,9 @@ class ContentUploadModule:
         admission: ContentUploadAdmission | None = None,
         task_registry: ContentUploadTaskRegistry | None = None,
         validation_runner: ValidationRunner | None = None,
+        audiobook_validation_runner: AudiobookValidationRunner | None = None,
         index_runner: IndexRunner | None = None,
+        audiobook_index_runner: IndexRunner | None = None,
         schedule_background: bool = True,
     ) -> None:
         self._session_factory = session_factory
@@ -340,8 +446,21 @@ class ContentUploadModule:
         )
         self._tasks = task_registry or ContentUploadTaskRegistry()
         self._validation_runner = validation_runner or _default_validation_runner
+        self._audiobook_validation_runner = (
+            audiobook_validation_runner or _default_audiobook_validation_runner
+        )
         self._index_runner = index_runner or _default_index_runner
+        self._audiobook_index_runner = (
+            audiobook_index_runner or _default_audiobook_index_runner
+        )
+        self._domain_adapters: dict[str, ContentUploadDomainAdapter] = {
+            "reading": ReadingUploadAdapter(self._store, self._index_runner),
+            "audiobook": AudiobookUploadAdapter(
+                self._store, self._audiobook_index_runner
+            ),
+        }
         self._schedule_background = schedule_background
+        self._session_mutation_locks: dict[str, asyncio.Lock] = {}
 
     async def _receive_to_staging(self, source: Any, *, token: str) -> StagedUpload:
         task = asyncio.create_task(
@@ -506,6 +625,539 @@ class ContentUploadModule:
             reused=outcome.reused,
         )
 
+    async def create_session(
+        self,
+        *,
+        user_id: str,
+        request: ContentUploadSessionCreate,
+    ) -> ContentUploadSessionResponse:
+        if not self._config.CONTENT_UPLOADS_ENABLED:
+            raise ContentUploadModuleError(
+                code="content_upload.disabled",
+                status_code=503,
+                safe_message="Content uploads are not enabled on this server.",
+            )
+        if request.content_kind != "audiobook":
+            raise ContentUploadModuleError(
+                code="content_upload.unsupported_format",
+                status_code=415,
+                safe_message="Choose a supported audiobook file.",
+            )
+        if len(request.files) > _MAX_SESSION_FILES:
+            raise ContentUploadModuleError(
+                code="content_upload.too_many_files",
+                status_code=422,
+                safe_message="This audiobook contains too many files.",
+            )
+
+        original_name = sanitize_original_filename(request.name)
+        normalized_files: list[tuple[str, int]] = []
+        seen_paths: set[str] = set()
+        folded_paths: set[str] = set()
+        total_size = 0
+        try:
+            for item in request.files:
+                relative_path = normalize_audiobook_relative_path(item.relative_path)
+                if (
+                    relative_path in seen_paths
+                    or relative_path.casefold() in folded_paths
+                ):
+                    raise AudiobookPackageError("content_upload.unsafe_archive")
+                seen_paths.add(relative_path)
+                folded_paths.add(relative_path.casefold())
+                size_bytes = int(item.size_bytes)
+                total_size += size_bytes
+                normalized_files.append((relative_path, size_bytes))
+        except AudiobookPackageError as exc:
+            raise ContentUploadModuleError(
+                code=exc.code,
+                status_code=422,
+                safe_message="The audiobook package contains an unsafe path.",
+            ) from exc
+
+        if total_size <= 0:
+            raise ContentUploadModuleError(
+                code="content_upload.empty",
+                status_code=422,
+                safe_message="The selected audiobook is empty.",
+            )
+        if total_size > self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES:
+            raise ContentUploadModuleError(
+                code="content_upload.too_large",
+                status_code=413,
+                safe_message="The audiobook is too large.",
+            )
+        if request.input_kind in {"file", "zip"} and len(normalized_files) != 1:
+            raise ContentUploadModuleError(
+                code="content_upload.invalid_audiobook_package",
+                status_code=422,
+                safe_message="Choose one audiobook file or one ZIP package.",
+            )
+        if request.input_kind == "file":
+            extension = Path(normalized_files[0][0]).suffix.lower()
+            if extension not in _AUDIOBOOK_DIRECT_EXTENSIONS:
+                raise ContentUploadModuleError(
+                    code="content_upload.unsupported_audio_format",
+                    status_code=415,
+                    safe_message="Choose an MP3, M4A, M4B, or PCM WAV file.",
+                )
+        if (
+            request.input_kind == "zip"
+            and Path(normalized_files[0][0]).suffix.lower() != ".zip"
+        ):
+            raise ContentUploadModuleError(
+                code="content_upload.invalid_audiobook_package",
+                status_code=422,
+                safe_message="Choose a ZIP audiobook package.",
+            )
+
+        session_id = str(uuid4())
+        file_ids = [str(uuid4()) for _ in normalized_files]
+        expires_at = utc_now() + timedelta(
+            seconds=self._config.CONTENT_UPLOAD_SESSION_TTL_SECONDS
+        )
+        initialized = False
+        async with self._admission.reserve(str(user_id)):
+            try:
+                await _run_blocking_to_completion(
+                    self._store.ensure_capacity,
+                    required_bytes=total_size,
+                    min_free_bytes=self._config.CONTENT_UPLOAD_MIN_FREE_BYTES,
+                )
+                await _run_blocking_to_completion(
+                    self._store.initialize_session,
+                    session_id=session_id,
+                    file_ids=file_ids,
+                )
+                initialized = True
+                async with open_async_session(self._session_factory) as db:
+                    upload_session = ContentUploadSession(
+                        id=session_id,
+                        user_id=str(user_id),
+                        content_kind="audiobook",
+                        input_kind=request.input_kind,
+                        original_name=original_name,
+                        status="receiving",
+                        total_size_bytes=total_size,
+                        received_size_bytes=0,
+                        file_count=len(normalized_files),
+                        expires_at=expires_at,
+                    )
+                    db.add(upload_session)
+                    db.add_all(
+                        [
+                            ContentUploadSessionFile(
+                                id=file_id,
+                                session_id=session_id,
+                                ordinal=ordinal,
+                                relative_path=relative_path,
+                                size_bytes=size_bytes,
+                                received_size_bytes=0,
+                            )
+                            for ordinal, (
+                                file_id,
+                                (relative_path, size_bytes),
+                            ) in enumerate(zip(file_ids, normalized_files, strict=True))
+                        ]
+                    )
+                    await db.commit()
+            except ContentUploadInsufficientStorageError as exc:
+                raise ContentUploadModuleError(
+                    code="content_upload.insufficient_storage",
+                    status_code=507,
+                    safe_message="The server does not have enough free space for this upload.",
+                    retryable=True,
+                ) from exc
+            except ContentUploadStoreError as exc:
+                raise ContentUploadModuleError(
+                    code="content_upload.storage_failed",
+                    status_code=503,
+                    safe_message="The audiobook upload could not be prepared. Try again.",
+                    retryable=True,
+                ) from exc
+            except BaseException:
+                if initialized:
+                    await _run_blocking_to_completion(
+                        self._store.delete_session, session_id
+                    )
+                raise
+
+        log_event(
+            logger,
+            "content.upload.session_created",
+            fields={
+                "content_kind": "audiobook",
+                "input_kind": request.input_kind,
+                "byte_size_bucket": _byte_size_bucket(total_size),
+                "file_count": len(normalized_files),
+            },
+        )
+        return await self.get_session(user_id=str(user_id), session_id=session_id)
+
+    async def get_session(
+        self, *, user_id: str, session_id: str
+    ) -> ContentUploadSessionResponse:
+        await self._expire_overdue_sessions(
+            user_id=str(user_id), session_id=str(session_id)
+        )
+        projection = await self._get_session_projection(
+            user_id=str(user_id), session_id=str(session_id)
+        )
+        if projection is None:
+            raise self._session_not_found()
+        return self._to_session_response(projection)
+
+    async def list_active_sessions(
+        self, *, user_id: str, limit: int = 20
+    ) -> ContentUploadSessionListResponse:
+        bounded_limit = min(max(int(limit), 1), 100)
+        await self._expire_overdue_sessions(user_id=str(user_id))
+        async with open_async_session(self._session_factory) as db:
+            sessions = list(
+                (
+                    await db.scalars(
+                        select(ContentUploadSession)
+                        .options(selectinload(ContentUploadSession.files))
+                        .where(ContentUploadSession.user_id == str(user_id))
+                        .where(
+                            ContentUploadSession.status.in_(
+                                ("receiving", "finalizing", "linked")
+                            )
+                        )
+                        .order_by(
+                            ContentUploadSession.updated_at.desc(),
+                            ContentUploadSession.id.desc(),
+                        )
+                        .limit(100)
+                    )
+                ).all()
+            )
+            projections = []
+            for upload_session in sessions:
+                upload = None
+                if upload_session.claim_id:
+                    upload = await self._load_projection(
+                        db,
+                        upload_id=upload_session.claim_id,
+                        user_id=str(user_id),
+                        allow_any_claim=False,
+                    )
+                projection = _SessionProjection(
+                    session=upload_session,
+                    files=tuple(upload_session.files),
+                    upload=upload,
+                )
+                if (
+                    upload_session.status == "linked"
+                    and upload is not None
+                    and _PUBLIC_STATUS.get(upload.asset.status, upload.asset.status)
+                    in {"ready", "failed", "removed"}
+                ):
+                    continue
+                projections.append(projection)
+                if len(projections) >= bounded_limit:
+                    break
+        return ContentUploadSessionListResponse(
+            items=[self._to_session_response(item) for item in projections]
+        )
+
+    async def append_session_chunk(
+        self,
+        *,
+        user_id: str,
+        session_id: str,
+        file_id: str,
+        offset: int,
+        payload: bytes,
+    ) -> ContentUploadChunkResponse:
+        if not payload or len(payload) > _CONTENT_UPLOAD_MAX_CHUNK_BYTES:
+            raise ContentUploadModuleError(
+                code="content_upload.invalid_request",
+                status_code=422,
+                safe_message="Upload one non-empty bounded chunk.",
+            )
+        requested_offset = int(offset)
+        if requested_offset < 0:
+            raise ContentUploadModuleError(
+                code="content_upload.offset_mismatch",
+                status_code=409,
+                safe_message="Resume the upload from the server offset.",
+                safe_params={"expected_offset": 0},
+            )
+
+        lock = self._session_mutation_locks.setdefault(str(session_id), asyncio.Lock())
+        async with lock:
+            async with open_async_session(self._session_factory) as db:
+                row = (
+                    await db.execute(
+                        select(ContentUploadSession, ContentUploadSessionFile)
+                        .join(
+                            ContentUploadSessionFile,
+                            ContentUploadSessionFile.session_id
+                            == ContentUploadSession.id,
+                        )
+                        .where(ContentUploadSession.id == str(session_id))
+                        .where(ContentUploadSession.user_id == str(user_id))
+                        .where(ContentUploadSessionFile.id == str(file_id))
+                    )
+                ).one_or_none()
+                if row is None:
+                    raise self._session_not_found()
+                upload_session, upload_file = row
+                if self._session_has_expired(upload_session):
+                    upload_session.status = "expired"
+                    upload_session.error_code = "content_upload.session_expired"
+                    upload_session.error_retryable = False
+                    upload_session.updated_at = utc_now()
+                    await db.commit()
+                    expired = True
+                else:
+                    expired = False
+                status_value = upload_session.status
+                expected_offset = int(upload_file.received_size_bytes)
+                declared_size = int(upload_file.size_bytes)
+            if expired:
+                await _run_blocking_to_completion(
+                    self._store.delete_session, str(session_id)
+                )
+                raise ContentUploadModuleError(
+                    code="content_upload.session_expired",
+                    status_code=410,
+                    safe_message="This upload expired. Choose the files again.",
+                )
+            if status_value != "receiving":
+                raise ContentUploadModuleError(
+                    code="content_upload.session_not_receiving",
+                    status_code=409,
+                    safe_message="This upload is no longer receiving bytes.",
+                )
+            if requested_offset != expected_offset:
+                raise ContentUploadModuleError(
+                    code="content_upload.offset_mismatch",
+                    status_code=409,
+                    safe_message="Resume the upload from the server offset.",
+                    safe_params={"expected_offset": expected_offset},
+                )
+            new_offset = expected_offset + len(payload)
+            if new_offset > declared_size:
+                raise ContentUploadModuleError(
+                    code="content_upload.too_large",
+                    status_code=413,
+                    safe_message="The uploaded bytes exceed the declared file size.",
+                )
+
+            path = self._store.session_file_path(
+                session_id=str(session_id), file_id=str(file_id)
+            )
+            try:
+                physical_size = await asyncio.to_thread(lambda: path.stat().st_size)
+                if physical_size > expected_offset:
+                    await _run_blocking_to_completion(
+                        self._store.truncate_session_file,
+                        session_id=str(session_id),
+                        file_id=str(file_id),
+                        size_bytes=expected_offset,
+                    )
+                elif physical_size < expected_offset:
+                    raise ContentUploadStoreError(
+                        "managed upload staging file was shorter than its durable offset"
+                    )
+                await _run_blocking_to_completion(
+                    self._store.append_session_chunk,
+                    session_id=str(session_id),
+                    file_id=str(file_id),
+                    offset=expected_offset,
+                    payload=payload,
+                    min_free_bytes=self._config.CONTENT_UPLOAD_MIN_FREE_BYTES,
+                )
+            except ContentUploadInsufficientStorageError as exc:
+                raise ContentUploadModuleError(
+                    code="content_upload.insufficient_storage",
+                    status_code=507,
+                    safe_message="The server does not have enough free space for this upload.",
+                    retryable=True,
+                ) from exc
+            except (OSError, ContentUploadStoreError) as exc:
+                raise ContentUploadModuleError(
+                    code="content_upload.storage_failed",
+                    status_code=503,
+                    safe_message="The audiobook chunk could not be stored. Try again.",
+                    retryable=True,
+                ) from exc
+
+            committed = False
+            try:
+                now = utc_now()
+                next_expiry = now + timedelta(
+                    seconds=self._config.CONTENT_UPLOAD_SESSION_TTL_SECONDS
+                )
+                async with open_async_session(self._session_factory) as db:
+                    file_update = await db.execute(
+                        update(ContentUploadSessionFile)
+                        .where(ContentUploadSessionFile.id == str(file_id))
+                        .where(ContentUploadSessionFile.session_id == str(session_id))
+                        .where(
+                            ContentUploadSessionFile.received_size_bytes
+                            == expected_offset
+                        )
+                        .values(received_size_bytes=new_offset, updated_at=now)
+                    )
+                    session_update = await db.execute(
+                        update(ContentUploadSession)
+                        .where(ContentUploadSession.id == str(session_id))
+                        .where(ContentUploadSession.user_id == str(user_id))
+                        .where(ContentUploadSession.status == "receiving")
+                        .where(
+                            ContentUploadSession.received_size_bytes + len(payload)
+                            <= ContentUploadSession.total_size_bytes
+                        )
+                        .values(
+                            received_size_bytes=(
+                                ContentUploadSession.received_size_bytes + len(payload)
+                            ),
+                            expires_at=next_expiry,
+                            updated_at=now,
+                        )
+                    )
+                    if (
+                        int(file_update.rowcount or 0) != 1
+                        or int(session_update.rowcount or 0) != 1
+                    ):
+                        await db.rollback()
+                    else:
+                        await db.commit()
+                        committed = True
+                if not committed:
+                    raise ContentUploadModuleError(
+                        code="content_upload.offset_mismatch",
+                        status_code=409,
+                        safe_message="Resume the upload from the server offset.",
+                        safe_params={"expected_offset": expected_offset},
+                    )
+            except BaseException:
+                await _run_blocking_to_completion(
+                    self._store.truncate_session_file,
+                    session_id=str(session_id),
+                    file_id=str(file_id),
+                    size_bytes=expected_offset,
+                )
+                raise
+
+            log_event(
+                logger,
+                "content.upload.chunk_committed",
+                fields={
+                    "content_kind": "audiobook",
+                    "byte_size_bucket": _byte_size_bucket(len(payload)),
+                },
+            )
+            projection = await self._get_session_projection(
+                user_id=str(user_id), session_id=str(session_id)
+            )
+            if projection is None:
+                raise self._session_not_found()
+            return ContentUploadChunkResponse(
+                file_id=str(file_id),
+                received_size_bytes=new_offset,
+                session_received_size_bytes=int(projection.session.received_size_bytes),
+                session_total_size_bytes=int(projection.session.total_size_bytes),
+            )
+
+    async def complete_session(
+        self, *, user_id: str, session_id: str
+    ) -> ContentUploadSessionResponse:
+        lock = self._session_mutation_locks.setdefault(str(session_id), asyncio.Lock())
+        should_schedule = False
+        async with lock:
+            async with open_async_session(self._session_factory) as db:
+                upload_session = await db.scalar(
+                    select(ContentUploadSession)
+                    .options(selectinload(ContentUploadSession.files))
+                    .where(ContentUploadSession.id == str(session_id))
+                    .where(ContentUploadSession.user_id == str(user_id))
+                )
+                if upload_session is None:
+                    raise self._session_not_found()
+                if self._session_has_expired(upload_session):
+                    upload_session.status = "expired"
+                    upload_session.error_code = "content_upload.session_expired"
+                    upload_session.error_retryable = False
+                    upload_session.updated_at = utc_now()
+                    await db.commit()
+                    expired = True
+                else:
+                    expired = False
+                if expired:
+                    pass
+                elif upload_session.status == "receiving":
+                    incomplete = any(
+                        int(item.received_size_bytes) != int(item.size_bytes)
+                        for item in upload_session.files
+                    )
+                    if incomplete or int(upload_session.received_size_bytes) != int(
+                        upload_session.total_size_bytes
+                    ):
+                        raise ContentUploadModuleError(
+                            code="content_upload.incomplete_transfer",
+                            status_code=409,
+                            safe_message="Finish uploading every file before adding the audiobook.",
+                        )
+                    upload_session.status = "finalizing"
+                    upload_session.error_code = None
+                    upload_session.error_retryable = False
+                    upload_session.updated_at = utc_now()
+                    await db.commit()
+                    should_schedule = True
+                elif upload_session.status == "finalizing":
+                    should_schedule = True
+                elif upload_session.status not in {"linked", "failed"}:
+                    raise ContentUploadModuleError(
+                        code="content_upload.session_not_receiving",
+                        status_code=409,
+                        safe_message="This upload cannot be completed.",
+                    )
+        if expired:
+            await _run_blocking_to_completion(
+                self._store.delete_session, str(session_id)
+            )
+            raise ContentUploadModuleError(
+                code="content_upload.session_expired",
+                status_code=410,
+                safe_message="This upload expired. Choose the files again.",
+            )
+        if should_schedule:
+            self._schedule_session(str(session_id))
+        return await self.get_session(user_id=str(user_id), session_id=str(session_id))
+
+    async def cancel_session(
+        self, *, user_id: str, session_id: str
+    ) -> ContentUploadSessionResponse:
+        lock = self._session_mutation_locks.setdefault(str(session_id), asyncio.Lock())
+        async with lock:
+            async with open_async_session(self._session_factory) as db:
+                upload_session = await db.scalar(
+                    select(ContentUploadSession)
+                    .options(selectinload(ContentUploadSession.files))
+                    .where(ContentUploadSession.id == str(session_id))
+                    .where(ContentUploadSession.user_id == str(user_id))
+                )
+                if upload_session is None:
+                    raise self._session_not_found()
+                if upload_session.status == "receiving":
+                    upload_session.status = "canceled"
+                    upload_session.error_code = None
+                    upload_session.error_retryable = False
+                    upload_session.updated_at = utc_now()
+                    await db.commit()
+                elif upload_session.status != "canceled":
+                    raise ContentUploadModuleError(
+                        code="content_upload.session_not_receiving",
+                        status_code=409,
+                        safe_message="This upload can no longer be canceled.",
+                    )
+        await _run_blocking_to_completion(self._store.delete_session, str(session_id))
+        return await self.get_session(user_id=str(user_id), session_id=str(session_id))
+
     async def get(
         self,
         *,
@@ -592,6 +1244,7 @@ class ContentUploadModule:
                         select(
                             ContentUploadAsset.id,
                             ContentUploadAsset.sha256,
+                            ContentUploadAsset.content_kind,
                             ContentUploadAsset.format,
                             ContentUploadAsset.size_bytes,
                             ContentUploadAsset.status,
@@ -663,14 +1316,96 @@ class ContentUploadModule:
                                 "exception_class": type(persist_exc).__name__,
                             },
                         )
+        session_scheduled = await self._recover_sessions()
         log_event(
             logger,
             "content.upload.recovery_completed",
             fields={
                 "candidate_count": len(rows),
                 "scheduled_count": scheduled,
+                "session_scheduled_count": session_scheduled,
             },
         )
+        return scheduled + session_scheduled
+
+    async def _recover_sessions(self) -> int:
+        async with open_async_session(self._session_factory) as db:
+            sessions = list(
+                (
+                    await db.scalars(
+                        select(ContentUploadSession)
+                        .options(selectinload(ContentUploadSession.files))
+                        .where(
+                            ContentUploadSession.status.in_(("receiving", "finalizing"))
+                        )
+                        .order_by(
+                            ContentUploadSession.created_at,
+                            ContentUploadSession.id,
+                        )
+                    )
+                ).all()
+            )
+        active_ids = {str(item.id) for item in sessions}
+        scheduled = 0
+        for upload_session in sessions:
+            session_id = str(upload_session.id)
+            if self._session_has_expired(upload_session):
+                async with open_async_session(self._session_factory) as db:
+                    stored = await db.get(ContentUploadSession, session_id)
+                    if stored is not None and stored.status == "receiving":
+                        stored.status = "expired"
+                        stored.error_code = "content_upload.session_expired"
+                        stored.error_retryable = False
+                        stored.updated_at = utc_now()
+                        await db.commit()
+                await _run_blocking_to_completion(
+                    self._store.delete_session, session_id
+                )
+                active_ids.discard(session_id)
+                continue
+
+            reconciled = True
+            for item in upload_session.files:
+                try:
+                    path = self._store.session_file_path(
+                        session_id=session_id, file_id=item.id
+                    )
+                    physical_size = await asyncio.to_thread(
+                        lambda candidate=path: candidate.stat().st_size
+                    )
+                    durable_size = int(item.received_size_bytes)
+                    if physical_size < durable_size:
+                        reconciled = False
+                        break
+                    if physical_size > durable_size:
+                        await _run_blocking_to_completion(
+                            self._store.truncate_session_file,
+                            session_id=session_id,
+                            file_id=item.id,
+                            size_bytes=durable_size,
+                        )
+                except (OSError, ContentUploadStoreError):
+                    reconciled = False
+                    break
+            if not reconciled:
+                await self._mark_session_failed(
+                    session_id,
+                    "content_upload.storage_failed",
+                    retryable=True,
+                )
+                await _run_blocking_to_completion(
+                    self._store.delete_session, session_id
+                )
+                active_ids.discard(session_id)
+                continue
+            if upload_session.status == "finalizing":
+                scheduled += int(self._schedule_session(session_id))
+
+        physical_ids = await asyncio.to_thread(self._store.session_ids)
+        for stale_session_id in physical_ids - active_ids:
+            await _run_blocking_to_completion(
+                self._store.delete_session, stale_session_id
+            )
         return scheduled
 
     async def _resume_pending_asset(self, row: Any) -> bool:
@@ -679,6 +1414,8 @@ class ContentUploadModule:
             return False
         if row.status == "removing":
             return self._schedule_removal(asset_id)
+        if str(row.content_kind) == "audiobook":
+            return await self._resume_pending_audiobook_asset(row)
 
         published = self._store.find_published(
             sha256=str(row.sha256),
@@ -730,6 +1467,43 @@ class ContentUploadModule:
             asset_id,
             "content_upload.storage_failed",
             retryable=True,
+        )
+        return False
+
+    async def _resume_pending_audiobook_asset(self, row: Any) -> bool:
+        asset_id = str(row.id)
+        published = self._store.find_published_audiobook(asset_id=asset_id)
+        if published is not None:
+            async with open_async_session(self._session_factory) as db:
+                asset = await db.get(ContentUploadAsset, asset_id)
+                if asset is None or asset.status in {"removing", "removed"}:
+                    return False
+                asset.status = "indexing"
+                asset.storage_rel_path = published.storage_rel_path
+                asset.processing_started_at = utc_now()
+                asset.updated_at = utc_now()
+                await db.commit()
+            if await self._complete_audiobook_if_indexed(asset_id):
+                return False
+            return self._schedule_audiobook_indexing(asset_id, published)
+
+        async with open_async_session(self._session_factory) as db:
+            finalizing_session_id = await db.scalar(
+                select(ContentUploadSession.id)
+                .where(
+                    ContentUploadSession.claim_id.in_(
+                        select(ContentUploadClaim.id).where(
+                            ContentUploadClaim.asset_id == asset_id
+                        )
+                    )
+                )
+                .where(ContentUploadSession.status == "finalizing")
+                .limit(1)
+            )
+        if finalizing_session_id:
+            return self._schedule_session(str(finalizing_session_id))
+        await self._mark_failed(
+            asset_id, "content_upload.storage_failed", retryable=True
         )
         return False
 
@@ -819,6 +1593,521 @@ class ContentUploadModule:
             asset_id,
             lambda: self._finish_removal(asset_id),
         )
+
+    def _schedule_audiobook_indexing(
+        self, asset_id: str, published: PublishedUpload
+    ) -> bool:
+        if not self._schedule_background:
+            return False
+        return self._tasks.schedule(
+            asset_id,
+            lambda: self._resume_audiobook_indexing(asset_id, published),
+        )
+
+    def _schedule_session(self, session_id: str) -> bool:
+        if not self._schedule_background:
+            return False
+        task_id = f"session:{session_id}"
+        return self._tasks.schedule(
+            task_id,
+            lambda: self._finalize_session(session_id),
+        )
+
+    async def _finalize_session(self, session_id: str) -> None:
+        work_dir: Path | None = None
+        published: PublishedUpload | None = None
+        published_asset_id: str | None = None
+        phase = "validation"
+        try:
+            async with open_async_session(self._session_factory) as db:
+                upload_session = await db.scalar(
+                    select(ContentUploadSession)
+                    .options(selectinload(ContentUploadSession.files))
+                    .where(ContentUploadSession.id == str(session_id))
+                )
+                if upload_session is None or upload_session.status != "finalizing":
+                    return
+                session_user_id = str(upload_session.user_id)
+                input_kind = str(upload_session.input_kind)
+                original_name = str(upload_session.original_name)
+                session_files = tuple(upload_session.files)
+
+            files = [
+                AudiobookPackageFile(
+                    relative_path=item.relative_path,
+                    physical_path=str(
+                        self._store.session_file_path(
+                            session_id=str(session_id), file_id=item.id
+                        )
+                    ),
+                    size_bytes=int(item.size_bytes),
+                )
+                for item in session_files
+            ]
+            await _run_blocking_to_completion(
+                self._store.ensure_capacity,
+                required_bytes=sum(item.size_bytes for item in session_files),
+                min_free_bytes=self._config.CONTENT_UPLOAD_MIN_FREE_BYTES,
+            )
+            work_dir = await _run_blocking_to_completion(
+                self._store.create_audiobook_work_dir, str(session_id)
+            )
+            started_at = time.monotonic()
+            result = await self._audiobook_validation_runner(
+                files,
+                input_kind,
+                original_name,
+                work_dir,
+                self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES,
+            )
+            log_event(
+                logger,
+                "content.upload.validation_completed",
+                fields={
+                    "content_kind": "audiobook",
+                    "input_kind": input_kind,
+                    "outcome": "succeeded" if result.ok else "failed",
+                    "error_code": result.error_code,
+                    "retryable": result.retryable,
+                    "duration_ms": _duration_ms(started_at),
+                },
+            )
+            if not result.ok or result.package is None:
+                await self._mark_session_failed(
+                    str(session_id),
+                    result.error_code or "content_upload.invalid_audiobook_package",
+                    retryable=result.retryable,
+                )
+                return
+
+            package = result.package
+            phase = "publication"
+            outcome = await self._claim_audiobook_package(
+                session_id=str(session_id),
+                user_id=session_user_id,
+                fingerprint=package.fingerprint,
+                size_bytes=package.size_bytes,
+                title=package.title,
+                original_name=original_name,
+            )
+            if outcome.asset_status in {"removing", "removed"}:
+                await self._mark_session_failed(
+                    str(session_id),
+                    "content_upload.removed_by_admin",
+                    retryable=False,
+                )
+                return
+
+            if outcome.should_publish:
+                await _run_blocking_to_completion(
+                    self._store.finalize_audiobook_manifest,
+                    work_dir,
+                    asset_id=outcome.asset_id,
+                    fingerprint=package.fingerprint,
+                )
+                published = await _run_blocking_to_completion(
+                    self._store.publish_audiobook,
+                    work_dir,
+                    asset_id=outcome.asset_id,
+                    fingerprint=package.fingerprint,
+                )
+                published_asset_id = outcome.asset_id
+                work_dir = None
+                if not await self._begin_audiobook_indexing(
+                    session_id=str(session_id),
+                    asset_id=outcome.asset_id,
+                    published=published,
+                    title=package.title,
+                ):
+                    return
+                phase = "indexing"
+                await self._resume_audiobook_indexing(outcome.asset_id, published)
+            else:
+                await self._link_session(str(session_id), outcome.claim_id)
+
+            await _run_blocking_to_completion(
+                self._store.delete_session, str(session_id)
+            )
+            log_event(
+                logger,
+                "content.upload.session_completed",
+                fields={
+                    "content_kind": "audiobook",
+                    "input_kind": input_kind,
+                    "reused": outcome.reused,
+                },
+            )
+        except asyncio.CancelledError:
+            raise
+        except ContentUploadInsufficientStorageError:
+            await self._mark_session_failed(
+                str(session_id),
+                "content_upload.insufficient_storage",
+                retryable=True,
+            )
+        except (FreshProcessLimitError, FreshProcessWorkerError):
+            await self._mark_session_failed(
+                str(session_id),
+                "content_upload.invalid_audiobook_package",
+                retryable=False,
+            )
+        except Exception as exc:
+            log_event(
+                logger,
+                "content.upload.processing_failed",
+                level=logging.WARNING,
+                fields={
+                    "content_kind": "audiobook",
+                    "phase": phase,
+                    "exception_class": type(exc).__name__,
+                },
+            )
+            if published is not None and published_asset_id is not None:
+                await self._discard_failed_audiobook_publication(
+                    published_asset_id, published
+                )
+            await self._mark_session_failed(
+                str(session_id),
+                (
+                    "content_upload.index_failed"
+                    if phase == "indexing"
+                    else "content_upload.storage_failed"
+                ),
+                retryable=phase != "validation",
+            )
+        finally:
+            if work_dir is not None:
+                try:
+                    await _run_blocking_to_completion(
+                        self._store.delete_audiobook_work_dir, work_dir
+                    )
+                except Exception:
+                    pass
+            projection = await self._get_session_projection_by_id(str(session_id))
+            if projection is not None and projection.session.status in {
+                "failed",
+                "canceled",
+                "expired",
+            }:
+                await _run_blocking_to_completion(
+                    self._store.delete_session, str(session_id)
+                )
+
+    async def _claim_audiobook_package(
+        self,
+        *,
+        session_id: str,
+        user_id: str,
+        fingerprint: str,
+        size_bytes: int,
+        title: str,
+        original_name: str,
+    ) -> _AudiobookClaimOutcome:
+        candidate_asset_id = str(uuid4())
+        for _attempt in range(3):
+            async with open_async_session(self._session_factory) as db:
+                try:
+                    upload_session = await db.get(ContentUploadSession, str(session_id))
+                    if upload_session is None or upload_session.status != "finalizing":
+                        raise self._session_not_found()
+                    asset = await db.scalar(
+                        select(ContentUploadAsset).where(
+                            ContentUploadAsset.sha256 == fingerprint
+                        )
+                    )
+                    created_asset = asset is None
+                    if asset is None:
+                        asset = ContentUploadAsset(
+                            id=candidate_asset_id,
+                            sha256=fingerprint,
+                            content_kind="audiobook",
+                            format="audiobook",
+                            media_type=_AUDIOBOOK_MEDIA_TYPE,
+                            size_bytes=int(size_bytes),
+                            status="publishing",
+                            public_title=title,
+                            processing_started_at=utc_now(),
+                        )
+                        db.add(asset)
+                        await db.flush()
+                    elif asset.content_kind != "audiobook":
+                        await db.rollback()
+                        raise ContentUploadModuleError(
+                            code="content_upload.format_mismatch",
+                            status_code=415,
+                            safe_message="The uploaded package has a conflicting identity.",
+                        )
+
+                    if asset.status in {"removing", "removed"}:
+                        removed_asset_id = asset.id
+                        removed_status = asset.status
+                        await db.rollback()
+                        return _AudiobookClaimOutcome(
+                            asset_id=removed_asset_id,
+                            claim_id="",
+                            asset_status=removed_status,
+                            reused=True,
+                            should_publish=False,
+                        )
+
+                    should_publish = created_asset
+                    if asset.status == "failed" and asset.error_retryable:
+                        asset.status = "publishing"
+                        asset.storage_rel_path = None
+                        asset.public_title = title
+                        asset.error_code = None
+                        asset.error_retryable = False
+                        asset.processing_started_at = utc_now()
+                        asset.updated_at = utc_now()
+                        should_publish = True
+                    elif asset.status == "publishing":
+                        should_publish = True
+
+                    claim = await db.scalar(
+                        select(ContentUploadClaim)
+                        .where(ContentUploadClaim.user_id == str(user_id))
+                        .where(ContentUploadClaim.asset_id == asset.id)
+                    )
+                    if claim is None:
+                        claim = ContentUploadClaim(
+                            asset_id=asset.id,
+                            user_id=str(user_id),
+                            original_filename=original_name,
+                        )
+                        db.add(claim)
+                        await db.flush()
+                    upload_session.claim_id = claim.id
+                    upload_session.updated_at = utc_now()
+                    await db.commit()
+                    return _AudiobookClaimOutcome(
+                        asset_id=asset.id,
+                        claim_id=claim.id,
+                        asset_status=asset.status,
+                        reused=not created_asset,
+                        should_publish=should_publish,
+                    )
+                except IntegrityError:
+                    await db.rollback()
+                    continue
+        raise ContentUploadModuleError(
+            code="content_upload.storage_failed",
+            status_code=503,
+            safe_message="The audiobook upload could not be recorded. Try again.",
+            retryable=True,
+        )
+
+    async def _begin_audiobook_indexing(
+        self,
+        *,
+        session_id: str,
+        asset_id: str,
+        published: PublishedUpload,
+        title: str,
+    ) -> bool:
+        async with open_async_session(self._session_factory) as db:
+            asset = await db.get(ContentUploadAsset, str(asset_id))
+            upload_session = await db.get(ContentUploadSession, str(session_id))
+            if (
+                asset is None
+                or upload_session is None
+                or asset.status in {"removing", "removed"}
+                or upload_session.status != "finalizing"
+            ):
+                return False
+            asset.status = "indexing"
+            asset.storage_rel_path = published.storage_rel_path
+            asset.public_title = title
+            asset.media_type = _AUDIOBOOK_MEDIA_TYPE
+            asset.format = "audiobook"
+            asset.updated_at = utc_now()
+            upload_session.status = "linked"
+            upload_session.updated_at = utc_now()
+            await db.commit()
+            return True
+
+    async def _link_session(self, session_id: str, claim_id: str) -> None:
+        async with open_async_session(self._session_factory) as db:
+            upload_session = await db.get(ContentUploadSession, str(session_id))
+            if upload_session is None or upload_session.status != "finalizing":
+                return
+            upload_session.claim_id = str(claim_id)
+            upload_session.status = "linked"
+            upload_session.error_code = None
+            upload_session.error_retryable = False
+            upload_session.updated_at = utc_now()
+            await db.commit()
+
+    async def _resume_audiobook_indexing(
+        self, asset_id: str, published: PublishedUpload
+    ) -> None:
+        started_at = time.monotonic()
+        try:
+            if await self._complete_audiobook_if_indexed(asset_id):
+                return
+            await self._domain_adapters["audiobook"].refresh_index()
+            if not await self._complete_audiobook_if_indexed(asset_id):
+                raise RuntimeError(
+                    "managed audiobook did not produce a ready source item"
+                )
+            log_event(
+                logger,
+                "content.upload.index_completed",
+                fields={
+                    "content_kind": "audiobook",
+                    "format": "audiobook",
+                    "outcome": "succeeded",
+                    "duration_ms": _duration_ms(started_at),
+                },
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log_event(
+                logger,
+                "content.upload.index_completed",
+                level=logging.WARNING,
+                fields={
+                    "content_kind": "audiobook",
+                    "format": "audiobook",
+                    "outcome": "failed",
+                    "error_code": "content_upload.index_failed",
+                    "exception_class": type(exc).__name__,
+                    "duration_ms": _duration_ms(started_at),
+                },
+            )
+            await self._discard_failed_audiobook_publication(asset_id, published)
+            await self._mark_failed(
+                asset_id, "content_upload.index_failed", retryable=True
+            )
+
+    async def _complete_audiobook_if_indexed(self, asset_id: str) -> bool:
+        async with open_async_session(self._session_factory) as db:
+            asset = await db.get(ContentUploadAsset, str(asset_id))
+            if (
+                asset is None
+                or asset.content_kind != "audiobook"
+                or asset.status in {"removing", "removed"}
+            ):
+                return False
+            fingerprint = str(asset.sha256)
+        published = self._store.find_published_audiobook(asset_id=str(asset_id))
+        if published is None:
+            return False
+        try:
+            manifest = await asyncio.to_thread(
+                _read_managed_audiobook_manifest, published.file_path
+            )
+            if (
+                manifest.get("asset_id") != str(asset_id)
+                or manifest.get("book_id") != f"managed-{asset_id}"
+                or manifest.get("fingerprint") != fingerprint
+            ):
+                return False
+            expected_track_count = len(manifest["tracks"])
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            return False
+
+        invalidation_user_ids: list[str] = []
+        transition_to_ready = False
+        async with open_async_session(self._session_factory) as db:
+            asset = await db.get(ContentUploadAsset, str(asset_id))
+            if asset is None or asset.status in {"removing", "removed"}:
+                return False
+            source = await db.scalar(
+                select(ContentSource).where(
+                    ContentSource.source_id == BUILTIN_AUDIOBOOK_SOURCE_ID
+                )
+            )
+            if source is None:
+                return False
+            item = await db.scalar(
+                select(SourceItem)
+                .where(SourceItem.source_db_id == source.id)
+                .where(SourceItem.item_id == f"managed-{asset_id}")
+            )
+            if item is None or item.checksum != fingerprint:
+                return False
+            detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+            if detail.get("index_status") != "indexed":
+                return False
+            unit_count = int(
+                await db.scalar(
+                    select(func.count(SourceItemUnit.id)).where(
+                        SourceItemUnit.source_item_id == item.id
+                    )
+                )
+                or 0
+            )
+            if unit_count != expected_track_count:
+                return False
+            transition_to_ready = asset.status != "ready"
+            if transition_to_ready:
+                invalidation_user_ids = [
+                    str(value)
+                    for value in (
+                        await db.scalars(
+                            select(ContentUploadClaim.user_id).where(
+                                ContentUploadClaim.asset_id == str(asset_id)
+                            )
+                        )
+                    ).all()
+                ]
+            item.status = "active"
+            item.updated_at = utc_now()
+            await db.execute(
+                update(SourceItemUnit)
+                .where(SourceItemUnit.source_item_id == item.id)
+                .values(status="active", updated_at=utc_now())
+            )
+            asset.source_item_id = item.id
+            asset.public_title = asset.public_title or item.title
+            asset.updated_at = utc_now()
+            await db.commit()
+
+        if not transition_to_ready:
+            return True
+        await _invalidate_content_users(invalidation_user_ids)
+        async with open_async_session(self._session_factory) as db:
+            asset = await db.get(ContentUploadAsset, str(asset_id))
+            if asset is None or asset.status in {"removing", "removed"}:
+                return False
+            asset.status = "ready"
+            asset.error_code = None
+            asset.error_retryable = False
+            asset.processing_started_at = None
+            asset.updated_at = utc_now()
+            await db.commit()
+        return True
+
+    async def _discard_failed_audiobook_publication(
+        self, asset_id: str, published: PublishedUpload
+    ) -> None:
+        try:
+            removed = await _run_blocking_to_completion(
+                self._store.quarantine_removed_audiobook,
+                published.storage_rel_path,
+                asset_id=str(asset_id),
+            )
+            await _run_blocking_to_completion(self._store.delete_removed, removed)
+        except ContentUploadStoreError:
+            return
+
+    async def _mark_session_failed(
+        self, session_id: str, error_code: str, *, retryable: bool
+    ) -> None:
+        async with open_async_session(self._session_factory) as db:
+            upload_session = await db.get(ContentUploadSession, str(session_id))
+            if upload_session is None or upload_session.status in {
+                "linked",
+                "canceled",
+                "expired",
+            }:
+                return
+            upload_session.status = "failed"
+            upload_session.error_code = str(error_code)
+            upload_session.error_retryable = bool(retryable)
+            upload_session.updated_at = utc_now()
+            await db.commit()
 
     async def _claim_received(
         self,
@@ -1073,7 +2362,7 @@ class ContentUploadModule:
                     },
                 )
                 return
-            await self._index_runner()
+            await self._domain_adapters["reading"].refresh_index()
             if not await self._complete_if_indexed(asset_id):
                 raise RuntimeError("managed upload did not produce a ready source item")
             log_event(
@@ -1235,6 +2524,33 @@ class ContentUploadModule:
             if relative_path.endswith(expected_suffix):
                 return candidate
         return None
+
+    async def _find_audiobook_source_item(
+        self,
+        db: AsyncSession,
+        asset: ContentUploadAsset,
+    ) -> SourceItem | None:
+        source = await db.scalar(
+            select(ContentSource).where(
+                ContentSource.source_id == BUILTIN_AUDIOBOOK_SOURCE_ID
+            )
+        )
+        if source is None:
+            return None
+        return await db.scalar(
+            select(SourceItem)
+            .where(SourceItem.source_db_id == source.id)
+            .where(SourceItem.item_id == f"managed-{asset.id}")
+        )
+
+    async def _find_source_item_for_asset(
+        self,
+        db: AsyncSession,
+        asset: ContentUploadAsset,
+    ) -> SourceItem | None:
+        if asset.content_kind == "audiobook":
+            return await self._find_audiobook_source_item(db, asset)
+        return await self._find_managed_source_item(db, asset)
 
     async def _complete_if_indexed(self, asset_id: str) -> bool:
         invalidation_user_ids: list[str] = []
@@ -1407,7 +2723,7 @@ class ContentUploadModule:
             item = (
                 await db.get(SourceItem, asset.source_item_id)
                 if asset.source_item_id is not None
-                else await self._find_managed_source_item(db, asset)
+                else await self._find_source_item_for_asset(db, asset)
             )
             if item is not None:
                 item.status = "inactive"
@@ -1431,29 +2747,44 @@ class ContentUploadModule:
                 )
             if asset.status == "removed":
                 return
-            sha256 = asset.sha256
-            format_name = asset.format
-            storage_rel_path = asset.storage_rel_path or (
-                self._store.expected_storage_rel_path(
-                    sha256=sha256,
-                    format_name=format_name,
+            content_kind = str(asset.content_kind)
+            if content_kind == "audiobook":
+                published = self._store.find_published_audiobook(asset_id=asset_id)
+                storage_rel_path = asset.storage_rel_path or (
+                    published.storage_rel_path if published is not None else None
                 )
-            )
+            else:
+                storage_rel_path = asset.storage_rel_path or (
+                    self._store.expected_storage_rel_path(
+                        sha256=asset.sha256,
+                        format_name=asset.format,
+                    )
+                )
 
-        staged = self._store.staged_path(asset_id)
-        if staged.exists():
-            await _run_blocking_to_completion(self._store.delete_staged, staged)
-        removed = await _run_blocking_to_completion(
-            self._store.quarantine_removed,
-            storage_rel_path,
-            asset_id=asset_id,
-        )
+        if content_kind == "reading":
+            staged = self._store.staged_path(asset_id)
+            if staged.exists():
+                await _run_blocking_to_completion(self._store.delete_staged, staged)
+        if storage_rel_path is None:
+            removed = None
+        elif content_kind == "audiobook":
+            removed = await _run_blocking_to_completion(
+                self._store.quarantine_removed_audiobook,
+                storage_rel_path,
+                asset_id=asset_id,
+            )
+        else:
+            removed = await _run_blocking_to_completion(
+                self._store.quarantine_removed,
+                storage_rel_path,
+                asset_id=asset_id,
+            )
         if removed is None:
             candidate = self._store.quarantined_path(asset_id)
             removed = candidate if candidate.exists() else None
 
         try:
-            await self._index_runner()
+            await self._domain_adapters[content_kind].refresh_index()
         except Exception as exc:
             raise ContentUploadModuleError(
                 code="content_upload.index_failed",
@@ -1470,7 +2801,7 @@ class ContentUploadModule:
             item = (
                 await db.get(SourceItem, asset.source_item_id)
                 if asset.source_item_id is not None
-                else await self._find_managed_source_item(db, asset)
+                else await self._find_source_item_for_asset(db, asset)
             )
             if item is not None:
                 item.status = "inactive"
@@ -1494,7 +2825,7 @@ class ContentUploadModule:
             item = (
                 await db.get(SourceItem, asset.source_item_id)
                 if asset.source_item_id is not None
-                else await self._find_managed_source_item(db, asset)
+                else await self._find_source_item_for_asset(db, asset)
             )
             if item is not None:
                 item.status = "failed"
@@ -1507,6 +2838,147 @@ class ContentUploadModule:
             asset.processing_started_at = None
             asset.updated_at = utc_now()
             await db.commit()
+
+    async def _expire_overdue_sessions(
+        self, *, user_id: str | None = None, session_id: str | None = None
+    ) -> int:
+        now = utc_now()
+        async with open_async_session(self._session_factory) as db:
+            stmt = (
+                select(ContentUploadSession)
+                .where(ContentUploadSession.status == "receiving")
+                .where(ContentUploadSession.expires_at <= now)
+            )
+            if user_id is not None:
+                stmt = stmt.where(ContentUploadSession.user_id == str(user_id))
+            if session_id is not None:
+                stmt = stmt.where(ContentUploadSession.id == str(session_id))
+            expired_sessions = list((await db.scalars(stmt)).all())
+            for upload_session in expired_sessions:
+                upload_session.status = "expired"
+                upload_session.error_code = "content_upload.session_expired"
+                upload_session.error_retryable = False
+                upload_session.updated_at = now
+            if expired_sessions:
+                await db.commit()
+        for upload_session in expired_sessions:
+            await _run_blocking_to_completion(
+                self._store.delete_session, str(upload_session.id)
+            )
+        return len(expired_sessions)
+
+    @staticmethod
+    def _session_not_found() -> ContentUploadModuleError:
+        return ContentUploadModuleError(
+            code="content_upload.session_not_found",
+            status_code=404,
+            safe_message="Upload session not found.",
+        )
+
+    @staticmethod
+    def _session_has_expired(upload_session: ContentUploadSession) -> bool:
+        expires_at = ensure_utc_datetime(upload_session.expires_at)
+        return bool(
+            upload_session.status == "receiving"
+            and expires_at is not None
+            and expires_at <= utc_now()
+        )
+
+    async def _get_session_projection(
+        self, *, user_id: str, session_id: str
+    ) -> _SessionProjection | None:
+        async with open_async_session(self._session_factory) as db:
+            upload_session = await db.scalar(
+                select(ContentUploadSession)
+                .options(selectinload(ContentUploadSession.files))
+                .where(ContentUploadSession.id == str(session_id))
+                .where(ContentUploadSession.user_id == str(user_id))
+            )
+            if upload_session is None:
+                return None
+            upload = None
+            if upload_session.claim_id:
+                upload = await self._load_projection(
+                    db,
+                    upload_id=upload_session.claim_id,
+                    user_id=str(user_id),
+                    allow_any_claim=False,
+                )
+            return _SessionProjection(
+                session=upload_session,
+                files=tuple(upload_session.files),
+                upload=upload,
+            )
+
+    async def _get_session_projection_by_id(
+        self, session_id: str
+    ) -> _SessionProjection | None:
+        async with open_async_session(self._session_factory) as db:
+            upload_session = await db.scalar(
+                select(ContentUploadSession)
+                .options(selectinload(ContentUploadSession.files))
+                .where(ContentUploadSession.id == str(session_id))
+            )
+            if upload_session is None:
+                return None
+            upload = None
+            if upload_session.claim_id:
+                claim = await db.get(ContentUploadClaim, upload_session.claim_id)
+                if claim is not None:
+                    upload = await self._load_projection(
+                        db,
+                        upload_id=claim.id,
+                        user_id=claim.user_id,
+                        allow_any_claim=True,
+                    )
+            return _SessionProjection(
+                session=upload_session,
+                files=tuple(upload_session.files),
+                upload=upload,
+            )
+
+    def _to_session_response(
+        self, projection: _SessionProjection
+    ) -> ContentUploadSessionResponse:
+        upload_session = projection.session
+        error = (
+            ContentUploadError(
+                code=upload_session.error_code,
+                retryable=upload_session.error_retryable,
+            )
+            if upload_session.error_code
+            else None
+        )
+        return ContentUploadSessionResponse(
+            session_id=upload_session.id,
+            content_kind=upload_session.content_kind,
+            input_kind=upload_session.input_kind,
+            name=upload_session.original_name,
+            status=upload_session.status,
+            total_size_bytes=int(upload_session.total_size_bytes),
+            received_size_bytes=int(upload_session.received_size_bytes),
+            file_count=int(upload_session.file_count),
+            files=[
+                ContentUploadSessionFileResponse(
+                    file_id=item.id,
+                    ordinal=int(item.ordinal),
+                    relative_path=item.relative_path,
+                    size_bytes=int(item.size_bytes),
+                    received_size_bytes=int(item.received_size_bytes),
+                )
+                for item in sorted(projection.files, key=lambda value: value.ordinal)
+            ],
+            max_chunk_bytes=_CONTENT_UPLOAD_MAX_CHUNK_BYTES,
+            expires_at=upload_session.expires_at,
+            upload=(
+                self._to_response(projection.upload)
+                if projection.upload is not None
+                else None
+            ),
+            error=error,
+            created_at=upload_session.created_at,
+            updated_at=upload_session.updated_at,
+        )
 
     async def _load_projection(
         self,
@@ -1548,6 +3020,7 @@ class ContentUploadModule:
         return ContentUploadResponse(
             upload_id=projection.claim.id,
             asset_id=asset.id,
+            content_kind=asset.content_kind,
             status=public_status,
             reused=reused,
             format=asset.format,

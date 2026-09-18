@@ -14,7 +14,8 @@ entries retain `origin=auto`; a confirmed active-backend denial must not be
 overridden by the same sidecar's local catalog. Independent explicit local media
 and downloads remain separate from disposable client cache controls.
 
-Hybrid device-local and remote audiobook playback with synchronized subtitle highlighting.
+Hybrid device-local, authenticated managed, and remote audiobook playback with
+synchronized subtitle highlighting.
 
 ## Backend
 
@@ -25,6 +26,7 @@ Hybrid device-local and remote audiobook playback with synchronized subtitle hig
 
 - `GET /api/content/audiobook/` - list all audiobooks
 - `GET /api/content/audiobook/{book_id}` - get audiobook content with subtitle segments
+- `GET /api/content/audiobook/{book_id}/media-access?track=N` - authenticated live audio/cover URLs; managed URLs carry expiring scoped media tokens
 - `GET /api/content/audiobook/{book_id}/audio` - stream audio file
 - `GET /api/content/audiobook/{book_id}/cover` - serve local audiobook cover image when available
 - `GET /api/content/audiobook/{book_id}/progress`
@@ -48,6 +50,32 @@ Hybrid device-local and remote audiobook playback with synchronized subtitle hig
 - Progress payload includes shared resume position as `track_index + position_seconds` and stores `last_mode` as `casual|timeline`.
 - Progress routes accept `origin=local|remote`. Remote cursors retain the legacy `content_id={book_id}` so Mobile and Desktop cloud playback sync. A device-local item on a distinct Desktop content plane uses a namespaced storage identity plus a typed locator containing the real `book_id` and `content_origin`; Local-Only mode keeps the legacy identity because its active backend and media plane are the same adapter. A confirmed local/remote mirror opens with `origin=auto`: media is local-first, but progress and source-scoped learning identity use the remote `{book_id}` contract.
 - Continue Learning must preserve `origin` in its route. Device-local cursors are returned only when the caller sets `include_device_local=true`; Desktop Web does this, while Mobile retains the default remote-only queue. A device-local cursor may be surfaced on Desktop even when the active remote backend cannot resolve a matching `SourceItem`.
+
+## Authenticated Managed Audiobooks
+
+- Uploads use the resumable session protocol under `/api/content/uploads`; see
+  `docs/playbooks/content-upload.md`. Accepted upload media is MP3, AAC-LC in
+  M4A/M4B, or compatible uncompressed PCM WAV. ZIP and Web/Desktop folder
+  packages may include naturally ordered tracks, bounded root metadata/cover,
+  and stem-matched SRT/VTT/LRC sidecars. The upload path never transcodes.
+- Canonical publications live under
+  `<CONTENT_ROOT>/library/audiobooks/managed-uploads/<asset-prefix>/<asset-id>/`
+  and use `managed-<asset-id>` as `book_id`. `manifest.json`, not directory
+  discovery, is authoritative for tracks and paths.
+- Only ready managed assets appear in the authenticated catalog and player.
+  Unauthenticated catalog/detail/tracks calls continue to expose operator-owned
+  books but hide managed uploads with `404` semantics. This preserves the
+  Desktop loopback content plane.
+- Managed audio/cover requests accept normal authentication or a purpose-,
+  book-, and track-scoped media token. Players must fetch
+  `/{book_id}/media-access` live, keep returned URLs out of persisted query/player
+  cores, and refresh access when needed. Range requests remain supported by
+  `FileResponse`.
+- Source sidecars stay immutable. User-triggered transcription writes only under
+  the managed book's `derived/transcripts/` directory; derived files do not
+  change package identity.
+- Removal tombstones the package fingerprint while retaining progress,
+  transcription records, upload claims, and learning data.
 
 ## Desktop Local Content Plane
 
@@ -75,13 +103,17 @@ Hybrid device-local and remote audiobook playback with synchronized subtitle hig
   - `apps/mobile/app/(tabs)/audiobook.tsx`
   - `apps/mobile/app/audiobook/[bookId].tsx`
 
-## Content Format
+## Operator-Managed Content Format
 
-- Supported subtitle formats: SRT, VTT, LRC
-- Runtime directory structure: `<CONTENT_ROOT>/library/audiobooks/{book_id}/`
+- Supported subtitle formats: SRT, VTT, LRC.
+- Operator directory structure: `<CONTENT_ROOT>/library/audiobooks/{book_id}/`.
+- `managed-uploads` is reserved for the upload module and must never be edited as
+  an operator book.
 
-Expected files:
+Typical operator files:
 
 - `audio.mp3`
 - `subtitles.srt`
-- optional `metadata.json`; set the same stable `canonical_id` on both planes only after verifying that the local and remote copies are the same playable edition, folder ID, and track layout
+- optional `metadata.json`; set the same stable `canonical_id` on both planes
+  only after verifying that local and remote copies are the same playable
+  edition, folder ID, and track layout.

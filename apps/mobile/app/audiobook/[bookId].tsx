@@ -31,7 +31,6 @@ import {
   authFetch,
   runWithRequestDeadline,
   lexicalMasteryApi,
-  type AudiobookBundle,
   type AudiobookProgressResponse,
 } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
@@ -81,22 +80,11 @@ type SubtitleSegment = {
   endTime: number;
 };
 
-function resolveAudioUrl(
-  bundle: AudiobookBundle,
-  bookId: string,
-  track: number,
-) {
-  const base = getApiBaseUrl();
-  const fallback = `${base}/api/content/audiobook/${encodeURIComponent(bookId)}/audio?track=${track}`;
-
-  if (!bundle.audio_url) return fallback;
-  if (
-    bundle.audio_url.startsWith("http://") ||
-    bundle.audio_url.startsWith("https://")
-  ) {
-    return bundle.audio_url;
+function resolveAudioUrl(audioUrl: string): string {
+  if (audioUrl.startsWith("http://") || audioUrl.startsWith("https://")) {
+    return audioUrl;
   }
-  return `${base}${bundle.audio_url}`;
+  return `${getApiBaseUrl()}${audioUrl.startsWith("/") ? "" : "/"}${audioUrl}`;
 }
 
 export default function AudiobookPlayerScreen() {
@@ -207,6 +195,20 @@ export default function AudiobookPlayerScreen() {
     enabled: !!bookId,
   });
   const { data, isLoading, error } = coreQuery;
+  const mediaAccessQuery = useQuery({
+    queryKey: ["audiobook", "media-access", scope, bookId, track],
+    queryFn: ({ signal }) =>
+      runWithRequestDeadline(
+        (signal) =>
+          audiobookApi.getMediaAccess(bookId || "", track, { signal }),
+        15_000,
+        signal,
+      ),
+    enabled: Boolean(scope && bookId && data),
+    staleTime: 5 * 60 * 1_000,
+    gcTime: 0,
+    retry: false,
+  });
   const subtitleUpdates = useAudiobookSubtitleUpdates({
     cache,
     request: authFetch,
@@ -241,6 +243,14 @@ export default function AudiobookPlayerScreen() {
       operation: "audiobook.player.load",
     });
   }, [error]);
+
+  useEffect(() => {
+    if (!mediaAccessQuery.error) return;
+    reportMobileActionFailure(mediaAccessQuery.error, {
+      operation: "audiobook.audio.access",
+    });
+    setPlaybackSetupFailed(true);
+  }, [mediaAccessQuery.error]);
 
   useEffect(() => {
     if (!progressQuery.error) return;
@@ -533,7 +543,9 @@ export default function AudiobookPlayerScreen() {
   );
 
   const audioUrl =
-    data && bookId && scope ? resolveAudioUrl(data, bookId, track) : null;
+    data && bookId && scope && mediaAccessQuery.data?.audio_url
+      ? resolveAudioUrl(mediaAccessQuery.data.audio_url)
+      : null;
   useEffect(() => {
     let cancelled = false;
     let statusFailureReported = false;
@@ -1190,9 +1202,10 @@ export default function AudiobookPlayerScreen() {
             accessibilityRole="button"
             className="mt-3 rounded-lg border border-border-default px-4 py-2"
             style={nativeWindFallbacks.borderDefault}
-            onPress={() =>
-              setPlaybackSetupGeneration((generation) => generation + 1)
-            }
+            onPress={() => {
+              if (mediaAccessQuery.error) void mediaAccessQuery.refetch();
+              setPlaybackSetupGeneration((generation) => generation + 1);
+            }}
           >
             <Text className="text-text-primary text-sm font-semibold">
               {t("content:audiobook.tryAudioAgain")}

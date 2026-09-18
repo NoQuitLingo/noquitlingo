@@ -8,8 +8,14 @@ import {
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContentUpload, ContentUploadWaitOptions } from "@lumoralingo/api";
+import type {
+  ContentUploadQueueExecutionOptions,
+  ContentUploadQueueExecutor,
+} from "@lumoralingo/shared";
 
 const contentUploadAdapterMocks = vi.hoisted(() => ({
+  cancelSession: vi.fn(),
+  listSessions: vi.fn(),
   notifyBatchCompleted: vi.fn(),
   uploadAndWait: vi.fn(),
 }));
@@ -19,12 +25,15 @@ vi.mock("../../api/contentUploads", async (importOriginal) => {
     await importOriginal<typeof import("../../api/contentUploads")>();
   return {
     ...actual,
+    cancelContentUploadSession: contentUploadAdapterMocks.cancelSession,
+    listActiveContentUploadSessions: contentUploadAdapterMocks.listSessions,
     notifyContentUploadBatchCompleted:
       contentUploadAdapterMocks.notifyBatchCompleted,
-    uploadLearningContentFileAndWait: contentUploadAdapterMocks.uploadAndWait,
+    uploadWebContentSourceAndWait: contentUploadAdapterMocks.uploadAndWait,
   };
 });
 
+import type { WebContentUploadSource } from "../../api/contentUploads";
 import { WebContentUploadProvider } from "./ContentUploadExperience";
 
 type Deferred<T> = {
@@ -59,6 +68,7 @@ function upload(
     created_at: "2026-09-17T00:00:00Z",
     updated_at: "2026-09-17T00:00:00Z",
     ...overrides,
+    content_kind: overrides.content_kind ?? "reading",
   };
 }
 
@@ -75,10 +85,7 @@ function fileDragEvent(type: string, files: readonly File[]) {
 }
 
 function renderExperience(
-  executor: (
-    file: File,
-    options: ContentUploadWaitOptions,
-  ) => Promise<ContentUpload>,
+  executor: ContentUploadQueueExecutor<WebContentUploadSource>,
 ) {
   return render(
     <WebContentUploadProvider
@@ -93,6 +100,9 @@ function renderExperience(
 
 describe("Web content upload experience", () => {
   beforeEach(() => {
+    contentUploadAdapterMocks.cancelSession.mockReset();
+    contentUploadAdapterMocks.listSessions.mockReset();
+    contentUploadAdapterMocks.listSessions.mockResolvedValue({ items: [] });
     contentUploadAdapterMocks.notifyBatchCompleted.mockReset();
     contentUploadAdapterMocks.uploadAndWait.mockReset();
   });
@@ -147,10 +157,15 @@ describe("Web content upload experience", () => {
   it("shows an icon-led drop target and starts a supported upload on release", async () => {
     const request = deferred<ContentUpload>();
     let options: ContentUploadWaitOptions | undefined;
-    const executor = vi.fn((_: File, nextOptions: ContentUploadWaitOptions) => {
-      options = nextOptions;
-      return request.promise;
-    });
+    const executor = vi.fn(
+      (
+        _source: WebContentUploadSource,
+        nextOptions: ContentUploadQueueExecutionOptions,
+      ) => {
+        options = nextOptions;
+        return request.promise;
+      },
+    );
     renderExperience(executor);
     const file = new File(["book"], "reader.epub", {
       type: "application/epub+zip",
@@ -160,8 +175,8 @@ describe("Web content upload experience", () => {
 
     expect(screen.getByTestId("content-upload-drop-overlay")).toBeVisible();
     expect(screen.getByText("Release to upload")).toBeVisible();
-    expect(screen.getAllByRole("img")).toHaveLength(5);
-    for (const format of ["EPUB", "PDF", "MOBI", "AZW", "AZW3"]) {
+    expect(screen.getAllByRole("img")).toHaveLength(6);
+    for (const format of ["EPUB", "PDF", "MP3", "MOBI", "AZW", "AZW3"]) {
       expect(screen.getByRole("img", { name: format })).toBeVisible();
     }
 
@@ -185,6 +200,88 @@ describe("Web content upload experience", () => {
         "Files added",
       ),
     );
+  });
+
+  it("classifies direct audio as an audiobook and shows committed byte progress", async () => {
+    const request = deferred<ContentUpload>();
+    let options: ContentUploadQueueExecutionOptions | undefined;
+    const executor = vi.fn(
+      (
+        _source: WebContentUploadSource,
+        nextOptions: ContentUploadQueueExecutionOptions,
+      ) => {
+        options = nextOptions;
+        return request.promise;
+      },
+    );
+    renderExperience(executor);
+    const file = new File(["abcdef"], "chapter.mp3", { type: "audio/mpeg" });
+
+    fireEvent(window, fileDragEvent("drop", [file]));
+
+    await waitFor(() => expect(executor).toHaveBeenCalledOnce());
+    expect(executor.mock.calls[0]?.[0]).toMatchObject({
+      name: "chapter.mp3",
+      file,
+      contentKind: "audiobook",
+      inputKind: "file",
+      totalSizeBytes: 6,
+    });
+    act(() => options?.onProgress?.(3, 6));
+    expect(screen.getByTestId("content-upload-progress")).toHaveTextContent(
+      "Uploading · 50%",
+    );
+
+    request.resolve(
+      upload("ready", {
+        content_kind: "audiobook",
+        format: "mp3",
+        original_filename: "chapter.mp3",
+      }),
+    );
+    await screen.findByText("Files added");
+  });
+
+  it("pauses and resumes an active audiobook transfer", async () => {
+    const user = userEvent.setup();
+    const resumedRequest = deferred<ContentUpload>();
+    let attempt = 0;
+    const executor: ContentUploadQueueExecutor<WebContentUploadSource> = vi.fn(
+      (_source, options) => {
+        attempt += 1;
+        options.onPhase?.("uploading");
+        if (attempt > 1) return resumedRequest.promise;
+        return new Promise<ContentUpload>((_resolve, reject) => {
+          options.signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException("Paused", "AbortError")),
+            { once: true },
+          );
+        });
+      },
+    );
+    renderExperience(executor);
+
+    fireEvent(
+      window,
+      fileDragEvent("drop", [
+        new File(["audio"], "chapter.m4b", { type: "audio/mp4" }),
+      ]),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Pause" }));
+    expect(await screen.findByText(/Paused · 0%/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Resume" }));
+    await waitFor(() => expect(executor).toHaveBeenCalledTimes(2));
+
+    resumedRequest.resolve(
+      upload("ready", {
+        content_kind: "audiobook",
+        format: "m4b",
+        original_filename: "chapter.m4b",
+      }),
+    );
+    await screen.findByText("Files added");
   });
 
   it("keeps one compact current-file status and closes only after completion", async () => {
@@ -249,8 +346,10 @@ describe("Web content upload experience", () => {
 
   it("skips unsupported files and offers an accessible file-selection recovery", async () => {
     const executor = vi.fn(
-      async (_file: File, _options: ContentUploadWaitOptions) =>
-        upload("ready"),
+      async (
+        _source: WebContentUploadSource,
+        _options: ContentUploadQueueExecutionOptions,
+      ) => upload("ready"),
     );
     renderExperience(executor);
     const supported = new File(["pdf"], "lesson.pdf", {

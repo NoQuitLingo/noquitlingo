@@ -346,6 +346,8 @@
     "wordKnownTitle": "Từ chưa được đánh dấu là đã biết",
     "wordKnownMessage": "Chúng tôi không thể lưu thay đổi này. Hãy thử lại.",
     "wordReviewTitle": "Từ chưa được thêm vào ôn tập",
-    "wordReviewMessage": "Chúng tôi không thể thêm từ này. Hãy thử lại."
+    "wordReviewMessage": "Chúng tôi không thể thêm từ này. Hãy thử lại.",
+    "addFile": "Thêm tệp",
+    "addFolder": "Thêm thư mục"
   }
 }

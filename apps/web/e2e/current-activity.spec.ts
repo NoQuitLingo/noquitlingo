@@ -270,6 +270,14 @@ async function fulfillNavBootstrapRoute(route: Route, url: URL) {
 }
 
 async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
+  if (
+    url.pathname === "/api/content/uploads/sessions" &&
+    route.request().method() === "GET"
+  ) {
+    await fulfillJson(route, { items: [] });
+    return true;
+  }
+
   if (url.pathname === "/api/auth/me") {
     await fulfillJson(route, smokeUser);
     return true;

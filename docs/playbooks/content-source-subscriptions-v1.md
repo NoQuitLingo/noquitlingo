@@ -15,7 +15,7 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Local source library search uses `search_query`; matching is normalized, case-insensitive, multi-term AND across item metadata and folder paths, and runs before pagination. Use the exact `item_id` filter when resolving a persisted/deep-linked source card without walking every page.
 - Shelf item APIs: `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, `POST /api/shelf/items/{item_db_id}/open`.
 - Download APIs: `POST /api/shelf/items/{item_db_id}/download`, `GET /api/downloads`, `GET /api/downloads/{download_id}`, `POST /api/downloads/{download_id}/verify`, `DELETE /api/downloads/{download_id}`.
-- Managed learning-content import APIs: `POST /api/content/uploads`, `GET /api/content/uploads`, `GET /api/content/uploads/{upload_id}`, and admin/local-operator `DELETE /api/content/uploads/assets/{asset_id}`. See `docs/playbooks/content-upload.md`.
+- Managed learning-content import APIs: Reading one-shot `POST /api/content/uploads`; audiobook session create/list/get/chunk/complete/cancel under `/api/content/uploads/sessions`; claim history/get; and admin/local-operator `DELETE /api/content/uploads/assets/{asset_id}`. See `docs/playbooks/content-upload.md`.
 
 ## Service / Router Boundaries
 
@@ -54,7 +54,7 @@ description: Use when changing source-summary, local source library, shelf-item 
 - `source_items` is the item-level index for books, comics, audiobooks, and podcast-adjacent source shelves.
 - `source_item_units` is the unit-level index for chapters/pages/tracks. Nav-facing continue, source-summary, catalog, units, and progress metadata paths should read this table instead of provider scans.
 - `content_index_states` stores per-scope generation/status/rerun state. Repeated scans are idempotent; stale cleanup only runs after successful scans and only for the latest generation.
-- Scanner-discovered managed uploads begin as `processing`. The Reading indexer may select only those processing items carrying canonical `ingest_origin=user_upload` provenance; ordinary catalog, bundle, unit, and asset reads still require `active`. The upload module activates the item only after format-specific ready invariants pass.
+- Scanner-discovered managed uploads begin as `processing`. Reading and Audiobook indexers may select only processing items carrying canonical `ingest_origin=user_upload` provenance for their domain; ordinary catalog, bundle, unit, asset, and media reads still require `active`. The upload module activates the item only after format-specific ready invariants pass.
 - Manual rebuild command:
   ```powershell
   uv run python scripts/rebuild_content_index.py --scope all
@@ -93,7 +93,7 @@ description: Use when changing source-summary, local source library, shelf-item 
 
 - Public content storage config is `CONTENT_ROOT` (default `<USER_HOME>/content`).
 - Backend derives library, download, cache, and staging paths from `app/services/content/core/resource_paths.py`.
-- Canonical uploaded books live under `CONTENT_ROOT/library/books/managed-uploads/<sha-prefix>/<sha>/`; owned partial/work/removal quarantine lives under `CONTENT_ROOT/staging/content-uploads/`. Client filenames never participate in these paths.
+- Canonical uploaded Reading books live under `CONTENT_ROOT/library/books/managed-uploads/<sha-prefix>/<sha>/`; uploaded audiobooks live under `CONTENT_ROOT/library/audiobooks/managed-uploads/<asset-prefix>/<asset-id>/`; owned session/partial/work/removal data lives under `CONTENT_ROOT/staging/content-uploads/`. Client filenames never participate in publication paths.
 - Native reading downloads persist under `CONTENT_ROOT/downloads/reading/{item_id}`.
 - Native podcast shared artifacts persist under `CONTENT_ROOT/downloads/podcasts/__lumoralingo_shared_download__/...`.
 - EPUB provider catalogs downloaded reading plus converted local-book cache.
@@ -105,7 +105,8 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Reading catalog and bundle endpoints (`/api/content/catalog/epub`, `/api/content/units/epub/{item_id}`, `/api/content/units/epub/{item_id}/with-status`, `/api/content/bundle`, `/api/content/asset`) must enforce per-user EPUB access by completed user download records or managed `local-cache/` local-book materializations.
 - `/api/content/asset` supports access-token header and refresh-token cookie fallback (`get_current_user_id_with_access_or_refresh`) so authenticated `<img>` loading still respects per-user checks.
 - Shelf open guard: `/api/shelf/items/{item_db_id}/open` for `book` reading/sentence-study requires completed user-native download record.
-- Upload claims and original filenames are private to the claimant (or an admin inspecting a specific claim). Once ready, the resulting managed book is shared through `builtin:reading:local` like other scanner-managed Reading files.
+- Upload claims and original names are private to the claimant (or an admin inspecting a specific claim). Once ready, managed content is shared through `builtin:reading:local` or `builtin:audiobook:local` with authenticated users.
+- Audiobook catalog/detail/tracks/media routes keep operator-owned folders available to the unauthenticated Desktop loopback plane, but managed uploads are returned only to authenticated users. Managed audio and covers may also use live, scoped media tokens issued by the authenticated media-access route.
 
 ## AI Intent Collections
 
@@ -141,9 +142,10 @@ description: Use when changing source-summary, local source library, shelf-item 
   - podcast offline audio/cache stays under `CONTENT_ROOT/downloads/podcasts`
   - built-in local Reading scans `CONTENT_ROOT/library/books` for Calibre-style book folders and simple local book files; authenticated imports publish canonical files under its reserved `managed-uploads` subtree
   - comics scan `CONTENT_ROOT/library/comics`
-  - built-in local audiobooks scan `CONTENT_ROOT/library/audiobooks`
+  - built-in local audiobooks scan `CONTENT_ROOT/library/audiobooks`; the `managed-uploads` subtree is reserved for manifest-backed authenticated imports and excluded from ordinary operator-folder discovery
 - Local reading format contract:
-  - The managed upload API accepts validated EPUB, PDF, and DRM-free MOBI/AZW/AZW3. It now matches the operator-managed scanner's local Reading-format allowlist.
+  - The managed upload API accepts validated EPUB, PDF, and DRM-free MOBI/AZW/AZW3. It matches the operator-managed scanner's local Reading-format allowlist.
+  - Managed audiobook sessions accept direct MP3/M4A/M4B/PCM WAV plus ZIP or Web/Desktop folder packages under the stricter cross-platform codec and package contract in `docs/playbooks/content-upload.md`; existing operator-owned OGG audiobooks remain supported but cannot be uploaded.
   - EPUB is native when already readable by the EPUB provider; external local EPUBs can be copied into the managed cache on open.
   - MOBI/AZW/AZW3 are catalog-visible as derivable and materialize to EPUB through Calibre `ebook-convert` before Reading/Sentence Study opens.
   - Default production Docker images include `ebook-convert` plus the QtGui runtime libraries required by Calibre's MOBI reader (`libxkbcommon0` and `libgl1` on Debian). The image build must import `calibre.ebooks.mobi.reader.mobi6.MobiReader` after Calibre pruning; `ebook-convert --version` alone is not a sufficient smoke test.

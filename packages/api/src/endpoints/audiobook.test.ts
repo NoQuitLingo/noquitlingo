@@ -7,6 +7,7 @@ const { apiGetMock, apiPostMock, apiPutMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("../auth", () => ({
+  ApiError: class ApiError extends Error {},
   apiGet: apiGetMock,
   apiPost: apiPostMock,
   apiPut: apiPutMock,
@@ -64,6 +65,24 @@ describe("audiobookApi", () => {
     expect(apiGetMock).toHaveBeenCalledWith(
       "/api/content/audiobook/Alice%20Adventures/progress",
       { signal: controller.signal },
+    );
+  });
+
+  it("requests live managed media access without cache persistence", async () => {
+    const signal = new AbortController().signal;
+    apiGetMock.mockResolvedValue({
+      audio_url: "/api/content/audiobook/managed-book/audio?media_token=signed",
+      cover_url: null,
+      expires_in: 43_200,
+    });
+
+    await expect(
+      audiobookApi.getMediaAccess("managed book", 2, { signal }),
+    ).resolves.toMatchObject({ expires_in: 43_200 });
+
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/audiobook/managed%20book/media-access?track=2",
+      { cache: "no-store", signal },
     );
   });
 

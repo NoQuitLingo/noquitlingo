@@ -49,24 +49,38 @@ const longTitleBook: AudiobookLibraryItem = {
 };
 
 export const EmptyLibrary = {
-  render: () => <AudiobookLibraryContent books={[]} onOpenBook={noop} />,
+  render: () => (
+    <AudiobookLibraryContent books={[]} onAddFile={noop} onOpenBook={noop} />
+  ),
 };
 
 export const SingleBookWithSubtitles = {
   render: () => (
-    <AudiobookLibraryContent books={[subtitleBook]} onOpenBook={noop} />
+    <AudiobookLibraryContent
+      books={[subtitleBook]}
+      onAddFile={noop}
+      onOpenBook={noop}
+    />
   ),
 };
 
 export const MultiTrackBook = {
   render: () => (
-    <AudiobookLibraryContent books={[multiTrackBook]} onOpenBook={noop} />
+    <AudiobookLibraryContent
+      books={[multiTrackBook]}
+      onAddFile={noop}
+      onOpenBook={noop}
+    />
   ),
 };
 
 export const LongTitleAndAuthor = {
   render: () => (
-    <AudiobookLibraryContent books={[longTitleBook]} onOpenBook={noop} />
+    <AudiobookLibraryContent
+      books={[longTitleBook]}
+      onAddFile={noop}
+      onOpenBook={noop}
+    />
   ),
 };
 
@@ -74,6 +88,7 @@ export const MixedLibrary = {
   render: () => (
     <AudiobookLibraryContent
       books={[subtitleBook, multiTrackBook, noSubtitleBook, longTitleBook]}
+      onAddFile={noop}
       onOpenBook={noop}
     />
   ),
@@ -91,6 +106,7 @@ export const RetainedLibraryRefreshing = {
   render: () => (
     <AudiobookLibraryContent
       books={[subtitleBook, multiTrackBook, noSubtitleBook]}
+      onAddFile={noop}
       refreshing
       onRefresh={noop}
       onOpenBook={noop}
@@ -103,6 +119,7 @@ export const RetainedLibraryRefreshFailed = {
   render: () => (
     <AudiobookLibraryContent
       books={[subtitleBook, multiTrackBook, noSubtitleBook]}
+      onAddFile={noop}
       onRefresh={noop}
       onOpenBook={noop}
     />

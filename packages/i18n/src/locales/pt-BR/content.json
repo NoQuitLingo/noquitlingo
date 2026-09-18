@@ -352,6 +352,8 @@
     "wordKnownTitle": "Palavra não marcada como conhecida",
     "wordKnownMessage": "Não foi possível salvar esta alteração. Tente novamente.",
     "wordReviewTitle": "Palavra não adicionada à revisão",
-    "wordReviewMessage": "Não foi possível adicionar esta palavra. Tente novamente."
+    "wordReviewMessage": "Não foi possível adicionar esta palavra. Tente novamente.",
+    "addFile": "Adicionar arquivo",
+    "addFolder": "Adicionar pasta"
   }
 }

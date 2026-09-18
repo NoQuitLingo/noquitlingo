@@ -73,6 +73,16 @@ class Settings(BaseSettings):
         ge=1,
         le=4 * 1024 * 1024 * 1024,
     )
+    CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES: int = Field(
+        default=2 * 1024 * 1024 * 1024,
+        ge=1,
+        le=4 * 1024 * 1024 * 1024,
+    )
+    CONTENT_UPLOAD_SESSION_TTL_SECONDS: int = Field(
+        default=12 * 60 * 60,
+        ge=60,
+        le=7 * 24 * 60 * 60,
+    )
     CONTENT_UPLOAD_MAX_ACTIVE_PER_USER: int = Field(default=1, ge=1, le=64)
     CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL: int = Field(default=2, ge=1, le=256)
     CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR: int = Field(default=10, ge=1, le=100_000)
@@ -234,6 +244,11 @@ class Settings(BaseSettings):
     # Native media players may issue fresh Range requests long after playback
     # starts; do not bind proxy playback URLs to the 15-minute access token.
     PODCAST_PLAYBACK_TOKEN_EXPIRE_MINUTES: int = 12 * 60
+    AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES: int = Field(
+        default=12 * 60,
+        ge=1,
+        le=7 * 24 * 60,
+    )
 
     @field_validator("TRANSCRIPTION_SERVICE_API_KEYS", mode="before")
     @classmethod

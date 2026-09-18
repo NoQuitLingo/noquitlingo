@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from "../auth";
+import { apiGet, apiPost, apiPut, ApiError } from "../auth";
 import type { components } from "../schema";
 
 export interface AudiobookTrack {
@@ -48,6 +48,9 @@ export interface AudiobookProgressResponse {
   updated_at: string | null;
 }
 
+export type AudiobookMediaAccess =
+  components["schemas"]["AudiobookMediaAccessResponse"];
+
 export interface AudiobookProgressUpsertRequest {
   track_index?: number;
   position_seconds?: number;
@@ -65,6 +68,30 @@ export const audiobookApi = {
     return apiGet(
       `/api/content/audiobook/${encodeURIComponent(bookId)}?track=${track}`,
     ) as Promise<AudiobookBundle>;
+  },
+
+  async getMediaAccess(
+    bookId: string,
+    track = 0,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<AudiobookMediaAccess> {
+    const result: unknown = await apiGet(
+      `/api/content/audiobook/${encodeURIComponent(bookId)}/media-access?track=${Math.max(0, Math.trunc(track))}`,
+      { cache: "no-store", signal: options.signal },
+    );
+    if (
+      !result ||
+      typeof result !== "object" ||
+      typeof (result as { audio_url?: unknown }).audio_url !== "string" ||
+      typeof (result as { expires_in?: unknown }).expires_in !== "number"
+    ) {
+      throw new ApiError(502, "Audiobook playback is unavailable.", undefined, {
+        code: "response.invalid",
+        params: Object.freeze({}),
+        retryable: true,
+      });
+    }
+    return result as AudiobookMediaAccess;
   },
 
   async transcribe(bookId: string, track = 0, force = false) {

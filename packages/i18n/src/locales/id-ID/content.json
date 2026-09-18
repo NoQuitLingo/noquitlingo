@@ -346,6 +346,8 @@
     "wordKnownTitle": "Kata tidak ditandai sudah diketahui",
     "wordKnownMessage": "Kami tidak dapat menyimpan perubahan ini. Coba lagi.",
     "wordReviewTitle": "Kata tidak ditambahkan ke ulasan",
-    "wordReviewMessage": "Kami tidak dapat menambahkan kata ini. Coba lagi."
+    "wordReviewMessage": "Kami tidak dapat menambahkan kata ini. Coba lagi.",
+    "addFile": "Tambah file",
+    "addFolder": "Tambah folder"
   }
 }

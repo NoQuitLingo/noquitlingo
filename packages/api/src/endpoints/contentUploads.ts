@@ -1,9 +1,14 @@
 import {
   apiDelete,
+  apiErrorFromResponse,
   apiGet,
+  apiPost,
   apiPostForm,
+  authFetch,
   authService,
   AuthRuntimeChangedError,
+  ApiError,
+  type FetchImplementation,
 } from "../auth";
 import { publishApiMutation } from "../apiMutations";
 import { runWithRequestDeadline } from "../requestDeadline";
@@ -13,15 +18,31 @@ const CONTENT_UPLOADS_PATH = "/api/content/uploads";
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
 const DEFAULT_WAIT_TIMEOUT_MS = 10 * 60 * 1_000;
 const MAX_HISTORY_PAGE_SIZE = 100;
+const MAX_ACTIVE_SESSION_PAGE_SIZE = 100;
 
-export const CONTENT_UPLOAD_FORMATS = [
+export const READING_CONTENT_UPLOAD_FORMATS = [
   "epub",
   "pdf",
   "mobi",
   "azw",
   "azw3",
 ] as const;
+export const AUDIOBOOK_CONTENT_UPLOAD_FORMATS = [
+  "mp3",
+  "m4a",
+  "m4b",
+  "wav",
+  "zip",
+] as const;
+export const CONTENT_UPLOAD_FORMATS = [
+  ...READING_CONTENT_UPLOAD_FORMATS,
+  ...AUDIOBOOK_CONTENT_UPLOAD_FORMATS,
+] as const;
 
+export type ReadingContentUploadFormat =
+  (typeof READING_CONTENT_UPLOAD_FORMATS)[number];
+export type AudiobookContentUploadFormat =
+  (typeof AUDIOBOOK_CONTENT_UPLOAD_FORMATS)[number];
 export type ContentUploadFormat = (typeof CONTENT_UPLOAD_FORMATS)[number];
 export type ContentUpload = components["schemas"]["ContentUploadResponse"];
 export type ContentUploadStatus = ContentUpload["status"];
@@ -30,6 +51,19 @@ export type ContentUploadList =
 export type ContentUploadRemoval =
   components["schemas"]["ContentUploadRemovalResponse"];
 export type ContentUploadError = components["schemas"]["ContentUploadError"];
+export type ContentUploadSession =
+  components["schemas"]["ContentUploadSessionResponse"];
+export type ContentUploadSessionCreate =
+  components["schemas"]["ContentUploadSessionCreate"];
+export type ContentUploadSessionFileCreate =
+  components["schemas"]["ContentUploadSessionFileCreate"];
+export type ContentUploadSessionList =
+  components["schemas"]["ContentUploadSessionListResponse"];
+export type ContentUploadChunk =
+  components["schemas"]["ContentUploadChunkResponse"];
+export type ContentUploadSessionStatus = ContentUploadSession["status"];
+export type ContentUploadKind = ContentUpload["content_kind"];
+export type ContentUploadInputKind = ContentUploadSession["input_kind"];
 
 export const CONTENT_UPLOAD_MEDIA_TYPE_BY_FORMAT: Readonly<
   Record<ContentUploadFormat, string>
@@ -39,6 +73,11 @@ export const CONTENT_UPLOAD_MEDIA_TYPE_BY_FORMAT: Readonly<
   mobi: "application/x-mobipocket-ebook",
   azw: "application/vnd.amazon.ebook",
   azw3: "application/vnd.amazon.ebook",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  m4b: "audio/mp4",
+  wav: "audio/wav",
+  zip: "application/zip",
 });
 
 export const CONTENT_UPLOAD_MEDIA_TYPES = Object.freeze([
@@ -63,12 +102,38 @@ export interface ContentUploadListOptions extends ContentUploadRequestOptions {
   limit?: number;
 }
 
+export interface ContentUploadSessionListOptions extends ContentUploadRequestOptions {
+  active?: boolean;
+  limit?: number;
+}
+
+export interface ContentUploadChunkRequest extends ContentUploadRequestOptions {
+  sessionId: string;
+  fileId: string;
+  offset: number;
+  body: BodyInit;
+  fetchImplementation?: FetchImplementation;
+}
+
 export interface ContentUploadWaitOptions extends ContentUploadRequestOptions {
   pollIntervalMs?: number;
   timeoutMs?: number;
   onUpdate?: (upload: ContentUpload) => void;
   /** Batch coordinators suppress per-file invalidation and publish once on drain. */
   mutationNotification?: "auto" | "none";
+}
+
+export interface ContentUploadSessionWaitOptions extends ContentUploadRequestOptions {
+  pollIntervalMs?: number;
+  timeoutMs?: number;
+  onUpdate?: (session: ContentUploadSession) => void;
+  mutationNotification?: "auto" | "none";
+}
+
+export interface ContentUploadClassification {
+  contentKind: "reading" | "audiobook";
+  inputKind: "file" | "zip";
+  format: ContentUploadFormat;
 }
 
 export interface ContentUploadBatchCompletedEvent {
@@ -88,6 +153,56 @@ export function subscribeContentUploadBatchCompletions(
 
 const TERMINAL_CONTENT_UPLOAD_STATUSES: ReadonlySet<ContentUploadStatus> =
   new Set(["ready", "failed", "removed"]);
+const TERMINAL_CONTENT_UPLOAD_SESSION_STATUSES: ReadonlySet<ContentUploadSessionStatus> =
+  new Set(["failed", "canceled", "expired"]);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+function invalidResponse(): ApiError {
+  return new ApiError(502, "The upload response was invalid.", undefined, {
+    code: "response.invalid",
+    params: Object.freeze({}),
+    retryable: true,
+  });
+}
+
+function requireContentUploadSession(value: unknown): ContentUploadSession {
+  if (
+    !isRecord(value) ||
+    typeof value.session_id !== "string" ||
+    typeof value.status !== "string" ||
+    typeof value.total_size_bytes !== "number" ||
+    typeof value.received_size_bytes !== "number" ||
+    typeof value.max_chunk_bytes !== "number" ||
+    !Array.isArray(value.files)
+  ) {
+    throw invalidResponse();
+  }
+  return value as ContentUploadSession;
+}
+
+function requireContentUploadSessionList(
+  value: unknown,
+): ContentUploadSessionList {
+  if (!isRecord(value) || !Array.isArray(value.items)) throw invalidResponse();
+  return {
+    items: value.items.map(requireContentUploadSession),
+  };
+}
+
+function requireContentUploadChunk(value: unknown): ContentUploadChunk {
+  if (
+    !isRecord(value) ||
+    typeof value.file_id !== "string" ||
+    typeof value.received_size_bytes !== "number" ||
+    typeof value.session_received_size_bytes !== "number" ||
+    typeof value.session_total_size_bytes !== "number"
+  ) {
+    throw invalidResponse();
+  }
+  return value as ContentUploadChunk;
+}
 
 function normalizedNonNegativeDuration(
   value: number | undefined,
@@ -180,8 +295,27 @@ export function getContentUploadFormatFromFilename(
   return CONTENT_UPLOAD_FORMATS.find((format) => format === extension) ?? null;
 }
 
+export function classifyContentUploadFilename(
+  filename: string,
+): ContentUploadClassification | null {
+  const format = getContentUploadFormatFromFilename(filename);
+  if (!format) return null;
+  if (
+    AUDIOBOOK_CONTENT_UPLOAD_FORMATS.includes(
+      format as AudiobookContentUploadFormat,
+    )
+  ) {
+    return {
+      contentKind: "audiobook",
+      inputKind: format === "zip" ? "zip" : "file",
+      format,
+    };
+  }
+  return { contentKind: "reading", inputKind: "file", format };
+}
+
 export function isSupportedContentUploadFilename(filename: string): boolean {
-  return getContentUploadFormatFromFilename(filename) !== null;
+  return classifyContentUploadFilename(filename) !== null;
 }
 
 export function isTerminalContentUploadStatus(
@@ -225,6 +359,212 @@ async function listContentUploads(
     cache: "no-store",
     signal: options.signal,
   }) as Promise<ContentUploadList>;
+}
+
+async function requireAuthenticatedJson(
+  path: string,
+  init: RequestInit & { mutationNotification?: "auto" | "none" },
+  fetchImplementation?: FetchImplementation,
+): Promise<unknown> {
+  const isRuntimeCurrent = authService.captureRuntimeGuard();
+  const response = fetchImplementation
+    ? await authFetch(path, init, fetchImplementation)
+    : await authFetch(path, init);
+  assertRuntimeCurrent(isRuntimeCurrent);
+  if (!response.ok) {
+    throw await apiErrorFromResponse(response, "The upload request failed.");
+  }
+  try {
+    const payload: unknown = await response.json();
+    assertRuntimeCurrent(isRuntimeCurrent);
+    return payload;
+  } catch (error) {
+    if (error instanceof AuthRuntimeChangedError) throw error;
+    throw invalidResponse();
+  }
+}
+
+async function createContentUploadSession(
+  request: ContentUploadSessionCreate,
+  options: ContentUploadRequestOptions = {},
+): Promise<ContentUploadSession> {
+  const isRuntimeCurrent = authService.captureRuntimeGuard();
+  const result: unknown = await apiPost(
+    `${CONTENT_UPLOADS_PATH}/sessions`,
+    request,
+    {
+      cache: "no-store",
+      mutationNotification: "none",
+      signal: options.signal,
+    },
+  );
+  assertRuntimeCurrent(isRuntimeCurrent);
+  return requireContentUploadSession(result);
+}
+
+async function listContentUploadSessions(
+  options: ContentUploadSessionListOptions = {},
+): Promise<ContentUploadSessionList> {
+  const requestedLimit = options.limit ?? 20;
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.min(
+        MAX_ACTIVE_SESSION_PAGE_SIZE,
+        Math.max(1, Math.trunc(requestedLimit)),
+      )
+    : 20;
+  const query = new URLSearchParams({
+    active: String(options.active ?? true),
+    limit: String(limit),
+  });
+  const isRuntimeCurrent = authService.captureRuntimeGuard();
+  const result: unknown = await apiGet(
+    `${CONTENT_UPLOADS_PATH}/sessions?${query}`,
+    { cache: "no-store", signal: options.signal },
+  );
+  assertRuntimeCurrent(isRuntimeCurrent);
+  return requireContentUploadSessionList(result);
+}
+
+async function getContentUploadSession(
+  sessionId: string,
+  options: ContentUploadRequestOptions = {},
+): Promise<ContentUploadSession> {
+  const isRuntimeCurrent = authService.captureRuntimeGuard();
+  const result: unknown = await apiGet(
+    `${CONTENT_UPLOADS_PATH}/sessions/${encodeURIComponent(sessionId)}`,
+    { cache: "no-store", signal: options.signal },
+  );
+  assertRuntimeCurrent(isRuntimeCurrent);
+  return requireContentUploadSession(result);
+}
+
+async function appendContentUploadSessionChunk(
+  request: ContentUploadChunkRequest,
+): Promise<ContentUploadChunk> {
+  const offset = Math.trunc(request.offset);
+  if (!Number.isFinite(request.offset) || offset < 0) {
+    throw new ApiError(400, "The upload offset was invalid.", undefined, {
+      code: "content_upload.offset_mismatch",
+      params: Object.freeze({ expected_offset: 0 }),
+      retryable: true,
+    });
+  }
+  const payload = await requireAuthenticatedJson(
+    `${CONTENT_UPLOADS_PATH}/sessions/${encodeURIComponent(request.sessionId)}/files/${encodeURIComponent(request.fileId)}`,
+    {
+      method: "PATCH",
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/offset+octet-stream",
+        "Upload-Offset": String(offset),
+      },
+      body: request.body,
+      mutationNotification: "none",
+      signal: request.signal,
+    },
+    request.fetchImplementation,
+  );
+  return requireContentUploadChunk(payload);
+}
+
+async function completeContentUploadSession(
+  sessionId: string,
+  options: ContentUploadRequestOptions = {},
+): Promise<ContentUploadSession> {
+  const isRuntimeCurrent = authService.captureRuntimeGuard();
+  const result: unknown = await apiPost(
+    `${CONTENT_UPLOADS_PATH}/sessions/${encodeURIComponent(sessionId)}/complete`,
+    undefined,
+    {
+      cache: "no-store",
+      mutationNotification: "none",
+      signal: options.signal,
+    },
+  );
+  assertRuntimeCurrent(isRuntimeCurrent);
+  return requireContentUploadSession(result);
+}
+
+async function cancelContentUploadSession(
+  sessionId: string,
+  options: ContentUploadRequestOptions = {},
+): Promise<ContentUploadSession> {
+  const payload = await requireAuthenticatedJson(
+    `${CONTENT_UPLOADS_PATH}/sessions/${encodeURIComponent(sessionId)}`,
+    {
+      method: "DELETE",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+      mutationNotification: "none",
+      signal: options.signal,
+    },
+  );
+  return requireContentUploadSession(payload);
+}
+
+export function isTerminalContentUploadSession(
+  session: ContentUploadSession,
+): boolean {
+  return (
+    TERMINAL_CONTENT_UPLOAD_SESSION_STATUSES.has(session.status) ||
+    (session.status === "linked" &&
+      Boolean(
+        session.upload && isTerminalContentUploadStatus(session.upload.status),
+      ))
+  );
+}
+
+async function waitForTerminalContentUploadSession(
+  sessionOrId: ContentUploadSession | string,
+  options: ContentUploadSessionWaitOptions = {},
+): Promise<ContentUploadSession> {
+  const pollIntervalMs = normalizedNonNegativeDuration(
+    options.pollIntervalMs,
+    DEFAULT_POLL_INTERVAL_MS,
+  );
+  const timeoutMs = normalizedPositiveDuration(
+    options.timeoutMs,
+    DEFAULT_WAIT_TIMEOUT_MS,
+  );
+  const isRuntimeCurrent = authService.captureRuntimeGuard();
+  const mutationScope = authService.getSessionScope();
+  const initial = typeof sessionOrId === "string" ? null : sessionOrId;
+  const sessionId =
+    typeof sessionOrId === "string" ? sessionOrId : sessionOrId.session_id;
+
+  return runWithRequestDeadline(
+    async (signal) => {
+      let current =
+        initial ?? (await getContentUploadSession(sessionId, { signal }));
+      assertRuntimeCurrent(isRuntimeCurrent);
+      options.onUpdate?.(current);
+      assertRuntimeCurrent(isRuntimeCurrent);
+
+      while (!isTerminalContentUploadSession(current)) {
+        await waitForDelay(pollIntervalMs, signal);
+        assertRuntimeCurrent(isRuntimeCurrent);
+        current = await getContentUploadSession(sessionId, { signal });
+        assertRuntimeCurrent(isRuntimeCurrent);
+        options.onUpdate?.(current);
+        assertRuntimeCurrent(isRuntimeCurrent);
+      }
+
+      if (
+        options.mutationNotification !== "none" &&
+        current.upload?.status === "ready"
+      ) {
+        publishApiMutation(
+          mutationScope,
+          "POST",
+          `${CONTENT_UPLOADS_PATH}/sessions/${encodeURIComponent(sessionId)}/complete`,
+        );
+      }
+      return current;
+    },
+    timeoutMs,
+    options.signal,
+  );
 }
 
 async function removeContentUploadAsset(
@@ -287,4 +627,13 @@ export const contentUploadsApi = Object.freeze({
   list: listContentUploads,
   remove: removeContentUploadAsset,
   waitForTerminal: waitForTerminalContentUpload,
+  sessions: Object.freeze({
+    create: createContentUploadSession,
+    list: listContentUploadSessions,
+    get: getContentUploadSession,
+    appendChunk: appendContentUploadSessionChunk,
+    complete: completeContentUploadSession,
+    cancel: cancelContentUploadSession,
+    waitForTerminal: waitForTerminalContentUploadSession,
+  }),
 });

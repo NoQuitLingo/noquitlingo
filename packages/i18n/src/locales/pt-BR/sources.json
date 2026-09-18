@@ -167,7 +167,10 @@
       "retryAll": "Tentar tudo novamente",
       "expand": "Mostrar detalhes do envio",
       "collapse": "Ocultar detalhes do envio",
-      "dismiss": "Fechar status do envio"
+      "dismiss": "Fechar status do envio",
+      "pause": "Pausar",
+      "resume": "Retomar",
+      "reselect": "Selecionar arquivos novamente"
     },
     "drop": {
       "title": "Solte para enviar",
@@ -192,10 +195,17 @@
       "indexing": "Preparando para leitura",
       "ready": "Pronto",
       "failed": "Não adicionado",
-      "removed": "Removido"
+      "removed": "Removido",
+      "paused": "Pausado",
+      "checking": "Verificando audiolivro",
+      "reselect": "Selecione arquivos para continuar",
+      "canceled": "Cancelado",
+      "expired": "Expirado"
     },
     "selection": {
-      "unsupported": "Somente ebooks compatíveis podem ser adicionados."
+      "unsupported": "Só é possível adicionar ebooks ou audiolivros compatíveis.",
+      "audiobookFormats": "Audiolivros: MP3, M4A, M4B, WAV ou ZIP.",
+      "audiobookGrouping": "Selecione uma pasta para adicioná-la como um audiolivro."
     },
     "errors": {
       "title": "Arquivo não adicionado",
@@ -203,7 +213,10 @@
       "invalidFile": "Não foi possível ler este arquivo. Escolha outro arquivo compatível e sem DRM.",
       "protectedFile": "Este arquivo está protegido. Escolha um arquivo sem DRM.",
       "unavailable": "Os envios não estão disponíveis neste servidor. Tente mais tarde ou fale com o administrador.",
-      "removed": "O administrador do servidor removeu este arquivo. Escolha outro arquivo."
+      "removed": "O administrador do servidor removeu este arquivo. Escolha outro arquivo.",
+      "invalidAudiobook": "Não foi possível ler este audiolivro. Selecione um arquivo ou uma pasta compatível.",
+      "storage": "Não há espaço suficiente para adicionar este audiolivro.",
+      "expired": "Este envio expirou. Selecione os arquivos novamente."
     },
     "mobile": {
       "tabUploading": "Fontes, envio em andamento",

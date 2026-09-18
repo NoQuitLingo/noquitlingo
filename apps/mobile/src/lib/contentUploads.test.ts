@@ -1,3 +1,4 @@
+import type { ContentUploadSession } from "@lumoralingo/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -6,6 +7,14 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   remove: vi.fn(),
   waitForTerminal: vi.fn(),
+  sessionCreate: vi.fn(),
+  sessionList: vi.fn(),
+  sessionGet: vi.fn(),
+  sessionAppendChunk: vi.fn(),
+  sessionComplete: vi.fn(),
+  sessionCancel: vi.fn(),
+  sessionWaitForTerminal: vi.fn(),
+  expoFetch: vi.fn(),
 }));
 
 vi.mock("expo-file-system", () => ({
@@ -19,19 +28,30 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
-  CONTENT_UPLOAD_FILE_EXTENSIONS: [".epub", ".pdf", ".mobi", ".azw", ".azw3"],
-  CONTENT_UPLOAD_FORMATS: ["epub", "pdf", "mobi", "azw", "azw3"],
-  CONTENT_UPLOAD_MEDIA_TYPES: [
-    "application/epub+zip",
-    "application/pdf",
-    "application/x-mobipocket-ebook",
-    "application/vnd.amazon.ebook",
-  ],
-  contentUploadsApi: mocks,
-  getContentUploadFormatFromFilename: vi.fn(),
-  isSupportedContentUploadFilename: vi.fn(),
-}));
+vi.mock("expo/fetch", () => ({ fetch: mocks.expoFetch }));
+
+vi.mock("@lumoralingo/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@lumoralingo/api")>();
+  return {
+    ...actual,
+    contentUploadsApi: {
+      create: mocks.create,
+      get: mocks.get,
+      list: mocks.list,
+      remove: mocks.remove,
+      waitForTerminal: mocks.waitForTerminal,
+      sessions: {
+        create: mocks.sessionCreate,
+        list: mocks.sessionList,
+        get: mocks.sessionGet,
+        appendChunk: mocks.sessionAppendChunk,
+        complete: mocks.sessionComplete,
+        cancel: mocks.sessionCancel,
+        waitForTerminal: mocks.sessionWaitForTerminal,
+      },
+    },
+  };
+});
 
 import {
   MOBILE_CONTENT_UPLOAD_PICKER_MEDIA_TYPES,
@@ -39,11 +59,14 @@ import {
   getContentUpload,
   getMobileContentUploadPickerOptions,
   listContentUploads,
+  createMobileContentUploadSource,
   removeContentUploadAsset,
+  uploadMobileContentSourceAndWait,
   uploadMobileLearningContent,
   uploadMobileLearningContentAndWait,
   waitForTerminalContentUpload,
   type MobileContentUploadAsset,
+  type MobileContentUploadSource,
 } from "./contentUploads";
 
 const asset: MobileContentUploadAsset = {
@@ -56,6 +79,7 @@ const asset: MobileContentUploadAsset = {
 const accepted = {
   upload_id: "upload-1",
   asset_id: "asset-1",
+  content_kind: "reading" as const,
   status: "queued" as const,
   reused: false,
   format: "azw3",
@@ -65,6 +89,43 @@ const accepted = {
 };
 
 const ready = { ...accepted, status: "ready" as const, item_id: "book:1" };
+const audiobookReady = {
+  ...ready,
+  content_kind: "audiobook" as const,
+  format: "mp3",
+  item_id: "managed-book",
+};
+
+function uploadSession(
+  overrides: Partial<ContentUploadSession> = {},
+): ContentUploadSession {
+  return {
+    session_id: "session-1",
+    content_kind: "audiobook",
+    input_kind: "file",
+    name: "chapter.mp3",
+    status: "receiving",
+    total_size_bytes: 6,
+    received_size_bytes: 0,
+    file_count: 1,
+    files: [
+      {
+        file_id: "file-1",
+        ordinal: 0,
+        relative_path: "chapter.mp3",
+        size_bytes: 6,
+        received_size_bytes: 0,
+      },
+    ],
+    max_chunk_bytes: 3,
+    expires_at: "2026-09-17T12:00:00Z",
+    upload: null,
+    error: null,
+    created_at: "2026-09-17T00:00:00Z",
+    updated_at: "2026-09-17T00:00:00Z",
+    ...overrides,
+  };
+}
 
 describe("Mobile content upload adapter", () => {
   beforeEach(() => {
@@ -81,15 +142,19 @@ describe("Mobile content upload adapter", () => {
         "application/pdf",
         "application/x-mobipocket-ebook",
         "application/vnd.amazon.ebook",
+        "audio/mpeg",
+        "audio/mp4",
+        "audio/wav",
+        "application/zip",
         "application/octet-stream",
       ],
-      copyToCacheDirectory: true,
+      copyToCacheDirectory: false,
       multiple: true,
     });
   });
 
   it("wraps a picked URI as an Expo File while preserving its display filename", async () => {
-    const formData = createMobileContentUploadFormData(asset);
+    const formData = await createMobileContentUploadFormData(asset);
     const multipartFile = formData.get("file") as File;
 
     expect([...formData.keys()]).toEqual(["file"]);
@@ -140,6 +205,109 @@ describe("Mobile content upload adapter", () => {
       timeoutMs: 500,
       onUpdate,
     });
+  });
+
+  it("streams bounded audiobook chunks from the picked file and resumes committed bytes", async () => {
+    const pickedFile = new File(["abcdef"], "chapter.mp3", {
+      type: "audio/mpeg",
+    });
+    const audioAsset: MobileContentUploadAsset = {
+      file: pickedFile,
+      uri: "file:///picked/chapter.mp3",
+      name: "chapter.mp3",
+      mimeType: "audio/mpeg",
+      size: 6,
+    };
+    const source = createMobileContentUploadSource(audioAsset);
+    const receiving = uploadSession({
+      received_size_bytes: 2,
+      files: [
+        {
+          file_id: "file-1",
+          ordinal: 0,
+          relative_path: "chapter.mp3",
+          size_bytes: 6,
+          received_size_bytes: 2,
+        },
+      ],
+    });
+    const finalizing = uploadSession({
+      status: "finalizing",
+      received_size_bytes: 6,
+    });
+    const linked = uploadSession({
+      status: "linked",
+      received_size_bytes: 6,
+      upload: audiobookReady,
+    });
+    const onProgress = vi.fn();
+    mocks.sessionAppendChunk.mockImplementation(
+      async ({ offset, body }: { offset: number; body: Blob }) => ({
+        session_id: "session-1",
+        file_id: "file-1",
+        received_size_bytes: offset + body.size,
+        session_received_size_bytes: offset + body.size,
+        session_total_size_bytes: 6,
+      }),
+    );
+    mocks.sessionComplete.mockResolvedValue(finalizing);
+    mocks.sessionWaitForTerminal.mockResolvedValue(linked);
+
+    await expect(
+      uploadMobileContentSourceAndWait(source, {
+        session: receiving,
+        onProgress,
+      }),
+    ).resolves.toBe(audiobookReady);
+
+    expect(source).toMatchObject({
+      contentKind: "audiobook",
+      inputKind: "file",
+      totalSizeBytes: 6,
+    });
+    expect(
+      mocks.sessionAppendChunk.mock.calls.map(([request]) => request.offset),
+    ).toEqual([2, 5]);
+    await expect(
+      Promise.all(
+        mocks.sessionAppendChunk.mock.calls.map(([request]) =>
+          (request.body as Blob).text(),
+        ),
+      ),
+    ).resolves.toEqual(["cde", "f"]);
+    expect(
+      mocks.sessionAppendChunk.mock.calls[0]?.[0].fetchImplementation,
+    ).toEqual(expect.any(Function));
+    expect(onProgress).toHaveBeenNthCalledWith(1, 5, 6);
+    expect(onProgress).toHaveBeenNthCalledWith(2, 6, 6);
+  });
+
+  it("continues finalization after restart without reopening source bytes", async () => {
+    const finalizing = uploadSession({
+      status: "finalizing",
+      received_size_bytes: 6,
+    });
+    const linked = uploadSession({
+      status: "linked",
+      received_size_bytes: 6,
+      upload: audiobookReady,
+    });
+    mocks.sessionWaitForTerminal.mockResolvedValue(linked);
+    const recoveredSource = {
+      name: "chapter.mp3",
+      contentKind: "audiobook",
+      inputKind: "file",
+      totalSizeBytes: 6,
+    } as unknown as MobileContentUploadSource;
+
+    await expect(
+      uploadMobileContentSourceAndWait(recoveredSource, {
+        session: finalizing,
+      }),
+    ).resolves.toBe(audiobookReady);
+
+    expect(mocks.sessionAppendChunk).not.toHaveBeenCalled();
+    expect(mocks.sessionComplete).not.toHaveBeenCalled();
   });
 
   it("exposes status, history, removal, and standalone polling without UI state", async () => {
