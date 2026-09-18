@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -31,19 +31,43 @@ import {
 import { styles } from "./SourcesScreen.styles";
 import { SourceShelfSkeletonCard } from "./SourceShelfSkeleton";
 
-/** Key by item/cover identity so recycled cells reset atomically. The placeholder
- * covers metadata too: a cold filter reveals the cover and title in one fade. */
-export const SourceShelfItemCard = memo(function SourceShelfItemCard({
-  activeSourceType,
-  imageAuthToken,
-  item,
-  onSelectItem,
-}: {
+type SourceShelfItemCardProps = {
   activeSourceType?: SourceType;
   imageAuthToken: string | null;
   item: SourceShelfItem;
   onSelectItem: (item: SourceShelfItem) => void;
-}) {
+};
+
+const getDisplayIdentity = ({
+  activeSourceType,
+  item,
+}: SourceShelfItemCardProps) =>
+  JSON.stringify([
+    activeSourceType ?? null,
+    item.item_db_id,
+    item.item_id,
+    item.source_format ?? null,
+    resolveSourceListCoverUrl(item) ?? null,
+    item.cover?.version ?? null,
+  ]);
+
+/** LegendList can reuse the outer card component across source shelves. Keep the
+ * readiness state in an identity-keyed child so an old native bitmap is covered
+ * before the next item starts loading, without remounting the shelf itself. */
+export const SourceShelfItemCard = memo(function SourceShelfItemCard(
+  props: SourceShelfItemCardProps,
+) {
+  return (
+    <SourceShelfItemCardContent key={getDisplayIdentity(props)} {...props} />
+  );
+});
+
+function SourceShelfItemCardContent({
+  activeSourceType,
+  imageAuthToken,
+  item,
+  onSelectItem,
+}: SourceShelfItemCardProps) {
   const themedStyles = useThemedStyles(styles);
   const { colors } = useMobileTheme();
   const { formatter, t } = useI18n();
@@ -55,7 +79,7 @@ export const SourceShelfItemCard = memo(function SourceShelfItemCard({
   );
   const [displayed, setDisplayed] = useState(false);
   const [settled, setSettled] = useState(!coverImageSource);
-  const placeholderOpacity = useSharedValue(coverImageSource ? 1 : 0);
+  const placeholderOpacity = useSharedValue(1);
   const placeholderStyle = useAnimatedStyle(() => ({
     opacity: placeholderOpacity.value,
   }));
@@ -67,14 +91,23 @@ export const SourceShelfItemCard = memo(function SourceShelfItemCard({
 
   useEffect(() => {
     if (!settled) return;
-    // The sized image stays mounted under an opaque, full-card skeleton. Never
-    // hide the image with display:none or start a separate title/image fade.
+    // Restore the original stationary cover reveal: fade only the full-card
+    // skeleton, never slide or scale the book in the swipe direction. Keep the
+    // sized image mounted throughout, without a second Expo image transition.
     placeholderOpacity.value = withTiming(0, {
       duration: motionTokens.duration.standard,
       easing: Easing.out(Easing.cubic),
       reduceMotion: ReduceMotion.System,
     });
-    return () => cancelAnimation(placeholderOpacity);
+    const subscription = AppState.addEventListener("change", () => {
+      // Fabric can restore initial native props after background retention.
+      cancelAnimation(placeholderOpacity);
+      placeholderOpacity.value = 0;
+    });
+    return () => {
+      subscription.remove();
+      cancelAnimation(placeholderOpacity);
+    };
   }, [placeholderOpacity, settled]);
 
   const generatedCoverKind =
@@ -100,75 +133,77 @@ export const SourceShelfItemCard = memo(function SourceShelfItemCard({
         onPress={() => onSelectItem(item)}
         style={themedStyles.libraryItemShell}
       >
-        <View
-          className="overflow-hidden rounded-[14px] border"
-          style={[
-            themedStyles.libraryItemCover,
-            { backgroundColor: colors.surface.subtle },
-          ]}
-        >
-          {!coverImageSource || (settled && !displayed) ? (
-            <GeneratedCover
-              glyph={getBookMonogram(item.title)}
-              kind={generatedCoverKind}
-              label={getGeneratedCoverLabel(generatedCoverKind, t)}
-              title={item.title}
-            />
-          ) : null}
-          {coverImageSource ? (
-            <CachedCoverImage
-              source={coverImageSource}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              recyclingKey={coverImageUrl}
-              transition={0}
-              onDisplay={handleDisplay}
-              onSettled={handleSettled}
-            />
-          ) : null}
-          {indexState ? (
-            <View
-              accessibilityLabel={t("sources:library.index.statusA11y", {
-                status: indexState.label,
-              })}
-              style={[
-                themedStyles.libraryStatusBadge,
-                indexState.tone === "warning"
-                  ? themedStyles.libraryStatusBadgeWarning
-                  : indexState.tone === "info"
-                    ? themedStyles.libraryStatusBadgeInfo
-                    : themedStyles.libraryStatusBadgeMuted,
-              ]}
-            >
-              <Text
-                style={themedStyles.libraryStatusBadgeText}
-                numberOfLines={1}
+        <View testID="source-shelf-card-content">
+          <View
+            className="overflow-hidden rounded-[14px] border"
+            style={[
+              themedStyles.libraryItemCover,
+              { backgroundColor: colors.surface.subtle },
+            ]}
+          >
+            {!coverImageSource || (settled && !displayed) ? (
+              <GeneratedCover
+                glyph={getBookMonogram(item.title)}
+                kind={generatedCoverKind}
+                label={getGeneratedCoverLabel(generatedCoverKind, t)}
+                title={item.title}
+              />
+            ) : null}
+            {coverImageSource ? (
+              <CachedCoverImage
+                source={coverImageSource}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                recyclingKey={coverImageUrl}
+                transition={0}
+                onDisplay={handleDisplay}
+                onSettled={handleSettled}
+              />
+            ) : null}
+            {indexState ? (
+              <View
+                accessibilityLabel={t("sources:library.index.statusA11y", {
+                  status: indexState.label,
+                })}
+                style={[
+                  themedStyles.libraryStatusBadge,
+                  indexState.tone === "warning"
+                    ? themedStyles.libraryStatusBadgeWarning
+                    : indexState.tone === "info"
+                      ? themedStyles.libraryStatusBadgeInfo
+                      : themedStyles.libraryStatusBadgeMuted,
+                ]}
               >
-                {indexState.label}
-              </Text>
-              {indexState.progressLabel ? (
                 <Text
                   style={themedStyles.libraryStatusBadgeText}
                   numberOfLines={1}
                 >
-                  {indexState.progressLabel}
+                  {indexState.label}
                 </Text>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-        <View style={themedStyles.libraryItemMetadata}>
-          <Text style={themedStyles.libraryItemTitle} numberOfLines={2}>
-            {item.title}
-          </Text>
-          <Text style={themedStyles.libraryItemTime}>
-            {formatShelfItemTime(item, { formatter, t })}
-          </Text>
-          {indexState ? (
-            <Text style={themedStyles.libraryStatusHint} numberOfLines={2}>
-              {indexState.detail}
+                {indexState.progressLabel ? (
+                  <Text
+                    style={themedStyles.libraryStatusBadgeText}
+                    numberOfLines={1}
+                  >
+                    {indexState.progressLabel}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+          <View style={themedStyles.libraryItemMetadata}>
+            <Text style={themedStyles.libraryItemTitle} numberOfLines={2}>
+              {item.title}
             </Text>
-          ) : null}
+            <Text style={themedStyles.libraryItemTime}>
+              {formatShelfItemTime(item, { formatter, t })}
+            </Text>
+            {indexState ? (
+              <Text style={themedStyles.libraryStatusHint} numberOfLines={2}>
+                {indexState.detail}
+              </Text>
+            ) : null}
+          </View>
         </View>
         <Animated.View
           testID="source-shelf-card-placeholder"
@@ -182,4 +217,4 @@ export const SourceShelfItemCard = memo(function SourceShelfItemCard({
       </Pressable>
     </View>
   );
-});
+}

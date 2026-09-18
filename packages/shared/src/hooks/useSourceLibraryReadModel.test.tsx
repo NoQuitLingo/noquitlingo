@@ -15,6 +15,8 @@ import { useSourceLibraryReadModel } from "./useSourceLibraryReadModel";
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 const sourceId = "builtin:reading:local";
+const visualSourceId = "builtin:visual-reading:local";
+let selectedSourceId = sourceId;
 const library = (title = "Book", collection?: string | null) => ({
   sources: [
     {
@@ -66,7 +68,7 @@ function View() {
     cache,
     request,
     locale: "en-US",
-    sourceId,
+    sourceId: selectedSourceId,
     pageSize: 2,
     collectionKey,
     queryClient: runtime.client,
@@ -101,6 +103,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
   collectionKey = null;
+  selectedSourceId = sourceId;
   const log = console.error;
   vi.spyOn(console, "error").mockImplementation((...args) => {
     if (!String(args[0]).includes("react-test-renderer is deprecated"))
@@ -182,6 +185,74 @@ describe("source library content and short-lived state model", () => {
     expect(model.data.sources[0].classification_status).toBeNull();
     expect(model.data.stateFailure).toMatchObject({ code: "unavailable" });
     expect(model.data.isLoading).toBe(false);
+  });
+
+  it("does not project the previous source page while the next source is loading", async () => {
+    runtime.client.setDefaultOptions({
+      queries: {
+        placeholderData: (previous) => previous,
+        retry: false,
+      },
+    });
+    const twoSourceLibrary = {
+      sources: [
+        library("Book").sources[0],
+        {
+          source_db_id: 2,
+          source_id: visualSourceId,
+          source_type: "visual-reading",
+          title: "Comics",
+          items_limit: 2,
+          items_offset: 0,
+          item_count: 1,
+          has_more_items: false,
+          items: [
+            {
+              item_db_id: 2,
+              item_id: "comic",
+              title: "Comic",
+              item_type: "comic_book",
+              mode_capabilities: {},
+            },
+          ],
+        },
+      ],
+    };
+    let finishComic!: (response: Response) => void;
+    request.mockImplementation(async (path) => {
+      const requestedSourceId = new URL(
+        path,
+        "https://backend.test",
+      ).searchParams.get("source_id");
+      if (requestedSourceId === visualSourceId) {
+        return new Promise<Response>((resolve) => {
+          finishComic = resolve;
+        });
+      }
+      return Response.json(twoSourceLibrary);
+    });
+    await mount();
+    expect(model.data.sources[0].items[0].title).toBe("Book");
+
+    selectedSourceId = visualSourceId;
+    await act(async () => {
+      renderer!.update(<View />);
+    });
+    await flush();
+
+    expect(model.data.sourceId).toBe(visualSourceId);
+    expect(
+      model.data.sources.find((source) => source.source_id === visualSourceId)
+        ?.items,
+    ).toEqual([]);
+    expect(model.data.isLoadingMore).toBe(true);
+
+    finishComic(Response.json({ sources: [twoSourceLibrary.sources[1]] }));
+    await flush();
+    expect(
+      model.data.sources.find((source) => source.source_id === visualSourceId)
+        ?.items[0]?.title,
+    ).toBe("Comic");
   });
 
   it("replaces the page family on collection selection and asks the backend to resolve collection membership", async () => {

@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  I18nManager,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -75,10 +76,10 @@ import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 import { LibraryCollectionFilter } from "./LibraryCollectionFilter";
 import { SourceSelectorCard } from "./SourceSelectorCard";
 import { SourceShelfGrid } from "./SourceShelfGrid";
-import { SourceShelfControlsSkeleton } from "./SourceShelfSkeleton";
 import { styles } from "./SourcesScreen.styles";
 import {
   type LibraryCollectionOption,
+  SOURCE_SHELVES,
   formatModeDescription,
   formatModeLabel,
   formatShelfItemTime,
@@ -559,8 +560,13 @@ export function SourcesScreen({
   );
   const accountScopeKeyRef = useRef(accountScopeKey);
   const [activeSourceId, setActiveSourceId] = useState<string | null>(
-    () => initialShelfSessionRef.current?.activeSourceId ?? null,
+    () =>
+      initialShelfSessionRef.current?.activeSourceId ??
+      SOURCE_SHELVES[0].source_id,
   );
+  const activeShelf =
+    SOURCE_SHELVES.find((source) => source.source_id === activeSourceId) ??
+    SOURCE_SHELVES[0];
   const [activeLibraryCollectionKey, setActiveLibraryCollectionKey] = useState<
     string | null
   >(() => initialShelfSessionRef.current?.activeLibraryCollectionKey ?? null);
@@ -644,7 +650,9 @@ export function SourcesScreen({
   );
 
   useEffect(() => {
-    if (library.data.hasDirectory) setActiveSourceId(library.data.sourceId);
+    if (library.data.hasDirectory && library.data.sourceId) {
+      setActiveSourceId(library.data.sourceId);
+    }
   }, [library.data.hasDirectory, library.data.sourceId]);
 
   useEffect(() => {
@@ -655,7 +663,7 @@ export function SourcesScreen({
     shelfScrollOffsetRef.current = 0;
     indexRefreshPollUntilRef.current = null;
     hasPendingReadingIndexesRef.current = false;
-    setActiveSourceId(null);
+    setActiveSourceId(SOURCE_SHELVES[0].source_id);
     setActiveLibraryCollectionKey(null);
     setSelectedItemId(null);
     setShelfSearchQuery("");
@@ -680,9 +688,9 @@ export function SourcesScreen({
 
   const activeSource = useMemo(
     () =>
-      sources.find((source) => source.source_id === library.data.sourceId) ??
+      sources.find((source) => source.source_id === activeShelf.source_id) ??
       null,
-    [library.data.sourceId, sources],
+    [activeShelf.source_id, sources],
   );
 
   const libraryCollectionOptions = useMemo<LibraryCollectionOption[]>(() => {
@@ -908,34 +916,31 @@ export function SourcesScreen({
     };
   }, [accountScopeKey, runIndexPoll, shouldPollReadingIndex]);
 
-  const handleSelectSource = useCallback((sourceId: string) => {
-    shelfScrollOffsetRef.current = 0;
-    setActiveSourceId(sourceId);
-    setActiveLibraryCollectionKey(null);
-    setSelectedItemId(null);
-    setShelfSearchQuery("");
-  }, []);
-
-  const selectSourceWithMotion = useCallback(
+  const handleSelectSource = useCallback(
     (sourceId: string) => {
       if (sourceId === activeSourceId) return;
-      handleSelectSource(sourceId);
+      shelfScrollOffsetRef.current = 0;
+      setActiveSourceId(sourceId);
+      setActiveLibraryCollectionKey(null);
+      setSelectedItemId(null);
+      setShelfSearchQuery("");
     },
-    [activeSourceId, handleSelectSource],
+    [activeSourceId],
   );
 
   const handleCoverGridSourceSwipe = useCallback(
     (releaseX: number) => {
-      const activeSourceIndex = sources.findIndex(
+      const activeSourceIndex = SOURCE_SHELVES.findIndex(
         (source) => source.source_id === activeSourceId,
       );
       if (activeSourceIndex < 0) return;
-      const nextSourceIndex = activeSourceIndex + (releaseX < 0 ? 1 : -1);
-      const nextSource = sources[nextSourceIndex];
+      const forward = I18nManager.isRTL ? releaseX > 0 : releaseX < 0;
+      const nextSourceIndex = activeSourceIndex + (forward ? 1 : -1);
+      const nextSource = SOURCE_SHELVES[nextSourceIndex];
       if (!nextSource) return;
       handleSelectSource(nextSource.source_id);
     },
-    [activeSourceId, handleSelectSource, sources],
+    [activeSourceId, handleSelectSource],
   );
 
   const handleSelectLibraryCollection = useCallback(
@@ -1192,21 +1197,16 @@ export function SourcesScreen({
         onUpload={() => void chooseContentUploadFiles()}
       />
       {feedbackBanner}
-      {loading ? <SourceShelfControlsSkeleton /> : null}
-      {sources.length > 0 ? (
-        <SourceSelectorCard
-          activeSource={activeSource}
-          sources={sources}
-          onSelectSource={selectSourceWithMotion}
-        />
-      ) : null}
-      {activeSource ? (
-        <LibraryShelfSearch
-          onChange={setShelfSearchQuery}
-          query={shelfSearchQuery}
-          sourceType={activeSource.source_type}
-        />
-      ) : null}
+      <SourceSelectorCard
+        activeSourceId={activeShelf.source_id}
+        sources={sources}
+        onSelectSource={handleSelectSource}
+      />
+      <LibraryShelfSearch
+        onChange={setShelfSearchQuery}
+        query={shelfSearchQuery}
+        sourceType={activeShelf.source_type}
+      />
       <LibraryCollectionFilter
         action={
           aiOrganizerSource ? (
@@ -1278,6 +1278,10 @@ export function SourcesScreen({
                   ? t("sources:library.search.loading")
                   : undefined
               }
+              shelfIdentity={JSON.stringify([
+                activeShelf.source_id,
+                activeLibraryCollectionKey,
+              ])}
               onEndReached={handleLoadMoreShelfItems}
               onHorizontalSourceSwipe={handleCoverGridSourceSwipe}
               onScrollOffsetChange={handleShelfScrollOffsetChange}

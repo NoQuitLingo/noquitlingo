@@ -72,6 +72,18 @@ export function useSourceLibraryReadModel({
         ? last.offset + last.source.items.length
         : undefined,
   });
+  const selectedPages = useMemo(() => {
+    const current = pages.data?.pages;
+    if (!current) return undefined;
+    // Query observers and native list updates may briefly overlap page-family
+    // transitions. Never relabel a previous source's page as the newly selected
+    // source while that source's own head is still loading.
+    return current.every(
+      (page) => !page.source || page.source.source_id === selectedId,
+    )
+      ? current
+      : undefined;
+  }, [pages.data, selectedId]);
   const sources = useMemo<LocalSourceLibrarySource[]>(() => {
     return (directory.data?.sources ?? []).map((source) => {
       const classification_status =
@@ -79,8 +91,8 @@ export function useSourceLibraryReadModel({
           ?.classification_status ?? null;
       if (source.source_id !== selectedId)
         return { ...source, classification_status };
-      const first = pages.data?.pages[0]?.source;
-      const last = pages.data?.pages[pages.data.pages.length - 1]?.source;
+      const first = selectedPages?.[0]?.source;
+      const last = selectedPages?.[selectedPages.length - 1]?.source;
       return {
         ...source,
         ...(first
@@ -94,7 +106,7 @@ export function useSourceLibraryReadModel({
         // visible row per item; network offsets still use the raw page lengths.
         items: [
           ...new Map(
-            pages.data?.pages.flatMap((page) =>
+            selectedPages?.flatMap((page) =>
               (page.source?.items ?? []).map(
                 (item) => [item.item_db_id, item] as const,
               ),
@@ -105,7 +117,7 @@ export function useSourceLibraryReadModel({
         classification_status,
       };
     });
-  }, [directory.data, pages.data, selectedId, state.data]);
+  }, [directory.data, selectedId, selectedPages, state.data]);
   const refresh = useCallback(async () => {
     // A directory refresh must not hide existing eligible pages behind a spinner.
     return Promise.all([
@@ -147,11 +159,14 @@ export function useSourceLibraryReadModel({
       sources,
       sourceId: selectedId,
       hasDirectory: Boolean(directory.data),
-      hasPage: Boolean(pages.data) || !selectedId,
+      hasPage: Boolean(selectedPages) || !selectedId,
       isLoadMoreError: pages.isFetchNextPageError,
       isLoading: directory.isLoading && !directory.data,
       isLoadingMore:
-        Boolean(selectedId) && (pages.isLoading || pages.isFetchingNextPage),
+        Boolean(selectedId) &&
+        (pages.isLoading ||
+          pages.isFetchingNextPage ||
+          (!selectedPages && pages.isFetching)),
       isRefreshing:
         directory.isFetching || state.isFetching || pages.isFetching,
       hasNextPage: pages.hasNextPage,

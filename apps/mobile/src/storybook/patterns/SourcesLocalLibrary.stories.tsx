@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import type {
   LocalSourceLibrarySource,
@@ -20,6 +21,49 @@ const meta = {
 export default meta;
 
 const noop = () => {};
+
+function SwipeShelfTransitionPreview({
+  initialSourceIndex,
+}: {
+  initialSourceIndex: number;
+}) {
+  const [sourceIndex, setSourceIndex] = useState(initialSourceIndex);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setLoading(false), 800);
+    return () => clearTimeout(timer);
+  }, [sourceIndex]);
+  const source = sources[sourceIndex]!;
+  const selectSource = (sourceId: string) => {
+    const next = sources.findIndex((entry) => entry.source_id === sourceId);
+    if (next < 0 || next === sourceIndex) return;
+    setLoading(true);
+    setSourceIndex(next);
+  };
+  return (
+    <View className="h-[720px]">
+      <SourceShelfGrid
+        activeSourceType={source.source_type}
+        imageAuthToken={null}
+        isLoading={loading}
+        items={loading ? [] : source.items}
+        shelfIdentity={source.source_id}
+        ListHeaderComponent={
+          <SourceSelectorCard
+            activeSourceId={source.source_id}
+            sources={sources}
+            onSelectSource={selectSource}
+          />
+        }
+        onHorizontalSourceSwipe={(releaseX) => {
+          const next = sources[sourceIndex + (releaseX < 0 ? 1 : -1)];
+          if (next) selectSource(next.source_id);
+        }}
+        onSelectItem={noop}
+      />
+    </View>
+  );
+}
 
 const shelfItems = [
   {
@@ -91,6 +135,7 @@ const sources = [
     items: [
       {
         item_db_id: 201,
+        item_id: "quiet-city-frames",
         source_type: "visual-reading",
         title: "Quiet City Frames",
         mode_capabilities: { visual_reading: "native" },
@@ -105,6 +150,7 @@ const sources = [
     items: [
       {
         item_db_id: 301,
+        item_id: "slow-conversations",
         source_type: "audiobook",
         title: "Slow Conversations",
         mode_capabilities: {
@@ -120,13 +166,13 @@ export const SourceSelectorStates = {
   render: () => (
     <View className="gap-4">
       <SourceSelectorCard
-        activeSource={sources[0]}
+        activeSourceId={sources[0]!.source_id}
         sources={sources}
         onSelectSource={noop}
       />
       <SourceSelectorCard
-        activeSource={null}
-        sources={sources}
+        activeSourceId="builtin:reading:local"
+        sources={[]}
         onSelectSource={noop}
       />
     </View>
@@ -141,6 +187,7 @@ export const ShelfGridStates = {
         imageAuthToken={null}
         isLoading={false}
         items={shelfItems}
+        shelfIdentity="storybook:reading"
         ListHeaderComponent={
           <View className="px-4 pt-4">
             <SourcesPageTitle
@@ -157,6 +204,41 @@ export const ShelfGridStates = {
   ),
 };
 
+export const SwipeForwardShelfEntrance = {
+  render: () => <SwipeShelfTransitionPreview initialSourceIndex={0} />,
+};
+
+export const SwipeBackwardShelfEntrance = {
+  render: () => <SwipeShelfTransitionPreview initialSourceIndex={1} />,
+};
+
+export const ColdStartNavigation = {
+  render: () => (
+    <View className="h-[720px]">
+      <SourceShelfGrid
+        activeSourceType="reading"
+        imageAuthToken={null}
+        isLoading
+        items={[]}
+        shelfIdentity="storybook:cold-start"
+        ListHeaderComponent={
+          <SourceSelectorCard
+            activeSourceId="builtin:reading:local"
+            sources={[]}
+            onSelectSource={noop}
+          />
+        }
+        onSelectItem={noop}
+      />
+    </View>
+  ),
+};
+
+export const ColdStartNavigationDark = {
+  ...ColdStartNavigation,
+  parameters: { theme: "dark" },
+};
+
 export const LoadingAndEmptyStates = {
   render: () => (
     <View className="gap-4">
@@ -170,6 +252,7 @@ export const LoadingAndEmptyStates = {
           imageAuthToken={null}
           isLoading
           items={[]}
+          shelfIdentity="storybook:loading"
           onSelectItem={noop}
         />
       </View>
@@ -185,6 +268,7 @@ export const RetainedShelfRefreshing = {
         imageAuthToken={null}
         isLoading={false}
         items={shelfItems}
+        shelfIdentity="storybook:refreshing"
         ListHeaderComponent={
           <View className="px-4 pt-4">
             <SourcesPageTitle
@@ -208,6 +292,7 @@ export const RetainedShelfRefreshFailed = {
         imageAuthToken={null}
         isLoading={false}
         items={shelfItems}
+        shelfIdentity="storybook:refresh-failed"
         ListHeaderComponent={
           <View className="px-4 pt-4">
             <SourcesPageTitle

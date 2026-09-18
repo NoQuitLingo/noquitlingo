@@ -13,11 +13,16 @@ export type SourcesLocalization = {
   t: I18nRuntime["t"];
 };
 
-export const BUILTIN_LOCAL_SOURCE_IDS = new Set([
-  "builtin:reading:local",
-  "builtin:visual-reading:local",
-  "builtin:audiobook:local",
-]);
+/** Built-in navigation exists independently of the account-scoped directory. */
+export const SOURCE_SHELVES = [
+  { source_id: "builtin:reading:local", source_type: "reading" },
+  { source_id: "builtin:visual-reading:local", source_type: "visual-reading" },
+  { source_id: "builtin:audiobook:local", source_type: "audiobook" },
+] as const;
+
+export const BUILTIN_LOCAL_SOURCE_IDS = new Set<string>(
+  SOURCE_SHELVES.map((source) => source.source_id),
+);
 
 export const isBuiltinLocalSource = (source: LocalSourceLibrarySource) =>
   BUILTIN_LOCAL_SOURCE_IDS.has(source.source_id);

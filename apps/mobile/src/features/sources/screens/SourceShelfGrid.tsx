@@ -8,9 +8,11 @@ import {
 } from "react-native";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import {
+  createContext,
   memo,
   type ReactElement,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -39,9 +41,16 @@ const SOURCE_SWIPE_Y_FAILURE = 28;
 type SourceShelfRow = {
   items: SourceShelfItem[];
   key: number | string;
+  shelfIdentity: string;
 };
 
-const LOADING_SHELF_ROWS: SourceShelfRow[] = [
+// LegendList publishes recycled data after committing its header. Context
+// reaches retained rows in the selection commit, before that later publication.
+const SelectedShelfContext = createContext<string | null>(null);
+const getShelfRowKey = (row: SourceShelfRow) =>
+  `${row.shelfIdentity}:${String(row.key)}`;
+
+const LOADING_SHELF_ROWS: Omit<SourceShelfRow, "shelfIdentity">[] = [
   { key: "loading-0", items: [] },
   { key: "loading-1", items: [] },
 ];
@@ -55,6 +64,7 @@ type SourceShelfGridProps = {
   isLoading: boolean;
   items: SourceShelfItem[];
   loadingMessage?: string;
+  shelfIdentity: string;
   initialScrollOffset?: number;
   ListHeaderComponent?: ReactElement | null;
   ListFooterComponent?: ReactElement | null;
@@ -73,6 +83,7 @@ export function SourceShelfGrid({
   isLoading,
   items,
   loadingMessage,
+  shelfIdentity,
   initialScrollOffset = 0,
   ListHeaderComponent,
   ListFooterComponent,
@@ -125,7 +136,9 @@ export function SourceShelfGrid({
   );
 
   const rows = useMemo(() => {
-    if (isLoading && items.length === 0) return LOADING_SHELF_ROWS;
+    if (isLoading && items.length === 0) {
+      return LOADING_SHELF_ROWS.map((row) => ({ ...row, shelfIdentity }));
+    }
     const nextRows: SourceShelfRow[] = [];
     for (
       let index = 0;
@@ -137,10 +150,11 @@ export function SourceShelfGrid({
       nextRows.push({
         items: items.slice(index, index + SOURCE_SHELF_COLUMN_COUNT),
         key: firstItem.item_db_id,
+        shelfIdentity,
       });
     }
     return nextRows;
-  }, [isLoading, items]);
+  }, [isLoading, items, shelfIdentity]);
 
   const renderItem = useCallback(
     ({ item: row }: { item: SourceShelfRow }) =>
@@ -151,6 +165,8 @@ export function SourceShelfGrid({
           activeSourceType={activeSourceType}
           imageAuthToken={imageAuthToken}
           items={row.items}
+          shelfIdentity={row.shelfIdentity}
+          loadingMessage={resolvedLoadingMessage}
           onHorizontalSourceSwipe={onHorizontalSourceSwipe}
           onSelectItem={handleSelectItem}
         />
@@ -184,35 +200,38 @@ export function SourceShelfGrid({
   }, [items.length, initialScrollOffset, restoreScrollOffset]);
 
   return (
-    <LegendList
-      ref={listRef}
-      data={rows}
-      testID="source-shelf-grid"
-      keyExtractor={(row) => String(row.key)}
-      renderItem={renderItem}
-      ListEmptyComponent={renderEmpty}
-      ListHeaderComponent={ListHeaderComponent}
-      ListFooterComponent={ListFooterComponent}
-      contentContainerStyle={[
-        themedStyles.libraryListContent,
-        contentContainerStyle,
-      ]}
-      // LegendList v3 treats even zero as an initial-scroll session. After a
-      // paged shelf transitions through empty data, that session can leave its
-      // recycled item layer at opacity 0 while the rows remain pressable.
-      initialScrollOffset={legendListInitialScrollOffset}
-      keyboardShouldPersistTaps="handled"
-      // Search filtering reinserts rows; anchoring them makes the list header jump.
-      maintainVisibleContentPosition={false}
-      onEndReached={onEndReached}
-      onEndReachedThreshold={0.6}
-      onLoad={restoreScrollOffset}
-      onScroll={handleScroll}
-      scrollEventThrottle={16}
-      recycleItems
-      drawDistance={900}
-      estimatedItemSize={250}
-    />
+    <SelectedShelfContext.Provider value={shelfIdentity}>
+      <LegendList
+        ref={listRef}
+        data={rows}
+        testID="source-shelf-grid"
+        extraData={shelfIdentity}
+        keyExtractor={getShelfRowKey}
+        renderItem={renderItem}
+        ListEmptyComponent={renderEmpty}
+        ListHeaderComponent={ListHeaderComponent}
+        ListFooterComponent={ListFooterComponent}
+        contentContainerStyle={[
+          themedStyles.libraryListContent,
+          contentContainerStyle,
+        ]}
+        // LegendList v3 treats even zero as an initial-scroll session. After a
+        // paged shelf transitions through empty data, that session can leave its
+        // recycled item layer at opacity 0 while the rows remain pressable.
+        initialScrollOffset={legendListInitialScrollOffset}
+        keyboardShouldPersistTaps="handled"
+        // Search filtering reinserts rows; anchoring them makes the list header jump.
+        maintainVisibleContentPosition={false}
+        onEndReached={onEndReached}
+        onEndReachedThreshold={0.6}
+        onLoad={restoreScrollOffset}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+        recycleItems
+        drawDistance={900}
+        estimatedItemSize={250}
+      />
+    </SelectedShelfContext.Provider>
   );
 }
 
@@ -220,6 +239,8 @@ type SourceShelfGridRowProps = {
   activeSourceType?: SourceType;
   imageAuthToken: string | null;
   items: SourceShelfItem[];
+  shelfIdentity: string;
+  loadingMessage: string;
   onHorizontalSourceSwipe?: (releaseX: number) => void;
   onSelectItem: (item: SourceShelfItem) => void;
 };
@@ -228,9 +249,12 @@ const SourceShelfGridRow = memo(function SourceShelfGridRow({
   activeSourceType,
   imageAuthToken,
   items,
+  shelfIdentity,
+  loadingMessage,
   onHorizontalSourceSwipe,
   onSelectItem,
 }: SourceShelfGridRowProps) {
+  const selectedShelfIdentity = useContext(SelectedShelfContext);
   const themedStyles = useThemedStyles(styles);
   const horizontalSourceSwipeGesture = useMemo(
     () =>
@@ -258,6 +282,10 @@ const SourceShelfGridRow = memo(function SourceShelfGridRow({
         }),
     [onHorizontalSourceSwipe],
   );
+
+  if (shelfIdentity !== selectedShelfIdentity) {
+    return <SourceShelfSkeletonRow label={loadingMessage} />;
+  }
 
   return (
     <GestureDetector gesture={horizontalSourceSwipeGesture}>

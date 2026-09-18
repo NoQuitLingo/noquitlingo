@@ -237,7 +237,11 @@ export function useClientReadInfiniteQuery<T, P>({
     [cache, client, domain, identity, key, scope],
   );
 
-  const pages = query.data?.pages;
+  // Placeholder pages belong to the observer's previous resource identity.
+  // Never project them into a newly selected shelf/filter while its own head is
+  // loading; the old cards would otherwise be rendered as members of the new
+  // page family.
+  const pages = query.isPlaceholderData ? undefined : query.data?.pages;
   // A mounted list keeps its admitted prefix. A new observer must still check
   // the age of detached snapshots; a new head cannot inherit old admission.
   const admitted = useRef({ identity, lineage: pages?.[0]?.lineage, count: 0 });

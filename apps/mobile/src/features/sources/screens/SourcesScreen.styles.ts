@@ -132,6 +132,13 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
   sourceSegmentButtonInactive: {
     backgroundColor: "transparent",
   },
+  sourceSegmentCountSlot: {
+    minWidth: 26,
+    alignItems: "center",
+  },
+  sourceSegmentCountPending: {
+    opacity: 0,
+  },
   sourceSegmentCountActive: {
     borderRadius: 999,
     paddingHorizontal: 6,

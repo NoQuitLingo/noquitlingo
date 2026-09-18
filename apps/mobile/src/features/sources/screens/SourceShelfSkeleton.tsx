@@ -19,37 +19,6 @@ export function SourceShelfSkeletonCover() {
   );
 }
 
-export function SourceShelfControlsSkeleton() {
-  const themedStyles = useThemedStyles(styles);
-  const themedShelfStyles = useThemedStyles(shelfStyles);
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <View style={themedShelfStyles.sourceSelectorSection}>
-        <View style={themedShelfStyles.sourceSegmentedControl}>
-          {[0, 1, 2].map((key) => (
-            <View key={key} style={themedShelfStyles.sourceSegmentButton}>
-              <View style={themedStyles.controlLabel} />
-            </View>
-          ))}
-        </View>
-      </View>
-      <View style={themedShelfStyles.librarySearchSection}>
-        <View style={themedShelfStyles.librarySearchShell}>
-          <View style={themedStyles.controlLabel} />
-        </View>
-      </View>
-      <View style={themedStyles.collectionRow}>
-        {[0, 1, 2].map((key) => (
-          <View key={key} style={themedStyles.collectionChip} />
-        ))}
-      </View>
-    </View>
-  );
-}
-
 export function SourceShelfSkeletonCard() {
   const themedStyles = useThemedStyles(styles);
   const themedShelfStyles = useThemedStyles(shelfStyles);
@@ -122,25 +91,6 @@ const styles = createThemedStyles(({ colors }) => ({
     position: "absolute",
     bottom: 20,
     start: 16,
-  },
-  controlLabel: {
-    backgroundColor: colors.surface.subtle,
-    borderRadius: 6,
-    height: 10,
-    width: "60%",
-  },
-  collectionRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 14,
-  },
-  collectionChip: {
-    backgroundColor: colors.surface.raised,
-    borderColor: colors.border.subtle,
-    borderWidth: 1,
-    borderRadius: 999,
-    height: 34,
-    width: 90,
   },
   titleRows: {
     height: 40,

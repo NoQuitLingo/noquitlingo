@@ -56,7 +56,7 @@ function renderWithProviders(element: React.ReactElement) {
 
 const sourcesScreenMocks = vi.hoisted(() => ({
   accessTokenListener: null as ((token: string | null) => void) | null,
-  appStateChangeListener: null as ((state: string) => void) | null,
+  appStateChangeListeners: new Set<(state: string) => void>(),
   back: vi.fn(),
   getAccessToken: vi.fn(),
   push: vi.fn(),
@@ -93,13 +93,10 @@ vi.mock("react-native", async () => {
       currentState: "active",
       addEventListener: vi.fn(
         (_event: string, listener: (state: string) => void) => {
-          sourcesScreenMocks.appStateChangeListener = listener;
+          sourcesScreenMocks.appStateChangeListeners.add(listener);
           return {
-            remove: () => {
-              if (sourcesScreenMocks.appStateChangeListener === listener) {
-                sourcesScreenMocks.appStateChangeListener = null;
-              }
-            },
+            remove: () =>
+              sourcesScreenMocks.appStateChangeListeners.delete(listener),
           };
         },
       ),
@@ -530,7 +527,7 @@ describe("SourcesScreen local library", () => {
     installLibraryFixtureTransport();
     activityProbe.clear();
     sourcesScreenMocks.accessTokenListener = null;
-    sourcesScreenMocks.appStateChangeListener = null;
+    sourcesScreenMocks.appStateChangeListeners.clear();
     sourcesScreenMocks.back.mockReset();
     sourcesScreenMocks.getAccessToken.mockReset();
     sourcesScreenMocks.getAccessToken.mockResolvedValue(null);
@@ -586,6 +583,32 @@ describe("SourcesScreen local library", () => {
       await Promise.resolve();
     });
   };
+
+  it("shows usable Books, Comics and Audio navigation before the first directory response", async () => {
+    let resolveDirectory!: (value: typeof localLibrary) => void;
+    sourcesScreenMocks.getLocalSourceLibrary.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveDirectory = resolve;
+        }),
+    );
+
+    await renderSourcesScreen();
+
+    expect(screen.getByLabelText("Books")).toBeTruthy();
+    expect(screen.getByLabelText("Comics")).toBeTruthy();
+    expect(screen.getByLabelText("Audio")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Comics"));
+    expect(
+      screen.getByLabelText("Comics").props.accessibilityState.selected,
+    ).toBe(true);
+
+    await act(async () => resolveDirectory(localLibrary));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Open Comic One")).toBeTruthy(),
+    );
+    expect(screen.queryByText("Book One")).toBeNull();
+  });
 
   it("opens the global upload picker from the Sources header", async () => {
     await renderSourcesScreen();
@@ -1252,12 +1275,16 @@ describe("SourcesScreen local library", () => {
     });
 
     await act(async () => {
-      sourcesScreenMocks.appStateChangeListener?.("background");
+      sourcesScreenMocks.appStateChangeListeners.forEach((listener) =>
+        listener("background"),
+      );
     });
     currentToken = "rotated-token";
     tokenExpired = true;
     await act(async () => {
-      sourcesScreenMocks.appStateChangeListener?.("active");
+      sourcesScreenMocks.appStateChangeListeners.forEach((listener) =>
+        listener("active"),
+      );
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -1298,16 +1325,19 @@ describe("SourcesScreen local library", () => {
         items: [],
       })),
     };
+    let resolveComicShelf!: (value: typeof localLibrary) => void;
     sourcesScreenMocks.getLocalSourceLibrary
       .mockResolvedValueOnce(pagedLibrary)
       .mockResolvedValueOnce({
         ...localLibrary,
         sources: [{ ...localLibrary.sources[0], has_more_items: false }],
       })
-      .mockResolvedValueOnce({
-        ...localLibrary,
-        sources: [{ ...localLibrary.sources[1], has_more_items: false }],
-      });
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveComicShelf = resolve;
+          }),
+      );
 
     await renderSourcesScreen();
     await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
@@ -1318,20 +1348,33 @@ describe("SourcesScreen local library", () => {
     fireEvent.press(screen.getByLabelText("Comics shelf, 1 item"));
 
     await waitFor(() =>
+      expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(
+        3,
+        {
+          collectionKey: null,
+          itemsLimit: 36,
+          itemsOffset: 0,
+          sourceId: "builtin:visual-reading:local",
+        },
+      ),
+    );
+    expect(screen.queryByText("Book One")).toBeNull();
+    expect(screen.getByTestId("source-shelf-grid").props.extraData).toBe(
+      JSON.stringify(["builtin:visual-reading:local", null]),
+    );
+
+    await act(async () => {
+      resolveComicShelf({
+        ...localLibrary,
+        sources: [{ ...localLibrary.sources[1], has_more_items: false }],
+      });
+    });
+    await waitFor(() =>
       expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0),
     );
     expect(
       screen.getByTestId("source-shelf-grid").props.initialScrollOffset,
     ).toBeUndefined();
-    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(
-      3,
-      {
-        collectionKey: null,
-        itemsLimit: 36,
-        itemsOffset: 0,
-        sourceId: "builtin:visual-reading:local",
-      },
-    );
   });
 
   it("does not wrap the shelf header in horizontal motion", async () => {

@@ -1,5 +1,5 @@
 import React from "react";
-import { View } from "react-native";
+import { I18nManager, StyleSheet, View } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { ReduceMotion, withTiming } from "react-native-reanimated";
 import type { SourceShelfItem } from "@lumoralingo/api";
@@ -27,6 +27,9 @@ jest.mock("../../../utils/navHelpers", () => ({
 }));
 jest.mock("react-native-reanimated", () => ({
   ...require("react-native-reanimated/mock"),
+  // The stock mock allocates a new value on every render; the native hook keeps
+  // one per mount. Preserve that contract when checking animation replay.
+  useSharedValue: (value: number) => require("react").useRef({ value }).current,
   withTiming: jest.fn((value) => value),
 }));
 
@@ -44,6 +47,16 @@ const card = (item: SourceShelfItem) => (
   <View>
     <SourceShelfItemCard
       key={JSON.stringify([item.item_db_id, item.cover_url])}
+      activeSourceType="reading"
+      imageAuthToken={null}
+      item={item}
+      onSelectItem={jest.fn()}
+    />
+  </View>
+);
+const recycledCard = (item: SourceShelfItem) => (
+  <View>
+    <SourceShelfItemCard
       activeSourceType="reading"
       imageAuthToken={null}
       item={item}
@@ -94,6 +107,76 @@ it("sizes the mounted image and full-card placeholder, then reveals once native 
   expect(screen.getByTestId("shelf-native-cover")).toBe(image);
 });
 
+it.each([false, true])(
+  "fades slow covers in place without a slide or zoom (RTL: %s)",
+  (rtl) => {
+    jest.useFakeTimers();
+    const originalRTL = I18nManager.isRTL;
+    I18nManager.isRTL = rtl;
+    const expectStationary = () => {
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("source-shelf-card-content").props.style,
+        )?.transform,
+      ).toBeUndefined();
+      expect(
+        StyleSheet.flatten(placeholder().props.style)?.transform,
+      ).toBeUndefined();
+    };
+    try {
+      const { rerender } = render(recycledCard(book(1)));
+      const image = screen.getByTestId("shelf-native-cover");
+      expectStationary();
+      expect(placeholder()).toHaveStyle({ opacity: 1 });
+      act(() => jest.advanceTimersByTime(1500));
+      // Metadata and token updates must not consume an image-ready fade.
+      rerender(
+        <View>
+          <SourceShelfItemCard
+            activeSourceType="reading"
+            imageAuthToken="refreshed-token"
+            item={book(1)}
+            onSelectItem={jest.fn()}
+          />
+        </View>,
+      );
+      expectStationary();
+      expect(withTiming).not.toHaveBeenCalled();
+      expect(screen.getByTestId("shelf-native-cover")).toBe(image);
+      fireEvent(image, "display");
+      expect(withTiming).toHaveBeenCalledWith(
+        0,
+        expect.objectContaining({
+          duration: motionTokens.duration.standard,
+          reduceMotion: ReduceMotion.System,
+        }),
+      );
+      rerender(recycledCard(book(1)));
+      expect(placeholder()).toHaveStyle({ opacity: 0 });
+      expectStationary();
+      expect(withTiming).toHaveBeenCalledTimes(1);
+    } finally {
+      I18nManager.isRTL = originalRTL;
+      jest.useRealTimers();
+    }
+  },
+);
+
+it("animates generated covers too and does not replay for unchanged metadata", () => {
+  const item = { ...book(1), cover_url: null };
+  const { rerender } = render(recycledCard(item));
+  expect(
+    screen.getByLabelText("Generated cover for Book 1, Book"),
+  ).toBeTruthy();
+  expect(withTiming).toHaveBeenCalledTimes(1);
+  expect(withTiming).toHaveBeenCalledWith(
+    0,
+    expect.objectContaining({ reduceMotion: ReduceMotion.System }),
+  );
+  rerender(recycledCard({ ...item }));
+  expect(withTiming).toHaveBeenCalledTimes(1);
+});
+
 it("settles terminal unavailability to a local generated cover and reveals the card", () => {
   render(card(book(1)));
   expect(
@@ -118,4 +201,21 @@ it("resets a recycled card and ignores the previous image's late display callbac
   expect(
     screen.getByRole("button", { name: "Open Book 2 details" }),
   ).toBeTruthy();
+});
+
+it("resets cover readiness when the virtualized row reuses the same card component", () => {
+  const { rerender } = render(recycledCard(book(1)));
+  fireEvent(screen.getByTestId("shelf-native-cover"), "display");
+  expect(withTiming).toHaveBeenCalledTimes(1);
+  jest.mocked(withTiming).mockClear();
+  const oldDisplay = screen.getByTestId("shelf-native-cover").props.onDisplay;
+
+  rerender(recycledCard(book(2)));
+
+  expect(placeholder()).toHaveStyle({ opacity: 1 });
+  jest.mocked(withTiming).mockClear();
+  act(() => oldDisplay());
+  expect(withTiming).not.toHaveBeenCalled();
+  fireEvent(screen.getByTestId("shelf-native-cover"), "display");
+  expect(withTiming).toHaveBeenCalledTimes(1);
 });
