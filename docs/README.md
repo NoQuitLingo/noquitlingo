@@ -40,6 +40,7 @@
 - [Desktop Linux sandbox and `.deb` release](playbooks/desktop-linux-sandbox-release.md)
 - [Design tokens](playbooks/design-tokens-best-practices.md)
 - [Content source library](playbooks/content-source-subscriptions-v1.md)
+- [Managed learning-content uploads](playbooks/content-upload.md)
 - [PDF runtime](playbooks/pdf-runtime.md)
 
 ## Choosing Where A Document Belongs

@@ -27,6 +27,12 @@ class AuthenticatedPrincipal:
     user_id: int
 
 
+@dataclass(frozen=True, slots=True)
+class UserAccessContext:
+    user_id: str
+    is_admin_or_local: bool
+
+
 def _is_local_profile_auth_enabled() -> bool:
     return is_desktop_local_sqlite_database(
         database_url=settings.DATABASE_URL,
@@ -137,6 +143,35 @@ async def get_optional_current_user_id(
     if principal:
         return str(principal.user_id)
     return resolve_local_profile_user_id(local_profile_id)
+
+
+async def get_current_user_access(
+    user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+) -> UserAccessContext:
+    """Return the authenticated ID plus the reusable admin/local capability."""
+
+    normalized_user_id = str(user_id)
+    if normalized_user_id.startswith("local:"):
+        return UserAccessContext(
+            user_id=normalized_user_id,
+            is_admin_or_local=True,
+        )
+
+    try:
+        account_id = int(normalized_user_id)
+    except ValueError:
+        return UserAccessContext(
+            user_id=normalized_user_id,
+            is_admin_or_local=False,
+        )
+
+    async with open_async_session(session_factory) as db:
+        role = await db.scalar(select(User.role).where(User.id == account_id))
+    return UserAccessContext(
+        user_id=normalized_user_id,
+        is_admin_or_local=role == "admin",
+    )
 
 
 async def get_current_user_id_with_access_or_refresh(

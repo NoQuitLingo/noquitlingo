@@ -28,6 +28,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (4, "audiobook-transcription-jobs-v1"),
     (5, "podcast-transcript-revision-v1"),
     (6, "comic-ocr-job-revision-v1"),
+    (7, "content-upload-assets-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -852,6 +853,22 @@ async def ensure_local_sqlite_schema(
                             "ALTER TABLE content_ocr_jobs ADD COLUMN document_revision TEXT"
                         )
                     )
+            elif revision == 7:
+                from app.models.content.content_upload_orm import (
+                    ContentUploadAsset,
+                    ContentUploadClaim,
+                )
+
+                await conn.run_sync(
+                    lambda connection: ContentUploadAsset.__table__.create(
+                        connection, checkfirst=True
+                    )
+                )
+                await conn.run_sync(
+                    lambda connection: ContentUploadClaim.__table__.create(
+                        connection, checkfirst=True
+                    )
+                )
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

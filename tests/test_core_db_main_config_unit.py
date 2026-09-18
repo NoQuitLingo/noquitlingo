@@ -194,6 +194,42 @@ def test_podcast_artwork_cache_cleanup_settings_defaults(monkeypatch):
     assert settings.PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED is True
 
 
+def test_content_upload_settings_defaults(monkeypatch):
+    for name in (
+        "CONTENT_UPLOADS_ENABLED",
+        "CONTENT_UPLOAD_MAX_BYTES",
+        "CONTENT_UPLOAD_MAX_ACTIVE_PER_USER",
+        "CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL",
+        "CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR",
+        "CONTENT_UPLOAD_MIN_FREE_BYTES",
+        "CONTENT_UPLOAD_STALE_PART_SECONDS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.CONTENT_UPLOADS_ENABLED is True
+    assert settings.CONTENT_UPLOAD_MAX_BYTES == 256 * 1024 * 1024
+    assert settings.CONTENT_UPLOAD_MAX_ACTIVE_PER_USER == 1
+    assert settings.CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL == 2
+    assert settings.CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR == 10
+    assert settings.CONTENT_UPLOAD_MIN_FREE_BYTES == 2 * 1024 * 1024 * 1024
+    assert settings.CONTENT_UPLOAD_STALE_PART_SECONDS == 24 * 60 * 60
+
+
+def test_content_upload_settings_reject_invalid_admission_values():
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, CONTENT_UPLOAD_MAX_BYTES=0)
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL=0)
+    with pytest.raises(ValueError, match="cannot exceed"):
+        Settings(
+            _env_file=None,
+            CONTENT_UPLOAD_MAX_ACTIVE_PER_USER=3,
+            CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL=2,
+        )
+
+
 def test_background_work_cap_settings_defaults(monkeypatch):
     for name in (
         "TRANSCRIPTION_MAX_CONCURRENT_JOBS",

@@ -253,6 +253,9 @@ def _record_older_schema(database, revision):
             db.execute("ALTER TABLE podcast_episodes DROP COLUMN transcript_revision")
         if revision < 6:
             db.execute("ALTER TABLE content_ocr_jobs DROP COLUMN document_revision")
+        if revision < 7:
+            db.execute("DROP TABLE content_upload_claims")
+            db.execute("DROP TABLE content_upload_assets")
         db.execute(
             "DELETE FROM local_schema_migrations WHERE revision > ?", (revision,)
         )

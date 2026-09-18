@@ -3,7 +3,7 @@ import os
 from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
 from typing import Annotated
-from pydantic import field_validator, Field, AliasChoices
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.db.local_schema import DEFAULT_LOCAL_SCHEMA_MARKER
@@ -67,6 +67,25 @@ class Settings(BaseSettings):
     # App Paths
     USER_HOME: Path = Field(default_factory=_default_user_home)
     CONTENT_ROOT: str = ""
+    CONTENT_UPLOADS_ENABLED: bool = True
+    CONTENT_UPLOAD_MAX_BYTES: int = Field(
+        default=256 * 1024 * 1024,
+        ge=1,
+        le=4 * 1024 * 1024 * 1024,
+    )
+    CONTENT_UPLOAD_MAX_ACTIVE_PER_USER: int = Field(default=1, ge=1, le=64)
+    CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL: int = Field(default=2, ge=1, le=256)
+    CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR: int = Field(default=10, ge=1, le=100_000)
+    CONTENT_UPLOAD_MIN_FREE_BYTES: int = Field(
+        default=2 * 1024 * 1024 * 1024,
+        ge=0,
+        le=16 * 1024 * 1024 * 1024 * 1024,
+    )
+    CONTENT_UPLOAD_STALE_PART_SECONDS: int = Field(
+        default=24 * 60 * 60,
+        ge=60,
+        le=30 * 24 * 60 * 60,
+    )
     EBOOK_CONVERT_BINARY: str = ""
     EBOOK_CONVERT_TIMEOUT_SECONDS: int = 300
     COMIC_ARCHIVE_TOOL: str = ""
@@ -117,6 +136,18 @@ class Settings(BaseSettings):
         if value is None or (isinstance(value, str) and not value.strip()):
             return _default_user_home()
         return value
+
+    @model_validator(mode="after")
+    def validate_content_upload_admission(self):
+        if (
+            self.CONTENT_UPLOAD_MAX_ACTIVE_PER_USER
+            > self.CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL
+        ):
+            raise ValueError(
+                "CONTENT_UPLOAD_MAX_ACTIVE_PER_USER cannot exceed "
+                "CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL"
+            )
+        return self
 
     # LLM Settings
     LLM_PROVIDER: str = "deepseek"

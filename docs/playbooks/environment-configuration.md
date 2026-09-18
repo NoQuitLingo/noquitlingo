@@ -52,6 +52,33 @@ USER_HOME=
 CONTENT_ROOT=
 ```
 
+## Managed Learning-Content Uploads
+
+Authenticated EPUB/PDF/MOBI/AZW/AZW3 imports are enabled by default and publish
+into the shared Reading source. MOBI/AZW/AZW3 also require the existing Calibre
+`ebook-convert` runtime. These controls bound one-shot multipart ingestion and
+staging cleanup:
+
+```env
+CONTENT_UPLOADS_ENABLED=true
+CONTENT_UPLOAD_MAX_BYTES=268435456
+CONTENT_UPLOAD_MAX_ACTIVE_PER_USER=1
+CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL=2
+CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR=10
+CONTENT_UPLOAD_MIN_FREE_BYTES=2147483648
+CONTENT_UPLOAD_STALE_PART_SECONDS=86400
+```
+
+Admission and hourly counters are process-local and assume the supported
+single-App runtime. Revisit them before adding App replicas. The free-space
+reserve applies to the filesystem containing `CONTENT_ROOT`; lowering it shifts
+capacity risk to the operator. Final uploads are durable content, not cache.
+See `docs/playbooks/content-upload.md` for lifecycle, recovery, privacy, and
+coordinated backup requirements.
+
+For installed Self-host, edit `/opt/lumoralingo/shared/.env` and recreate App;
+`docker restart` does not apply changed limits.
+
 ## LLM Request-Body Logging
 
 `LLM_REQUEST_BODY_LOGGING_ENABLED` defaults to `false`. Provider, model, latency,

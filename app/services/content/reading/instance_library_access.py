@@ -24,6 +24,17 @@ def source_item_format(item: Any) -> str | None:
     return value.lower() if value else None
 
 
+def is_managed_upload_reading_book(item: Any) -> bool:
+    detail = source_item_detail(item)
+    digest = _clean_string(detail.get("upload_asset_sha256"))
+    return bool(
+        detail.get("ingest_origin") == "user_upload"
+        and digest
+        and len(digest) == 64
+        and all(character in "0123456789abcdef" for character in digest.lower())
+    )
+
+
 def is_instance_library_reading_book(source: Any, item: Any) -> bool:
     """Return whether a SourceItem is a scanner-managed instance Reading book."""
 

@@ -8,6 +8,10 @@ async def invalidate_statistics(user_id: str) -> None:
     await cache_service.bump_version("stats", user_id)
 
 
+async def invalidate_content(user_id: str) -> None:
+    await cache_service.bump_version("content", user_id)
+
+
 async def invalidate_review_study_time(user_id: str) -> None:
     await cache_service.bump_version_throttled(
         "review",

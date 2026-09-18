@@ -10,8 +10,23 @@ from fastapi.testclient import TestClient
 from app import app_factory
 
 
+_START_CONTENT_UPLOAD_RECOVERY = app_factory._start_content_upload_recovery
+
+
 async def _no_stale_podcast_jobs() -> int:
     return 0
+
+
+@pytest.fixture(autouse=True)
+def _stub_content_upload_recovery(monkeypatch):
+    class _NoopUploadModule:
+        async def shutdown(self):
+            return None
+
+    async def _start():
+        return _NoopUploadModule(), 0
+
+    monkeypatch.setattr(app_factory, "_start_content_upload_recovery", _start)
 
 
 def test_is_debug_enabled(monkeypatch):
@@ -167,6 +182,41 @@ async def test_reconcile_stale_podcast_transcription_jobs_uses_isolated_session(
 
     assert count == 2
     assert calls == [session]
+
+
+@pytest.mark.asyncio
+async def test_content_upload_startup_recovery_uses_shared_session_factory(
+    monkeypatch,
+):
+    from app.core import db as db_module
+    from app.services.content.upload import module as upload_module
+
+    calls = []
+    session_factory = object()
+
+    class _UploadModule:
+        async def resume_pending(self):
+            calls.append("resume")
+            return 2
+
+        async def shutdown(self):
+            calls.append("shutdown")
+
+    created = _UploadModule()
+
+    def build(factory):
+        assert factory is session_factory
+        calls.append("build")
+        return created
+
+    monkeypatch.setattr(db_module, "AsyncSessionLocal", session_factory)
+    monkeypatch.setattr(upload_module, "build_content_upload_module", build)
+
+    module, resumed = await _START_CONTENT_UPLOAD_RECOVERY()
+
+    assert module is created
+    assert resumed == 2
+    assert calls == ["build", "resume"]
 
 
 def test_exception_handlers_and_remote_log_route(monkeypatch):

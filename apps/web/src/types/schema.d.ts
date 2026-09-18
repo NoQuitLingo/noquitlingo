@@ -749,6 +749,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Content Uploads */
+        get: operations["list_content_uploads_api_content_uploads_get"];
+        put?: never;
+        /** Create Content Upload */
+        post: operations["create_content_upload_api_content_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/uploads/{upload_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Content Upload */
+        get: operations["get_content_upload_api_content_uploads__upload_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/uploads/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Content Upload Asset */
+        delete: operations["remove_content_upload_asset_api_content_uploads_assets__asset_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/plain-text/import": {
         parameters: {
             query?: never;
@@ -6148,6 +6200,80 @@ export interface components {
             collections?: {
                 [key: string]: components["schemas"]["SourceCollectionSummary"];
             };
+        };
+        /** ContentUploadError */
+        ContentUploadError: {
+            /** Code */
+            code: string;
+            /**
+             * Retryable
+             * @default false
+             */
+            retryable: boolean;
+        };
+        /** ContentUploadListResponse */
+        ContentUploadListResponse: {
+            /** Items */
+            items: components["schemas"]["ContentUploadResponse"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** ContentUploadRemovalResponse */
+        ContentUploadRemovalResponse: {
+            /** Asset Id */
+            asset_id: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "removed";
+            /** Retained Claims */
+            retained_claims: number;
+            /**
+             * Learning Data Retained
+             * @default true
+             */
+            learning_data_retained: boolean;
+        };
+        /** ContentUploadResponse */
+        ContentUploadResponse: {
+            /** Upload Id */
+            upload_id: string;
+            /** Asset Id */
+            asset_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "validating" | "indexing" | "ready" | "failed" | "removed";
+            /**
+             * Reused
+             * @default false
+             */
+            reused: boolean;
+            /** Format */
+            format: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Title */
+            title?: string | null;
+            /** Item Id */
+            item_id?: string | null;
+            /** Source Item Id */
+            source_item_id?: number | null;
+            /** Original Filename */
+            original_filename?: string | null;
+            error?: components["schemas"]["ContentUploadError"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * ContextRequest
@@ -12628,6 +12754,153 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_content_uploads_api_content_uploads_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentUploadListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_content_upload_api_content_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description An identical canonical asset was already ready. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentUploadResponse"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentUploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_content_upload_api_content_uploads__upload_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentUploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_content_upload_asset_api_content_uploads_assets__asset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentUploadRemovalResponse"];
                 };
             };
             /** @description Validation Error */

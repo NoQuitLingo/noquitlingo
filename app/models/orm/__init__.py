@@ -19,6 +19,10 @@ from app.models.content.content_orm import (
     ContentNote,
     UserLibraryCollection,
 )
+from app.models.content.content_upload_orm import (
+    ContentUploadAsset,
+    ContentUploadClaim,
+)
 from app.models.learning.learning_orm import (
     VocabLearningLog,
     UserComprehensionProfile,
@@ -76,6 +80,8 @@ from app.models.content.podcast_orm import (
 
 __all__ = [
     "AudiobookTranscriptionJob",
+    "ContentUploadAsset",
+    "ContentUploadClaim",
     "User",
     "DesktopLocalMutation",
     "UserPreference",

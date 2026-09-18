@@ -246,6 +246,56 @@ async def test_index_reading_content_ignores_remote_reading_item(
 
 
 @pytest.mark.asyncio
+async def test_indexer_privately_includes_only_managed_processing_items(
+    db_session,
+    monkeypatch,
+):
+    source = await create_reading_source(db_session)
+    digest = "ab" + "c" * 62
+    managed = await create_book_item(
+        db_session,
+        source,
+        item_id="managed-book",
+        detail={
+            "filename": "managed.epub",
+            "local_book_id": "managed-book",
+            "source_format": "epub",
+            "ingest_origin": "user_upload",
+            "upload_asset_sha256": digest,
+        },
+    )
+    managed.status = "processing"
+    ordinary = await create_book_item(
+        db_session,
+        source,
+        item_id="ordinary-book",
+        detail={
+            "filename": "ordinary.epub",
+            "local_book_id": "ordinary-book",
+            "source_format": "epub",
+        },
+    )
+    ordinary.status = "processing"
+    calls = []
+    patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {"managed.epub": [epub_unit_entry(item_id="managed-book")]},
+    )
+
+    stats = await index_reading_content(db_session, generation=1)
+
+    assert stats["items"] == 1
+    assert calls == ["managed.epub"]
+    await db_session.refresh(managed)
+    await db_session.refresh(ordinary)
+    assert managed.detail_json["index_status"] == "indexed"
+    assert managed.status == "processing"
+    assert ordinary.detail_json.get("index_status") is None
+    assert ordinary.status == "processing"
+
+
+@pytest.mark.asyncio
 async def test_index_reading_content_cleans_stale_units_before_marking_item_indexed(
     db_session,
     monkeypatch,

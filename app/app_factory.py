@@ -154,6 +154,19 @@ async def _reconcile_stale_podcast_transcription_jobs() -> int:
         return await mark_stale_transcription_jobs_interrupted(db=db)
 
 
+async def _start_content_upload_recovery():
+    from app.core.db import AsyncSessionLocal
+    from app.services.content.upload.module import build_content_upload_module
+
+    module = build_content_upload_module(AsyncSessionLocal)
+    try:
+        resumed_uploads = await module.resume_pending()
+    except BaseException:
+        await module.shutdown()
+        raise
+    return module, resumed_uploads
+
+
 async def _ensure_startup_local_schema() -> bool:
     if not settings.DESKTOP_LOCAL_SCHEMA_AUTO_CREATE:
         return True
@@ -256,6 +269,7 @@ async def _run_cache_sweep_periodically(
 async def lifespan(app: FastAPI):
     background_tasks: list[tuple[str, asyncio.Task]] = []
     managed_dictionary_controller = None
+    content_upload_module = None
     input_listener_started = False
     aui_input_service = None
 
@@ -289,6 +303,28 @@ async def lifespan(app: FastAPI):
                 level=logging.WARNING,
                 message=(
                     "Podcast transcription stale-job reconciliation failed: "
+                    f"{_format_startup_exception(exc)}"
+                ),
+            )
+
+    if database_ready:
+        try:
+            (
+                content_upload_module,
+                resumed_uploads,
+            ) = await _start_content_upload_recovery()
+            if resumed_uploads:
+                logger.info(
+                    "Resumed %s managed content upload operation(s) during startup.",
+                    resumed_uploads,
+                )
+        except Exception as exc:
+            log_event(
+                logger,
+                "content.upload.startup_reconciliation_failed",
+                level=logging.WARNING,
+                message=(
+                    "Managed content upload startup reconciliation failed: "
                     f"{_format_startup_exception(exc)}"
                 ),
             )
@@ -594,6 +630,15 @@ async def lifespan(app: FastAPI):
             logger.info(f"Background task cancelled during shutdown: {task_name}")
         except Exception as e:
             logger.warning(f"Background task error during shutdown ({task_name}): {e}")
+
+    if content_upload_module is not None:
+        try:
+            await content_upload_module.shutdown()
+        except Exception as exc:
+            logger.warning(
+                "Managed content upload shutdown failed: %s",
+                _format_startup_exception(exc),
+            )
 
     try:
         await log_runtime_census(

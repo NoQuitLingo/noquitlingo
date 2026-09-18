@@ -60,6 +60,61 @@ async def test_revision_six_preserves_historical_ocr_jobs_with_unknown_document(
 
 
 @pytest.mark.asyncio
+async def test_revision_seven_adds_content_upload_tables_without_rebuilding_data(
+    tmp_path,
+):
+    engine = _engine(tmp_path / "v6-upload-upgrade.db")
+    try:
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.begin() as conn:
+            await conn.execute(text("DROP TABLE content_upload_claims"))
+            await conn.execute(text("DROP TABLE content_upload_assets"))
+            await conn.execute(
+                text("DELETE FROM local_schema_migrations WHERE revision>=7")
+            )
+            await conn.execute(text("CREATE TABLE retained_upload_test (body TEXT)"))
+            await conn.execute(
+                text("INSERT INTO retained_upload_test VALUES ('retained')")
+            )
+            original = await _history(conn)
+
+        await local_schema.ensure_local_sqlite_schema(engine)
+        await local_schema.ensure_local_sqlite_schema(engine)
+
+        async with engine.begin() as conn:
+            assert (await _history(conn))[:6] == original
+            assert len(await _history(conn)) == len(local_schema.LOCAL_SCHEMA_REVISIONS)
+            assert (
+                await conn.scalar(text("SELECT body FROM retained_upload_test"))
+                == "retained"
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO content_upload_assets "
+                    "(id, sha256, format, media_type, size_bytes, status, "
+                    "error_retryable, created_at, updated_at) VALUES "
+                    "('asset', :sha256, 'epub', 'application/epub+zip', 10, "
+                    "'queued', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                ),
+                {"sha256": "c" * 64},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO content_upload_claims "
+                    "(id, asset_id, user_id, original_filename, created_at, updated_at) "
+                    "VALUES ('claim', 'asset', 'local:test', 'book.epub', "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                )
+            )
+            assert (
+                await conn.scalar(text("SELECT COUNT(*) FROM content_upload_claims"))
+                == 1
+            )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
 async def test_reopen_does_not_repeat_migrations_or_rewrite_ledger(
     tmp_path, monkeypatch
 ):

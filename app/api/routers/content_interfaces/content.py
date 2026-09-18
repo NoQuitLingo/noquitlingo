@@ -26,6 +26,7 @@ from .content_progress import (
     put_content_progress,
     router as progress_router,
 )
+from .content_uploads import router as upload_router
 from .plain_text import import_plain_text, router as plain_text_router
 from .content_catalog import (
     get_article_status,
@@ -44,6 +45,7 @@ router.include_router(bundle_router)
 router.include_router(continue_router)
 router.include_router(ocr_router)
 router.include_router(progress_router)
+router.include_router(upload_router)
 router.include_router(plain_text_router)
 
 __all__ = [

@@ -20,6 +20,9 @@ class _Session:
 
         return _Result()
 
+    async def scalar(self, _statement):
+        return self.row
+
 
 class _SessionContext:
     def __init__(self, row):
@@ -123,6 +126,33 @@ async def test_require_current_user_and_get_current_user_id(monkeypatch):
         )
         == "local:local-profile-1"
     )
+
+
+@pytest.mark.asyncio
+async def test_current_user_access_recognizes_admin_local_and_normal_users():
+    local = await auth_deps.get_current_user_access(
+        user_id="local:profile-1",
+        session_factory=_session_factory(None),
+    )
+    admin = await auth_deps.get_current_user_access(
+        user_id="7",
+        session_factory=_session_factory("admin"),
+    )
+    normal = await auth_deps.get_current_user_access(
+        user_id="8",
+        session_factory=_session_factory("user"),
+    )
+    synthetic = await auth_deps.get_current_user_access(
+        user_id="fixture-user",
+        session_factory=_session_factory("admin"),
+    )
+
+    assert local == auth_deps.UserAccessContext(
+        user_id="local:profile-1", is_admin_or_local=True
+    )
+    assert admin.is_admin_or_local is True
+    assert normal.is_admin_or_local is False
+    assert synthetic.is_admin_or_local is False
 
 
 @pytest.mark.asyncio

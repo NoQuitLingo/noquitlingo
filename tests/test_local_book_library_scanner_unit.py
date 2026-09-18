@@ -24,7 +24,9 @@ def write_calibre_opf(
 
 
 def test_scan_calibre_mobi_only_book(tmp_path):
-    book_dir = tmp_path / "mobi" / "Don Norman" / "The Design of Everyday Things_ Revis (84)"
+    book_dir = (
+        tmp_path / "mobi" / "Don Norman" / "The Design of Everyday Things_ Revis (84)"
+    )
     write_calibre_opf(book_dir / "metadata.opf")
     (book_dir / "The Design of Everyday Things_ - Don Norman.mobi").write_bytes(b"mobi")
     (book_dir / "cover.jpg").write_bytes(b"cover")
@@ -76,6 +78,30 @@ def test_scan_records_library_folder_metadata(tmp_path):
     assert record.library_folder_key == "自建/英语/神奇树屋"
     assert record.library_rel_path == "自建/英语/神奇树屋/book.epub"
     assert record.original_parent_dirs == ("自建", "英语", "神奇树屋")
+
+
+def test_scan_identifies_only_canonical_managed_upload_paths(tmp_path):
+    digest = "ab" + "c" * 62
+    managed_dir = tmp_path / "managed-uploads" / digest[:2] / digest
+    managed_dir.mkdir(parents=True)
+    (managed_dir / "content.epub").write_bytes(b"epub")
+
+    [record] = scan_local_book_library(tmp_path)
+
+    assert record.ingest_origin == "user_upload"
+    assert record.upload_asset_sha256 == digest
+
+    user_root = tmp_path / "user-folder"
+    copied_dir = user_root / "managed-uploads" / digest[:2] / digest
+    copied_dir.mkdir(parents=True)
+    (copied_dir / "content.epub").write_bytes(b"epub")
+    [copied] = scan_local_book_library(
+        user_root,
+        library_root_kind="folder",
+        library_folder_prefix="User",
+    )
+    assert copied.ingest_origin is None
+    assert copied.upload_asset_sha256 is None
 
 
 def test_scan_user_folder_prefix_avoids_path_id_collision(tmp_path):

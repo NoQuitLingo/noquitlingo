@@ -638,6 +638,68 @@ async def test_refresh_reading_source_items_resets_progress_on_pdf_replacement(
 
 
 @pytest.mark.asyncio
+async def test_managed_upload_starts_processing_and_ready_status_is_preserved(
+    db_session,
+):
+    digest = "ab" + "c" * 62
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    entry = {
+        "item_id": "managed-book",
+        "item_type": "book",
+        "title": "Managed Book",
+        "resources": {"native": []},
+        "mode_capabilities": {"reading": "native"},
+        "size_bytes": 12,
+        "checksum": f"sha256:{digest}",
+        "detail_json": {
+            "local_book_id": "managed-book",
+            "source_format": "epub",
+            "library_rel_path": (
+                f"books/managed-uploads/{digest[:2]}/{digest}/content.epub"
+            ),
+            "ingest_origin": "user_upload",
+            "upload_asset_sha256": digest,
+        },
+    }
+
+    changed, _ = await source_item_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={},
+        builtin_local_provider="builtin_local",
+        prepared_items=[entry],
+    )
+    item = await db_session.scalar(select(SourceItem))
+
+    assert changed == 1
+    assert item is not None
+    assert item.status == "processing"
+    assert item.detail_json["ingest_origin"] == "user_upload"
+    assert "owner_user_id" not in item.detail_json
+
+    item.status = "active"
+    await db_session.flush()
+    changed, _ = await source_item_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={item.item_id: item},
+        builtin_local_provider="builtin_local",
+        prepared_items=[entry],
+    )
+
+    assert changed == 0
+    assert item.status == "active"
+
+
+@pytest.mark.asyncio
 async def test_refresh_reading_source_items_prefers_native_resource_checksum(
     db_session,
     monkeypatch,

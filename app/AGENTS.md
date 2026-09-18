@@ -37,6 +37,7 @@ app/
 |   |   |   |-- content_catalog.py
 |   |   |   |-- content_continue.py
 |   |   |   |-- content_player.py
+|   |   |   |-- content_uploads.py
 |   |   |   |-- podcast.py
 |   |   |   |-- podcast_common.py
 |   |   |   |-- podcast_download_routes.py
@@ -108,6 +109,8 @@ app/
 |   |   `-- user_orm.py
 |   |-- content/
 |   |   |-- __init__.py
+|   |   |-- content_upload_orm.py
+|   |   |-- content_upload_schemas.py
 |   |   |-- content_annotation_schemas.py
 |   |   |-- content_note_schemas.py
 |   |   |-- content_orm.py
@@ -167,6 +170,11 @@ app/
 |   |   |-- timing.py
 |   |   `-- vocabulary.py
 |   |-- content/
+|   |   |-- upload/
+|   |   |   |-- __init__.py
+|   |   |   |-- module.py
+|   |   |   |-- store.py
+|   |   |   `-- validation.py
 |   |   |-- core/
 |   |   |   |-- content_annotation_service.py
 |   |   |   |-- content_bundle_overlay_service.py
@@ -321,6 +329,7 @@ app/
 - `app/api/routers/content_interfaces/content_catalog.py`: 返回目录与单元列表数据。
 - `app/api/routers/content_interfaces/content_continue.py`: 聚合 Continue Learning 的模式化续学入口数据。
 - `app/api/routers/content_interfaces/content_player.py`: 返回统一播放器数据。
+- `app/api/routers/content_interfaces/content_uploads.py`: 将鉴权后的学习内容上传、状态、历史与管理员移除映射到 HTTP。
 - `app/api/routers/content_interfaces/podcast.py`: 聚合播客域路由逻辑。
 - `app/api/routers/content_interfaces/podcast_common.py`: 封装播客共享逻辑。
 - `app/api/routers/content_interfaces/podcast_download_routes.py`: 处理播客下载与代理接口。
@@ -381,6 +390,8 @@ app/
 - `app/models/auth/auth_schemas.py`: 定义认证相关数据模型。
 - `app/models/auth/user_orm.py`: 定义用户数据库实体。
 - `app/models/content/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/content/content_upload_orm.py`: 定义去重上传资产与私有上传者 Claim 实体。
+- `app/models/content/content_upload_schemas.py`: 定义学习内容上传状态、历史与移除响应模型。
 - `app/models/content/content_annotation_schemas.py`: 定义 PDF 高亮批注接口模型。
 - `app/models/content/content_note_schemas.py`: 定义章节、句子和单句文本范围笔记接口模型。
 - `app/models/content/content_orm.py`: 定义内容数据库实体。
@@ -432,6 +443,9 @@ app/
 - `app/services/aui/timing.py`: 提供 AUI 演示流可替换的延迟边界。
 - `app/services/aui/vocabulary.py`: 处理词汇学习接口逻辑。
 - `app/services/content/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/content/upload/module.py`: 统一编排上传接收、去重 Claim、状态、发布、索引、恢复与移除。
+- `app/services/content/upload/store.py`: 定义 `ContentUploadStore` 存储接口与当前 `FilesystemContentUploadStore` 适配器，管理 CONTENT_ROOT 下的安全暂存、原子发布、隔离删除与校验和。
+- `app/services/content/upload/validation.py`: 在受限 worker 中校验上传格式并提取安全元数据。
 - `app/services/content/core/content_annotation_service.py`: 实现 PDF 高亮批注持久化。
 - `app/services/content/core/content_bundle_overlay_service.py`: 构建 Reading bundle 的用户学习、高亮、查词与恢复位置覆盖层。
 - `app/services/content/core/content_note_service.py`: 编排阅读笔记规范化、权限、版本、墓碑与本地变更事务。

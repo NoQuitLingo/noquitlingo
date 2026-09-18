@@ -235,6 +235,23 @@ It does not automatically migrate the restored database to the newest Release.
 The default scheduled backup runs at 02:00 UTC with 14-day retention. Operators
 configure `BACKUP_SCHEDULE` and `BACKUP_RETENTION_DAYS` in `shared/.env`.
 
+### Managed upload backup boundary
+
+Authenticated learning-content imports persist database ownership/status rows and
+canonical bytes under
+`shared/data/app/content/library/books/managed-uploads`. `lumora backup` captures
+the PostgreSQL rows but **does not** include those files. Treat the App data tree
+as durable state and coordinate its host-level snapshot with the SQL backup.
+Never copy the live PostgreSQL data directory as the database half of that
+snapshot.
+
+Restoring only SQL can leave rows whose bytes are missing; restoring only files
+can leave unclaimed/orphaned directories. Startup reconciliation fails known
+mismatches closed rather than publishing them, but it is not a substitute for a
+coordinated backup. After a restore, verify upload status plus EPUB/PDF reads
+before reopening normal traffic. Configuration and API operations are documented
+in `docs/playbooks/content-upload.md`.
+
 ## Health And Maintenance
 
 A successful install, update, rollback, or restore verifies:
@@ -326,20 +343,21 @@ events, and privacy rules.
 
 ## Protected Data
 
-| Data                | Default path                       | Lifecycle rule                                       |
-| ------------------- | ---------------------------------- | ---------------------------------------------------- |
-| Host Runtime        | `runtimes/<runtime-version>`       | immutable; App cleanup does not remove it            |
-| User config         | `shared/.env`                      | written once by install; never sourced as shell code |
-| PostgreSQL identity | `shared/runtime.env`               | atomically CLI-managed ref and image ID              |
-| Compose override    | `shared/compose.override.yml`      | always preserved and merged                          |
-| App files           | `shared/data/app`                  | never deleted or rolled back                         |
-| PostgreSQL files    | `shared/data/postgres`             | PostgreSQL and explicit restore only                 |
-| Resources           | `shared/data/resources`            | read-only application mount                          |
-| Dictionaries        | `shared/data/dictionary-artifacts` | read-only dictionary-service mount                   |
-| TLS                 | configured `TLS_CERTS_PATH`        | read-only Gateway mount                              |
-| ACME challenges     | `<DATA_ROOT>/acme`                 | disposable HTTP-01 webroot                           |
-| Podcast cache       | `shared/cache/podcast`             | preserved but disposable                             |
-| SQL backups         | `shared/backups`                   | complete gzip/manifest pairs; retention-managed      |
+| Data                | Default path                                            | Lifecycle rule                                       |
+| ------------------- | ------------------------------------------------------- | ---------------------------------------------------- |
+| Host Runtime        | `runtimes/<runtime-version>`                            | immutable; App cleanup does not remove it            |
+| User config         | `shared/.env`                                           | written once by install; never sourced as shell code |
+| PostgreSQL identity | `shared/runtime.env`                                    | atomically CLI-managed ref and image ID              |
+| Compose override    | `shared/compose.override.yml`                           | always preserved and merged                          |
+| App files           | `shared/data/app`                                       | never deleted or rolled back                         |
+| Managed uploads     | `shared/data/app/content/library/books/managed-uploads` | durable; host backup coordinated with SQL            |
+| PostgreSQL files    | `shared/data/postgres`                                  | PostgreSQL and explicit restore only                 |
+| Resources           | `shared/data/resources`                                 | read-only application mount                          |
+| Dictionaries        | `shared/data/dictionary-artifacts`                      | read-only dictionary-service mount                   |
+| TLS                 | configured `TLS_CERTS_PATH`                             | read-only Gateway mount                              |
+| ACME challenges     | `<DATA_ROOT>/acme`                                      | disposable HTTP-01 webroot                           |
+| Podcast cache       | `shared/cache/podcast`                                  | preserved but disposable                             |
+| SQL backups         | `shared/backups`                                        | complete gzip/manifest pairs; retention-managed      |
 
 Lifecycle code must not source or rewrite user configuration after install,
 delete volumes, run global Docker prune, or remove protected shared data.

@@ -40,6 +40,7 @@ from app.services.content.reading.epub_unit_migration import (
 )
 from app.services.content.reading.instance_library_access import (
     is_instance_library_reading_book,
+    is_managed_upload_reading_book,
 )
 from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS
 from app.services.content.subscription.source_subscription_service import (
@@ -881,12 +882,16 @@ async def index_reading_content(
         .where(ContentSource.source_type == "reading")
         .where(ContentSource.status == "active")
         .where(SourceItem.item_type == "book")
-        .where(SourceItem.status == "active")
+        .where(SourceItem.status.in_(("active", "processing")))
     )
     items = [
         (item, source)
         for item, source in rows.all()
         if is_instance_library_reading_book(source, item)
+        and (
+            item.status == "active"
+            or (item.status == "processing" and is_managed_upload_reading_book(item))
+        )
     ]
     cleanup_source_item_ids: list[int] = []
     stats = {
@@ -1282,8 +1287,19 @@ async def index_reading_content(
             # that may have been loaded before the provider/worker wait.
             await db.flush()
             locked_item = await lock_content_publication(db, item.id)
-            if locked_item is None or locked_item.status != "active":
+            publication_allowed = bool(
+                locked_item is not None
+                and (
+                    locked_item.status == "active"
+                    or (
+                        locked_item.status == "processing"
+                        and is_managed_upload_reading_book(locked_item)
+                    )
+                )
+            )
+            if not publication_allowed:
                 raise RuntimeError("Reading item retired before EPUB publication")
+            assert locked_item is not None
             item = locked_item
         old_artifact_key = item.active_epub_artifact_key
         if not is_pdf:

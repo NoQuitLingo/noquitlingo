@@ -342,6 +342,32 @@ def _local_book_mtime_ns(record: LocalBookRecord) -> int | None:
         return None
 
 
+def _is_managed_upload_detail(detail: Any) -> bool:
+    if not isinstance(detail, dict):
+        return False
+    digest = str(detail.get("upload_asset_sha256") or "").strip().lower()
+    return (
+        detail.get("ingest_origin") == "user_upload"
+        and len(digest) == 64
+        and all(character in "0123456789abcdef" for character in digest)
+    )
+
+
+def _managed_upload_refresh_status(
+    existing: SourceItem | None,
+    *,
+    existing_detail: dict[str, Any],
+    source_identity_changed: bool,
+) -> str:
+    if existing is None or source_identity_changed:
+        return "processing"
+    if not _is_managed_upload_detail(existing_detail):
+        return "processing"
+    if existing.status in {"active", "processing", "failed", "inactive"}:
+        return existing.status
+    return "processing"
+
+
 def _local_book_summary(record: LocalBookRecord) -> str:
     if record.primary_format == "epub":
         return "Local EPUB resource"
@@ -384,6 +410,9 @@ def _local_book_entry(
         "metadata_status": metadata.metadata_status,
         "metadata_message": metadata.metadata_message,
     }
+    if record.ingest_origin and record.upload_asset_sha256:
+        detail["ingest_origin"] = record.ingest_origin
+        detail["upload_asset_sha256"] = record.upload_asset_sha256
     if metadata.epub_filename:
         detail["epub_filename"] = metadata.epub_filename
     if record.library_root_kind:
@@ -765,6 +794,7 @@ async def refresh_reading_source_items(
         if checksum and (existing is None or "source_checksum" in existing_detail):
             payload_detail["source_checksum"] = checksum
 
+        is_managed_upload = _is_managed_upload_detail(payload_detail)
         if existing is None:
             item = SourceItem(
                 source_db_id=source.id,
@@ -775,7 +805,7 @@ async def refresh_reading_source_items(
                 item_type=item_type,
                 size_bytes=size_bytes,
                 checksum=checksum,
-                status="active",
+                status=("processing" if is_managed_upload else "active"),
                 capabilities_json=capabilities,
                 detail_json=payload_detail,
                 resources_json=resources,
@@ -869,6 +899,15 @@ async def refresh_reading_source_items(
                 reset_count,
             )
 
+        next_status = (
+            _managed_upload_refresh_status(
+                existing,
+                existing_detail=existing_detail,
+                source_identity_changed=source_identity_changed,
+            )
+            if is_managed_upload
+            else "active"
+        )
         if _update_source_item_if_changed(
             existing,
             title=title,
@@ -877,7 +916,7 @@ async def refresh_reading_source_items(
             item_type=item_type,
             size_bytes=stored_size_bytes,
             checksum=checksum,
-            status="active",
+            status=next_status,
             capabilities_json=capabilities,
             detail_json=next_detail,
             resources_json=resources,
