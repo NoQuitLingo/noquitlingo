@@ -114,6 +114,10 @@ export function useSourceLibraryReadModel({
       ...(selectedId ? [pages.refetch()] : []),
     ]);
   }, [directory.refetch, pages.refetch, selectedId, state.refetch]);
+  const refreshShelf = useCallback(
+    () => pages.refetch().then(() => undefined),
+    [pages.refetch],
+  );
   const loadMore = useCallback(() => {
     if (pages.isFetching || !pages.hasNextPage || pages.error)
       return Promise.resolve();
@@ -156,6 +160,7 @@ export function useSourceLibraryReadModel({
     },
     actions: {
       refresh,
+      refreshShelf,
       loadMore,
       retry,
       retryPages,

@@ -16,13 +16,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import * as DocumentPicker from "expo-document-picker";
 import {
   type SourceShelfItem,
   type SourceType,
   sourcesApi,
   authFetch,
   authService,
+  subscribeContentUploadBatchCompletions,
 } from "@lumoralingo/api";
 import {
   message as describeMessage,
@@ -60,10 +60,7 @@ import { rgbaToken } from "../../../styles/tokens";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
 import { NavigationContentEntrance } from "../../../components/ui/NavigationContentEntrance";
-import {
-  showNativeNotice,
-  showRefreshNotice,
-} from "../../../components/ui/nativeNotice";
+import { showRefreshNotice } from "../../../components/ui/nativeNotice";
 import {
   GeneratedCover,
   type GeneratedCoverKind,
@@ -99,10 +96,8 @@ import {
   SourcesBackButton,
   SourcesMessageBanner,
   SourcesPageTitle,
-  SourcesUploadStatus,
 } from "./SourcesScreenParts";
-import { getMobileContentUploadPickerOptions } from "../../../lib/contentUploads";
-import { useMobileContentUploads } from "../../content-upload/MobileContentUploadProvider";
+import { useMobileContentUploadActions } from "../../content-upload/MobileContentUploadProvider";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -550,12 +545,8 @@ export function SourcesScreen({
   const { locale, t } = useI18n();
   const router = useRouter();
   const cache = getMobileClientCache();
-  const {
-    addAssets: addContentUploadAssets,
-    clearSettled: clearSettledContentUploads,
-    retryAll: retryAllContentUploads,
-    snapshot: contentUploadSnapshot,
-  } = useMobileContentUploads();
+  const { chooseFiles: chooseContentUploadFiles } =
+    useMobileContentUploadActions();
   const accountScopeKey = useSyncExternalStore(
     useCallback((listener) => cache.subscribe(listener), [cache]),
     useCallback(() => cache.getScope(), [cache]),
@@ -597,6 +588,7 @@ export function SourcesScreen({
     isLoadingMore: loadingMoreShelf,
   } = library.data;
   const refreshLibrary = library.actions.refresh;
+  const refreshShelf = library.actions.refreshShelf;
   const [isSourceScreenFocused, setIsSourceScreenFocused] = useState(false);
   const [indexRefreshPollUntil, setIndexRefreshPollUntil] = useState<
     number | null
@@ -641,6 +633,15 @@ export function SourcesScreen({
   useEffect(() => {
     loadDataRef.current = loadData;
   }, [loadData]);
+
+  useEffect(
+    () =>
+      subscribeContentUploadBatchCompletions((event) => {
+        if (!accountScopeKey || event.scope !== accountScopeKey) return;
+        void refreshShelf().catch(() => undefined);
+      }),
+    [accountScopeKey, refreshShelf],
+  );
 
   useEffect(() => {
     if (library.data.hasDirectory) setActiveSourceId(library.data.sourceId);
@@ -1030,38 +1031,6 @@ export function SourcesScreen({
     await loadData("silent");
   }, [loadData]);
 
-  const handleChooseContentFiles = useCallback(async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync(
-        getMobileContentUploadPickerOptions(),
-      );
-      if (result.canceled) return;
-      const selection = addContentUploadAssets(result.assets);
-      if (selection.rejected > 0) {
-        showNativeNotice({
-          message: describeMessage("sources:uploads.selection.unsupported"),
-          tone: "warning",
-          placement: "bottom",
-          durationMs: 5000,
-          dedupeKey: "content-upload-unsupported-selection",
-        });
-      }
-    } catch (error) {
-      setMessage(
-        getMobileActionFailureFeedback(
-          error,
-          {
-            titleDescriptor: describeMessage("sources:uploads.errors.title"),
-            messageDescriptor: describeMessage(
-              "sources:uploads.errors.defaultMessage",
-            ),
-          },
-          { operation: "content_upload.file.select" },
-        ).messageDescriptor,
-      );
-    }
-  }, [addContentUploadAssets]);
-
   const handleSelectItem = useCallback(
     (item: SourceShelfItem) => {
       if (activeSource?.source_type === "visual-reading") {
@@ -1219,15 +1188,8 @@ export function SourcesScreen({
       {hideBack ? null : <SourcesBackButton onPress={() => router.back()} />}
       <SourcesPageTitle
         isRefreshPending={refreshing}
-        isUploadPending={contentUploadSnapshot.isActive}
         onRefresh={() => void handleRefreshShelf()}
-        onUpload={() => void handleChooseContentFiles()}
-      />
-      <SourcesUploadStatus
-        onChooseFiles={() => void handleChooseContentFiles()}
-        onDismiss={clearSettledContentUploads}
-        onRetryAll={retryAllContentUploads}
-        snapshot={contentUploadSnapshot}
+        onUpload={() => void chooseContentUploadFiles()}
       />
       {feedbackBanner}
       {loading ? <SourceShelfControlsSkeleton /> : null}

@@ -7,11 +7,9 @@ import type {
 } from "@lumoralingo/shared";
 
 import { NativeNoticeCard, SurfaceCard } from "../../components/ui";
+import { MobileContentUploadProgressCard } from "../../features/content-upload/MobileContentUploadProgressBubble";
 import { MobileSourcesUploadTabIconView } from "../../features/content-upload/MobileSourcesUploadTabIcon";
-import {
-  SourcesPageTitle,
-  SourcesUploadStatus,
-} from "../../features/sources/screens/SourcesScreenParts";
+import { SourcesPageTitle } from "../../features/sources/screens/SourcesScreenParts";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 const meta = {
@@ -125,35 +123,35 @@ const partialSuccess = queueSnapshot([
 
 function UploadScreenPreview({
   snapshot,
-  uploadPending = false,
 }: {
   snapshot?: ContentUploadQueueSnapshot;
-  uploadPending?: boolean;
 }) {
   return (
     <View className="gap-3">
       <SourcesPageTitle
         isRefreshPending={false}
-        isUploadPending={uploadPending}
         onRefresh={noop}
         onUpload={noop}
       />
-      {snapshot ? (
-        <SourcesUploadStatus
-          onChooseFiles={noop}
-          onDismiss={noop}
-          onRetryAll={noop}
-          snapshot={snapshot}
-        />
-      ) : null}
       <SurfaceCard variant="subtle" className="gap-2">
         <Text className="text-text-primary text-base font-bold">
           Local books stay available
         </Text>
         <Text className="text-text-secondary text-sm leading-5">
-          Upload progress remains visible without blocking the source library.
+          Upload progress floats above the bottom chrome without replacing the
+          source header or shelf.
         </Text>
       </SurfaceCard>
+      {snapshot ? (
+        <View style={storyStyles.uploadBubbleRow}>
+          <MobileContentUploadProgressCard
+            onChooseFiles={noop}
+            onDismiss={noop}
+            onRetry={noop}
+            snapshot={snapshot}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -161,9 +159,8 @@ function UploadScreenPreview({
 function TabIndicatorPreview() {
   const { colors } = useMobileTheme();
   const states = [
-    { label: "Idle", isActive: false, hasFailures: false },
-    { label: "Uploading", isActive: true, hasFailures: false },
-    { label: "Needs attention", isActive: false, hasFailures: true },
+    { label: "Idle", hasFailures: false },
+    { label: "Needs attention", hasFailures: true },
   ];
 
   return (
@@ -189,7 +186,6 @@ function TabIndicatorPreview() {
             <MobileSourcesUploadTabIconView
               color={colors.text.primary}
               size={20}
-              isActive={state.isActive}
               hasFailures={state.hasFailures}
             />
             <Text className="text-text-muted text-[10px]">Sources</Text>
@@ -201,6 +197,11 @@ function TabIndicatorPreview() {
 }
 
 const storyStyles = StyleSheet.create({
+  uploadBubbleRow: {
+    alignItems: "flex-end",
+    marginTop: 12,
+    width: "100%",
+  },
   tabStateRow: {
     alignItems: "center",
     borderRadius: 12,
@@ -224,9 +225,7 @@ export const FilePickerIdle = {
 };
 
 export const MultipleFilesUploading = {
-  render: () => (
-    <UploadScreenPreview snapshot={multipleFilesUploading} uploadPending />
-  ),
+  render: () => <UploadScreenPreview snapshot={multipleFilesUploading} />,
 };
 
 export const MultipleFilesUploadingDark = {

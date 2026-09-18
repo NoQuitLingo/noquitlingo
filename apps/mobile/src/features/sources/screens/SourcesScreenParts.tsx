@@ -1,12 +1,6 @@
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  FileUp,
-  RefreshCw,
-} from "lucide-react-native";
+import { FileUp, RefreshCw } from "lucide-react-native";
 import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
-import type { ContentUploadQueueSnapshot } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { styles } from "./SourcesScreen.styles";
@@ -62,12 +56,10 @@ export function SourcesBackButton({ onPress }: { onPress: () => void }) {
 
 export function SourcesPageTitle({
   isRefreshPending,
-  isUploadPending,
   onRefresh,
   onUpload,
 }: {
   isRefreshPending: boolean;
-  isUploadPending: boolean;
   onRefresh: () => void;
   onUpload: () => void;
 }) {
@@ -91,11 +83,7 @@ export function SourcesPageTitle({
           onPress={onUpload}
           style={themedStyles.uploadIconButton}
         >
-          {isUploadPending ? (
-            <ActivityIndicator color={colors.action.primaryBg} size="small" />
-          ) : (
-            <FileUp color={colors.text.primary} size={18} />
-          )}
+          <FileUp color={colors.text.primary} size={18} />
         </Pressable>
         <Pressable
           accessibilityLabel={t("sources:library.actions.refresh")}
@@ -110,112 +98,6 @@ export function SourcesPageTitle({
           <RefreshCw color={colors.text.inverse} size={18} />
         </Pressable>
       </View>
-    </View>
-  );
-}
-
-export function SourcesUploadStatus({
-  onChooseFiles,
-  onDismiss,
-  onRetryAll,
-  snapshot,
-}: {
-  onChooseFiles: () => void;
-  onDismiss: () => void;
-  onRetryAll: () => void;
-  snapshot: ContentUploadQueueSnapshot;
-}) {
-  const themedStyles = useThemedStyles(styles);
-  const { colors } = useMobileTheme();
-  const { formatter, t } = useI18n();
-  if (snapshot.totalCount === 0) return null;
-
-  const activeItem = snapshot.items.find(
-    (item) =>
-      item.phase !== "ready" &&
-      item.phase !== "failed" &&
-      item.phase !== "removed",
-  );
-  const failedItems = snapshot.items.filter(
-    (item) => item.phase === "failed" || item.phase === "removed",
-  );
-  const hasRetryableFailure = failedItems.some((item) => item.retryable);
-  const displayItem = activeItem ?? failedItems[0];
-  const title = snapshot.isActive
-    ? t("sources:uploads.progress.activeTitle")
-    : snapshot.failedCount > 0
-      ? t("sources:uploads.progress.attentionTitle")
-      : t("sources:uploads.progress.completeTitle");
-  const summary = t("sources:uploads.progress.summary", {
-    finished: formatter.formatNumber(snapshot.finishedCount),
-    total: formatter.formatNumber(snapshot.totalCount),
-  });
-
-  return (
-    <View
-      accessibilityLiveRegion="polite"
-      style={themedStyles.uploadStatusCard}
-    >
-      <View style={themedStyles.uploadStatusRow}>
-        <View style={themedStyles.uploadStatusIcon}>
-          {snapshot.isActive ? (
-            <ActivityIndicator color={colors.action.primaryBg} size="small" />
-          ) : snapshot.failedCount > 0 ? (
-            <AlertTriangle color={colors.status.error} size={18} />
-          ) : (
-            <CheckCircle2 color={colors.status.success} size={18} />
-          )}
-        </View>
-        <View style={themedStyles.uploadStatusTextBlock}>
-          <Text style={themedStyles.uploadStatusTitle}>{title}</Text>
-          <Text style={themedStyles.uploadStatusSummary}>{summary}</Text>
-          {displayItem ? (
-            <Text numberOfLines={1} style={themedStyles.uploadStatusFilename}>
-              {displayItem.name}
-            </Text>
-          ) : null}
-          {!snapshot.isActive && failedItems.length > 0 ? (
-            <Text style={themedStyles.uploadStatusFailure}>
-              {t("sources:uploads.errors.defaultMessage")}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-      {!snapshot.isActive ? (
-        <View style={themedStyles.uploadStatusActions}>
-          {hasRetryableFailure ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={onRetryAll}
-              style={themedStyles.uploadStatusPrimaryAction}
-            >
-              <Text style={themedStyles.uploadStatusPrimaryActionText}>
-                {t("sources:uploads.actions.retryAll")}
-              </Text>
-            </Pressable>
-          ) : snapshot.failedCount > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={onChooseFiles}
-              style={themedStyles.uploadStatusPrimaryAction}
-            >
-              <Text style={themedStyles.uploadStatusPrimaryActionText}>
-                {t("sources:uploads.actions.chooseAnother")}
-              </Text>
-            </Pressable>
-          ) : null}
-          <Pressable
-            accessibilityLabel={t("sources:uploads.actions.dismiss")}
-            accessibilityRole="button"
-            onPress={onDismiss}
-            style={themedStyles.uploadStatusSecondaryAction}
-          >
-            <Text style={themedStyles.uploadStatusSecondaryActionText}>
-              {t("common:actions.close")}
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
     </View>
   );
 }

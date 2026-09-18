@@ -174,13 +174,18 @@ Web and the Desktop renderer own the global experience in
   ordering so the client's completion refresh cannot race a stale pre-activation
   source count.
 
-Mobile owns its queue provider and tab indicator under
+Mobile owns its queue provider, global progress bubble, and tab indicator under
 `apps/mobile/src/features/content-upload/`. The Sources header opens the native
-multi-document picker, the Sources tab shows a small activity indicator while
-work remains active (and an attention mark for unresolved failures), and the
-Sources screen exposes completion/retry status. Do not turn each polling update
-into a toast. The clients currently expose backend lifecycle progress rather
-than byte-level transfer percentage.
+multi-document picker. Upload progress and recovery actions stay in a persistent
+bottom-corner bubble above current tab/player chrome instead of inserting a
+loading card into the Sources header. The bubble mirrors Desktop with a queue
+position ring during work and neutral terminal icons. The Sources tab remains visually stable
+while work is active and shows an attention mark only for unresolved failures.
+Queue-owned uploads suppress per-file cache invalidation; after a
+successful batch drains, only the mounted source shelf pages refresh, preserving
+the source header, category controls, and admitted covers during the request. Do
+not turn each polling update into a toast. The clients currently expose backend
+lifecycle progress rather than byte-level transfer percentage.
 
 Use the Storybook groups `Patterns/Web/Content Upload` and
 `Patterns/Mobile/Content Upload` to review every upload presentation state:

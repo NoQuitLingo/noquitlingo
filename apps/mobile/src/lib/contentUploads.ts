@@ -10,6 +10,7 @@ import {
   contentUploadsApi,
   getContentUploadFormatFromFilename,
   isSupportedContentUploadFilename,
+  notifyContentUploadBatchCompleted,
   type ContentUpload,
   type ContentUploadListOptions,
   type ContentUploadRequestOptions,
@@ -22,6 +23,7 @@ export {
   CONTENT_UPLOAD_MEDIA_TYPES,
   getContentUploadFormatFromFilename,
   isSupportedContentUploadFilename,
+  notifyContentUploadBatchCompleted,
 };
 export type {
   ContentUpload,

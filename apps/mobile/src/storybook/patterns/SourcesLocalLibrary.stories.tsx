@@ -145,7 +145,6 @@ export const ShelfGridStates = {
           <View className="px-4 pt-4">
             <SourcesPageTitle
               isRefreshPending={false}
-              isUploadPending={false}
               onRefresh={noop}
               onUpload={noop}
             />
@@ -190,7 +189,6 @@ export const RetainedShelfRefreshing = {
           <View className="px-4 pt-4">
             <SourcesPageTitle
               isRefreshPending
-              isUploadPending={false}
               onRefresh={noop}
               onUpload={noop}
             />
@@ -214,7 +212,6 @@ export const RetainedShelfRefreshFailed = {
           <View className="px-4 pt-4">
             <SourcesPageTitle
               isRefreshPending={false}
-              isUploadPending={false}
               onRefresh={noop}
               onUpload={noop}
             />

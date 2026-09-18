@@ -1,0 +1,193 @@
+import React from "react";
+import { StyleSheet } from "react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import type {
+  ContentUploadQueueItem,
+  ContentUploadQueueSnapshot,
+} from "@lumoralingo/shared";
+
+import { colorTokensByTheme } from "../../styles/tokens";
+
+jest.mock("react-native-svg", () => {
+  const ReactRuntime = jest.requireActual<typeof import("react")>("react");
+  return {
+    __esModule: true,
+    default: (props: Record<string, unknown>) =>
+      ReactRuntime.createElement("Svg", props),
+    Circle: (props: Record<string, unknown>) =>
+      ReactRuntime.createElement("Circle", props),
+  };
+});
+
+jest.mock("lucide-react-native", () => {
+  const ReactRuntime = jest.requireActual<typeof import("react")>("react");
+  const Icon = (props: Record<string, unknown>) =>
+    ReactRuntime.createElement("Icon", props);
+  return {
+    AlertTriangle: Icon,
+    CheckCircle2: Icon,
+    FileUp: Icon,
+    RotateCcw: Icon,
+    X: Icon,
+  };
+});
+
+import {
+  MobileContentUploadProgressBubbleView,
+  MobileContentUploadProgressCard,
+} from "./MobileContentUploadProgressBubble";
+
+function item(
+  id: string,
+  name: string,
+  phase: ContentUploadQueueItem["phase"],
+  retryable = false,
+): ContentUploadQueueItem {
+  return {
+    id,
+    name,
+    phase,
+    attempt: 1,
+    retryable,
+    upload:
+      phase === "waiting" || phase === "uploading"
+        ? undefined
+        : {
+            upload_id: `upload-${id}`,
+            asset_id: `asset-${id}`,
+            status: phase,
+            reused: false,
+            format: "epub",
+            size_bytes: 128,
+            title: null,
+            item_id: null,
+            source_item_id: null,
+            original_filename: name,
+            error:
+              phase === "failed"
+                ? { code: "content_upload.index_failed", retryable }
+                : null,
+            created_at: "2026-09-17T00:00:00Z",
+            updated_at: "2026-09-17T00:00:00Z",
+          },
+  };
+}
+
+function snapshot(
+  items: readonly ContentUploadQueueItem[],
+): ContentUploadQueueSnapshot {
+  const readyCount = items.filter((entry) => entry.phase === "ready").length;
+  const failedCount = items.filter(
+    (entry) => entry.phase === "failed" || entry.phase === "removed",
+  ).length;
+  const finishedCount = readyCount + failedCount;
+  return {
+    items,
+    totalCount: items.length,
+    activeCount: items.length - finishedCount,
+    finishedCount,
+    readyCount,
+    failedCount,
+    isActive: finishedCount < items.length,
+  };
+}
+
+const noop = () => undefined;
+
+describe("MobileContentUploadProgressBubble", () => {
+  it("shows the current filename, lifecycle phase, and batch position", () => {
+    render(
+      <MobileContentUploadProgressCard
+        onChooseFiles={noop}
+        onDismiss={noop}
+        onRetry={noop}
+        snapshot={snapshot([
+          item("ready", "First Book.epub", "ready"),
+          item("active", "Current Book.epub", "indexing"),
+          item("waiting", "Next Book.pdf", "waiting"),
+        ])}
+      />,
+    );
+
+    expect(screen.getByText("Current Book.epub")).toBeTruthy();
+    expect(screen.getByText("Preparing for reading · 2/3")).toBeTruthy();
+    expect(
+      screen.getByText("2/3", { includeHiddenElements: true }),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId("mobile-content-upload-progress-ring", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByLabelText("Dismiss upload status")).toBeNull();
+  });
+
+  it("uses the same neutral completion treatment as desktop", () => {
+    render(
+      <MobileContentUploadProgressCard
+        onChooseFiles={noop}
+        onDismiss={noop}
+        onRetry={noop}
+        snapshot={snapshot([item("ready", "Finished Book.epub", "ready")])}
+      />,
+    );
+
+    expect(screen.getByText("Files added")).toBeTruthy();
+    expect(
+      screen.getByTestId("mobile-content-upload-complete-icon", {
+        includeHiddenElements: true,
+      }).props.color,
+    ).toBe(colorTokensByTheme.light.text.primary);
+    expect(
+      screen.queryByTestId("mobile-content-upload-progress-ring", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("keeps retry and dismissal actions in the floating failure card", () => {
+    const retry = jest.fn();
+    const dismiss = jest.fn();
+    render(
+      <MobileContentUploadProgressCard
+        onChooseFiles={noop}
+        onDismiss={dismiss}
+        onRetry={retry}
+        snapshot={snapshot([
+          item("failed", "Weekend Reader.epub", "failed", true),
+        ])}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("Try again"));
+    expect(retry).toHaveBeenCalledWith("failed");
+    fireEvent.press(screen.getByLabelText("Dismiss upload status"));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("positions the bubble above bottom chrome and keeps it right-aligned", () => {
+    render(
+      <MobileContentUploadProgressBubbleView
+        bottomOffset={84}
+        onChooseFiles={noop}
+        onDismiss={noop}
+        onRetry={noop}
+        safeAreaBottom={24}
+        snapshot={snapshot([item("active", "Book.epub", "uploading")])}
+      />,
+    );
+
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("mobile-content-upload-progress-root").props.style,
+      ),
+    ).toMatchObject({
+      alignItems: "flex-end",
+      bottom: 84,
+      end: 12,
+      position: "absolute",
+      start: 12,
+    });
+  });
+});

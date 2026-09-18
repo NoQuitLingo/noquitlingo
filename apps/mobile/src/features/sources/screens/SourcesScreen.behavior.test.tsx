@@ -7,7 +7,10 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native/pure";
-import type { LocalSourceLibrarySource } from "@lumoralingo/api";
+import {
+  notifyContentUploadBatchCompleted,
+  type LocalSourceLibrarySource,
+} from "@lumoralingo/api";
 import { useAuthStore } from "@lumoralingo/store";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { QueryClientProvider, notifyManager } from "@tanstack/react-query";
@@ -69,19 +72,7 @@ const sourcesScreenMocks = vi.hoisted(() => ({
   refreshAccessToken: vi.fn(),
   isTokenExpired: vi.fn(),
   getContentIndexStatus: vi.fn(),
-  getDocumentAsync: vi.fn(),
-  addContentUploadAssets: vi.fn(),
-  clearSettledContentUploads: vi.fn(),
-  retryAllContentUploads: vi.fn(),
-  contentUploadSnapshot: {
-    items: [],
-    totalCount: 0,
-    activeCount: 0,
-    finishedCount: 0,
-    readyCount: 0,
-    failedCount: 0,
-    isActive: false,
-  },
+  chooseContentUploadFiles: vi.fn(),
   focusEffectCleanups: [] as Array<() => void>,
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
@@ -212,24 +203,9 @@ vi.mock("../../nav/useNavBackHandler", () => ({
   useNavBackHandler: sourcesScreenMocks.useNavBackHandler,
 }));
 
-vi.mock("expo-document-picker", () => ({
-  getDocumentAsync: sourcesScreenMocks.getDocumentAsync,
-}));
-
 vi.mock("../../content-upload/MobileContentUploadProvider", () => ({
-  useMobileContentUploads: () => ({
-    addAssets: sourcesScreenMocks.addContentUploadAssets,
-    clearSettled: sourcesScreenMocks.clearSettledContentUploads,
-    retryAll: sourcesScreenMocks.retryAllContentUploads,
-    snapshot: sourcesScreenMocks.contentUploadSnapshot,
-  }),
-}));
-
-vi.mock("../../../lib/contentUploads", () => ({
-  getMobileContentUploadPickerOptions: () => ({
-    type: ["application/epub+zip", "application/pdf"],
-    copyToCacheDirectory: true,
-    multiple: true,
+  useMobileContentUploadActions: () => ({
+    chooseFiles: sourcesScreenMocks.chooseContentUploadFiles,
   }),
 }));
 
@@ -587,27 +563,8 @@ describe("SourcesScreen local library", () => {
     sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
       status: "idle",
     });
-    sourcesScreenMocks.getDocumentAsync.mockReset();
-    sourcesScreenMocks.getDocumentAsync.mockResolvedValue({
-      canceled: true,
-      assets: [],
-    });
-    sourcesScreenMocks.addContentUploadAssets.mockReset();
-    sourcesScreenMocks.addContentUploadAssets.mockReturnValue({
-      accepted: 0,
-      rejected: 0,
-    });
-    sourcesScreenMocks.clearSettledContentUploads.mockReset();
-    sourcesScreenMocks.retryAllContentUploads.mockReset();
-    Object.assign(sourcesScreenMocks.contentUploadSnapshot, {
-      items: [],
-      totalCount: 0,
-      activeCount: 0,
-      finishedCount: 0,
-      readyCount: 0,
-      failedCount: 0,
-      isActive: false,
-    });
+    sourcesScreenMocks.chooseContentUploadFiles.mockReset();
+    sourcesScreenMocks.chooseContentUploadFiles.mockResolvedValue(undefined);
     sourcesScreenMocks.focusEffectCleanups = [];
     useAuthStore.setState({ user: buildTestUser("user-a") });
     resetSourcesScreenShelfSession();
@@ -630,43 +587,66 @@ describe("SourcesScreen local library", () => {
     });
   };
 
-  it("selects supported learning files and queues them without a confirmation step", async () => {
-    const assets = [
-      {
-        uri: "file:///cache/book.epub",
-        name: "book.epub",
-        mimeType: "application/epub+zip",
-        size: 128,
-      },
-      {
-        uri: "file:///cache/lesson.pdf",
-        name: "lesson.pdf",
-        mimeType: "application/pdf",
-        size: 256,
-      },
-    ];
-    sourcesScreenMocks.getDocumentAsync.mockResolvedValue({
-      canceled: false,
-      assets,
-    });
-    sourcesScreenMocks.addContentUploadAssets.mockReturnValue({
-      accepted: 2,
-      rejected: 0,
-    });
+  it("opens the global upload picker from the Sources header", async () => {
     await renderSourcesScreen();
 
     fireEvent.press(screen.getByLabelText("Add files"));
 
-    await waitFor(() =>
-      expect(sourcesScreenMocks.getDocumentAsync).toHaveBeenCalledWith(
-        expect.objectContaining({
-          copyToCacheDirectory: true,
-          multiple: true,
+    expect(sourcesScreenMocks.chooseContentUploadFiles).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes only the visible cover shelf after an upload batch completes", async () => {
+    await renderSourcesScreen();
+    await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+
+    const readingSource = localLibrary.sources[0]!;
+    const uploadedBook = {
+      ...readingSource.items[0]!,
+      item_db_id: 818,
+      item_id: "uploaded-book",
+      title: "Uploaded Book",
+    };
+    const requestedPaths: string[] = [];
+    let finishRefresh!: (response: Response) => void;
+    cacheFixture.request.mockImplementation(
+      (path: string) =>
+        new Promise<Response>((resolve) => {
+          requestedPaths.push(path);
+          finishRefresh = resolve;
         }),
-      ),
     );
-    expect(sourcesScreenMocks.addContentUploadAssets).toHaveBeenCalledWith(
-      assets,
+
+    act(() => {
+      notifyContentUploadBatchCompleted("source-library:user-a:server-a");
+    });
+
+    await waitFor(() => expect(requestedPaths).toHaveLength(1));
+    expect(requestedPaths[0]).toContain("source_id=builtin%3Areading%3Alocal");
+    expect(screen.getByLabelText("Books shelf, 2 items")).toBeTruthy();
+    expect(screen.getByText("Book One")).toBeTruthy();
+    expect(screen.queryByText("Uploaded Book")).toBeNull();
+
+    await act(async () => {
+      finishRefresh(
+        Response.json({
+          sources: [
+            {
+              ...readingSource,
+              items: [uploadedBook, ...readingSource.items],
+              item_count: readingSource.items.length + 1,
+              items_limit: 36,
+              items_offset: 0,
+              has_more_items: false,
+            },
+          ],
+        }),
+      );
+    });
+
+    await waitFor(() => expect(screen.getByText("Uploaded Book")).toBeTruthy());
+    expect(screen.getByLabelText("Books shelf, 2 items")).toBeTruthy();
+    expect(requestedPaths.every((path) => path.includes("source_id="))).toBe(
+      true,
     );
   });
 

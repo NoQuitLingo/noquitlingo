@@ -61,7 +61,11 @@ import { motionTokens } from "../src/styles/tokens";
 import { MobileAppThemeScope, useMobileTheme } from "../src/theme";
 import { reportMobileActionFailure } from "../src/utils/mobileActionFailure";
 import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcastActivityBridge";
-import { MobileContentUploadProvider } from "../src/features/content-upload/MobileContentUploadProvider";
+import {
+  MobileContentUploadProvider,
+  useMobileContentUploadSnapshot,
+} from "../src/features/content-upload/MobileContentUploadProvider";
+import { MobileContentUploadProgressBubble } from "../src/features/content-upload/MobileContentUploadProgressBubble";
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
 import { resetMobilePodcastActivityMetadata } from "../src/currentActivity/mobilePodcastActivityMetadata";
 import { resetPodcastPlaybackContextSnapshot } from "../src/features/podcast/podcastPlaybackContextSnapshot";
@@ -97,6 +101,19 @@ void SplashScreen.preventAutoHideAsync().catch((error) => {
     severity: "warning",
   });
 });
+
+function MobileGlobalFeedbackHosts({ bottomOffset }: { bottomOffset: number }) {
+  const uploadSnapshot = useMobileContentUploadSnapshot();
+  const noticeBottomOffset =
+    bottomOffset + (uploadSnapshot.totalCount > 0 ? 88 : 0);
+
+  return (
+    <>
+      <NativeNoticeHost bottomOffset={noticeBottomOffset} />
+      <MobileContentUploadProgressBubble bottomOffset={bottomOffset} />
+    </>
+  );
+}
 
 function RootContent() {
   const clientReadStorageProbeStarted = useRef(false);
@@ -326,7 +343,7 @@ function RootContent() {
         <MobilePodcastActivityBridge />
         <PodcastPlaybackErrorAlert />
         <NativeDialogHost />
-        <NativeNoticeHost bottomOffset={noticeBottomOffset} />
+        <MobileGlobalFeedbackHosts bottomOffset={noticeBottomOffset} />
         <PlayerBar />
       </View>
     </MobileContentUploadProvider>

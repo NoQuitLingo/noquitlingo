@@ -9,20 +9,16 @@ import {
 
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 import { MobileTabBarButton } from "../../src/navigation/MobileTabBarButton";
-import { MobileSourcesUploadTabIcon } from "../../src/features/content-upload/MobileSourcesUploadTabIcon";
-import { useMobileContentUploads } from "../../src/features/content-upload/MobileContentUploadProvider";
+import {
+  MobileSourcesUploadTabButton,
+  MobileSourcesUploadTabIcon,
+} from "../../src/features/content-upload/MobileSourcesUploadTabIcon";
 
 export default function TabsLayout() {
   const { t } = useI18n();
   const { colors, surfaces } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const tabBarOptions = createFloatingTabBarOptions(insets.bottom, colors);
-  const { snapshot: uploadSnapshot } = useMobileContentUploads();
-  const sourcesAccessibilityLabel = uploadSnapshot.isActive
-    ? t("sources:uploads.mobile.tabUploading")
-    : uploadSnapshot.failedCount > 0
-      ? t("sources:uploads.mobile.tabAttention")
-      : t("navigation:tabs.sources");
 
   return (
     <Tabs
@@ -48,7 +44,7 @@ export default function TabsLayout() {
         name="sources"
         options={{
           title: t("navigation:tabs.sources"),
-          tabBarAccessibilityLabel: sourcesAccessibilityLabel,
+          tabBarButton: (props) => <MobileSourcesUploadTabButton {...props} />,
           tabBarButtonTestID: "mobile-tab-sources",
           tabBarIcon: ({ color }) => (
             <MobileSourcesUploadTabIcon

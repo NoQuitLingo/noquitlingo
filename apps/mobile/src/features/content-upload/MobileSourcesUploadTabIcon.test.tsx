@@ -28,10 +28,13 @@ vi.mock("lucide-react-native", () => {
 });
 
 vi.mock("./MobileContentUploadProvider", () => ({
-  useMobileContentUploads: () => ({ snapshot: fixture.snapshot }),
+  useMobileContentUploadSnapshot: () => fixture.snapshot,
 }));
 
-import { MobileSourcesUploadTabIcon } from "./MobileSourcesUploadTabIcon";
+import {
+  MobileSourcesUploadTabButton,
+  MobileSourcesUploadTabIcon,
+} from "./MobileSourcesUploadTabIcon";
 
 describe("MobileSourcesUploadTabIcon", () => {
   beforeEach(() => {
@@ -46,25 +49,20 @@ describe("MobileSourcesUploadTabIcon", () => {
     });
   });
 
-  it("shows a subtle activity mark only while uploads are active", () => {
-    const rendered = render(
-      <MobileSourcesUploadTabIcon color="#333333" size={14} />,
-    );
-    expect(screen.queryByTestId("sources-upload-active-indicator")).toBeNull();
-
+  it("keeps the Sources icon visually unchanged while uploads are active", () => {
     Object.assign(fixture.snapshot, {
       activeCount: 1,
       failedCount: 0,
       isActive: true,
       totalCount: 1,
     });
-    rendered.rerender(<MobileSourcesUploadTabIcon color="#333333" size={14} />);
+    render(<MobileSourcesUploadTabIcon color="#333333" size={14} />);
 
     expect(
-      screen.getByTestId("sources-upload-active-indicator", {
+      screen.queryByTestId("sources-upload-active-indicator", {
         includeHiddenElements: true,
       }),
-    ).toBeTruthy();
+    ).toBeNull();
     expect(
       screen.queryByTestId("sources-upload-attention-indicator", {
         includeHiddenElements: true,
@@ -91,5 +89,17 @@ describe("MobileSourcesUploadTabIcon", () => {
         includeHiddenElements: true,
       }),
     ).toBeNull();
+  });
+
+  it("scopes the dynamic upload label to the Sources tab button", () => {
+    Object.assign(fixture.snapshot, {
+      activeCount: 1,
+      failedCount: 0,
+      isActive: true,
+      totalCount: 1,
+    });
+    render(<MobileSourcesUploadTabButton testID="sources-tab-button" />);
+
+    expect(screen.getByLabelText("Sources, upload in progress")).toBeTruthy();
   });
 });

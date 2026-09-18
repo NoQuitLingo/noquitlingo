@@ -1,25 +1,21 @@
-import {
-  ActivityIndicator,
-  StyleSheet,
-  View,
-  type ColorValue,
-} from "react-native";
+import type { ComponentProps } from "react";
+import { StyleSheet, View, type ColorValue } from "react-native";
 import { AlertCircle, BookOpen } from "lucide-react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 
+import { MobileTabBarButton } from "../../navigation/MobileTabBarButton";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
-import { useMobileContentUploads } from "./MobileContentUploadProvider";
+import { useMobileContentUploadSnapshot } from "./MobileContentUploadProvider";
 
 interface MobileSourcesUploadTabIconViewProps {
   color: ColorValue;
   size: number;
-  isActive: boolean;
   hasFailures: boolean;
 }
 
 export function MobileSourcesUploadTabIconView({
   color,
   size,
-  isActive,
   hasFailures,
 }: MobileSourcesUploadTabIconViewProps) {
   const { colors } = useMobileTheme();
@@ -27,22 +23,7 @@ export function MobileSourcesUploadTabIconView({
   return (
     <View style={styles.shell}>
       <BookOpen color={color} size={size} />
-      {isActive ? (
-        <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={[
-            styles.indicator,
-            {
-              backgroundColor: colors.surface.canvas,
-              borderColor: colors.surface.canvas,
-            },
-          ]}
-          testID="sources-upload-active-indicator"
-        >
-          <ActivityIndicator color={colors.action.primaryBg} size={9} />
-        </View>
-      ) : hasFailures ? (
+      {hasFailures ? (
         <View
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
@@ -69,15 +50,30 @@ export function MobileSourcesUploadTabIcon({
   color: ColorValue;
   size: number;
 }) {
-  const { snapshot } = useMobileContentUploads();
+  const snapshot = useMobileContentUploadSnapshot();
 
   return (
     <MobileSourcesUploadTabIconView
       color={color}
       size={size}
-      isActive={snapshot.isActive}
       hasFailures={snapshot.failedCount > 0}
     />
+  );
+}
+
+export function MobileSourcesUploadTabButton(
+  props: ComponentProps<typeof MobileTabBarButton>,
+) {
+  const { t } = useI18n();
+  const snapshot = useMobileContentUploadSnapshot();
+  const accessibilityLabel = snapshot.isActive
+    ? t("sources:uploads.mobile.tabUploading")
+    : snapshot.failedCount > 0
+      ? t("sources:uploads.mobile.tabAttention")
+      : t("navigation:tabs.sources");
+
+  return (
+    <MobileTabBarButton {...props} accessibilityLabel={accessibilityLabel} />
   );
 }
 
