@@ -151,6 +151,57 @@
       "modeMessage": "无法打开这个学习模式。请尝试其他模式或重试。"
     }
   },
+  "uploads": {
+    "actions": {
+      "chooseFiles": "添加文件",
+      "chooseAnother": "选择其他文件",
+      "retry": "重试",
+      "retryAll": "全部重试",
+      "expand": "显示上传详情",
+      "collapse": "收起上传详情",
+      "dismiss": "关闭上传状态"
+    },
+    "drop": {
+      "title": "松开即可上传",
+      "message": "文件会自动添加到资料库。",
+      "epubA11y": "EPUB 电子书",
+      "pdfA11y": "PDF 文档",
+      "ebookA11y": "MOBI、AZW 或 AZW3 电子书",
+      "supportedA11y": "支持 EPUB、PDF、MOBI、AZW 和 AZW3 文件"
+    },
+    "progress": {
+      "regionLabel": "文件上传状态",
+      "activeTitle": "正在添加到资料库",
+      "attentionTitle": "部分文件需要处理",
+      "completeTitle": "文件已添加",
+      "summary": "已完成 {{finished}} / {{total}}"
+    },
+    "status": {
+      "waiting": "等待中",
+      "uploading": "正在上传",
+      "queued": "等待处理",
+      "validating": "正在检查文件",
+      "indexing": "正在准备阅读内容",
+      "ready": "已就绪",
+      "failed": "未添加",
+      "removed": "已移除"
+    },
+    "selection": {
+      "unsupported": "只能添加支持的电子书文件。"
+    },
+    "errors": {
+      "title": "文件未添加",
+      "defaultMessage": "无法添加此文件。资料库没有变化，请重试。",
+      "invalidFile": "无法读取此文件。请选择其他受支持且不含 DRM 的文件。",
+      "protectedFile": "此文件受保护。请选择不含 DRM 的文件。",
+      "unavailable": "此服务器暂不支持上传。请稍后重试或联系管理员。",
+      "removed": "服务器管理员已移除此文件。请选择其他文件。"
+    },
+    "mobile": {
+      "tabUploading": "资源：正在上传",
+      "tabAttention": "资源：上传需要处理"
+    }
+  },
   "organizer": {
     "examples": {
       "topicLabel": "主题与系列",

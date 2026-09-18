@@ -151,6 +151,57 @@
       "modeMessage": "Chúng tôi không thể mở chế độ học này. Hãy thử chế độ khác hoặc thử lại."
     }
   },
+  "uploads": {
+    "actions": {
+      "chooseFiles": "Thêm tệp",
+      "chooseAnother": "Chọn tệp khác",
+      "retry": "Thử lại",
+      "retryAll": "Thử lại tất cả",
+      "expand": "Hiện chi tiết tải lên",
+      "collapse": "Ẩn chi tiết tải lên",
+      "dismiss": "Đóng trạng thái tải lên"
+    },
+    "drop": {
+      "title": "Thả để tải lên",
+      "message": "Tệp của bạn sẽ được tự động thêm.",
+      "epubA11y": "Sách EPUB",
+      "pdfA11y": "Tài liệu PDF",
+      "ebookA11y": "Sách MOBI, AZW hoặc AZW3",
+      "supportedA11y": "Tệp được hỗ trợ: EPUB, PDF, MOBI, AZW và AZW3"
+    },
+    "progress": {
+      "regionLabel": "Trạng thái tải tệp lên",
+      "activeTitle": "Đang thêm vào thư viện",
+      "attentionTitle": "Một số tệp cần được xem lại",
+      "completeTitle": "Đã thêm tệp",
+      "summary": "Đã xong {{finished}} / {{total}}"
+    },
+    "status": {
+      "waiting": "Đang chờ",
+      "uploading": "Đang tải lên",
+      "queued": "Đang chờ xử lý",
+      "validating": "Đang kiểm tra tệp",
+      "indexing": "Đang chuẩn bị để đọc",
+      "ready": "Sẵn sàng",
+      "failed": "Chưa được thêm",
+      "removed": "Đã xóa"
+    },
+    "selection": {
+      "unsupported": "Chỉ có thể thêm các tệp ebook được hỗ trợ."
+    },
+    "errors": {
+      "title": "Chưa thêm tệp",
+      "defaultMessage": "Không thể thêm tệp này. Thư viện của bạn không thay đổi. Hãy thử lại.",
+      "invalidFile": "Không thể đọc tệp này. Hãy chọn một tệp khác được hỗ trợ và không có DRM.",
+      "protectedFile": "Tệp này được bảo vệ. Hãy chọn tệp không có DRM.",
+      "unavailable": "Máy chủ này không hỗ trợ tải lên. Hãy thử lại sau hoặc hỏi quản trị viên.",
+      "removed": "Quản trị viên máy chủ đã xóa tệp này. Hãy chọn tệp khác."
+    },
+    "mobile": {
+      "tabUploading": "Nguồn, đang tải lên",
+      "tabAttention": "Nguồn, cần kiểm tra tệp tải lên"
+    }
+  },
   "organizer": {
     "examples": {
       "topicLabel": "Chủ đề & bộ sách",

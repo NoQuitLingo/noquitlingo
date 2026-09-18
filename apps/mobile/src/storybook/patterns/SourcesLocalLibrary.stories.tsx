@@ -143,7 +143,12 @@ export const ShelfGridStates = {
         items={shelfItems}
         ListHeaderComponent={
           <View className="px-4 pt-4">
-            <SourcesPageTitle isRefreshPending={false} onRefresh={noop} />
+            <SourcesPageTitle
+              isRefreshPending={false}
+              isUploadPending={false}
+              onRefresh={noop}
+              onUpload={noop}
+            />
             <SourcesMessageBanner message="Indexing is running in the background for one local book." />
           </View>
         }
@@ -183,7 +188,12 @@ export const RetainedShelfRefreshing = {
         items={shelfItems}
         ListHeaderComponent={
           <View className="px-4 pt-4">
-            <SourcesPageTitle isRefreshPending onRefresh={noop} />
+            <SourcesPageTitle
+              isRefreshPending
+              isUploadPending={false}
+              onRefresh={noop}
+              onUpload={noop}
+            />
           </View>
         }
         onSelectItem={noop}
@@ -202,7 +212,12 @@ export const RetainedShelfRefreshFailed = {
         items={shelfItems}
         ListHeaderComponent={
           <View className="px-4 pt-4">
-            <SourcesPageTitle isRefreshPending={false} onRefresh={noop} />
+            <SourcesPageTitle
+              isRefreshPending={false}
+              isUploadPending={false}
+              onRefresh={noop}
+              onUpload={noop}
+            />
             <SourcesMessageBanner
               message="The latest library update could not be loaded. Previously saved books are still shown."
               onRetry={noop}

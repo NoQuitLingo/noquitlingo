@@ -159,6 +159,57 @@
       "modeMessage": "Não foi possível abrir este modo de aprendizagem. Tente outro modo ou tente novamente."
     }
   },
+  "uploads": {
+    "actions": {
+      "chooseFiles": "Adicionar arquivos",
+      "chooseAnother": "Escolher outro",
+      "retry": "Tentar novamente",
+      "retryAll": "Tentar tudo novamente",
+      "expand": "Mostrar detalhes do envio",
+      "collapse": "Ocultar detalhes do envio",
+      "dismiss": "Fechar status do envio"
+    },
+    "drop": {
+      "title": "Solte para enviar",
+      "message": "Seus arquivos serão adicionados automaticamente.",
+      "epubA11y": "Livro EPUB",
+      "pdfA11y": "Documento PDF",
+      "ebookA11y": "Livro MOBI, AZW ou AZW3",
+      "supportedA11y": "Arquivos aceitos: EPUB, PDF, MOBI, AZW e AZW3"
+    },
+    "progress": {
+      "regionLabel": "Status do envio de arquivos",
+      "activeTitle": "Adicionando à sua biblioteca",
+      "attentionTitle": "Alguns arquivos precisam de atenção",
+      "completeTitle": "Arquivos adicionados",
+      "summary": "{{finished}} de {{total}} concluídos"
+    },
+    "status": {
+      "waiting": "Aguardando",
+      "uploading": "Enviando",
+      "queued": "Aguardando processamento",
+      "validating": "Verificando arquivo",
+      "indexing": "Preparando para leitura",
+      "ready": "Pronto",
+      "failed": "Não adicionado",
+      "removed": "Removido"
+    },
+    "selection": {
+      "unsupported": "Somente ebooks compatíveis podem ser adicionados."
+    },
+    "errors": {
+      "title": "Arquivo não adicionado",
+      "defaultMessage": "Não foi possível adicionar este arquivo. Sua biblioteca não mudou. Tente novamente.",
+      "invalidFile": "Não foi possível ler este arquivo. Escolha outro arquivo compatível e sem DRM.",
+      "protectedFile": "Este arquivo está protegido. Escolha um arquivo sem DRM.",
+      "unavailable": "Os envios não estão disponíveis neste servidor. Tente mais tarde ou fale com o administrador.",
+      "removed": "O administrador do servidor removeu este arquivo. Escolha outro arquivo."
+    },
+    "mobile": {
+      "tabUploading": "Fontes, envio em andamento",
+      "tabAttention": "Fontes, envios precisam de atenção"
+    }
+  },
   "organizer": {
     "examples": {
       "topicLabel": "Tema e série",

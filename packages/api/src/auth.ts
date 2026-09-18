@@ -961,6 +961,22 @@ export class AuthService {
   }
 
   /**
+   * POST multipart form data without overriding the runtime-owned boundary.
+   */
+  async postForm<T = any>(
+    url: string,
+    formData: FormData,
+    options?: ApiRequestInit,
+  ): Promise<T> {
+    const response = await this.authFetch(url, {
+      ...options,
+      method: "POST",
+      body: formData,
+    });
+    return this.handleResponse<T>(response);
+  }
+
+  /**
    * PUT request with automatic JSON parsing
    */
   async put<T = any>(
@@ -1158,6 +1174,7 @@ export const authFetch = authService.authFetch.bind(authService);
 // Export convenience methods
 export const apiGet = authService.get.bind(authService);
 export const apiPost = authService.post.bind(authService);
+export const apiPostForm = authService.postForm.bind(authService);
 export const apiPut = authService.put.bind(authService);
 export const apiPutForm = authService.putForm.bind(authService);
 export const apiDelete = authService.delete.bind(authService);

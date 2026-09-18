@@ -155,6 +155,57 @@
       "modeMessage": "We couldn't open this learning mode. Try another mode or try again."
     }
   },
+  "uploads": {
+    "actions": {
+      "chooseFiles": "Add files",
+      "chooseAnother": "Try another file",
+      "retry": "Try again",
+      "retryAll": "Try again",
+      "expand": "Show upload details",
+      "collapse": "Hide upload details",
+      "dismiss": "Dismiss upload status"
+    },
+    "drop": {
+      "title": "Release to upload",
+      "message": "Your files will be added automatically.",
+      "epubA11y": "EPUB book",
+      "pdfA11y": "PDF document",
+      "ebookA11y": "MOBI, AZW, or AZW3 ebook",
+      "supportedA11y": "Supported files: EPUB, PDF, MOBI, AZW, and AZW3"
+    },
+    "progress": {
+      "regionLabel": "File upload status",
+      "activeTitle": "Adding to your library",
+      "attentionTitle": "Some files need attention",
+      "completeTitle": "Files added",
+      "summary": "{{finished}} of {{total}} finished"
+    },
+    "status": {
+      "waiting": "Waiting",
+      "uploading": "Uploading",
+      "queued": "Waiting to process",
+      "validating": "Checking file",
+      "indexing": "Preparing for reading",
+      "ready": "Ready",
+      "failed": "Not added",
+      "removed": "Removed"
+    },
+    "selection": {
+      "unsupported": "Only supported ebook files can be added."
+    },
+    "errors": {
+      "title": "File not added",
+      "defaultMessage": "We couldn't add this file. Your library was not changed. Try again.",
+      "invalidFile": "This file couldn't be read. Choose another supported, DRM-free file.",
+      "protectedFile": "This file is protected. Choose a DRM-free file.",
+      "unavailable": "Uploads aren't available on this server. Try again later or ask its administrator.",
+      "removed": "This file was removed by the server administrator. Choose another file."
+    },
+    "mobile": {
+      "tabUploading": "Sources, upload in progress",
+      "tabAttention": "Sources, uploads need attention"
+    }
+  },
   "organizer": {
     "examples": {
       "topicLabel": "Topic & series",

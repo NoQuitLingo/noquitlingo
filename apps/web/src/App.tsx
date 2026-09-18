@@ -16,6 +16,7 @@ import {
 import ProtectedRoute from "./components/ProtectedRoute";
 import { isAddAccountLoginMode } from "./views/auth/loginRouteMode";
 import DesktopFirstRun from "./components/desktop/DesktopFirstRun";
+import { AuthenticatedWebContentUploadProvider } from "./features/content-upload/ContentUploadExperience";
 
 // Auth Pages
 const LoginPage = lazy(() =>
@@ -602,22 +603,26 @@ function RuntimeScopedApp() {
     desktopRuntime.desktopRuntimeMode === "local-only"
   ) {
     return (
+      <AuthenticatedWebContentUploadProvider>
+        <GlobalProvider>
+          <PodcastProvider>
+            {routeContent}
+            <PlayerBar />
+          </PodcastProvider>
+        </GlobalProvider>
+      </AuthenticatedWebContentUploadProvider>
+    );
+  }
+
+  return (
+    <AuthenticatedWebContentUploadProvider>
       <GlobalProvider>
         <PodcastProvider>
           {routeContent}
           <PlayerBar />
         </PodcastProvider>
       </GlobalProvider>
-    );
-  }
-
-  return (
-    <GlobalProvider>
-      <PodcastProvider>
-        {routeContent}
-        <PlayerBar />
-      </PodcastProvider>
-    </GlobalProvider>
+    </AuthenticatedWebContentUploadProvider>
   );
 }
 

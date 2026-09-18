@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -14,7 +15,11 @@ import {
   createMemoryCacheStorage,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
-import type { LocalSourceLibrarySource } from "@lumoralingo/api";
+import {
+  authService,
+  notifyContentUploadBatchCompleted,
+  type LocalSourceLibrarySource,
+} from "@lumoralingo/api";
 
 const activityProbe = createCurrentActivityTestProbe();
 
@@ -40,6 +45,9 @@ const sourcesApiMocks = vi.hoisted(() => ({
 const routerMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
 }));
+const contentUploadMocks = vi.hoisted(() => ({
+  openFilePicker: vi.fn(),
+}));
 const cacheFixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
   queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
@@ -50,6 +58,16 @@ vi.mock("../lib/webClientCache", () => ({
   getWebClientReadQueryClient: () => cacheFixture.queries.client,
 }));
 vi.mock("../api/auth", () => ({ authFetch: cacheFixture.request }));
+vi.mock("../features/content-upload/ContentUploadExperience", () => ({
+  useWebContentUploads: () => ({
+    openFilePicker: contentUploadMocks.openFilePicker,
+  }),
+  WebContentUploadPickerButton: ({ onClick }: { onClick: () => void }) => (
+    <button type="button" onClick={onClick}>
+      Add files
+    </button>
+  ),
+}));
 
 // These presentation fixtures describe a full library state, including several
 // pre-pagination fixtures with books inside itemsLimit: 0 responses. Serve the
@@ -252,6 +270,7 @@ describe("SourceLibraryView", () => {
     sourcesApiMocks.openItem.mockReset();
     sourcesApiMocks.refreshContentIndex.mockReset();
     routerMocks.navigate.mockReset();
+    contentUploadMocks.openFilePicker.mockReset();
 
     sourcesApiMocks.getContentIndexStatus.mockResolvedValue({
       schema_version: "1.0",
@@ -344,6 +363,19 @@ describe("SourceLibraryView", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("opens the learning-content picker from the library header", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Add files" }));
+
+    expect(contentUploadMocks.openFilePicker).toHaveBeenCalledOnce();
   });
 
   it("hides private load details and offers an inline retry", async () => {
@@ -1257,6 +1289,81 @@ describe("SourceLibraryView", () => {
       0,
     );
     expect(screen.queryByText("Standalone Book")).not.toBeInTheDocument();
+  });
+
+  it("refreshes only the mounted source shelf after an upload batch completes", async () => {
+    vi.spyOn(authService, "getSessionScope").mockReturnValue(
+      "source-library-test",
+    );
+    const invalidateScope = vi.spyOn(cacheFixture.cache, "invalidateScope");
+    sourcesApiMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            items: [
+              {
+                item_db_id: 31,
+                item_id: "old-book",
+                title: "Old Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            items: [
+              {
+                item_db_id: 31,
+                item_id: "old-book",
+                title: "Old Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+              {
+                item_db_id: 32,
+                item_id: "uploaded-book",
+                title: "Uploaded Book",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+            ],
+          },
+        ],
+      });
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getAllByText("Old Book").length).toBeGreaterThan(0),
+    );
+
+    act(() => {
+      notifyContentUploadBatchCompleted("source-library-test");
+    });
+
+    await waitFor(() =>
+      expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2),
+    );
+    expect(screen.getAllByText("Uploaded Book").length).toBeGreaterThan(0);
+    expect(sourcesApiMocks.refreshContentIndex).not.toHaveBeenCalled();
+    expect(invalidateScope).not.toHaveBeenCalled();
   });
 
   it("refreshes the shelf in the background and reloads when indexing is idle", async () => {

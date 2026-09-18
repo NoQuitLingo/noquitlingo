@@ -15,6 +15,7 @@ export * from "./podcast-review";
 export * from "./reading-review";
 export * from "./study-basket";
 export * from "./contentProgress";
+export * from "./contentUploads";
 export * from "./contentOcr";
 export * from "./highlight-state";
 export * from "./contextualLookup";

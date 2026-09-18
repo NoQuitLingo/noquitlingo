@@ -22,6 +22,8 @@ describe("explicit mutation to cache-domain map", () => {
     ["POST", "/api/podcast/opml/import/stream", "podcast-catalog"],
     ["POST", "/api/content/library-collections/ai/pending/apply", "navigation"],
     ["POST", "/api/content/index/refresh", "reading-core"],
+    ["POST", "/api/content/uploads", "reading-core"],
+    ["DELETE", "/api/content/uploads/assets/asset-7", "navigation"],
     ["POST", "/api/shelf/items/175/prepare-mode", "visual-content"],
     ["POST", "/api/shelf/items/175/download", "player-core"],
     ["DELETE", "/api/downloads/175", "navigation"],

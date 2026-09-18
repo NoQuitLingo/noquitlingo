@@ -159,6 +159,57 @@
       "modeMessage": "Impossible d’ouvrir ce mode d’apprentissage. Essayez un autre mode ou réessayez."
     }
   },
+  "uploads": {
+    "actions": {
+      "chooseFiles": "Ajouter des fichiers",
+      "chooseAnother": "Choisir un autre",
+      "retry": "Réessayer",
+      "retryAll": "Tout réessayer",
+      "expand": "Afficher les détails de l’envoi",
+      "collapse": "Masquer les détails de l’envoi",
+      "dismiss": "Fermer l’état de l’envoi"
+    },
+    "drop": {
+      "title": "Relâchez pour envoyer",
+      "message": "Vos fichiers seront ajoutés automatiquement.",
+      "epubA11y": "Livre EPUB",
+      "pdfA11y": "Document PDF",
+      "ebookA11y": "Livre MOBI, AZW ou AZW3",
+      "supportedA11y": "Fichiers acceptés : EPUB, PDF, MOBI, AZW et AZW3"
+    },
+    "progress": {
+      "regionLabel": "État de l’envoi des fichiers",
+      "activeTitle": "Ajout à votre bibliothèque",
+      "attentionTitle": "Certains fichiers nécessitent votre attention",
+      "completeTitle": "Fichiers ajoutés",
+      "summary": "{{finished}} sur {{total}} terminés"
+    },
+    "status": {
+      "waiting": "En attente",
+      "uploading": "Envoi en cours",
+      "queued": "En attente de traitement",
+      "validating": "Vérification du fichier",
+      "indexing": "Préparation pour la lecture",
+      "ready": "Prêt",
+      "failed": "Non ajouté",
+      "removed": "Supprimé"
+    },
+    "selection": {
+      "unsupported": "Seuls les ebooks compatibles peuvent être ajoutés."
+    },
+    "errors": {
+      "title": "Fichier non ajouté",
+      "defaultMessage": "Nous n’avons pas pu ajouter ce fichier. Votre bibliothèque n’a pas changé. Réessayez.",
+      "invalidFile": "Ce fichier n’a pas pu être lu. Choisissez un autre fichier compatible et sans DRM.",
+      "protectedFile": "Ce fichier est protégé. Choisissez un fichier sans DRM.",
+      "unavailable": "Les envois ne sont pas disponibles sur ce serveur. Réessayez plus tard ou contactez son administrateur.",
+      "removed": "L’administrateur du serveur a supprimé ce fichier. Choisissez un autre fichier."
+    },
+    "mobile": {
+      "tabUploading": "Sources, envoi en cours",
+      "tabAttention": "Sources, envois à vérifier"
+    }
+  },
   "organizer": {
     "examples": {
       "topicLabel": "Thème et série",

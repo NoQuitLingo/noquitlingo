@@ -155,6 +155,57 @@
       "modeMessage": "Dieser Lernmodus konnte nicht geöffnet werden. Wählen Sie einen anderen Modus oder versuchen Sie es erneut."
     }
   },
+  "uploads": {
+    "actions": {
+      "chooseFiles": "Dateien hinzufügen",
+      "chooseAnother": "Andere auswählen",
+      "retry": "Erneut versuchen",
+      "retryAll": "Alle erneut versuchen",
+      "expand": "Upload-Details anzeigen",
+      "collapse": "Upload-Details ausblenden",
+      "dismiss": "Upload-Status schließen"
+    },
+    "drop": {
+      "title": "Zum Hochladen loslassen",
+      "message": "Deine Dateien werden automatisch hinzugefügt.",
+      "epubA11y": "EPUB-Buch",
+      "pdfA11y": "PDF-Dokument",
+      "ebookA11y": "MOBI-, AZW- oder AZW3-E-Book",
+      "supportedA11y": "Unterstützte Dateien: EPUB, PDF, MOBI, AZW und AZW3"
+    },
+    "progress": {
+      "regionLabel": "Status des Datei-Uploads",
+      "activeTitle": "Wird zur Bibliothek hinzugefügt",
+      "attentionTitle": "Einige Dateien benötigen Aufmerksamkeit",
+      "completeTitle": "Dateien hinzugefügt",
+      "summary": "{{finished}} von {{total}} abgeschlossen"
+    },
+    "status": {
+      "waiting": "Wartet",
+      "uploading": "Wird hochgeladen",
+      "queued": "Wartet auf Verarbeitung",
+      "validating": "Datei wird geprüft",
+      "indexing": "Wird zum Lesen vorbereitet",
+      "ready": "Bereit",
+      "failed": "Nicht hinzugefügt",
+      "removed": "Entfernt"
+    },
+    "selection": {
+      "unsupported": "Nur unterstützte E-Book-Dateien können hinzugefügt werden."
+    },
+    "errors": {
+      "title": "Datei nicht hinzugefügt",
+      "defaultMessage": "Diese Datei konnte nicht hinzugefügt werden. Deine Bibliothek wurde nicht geändert. Versuche es erneut.",
+      "invalidFile": "Diese Datei konnte nicht gelesen werden. Wähle eine andere unterstützte, DRM-freie Datei.",
+      "protectedFile": "Diese Datei ist geschützt. Wähle eine DRM-freie Datei.",
+      "unavailable": "Uploads sind auf diesem Server nicht verfügbar. Versuche es später erneut oder frage die Administration.",
+      "removed": "Die Serveradministration hat diese Datei entfernt. Wähle eine andere Datei."
+    },
+    "mobile": {
+      "tabUploading": "Quellen, Upload läuft",
+      "tabAttention": "Quellen, Uploads prüfen"
+    }
+  },
   "organizer": {
     "examples": {
       "topicLabel": "Thema und Reihe",

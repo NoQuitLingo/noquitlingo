@@ -36,7 +36,10 @@
     "unitCount_other": "단원 {{formattedCount}}개",
     "availableModeCount_one": "사용 가능한 모드 {{formattedCount}}개",
     "availableModeCount_other": "사용 가능한 모드 {{formattedCount}}개",
-    "collections": { "groupLabel": "라이브러리 컬렉션", "all": "모든 컬렉션" },
+    "collections": {
+      "groupLabel": "라이브러리 컬렉션",
+      "all": "모든 컬렉션"
+    },
     "modes": {
       "reading": {
         "title": "읽기",
@@ -150,6 +153,57 @@
       "refreshMessage": "서가를 새로 고치지 못했습니다. 기존 항목은 계속 사용할 수 있습니다.",
       "modeTitle": "학습 모드를 사용할 수 없음",
       "modeMessage": "이 학습 모드를 열지 못했습니다. 다른 모드를 선택하거나 다시 시도하세요."
+    }
+  },
+  "uploads": {
+    "actions": {
+      "chooseFiles": "파일 추가",
+      "chooseAnother": "다른 파일 선택",
+      "retry": "다시 시도",
+      "retryAll": "모두 다시 시도",
+      "expand": "업로드 세부 정보 보기",
+      "collapse": "업로드 세부 정보 접기",
+      "dismiss": "업로드 상태 닫기"
+    },
+    "drop": {
+      "title": "놓으면 업로드됩니다",
+      "message": "파일이 라이브러리에 자동으로 추가됩니다.",
+      "epubA11y": "EPUB 도서",
+      "pdfA11y": "PDF 문서",
+      "ebookA11y": "MOBI, AZW 또는 AZW3 전자책",
+      "supportedA11y": "지원 파일: EPUB, PDF, MOBI, AZW, AZW3"
+    },
+    "progress": {
+      "regionLabel": "파일 업로드 상태",
+      "activeTitle": "라이브러리에 추가 중",
+      "attentionTitle": "확인이 필요한 파일이 있습니다",
+      "completeTitle": "파일이 추가되었습니다",
+      "summary": "{{total}}개 중 {{finished}}개 완료"
+    },
+    "status": {
+      "waiting": "대기 중",
+      "uploading": "업로드 중",
+      "queued": "처리 대기 중",
+      "validating": "파일 확인 중",
+      "indexing": "읽기용으로 준비 중",
+      "ready": "준비됨",
+      "failed": "추가되지 않음",
+      "removed": "삭제됨"
+    },
+    "selection": {
+      "unsupported": "지원되는 전자책 파일만 추가할 수 있습니다."
+    },
+    "errors": {
+      "title": "파일이 추가되지 않았습니다",
+      "defaultMessage": "이 파일을 추가하지 못했습니다. 라이브러리는 변경되지 않았습니다. 다시 시도하세요.",
+      "invalidFile": "이 파일을 읽을 수 없습니다. 지원되는 DRM 없는 다른 파일을 선택하세요.",
+      "protectedFile": "이 파일은 보호되어 있습니다. DRM 없는 파일을 선택하세요.",
+      "unavailable": "이 서버에서는 업로드를 사용할 수 없습니다. 나중에 다시 시도하거나 관리자에게 문의하세요.",
+      "removed": "서버 관리자가 이 파일을 삭제했습니다. 다른 파일을 선택하세요."
+    },
+    "mobile": {
+      "tabUploading": "소스, 업로드 중",
+      "tabAttention": "소스, 업로드 확인 필요"
     }
   },
   "organizer": {

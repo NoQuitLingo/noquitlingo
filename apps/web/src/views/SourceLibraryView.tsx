@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import {
   authService,
+  subscribeContentUploadBatchCompletions,
   type LocalSourceLibraryCollection,
   type LocalSourceLibrarySource,
   type SourceShelfItem,
@@ -60,6 +61,10 @@ import {
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 import { libraryActivity } from "@lumoralingo/shared/current-activity";
 import { resolveWebActionFailure } from "../utils/actionFailureReporting";
+import {
+  useWebContentUploads,
+  WebContentUploadPickerButton,
+} from "../features/content-upload/ContentUploadExperience";
 
 type SourceLibraryLocalization = {
   t: I18nRuntime["t"];
@@ -914,6 +919,7 @@ export default function SourceLibraryView() {
   const [shelfSearchQuery, setShelfSearchQuery] = useState("");
   const [refreshingShelf, setRefreshingShelf] = useState(false);
   const { addToast } = useToast();
+  const { openFilePicker } = useWebContentUploads();
   const shelfRefreshFlight = useRef<object | null>(null);
   useEffect(
     () => () => {
@@ -1003,6 +1009,13 @@ export default function SourceLibraryView() {
       return refreshLibrary();
     },
     [refreshLibrary],
+  );
+  useEffect(
+    () =>
+      subscribeContentUploadBatchCompletions(() => {
+        void loadData({ showLoading: false }).catch(() => undefined);
+      }),
+    [loadData],
   );
   useEffect(() => {
     const pending = sourcesHavePendingReadingIndexes(sources);
@@ -1517,6 +1530,7 @@ export default function SourceLibraryView() {
                 </h1>
               </div>
               <div className="flex shrink-0 items-center gap-2">
+                <WebContentUploadPickerButton onClick={openFilePicker} />
                 <button
                   type="button"
                   aria-label={shelfActionAriaLabel}

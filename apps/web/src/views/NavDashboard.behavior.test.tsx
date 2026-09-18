@@ -8,6 +8,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { notifyContentUploadBatchCompleted } from "@lumoralingo/api";
 
 import NavDashboard from "./NavDashboard";
 vi.mock(
@@ -273,6 +274,35 @@ describe("NavDashboard behavior", () => {
       },
       active_session: null,
     });
+  });
+
+  it("refreshes only Reading Sources when an upload batch completes", async () => {
+    navMocks.getSourceSummary
+      .mockResolvedValueOnce(emptySourceSummary())
+      .mockResolvedValueOnce(sourceSummaryWithReadingPreviews());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Reading Sources");
+    await waitFor(() =>
+      expect(navMocks.getSourceSummary).toHaveBeenCalledTimes(1),
+    );
+
+    act(() => {
+      notifyContentUploadBatchCompleted("dashboard-upload-test");
+    });
+
+    expect((await screen.findAllByText("Book One")).length).toBeGreaterThan(0);
+    expect(navMocks.getContinueItems).toHaveBeenCalledTimes(1);
+    expect(navMocks.getSourceSummary).toHaveBeenNthCalledWith(
+      2,
+      { collection: "reading", previewLimit: 12 },
+      { force: true },
+    );
   });
 
   it("opens a loaded continue item from the authenticated nav shell", async () => {

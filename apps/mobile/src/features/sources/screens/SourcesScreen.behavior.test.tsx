@@ -69,6 +69,19 @@ const sourcesScreenMocks = vi.hoisted(() => ({
   refreshAccessToken: vi.fn(),
   isTokenExpired: vi.fn(),
   getContentIndexStatus: vi.fn(),
+  getDocumentAsync: vi.fn(),
+  addContentUploadAssets: vi.fn(),
+  clearSettledContentUploads: vi.fn(),
+  retryAllContentUploads: vi.fn(),
+  contentUploadSnapshot: {
+    items: [],
+    totalCount: 0,
+    activeCount: 0,
+    finishedCount: 0,
+    readyCount: 0,
+    failedCount: 0,
+    isActive: false,
+  },
   focusEffectCleanups: [] as Array<() => void>,
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
@@ -199,6 +212,27 @@ vi.mock("../../nav/useNavBackHandler", () => ({
   useNavBackHandler: sourcesScreenMocks.useNavBackHandler,
 }));
 
+vi.mock("expo-document-picker", () => ({
+  getDocumentAsync: sourcesScreenMocks.getDocumentAsync,
+}));
+
+vi.mock("../../content-upload/MobileContentUploadProvider", () => ({
+  useMobileContentUploads: () => ({
+    addAssets: sourcesScreenMocks.addContentUploadAssets,
+    clearSettled: sourcesScreenMocks.clearSettledContentUploads,
+    retryAll: sourcesScreenMocks.retryAllContentUploads,
+    snapshot: sourcesScreenMocks.contentUploadSnapshot,
+  }),
+}));
+
+vi.mock("../../../lib/contentUploads", () => ({
+  getMobileContentUploadPickerOptions: () => ({
+    type: ["application/epub+zip", "application/pdf"],
+    copyToCacheDirectory: true,
+    multiple: true,
+  }),
+}));
+
 vi.mock("@lumoralingo/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   authFetch: cacheFixture.request,
@@ -254,12 +288,15 @@ vi.mock("lucide-react-native", () => {
   const Icon = (props: Record<string, unknown>) =>
     React.createElement("Icon", props);
   return {
+    AlertTriangle: Icon,
     BookOpen: Icon,
     Bot: Icon,
     Check: Icon,
+    CheckCircle2: Icon,
     ChevronDown: Icon,
     ChevronLeft: Icon,
     FileText: Icon,
+    FileUp: Icon,
     Headphones: Icon,
     Images: Icon,
     Info: Icon,
@@ -550,6 +587,27 @@ describe("SourcesScreen local library", () => {
     sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
       status: "idle",
     });
+    sourcesScreenMocks.getDocumentAsync.mockReset();
+    sourcesScreenMocks.getDocumentAsync.mockResolvedValue({
+      canceled: true,
+      assets: [],
+    });
+    sourcesScreenMocks.addContentUploadAssets.mockReset();
+    sourcesScreenMocks.addContentUploadAssets.mockReturnValue({
+      accepted: 0,
+      rejected: 0,
+    });
+    sourcesScreenMocks.clearSettledContentUploads.mockReset();
+    sourcesScreenMocks.retryAllContentUploads.mockReset();
+    Object.assign(sourcesScreenMocks.contentUploadSnapshot, {
+      items: [],
+      totalCount: 0,
+      activeCount: 0,
+      finishedCount: 0,
+      readyCount: 0,
+      failedCount: 0,
+      isActive: false,
+    });
     sourcesScreenMocks.focusEffectCleanups = [];
     useAuthStore.setState({ user: buildTestUser("user-a") });
     resetSourcesScreenShelfSession();
@@ -571,6 +629,46 @@ describe("SourcesScreen local library", () => {
       await Promise.resolve();
     });
   };
+
+  it("selects supported learning files and queues them without a confirmation step", async () => {
+    const assets = [
+      {
+        uri: "file:///cache/book.epub",
+        name: "book.epub",
+        mimeType: "application/epub+zip",
+        size: 128,
+      },
+      {
+        uri: "file:///cache/lesson.pdf",
+        name: "lesson.pdf",
+        mimeType: "application/pdf",
+        size: 256,
+      },
+    ];
+    sourcesScreenMocks.getDocumentAsync.mockResolvedValue({
+      canceled: false,
+      assets,
+    });
+    sourcesScreenMocks.addContentUploadAssets.mockReturnValue({
+      accepted: 2,
+      rejected: 0,
+    });
+    await renderSourcesScreen();
+
+    fireEvent.press(screen.getByLabelText("Add files"));
+
+    await waitFor(() =>
+      expect(sourcesScreenMocks.getDocumentAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          copyToCacheDirectory: true,
+          multiple: true,
+        }),
+      ),
+    );
+    expect(sourcesScreenMocks.addContentUploadAssets).toHaveBeenCalledWith(
+      assets,
+    );
+  });
 
   it("reloads shelf state when the authenticated account changes", async () => {
     const nextAccountLibrary = {

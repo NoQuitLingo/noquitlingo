@@ -79,6 +79,30 @@ describe("AuthService API errors", () => {
   });
 });
 
+describe("AuthService multipart forms", () => {
+  it("posts FormData without overriding its multipart boundary", async () => {
+    const service = new AuthService(memoryStorage);
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(Response.json({ status: "queued" }, { status: 202 }));
+    vi.stubGlobal("fetch", fetch);
+    const formData = new FormData();
+    formData.append("file", new Blob(["book"]), "book.epub");
+
+    await expect(
+      service.postForm("/api/content/uploads", formData, {
+        mutationNotification: "none",
+      }),
+    ).resolves.toEqual({ status: "queued" });
+
+    const [, request] = fetch.mock.calls[0];
+    expect(request).toMatchObject({ method: "POST", body: formData });
+    expect(request.headers).toBeInstanceOf(Headers);
+    expect(request.headers.has("content-type")).toBe(false);
+    expect(request).not.toHaveProperty("mutationNotification");
+  });
+});
+
 describe("AuthService access token subscriptions", () => {
   it.each([401, 200])(
     "leaves host-owned token refresh to native even for expired tokens and HTTP %s",

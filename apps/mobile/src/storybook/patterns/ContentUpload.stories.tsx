@@ -1,0 +1,278 @@
+import { StyleSheet, Text, View } from "react-native";
+import type { ContentUpload } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import type {
+  ContentUploadQueueItem,
+  ContentUploadQueueSnapshot,
+} from "@lumoralingo/shared";
+
+import { NativeNoticeCard, SurfaceCard } from "../../components/ui";
+import { MobileSourcesUploadTabIconView } from "../../features/content-upload/MobileSourcesUploadTabIcon";
+import {
+  SourcesPageTitle,
+  SourcesUploadStatus,
+} from "../../features/sources/screens/SourcesScreenParts";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
+
+const meta = {
+  title: "Patterns/Mobile/Content Upload",
+};
+
+export default meta;
+
+const noop = () => {};
+
+type UploadItemOptions = {
+  retryable?: boolean;
+  errorCode?: string;
+};
+
+function upload(
+  status: ContentUpload["status"],
+  itemId: string,
+  options: UploadItemOptions = {},
+): ContentUpload {
+  return {
+    upload_id: `upload-${itemId}`,
+    asset_id: `asset-${itemId}`,
+    status,
+    reused: false,
+    format: "epub",
+    size_bytes: 4_194_304,
+    title: null,
+    item_id: null,
+    source_item_id: null,
+    original_filename: `${itemId}.epub`,
+    error: options.errorCode
+      ? { code: options.errorCode, retryable: Boolean(options.retryable) }
+      : null,
+    created_at: "2026-09-17T00:00:00Z",
+    updated_at: "2026-09-17T00:00:00Z",
+  };
+}
+
+function queueItem(
+  id: string,
+  name: string,
+  phase: ContentUploadQueueItem["phase"],
+  options: UploadItemOptions = {},
+): ContentUploadQueueItem {
+  const backendPhase =
+    phase === "waiting" || phase === "uploading" ? null : phase;
+  return {
+    id,
+    name,
+    phase,
+    attempt: options.retryable ? 2 : 1,
+    retryable: Boolean(options.retryable),
+    upload: backendPhase ? upload(backendPhase, id, options) : undefined,
+  };
+}
+
+function queueSnapshot(
+  items: readonly ContentUploadQueueItem[],
+): ContentUploadQueueSnapshot {
+  const readyCount = items.filter((item) => item.phase === "ready").length;
+  const failedCount = items.filter(
+    (item) => item.phase === "failed" || item.phase === "removed",
+  ).length;
+  const finishedCount = readyCount + failedCount;
+  const activeCount = items.length - finishedCount;
+  return {
+    items,
+    totalCount: items.length,
+    activeCount,
+    finishedCount,
+    readyCount,
+    failedCount,
+    isActive: activeCount > 0,
+  };
+}
+
+const multipleFilesUploading = queueSnapshot([
+  queueItem("reader", "Patient Listening.epub", "ready"),
+  queueItem("reference", "English Reference Notes.pdf", "indexing"),
+  queueItem("classic", "A Very Long Classic Novel Filename.azw3", "waiting"),
+  queueItem("practice", "Practice Stories.mobi", "waiting"),
+]);
+
+const uploadComplete = queueSnapshot([
+  queueItem("reader", "Patient Listening.epub", "ready"),
+  queueItem("reference", "English Reference Notes.pdf", "ready"),
+  queueItem("classic", "Classic Novel.azw3", "ready"),
+]);
+
+const retryableFailure = queueSnapshot([
+  queueItem("retry", "Weekend Reader.epub", "failed", {
+    retryable: true,
+    errorCode: "content_upload.index_failed",
+  }),
+]);
+
+const replacementFailure = queueSnapshot([
+  queueItem("protected", "Protected Edition.epub", "failed", {
+    errorCode: "content_upload.protected_file",
+  }),
+]);
+
+const partialSuccess = queueSnapshot([
+  queueItem("ready", "Short Stories.epub", "ready"),
+  queueItem("failed", "Damaged Reference.pdf", "failed", {
+    retryable: true,
+    errorCode: "content_upload.index_failed",
+  }),
+]);
+
+function UploadScreenPreview({
+  snapshot,
+  uploadPending = false,
+}: {
+  snapshot?: ContentUploadQueueSnapshot;
+  uploadPending?: boolean;
+}) {
+  return (
+    <View className="gap-3">
+      <SourcesPageTitle
+        isRefreshPending={false}
+        isUploadPending={uploadPending}
+        onRefresh={noop}
+        onUpload={noop}
+      />
+      {snapshot ? (
+        <SourcesUploadStatus
+          onChooseFiles={noop}
+          onDismiss={noop}
+          onRetryAll={noop}
+          snapshot={snapshot}
+        />
+      ) : null}
+      <SurfaceCard variant="subtle" className="gap-2">
+        <Text className="text-text-primary text-base font-bold">
+          Local books stay available
+        </Text>
+        <Text className="text-text-secondary text-sm leading-5">
+          Upload progress remains visible without blocking the source library.
+        </Text>
+      </SurfaceCard>
+    </View>
+  );
+}
+
+function TabIndicatorPreview() {
+  const { colors } = useMobileTheme();
+  const states = [
+    { label: "Idle", isActive: false, hasFailures: false },
+    { label: "Uploading", isActive: true, hasFailures: false },
+    { label: "Needs attention", isActive: false, hasFailures: true },
+  ];
+
+  return (
+    <SurfaceCard variant="default" className="gap-2">
+      <Text className="mb-2 text-text-primary text-base font-bold">
+        Sources tab states
+      </Text>
+      {states.map((state) => (
+        <View
+          key={state.label}
+          style={[
+            storyStyles.tabStateRow,
+            {
+              backgroundColor: colors.surface.raised,
+              borderColor: colors.border.default,
+            },
+          ]}
+        >
+          <Text className="text-text-secondary text-sm font-semibold">
+            {state.label}
+          </Text>
+          <View className="items-center gap-1">
+            <MobileSourcesUploadTabIconView
+              color={colors.text.primary}
+              size={20}
+              isActive={state.isActive}
+              hasFailures={state.hasFailures}
+            />
+            <Text className="text-text-muted text-[10px]">Sources</Text>
+          </View>
+        </View>
+      ))}
+    </SurfaceCard>
+  );
+}
+
+const storyStyles = StyleSheet.create({
+  tabStateRow: {
+    alignItems: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    minHeight: 56,
+    paddingHorizontal: 16,
+  },
+});
+
+const unsupportedNotice = {
+  id: 1,
+  message: describeMessage("sources:uploads.selection.unsupported"),
+  tone: "warning" as const,
+  durationMs: 60_000,
+};
+
+export const FilePickerIdle = {
+  render: () => <UploadScreenPreview />,
+};
+
+export const MultipleFilesUploading = {
+  render: () => (
+    <UploadScreenPreview snapshot={multipleFilesUploading} uploadPending />
+  ),
+};
+
+export const MultipleFilesUploadingDark = {
+  ...MultipleFilesUploading,
+  parameters: { theme: "dark" },
+};
+
+export const UploadComplete = {
+  render: () => <UploadScreenPreview snapshot={uploadComplete} />,
+};
+
+export const RetryableFailure = {
+  render: () => <UploadScreenPreview snapshot={retryableFailure} />,
+};
+
+export const ChooseReplacementFailure = {
+  render: () => <UploadScreenPreview snapshot={replacementFailure} />,
+};
+
+export const PartialSuccess = {
+  render: () => <UploadScreenPreview snapshot={partialSuccess} />,
+};
+
+export const SourcesTabIndicators = {
+  render: () => <TabIndicatorPreview />,
+};
+
+export const SourcesTabIndicatorsDark = {
+  ...SourcesTabIndicators,
+  parameters: { theme: "dark" },
+};
+
+export const UnsupportedFileSelection = {
+  render: () => (
+    <View className="gap-4">
+      <SurfaceCard variant="subtle" className="gap-2">
+        <Text className="text-text-primary text-base font-bold">
+          Unsupported selection
+        </Text>
+        <Text className="text-text-secondary text-sm leading-5">
+          The picker stays available while the notice explains the next action.
+        </Text>
+      </SurfaceCard>
+      <View className="items-center">
+        <NativeNoticeCard notice={unsupportedNotice} onPress={noop} />
+      </View>
+    </View>
+  ),
+};

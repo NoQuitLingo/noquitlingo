@@ -36,6 +36,7 @@
       "groups": [
         "Components/Mobile/Cover Overlay Actions",
         "Components/Mobile/Unified Article List",
+        "Patterns/Mobile/Content Upload",
         "Patterns/Mobile/Library Collection Organizer",
         "Patterns/Mobile/Local Library Sources"
       ]

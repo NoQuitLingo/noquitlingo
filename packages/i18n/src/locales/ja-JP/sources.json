@@ -155,6 +155,57 @@
       "modeMessage": "この学習モードを開けませんでした。別のモードを選ぶか、もう一度お試しください。"
     }
   },
+  "uploads": {
+    "actions": {
+      "chooseFiles": "ファイルを追加",
+      "chooseAnother": "別のファイルを選ぶ",
+      "retry": "再試行",
+      "retryAll": "すべて再試行",
+      "expand": "アップロード詳細を表示",
+      "collapse": "アップロード詳細を閉じる",
+      "dismiss": "アップロード状況を閉じる"
+    },
+    "drop": {
+      "title": "離すとアップロード",
+      "message": "ファイルはライブラリに自動で追加されます。",
+      "epubA11y": "EPUB 書籍",
+      "pdfA11y": "PDF 文書",
+      "ebookA11y": "MOBI、AZW、または AZW3 電子書籍",
+      "supportedA11y": "対応ファイル：EPUB、PDF、MOBI、AZW、AZW3"
+    },
+    "progress": {
+      "regionLabel": "ファイルのアップロード状況",
+      "activeTitle": "ライブラリに追加中",
+      "attentionTitle": "確認が必要なファイルがあります",
+      "completeTitle": "ファイルを追加しました",
+      "summary": "{{total}} 件中 {{finished}} 件完了"
+    },
+    "status": {
+      "waiting": "待機中",
+      "uploading": "アップロード中",
+      "queued": "処理待ち",
+      "validating": "ファイルを確認中",
+      "indexing": "読書用に準備中",
+      "ready": "準備完了",
+      "failed": "追加されませんでした",
+      "removed": "削除済み"
+    },
+    "selection": {
+      "unsupported": "対応する電子書籍ファイルのみ追加できます。"
+    },
+    "errors": {
+      "title": "ファイルを追加できませんでした",
+      "defaultMessage": "このファイルを追加できませんでした。ライブラリは変更されていません。再試行してください。",
+      "invalidFile": "このファイルを読み取れませんでした。対応する DRM フリーの別のファイルを選んでください。",
+      "protectedFile": "このファイルは保護されています。DRM フリーのファイルを選んでください。",
+      "unavailable": "このサーバーではアップロードを利用できません。後でもう一度試すか、管理者に確認してください。",
+      "removed": "このファイルはサーバー管理者によって削除されました。別のファイルを選んでください。"
+    },
+    "mobile": {
+      "tabUploading": "ソース、アップロード中",
+      "tabAttention": "ソース、アップロードの確認が必要"
+    }
+  },
   "organizer": {
     "examples": {
       "topicLabel": "トピックとシリーズ",

@@ -1,13 +1,7 @@
 import { Tabs } from "expo-router";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  Home,
-  BookOpen,
-  ListChecks,
-  BarChart2,
-  Settings,
-} from "lucide-react-native";
+import { Home, ListChecks, BarChart2, Settings } from "lucide-react-native";
 import {
   FLOATING_TAB_ICON_SIZE,
   createFloatingTabBarOptions,
@@ -15,11 +9,20 @@ import {
 
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 import { MobileTabBarButton } from "../../src/navigation/MobileTabBarButton";
+import { MobileSourcesUploadTabIcon } from "../../src/features/content-upload/MobileSourcesUploadTabIcon";
+import { useMobileContentUploads } from "../../src/features/content-upload/MobileContentUploadProvider";
+
 export default function TabsLayout() {
   const { t } = useI18n();
   const { colors, surfaces } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const tabBarOptions = createFloatingTabBarOptions(insets.bottom, colors);
+  const { snapshot: uploadSnapshot } = useMobileContentUploads();
+  const sourcesAccessibilityLabel = uploadSnapshot.isActive
+    ? t("sources:uploads.mobile.tabUploading")
+    : uploadSnapshot.failedCount > 0
+      ? t("sources:uploads.mobile.tabAttention")
+      : t("navigation:tabs.sources");
 
   return (
     <Tabs
@@ -45,9 +48,13 @@ export default function TabsLayout() {
         name="sources"
         options={{
           title: t("navigation:tabs.sources"),
+          tabBarAccessibilityLabel: sourcesAccessibilityLabel,
           tabBarButtonTestID: "mobile-tab-sources",
           tabBarIcon: ({ color }) => (
-            <BookOpen size={FLOATING_TAB_ICON_SIZE} color={color} />
+            <MobileSourcesUploadTabIcon
+              size={FLOATING_TAB_ICON_SIZE}
+              color={color}
+            />
           ),
         }}
       />

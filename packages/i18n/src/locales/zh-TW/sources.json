@@ -151,6 +151,57 @@
       "modeMessage": "無法開啟這個學習模式。請嘗試其他模式或重試。"
     }
   },
+  "uploads": {
+    "actions": {
+      "chooseFiles": "新增檔案",
+      "chooseAnother": "選擇其他檔案",
+      "retry": "再試一次",
+      "retryAll": "全部重試",
+      "expand": "顯示上傳詳情",
+      "collapse": "收合上傳詳情",
+      "dismiss": "關閉上傳狀態"
+    },
+    "drop": {
+      "title": "放開即可上傳",
+      "message": "檔案會自動加入資料庫。",
+      "epubA11y": "EPUB 電子書",
+      "pdfA11y": "PDF 文件",
+      "ebookA11y": "MOBI、AZW 或 AZW3 電子書",
+      "supportedA11y": "支援 EPUB、PDF、MOBI、AZW 與 AZW3 檔案"
+    },
+    "progress": {
+      "regionLabel": "檔案上傳狀態",
+      "activeTitle": "正在加入資料庫",
+      "attentionTitle": "部分檔案需要處理",
+      "completeTitle": "檔案已加入",
+      "summary": "已完成 {{finished}} / {{total}}"
+    },
+    "status": {
+      "waiting": "等候中",
+      "uploading": "正在上傳",
+      "queued": "等待處理",
+      "validating": "正在檢查檔案",
+      "indexing": "正在準備閱讀內容",
+      "ready": "已就緒",
+      "failed": "未加入",
+      "removed": "已移除"
+    },
+    "selection": {
+      "unsupported": "只能加入支援的電子書檔案。"
+    },
+    "errors": {
+      "title": "檔案未加入",
+      "defaultMessage": "無法加入此檔案。資料庫沒有變更，請再試一次。",
+      "invalidFile": "無法讀取此檔案。請選擇其他受支援且不含 DRM 的檔案。",
+      "protectedFile": "此檔案受到保護。請選擇不含 DRM 的檔案。",
+      "unavailable": "此伺服器目前無法上傳。請稍後重試或聯絡管理員。",
+      "removed": "伺服器管理員已移除此檔案。請選擇其他檔案。"
+    },
+    "mobile": {
+      "tabUploading": "資源：正在上傳",
+      "tabAttention": "資源：上傳需要處理"
+    }
+  },
   "organizer": {
     "examples": {
       "topicLabel": "主題與系列",

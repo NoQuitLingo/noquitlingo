@@ -151,6 +151,57 @@
       "modeMessage": "Kami tidak dapat membuka mode belajar ini. Coba mode lain atau coba lagi."
     }
   },
+  "uploads": {
+    "actions": {
+      "chooseFiles": "Tambahkan file",
+      "chooseAnother": "Pilih yang lain",
+      "retry": "Coba lagi",
+      "retryAll": "Coba semua lagi",
+      "expand": "Tampilkan detail unggahan",
+      "collapse": "Sembunyikan detail unggahan",
+      "dismiss": "Tutup status unggahan"
+    },
+    "drop": {
+      "title": "Lepaskan untuk mengunggah",
+      "message": "File Anda akan ditambahkan secara otomatis.",
+      "epubA11y": "Buku EPUB",
+      "pdfA11y": "Dokumen PDF",
+      "ebookA11y": "Ebook MOBI, AZW, atau AZW3",
+      "supportedA11y": "File yang didukung: EPUB, PDF, MOBI, AZW, dan AZW3"
+    },
+    "progress": {
+      "regionLabel": "Status unggahan file",
+      "activeTitle": "Menambahkan ke pustaka Anda",
+      "attentionTitle": "Beberapa file perlu diperiksa",
+      "completeTitle": "File ditambahkan",
+      "summary": "{{finished}} dari {{total}} selesai"
+    },
+    "status": {
+      "waiting": "Menunggu",
+      "uploading": "Mengunggah",
+      "queued": "Menunggu diproses",
+      "validating": "Memeriksa file",
+      "indexing": "Menyiapkan untuk dibaca",
+      "ready": "Siap",
+      "failed": "Tidak ditambahkan",
+      "removed": "Dihapus"
+    },
+    "selection": {
+      "unsupported": "Hanya file ebook yang didukung yang dapat ditambahkan."
+    },
+    "errors": {
+      "title": "File tidak ditambahkan",
+      "defaultMessage": "Kami tidak dapat menambahkan file ini. Pustaka Anda tidak berubah. Coba lagi.",
+      "invalidFile": "File ini tidak dapat dibaca. Pilih file lain yang didukung dan bebas DRM.",
+      "protectedFile": "File ini dilindungi. Pilih file bebas DRM.",
+      "unavailable": "Unggahan tidak tersedia di server ini. Coba lagi nanti atau hubungi administrator.",
+      "removed": "Administrator server menghapus file ini. Pilih file lain."
+    },
+    "mobile": {
+      "tabUploading": "Sumber, unggahan berlangsung",
+      "tabAttention": "Sumber, unggahan perlu diperiksa"
+    }
+  },
   "organizer": {
     "examples": {
       "topicLabel": "Topik & seri",

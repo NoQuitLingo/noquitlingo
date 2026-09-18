@@ -88,7 +88,11 @@ function changeForMutation({ method, path }: Mutation): Change | null {
   )
     return refresh(["navigation", "user-state-preview"]);
   if (
-    (method === "POST" && path === "/api/content/index/refresh") ||
+    (method === "POST" &&
+      (path === "/api/content/index/refresh" ||
+        path === "/api/content/uploads")) ||
+    (method === "DELETE" &&
+      /^\/api\/content\/uploads\/assets\/[^/]+$/.test(path)) ||
     (/^(?:POST|DELETE)$/.test(method) &&
       /^\/api\/(?:shelf\/items\/\d+\/(?:prepare-mode|download)|downloads\/\d+(?:\/verify)?)$/.test(
         path,

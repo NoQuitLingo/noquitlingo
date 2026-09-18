@@ -15,6 +15,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { subscribeContentUploadBatchCompletions } from "@lumoralingo/api";
 import { HomePreviewCard } from "./navDashboard/HomePreviewCard";
 import "../components/ui/navigationEntrance.css";
 import {
@@ -509,6 +510,55 @@ export default function NavDashboard() {
       }
     },
     [],
+  );
+
+  const refreshReadingSourceSummary = useCallback(
+    async (scope: string) => {
+      const cacheScope = getWebClientCache().getScope();
+      if (cacheScope && cacheScope !== scope) return;
+      try {
+        const summary = (await getSourceSummary(
+          {
+            collection: "reading",
+            previewLimit: HOME_COLLECTION_PREVIEW_LIMIT,
+          },
+          { force: true },
+        )) as SourceSummaryResponse;
+        const currentScope = getWebClientCache().getScope();
+        if (currentScope && currentScope !== scope) return;
+
+        setSourceSummary((current) =>
+          current
+            ? {
+                ...current,
+                schema_version:
+                  summary.schema_version ?? current.schema_version,
+                collections: {
+                  ...current.collections,
+                  reading: summary.collections.reading,
+                },
+              }
+            : summary,
+        );
+        admittedDomainsRef.current.add("navigation");
+        setSourceSummaryLoaded(true);
+        setSourcesError(null);
+        refreshSourcePreviews();
+      } catch (error) {
+        reportWebActionFailure(error, {
+          operation: "home.reading_sources.refresh_after_upload",
+        });
+      }
+    },
+    [refreshSourcePreviews],
+  );
+
+  useEffect(
+    () =>
+      subscribeContentUploadBatchCompletions((event) => {
+        void refreshReadingSourceSummary(event.scope);
+      }),
+    [refreshReadingSourceSummary],
   );
 
   const warmPodcastRoute = useCallback(() => {

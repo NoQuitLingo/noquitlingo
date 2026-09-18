@@ -31,7 +31,11 @@ import { OverflowMarquee } from "../ui/OverflowMarquee";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { BackChevronIcon, ForwardChevronIcon } from "../ui/DirectionalIcons";
-import { isAuthRoutePath, shouldRenderPlayerBar } from "./playerBarVisibility";
+import {
+  isAuthRoutePath,
+  shouldRenderPlayerBar,
+  shouldReservePlayerNoticeClearance,
+} from "./playerBarVisibility";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { getAdjacentPlayerPlaybackRate } from "../../utils/playbackRate";
 import * as podcastApi from "../../api/podcast";
@@ -701,6 +705,10 @@ export function PlayerBarSurface({
     showMobileHub,
     isUnifiedPlayerRoute,
   });
+  const reservePlayerNoticeClearance = shouldReservePlayerNoticeClearance({
+    hasEpisode,
+    playerBarVisible: shouldShowPlayerBar,
+  });
   const liveCaptionsActive =
     liveCaptions.status !== "idle" && liveCaptions.status !== "error";
   const liveCaptionStatusLabel =
@@ -1061,17 +1069,16 @@ export function PlayerBarSurface({
   ]);
 
   useEffect(() => {
-    if (!shouldShowPlayerBar) return;
-    document.documentElement.style.setProperty(
-      "--app-player-notice-clearance",
-      "5rem",
-    );
+    const documentRoot = document.documentElement;
+    if (!reservePlayerNoticeClearance) {
+      documentRoot.style.removeProperty("--app-player-notice-clearance");
+      return;
+    }
+    documentRoot.style.setProperty("--app-player-notice-clearance", "5rem");
     return () => {
-      document.documentElement.style.removeProperty(
-        "--app-player-notice-clearance",
-      );
+      documentRoot.style.removeProperty("--app-player-notice-clearance");
     };
-  }, [shouldShowPlayerBar]);
+  }, [reservePlayerNoticeClearance]);
 
   if (!shouldShowPlayerBar) {
     return null;

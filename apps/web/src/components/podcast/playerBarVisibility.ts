@@ -23,3 +23,13 @@ export function shouldRenderPlayerBar(
   }
   return true;
 }
+
+export function shouldReservePlayerNoticeClearance({
+  hasEpisode,
+  playerBarVisible,
+}: {
+  hasEpisode: boolean;
+  playerBarVisible: boolean;
+}): boolean {
+  return hasEpisode && playerBarVisible;
+}

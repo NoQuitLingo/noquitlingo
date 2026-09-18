@@ -61,6 +61,7 @@ import { motionTokens } from "../src/styles/tokens";
 import { MobileAppThemeScope, useMobileTheme } from "../src/theme";
 import { reportMobileActionFailure } from "../src/utils/mobileActionFailure";
 import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcastActivityBridge";
+import { MobileContentUploadProvider } from "../src/features/content-upload/MobileContentUploadProvider";
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
 import { resetMobilePodcastActivityMetadata } from "../src/currentActivity/mobilePodcastActivityMetadata";
 import { resetPodcastPlaybackContextSnapshot } from "../src/features/podcast/podcastPlaybackContextSnapshot";
@@ -293,40 +294,42 @@ function RootContent() {
   }
 
   return (
-    <View style={surfaces.appRoot}>
-      <Stack
-        screenOptions={{ headerShown: false, contentStyle: surfaces.page }}
-      >
-        <Stack.Screen name="nav" />
-        <Stack.Screen name="(tabs)" dangerouslySingular />
-        <Stack.Screen name="auth" />
-        <Stack.Screen name="reading" />
-        <Stack.Screen name="podcast" />
-        <Stack.Screen name="audiobook" />
-        <Stack.Screen name="performance" />
-        <Stack.Screen name="voice" />
-        <Stack.Screen name="voice-lab" />
-        <Stack.Screen name="sources" />
-        <Stack.Screen
-          name="settings"
-          options={{ animation: "slide_from_right" }}
-        />
-        <Stack.Screen name="sentence-study" />
-        <Stack.Screen name="review-queue" />
-        <Stack.Screen name="weak-points" />
-        <Stack.Screen name="debug/design-system" />
-        <Stack.Screen name="study/[id]" />
-        <Stack.Screen name="books" />
-        <Stack.Screen name="books/[filename]" />
-        <Stack.Screen name="player/[sourceType]/[contentId]" />
-      </Stack>
-      <MobileRouteActivityBridge />
-      <MobilePodcastActivityBridge />
-      <PodcastPlaybackErrorAlert />
-      <NativeDialogHost />
-      <NativeNoticeHost bottomOffset={noticeBottomOffset} />
-      <PlayerBar />
-    </View>
+    <MobileContentUploadProvider>
+      <View style={surfaces.appRoot}>
+        <Stack
+          screenOptions={{ headerShown: false, contentStyle: surfaces.page }}
+        >
+          <Stack.Screen name="nav" />
+          <Stack.Screen name="(tabs)" dangerouslySingular />
+          <Stack.Screen name="auth" />
+          <Stack.Screen name="reading" />
+          <Stack.Screen name="podcast" />
+          <Stack.Screen name="audiobook" />
+          <Stack.Screen name="performance" />
+          <Stack.Screen name="voice" />
+          <Stack.Screen name="voice-lab" />
+          <Stack.Screen name="sources" />
+          <Stack.Screen
+            name="settings"
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen name="sentence-study" />
+          <Stack.Screen name="review-queue" />
+          <Stack.Screen name="weak-points" />
+          <Stack.Screen name="debug/design-system" />
+          <Stack.Screen name="study/[id]" />
+          <Stack.Screen name="books" />
+          <Stack.Screen name="books/[filename]" />
+          <Stack.Screen name="player/[sourceType]/[contentId]" />
+        </Stack>
+        <MobileRouteActivityBridge />
+        <MobilePodcastActivityBridge />
+        <PodcastPlaybackErrorAlert />
+        <NativeDialogHost />
+        <NativeNoticeHost bottomOffset={noticeBottomOffset} />
+        <PlayerBar />
+      </View>
+    </MobileContentUploadProvider>
   );
 }
 

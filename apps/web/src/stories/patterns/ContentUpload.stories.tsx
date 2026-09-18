@@ -1,0 +1,263 @@
+import type { ReactNode } from "react";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ContentUpload } from "@lumoralingo/api";
+import type {
+  ContentUploadQueueItem,
+  ContentUploadQueueSnapshot,
+} from "@lumoralingo/shared";
+import {
+  ContentUploadDropOverlay,
+  ContentUploadProgressPanel,
+  ContentUploadUnsupportedNotice,
+  WebContentUploadPickerButton,
+} from "../../features/content-upload/ContentUploadExperience";
+
+const meta = {
+  title: "Patterns/Web/Content Upload",
+  parameters: { layout: "fullscreen" },
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+type UploadItemOptions = {
+  retryable?: boolean;
+  errorCode?: string;
+};
+
+function upload(
+  status: ContentUpload["status"],
+  itemId: string,
+  options: UploadItemOptions = {},
+): ContentUpload {
+  return {
+    upload_id: `upload-${itemId}`,
+    asset_id: `asset-${itemId}`,
+    status,
+    reused: false,
+    format: "epub",
+    size_bytes: 4_194_304,
+    title: null,
+    item_id: null,
+    source_item_id: null,
+    original_filename: `${itemId}.epub`,
+    error: options.errorCode
+      ? { code: options.errorCode, retryable: Boolean(options.retryable) }
+      : null,
+    created_at: "2026-09-17T00:00:00Z",
+    updated_at: "2026-09-17T00:00:00Z",
+  };
+}
+
+function queueItem(
+  id: string,
+  name: string,
+  phase: ContentUploadQueueItem["phase"],
+  options: UploadItemOptions = {},
+): ContentUploadQueueItem {
+  const backendPhase =
+    phase === "waiting" || phase === "uploading" ? null : phase;
+  return {
+    id,
+    name,
+    phase,
+    attempt: options.retryable ? 2 : 1,
+    retryable: Boolean(options.retryable),
+    upload: backendPhase ? upload(backendPhase, id, options) : undefined,
+  };
+}
+
+function queueSnapshot(
+  items: readonly ContentUploadQueueItem[],
+): ContentUploadQueueSnapshot {
+  const readyCount = items.filter((item) => item.phase === "ready").length;
+  const failedCount = items.filter(
+    (item) => item.phase === "failed" || item.phase === "removed",
+  ).length;
+  const finishedCount = readyCount + failedCount;
+  const activeCount = items.length - finishedCount;
+  return {
+    items,
+    totalCount: items.length,
+    activeCount,
+    finishedCount,
+    readyCount,
+    failedCount,
+    isActive: activeCount > 0,
+  };
+}
+
+const fileTransferUploading = queueSnapshot([
+  queueItem("transfer", "Patient Listening.epub", "uploading"),
+]);
+
+const serverQueued = queueSnapshot([
+  queueItem("queued", "English Reference Notes.pdf", "queued"),
+]);
+
+const fileValidation = queueSnapshot([
+  queueItem("validation", "Classic Novel.azw3", "validating"),
+]);
+
+const multipleFilesUploading = queueSnapshot([
+  queueItem("reader", "Patient Listening.epub", "ready"),
+  queueItem("reference", "English Reference Notes.pdf", "indexing"),
+  queueItem("classic", "A Very Long Classic Novel Filename.azw3", "waiting"),
+  queueItem("practice", "Practice Stories.mobi", "waiting"),
+]);
+
+const uploadComplete = queueSnapshot([
+  queueItem("reader", "Patient Listening.epub", "ready"),
+  queueItem("reference", "English Reference Notes.pdf", "ready"),
+  queueItem("classic", "Classic Novel.azw3", "ready"),
+]);
+
+const retryableFailure = queueSnapshot([
+  queueItem("retry", "Weekend Reader.epub", "failed", {
+    retryable: true,
+    errorCode: "content_upload.index_failed",
+  }),
+]);
+
+const replacementFailure = queueSnapshot([
+  queueItem("protected", "Protected Edition.epub", "failed", {
+    errorCode: "content_upload.protected_file",
+  }),
+]);
+
+const partialSuccess = queueSnapshot([
+  queueItem("ready", "Short Stories.epub", "ready"),
+  queueItem("failed", "Damaged Reference.pdf", "failed", {
+    retryable: true,
+    errorCode: "content_upload.index_failed",
+  }),
+  queueItem("removed", "Removed By Administrator.azw", "removed", {
+    errorCode: "content_upload.removed_by_admin",
+  }),
+]);
+
+function LibraryBackdrop({ children }: { children?: ReactNode }) {
+  return (
+    <div className="min-h-screen bg-surface-canvas px-5 py-6 md:px-10 lg:bg-surface-desktopCanvas">
+      <div className="mx-auto max-w-6xl">
+        <header className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
+              Sources
+            </p>
+            <h1 className="mt-2 font-serif text-3xl font-bold text-text-primary">
+              Local Library
+            </h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-text-secondary">
+              Add learning files, then keep working while they are checked and
+              prepared for reading.
+            </p>
+          </div>
+          <WebContentUploadPickerButton onClick={() => undefined} />
+        </header>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {["Recently added", "Reading", "Reference"].map((label) => (
+            <div
+              key={label}
+              className="h-44 rounded-2xl border border-border-default bg-surface-card p-5 shadow-soft"
+            >
+              <div className="h-20 rounded-xl bg-surface-raised" />
+              <p className="mt-4 text-sm font-semibold text-text-primary">
+                {label}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function UploadProgressPreview({
+  snapshot,
+}: {
+  snapshot: ContentUploadQueueSnapshot;
+}) {
+  return (
+    <LibraryBackdrop>
+      <ContentUploadProgressPanel
+        clearSettled={() => undefined}
+        openFilePicker={() => undefined}
+        retry={() => true}
+        snapshot={snapshot}
+      />
+    </LibraryBackdrop>
+  );
+}
+
+function UnsupportedSelectionPreview() {
+  return (
+    <LibraryBackdrop>
+      <ContentUploadUnsupportedNotice
+        fileName="class-notes.docx"
+        onChooseAnother={() => undefined}
+        onDismiss={() => undefined}
+      />
+    </LibraryBackdrop>
+  );
+}
+
+export const DragBeforeRelease: Story = {
+  render: () => (
+    <LibraryBackdrop>
+      <ContentUploadDropOverlay />
+    </LibraryBackdrop>
+  ),
+};
+
+export const DragBeforeReleaseDark: Story = {
+  ...DragBeforeRelease,
+  parameters: { layout: "fullscreen", theme: "dark" },
+};
+
+export const FileTransferUploading: Story = {
+  render: () => <UploadProgressPreview snapshot={fileTransferUploading} />,
+};
+
+export const WaitingForServerProcessing: Story = {
+  render: () => <UploadProgressPreview snapshot={serverQueued} />,
+};
+
+export const CheckingFile: Story = {
+  render: () => <UploadProgressPreview snapshot={fileValidation} />,
+};
+
+export const MultipleFilesUploading: Story = {
+  render: () => <UploadProgressPreview snapshot={multipleFilesUploading} />,
+};
+
+export const MultipleFilesUploadingDark: Story = {
+  parameters: { theme: "dark" },
+  render: () => <UploadProgressPreview snapshot={multipleFilesUploading} />,
+};
+
+export const UploadComplete: Story = {
+  render: () => <UploadProgressPreview snapshot={uploadComplete} />,
+};
+
+export const RetryableFailure: Story = {
+  render: () => <UploadProgressPreview snapshot={retryableFailure} />,
+};
+
+export const ChooseReplacementFailure: Story = {
+  render: () => <UploadProgressPreview snapshot={replacementFailure} />,
+};
+
+export const PartialSuccess: Story = {
+  render: () => <UploadProgressPreview snapshot={partialSuccess} />,
+};
+
+export const UnsupportedFileSelection: Story = {
+  render: () => <UnsupportedSelectionPreview />,
+};
+
+export const UnsupportedFileSelectionDark: Story = {
+  parameters: { theme: "dark" },
+  render: () => <UnsupportedSelectionPreview />,
+};
