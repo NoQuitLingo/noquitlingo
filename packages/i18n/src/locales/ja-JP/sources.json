@@ -221,6 +221,10 @@
   },
   "organizer": {
     "examples": {
+      "comicLabel": "シリーズとジャンル",
+      "comicInstruction": "コミックをシリーズとジャンルで分類し、同じシリーズの各巻をまとめてください。",
+      "audioLabel": "著者とテーマ",
+      "audioInstruction": "オーディオブックを著者とテーマで分類し、関連する作品をまとめてください。",
       "topicLabel": "トピックとシリーズ",
       "topicInstruction": "トピックごとにまとめ、同じシリーズの本を一緒にしてください。",
       "levelLabel": "英語レベル",
@@ -229,33 +233,33 @@
       "typeInstruction": "小説、ノンフィクション、語学学習、参考書を分けてください。"
     },
     "counts": {
-      "book_one": "{{formattedCount}}冊",
-      "book_other": "{{formattedCount}}冊",
+      "book_one": "{{formattedCount}}件",
+      "book_other": "{{formattedCount}}件",
       "collection_one": "{{formattedCount}}コレクション",
       "collection_other": "{{formattedCount}}コレクション",
-      "categorizedBook_one": "分類済み{{formattedCount}}冊",
-      "categorizedBook_other": "分類済み{{formattedCount}}冊",
-      "unclassifiedBook_one": "未分類{{formattedCount}}冊",
-      "unclassifiedBook_other": "未分類{{formattedCount}}冊",
-      "newBook_one": "新しい本{{formattedCount}}冊",
-      "newBook_other": "新しい本{{formattedCount}}冊",
+      "categorizedBook_one": "分類済み{{formattedCount}}件",
+      "categorizedBook_other": "分類済み{{formattedCount}}件",
+      "unclassifiedBook_one": "未分類{{formattedCount}}件",
+      "unclassifiedBook_other": "未分類{{formattedCount}}件",
+      "newBook_one": "新しい項目{{formattedCount}}件",
+      "newBook_other": "新しい項目{{formattedCount}}件",
       "existingCollection_one": "既存コレクション{{formattedCount}}件",
       "existingCollection_other": "既存コレクション{{formattedCount}}件",
       "newCollection_one": "新しいコレクション{{formattedCount}}件",
       "newCollection_other": "新しいコレクション{{formattedCount}}件",
-      "joiningExisting": "既存に追加 {{formattedCount}}冊",
-      "categorized": "分類済み {{formattedCount}}冊",
-      "unclassified": "未分類 {{formattedCount}}冊"
+      "joiningExisting": "既存に追加 {{formattedCount}}件",
+      "categorized": "分類済み {{formattedCount}}件",
+      "unclassified": "未分類 {{formattedCount}}件"
     },
     "bookList": {
-      "empty": "現在の本はありません。このコレクションは今後の本にも使用できます。",
+      "empty": "現在の項目はありません。このコレクションは今後の追加にも使用できます。",
       "keptUnclassified": "AIの確認後も未分類のまま"
     },
     "quality": {
       "verifiedTitle": "2回目の確認が完了しました",
       "reviewTitle": "これらの提案を慎重に確認してください",
-      "checked_one": "このプレビューを返す前に{{formattedCount}}冊を確認しました。",
-      "checked_other": "このプレビューを返す前に{{formattedCount}}冊を確認しました。",
+      "checked_one": "このプレビューを返す前に{{formattedCount}}件を確認しました。",
+      "checked_other": "このプレビューを返す前に{{formattedCount}}件を確認しました。",
       "unverified": "一部の割り当ては個別に検証できませんでした。"
     },
     "initial": {
@@ -264,17 +268,17 @@
       "title": "提案されたコレクション"
     },
     "pending": {
-      "description": "既存の本の所属は変更されません。",
+      "description": "既存のコレクションへの所属は変更されません。",
       "title": "判断を確認"
     },
     "rows": {
       "fallback": "代替",
       "unclassified": "未分類",
-      "unclassifiedSummary": "確認済みのコレクションに安全に一致しない本です。",
+      "unclassifiedSummary": "確認済みのコレクションに確実に一致しない項目です。",
       "joinExisting": "既存のコレクションに追加",
       "createNew": "新しいコレクションを作成",
       "keepUnclassified": "未分類のままにする",
-      "keepUnclassifiedSummary": "これらの本は「すべての本」と「未分類」から引き続き利用できます。"
+      "keepUnclassifiedSummary": "これらの項目は「すべてのコレクション」と「未分類」から引き続き利用できます。"
     },
     "errorTitle": "本棚を整理できませんでした",
     "mobileErrorTitle": "AIによる整理を完了できませんでした",
@@ -299,11 +303,11 @@
       "placeholder": "例：トピック別にまとめ、シリーズを一緒にし、参考書を分ける。",
       "hint": "1文で十分です。",
       "examples": "例",
-      "privacy": "AIにはタイトル、著者、概要、言語、形式、フォルダー名などの本のメタデータが送信されます。本の内容や絶対パスは送信されません。"
+      "privacy": "AIにはタイトル、作者、シリーズ、概要などの目録メタデータが送信されます。本文、画像、音声、文字起こし、絶対パスは送信されません。"
     },
     "a11y": {
-      "expand": "本の一覧を展開します。",
-      "collapse": "本の一覧を折りたたみます。",
+      "expand": "項目の一覧を展開します。",
+      "collapse": "項目の一覧を折りたたみます。",
       "row": "{{title}}、{{count}}",
       "openPreview": "確認可能なAIコレクションのプレビューを開きます。",
       "closeDialog": "ダイアログを閉じる",
@@ -312,13 +316,13 @@
       "fill": "入力：{{instruction}}"
     },
     "trigger": {
-      "reviewNew": "新しい{{formattedCount}}冊を確認",
+      "reviewNew": "新しい{{formattedCount}}件を確認",
       "reorganize": "AIで再整理",
       "organize": "AIで整理",
-      "pendingTitle": "新しい本を確認",
-      "reorganizeTitle": "AIで本を再整理",
-      "organizeTitle": "AIで本を整理",
-      "limit": "AIによる整理では、1回のプレビューで最大{{formattedCount}}冊まで対応できます。"
+      "pendingTitle": "{{shelf}}：新しい項目を確認",
+      "reorganizeTitle": "{{shelf}}：AIで再整理",
+      "organizeTitle": "{{shelf}}：AIで整理",
+      "limit": "AIによる整理では、1回のプレビューで最大{{formattedCount}}件まで対応できます。"
     },
     "errors": {
       "conflict": "このプレビューを開いている間に本棚が変更されました。新しいプレビューを作成して、もう一度お試しください。",
@@ -328,8 +332,8 @@
       "tooLarge": "この本棚は大きすぎて一度に整理できません。代わりに小さいコレクションを整理してください。",
       "mobileTooLarge": "この本棚は、1回のAI整理プレビューには大きすぎます。小さい本棚を整理して、もう一度お試しください。",
       "default": "本棚を整理できませんでした。もう一度お試しください。",
-      "mobileTitle": "本を整理できませんでした",
-      "mobileMessage": "これらの本を整理できませんでした。コレクションは変更されていません。もう一度お試しください。"
+      "mobileTitle": "項目を整理できませんでした",
+      "mobileMessage": "これらの項目を整理できませんでした。コレクションは変更されていません。もう一度お試しください。"
     },
     "appliedInitial_one": "{{collections}}を適用しました。{{unclassified}}は未分類に残っています。",
     "appliedInitial_other": "{{collections}}を適用しました。{{unclassified}}は未分類に残っています。",

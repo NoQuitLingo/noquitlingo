@@ -217,6 +217,10 @@
   },
   "organizer": {
     "examples": {
+      "comicLabel": "Seri dan genre",
+      "comicInstruction": "Kelompokkan komik berdasarkan seri dan genre, serta satukan edisi dari seri yang sama.",
+      "audioLabel": "Penulis dan topik",
+      "audioInstruction": "Kelompokkan buku audio berdasarkan penulis dan topik, serta satukan judul yang berkaitan.",
       "topicLabel": "Topik & seri",
       "topicInstruction": "Kelompokkan berdasarkan topik, dan satukan buku dari seri yang sama.",
       "levelLabel": "Tingkat bahasa Inggris",
@@ -225,11 +229,11 @@
       "typeInstruction": "Pisahkan buku fiksi, nonfiksi, pembelajaran bahasa, dan referensi."
     },
     "counts": {
-      "book_other": "{{formattedCount}} buku",
+      "book_other": "{{formattedCount}} item",
       "collection_other": "{{formattedCount}} koleksi",
-      "categorizedBook_other": "{{formattedCount}} buku terkategori",
-      "unclassifiedBook_other": "{{formattedCount}} buku belum diklasifikasikan",
-      "newBook_other": "{{formattedCount}} buku baru",
+      "categorizedBook_other": "{{formattedCount}} item terkategori",
+      "unclassifiedBook_other": "{{formattedCount}} item belum diklasifikasikan",
+      "newBook_other": "{{formattedCount}} item baru",
       "existingCollection_other": "{{formattedCount}} koleksi yang ada",
       "newCollection_other": "{{formattedCount}} koleksi baru",
       "joiningExisting": "{{formattedCount}} masuk ke yang ada",
@@ -237,13 +241,13 @@
       "unclassified": "{{formattedCount}} belum diklasifikasikan"
     },
     "bookList": {
-      "empty": "Tidak ada buku saat ini. Koleksi ini tetap dapat digunakan untuk buku mendatang.",
+      "empty": "Belum ada item. Koleksi ini dapat digunakan untuk tambahan mendatang.",
       "keptUnclassified": "Tetap belum diklasifikasikan setelah pemeriksaan AI"
     },
     "quality": {
       "verifiedTitle": "Pemeriksaan tahap kedua selesai",
       "reviewTitle": "Tinjau saran ini dengan cermat",
-      "checked_other": "{{formattedCount}} buku diperiksa sebelum pratinjau ini ditampilkan.",
+      "checked_other": "{{formattedCount}} item diperiksa sebelum pratinjau ini ditampilkan.",
       "unverified": "Beberapa penetapan tidak dapat diverifikasi secara independen."
     },
     "initial": {
@@ -252,17 +256,17 @@
       "title": "Koleksi yang diusulkan"
     },
     "pending": {
-      "description": "Keanggotaan buku yang ada tidak akan berubah.",
+      "description": "Keanggotaan koleksi yang ada tidak akan berubah.",
       "title": "Tinjau keputusan"
     },
     "rows": {
       "fallback": "Cadangan",
       "unclassified": "Belum diklasifikasikan",
-      "unclassifiedSummary": "Buku yang tidak dapat dicocokkan dengan aman ke koleksi yang dikonfirmasi.",
+      "unclassifiedSummary": "Item yang tidak dapat dicocokkan dengan pasti ke koleksi yang dikonfirmasi.",
       "joinExisting": "Gabung ke koleksi yang ada",
       "createNew": "Buat koleksi baru",
       "keepUnclassified": "Biarkan belum diklasifikasikan",
-      "keepUnclassifiedSummary": "Buku-buku ini akan tetap tersedia dari Semua buku dan Belum diklasifikasikan."
+      "keepUnclassifiedSummary": "Item ini tetap tersedia dari Semua koleksi dan Belum diklasifikasikan."
     },
     "errorTitle": "Rak tidak ditata",
     "mobileErrorTitle": "Penataan AI tidak selesai",
@@ -287,11 +291,11 @@
       "placeholder": "Contoh: kelompokkan berdasarkan topik, satukan seri, dan pisahkan buku referensi.",
       "hint": "Satu kalimat sudah cukup.",
       "examples": "Contoh",
-      "privacy": "AI menerima metadata buku seperti judul, penulis, ringkasan, bahasa, format, dan label folder. Isi buku dan jalur absolut tidak dikirim."
+      "privacy": "AI menerima metadata katalog seperti judul, kreator, seri, dan ringkasan. Konten, gambar, audio, transkrip, dan jalur absolut tidak dikirim."
     },
     "a11y": {
-      "expand": "Memperluas daftar buku.",
-      "collapse": "Menciutkan daftar buku.",
+      "expand": "Memperluas daftar item.",
+      "collapse": "Menciutkan daftar item.",
       "row": "{{title}}, {{count}}",
       "openPreview": "Membuka pratinjau koleksi AI yang dapat ditinjau.",
       "closeDialog": "Tutup dialog",
@@ -303,10 +307,10 @@
       "reviewNew": "Tinjau {{formattedCount}} baru",
       "reorganize": "Tata ulang dengan AI",
       "organize": "Tata dengan AI",
-      "pendingTitle": "Tinjau buku baru",
-      "reorganizeTitle": "Tata ulang buku dengan AI",
-      "organizeTitle": "Tata buku dengan AI",
-      "limit": "Penataan AI mendukung hingga {{formattedCount}} buku per pratinjau."
+      "pendingTitle": "{{shelf}}: tinjau item baru",
+      "reorganizeTitle": "{{shelf}}: tata ulang dengan AI",
+      "organizeTitle": "{{shelf}}: tata dengan AI",
+      "limit": "Penataan AI mendukung hingga {{formattedCount}} item per pratinjau."
     },
     "errors": {
       "conflict": "Rak Anda berubah saat pratinjau ini terbuka. Buat pratinjau baru, lalu coba lagi.",
@@ -316,8 +320,8 @@
       "tooLarge": "Rak ini terlalu besar untuk ditata sekaligus. Tata koleksi yang lebih kecil sebagai gantinya.",
       "mobileTooLarge": "Rak ini terlalu besar untuk satu pratinjau penataan AI. Tata rak yang lebih kecil lalu coba lagi.",
       "default": "Kami tidak dapat menata rak ini. Coba lagi.",
-      "mobileTitle": "Buku tidak ditata",
-      "mobileMessage": "Kami tidak dapat menata buku-buku ini. Tidak ada perubahan koleksi yang diterapkan. Coba lagi."
+      "mobileTitle": "Item tidak ditata",
+      "mobileMessage": "Kami tidak dapat menata item ini. Tidak ada perubahan koleksi yang diterapkan. Coba lagi."
     },
     "appliedInitial_other": "{{collections}} diterapkan. {{unclassified}} tetap dalam Belum diklasifikasikan.",
     "appliedPending_other": "{{reviewed}} ditinjau. {{unclassified}} tetap dalam Belum diklasifikasikan."

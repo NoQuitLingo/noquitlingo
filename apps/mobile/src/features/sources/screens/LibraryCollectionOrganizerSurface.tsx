@@ -1,4 +1,3 @@
-import type { I18nRuntime } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -20,14 +19,17 @@ import type {
   LibraryCollectionAIPreviewQuality,
   LibraryCollectionAIPreviewResponse,
 } from "@lumoralingo/api";
-import { pendingItemIdsFromPreview } from "@lumoralingo/shared";
 import {
-  Bot,
+  libraryCollectionOrganizerExamples,
+  pendingItemIdsFromPreview,
+} from "@lumoralingo/shared";
+import {
   ChevronDown,
   ChevronUp,
   Info,
   Send,
   Settings,
+  WandSparkles,
   X,
 } from "lucide-react-native";
 
@@ -44,20 +46,6 @@ import {
 
 const INSTRUCTION_MAX_LENGTH = 1000;
 const AI_ICON_SHEEN_START_X = -AI_ICON_SHEEN_WIDTH;
-const getInstructionExamples = (t: I18nRuntime["t"]) => [
-  {
-    label: t("sources:organizer.examples.topicLabel"),
-    instruction: t("sources:organizer.examples.topicInstruction"),
-  },
-  {
-    label: t("sources:organizer.examples.levelLabel"),
-    instruction: t("sources:organizer.examples.levelInstruction"),
-  },
-  {
-    label: t("sources:organizer.examples.typeLabel"),
-    instruction: t("sources:organizer.examples.typeInstruction"),
-  },
-];
 
 export type LibraryCollectionOrganizerError = {
   message: string;
@@ -113,6 +101,7 @@ export type LibraryCollectionOrganizerSurfaceProps = {
   actions: LibraryCollectionOrganizerSurfaceActions;
   state: LibraryCollectionOrganizerSurfaceState;
   trigger: LibraryCollectionOrganizerTrigger;
+  sourceType?: string;
 };
 
 type PreviewRow = {
@@ -125,7 +114,13 @@ type PreviewRow = {
 };
 
 const bookMeta = (book: LibraryCollectionAIBook) =>
-  [book.author, book.language, book.source_format?.toUpperCase()]
+  [
+    book.author,
+    book.series,
+    book.narrator,
+    book.language,
+    book.source_format?.toUpperCase(),
+  ]
     .filter((value): value is string => Boolean(value?.trim()))
     .join(" · ");
 
@@ -137,7 +132,7 @@ const fallbackQuality = (): LibraryCollectionAIPreviewQuality => ({
   warnings: [],
 });
 
-function GlossyBotIcon() {
+function GlossyWandIcon() {
   const themedStyles = useThemedStyles(organizerStyles);
   const { colors } = useMobileTheme();
   const sheenX = useRef(new Animated.Value(AI_ICON_SHEEN_START_X)).current;
@@ -187,7 +182,7 @@ function GlossyBotIcon() {
 
   return (
     <View style={themedStyles.iconFrame}>
-      <Bot color={colors.text.secondary} size={20} />
+      <WandSparkles color={colors.text.secondary} size={20} />
       <Animated.View
         pointerEvents="none"
         style={[
@@ -196,7 +191,7 @@ function GlossyBotIcon() {
         ]}
       >
         <Animated.View style={{ transform: [{ translateX: counterSheenX }] }}>
-          <Bot color={colors.overlay.white} size={20} />
+          <WandSparkles color={colors.overlay.white} size={20} />
         </Animated.View>
       </Animated.View>
     </View>
@@ -577,9 +572,10 @@ export function LibraryCollectionOrganizerSurface({
   actions,
   state,
   trigger,
+  sourceType = "reading",
 }: LibraryCollectionOrganizerSurfaceProps) {
   const { formatter, t } = useI18n();
-  const instructionExamples = getInstructionExamples(t);
+  const instructionExamples = libraryCollectionOrganizerExamples(sourceType, t);
   const themedStyles = useThemedStyles(organizerStyles);
   const { colors } = useMobileTheme();
   const isOpen = state.phase !== "closed";
@@ -676,7 +672,7 @@ export function LibraryCollectionOrganizerSurface({
           pressed ? themedStyles.triggerPressed : null,
         ]}
       >
-        <GlossyBotIcon />
+        <GlossyWandIcon />
       </StyledPressable>
 
       <NativeBottomSheet
@@ -768,7 +764,11 @@ export function LibraryCollectionOrganizerSurface({
                       maxLength={INSTRUCTION_MAX_LENGTH}
                       multiline
                       onChangeText={actions.changeInstruction}
-                      placeholder={t("sources:organizer.prompt.placeholder")}
+                      placeholder={
+                        sourceType === "reading"
+                          ? t("sources:organizer.prompt.placeholder")
+                          : instructionExamples[0].instruction
+                      }
                       placeholderTextColor={colors.text.muted}
                       style={themedStyles.input}
                       value={state.instruction}

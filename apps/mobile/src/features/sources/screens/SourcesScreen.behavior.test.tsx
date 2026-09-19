@@ -279,6 +279,7 @@ vi.mock("lucide-react-native", () => {
     Send: Icon,
     Settings: Icon,
     Target: Icon,
+    WandSparkles: Icon,
     X: Icon,
   };
 });
@@ -608,6 +609,29 @@ describe("SourcesScreen local library", () => {
       expect(screen.getByLabelText("Open Comic One")).toBeTruthy(),
     );
     expect(screen.queryByText("Book One")).toBeNull();
+  });
+
+  it("offers the same organizer on Books, Comics and Audio", async () => {
+    await renderSourcesScreen();
+    await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+    expect(
+      screen.UNSAFE_getByType(LibraryCollectionOrganizer).props.source
+        .source_id,
+    ).toBe("builtin:reading:local");
+    fireEvent.press(screen.getByLabelText("Comics shelf, 1 item"));
+    await waitFor(() =>
+      expect(
+        screen.UNSAFE_getByType(LibraryCollectionOrganizer).props.source
+          .source_id,
+      ).toBe("builtin:visual-reading:local"),
+    );
+    fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
+    await waitFor(() =>
+      expect(
+        screen.UNSAFE_getByType(LibraryCollectionOrganizer).props.source
+          .source_id,
+      ).toBe("builtin:audiobook:local"),
+    );
   });
 
   it("opens the global upload picker from the Sources header", async () => {

@@ -7650,6 +7650,18 @@ export interface components {
             published_at?: string | null;
             /** Folder Label */
             folder_label?: string | null;
+            /** Series */
+            series?: string | null;
+            /** Volume */
+            volume?: string | null;
+            /** Number */
+            number?: string | null;
+            /** Genres */
+            genres?: string[];
+            /** Tags */
+            tags?: string[];
+            /** Narrator */
+            narrator?: string | null;
         };
         /** LibraryCollectionAICandidate */
         LibraryCollectionAICandidate: {

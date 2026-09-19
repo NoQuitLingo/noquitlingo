@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { createI18nRuntime } from "@lumoralingo/i18n";
 import type {
   LibraryCollectionAIPendingPreviewResponse,
   LocalSourceLibrarySource,
 } from "@lumoralingo/api";
 
 import {
+  supportsLibraryCollectionOrganizer,
+  libraryCollectionOrganizerExamples,
+  libraryCollectionOrganizerTitle,
   hasConfirmedIntentScheme,
   itemCountForSource,
   pendingItemCount,
@@ -22,6 +26,74 @@ const source = (overrides: Partial<LocalSourceLibrarySource> = {}) =>
   }) satisfies LocalSourceLibrarySource;
 
 describe("library collection organizer state", () => {
+  it.each(["reading", "visual-reading", "audiobook"] as const)(
+    "supports only the matching built-in %s shelf",
+    (sourceType) => {
+      expect(
+        supportsLibraryCollectionOrganizer(
+          source({
+            source_id: `builtin:${sourceType}:local`,
+            source_type: sourceType,
+          }),
+        ),
+      ).toBe(true);
+      expect(
+        supportsLibraryCollectionOrganizer(
+          source({
+            source_id: `remote:${sourceType}`,
+            source_type: sourceType,
+          }),
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it("rejects mismatched and unavailable shelves", () => {
+    expect(supportsLibraryCollectionOrganizer(null)).toBe(false);
+    expect(
+      supportsLibraryCollectionOrganizer(source({ source_type: "audiobook" })),
+    ).toBe(false);
+    expect(
+      supportsLibraryCollectionOrganizer(
+        source({ source_id: "builtin:podcast:local", source_type: "podcast" }),
+      ),
+    ).toBe(false);
+  });
+
+  it("localizes shelf titles and supplies the appropriate examples", async () => {
+    const i18n = await createI18nRuntime({ locale: "en-US" });
+    expect(
+      libraryCollectionOrganizerTitle(
+        "visual-reading",
+        "initial",
+        i18n.t.bind(i18n),
+      ),
+    ).toBe("Comics: organize with AI");
+    expect(
+      libraryCollectionOrganizerTitle(
+        "audiobook",
+        "pending",
+        i18n.t.bind(i18n),
+      ),
+    ).toBe("Audio: review new items");
+    expect(
+      libraryCollectionOrganizerExamples("visual-reading", i18n.t.bind(i18n))[0]
+        .instruction,
+    ).toContain("comics by series and genre");
+    expect(
+      libraryCollectionOrganizerExamples("audiobook", i18n.t.bind(i18n))[0]
+        .instruction,
+    ).toContain("audiobooks by author and topic");
+    await i18n.changeLocale("zh-TW");
+    expect(
+      libraryCollectionOrganizerTitle(
+        "visual-reading",
+        "initial",
+        i18n.t.bind(i18n),
+      ),
+    ).toContain("使用 AI 整理");
+  });
+
   it("recognizes confirmed intent schemes and manual pending work", () => {
     const value = source({
       item_count: 12,

@@ -221,6 +221,10 @@
   },
   "organizer": {
     "examples": {
+      "comicLabel": "Series & genre",
+      "comicInstruction": "Group comics by series and genre, keeping issues of the same series together.",
+      "audioLabel": "Author & topic",
+      "audioInstruction": "Group audiobooks by author and topic, keeping related titles together.",
       "topicLabel": "Topic & series",
       "topicInstruction": "Group by topic, and keep books from the same series together.",
       "levelLabel": "English level",
@@ -229,16 +233,16 @@
       "typeInstruction": "Separate fiction, nonfiction, language learning, and reference books."
     },
     "counts": {
-      "book_one": "{{formattedCount}} book",
-      "book_other": "{{formattedCount}} books",
+      "book_one": "{{formattedCount}} item",
+      "book_other": "{{formattedCount}} items",
       "collection_one": "{{formattedCount}} collection",
       "collection_other": "{{formattedCount}} collections",
-      "categorizedBook_one": "{{formattedCount}} categorized book",
-      "categorizedBook_other": "{{formattedCount}} categorized books",
-      "unclassifiedBook_one": "{{formattedCount}} unclassified book",
-      "unclassifiedBook_other": "{{formattedCount}} unclassified books",
-      "newBook_one": "{{formattedCount}} new book",
-      "newBook_other": "{{formattedCount}} new books",
+      "categorizedBook_one": "{{formattedCount}} categorized item",
+      "categorizedBook_other": "{{formattedCount}} categorized items",
+      "unclassifiedBook_one": "{{formattedCount}} unclassified item",
+      "unclassifiedBook_other": "{{formattedCount}} unclassified items",
+      "newBook_one": "{{formattedCount}} new item",
+      "newBook_other": "{{formattedCount}} new items",
       "existingCollection_one": "{{formattedCount}} existing collection",
       "existingCollection_other": "{{formattedCount}} existing collections",
       "newCollection_one": "{{formattedCount}} new collection",
@@ -248,14 +252,14 @@
       "unclassified": "{{formattedCount}} unclassified"
     },
     "bookList": {
-      "empty": "No current books. This collection can still be used for future books.",
+      "empty": "No current items. This collection can still be used for future additions.",
       "keptUnclassified": "Kept unclassified after AI checks"
     },
     "quality": {
       "verifiedTitle": "Second-pass check completed",
       "reviewTitle": "Review these suggestions carefully",
-      "checked_one": "{{formattedCount}} book was checked before this preview was returned.",
-      "checked_other": "{{formattedCount}} books were checked before this preview was returned.",
+      "checked_one": "{{formattedCount}} item was checked before this preview was returned.",
+      "checked_other": "{{formattedCount}} items were checked before this preview was returned.",
       "unverified": "Some assignments could not be independently verified."
     },
     "initial": {
@@ -264,17 +268,17 @@
       "title": "Proposed collections"
     },
     "pending": {
-      "description": "Existing book memberships will not change.",
+      "description": "Existing collection memberships will not change.",
       "title": "Review decisions"
     },
     "rows": {
       "fallback": "Fallback",
       "unclassified": "Unclassified",
-      "unclassifiedSummary": "Books that do not safely match a confirmed collection.",
+      "unclassifiedSummary": "Items that do not safely match a confirmed collection.",
       "joinExisting": "Join existing collection",
       "createNew": "Create new collection",
       "keepUnclassified": "Keep unclassified",
-      "keepUnclassifiedSummary": "These books will remain available from All books and Unclassified."
+      "keepUnclassifiedSummary": "These items will remain available from All collections and Unclassified."
     },
     "errorTitle": "Shelf not organized",
     "mobileErrorTitle": "AI organization was not completed",
@@ -299,11 +303,11 @@
       "placeholder": "For example: group by topic, keep series together, and separate reference books.",
       "hint": "One sentence is enough.",
       "examples": "Examples",
-      "privacy": "AI receives book metadata such as title, author, summary, language, format, and folder label. Book contents and absolute paths are not sent."
+      "privacy": "AI receives catalog metadata such as titles, creators, series, and summaries. Content, images, audio, transcripts, and absolute paths are not sent."
     },
     "a11y": {
-      "expand": "Expands the book list.",
-      "collapse": "Collapses the book list.",
+      "expand": "Expands the item list.",
+      "collapse": "Collapses the item list.",
       "row": "{{title}}, {{count}}",
       "openPreview": "Opens a reviewable AI collection preview.",
       "closeDialog": "Close dialog",
@@ -315,10 +319,10 @@
       "reviewNew": "Review {{formattedCount}} new",
       "reorganize": "Reorganize with AI",
       "organize": "Organize with AI",
-      "pendingTitle": "Review new books",
-      "reorganizeTitle": "Reorganize books with AI",
-      "organizeTitle": "Organize books with AI",
-      "limit": "AI organization supports up to {{formattedCount}} books per preview."
+      "pendingTitle": "{{shelf}}: review new items",
+      "reorganizeTitle": "{{shelf}}: reorganize with AI",
+      "organizeTitle": "{{shelf}}: organize with AI",
+      "limit": "AI organization supports up to {{formattedCount}} items per preview."
     },
     "errors": {
       "conflict": "Your shelf changed while this preview was open. Create a new preview, then try again.",
@@ -328,8 +332,8 @@
       "tooLarge": "This shelf is too large to organize at once. Organize a smaller collection instead.",
       "mobileTooLarge": "This shelf is too large for one AI organization preview. Organize a smaller shelf and try again.",
       "default": "We couldn't organize this shelf. Try again.",
-      "mobileTitle": "Books not organized",
-      "mobileMessage": "We couldn't organize these books. No collection changes were applied. Try again."
+      "mobileTitle": "Shelf not organized",
+      "mobileMessage": "We couldn't organize these items. No collection changes were applied. Try again."
     },
     "appliedInitial_one": "{{collections}} applied. {{unclassified}} remains in Unclassified.",
     "appliedInitial_other": "{{collections}} applied. {{unclassified}} remain in Unclassified.",

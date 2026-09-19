@@ -33,6 +33,7 @@ import {
 } from "@lumoralingo/api";
 import {
   assertReadRefreshSucceeded,
+  supportsLibraryCollectionOrganizer,
   getActionFailureFeedback,
   useSourceLibraryReadModel,
   useSourceShelfSearch,
@@ -128,8 +129,6 @@ const getSourceIcon = (sourceType: LocalSourceLibrarySource["source_type"]) => {
   if (sourceType === "visual-reading") return Images;
   return BookOpen;
 };
-
-const BUILTIN_LOCAL_READING_SOURCE_ID = "builtin:reading:local";
 
 const LOCAL_LIBRARY_PAGE_SIZE = 36;
 
@@ -1082,8 +1081,8 @@ export default function SourceLibraryView() {
     [activeSource],
   );
   const aiOrganizerSource =
-    activeSource?.source_id === BUILTIN_LOCAL_READING_SOURCE_ID &&
-    activeSource.source_type === "reading" &&
+    activeSource &&
+    supportsLibraryCollectionOrganizer(activeSource) &&
     (activeSource.item_count ?? activeSource.items.length) > 0
       ? activeSource
       : null;

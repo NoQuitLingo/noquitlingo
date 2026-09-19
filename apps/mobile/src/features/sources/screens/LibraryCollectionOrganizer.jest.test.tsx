@@ -7,6 +7,7 @@ import {
 } from "react-native";
 import { cssInterop } from "nativewind";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -71,13 +72,13 @@ jest.mock("@expo/ui/community/bottom-sheet", () => {
 });
 
 jest.mock("lucide-react-native", () => ({
-  Bot: () => null,
   Check: () => null,
   ChevronDown: () => null,
   ChevronUp: () => null,
   Info: () => null,
   Send: () => null,
   Settings: () => null,
+  WandSparkles: () => null,
   X: () => null,
 }));
 
@@ -207,6 +208,97 @@ describe("LibraryCollectionOrganizer", () => {
     jest.restoreAllMocks();
   });
 
+  it.each([
+    ["visual-reading", "Comics", "Series & genre"],
+    ["audiobook", "Audio", "Author & topic"],
+  ] as const)(
+    "organizes the %s shelf with matching copy and source identity",
+    async (sourceType, label, example) => {
+      const client = createClient();
+      const sourceId = `builtin:${sourceType}:local`;
+      client.previewLibraryCollectionAI.mockResolvedValue({
+        ...initialPreview,
+        source_id: sourceId,
+      });
+      client.applyLibraryCollectionAI.mockResolvedValue({
+        ...applyResponse,
+        source_id: sourceId,
+      });
+      const onApplied = jest.fn();
+      render(
+        <LibraryCollectionOrganizer
+          client={client}
+          source={source({ source_id: sourceId, source_type: sourceType })}
+          onApplied={onApplied}
+        />,
+      );
+      fireEvent.press(screen.getByLabelText("Organize with AI"));
+      expect(screen.getByText(`${label}: organize with AI`)).toBeTruthy();
+      expect(screen.queryByText("Book type")).toBeNull();
+      fireEvent.press(screen.getByRole("button", { name: example }));
+      fireEvent.press(screen.getByRole("button", { name: "Send instruction" }));
+      await screen.findByText("Technology");
+      expect(client.previewLibraryCollectionAI).toHaveBeenCalledWith(
+        expect.objectContaining({ source_id: sourceId }),
+        expect.any(AbortSignal),
+      );
+      fireEvent.press(
+        screen.getByRole("button", { name: "Apply collections" }),
+      );
+      await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
+      expect(client.applyLibraryCollectionAI).toHaveBeenCalledWith(
+        expect.objectContaining({ source_id: sourceId }),
+        expect.any(AbortSignal),
+      );
+    },
+  );
+
+  it("retires an in-flight preview when the selected shelf changes", async () => {
+    const client = createClient();
+    let finish!: (value: LibraryCollectionAIPreviewResponse) => void;
+    client.previewLibraryCollectionAI.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const onApplied = jest.fn();
+    const view = render(
+      <LibraryCollectionOrganizer
+        client={client}
+        source={source()}
+        onApplied={onApplied}
+      />,
+    );
+    fireEvent.press(screen.getByLabelText("Organize with AI"));
+    fireEvent.press(screen.getByRole("button", { name: "Topic & series" }));
+    fireEvent.press(screen.getByRole("button", { name: "Send instruction" }));
+    const signal = client.previewLibraryCollectionAI.mock
+      .calls[0][1] as AbortSignal;
+    view.rerender(
+      <LibraryCollectionOrganizer
+        client={client}
+        source={source({
+          source_id: "builtin:audiobook:local",
+          source_type: "audiobook",
+        })}
+        onApplied={onApplied}
+      />,
+    );
+    expect(signal.aborted).toBe(true);
+    await act(async () => {
+      finish(initialPreview);
+    });
+    expect(screen.queryByText("Technology")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Organize with AI"));
+    expect(screen.getByText("Audio: organize with AI")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Send instruction" }).props
+        .accessibilityState.disabled,
+    ).toBe(true);
+    expect(client.applyLibraryCollectionAI).not.toHaveBeenCalled();
+    expect(onApplied).not.toHaveBeenCalled();
+  });
+
   it("waits for explicit input, previews checked suggestions, and applies them", async () => {
     const client = createClient();
     const onApplied = jest.fn().mockResolvedValue(undefined);
@@ -230,7 +322,7 @@ describe("LibraryCollectionOrganizer", () => {
     });
     expect(screen.getByLabelText("Organize with AI").props.hitSlop).toBe(8);
     fireEvent.press(screen.getByLabelText("Organize with AI"));
-    expect(screen.getByText("Organize books with AI")).toBeTruthy();
+    expect(screen.getByText("Books: organize with AI")).toBeTruthy();
     const closeButton = screen.getByRole("button", { name: "Close dialog" });
     expect(typeof closeButton.props.style).not.toBe("function");
     expect(StyleSheet.flatten(closeButton.props.style)).toMatchObject({
@@ -369,7 +461,7 @@ describe("LibraryCollectionOrganizer", () => {
     ).toEqual({ disabled: true });
 
     const technologyToggle = screen.getByRole("button", {
-      name: "Technology, 2 books",
+      name: "Technology, 2 items",
     });
     expect(technologyToggle.props.accessibilityState).toEqual({
       expanded: false,
@@ -400,7 +492,7 @@ describe("LibraryCollectionOrganizer", () => {
 
     fireEvent.press(technologyToggle);
     expect(
-      screen.getByRole("button", { name: "Technology, 2 books" }).props
+      screen.getByRole("button", { name: "Technology, 2 items" }).props
         .accessibilityState,
     ).toEqual({ expanded: true });
     expect(
@@ -458,7 +550,7 @@ describe("LibraryCollectionOrganizer", () => {
         expect.anything(),
       );
       expect(onApplied).toHaveBeenCalledWith(
-        "1 collection applied. 1 book remains in Unclassified.",
+        "1 collection applied. 1 item remains in Unclassified.",
       );
     });
   });
@@ -489,7 +581,7 @@ describe("LibraryCollectionOrganizer", () => {
 
     expect(
       await screen.findByText(
-        "We couldn't organize these books. No collection changes were applied. Try again.",
+        "We couldn't organize these items. No collection changes were applied. Try again.",
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/private\.example/)).toBeNull();
@@ -580,7 +672,7 @@ describe("LibraryCollectionOrganizer", () => {
     expect(screen.getByText("Keep unclassified")).toBeTruthy();
     expect(screen.getByText("Review decisions")).toBeTruthy();
     expect(
-      screen.getByText("Existing book memberships will not change."),
+      screen.getByText("Existing collection memberships will not change."),
     ).toBeTruthy();
     expect(
       screen.getByTestId("native-bottom-sheet-host").props.enablePanDownToClose,
@@ -588,7 +680,7 @@ describe("LibraryCollectionOrganizer", () => {
 
     expect(
       screen.getByText(
-        /3 new books.*1 joining existing.*1 new collection.*1 unclassified/,
+        /3 new items.*1 joining existing.*1 new collection.*1 unclassified/,
       ),
     ).toBeTruthy();
 
@@ -618,7 +710,7 @@ describe("LibraryCollectionOrganizer", () => {
         expect.anything(),
       );
       expect(onApplied).toHaveBeenCalledWith(
-        "3 new books reviewed. 1 book remains in Unclassified.",
+        "3 new items reviewed. 1 item remains in Unclassified.",
       );
     });
     expect(client.previewLibraryCollectionAI).not.toHaveBeenCalled();

@@ -4,17 +4,26 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   ApplyingCollections,
+  ComicsPrompt,
+  ComicsPreview,
+  ComicsNewItems,
+  AudioPrompt,
+  AudioPreview,
+  AudioNewItems,
   InitialPrompt,
   InitialTrigger,
 } from "./LibraryCollectionOrganizer.stories";
 
 type CapturedSurfaceProps = {
+  sourceType?: string;
   actions: {
     close: () => void;
     open: () => void;
   };
   state: {
     phase: string;
+    title?: string;
+    preview?: { source_id: string };
   };
 };
 
@@ -33,6 +42,35 @@ vi.mock(
 );
 
 describe("LibraryCollectionOrganizer Storybook stories", () => {
+  it.each([
+    [ComicsPrompt, "visual-reading", "Comics", "prompt"],
+    [ComicsPreview, "visual-reading", "Comics", "initial-preview"],
+    [ComicsNewItems, "visual-reading", "Comics", "pending-preview"],
+    [AudioPrompt, "audiobook", "Audio", "prompt"],
+    [AudioPreview, "audiobook", "Audio", "initial-preview"],
+    [AudioNewItems, "audiobook", "Audio", "pending-preview"],
+  ] as const)(
+    "renders the matching source presentation %#",
+    (story, sourceType, label, phase) => {
+      render(story.render());
+      expect(surfaceCapture.current?.sourceType).toBe(sourceType);
+      expect(surfaceCapture.current?.state.phase).toBe(phase);
+      expect(surfaceCapture.current?.state.title).toContain(label);
+      if (phase !== "prompt")
+        expect(surfaceCapture.current?.state.preview?.source_id).toBe(
+          `builtin:${sourceType}:local`,
+        );
+      act(() => {
+        surfaceCapture.current?.actions.close();
+      });
+      expect(surfaceCapture.current?.state.phase).toBe("closed");
+      act(() => {
+        surfaceCapture.current?.actions.open();
+      });
+      expect(surfaceCapture.current?.state.phase).toBe(phase);
+    },
+  );
+
   it("keeps the trigger below the Storybook tools overlay", () => {
     const rendered = render(InitialTrigger.render());
 

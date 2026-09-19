@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import type { LocalSourceLibrarySource } from "@lumoralingo/api";
 import {
   MAX_AI_PREVIEW_BOOKS,
+  libraryCollectionOrganizerTitle,
   hasConfirmedIntentScheme,
   itemCountForSource,
   pendingItemCount,
@@ -108,7 +109,13 @@ const appliedMessage = (
   );
 };
 
-export function LibraryCollectionOrganizer({
+export function LibraryCollectionOrganizer(
+  props: LibraryCollectionOrganizerProps,
+) {
+  return <SourceCollectionOrganizer key={props.source.source_id} {...props} />;
+}
+
+function SourceCollectionOrganizer({
   onApplied,
   source,
 }: LibraryCollectionOrganizerProps) {
@@ -149,12 +156,11 @@ export function LibraryCollectionOrganizer({
       ? t("sources:organizer.trigger.reorganize")
       : t("sources:organizer.trigger.organize");
 
-  const dialogTitle =
-    mode === "pending"
-      ? t("sources:organizer.trigger.pendingTitle")
-      : hasIntentScheme
-        ? t("sources:organizer.trigger.reorganizeTitle")
-        : t("sources:organizer.trigger.organizeTitle");
+  const dialogTitle = libraryCollectionOrganizerTitle(
+    source.source_type,
+    mode === "pending" ? "pending" : hasIntentScheme ? "reorganize" : "initial",
+    t,
+  );
 
   const beginRequest = () => {
     requestControllerRef.current?.abort();
@@ -410,6 +416,7 @@ export function LibraryCollectionOrganizer({
 
   return (
     <LibraryCollectionOrganizerSurface
+      sourceType={source.source_type}
       trigger={trigger}
       state={surfaceState}
       actions={{

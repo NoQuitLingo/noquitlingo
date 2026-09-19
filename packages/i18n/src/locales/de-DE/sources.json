@@ -221,6 +221,10 @@
   },
   "organizer": {
     "examples": {
+      "comicLabel": "Reihe und Genre",
+      "comicInstruction": "Comics nach Reihe und Genre gruppieren und Ausgaben derselben Reihe zusammenhalten.",
+      "audioLabel": "Autor und Thema",
+      "audioInstruction": "Hörbücher nach Autor und Thema gruppieren und verwandte Titel zusammenhalten.",
       "topicLabel": "Thema und Reihe",
       "topicInstruction": "Nach Thema gruppieren und Bücher derselben Reihe zusammenhalten.",
       "levelLabel": "Englischniveau",
@@ -229,16 +233,16 @@
       "typeInstruction": "Belletristik, Sachbücher, Sprachlern- und Nachschlagewerke voneinander trennen."
     },
     "counts": {
-      "book_one": "{{formattedCount}} Buch",
-      "book_other": "{{formattedCount}} Bücher",
+      "book_one": "{{formattedCount}} Eintrag",
+      "book_other": "{{formattedCount}} Einträge",
       "collection_one": "{{formattedCount}} Sammlung",
       "collection_other": "{{formattedCount}} Sammlungen",
-      "categorizedBook_one": "{{formattedCount}} kategorisiertes Buch",
-      "categorizedBook_other": "{{formattedCount}} kategorisierte Bücher",
-      "unclassifiedBook_one": "{{formattedCount}} nicht zugeordnetes Buch",
-      "unclassifiedBook_other": "{{formattedCount}} nicht zugeordnete Bücher",
-      "newBook_one": "{{formattedCount}} neues Buch",
-      "newBook_other": "{{formattedCount}} neue Bücher",
+      "categorizedBook_one": "{{formattedCount}} kategorisierter Eintrag",
+      "categorizedBook_other": "{{formattedCount}} kategorisierte Einträge",
+      "unclassifiedBook_one": "{{formattedCount}} nicht zugeordneter Eintrag",
+      "unclassifiedBook_other": "{{formattedCount}} nicht zugeordnete Einträge",
+      "newBook_one": "{{formattedCount}} neuer Eintrag",
+      "newBook_other": "{{formattedCount}} neue Einträge",
       "existingCollection_one": "{{formattedCount}} vorhandene Sammlung",
       "existingCollection_other": "{{formattedCount}} vorhandene Sammlungen",
       "newCollection_one": "{{formattedCount}} neue Sammlung",
@@ -248,14 +252,14 @@
       "unclassified": "{{formattedCount}} nicht zugeordnet"
     },
     "bookList": {
-      "empty": "Keine aktuellen Bücher. Diese Sammlung kann weiterhin für zukünftige Bücher verwendet werden.",
+      "empty": "Noch keine Einträge. Diese Sammlung kann für zukünftige Ergänzungen verwendet werden.",
       "keptUnclassified": "Nach KI-Prüfungen nicht zugeordnet belassen"
     },
     "quality": {
       "verifiedTitle": "Prüfung im zweiten Durchgang abgeschlossen",
       "reviewTitle": "Prüfen Sie diese Vorschläge sorgfältig",
-      "checked_one": "{{formattedCount}} Buch wurde geprüft, bevor diese Vorschau zurückgegeben wurde.",
-      "checked_other": "{{formattedCount}} Bücher wurden geprüft, bevor diese Vorschau zurückgegeben wurde.",
+      "checked_one": "{{formattedCount}} Eintrag wurde vor dieser Vorschau geprüft.",
+      "checked_other": "{{formattedCount}} Einträge wurden vor dieser Vorschau geprüft.",
       "unverified": "Einige Zuordnungen konnten nicht unabhängig überprüft werden."
     },
     "initial": {
@@ -264,17 +268,17 @@
       "title": "Vorgeschlagene Sammlungen"
     },
     "pending": {
-      "description": "Vorhandene Buchzuordnungen werden nicht geändert.",
+      "description": "Vorhandene Sammlungszuordnungen werden nicht geändert.",
       "title": "Entscheidungen prüfen"
     },
     "rows": {
       "fallback": "Ersatz",
       "unclassified": "Nicht zugeordnet",
-      "unclassifiedSummary": "Bücher, die keiner bestätigten Sammlung zuverlässig entsprechen.",
+      "unclassifiedSummary": "Einträge, die keiner bestätigten Sammlung zuverlässig entsprechen.",
       "joinExisting": "Vorhandener Sammlung hinzufügen",
       "createNew": "Neue Sammlung erstellen",
       "keepUnclassified": "Nicht zugeordnet lassen",
-      "keepUnclassifiedSummary": "Diese Bücher bleiben unter Alle Bücher und Nicht zugeordnet verfügbar."
+      "keepUnclassifiedSummary": "Diese Einträge bleiben unter Alle Sammlungen und Nicht zugeordnet verfügbar."
     },
     "errorTitle": "Regal nicht organisiert",
     "mobileErrorTitle": "KI-Organisation nicht abgeschlossen",
@@ -299,11 +303,11 @@
       "placeholder": "Beispiel: Nach Thema gruppieren, Reihen zusammenhalten und Nachschlagewerke trennen.",
       "hint": "Ein Satz genügt.",
       "examples": "Beispiele",
-      "privacy": "Die KI erhält Buchmetadaten wie Titel, Autor, Zusammenfassung, Sprache, Format und Ordnerbezeichnung. Buchinhalte und absolute Pfade werden nicht gesendet."
+      "privacy": "Die KI erhält Katalogmetadaten wie Titel, Urheber, Reihen und Zusammenfassungen. Inhalte, Bilder, Audio, Transkripte und absolute Pfade werden nicht gesendet."
     },
     "a11y": {
-      "expand": "Erweitert die Buchliste.",
-      "collapse": "Reduziert die Buchliste.",
+      "expand": "Erweitert die Eintragsliste.",
+      "collapse": "Reduziert die Eintragsliste.",
       "row": "{{title}}, {{count}}",
       "openPreview": "Öffnet eine überprüfbare Vorschau der KI-Sammlungen.",
       "closeDialog": "Dialog schließen",
@@ -315,10 +319,10 @@
       "reviewNew": "{{formattedCount}} neue prüfen",
       "reorganize": "Mit KI neu organisieren",
       "organize": "Mit KI organisieren",
-      "pendingTitle": "Neue Bücher prüfen",
-      "reorganizeTitle": "Bücher mit KI neu organisieren",
-      "organizeTitle": "Bücher mit KI organisieren",
-      "limit": "Die KI-Organisation unterstützt bis zu {{formattedCount}} Bücher pro Vorschau."
+      "pendingTitle": "{{shelf}}: neue Einträge prüfen",
+      "reorganizeTitle": "{{shelf}}: mit KI neu organisieren",
+      "organizeTitle": "{{shelf}}: mit KI organisieren",
+      "limit": "Die KI-Organisation unterstützt bis zu {{formattedCount}} Einträge pro Vorschau."
     },
     "errors": {
       "conflict": "Ihr Regal wurde geändert, während diese Vorschau geöffnet war. Erstellen Sie eine neue Vorschau und versuchen Sie es erneut.",
@@ -328,8 +332,8 @@
       "tooLarge": "Dieses Regal ist zu groß, um es auf einmal zu organisieren. Organisieren Sie stattdessen eine kleinere Sammlung.",
       "mobileTooLarge": "Dieses Regal ist zu groß für eine einzelne Vorschau der KI-Organisation. Organisieren Sie ein kleineres Regal und versuchen Sie es erneut.",
       "default": "Dieses Regal konnte nicht organisiert werden. Versuchen Sie es erneut.",
-      "mobileTitle": "Bücher nicht organisiert",
-      "mobileMessage": "Diese Bücher konnten nicht organisiert werden. Es wurden keine Änderungen an Sammlungen angewendet. Versuchen Sie es erneut."
+      "mobileTitle": "Einträge nicht organisiert",
+      "mobileMessage": "Diese Einträge konnten nicht organisiert werden. Es wurden keine Änderungen an Sammlungen angewendet. Versuchen Sie es erneut."
     },
     "appliedInitial_one": "{{collections}} angewendet. {{unclassified}} verbleibt unter Nicht zugeordnet.",
     "appliedInitial_other": "{{collections}} angewendet. {{unclassified}} verbleiben unter Nicht zugeordnet.",

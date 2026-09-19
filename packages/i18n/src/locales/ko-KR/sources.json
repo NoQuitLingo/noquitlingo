@@ -221,6 +221,10 @@
   },
   "organizer": {
     "examples": {
+      "comicLabel": "시리즈와 장르",
+      "comicInstruction": "만화를 시리즈와 장르별로 분류하고 같은 시리즈의 각 권을 함께 묶으세요.",
+      "audioLabel": "저자와 주제",
+      "audioInstruction": "오디오북을 저자와 주제별로 분류하고 관련 작품을 함께 묶으세요.",
       "topicLabel": "주제 및 시리즈",
       "topicInstruction": "주제별로 묶고 같은 시리즈의 책은 함께 두세요.",
       "levelLabel": "영어 수준",
@@ -229,33 +233,33 @@
       "typeInstruction": "소설, 비문학, 언어 학습 및 참고 도서를 나누세요."
     },
     "counts": {
-      "book_one": "책 {{formattedCount}}권",
-      "book_other": "책 {{formattedCount}}권",
+      "book_one": "항목 {{formattedCount}}개",
+      "book_other": "항목 {{formattedCount}}개",
       "collection_one": "컬렉션 {{formattedCount}}개",
       "collection_other": "컬렉션 {{formattedCount}}개",
-      "categorizedBook_one": "분류된 책 {{formattedCount}}권",
-      "categorizedBook_other": "분류된 책 {{formattedCount}}권",
-      "unclassifiedBook_one": "미분류 책 {{formattedCount}}권",
-      "unclassifiedBook_other": "미분류 책 {{formattedCount}}권",
-      "newBook_one": "새 책 {{formattedCount}}권",
-      "newBook_other": "새 책 {{formattedCount}}권",
+      "categorizedBook_one": "분류된 항목 {{formattedCount}}개",
+      "categorizedBook_other": "분류된 항목 {{formattedCount}}개",
+      "unclassifiedBook_one": "미분류 항목 {{formattedCount}}개",
+      "unclassifiedBook_other": "미분류 항목 {{formattedCount}}개",
+      "newBook_one": "새 항목 {{formattedCount}}개",
+      "newBook_other": "새 항목 {{formattedCount}}개",
       "existingCollection_one": "기존 컬렉션 {{formattedCount}}개",
       "existingCollection_other": "기존 컬렉션 {{formattedCount}}개",
       "newCollection_one": "새 컬렉션 {{formattedCount}}개",
       "newCollection_other": "새 컬렉션 {{formattedCount}}개",
-      "joiningExisting": "기존 컬렉션에 추가 {{formattedCount}}권",
-      "categorized": "분류됨 {{formattedCount}}권",
-      "unclassified": "미분류 {{formattedCount}}권"
+      "joiningExisting": "기존 컬렉션에 추가 {{formattedCount}}개",
+      "categorized": "분류됨 {{formattedCount}}개",
+      "unclassified": "미분류 {{formattedCount}}개"
     },
     "bookList": {
-      "empty": "현재 책이 없습니다. 이 컬렉션은 앞으로 추가할 책에도 사용할 수 있습니다.",
+      "empty": "현재 항목이 없습니다. 이 컬렉션은 앞으로 추가할 항목에도 사용할 수 있습니다.",
       "keptUnclassified": "AI 확인 후 미분류로 유지됨"
     },
     "quality": {
       "verifiedTitle": "2차 확인 완료",
       "reviewTitle": "이 제안을 주의 깊게 검토하세요",
-      "checked_one": "이 미리 보기를 반환하기 전에 책 {{formattedCount}}권을 확인했습니다.",
-      "checked_other": "이 미리 보기를 반환하기 전에 책 {{formattedCount}}권을 확인했습니다.",
+      "checked_one": "이 미리 보기를 반환하기 전에 항목 {{formattedCount}}개를 확인했습니다.",
+      "checked_other": "이 미리 보기를 반환하기 전에 항목 {{formattedCount}}개를 확인했습니다.",
       "unverified": "일부 할당은 독립적으로 검증할 수 없었습니다."
     },
     "initial": {
@@ -264,17 +268,17 @@
       "title": "제안된 컬렉션"
     },
     "pending": {
-      "description": "기존 책의 소속은 변경되지 않습니다.",
+      "description": "기존 항목의 컬렉션 소속은 변경되지 않습니다.",
       "title": "결정 검토"
     },
     "rows": {
       "fallback": "대체",
       "unclassified": "미분류",
-      "unclassifiedSummary": "확인된 컬렉션에 안전하게 맞지 않는 책입니다.",
+      "unclassifiedSummary": "확인된 컬렉션에 확실히 맞지 않는 항목입니다.",
       "joinExisting": "기존 컬렉션에 추가",
       "createNew": "새 컬렉션 만들기",
       "keepUnclassified": "미분류로 유지",
-      "keepUnclassifiedSummary": "이 책들은 모든 책과 미분류에서 계속 사용할 수 있습니다."
+      "keepUnclassifiedSummary": "이 항목들은 모든 컬렉션과 미분류에서 계속 사용할 수 있습니다."
     },
     "errorTitle": "서가가 정리되지 않음",
     "mobileErrorTitle": "AI 정리를 완료하지 못함",
@@ -299,11 +303,11 @@
       "placeholder": "예: 주제별로 묶고, 시리즈는 함께 두고, 참고 도서를 분리하세요.",
       "hint": "한 문장이면 충분합니다.",
       "examples": "예시",
-      "privacy": "AI는 제목, 저자, 요약, 언어, 형식 및 폴더 이름과 같은 책 메타데이터를 받습니다. 책 내용과 절대 경로는 전송되지 않습니다."
+      "privacy": "AI는 제목, 창작자, 시리즈, 요약 등의 목록 메타데이터를 받습니다. 본문, 이미지, 오디오, 전사문 및 절대 경로는 전송되지 않습니다."
     },
     "a11y": {
-      "expand": "책 목록을 펼칩니다.",
-      "collapse": "책 목록을 접습니다.",
+      "expand": "항목 목록을 펼칩니다.",
+      "collapse": "항목 목록을 접습니다.",
       "row": "{{title}}, {{count}}",
       "openPreview": "검토 가능한 AI 컬렉션 미리 보기를 엽니다.",
       "closeDialog": "대화 상자 닫기",
@@ -312,13 +316,13 @@
       "fill": "입력: {{instruction}}"
     },
     "trigger": {
-      "reviewNew": "새 책 {{formattedCount}}권 검토",
+      "reviewNew": "새 항목 {{formattedCount}}개 검토",
       "reorganize": "AI로 다시 정리",
       "organize": "AI로 정리",
-      "pendingTitle": "새 책 검토",
-      "reorganizeTitle": "AI로 책 다시 정리",
-      "organizeTitle": "AI로 책 정리",
-      "limit": "AI 정리는 미리 보기 한 번에 최대 {{formattedCount}}권까지 지원합니다."
+      "pendingTitle": "{{shelf}}: 새 항목 검토",
+      "reorganizeTitle": "{{shelf}}: AI로 다시 정리",
+      "organizeTitle": "{{shelf}}: AI로 정리",
+      "limit": "AI 정리는 미리 보기 한 번에 최대 {{formattedCount}}개 항목까지 지원합니다."
     },
     "errors": {
       "conflict": "이 미리 보기가 열려 있는 동안 서가가 변경되었습니다. 새 미리 보기를 만든 뒤 다시 시도하세요.",
@@ -328,8 +332,8 @@
       "tooLarge": "이 서가는 한 번에 정리하기에 너무 큽니다. 더 작은 컬렉션을 정리하세요.",
       "mobileTooLarge": "이 서가는 한 번의 AI 정리 미리 보기에 너무 큽니다. 더 작은 서가를 정리하고 다시 시도하세요.",
       "default": "이 서가를 정리하지 못했습니다. 다시 시도하세요.",
-      "mobileTitle": "책이 정리되지 않음",
-      "mobileMessage": "이 책들을 정리하지 못했습니다. 컬렉션 변경 사항은 적용되지 않았습니다. 다시 시도하세요."
+      "mobileTitle": "항목이 정리되지 않음",
+      "mobileMessage": "이 항목들을 정리하지 못했습니다. 컬렉션 변경 사항은 적용되지 않았습니다. 다시 시도하세요."
     },
     "appliedInitial_one": "{{collections}}을(를) 적용했습니다. {{unclassified}}은(는) 미분류에 남아 있습니다.",
     "appliedInitial_other": "{{collections}}을(를) 적용했습니다. {{unclassified}}은(는) 미분류에 남아 있습니다.",

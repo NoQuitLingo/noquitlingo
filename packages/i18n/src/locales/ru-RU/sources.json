@@ -229,6 +229,10 @@
   },
   "organizer": {
     "examples": {
+      "comicLabel": "Серия и жанр",
+      "comicInstruction": "Сгруппируйте комиксы по сериям и жанрам, сохраняя выпуски одной серии вместе.",
+      "audioLabel": "Автор и тема",
+      "audioInstruction": "Сгруппируйте аудиокниги по авторам и темам, сохраняя связанные произведения вместе.",
       "topicLabel": "Тема и серия",
       "topicInstruction": "Группировать по темам и держать книги одной серии вместе.",
       "levelLabel": "Уровень английского",
@@ -237,26 +241,26 @@
       "typeInstruction": "Разделить художественную, документальную, учебную и справочную литературу."
     },
     "counts": {
-      "book_one": "{{formattedCount}} книга",
-      "book_few": "{{formattedCount}} книги",
-      "book_many": "{{formattedCount}} книг",
-      "book_other": "{{formattedCount}} книги",
+      "book_one": "{{formattedCount}} запись",
+      "book_few": "{{formattedCount}} записи",
+      "book_many": "{{formattedCount}} записей",
+      "book_other": "{{formattedCount}} записи",
       "collection_one": "{{formattedCount}} подборка",
       "collection_few": "{{formattedCount}} подборки",
       "collection_many": "{{formattedCount}} подборок",
       "collection_other": "{{formattedCount}} подборки",
-      "categorizedBook_one": "{{formattedCount}} распределённая книга",
-      "categorizedBook_few": "{{formattedCount}} распределённые книги",
-      "categorizedBook_many": "{{formattedCount}} распределённых книг",
-      "categorizedBook_other": "{{formattedCount}} распределённой книги",
-      "unclassifiedBook_one": "{{formattedCount}} нераспределённая книга",
-      "unclassifiedBook_few": "{{formattedCount}} нераспределённые книги",
-      "unclassifiedBook_many": "{{formattedCount}} нераспределённых книг",
-      "unclassifiedBook_other": "{{formattedCount}} нераспределённой книги",
-      "newBook_one": "{{formattedCount}} новая книга",
-      "newBook_few": "{{formattedCount}} новые книги",
-      "newBook_many": "{{formattedCount}} новых книг",
-      "newBook_other": "{{formattedCount}} новой книги",
+      "categorizedBook_one": "{{formattedCount}} распределённая запись",
+      "categorizedBook_few": "{{formattedCount}} распределённые записи",
+      "categorizedBook_many": "{{formattedCount}} распределённых записей",
+      "categorizedBook_other": "{{formattedCount}} распределённой записи",
+      "unclassifiedBook_one": "{{formattedCount}} нераспределённая запись",
+      "unclassifiedBook_few": "{{formattedCount}} нераспределённые записи",
+      "unclassifiedBook_many": "{{formattedCount}} нераспределённых записей",
+      "unclassifiedBook_other": "{{formattedCount}} нераспределённой записи",
+      "newBook_one": "{{formattedCount}} новая запись",
+      "newBook_few": "{{formattedCount}} новые записи",
+      "newBook_many": "{{formattedCount}} новых записей",
+      "newBook_other": "{{formattedCount}} новой записи",
       "existingCollection_one": "{{formattedCount}} существующая подборка",
       "existingCollection_few": "{{formattedCount}} существующие подборки",
       "existingCollection_many": "{{formattedCount}} существующих подборок",
@@ -270,16 +274,16 @@
       "unclassified": "не распределено: {{formattedCount}}"
     },
     "bookList": {
-      "empty": "Сейчас книг нет. Эту подборку всё равно можно использовать для будущих книг.",
+      "empty": "Сейчас записей нет. Эту подборку можно использовать для будущих добавлений.",
       "keptUnclassified": "Оставлено без подборки после проверок ИИ"
     },
     "quality": {
       "verifiedTitle": "Повторная проверка завершена",
       "reviewTitle": "Внимательно проверьте эти предложения",
-      "checked_one": "Перед показом результата проверена {{formattedCount}} книга.",
-      "checked_few": "Перед показом результата проверено {{formattedCount}} книги.",
-      "checked_many": "Перед показом результата проверено {{formattedCount}} книг.",
-      "checked_other": "Перед показом результата проверено {{formattedCount}} книги.",
+      "checked_one": "Перед показом результата проверена {{formattedCount}} запись.",
+      "checked_few": "Перед показом результата проверены {{formattedCount}} записи.",
+      "checked_many": "Перед показом результата проверено {{formattedCount}} записей.",
+      "checked_other": "Перед показом результата проверено {{formattedCount}} записи.",
       "unverified": "Некоторые назначения не удалось проверить независимо."
     },
     "initial": {
@@ -288,17 +292,17 @@
       "title": "Предложенные подборки"
     },
     "pending": {
-      "description": "Текущее распределение книг не изменится.",
+      "description": "Текущее распределение записей не изменится.",
       "title": "Проверьте решения"
     },
     "rows": {
       "fallback": "Запасной вариант",
       "unclassified": "Без подборки",
-      "unclassifiedSummary": "Книги, которые нельзя надёжно отнести к подтверждённой подборке.",
+      "unclassifiedSummary": "Записи, которые нельзя надёжно отнести к подтверждённой подборке.",
       "joinExisting": "Добавить в существующую подборку",
       "createNew": "Создать новую подборку",
       "keepUnclassified": "Оставить без подборки",
-      "keepUnclassifiedSummary": "Эти книги останутся доступны в разделах «Все книги» и «Без подборки»."
+      "keepUnclassifiedSummary": "Эти записи останутся доступны в разделах «Все подборки» и «Без подборки»."
     },
     "errorTitle": "Полка не организована",
     "mobileErrorTitle": "Организация с помощью ИИ не завершена",
@@ -323,11 +327,11 @@
       "placeholder": "Например: группировать по темам, держать серии вместе и отделить справочники.",
       "hint": "Достаточно одного предложения.",
       "examples": "Примеры",
-      "privacy": "ИИ получает метаданные книг: название, автора, описание, язык, формат и метку папки. Содержимое книг и абсолютные пути не отправляются."
+      "privacy": "ИИ получает метаданные каталога: названия, авторов, серии и описания. Содержимое, изображения, аудио, расшифровки и абсолютные пути не отправляются."
     },
     "a11y": {
-      "expand": "Разворачивает список книг.",
-      "collapse": "Сворачивает список книг.",
+      "expand": "Разворачивает список записей.",
+      "collapse": "Сворачивает список записей.",
       "row": "{{title}}, {{count}}",
       "openPreview": "Открывает доступный для проверки предпросмотр подборок ИИ.",
       "closeDialog": "Закрыть окно",
@@ -339,10 +343,10 @@
       "reviewNew": "Проверить новые: {{formattedCount}}",
       "reorganize": "Организовать заново с ИИ",
       "organize": "Организовать с ИИ",
-      "pendingTitle": "Проверить новые книги",
-      "reorganizeTitle": "Организовать книги заново с ИИ",
-      "organizeTitle": "Организовать книги с ИИ",
-      "limit": "Организация с ИИ поддерживает до {{formattedCount}} книг в одном предпросмотре."
+      "pendingTitle": "{{shelf}}: проверить новые записи",
+      "reorganizeTitle": "{{shelf}}: организовать заново с ИИ",
+      "organizeTitle": "{{shelf}}: организовать с ИИ",
+      "limit": "Организация с ИИ поддерживает до {{formattedCount}} записей в одном предпросмотре."
     },
     "errors": {
       "conflict": "Полка изменилась, пока был открыт этот предпросмотр. Создайте новый предпросмотр и повторите попытку.",
@@ -352,8 +356,8 @@
       "tooLarge": "Эта полка слишком велика, чтобы организовать её за один раз. Выберите меньшую подборку.",
       "mobileTooLarge": "Эта полка слишком велика для одного предпросмотра организации ИИ. Выберите меньшую полку и повторите попытку.",
       "default": "Не удалось организовать эту полку. Повторите попытку.",
-      "mobileTitle": "Книги не организованы",
-      "mobileMessage": "Не удалось организовать эти книги. Изменения подборок не применены. Повторите попытку."
+      "mobileTitle": "Записи не организованы",
+      "mobileMessage": "Не удалось организовать эти записи. Изменения подборок не применены. Повторите попытку."
     },
     "appliedInitial_one": "{{collections}} применена. {{unclassified}} остаётся без подборки.",
     "appliedInitial_few": "{{collections}} применены. {{unclassified}} остаются без подборки.",

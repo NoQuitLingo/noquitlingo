@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
-from app.core.db import get_db
+from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
     LibraryCollectionAIApplyRequest,
@@ -88,11 +88,11 @@ async def get_content_source_summary(
 async def preview_ai_library_collections(
     payload: LibraryCollectionAIPreviewRequest,
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> LibraryCollectionAIPreviewResponse:
     try:
         return await library_collection_intent_service.preview_library_collections(
-            db,
+            session_factory,
             user_id=user_id,
             source_id=payload.source_id,
             instruction=payload.instruction,
@@ -132,12 +132,12 @@ async def apply_ai_library_collections(
 async def preview_pending_ai_library_collections(
     payload: LibraryCollectionAIPendingPreviewRequest,
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> LibraryCollectionAIPendingPreviewResponse:
     try:
         return (
             await library_collection_intent_service.preview_pending_library_collections(
-                db,
+                session_factory,
                 user_id=user_id,
                 source_id=payload.source_id,
             )

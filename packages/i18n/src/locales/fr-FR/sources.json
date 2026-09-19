@@ -225,6 +225,10 @@
   },
   "organizer": {
     "examples": {
+      "comicLabel": "Série et genre",
+      "comicInstruction": "Regrouper les bandes dessinées par série et par genre, en gardant les numéros d’une même série ensemble.",
+      "audioLabel": "Auteur et thème",
+      "audioInstruction": "Regrouper les livres audio par auteur et par thème, en gardant les titres associés ensemble.",
       "topicLabel": "Thème et série",
       "topicInstruction": "Regroupez les livres par thème et conservez ensemble ceux d’une même série.",
       "levelLabel": "Niveau d’anglais",
@@ -233,21 +237,21 @@
       "typeInstruction": "Séparez les romans, les ouvrages documentaires, les livres d’apprentissage des langues et les ouvrages de référence."
     },
     "counts": {
-      "book_one": "{{formattedCount}} livre",
-      "book_many": "{{formattedCount}} livres",
-      "book_other": "{{formattedCount}} livres",
+      "book_one": "{{formattedCount}} élément",
+      "book_many": "{{formattedCount}} éléments",
+      "book_other": "{{formattedCount}} éléments",
       "collection_one": "{{formattedCount}} collection",
       "collection_many": "{{formattedCount}} collections",
       "collection_other": "{{formattedCount}} collections",
-      "categorizedBook_one": "{{formattedCount}} livre classé",
-      "categorizedBook_many": "{{formattedCount}} livres classés",
-      "categorizedBook_other": "{{formattedCount}} livres classés",
-      "unclassifiedBook_one": "{{formattedCount}} livre non classé",
-      "unclassifiedBook_many": "{{formattedCount}} livres non classés",
-      "unclassifiedBook_other": "{{formattedCount}} livres non classés",
-      "newBook_one": "{{formattedCount}} nouveau livre",
-      "newBook_many": "{{formattedCount}} nouveaux livres",
-      "newBook_other": "{{formattedCount}} nouveaux livres",
+      "categorizedBook_one": "{{formattedCount}} élément classé",
+      "categorizedBook_many": "{{formattedCount}} éléments classés",
+      "categorizedBook_other": "{{formattedCount}} éléments classés",
+      "unclassifiedBook_one": "{{formattedCount}} élément non classé",
+      "unclassifiedBook_many": "{{formattedCount}} éléments non classés",
+      "unclassifiedBook_other": "{{formattedCount}} éléments non classés",
+      "newBook_one": "{{formattedCount}} nouvel élément",
+      "newBook_many": "{{formattedCount}} nouveaux éléments",
+      "newBook_other": "{{formattedCount}} nouveaux éléments",
       "existingCollection_one": "{{formattedCount}} collection existante",
       "existingCollection_many": "{{formattedCount}} collections existantes",
       "existingCollection_other": "{{formattedCount}} collections existantes",
@@ -259,15 +263,15 @@
       "unclassified": "{{formattedCount}} non classés"
     },
     "bookList": {
-      "empty": "Aucun livre actuel. Cette collection pourra toujours accueillir de futurs livres.",
+      "empty": "Aucun élément actuel. Cette collection pourra accueillir de futurs ajouts.",
       "keptUnclassified": "Conservé comme non classé après les vérifications de l’IA"
     },
     "quality": {
       "verifiedTitle": "Vérification de deuxième passage terminée",
       "reviewTitle": "Examinez attentivement ces suggestions",
-      "checked_one": "{{formattedCount}} livre a été vérifié avant l’affichage de cet aperçu.",
-      "checked_many": "{{formattedCount}} livres ont été vérifiés avant l’affichage de cet aperçu.",
-      "checked_other": "{{formattedCount}} livres ont été vérifiés avant l’affichage de cet aperçu.",
+      "checked_one": "{{formattedCount}} élément a été vérifié avant l’affichage de cet aperçu.",
+      "checked_many": "{{formattedCount}} éléments ont été vérifiés avant l’affichage de cet aperçu.",
+      "checked_other": "{{formattedCount}} éléments ont été vérifiés avant l’affichage de cet aperçu.",
       "unverified": "Certaines affectations n’ont pas pu être vérifiées indépendamment."
     },
     "initial": {
@@ -276,17 +280,17 @@
       "title": "Collections proposées"
     },
     "pending": {
-      "description": "L’appartenance actuelle des livres ne changera pas.",
+      "description": "L’appartenance actuelle aux collections ne changera pas.",
       "title": "Examiner les décisions"
     },
     "rows": {
       "fallback": "Repli",
       "unclassified": "Non classés",
-      "unclassifiedSummary": "Livres qui ne correspondent avec certitude à aucune collection confirmée.",
+      "unclassifiedSummary": "Éléments qui ne correspondent avec certitude à aucune collection confirmée.",
       "joinExisting": "Rejoindre une collection existante",
       "createNew": "Créer une collection",
       "keepUnclassified": "Garder non classé",
-      "keepUnclassifiedSummary": "Ces livres resteront disponibles dans Tous les livres et Non classés."
+      "keepUnclassifiedSummary": "Ces éléments resteront disponibles dans Toutes les collections et Non classés."
     },
     "errorTitle": "Étagère non organisée",
     "mobileErrorTitle": "L’organisation par IA n’a pas été terminée",
@@ -311,11 +315,11 @@
       "placeholder": "Par exemple : regrouper par thème, conserver les séries ensemble et séparer les ouvrages de référence.",
       "hint": "Une phrase suffit.",
       "examples": "Exemples",
-      "privacy": "L’IA reçoit les métadonnées des livres, telles que le titre, l’auteur, le résumé, la langue, le format et le nom du dossier. Le contenu des livres et les chemins absolus ne sont pas envoyés."
+      "privacy": "L’IA reçoit des métadonnées du catalogue, comme les titres, créateurs, séries et résumés. Les contenus, images, fichiers audio, transcriptions et chemins absolus ne sont pas envoyés."
     },
     "a11y": {
-      "expand": "Développe la liste des livres.",
-      "collapse": "Réduit la liste des livres.",
+      "expand": "Développe la liste des éléments.",
+      "collapse": "Réduit la liste des éléments.",
       "row": "{{title}}, {{count}}",
       "openPreview": "Ouvre un aperçu de collection par IA à examiner.",
       "closeDialog": "Fermer la boîte de dialogue",
@@ -327,10 +331,10 @@
       "reviewNew": "Examiner {{formattedCount}} nouveaux",
       "reorganize": "Réorganiser avec l’IA",
       "organize": "Organiser avec l’IA",
-      "pendingTitle": "Examiner les nouveaux livres",
-      "reorganizeTitle": "Réorganiser les livres avec l’IA",
-      "organizeTitle": "Organiser les livres avec l’IA",
-      "limit": "L’organisation par IA accepte jusqu’à {{formattedCount}} livres par aperçu."
+      "pendingTitle": "{{shelf}} : examiner les nouveaux éléments",
+      "reorganizeTitle": "{{shelf}} : réorganiser avec l’IA",
+      "organizeTitle": "{{shelf}} : organiser avec l’IA",
+      "limit": "L’organisation par IA accepte jusqu’à {{formattedCount}} éléments par aperçu."
     },
     "errors": {
       "conflict": "Votre étagère a changé pendant que cet aperçu était ouvert. Créez un nouvel aperçu, puis réessayez.",
@@ -340,8 +344,8 @@
       "tooLarge": "Cette étagère est trop grande pour être organisée en une seule fois. Organisez plutôt une collection plus petite.",
       "mobileTooLarge": "Cette étagère est trop grande pour un seul aperçu d’organisation par IA. Organisez une étagère plus petite et réessayez.",
       "default": "Impossible d’organiser cette étagère. Réessayez.",
-      "mobileTitle": "Livres non organisés",
-      "mobileMessage": "Impossible d’organiser ces livres. Aucune modification n’a été appliquée aux collections. Réessayez."
+      "mobileTitle": "Éléments non organisés",
+      "mobileMessage": "Impossible d’organiser ces éléments. Aucune modification n’a été appliquée aux collections. Réessayez."
     },
     "appliedInitial_one": "{{collections}} appliquée. {{unclassified}} reste dans Non classés.",
     "appliedInitial_many": "{{collections}} appliquées. {{unclassified}} restent dans Non classés.",

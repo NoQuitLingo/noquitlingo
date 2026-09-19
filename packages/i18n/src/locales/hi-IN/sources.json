@@ -221,6 +221,10 @@
   },
   "organizer": {
     "examples": {
+      "comicLabel": "शृंखला और विधा",
+      "comicInstruction": "कॉमिक्स को शृंखला और विधा के अनुसार समूहों में बाँटें और एक ही शृंखला के अंक साथ रखें।",
+      "audioLabel": "लेखक और विषय",
+      "audioInstruction": "ऑडियोबुक को लेखक और विषय के अनुसार समूहों में बाँटें और संबंधित शीर्षक साथ रखें।",
       "topicLabel": "विषय और शृंखला",
       "topicInstruction": "विषय के अनुसार समूह बनाएँ और एक शृंखला की पुस्तकें साथ रखें।",
       "levelLabel": "अंग्रेज़ी स्तर",
@@ -229,16 +233,16 @@
       "typeInstruction": "कथा, गैर-कथा, भाषा सीखने और संदर्भ पुस्तकों को अलग रखें।"
     },
     "counts": {
-      "book_one": "{{formattedCount}} पुस्तक",
-      "book_other": "{{formattedCount}} पुस्तकें",
+      "book_one": "{{formattedCount}} प्रविष्टि",
+      "book_other": "{{formattedCount}} प्रविष्टियाँ",
       "collection_one": "{{formattedCount}} संग्रह",
       "collection_other": "{{formattedCount}} संग्रह",
-      "categorizedBook_one": "{{formattedCount}} वर्गीकृत पुस्तक",
-      "categorizedBook_other": "{{formattedCount}} वर्गीकृत पुस्तकें",
-      "unclassifiedBook_one": "{{formattedCount}} अवर्गीकृत पुस्तक",
-      "unclassifiedBook_other": "{{formattedCount}} अवर्गीकृत पुस्तकें",
-      "newBook_one": "{{formattedCount}} नई पुस्तक",
-      "newBook_other": "{{formattedCount}} नई पुस्तकें",
+      "categorizedBook_one": "{{formattedCount}} वर्गीकृत प्रविष्टि",
+      "categorizedBook_other": "{{formattedCount}} वर्गीकृत प्रविष्टियाँ",
+      "unclassifiedBook_one": "{{formattedCount}} अवर्गीकृत प्रविष्टि",
+      "unclassifiedBook_other": "{{formattedCount}} अवर्गीकृत प्रविष्टियाँ",
+      "newBook_one": "{{formattedCount}} नई प्रविष्टि",
+      "newBook_other": "{{formattedCount}} नई प्रविष्टियाँ",
       "existingCollection_one": "{{formattedCount}} मौजूदा संग्रह",
       "existingCollection_other": "{{formattedCount}} मौजूदा संग्रह",
       "newCollection_one": "{{formattedCount}} नया संग्रह",
@@ -248,14 +252,14 @@
       "unclassified": "{{formattedCount}} अवर्गीकृत"
     },
     "bookList": {
-      "empty": "अभी कोई पुस्तक नहीं है। यह संग्रह आगे आने वाली पुस्तकों के लिए इस्तेमाल हो सकता है।",
+      "empty": "अभी कोई प्रविष्टि नहीं है। यह संग्रह आगे जोड़ी जाने वाली प्रविष्टियों के लिए इस्तेमाल हो सकता है।",
       "keptUnclassified": "AI जाँच के बाद अवर्गीकृत रखा गया"
     },
     "quality": {
       "verifiedTitle": "दूसरे चरण की जाँच पूरी हुई",
       "reviewTitle": "इन सुझावों को ध्यान से देखें",
-      "checked_one": "यह पूर्वावलोकन लौटाने से पहले {{formattedCount}} पुस्तक जाँची गई।",
-      "checked_other": "यह पूर्वावलोकन लौटाने से पहले {{formattedCount}} पुस्तकें जाँची गईं।",
+      "checked_one": "यह पूर्वावलोकन लौटाने से पहले {{formattedCount}} प्रविष्टि जाँची गई।",
+      "checked_other": "यह पूर्वावलोकन लौटाने से पहले {{formattedCount}} प्रविष्टियाँ जाँची गईं।",
       "unverified": "कुछ निर्धारणों की स्वतंत्र रूप से पुष्टि नहीं हो सकी।"
     },
     "initial": {
@@ -264,17 +268,17 @@
       "title": "प्रस्तावित संग्रह"
     },
     "pending": {
-      "description": "पुस्तकों की मौजूदा सदस्यता नहीं बदलेगी।",
+      "description": "संग्रहों की मौजूदा सदस्यता नहीं बदलेगी।",
       "title": "निर्णय देखें"
     },
     "rows": {
       "fallback": "वैकल्पिक",
       "unclassified": "अवर्गीकृत",
-      "unclassifiedSummary": "वे पुस्तकें जो सुरक्षित रूप से किसी पुष्ट संग्रह से मेल नहीं खातीं।",
+      "unclassifiedSummary": "वे प्रविष्टियाँ जो भरोसे के साथ किसी पुष्ट संग्रह से मेल नहीं खातीं।",
       "joinExisting": "मौजूदा संग्रह में जोड़ें",
       "createNew": "नया संग्रह बनाएँ",
       "keepUnclassified": "अवर्गीकृत रखें",
-      "keepUnclassifiedSummary": "ये पुस्तकें ‘सभी पुस्तकें’ और ‘अवर्गीकृत’ में उपलब्ध रहेंगी।"
+      "keepUnclassifiedSummary": "ये प्रविष्टियाँ ‘सभी संग्रह’ और ‘अवर्गीकृत’ में उपलब्ध रहेंगी।"
     },
     "errorTitle": "शेल्फ़ व्यवस्थित नहीं हुई",
     "mobileErrorTitle": "AI व्यवस्था पूरी नहीं हुई",
@@ -299,11 +303,11 @@
       "placeholder": "उदाहरण: विषय के अनुसार समूह बनाएँ, शृंखला साथ रखें और संदर्भ पुस्तकें अलग करें।",
       "hint": "एक वाक्य काफ़ी है।",
       "examples": "उदाहरण",
-      "privacy": "AI को शीर्षक, लेखक, सारांश, भाषा, फ़ॉर्मैट और फ़ोल्डर लेबल जैसी पुस्तक जानकारी मिलती है। पुस्तक की सामग्री और पूरे पाथ नहीं भेजे जाते।"
+      "privacy": "AI को शीर्षक, रचनाकार, शृंखला और सारांश जैसा कैटलॉग मेटाडेटा मिलता है। सामग्री, चित्र, ऑडियो, प्रतिलेख और पूरे पाथ नहीं भेजे जाते।"
     },
     "a11y": {
-      "expand": "पुस्तक सूची फैलाता है।",
-      "collapse": "पुस्तक सूची समेटता है।",
+      "expand": "प्रविष्टियों की सूची फैलाता है।",
+      "collapse": "प्रविष्टियों की सूची समेटता है।",
       "row": "{{title}}, {{count}}",
       "openPreview": "समीक्षा योग्य AI संग्रह पूर्वावलोकन खोलता है।",
       "closeDialog": "संवाद बंद करें",
@@ -315,10 +319,10 @@
       "reviewNew": "{{formattedCount}} नई देखें",
       "reorganize": "AI से फिर व्यवस्थित करें",
       "organize": "AI से व्यवस्थित करें",
-      "pendingTitle": "नई पुस्तकें देखें",
-      "reorganizeTitle": "AI से पुस्तकें फिर व्यवस्थित करें",
-      "organizeTitle": "AI से पुस्तकें व्यवस्थित करें",
-      "limit": "AI व्यवस्था हर पूर्वावलोकन में अधिकतम {{formattedCount}} पुस्तकें सँभालती है।"
+      "pendingTitle": "{{shelf}}: नई प्रविष्टियाँ देखें",
+      "reorganizeTitle": "{{shelf}}: AI से फिर व्यवस्थित करें",
+      "organizeTitle": "{{shelf}}: AI से व्यवस्थित करें",
+      "limit": "AI व्यवस्था हर पूर्वावलोकन में अधिकतम {{formattedCount}} प्रविष्टियाँ सँभालती है।"
     },
     "errors": {
       "conflict": "यह पूर्वावलोकन खुला रहने के दौरान आपकी शेल्फ़ बदल गई। नया पूर्वावलोकन बनाएँ, फिर कोशिश करें।",
@@ -328,8 +332,8 @@
       "tooLarge": "यह शेल्फ़ एक बार में व्यवस्थित करने के लिए बहुत बड़ी है। इसके बजाय छोटा संग्रह व्यवस्थित करें।",
       "mobileTooLarge": "यह शेल्फ़ एक AI पूर्वावलोकन के लिए बहुत बड़ी है। छोटी शेल्फ़ व्यवस्थित करके फिर कोशिश करें।",
       "default": "यह शेल्फ़ व्यवस्थित नहीं की जा सकी। फिर कोशिश करें।",
-      "mobileTitle": "पुस्तकें व्यवस्थित नहीं हुईं",
-      "mobileMessage": "ये पुस्तकें व्यवस्थित नहीं की जा सकीं। संग्रह में कोई बदलाव लागू नहीं हुआ। फिर कोशिश करें।"
+      "mobileTitle": "प्रविष्टियाँ व्यवस्थित नहीं हुईं",
+      "mobileMessage": "ये प्रविष्टियाँ व्यवस्थित नहीं की जा सकीं। संग्रह में कोई बदलाव लागू नहीं हुआ। फिर कोशिश करें।"
     },
     "appliedInitial_one": "{{collections}} लागू हुआ। {{unclassified}} अवर्गीकृत में बचा है।",
     "appliedInitial_other": "{{collections}} लागू हुए। {{unclassified}} अवर्गीकृत में बचे हैं।",

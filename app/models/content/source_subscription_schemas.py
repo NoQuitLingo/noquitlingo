@@ -142,6 +142,12 @@ class LibraryCollectionAIBook(BaseModel):
     source_format: Optional[str] = None
     published_at: Optional[str] = None
     folder_label: Optional[str] = None
+    series: Optional[str] = None
+    volume: Optional[str] = None
+    number: Optional[str] = None
+    genres: List[str] = Field(default_factory=list)
+    tags: List[str] = Field(default_factory=list)
+    narrator: Optional[str] = None
 
 
 class LibraryCollectionAICollection(BaseModel):

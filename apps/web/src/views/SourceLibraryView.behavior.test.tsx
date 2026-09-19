@@ -436,12 +436,22 @@ describe("SourceLibraryView", () => {
     expect(screen.getByRole("button", { name: /audio/i })).toBeVisible();
     expect(screen.queryByText(/ready/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Remote Reading")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Organize with AI" }));
+    expect(
+      screen.getByRole("dialog", { name: "Books: organize with AI" }),
+    ).toBeVisible();
+    await user.keyboard("{Escape}");
 
     await user.click(screen.getByRole("button", { name: /comics/i }));
     await waitFor(() =>
       expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0),
     );
     expect(screen.queryByText("Local Book")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Organize with AI" }));
+    expect(
+      screen.getByRole("dialog", { name: "Comics: organize with AI" }),
+    ).toBeVisible();
+    await user.keyboard("{Escape}");
     await waitFor(() => {
       expect(activityProbe.getContext().ongoing.primary).toMatchObject({
         activity: "browsing",
@@ -477,6 +487,11 @@ describe("SourceLibraryView", () => {
       expect(screen.getAllByText("Audio Book").length).toBeGreaterThan(0),
     );
     expect(screen.queryByText("Comic One")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Organize with AI" }));
+    expect(
+      screen.getByRole("dialog", { name: "Audio: organize with AI" }),
+    ).toBeVisible();
+    await user.keyboard("{Escape}");
   });
 
   it("opens a collection-style detail page from a library item", async () => {

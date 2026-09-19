@@ -1036,6 +1036,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "pt-BR": {
+    "sources:organizer.counts.book_one": "{{formattedCount}} item",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",

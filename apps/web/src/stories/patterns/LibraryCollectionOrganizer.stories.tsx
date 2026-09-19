@@ -1,4 +1,9 @@
 import { useState } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  libraryCollectionOrganizerTitle,
+  MAX_AI_PREVIEW_BOOKS,
+} from "@lumoralingo/shared";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type {
   LibraryCollectionAIBook,
@@ -174,42 +179,179 @@ const pendingTrigger: LibraryCollectionOrganizerTrigger = {
 };
 const disabledTrigger: LibraryCollectionOrganizerTrigger = {
   disabled: true,
-  disabledHint: "AI organization supports up to 200 books per preview.",
+  disabledHint: `AI organization supports up to ${MAX_AI_PREVIEW_BOOKS} items per preview.`,
   label: "Organize with AI",
 };
 
 function OrganizerFixture({
-  state,
+  state: initialState,
   trigger = organizeTrigger,
+  sourceType = "reading",
 }: {
   state: LibraryCollectionOrganizerSurfaceState;
   trigger?: LibraryCollectionOrganizerTrigger;
+  sourceType?: string;
 }) {
+  const { t } = useI18n();
+  const [state, setState] = useState(initialState);
   const [instruction, setInstruction] = useState(
     state.phase === "prompt" ? state.instruction : "",
   );
   const effectiveState: LibraryCollectionOrganizerSurfaceState =
-    state.phase === "prompt" ? { ...state, instruction } : state;
+    state.phase === "prompt"
+      ? { ...state, instruction, previewDisabled: !instruction.trim() }
+      : state;
   const noop = () => {};
 
   return (
     <div className="flex min-h-[720px] items-start justify-end bg-surface-canvas p-6">
       <LibraryCollectionOrganizerSurface
+        sourceType={sourceType}
         trigger={trigger}
-        state={effectiveState}
+        state={
+          effectiveState.phase === "closed"
+            ? effectiveState
+            : {
+                ...effectiveState,
+                title: libraryCollectionOrganizerTitle(
+                  sourceType,
+                  effectiveState.phase.startsWith("pending")
+                    ? "pending"
+                    : trigger === reorganizeTrigger
+                      ? "reorganize"
+                      : "initial",
+                  t,
+                ),
+              }
+        }
         actions={{
           applyInitialPreview: noop,
           applyPendingPreview: noop,
           changeInstruction: setInstruction,
-          close: noop,
-          editInstruction: noop,
-          open: noop,
+          close: () => setState({ phase: "closed" }),
+          editInstruction: () =>
+            setState({
+              phase: "prompt",
+              title: "",
+              instruction,
+              error: null,
+              previewDisabled: !instruction.trim(),
+            }),
+          open: () =>
+            setState(
+              initialState.phase === "closed"
+                ? {
+                    phase: "prompt",
+                    title: "",
+                    instruction,
+                    error: null,
+                    previewDisabled: !instruction.trim(),
+                  }
+                : initialState,
+            ),
           openSettings: noop,
           previewInitial: noop,
           retryPendingPreview: noop,
         }}
       />
     </div>
+  );
+}
+
+function sourcePreview(
+  sourceType: "visual-reading" | "audiobook",
+): LibraryCollectionAIPreviewResponse {
+  const comic = sourceType === "visual-reading";
+  const entry: LibraryCollectionAIBook = comic
+    ? {
+        item_id: "comic-1",
+        title: "Star Voyagers — Issue 3",
+        author: "Avery Lee",
+        series: "Star Voyagers",
+        volume: "1",
+        number: "3",
+        source_format: "cbz",
+      }
+    : {
+        item_id: "audio-1",
+        title: "Across the Quiet Ocean",
+        author: "Morgan Reed",
+        narrator: "Sam Rivera",
+      };
+  return {
+    ...verifiedPreview,
+    source_id: `builtin:${sourceType}:local`,
+    instruction: comic
+      ? "Group comics by series and genre"
+      : "Group audiobooks by author and topic",
+    quality: {
+      status: "verified",
+      checked_item_count: 2,
+      fallback_item_count: 0,
+      fallback_item_ids: [],
+      warnings: [],
+    },
+    collections: [
+      {
+        candidate_key: "candidate:1",
+        title: comic ? "Star Voyagers" : "Travel and Adventure",
+        summary: comic
+          ? "Issues from the Star Voyagers series."
+          : "Narrated journeys and exploration.",
+        item_ids: [entry.item_id],
+        item_count: 1,
+        items: [entry],
+      },
+    ],
+    unclassified_items: [
+      { item_id: "unknown", title: "Untitled — limited metadata" },
+    ],
+  };
+}
+
+function sourceStory(
+  sourceType: "visual-reading" | "audiobook",
+  phase: "prompt" | "initial-preview" | "pending-preview",
+) {
+  const preview = sourcePreview(sourceType);
+  const state: LibraryCollectionOrganizerSurfaceState =
+    phase === "prompt"
+      ? {
+          phase,
+          title: "",
+          instruction: "",
+          error: null,
+          previewDisabled: true,
+        }
+      : phase === "initial-preview"
+        ? { phase, title: "", preview }
+        : {
+            phase,
+            title: "",
+            preview: {
+              ...pendingPreview,
+              source_id: preview.source_id,
+              instruction: preview.instruction,
+              pending_item_count: 2,
+              quality: preview.quality,
+              existing_collections: (preview.collections ?? []).map((row) => ({
+                ...row,
+                collection_key: "intent:1",
+              })),
+              proposed_collections: [],
+              unclassified_items: preview.unclassified_items,
+            },
+          };
+  return (
+    <OrganizerFixture
+      sourceType={sourceType}
+      state={state}
+      trigger={
+        phase === "pending-preview"
+          ? { ...pendingTrigger, label: "Review 2 new" }
+          : organizeTrigger
+      }
+    />
   );
 }
 
@@ -348,6 +490,55 @@ export const ProviderUnavailable: Story = {
       }}
     />
   ),
+};
+
+export const ComicsPrompt: Story = {
+  render: () => sourceStory("visual-reading", "prompt"),
+  parameters: { theme: "light" },
+};
+export const ComicsPreview: Story = {
+  render: () => sourceStory("visual-reading", "initial-preview"),
+  parameters: { theme: "light" },
+};
+export const ComicsNewItems: Story = {
+  render: () => sourceStory("visual-reading", "pending-preview"),
+  parameters: { theme: "light" },
+};
+export const AudioPrompt: Story = {
+  render: () => sourceStory("audiobook", "prompt"),
+  parameters: { theme: "light" },
+};
+export const AudioPreview: Story = {
+  render: () => sourceStory("audiobook", "initial-preview"),
+  parameters: { theme: "light" },
+};
+export const AudioNewItems: Story = {
+  render: () => sourceStory("audiobook", "pending-preview"),
+  parameters: { theme: "light" },
+};
+export const ComicsPromptDark: Story = {
+  ...ComicsPrompt,
+  parameters: { theme: "dark" },
+};
+export const ComicsPreviewDark: Story = {
+  ...ComicsPreview,
+  parameters: { theme: "dark" },
+};
+export const ComicsNewItemsDark: Story = {
+  ...ComicsNewItems,
+  parameters: { theme: "dark" },
+};
+export const AudioPromptDark: Story = {
+  ...AudioPrompt,
+  parameters: { theme: "dark" },
+};
+export const AudioPreviewDark: Story = {
+  ...AudioPreview,
+  parameters: { theme: "dark" },
+};
+export const AudioNewItemsDark: Story = {
+  ...AudioNewItems,
+  parameters: { theme: "dark" },
 };
 
 export const ShelfOverPreviewLimit: Story = {

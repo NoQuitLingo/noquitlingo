@@ -217,6 +217,10 @@
   },
   "organizer": {
     "examples": {
+      "comicLabel": "Bộ truyện và thể loại",
+      "comicInstruction": "Nhóm truyện tranh theo bộ truyện và thể loại, giữ các tập cùng bộ với nhau.",
+      "audioLabel": "Tác giả và chủ đề",
+      "audioInstruction": "Nhóm sách nói theo tác giả và chủ đề, giữ các tựa liên quan với nhau.",
       "topicLabel": "Chủ đề & bộ sách",
       "topicInstruction": "Nhóm theo chủ đề và giữ các sách cùng bộ ở cạnh nhau.",
       "levelLabel": "Trình độ tiếng Anh",
@@ -225,11 +229,11 @@
       "typeInstruction": "Tách riêng sách hư cấu, phi hư cấu, học ngôn ngữ và sách tham khảo."
     },
     "counts": {
-      "book_other": "{{formattedCount}} sách",
+      "book_other": "{{formattedCount}} mục",
       "collection_other": "{{formattedCount}} bộ sưu tập",
-      "categorizedBook_other": "{{formattedCount}} sách đã phân loại",
-      "unclassifiedBook_other": "{{formattedCount}} sách chưa phân loại",
-      "newBook_other": "{{formattedCount}} sách mới",
+      "categorizedBook_other": "{{formattedCount}} mục đã phân loại",
+      "unclassifiedBook_other": "{{formattedCount}} mục chưa phân loại",
+      "newBook_other": "{{formattedCount}} mục mới",
       "existingCollection_other": "{{formattedCount}} bộ sưu tập hiện có",
       "newCollection_other": "{{formattedCount}} bộ sưu tập mới",
       "joiningExisting": "{{formattedCount}} tham gia bộ hiện có",
@@ -237,13 +241,13 @@
       "unclassified": "{{formattedCount}} chưa phân loại"
     },
     "bookList": {
-      "empty": "Hiện không có sách. Bộ sưu tập này vẫn có thể dùng cho sách trong tương lai.",
+      "empty": "Hiện không có mục nào. Bộ sưu tập này vẫn có thể dùng cho các mục thêm sau.",
       "keptUnclassified": "Được giữ ở trạng thái chưa phân loại sau khi AI kiểm tra"
     },
     "quality": {
       "verifiedTitle": "Đã hoàn tất kiểm tra lần hai",
       "reviewTitle": "Hãy xem kỹ các đề xuất này",
-      "checked_other": "Đã kiểm tra {{formattedCount}} sách trước khi trả về bản xem trước này.",
+      "checked_other": "Đã kiểm tra {{formattedCount}} mục trước khi trả về bản xem trước này.",
       "unverified": "Không thể xác minh độc lập một số cách phân loại."
     },
     "initial": {
@@ -252,17 +256,17 @@
       "title": "Bộ sưu tập được đề xuất"
     },
     "pending": {
-      "description": "Quan hệ thành viên hiện có của sách sẽ không thay đổi.",
+      "description": "Các mục đã thuộc bộ sưu tập nào sẽ không thay đổi.",
       "title": "Xem lại quyết định"
     },
     "rows": {
       "fallback": "Dự phòng",
       "unclassified": "Chưa phân loại",
-      "unclassifiedSummary": "Các sách không thể được ghép an toàn với một bộ sưu tập đã xác nhận.",
+      "unclassifiedSummary": "Các mục không thể được ghép chắc chắn với một bộ sưu tập đã xác nhận.",
       "joinExisting": "Tham gia bộ sưu tập hiện có",
       "createNew": "Tạo bộ sưu tập mới",
       "keepUnclassified": "Giữ ở trạng thái chưa phân loại",
-      "keepUnclassifiedSummary": "Các sách này sẽ vẫn có trong Tất cả sách và Chưa phân loại."
+      "keepUnclassifiedSummary": "Các mục này sẽ vẫn có trong Tất cả bộ sưu tập và Chưa phân loại."
     },
     "errorTitle": "Chưa sắp xếp kệ",
     "mobileErrorTitle": "AI chưa hoàn tất sắp xếp",
@@ -287,11 +291,11 @@
       "placeholder": "Ví dụ: nhóm theo chủ đề, giữ các bộ sách cùng nhau và tách riêng sách tham khảo.",
       "hint": "Chỉ cần một câu.",
       "examples": "Ví dụ",
-      "privacy": "AI nhận siêu dữ liệu sách như tiêu đề, tác giả, tóm tắt, ngôn ngữ, định dạng và nhãn thư mục. Nội dung sách và đường dẫn tuyệt đối không được gửi đi."
+      "privacy": "AI nhận siêu dữ liệu danh mục như tiêu đề, người sáng tạo, bộ tác phẩm và tóm tắt. Nội dung, hình ảnh, âm thanh, bản chép lời và đường dẫn tuyệt đối không được gửi đi."
     },
     "a11y": {
-      "expand": "Mở rộng danh sách sách.",
-      "collapse": "Thu gọn danh sách sách.",
+      "expand": "Mở rộng danh sách mục.",
+      "collapse": "Thu gọn danh sách mục.",
       "row": "{{title}}, {{count}}",
       "openPreview": "Mở bản xem trước bộ sưu tập AI có thể duyệt lại.",
       "closeDialog": "Đóng hộp thoại",
@@ -303,10 +307,10 @@
       "reviewNew": "Xem lại {{formattedCount}} mục mới",
       "reorganize": "Sắp xếp lại bằng AI",
       "organize": "Sắp xếp bằng AI",
-      "pendingTitle": "Xem lại sách mới",
-      "reorganizeTitle": "Sắp xếp lại sách bằng AI",
-      "organizeTitle": "Sắp xếp sách bằng AI",
-      "limit": "Mỗi bản xem trước sắp xếp bằng AI hỗ trợ tối đa {{formattedCount}} sách."
+      "pendingTitle": "{{shelf}}: xem lại mục mới",
+      "reorganizeTitle": "{{shelf}}: sắp xếp lại bằng AI",
+      "organizeTitle": "{{shelf}}: sắp xếp bằng AI",
+      "limit": "Mỗi bản xem trước sắp xếp bằng AI hỗ trợ tối đa {{formattedCount}} mục."
     },
     "errors": {
       "conflict": "Kệ của bạn đã thay đổi khi bản xem trước này đang mở. Hãy tạo bản xem trước mới rồi thử lại.",
@@ -316,8 +320,8 @@
       "tooLarge": "Kệ này quá lớn để sắp xếp cùng lúc. Hãy sắp xếp một bộ sưu tập nhỏ hơn.",
       "mobileTooLarge": "Kệ này quá lớn cho một bản xem trước sắp xếp bằng AI. Hãy sắp xếp một kệ nhỏ hơn rồi thử lại.",
       "default": "Chúng tôi không thể sắp xếp kệ này. Hãy thử lại.",
-      "mobileTitle": "Sách chưa được sắp xếp",
-      "mobileMessage": "Chúng tôi không thể sắp xếp các sách này. Không có thay đổi bộ sưu tập nào được áp dụng. Hãy thử lại."
+      "mobileTitle": "Các mục chưa được sắp xếp",
+      "mobileMessage": "Chúng tôi không thể sắp xếp các mục này. Không có thay đổi bộ sưu tập nào được áp dụng. Hãy thử lại."
     },
     "appliedInitial_other": "Đã áp dụng {{collections}}. {{unclassified}} vẫn nằm trong Chưa phân loại.",
     "appliedPending_other": "Đã xem lại {{reviewed}}. {{unclassified}} vẫn nằm trong Chưa phân loại."

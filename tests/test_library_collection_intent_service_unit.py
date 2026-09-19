@@ -1,6 +1,7 @@
 import asyncio
 import json
 from datetime import datetime, timezone
+from contextlib import asynccontextmanager
 
 import pytest
 from sqlalchemy import select
@@ -13,6 +14,20 @@ from app.models.orm import (
 )
 from app.services.content.subscription import library_collection_intent_service
 from app.services.content.subscription import library_collection_service
+
+
+@pytest.fixture(autouse=True)
+def collection_preview_sessions(db_session):
+    from app.core.db import get_async_session_factory
+    from app.main import app
+
+    @asynccontextmanager
+    async def session_context():
+        yield db_session
+
+    app.dependency_overrides[get_async_session_factory] = lambda: session_context
+    yield
+    app.dependency_overrides.pop(get_async_session_factory, None)
 
 
 class FakeLLMService:

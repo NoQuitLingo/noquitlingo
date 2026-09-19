@@ -217,6 +217,10 @@
   },
   "organizer": {
     "examples": {
+      "comicLabel": "系列与题材",
+      "comicInstruction": "按系列和题材整理漫画，将同一系列的各期放在一起。",
+      "audioLabel": "作者与主题",
+      "audioInstruction": "按作者和主题整理有声书，将相关作品放在一起。",
       "topicLabel": "主题与系列",
       "topicInstruction": "按主题分组，并将同一系列的图书放在一起。",
       "levelLabel": "英语水平",
@@ -225,25 +229,25 @@
       "typeInstruction": "将小说、非虚构作品、语言学习和参考书分开。"
     },
     "counts": {
-      "book_other": "{{formattedCount}} 本书",
+      "book_other": "{{formattedCount}} 项内容",
       "collection_other": "{{formattedCount}} 个分类",
-      "categorizedBook_other": "{{formattedCount}} 本已分类图书",
-      "unclassifiedBook_other": "{{formattedCount}} 本未分类图书",
-      "newBook_other": "{{formattedCount}} 本新书",
+      "categorizedBook_other": "{{formattedCount}} 项已分类内容",
+      "unclassifiedBook_other": "{{formattedCount}} 项未分类内容",
+      "newBook_other": "{{formattedCount}} 项新内容",
       "existingCollection_other": "{{formattedCount}} 个现有分类",
       "newCollection_other": "{{formattedCount}} 个新分类",
-      "joiningExisting": "{{formattedCount}} 本加入现有分类",
-      "categorized": "{{formattedCount}} 本已分类",
-      "unclassified": "{{formattedCount}} 本未分类"
+      "joiningExisting": "{{formattedCount}} 项加入现有分类",
+      "categorized": "{{formattedCount}} 项已分类",
+      "unclassified": "{{formattedCount}} 项未分类"
     },
     "bookList": {
-      "empty": "当前没有图书。这个分类仍可用于将来添加的图书。",
+      "empty": "当前没有内容。这个分类仍可用于将来添加的内容。",
       "keptUnclassified": "AI 检查后仍保留为未分类"
     },
     "quality": {
       "verifiedTitle": "二次检查已完成",
       "reviewTitle": "请仔细检查这些建议",
-      "checked_other": "返回此预览前已检查 {{formattedCount}} 本书。",
+      "checked_other": "返回此预览前已检查 {{formattedCount}} 项内容。",
       "unverified": "部分分配结果无法独立验证。"
     },
     "initial": {
@@ -252,17 +256,17 @@
       "title": "建议的分类"
     },
     "pending": {
-      "description": "现有图书的分类关系不会改变。",
+      "description": "现有内容的分类关系不会改变。",
       "title": "检查分类决定"
     },
     "rows": {
       "fallback": "兜底分类",
       "unclassified": "未分类",
-      "unclassifiedSummary": "无法安全匹配到已确认分类的图书。",
+      "unclassifiedSummary": "无法可靠匹配到已确认分类的内容。",
       "joinExisting": "加入现有分类",
       "createNew": "创建新分类",
       "keepUnclassified": "保持未分类",
-      "keepUnclassifiedSummary": "这些图书仍可从“全部图书”和“未分类”中访问。"
+      "keepUnclassifiedSummary": "这些内容仍可从“全部分类”和“未分类”中访问。"
     },
     "errorTitle": "未能整理书架",
     "mobileErrorTitle": "AI 整理未完成",
@@ -287,11 +291,11 @@
       "placeholder": "例如：按主题分组，将系列图书放在一起，并单独整理参考书。",
       "hint": "一句话就够了。",
       "examples": "示例",
-      "privacy": "AI 会接收图书标题、作者、摘要、语言、格式和文件夹标签等元数据，不会发送图书正文或绝对路径。"
+      "privacy": "AI 会接收标题、创作者、系列和摘要等目录元数据，不会发送正文、图片、音频、转录文本或绝对路径。"
     },
     "a11y": {
-      "expand": "展开图书列表。",
-      "collapse": "收起图书列表。",
+      "expand": "展开内容列表。",
+      "collapse": "收起内容列表。",
       "row": "{{title}}，{{count}}",
       "openPreview": "打开可检查的 AI 分类预览。",
       "closeDialog": "关闭对话框",
@@ -300,13 +304,13 @@
       "fill": "填入：{{instruction}}"
     },
     "trigger": {
-      "reviewNew": "检查 {{formattedCount}} 本新书",
+      "reviewNew": "检查 {{formattedCount}} 项新内容",
       "reorganize": "使用 AI 重新整理",
       "organize": "使用 AI 整理",
-      "pendingTitle": "检查新书",
-      "reorganizeTitle": "使用 AI 重新整理图书",
-      "organizeTitle": "使用 AI 整理图书",
-      "limit": "每次 AI 整理预览最多支持 {{formattedCount}} 本书。"
+      "pendingTitle": "{{shelf}}：检查新内容",
+      "reorganizeTitle": "{{shelf}}：使用 AI 重新整理",
+      "organizeTitle": "{{shelf}}：使用 AI 整理",
+      "limit": "每次 AI 整理预览最多支持 {{formattedCount}} 项内容。"
     },
     "errors": {
       "conflict": "预览打开期间书架发生了变化。请创建新预览后重试。",
@@ -316,8 +320,8 @@
       "tooLarge": "这个书架过大，无法一次整理。请改为整理较小的分类。",
       "mobileTooLarge": "这个书架过大，无法生成一次 AI 整理预览。请缩小书架范围后重试。",
       "default": "无法整理这个书架，请重试。",
-      "mobileTitle": "未能整理图书",
-      "mobileMessage": "无法整理这些图书，且未应用任何分类更改。请重试。"
+      "mobileTitle": "未能整理内容",
+      "mobileMessage": "无法整理这些内容，且未应用任何分类更改。请重试。"
     },
     "appliedInitial_other": "已应用 {{collections}}。未分类中还剩 {{unclassified}}。",
     "appliedPending_other": "已检查 {{reviewed}}。未分类中还剩 {{unclassified}}。"

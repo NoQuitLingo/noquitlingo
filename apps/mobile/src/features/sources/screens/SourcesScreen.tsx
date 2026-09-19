@@ -32,6 +32,7 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   assertReadRefreshSucceeded,
+  supportsLibraryCollectionOrganizer,
   useSourceLibraryReadModel,
   useSourceShelfSearch,
 } from "@lumoralingo/shared";
@@ -738,8 +739,8 @@ export function SourcesScreen({
     : collectionFilteredItems;
 
   const aiOrganizerSource =
-    activeSource?.source_id === "builtin:reading:local" &&
-    activeSource.source_type === "reading" &&
+    activeSource &&
+    supportsLibraryCollectionOrganizer(activeSource) &&
     (activeSource.item_count ?? activeSource.items.length) > 0
       ? activeSource
       : null;
@@ -1211,6 +1212,7 @@ export function SourcesScreen({
         action={
           aiOrganizerSource ? (
             <LibraryCollectionOrganizer
+              key={accountScopeKey}
               onApplied={handleLibraryCollectionsApplied}
               source={aiOrganizerSource}
             />

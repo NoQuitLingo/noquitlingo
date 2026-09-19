@@ -47,6 +47,11 @@ Known intentional gaps:
 - Mobile comic reader zoom and pan gestures need device or emulator verification because React Native Storybook is not a reliable surface for full-screen native gesture arbitration.
 - Mobile on-device Controls and Actions panels are disabled to avoid native package-size impact.
 
+AI collection organizer stories on both platforms include Comics and Audio prompts,
+initial previews and new-item reviews, with explicit Light/Dark variants. They use
+the production source-aware titles, examples, metadata rows and neutral item copy;
+existing loading, error, degraded and limit stories cover the shared states.
+
 ## Coverage Evidence Matrix
 
 Do not require one Storybook entry for every route or implementation file. Match each changed behavior to the smallest review surface that can prove it without duplicating production UI:

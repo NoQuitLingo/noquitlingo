@@ -279,6 +279,11 @@ async def _source_item_inventories(
         source = source_by_id.get(row.source_db_id)
         if source is None:
             continue
+        expected_item_type = (
+            library_collection_intent_service.collection_source_item_type(source)
+        )
+        if expected_item_type and row.item_type != expected_item_type:
+            continue
         if source.source_type == "reading":
             item_view = SimpleNamespace(
                 item_type=row.item_type,
@@ -327,6 +332,13 @@ def _source_item_visibility_conditions(source: ContentSource) -> list[Any]:
         SourceItem.status == _static_query_literal("active"),
     ]
     if source.source_type != "reading":
+        expected_item_type = (
+            library_collection_intent_service.collection_source_item_type(source)
+        )
+        if expected_item_type:
+            conditions.append(
+                SourceItem.item_type == _static_query_literal(expected_item_type)
+            )
         return conditions
     if source.source_id != "builtin:reading:local":
         return [*conditions, false()]

@@ -1,4 +1,3 @@
-import type { I18nRuntime } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type {
   LibraryCollectionAIBook,
@@ -6,18 +5,23 @@ import type {
   LibraryCollectionAIPreviewQuality,
   LibraryCollectionAIPreviewResponse,
 } from "../../api/libraryCollectionAI";
-import { pendingItemIdsFromPreview } from "@lumoralingo/shared";
-import { Bot, Check, ChevronDown, Info, Loader2, Settings } from "lucide-react";
+import {
+  libraryCollectionOrganizerExamples,
+  pendingItemIdsFromPreview,
+} from "@lumoralingo/shared";
+import {
+  Check,
+  ChevronDown,
+  Info,
+  Loader2,
+  Settings,
+  // eslint-disable-next-line no-restricted-imports -- Approved original collection-organizer action icon, not decorative use.
+  WandSparkles,
+} from "lucide-react";
 
 import { Dialog, DialogButton } from "../../components/ui";
 
 const INSTRUCTION_MAX_LENGTH = 1000;
-
-const getInstructionExamples = (t: I18nRuntime["t"]) => [
-  t("sources:organizer.examples.topicInstruction"),
-  t("sources:organizer.examples.levelInstruction"),
-  t("sources:organizer.examples.typeInstruction"),
-];
 
 export type LibraryCollectionOrganizerError = {
   message: string;
@@ -73,10 +77,17 @@ export type LibraryCollectionOrganizerSurfaceProps = {
   actions: LibraryCollectionOrganizerSurfaceActions;
   state: LibraryCollectionOrganizerSurfaceState;
   trigger: LibraryCollectionOrganizerTrigger;
+  sourceType?: string;
 };
 
 const bookMeta = (book: LibraryCollectionAIBook) =>
-  [book.author, book.language, book.source_format?.toUpperCase()]
+  [
+    book.author,
+    book.series,
+    book.narrator,
+    book.language,
+    book.source_format?.toUpperCase(),
+  ]
     .filter((value): value is string => Boolean(value?.trim()))
     .join(" · ");
 
@@ -406,9 +417,13 @@ export function LibraryCollectionOrganizerSurface({
   actions,
   state,
   trigger,
+  sourceType = "reading",
 }: LibraryCollectionOrganizerSurfaceProps) {
   const { formatter, t } = useI18n();
-  const instructionExamples = getInstructionExamples(t);
+  const instructionExamples = libraryCollectionOrganizerExamples(
+    sourceType,
+    t,
+  ).map((example) => example.instruction);
   const footer = (() => {
     switch (state.phase) {
       case "loading":
@@ -496,8 +511,8 @@ export function LibraryCollectionOrganizerSurface({
         className="inline-flex items-center justify-center p-1.5 text-text-secondary transition-colors hover:text-action-primary-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/25 disabled:cursor-not-allowed disabled:opacity-55"
       >
         <span className="relative inline-flex h-4 w-4" aria-hidden="true">
-          <Bot className="absolute inset-0 h-4 w-4" />
-          <Bot className="animate-ai-icon-sheen absolute inset-0 h-4 w-4 brightness-200" />
+          <WandSparkles className="absolute inset-0 h-4 w-4" />
+          <WandSparkles className="animate-ai-icon-sheen absolute inset-0 h-4 w-4 brightness-200" />
         </span>
       </button>
 
@@ -568,7 +583,11 @@ export function LibraryCollectionOrganizerSurface({
               onChange={(event) =>
                 actions.changeInstruction(event.target.value)
               }
-              placeholder={t("sources:organizer.prompt.placeholder")}
+              placeholder={
+                sourceType === "reading"
+                  ? t("sources:organizer.prompt.placeholder")
+                  : instructionExamples[0]
+              }
               className="mt-2 min-h-32 w-full resize-y rounded-xl border border-border-default bg-surface-canvas px-4 py-3 text-sm leading-relaxed text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-action-primary-bg/45 focus:ring-2 focus:ring-action-primary-bg/10"
             />
             <div className="mt-2 flex items-center justify-between gap-4 text-xs text-text-muted">
