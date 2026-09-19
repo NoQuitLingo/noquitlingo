@@ -67,7 +67,6 @@ import {
 } from "../components/NavSourceDetail";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
-import { NavigationContentEntrance } from "../../../components/ui/NavigationContentEntrance";
 import { mobileCollectionRenderers } from "../collectionRenderers";
 import {
   NAV_SOURCE_GRID_COLUMN_GAP,
@@ -1205,7 +1204,6 @@ export default function NavScreen() {
       ),
     [formatMessage],
   );
-  const homeEntranceActive = isNavScreenFocused && view === "home";
   const handleLoadMoreCollectionSources = useCallback(() => {
     if (
       !isReadingCollection ||
@@ -1414,7 +1412,8 @@ export default function NavScreen() {
 
           {!loading && !error && view === "home" ? (
             <>
-              <NavigationContentEntrance active={homeEntranceActive}>
+              {/* Keep retained Home sections stationary when tab focus returns. */}
+              <View>
                 <View className="mb-2 mt-3">
                   <Text className="text-text-primary text-2xl font-bold tracking-tight">
                     {t("navigation:dashboard.home.continueTitle")}
@@ -1510,9 +1509,9 @@ export default function NavScreen() {
                     })}
                   </ScrollView>
                 )}
-              </NavigationContentEntrance>
+              </View>
 
-              <NavigationContentEntrance active={homeEntranceActive}>
+              <View>
                 {homeSourcesLoading ? (
                   <NavHomeCollectionLoadingSkeleton />
                 ) : homeSourcesError ? (
@@ -1651,7 +1650,7 @@ export default function NavScreen() {
                     })}
                   </View>
                 )}
-              </NavigationContentEntrance>
+              </View>
             </>
           ) : null}
 
