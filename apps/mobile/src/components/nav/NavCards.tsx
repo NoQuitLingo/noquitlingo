@@ -6,7 +6,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 // uploads, serve covers with that MIME instead of `image/jpeg`). The rest of
 // the cover surfaces (SourceShelfGrid, PodcastArtworkImage, comic screens)
 // already use expo-image -- keep nav covers consistent with them.
-import { CachedCoverImage as Image } from "../CachedCoverImage";
+import { NavCoverImage as Image } from "../../features/nav/components/NavCoverImage";
 import { withTone } from "../../utils/navHelpers";
 import { rgbaToken } from "../../styles/tokens";
 import { buildSourceCoverImageSource } from "../../features/sources/sourceCoverImage";
@@ -102,7 +102,9 @@ export const CoverCard = memo(function CoverCard({
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const themedNavCardStyles = useThemedStyles(navCardStyles);
   const tone = withTone(toneIndex, colors);
-  const imageSource = buildSourceCoverImageSource(coverImage, imageAuthToken);
+  const imageSource = buildSourceCoverImageSource(coverImage, imageAuthToken, {
+    accessTokenQueryFallback: false,
+  });
   useEffect(() => {
     if (!coverImage) onCoverReady?.();
   }, [coverImage, onCoverReady]);
@@ -261,6 +263,7 @@ export function MiniCoverStack({
         const imageSource = buildSourceCoverImageSource(
           source.coverImage,
           imageAuthToken,
+          { accessTokenQueryFallback: false },
         );
         return (
           <View

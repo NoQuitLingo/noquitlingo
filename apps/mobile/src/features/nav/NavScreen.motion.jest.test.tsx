@@ -12,6 +12,8 @@ const mockPush = jest.fn();
 const mockRefetch = jest.fn();
 const mockCardMount = jest.fn();
 const mockCardUnmount = jest.fn();
+const mockDashboardRead = jest.fn();
+let mockTokenListener: ((token: string | null) => void) | undefined;
 const mockAnimatedStyles: Array<
   () => { opacity?: number; transform?: Array<{ translateY: number }> }
 > = [];
@@ -52,7 +54,13 @@ jest.mock("../../lib/platform-init", () => ({
 jest.mock("@lumoralingo/api", () => ({
   authService: {
     getAccessToken: jest.fn().mockResolvedValue(null),
-    subscribeAccessToken: () => () => undefined,
+    captureRuntimeGuard: () => () => true,
+    subscribeAccessToken: (listener: (token: string | null) => void) => {
+      mockTokenListener = listener;
+      return () => {
+        mockTokenListener = undefined;
+      };
+    },
   },
 }));
 jest.mock("@lumoralingo/shared", () => ({
@@ -101,7 +109,10 @@ jest.mock("./queries", () => {
   });
   return {
     mobileNavQueryKeys: { base: () => ["mobile-nav", "test-account"] },
-    useMobileNavContinueQuery: () => query(continueData),
+    useMobileNavContinueQuery: () => {
+      mockDashboardRead();
+      return query(continueData);
+    },
     useMobileNavSourceSummaryQuery: () => query(summary),
     useMobileNavReadingSourcesQuery: () => query(),
     useMobileNavCollectionSourcesQuery: () => query(),
@@ -198,6 +209,17 @@ function expectStationaryHome() {
   }
   expect(withTiming).not.toHaveBeenCalled();
 }
+
+it("does not rebuild the dashboard for image token refreshes", async () => {
+  render(home());
+  await act(async () => {});
+  mockDashboardRead.mockClear();
+  await act(async () => {
+    mockTokenListener?.("refreshed-token");
+  });
+  expect(mockDashboardRead).not.toHaveBeenCalled();
+  expect(screen.getByText("Current episode")).toBeVisible();
+});
 
 it("shows Home at its resting position and opacity on first entry", async () => {
   render(home());

@@ -21,7 +21,7 @@ import {
 } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { onlineManager, useQueryClient } from "@tanstack/react-query";
-import { authService, readingApi, sourcesApi } from "@lumoralingo/api";
+import { readingApi, sourcesApi } from "@lumoralingo/api";
 import {
   hasSentenceStudyCapableUnits,
   selectReadingResumeSourceId,
@@ -77,6 +77,7 @@ import {
   NavHomeLoadingSkeleton,
 } from "../components/NavHomeSkeleton";
 import { HomeCollectionRail } from "../components/HomeCollectionRail";
+import { NavCoverAuthBoundary } from "../components/NavCoverImage";
 import {
   type CollectionId,
   type ContinueItem,
@@ -261,6 +262,14 @@ const parseRouteCollectionId = (
 };
 
 export default function NavScreen() {
+  return (
+    <NavCoverAuthBoundary>
+      <NavDashboard />
+    </NavCoverAuthBoundary>
+  );
+}
+
+function NavDashboard() {
   const { t, formatMessage, formatter, locale } = useI18n();
   const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
   const collectionMeta = useMemo(
@@ -375,7 +384,6 @@ export default function NavScreen() {
     {},
   );
   const epubDetailRequestsRef = useRef<Set<string>>(new Set());
-  const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
   const [sourcePreviewSeed, setSourcePreviewSeed] = useState(() =>
     Math.floor(Math.random() * 0x100000000),
   );
@@ -413,62 +421,6 @@ export default function NavScreen() {
     setEpubDetails({});
     collectionScrollOffsetsRef.current = {};
   }, [accountCacheScopeKey, routeCollectionId]);
-
-  const refreshImageAuthToken = useCallback(async (): Promise<
-    string | null
-  > => {
-    let token = await authService.getAccessToken();
-    if (token && (await authService.isTokenExpired())) {
-      try {
-        await authService.refreshAccessToken();
-        token = await authService.getAccessToken();
-      } catch {
-        token = null;
-      }
-    }
-    return token;
-  }, []);
-
-  useEffect(() => {
-    if (!accountCacheScopeKey) {
-      setImageAuthToken(null);
-      return;
-    }
-
-    let mounted = true;
-    void (async () => {
-      const token = await refreshImageAuthToken();
-      if (!mounted) return;
-      setImageAuthToken(token);
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, [accountCacheScopeKey, refreshImageAuthToken]);
-
-  useEffect(() => {
-    if (!accountCacheScopeKey) return;
-    return authService.subscribeAccessToken((token) => {
-      setImageAuthToken((current) => (current === token ? current : token));
-    });
-  }, [accountCacheScopeKey]);
-
-  // Keep the live image fallback's headers current after long playback sessions.
-  // Persisted covers use the shared cache's own freshly authenticated transport.
-  useFocusEffect(
-    useCallback(() => {
-      if (!accountCacheScopeKey) return;
-      let cancelled = false;
-      void (async () => {
-        const token = await refreshImageAuthToken();
-        if (cancelled) return;
-        setImageAuthToken((prev) => (prev === token ? prev : token));
-      })();
-      return () => {
-        cancelled = true;
-      };
-    }, [accountCacheScopeKey, refreshImageAuthToken]),
-  );
 
   const continueQuery = useMobileNavContinueQuery(accountCacheScopeKey);
   const sourceSummaryQuery =
@@ -1297,7 +1249,6 @@ export default function NavScreen() {
 
       {shouldRenderVirtualizedCollection ? (
         <NavSourceGrid
-          imageAuthToken={imageAuthToken}
           initialScrollOffset={
             activeCollectionId
               ? (collectionScrollOffsetsRef.current[activeCollectionId] ?? 0)
@@ -1495,7 +1446,6 @@ export default function NavScreen() {
                             <View style={continueCardLayoutStyles.content}>
                               <StackedContinueCardMobile
                                 item={item}
-                                imageAuthToken={imageAuthToken}
                                 isActive={isNavScreenFocused && view === "home"}
                                 recyclingKey={item.id}
                                 resolveCoverUri={resolveRenderCoverUri}
@@ -1600,7 +1550,7 @@ export default function NavScreen() {
                           {sourceList.length > 0 ? (
                             <HomeCollectionRail
                               collectionId={collection.id}
-                              imageAuthToken={imageAuthToken}
+                              imageAuthToken={null}
                               onEnterCollection={openCollection}
                               onOpenSource={openSource}
                               resolveRenderCoverUri={resolveRenderCoverUri}
@@ -1745,7 +1695,6 @@ export default function NavScreen() {
                             coverImage={resolveRenderCoverUri(
                               source.coverImage,
                             )}
-                            imageAuthToken={imageAuthToken}
                             toneIndex={source.toneIndex}
                             typeLabel={
                               source.sourceType === "epub"
@@ -1860,7 +1809,6 @@ export default function NavScreen() {
                   activeSource.sourceType === "epub" &&
                   epubDetails[activeSource.itemId]?.loading,
                 )}
-                imageAuthToken={imageAuthToken}
                 onOpenMode={handleOpenSourceMode}
                 resolveCoverUri={resolveRenderCoverUri}
                 source={activeSource}

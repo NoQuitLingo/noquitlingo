@@ -188,6 +188,7 @@ vi.mock("@lumoralingo/api", () => ({
     isTokenExpired: vi.fn().mockResolvedValue(false),
     refreshAccessToken: vi.fn().mockResolvedValue(undefined),
     subscribeAccessToken: vi.fn(() => () => undefined),
+    captureRuntimeGuard: () => () => true,
   },
   podcastApi: {
     subscribe: vi.fn(),

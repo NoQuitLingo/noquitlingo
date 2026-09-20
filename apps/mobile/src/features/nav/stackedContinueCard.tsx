@@ -1,5 +1,5 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import {
   Animated,
   Easing,
@@ -120,7 +120,9 @@ export const getContinueCardSlotWidth = (
   return cardWidth;
 };
 
-export function ContinueCardCopyMobile({ item }: ContinueCardCopyProps) {
+export const ContinueCardCopyMobile = memo(function ContinueCardCopyMobile({
+  item,
+}: ContinueCardCopyProps) {
   const themedStyles = useThemedStyles(styles);
   return (
     <View style={themedStyles.copy} testID="continue-card-copy">
@@ -132,142 +134,206 @@ export function ContinueCardCopyMobile({ item }: ContinueCardCopyProps) {
       </Text>
     </View>
   );
-}
+});
 
-export function StackedContinueCardMobile({
-  imageAuthToken,
-  isActive,
-  item,
-  recyclingKey,
-  resolveCoverUri,
-  toneIndex,
-}: StackedContinueCardProps) {
-  const { formatter, t } = useI18n();
-  const themedStyles = useThemedStyles(styles);
-  const items = layerItems(item);
-  const isStacked = (item.stackCount ?? 1) > 1 && items.length > 1;
-  const isNextChapterHandoff = isNextChapterHandoffItem(item);
-  const handoffProgress = useRef(new Animated.Value(0)).current;
+export const StackedContinueCardMobile = memo(
+  function StackedContinueCardMobile({
+    imageAuthToken,
+    isActive,
+    item,
+    recyclingKey,
+    resolveCoverUri,
+    toneIndex,
+  }: StackedContinueCardProps) {
+    const { formatter, t } = useI18n();
+    const themedStyles = useThemedStyles(styles);
+    const items = layerItems(item);
+    const isStacked = (item.stackCount ?? 1) > 1 && items.length > 1;
+    const isNextChapterHandoff = isNextChapterHandoffItem(item);
+    const handoffProgress = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => {
-    handoffProgress.stopAnimation();
-    handoffProgress.setValue(0);
-    if (!isActive || !isNextChapterHandoff) return undefined;
-
-    const timer = setTimeout(() => {
-      Animated.timing(handoffProgress, {
-        duration: NEXT_CHAPTER_HANDOFF_DURATION_MS,
-        easing: Easing.out(Easing.cubic),
-        toValue: 1,
-        useNativeDriver: true,
-      }).start();
-    }, NEXT_CHAPTER_HANDOFF_DELAY_MS);
-    return () => {
-      clearTimeout(timer);
+    useEffect(() => {
       handoffProgress.stopAnimation();
-    };
-  }, [handoffProgress, isActive, isNextChapterHandoff, item.id]);
+      handoffProgress.setValue(0);
+      if (!isActive || !isNextChapterHandoff) return undefined;
 
-  const renderCover = (layerItem: ContinueItem, key: string) => (
-    <CoverCard
-      title={layerItem.title}
-      subtitle={layerItem.subtitle}
-      coverGlyph={layerItem.coverGlyph}
-      coverImage={resolveCoverUri(layerItem.coverImage)}
-      imageAuthToken={imageAuthToken}
-      toneIndex={toneIndex}
-      typeLabel={layerItem.type}
-      modeBadge={layerItem.modeBadge}
-      chapterBadge={layerItem.chapterBadge}
-      progress={layerItem.progress}
-      recyclingKey={`${recyclingKey}-${key}`}
-    />
-  );
+      const timer = setTimeout(() => {
+        Animated.timing(handoffProgress, {
+          duration: NEXT_CHAPTER_HANDOFF_DURATION_MS,
+          easing: Easing.out(Easing.cubic),
+          toValue: 1,
+          useNativeDriver: true,
+        }).start();
+      }, NEXT_CHAPTER_HANDOFF_DELAY_MS);
+      return () => {
+        clearTimeout(timer);
+        handoffProgress.stopAnimation();
+      };
+    }, [handoffProgress, isActive, isNextChapterHandoff, item.id]);
 
-  if (!isStacked) {
-    return renderCover(item, "single");
-  }
+    const renderCover = (layerItem: ContinueItem, key: string) => (
+      <CoverCard
+        title={layerItem.title}
+        subtitle={layerItem.subtitle}
+        coverGlyph={layerItem.coverGlyph}
+        coverImage={resolveCoverUri(layerItem.coverImage)}
+        imageAuthToken={imageAuthToken}
+        toneIndex={toneIndex}
+        typeLabel={layerItem.type}
+        modeBadge={layerItem.modeBadge}
+        chapterBadge={layerItem.chapterBadge}
+        progress={layerItem.progress}
+        recyclingKey={`${recyclingKey}-${key}`}
+      />
+    );
 
-  if (isNextChapterHandoff) {
-    const [completed, next] = items;
-    const nextTransform: Animated.WithAnimatedValue<ViewStyle> = {
-      transform: [
-        {
-          translateX: handoffProgress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [4, 0],
-          }),
-        },
-        {
-          rotate: handoffProgress.interpolate({
-            inputRange: [0, 1],
-            outputRange: ["5deg", "0deg"],
-          }),
-        },
-      ],
-    };
-    const completedTransform: Animated.WithAnimatedValue<ViewStyle> = {
-      opacity: handoffProgress.interpolate({
-        inputRange: [0, 1],
-        outputRange: [1, 0],
-      }),
-      transform: [
-        {
-          translateX: handoffProgress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [-4, -48],
-          }),
-        },
-        {
-          translateY: handoffProgress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0, -18],
-          }),
-        },
-        {
-          rotate: handoffProgress.interpolate({
-            inputRange: [0, 1],
-            outputRange: ["-5deg", "-12deg"],
-          }),
-        },
-      ],
-    };
+    if (!isStacked) {
+      return renderCover(item, "single");
+    }
+
+    if (isNextChapterHandoff) {
+      const [completed, next] = items;
+      const nextTransform: Animated.WithAnimatedValue<ViewStyle> = {
+        transform: [
+          {
+            translateX: handoffProgress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [4, 0],
+            }),
+          },
+          {
+            rotate: handoffProgress.interpolate({
+              inputRange: [0, 1],
+              outputRange: ["5deg", "0deg"],
+            }),
+          },
+        ],
+      };
+      const completedTransform: Animated.WithAnimatedValue<ViewStyle> = {
+        opacity: handoffProgress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [1, 0],
+        }),
+        transform: [
+          {
+            translateX: handoffProgress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [-4, -48],
+            }),
+          },
+          {
+            translateY: handoffProgress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, -18],
+            }),
+          },
+          {
+            rotate: handoffProgress.interpolate({
+              inputRange: [0, 1],
+              outputRange: ["-5deg", "-12deg"],
+            }),
+          },
+        ],
+      };
+
+      return (
+        <View
+          accessibilityLabel={t("navigation:dashboard.continue.handoff", {
+            completed:
+              completed.chapterBadge ||
+              t("navigation:dashboard.continue.chapterFallback"),
+            next:
+              next.chapterBadge ||
+              t("navigation:dashboard.continue.nextChapterFallback"),
+          })}
+          style={themedStyles.container}
+          testID="stacked-continue-card"
+        >
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              themedStyles.layer,
+              themedStyles.handoffNextLayer,
+              nextTransform,
+            ]}
+            testID="continue-handoff-next"
+          >
+            {renderCover(next, "handoff-next")}
+          </Animated.View>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              themedStyles.layer,
+              themedStyles.handoffCompletedLayer,
+              completedTransform,
+            ]}
+            testID="continue-handoff-completed"
+          >
+            {renderCover(completed, "handoff-completed")}
+          </Animated.View>
+
+          <View
+            pointerEvents="none"
+            style={themedStyles.countPill}
+            testID="continue-stack-count"
+          >
+            <Text style={themedStyles.countText}>
+              {t("navigation:dashboard.continue.nextBadge")}
+            </Text>
+          </View>
+        </View>
+      );
+    }
+
+    const [front, middle, back] = items;
 
     return (
       <View
-        accessibilityLabel={t("navigation:dashboard.continue.handoff", {
-          completed:
-            completed.chapterBadge ||
-            t("navigation:dashboard.continue.chapterFallback"),
-          next:
-            next.chapterBadge ||
-            t("navigation:dashboard.continue.nextChapterFallback"),
+        accessibilityLabel={t("navigation:dashboard.continue.stackA11y", {
+          count: item.stackCount ?? 1,
+          formattedCount: formatter.formatNumber(item.stackCount ?? 1),
+          title: item.title,
         })}
         style={themedStyles.container}
         testID="stacked-continue-card"
       >
-        <Animated.View
+        {back ? (
+          <View
+            pointerEvents="none"
+            style={[themedStyles.layer, themedStyles.threeCardBackLayer]}
+            testID="continue-stack-layer-back"
+          >
+            {renderCover(back, "back")}
+          </View>
+        ) : null}
+        {middle ? (
+          <View
+            pointerEvents="none"
+            style={[
+              themedStyles.layer,
+              back
+                ? themedStyles.threeCardMiddleLayer
+                : themedStyles.twoCardBackLayer,
+            ]}
+            testID={
+              back ? "continue-stack-layer-middle" : "continue-stack-layer-back"
+            }
+          >
+            {renderCover(middle, "middle")}
+          </View>
+        ) : null}
+        <View
           pointerEvents="none"
           style={[
             themedStyles.layer,
-            themedStyles.handoffNextLayer,
-            nextTransform,
+            back
+              ? themedStyles.threeCardFrontLayer
+              : themedStyles.twoCardFrontLayer,
           ]}
-          testID="continue-handoff-next"
+          testID="continue-stack-layer-front"
         >
-          {renderCover(next, "handoff-next")}
-        </Animated.View>
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            themedStyles.layer,
-            themedStyles.handoffCompletedLayer,
-            completedTransform,
-          ]}
-          testID="continue-handoff-completed"
-        >
-          {renderCover(completed, "handoff-completed")}
-        </Animated.View>
+          {renderCover(front, "front")}
+        </View>
 
         <View
           pointerEvents="none"
@@ -275,72 +341,10 @@ export function StackedContinueCardMobile({
           testID="continue-stack-count"
         >
           <Text style={themedStyles.countText}>
-            {t("navigation:dashboard.continue.nextBadge")}
+            +{(item.stackCount ?? 1) - 1}
           </Text>
         </View>
       </View>
     );
-  }
-
-  const [front, middle, back] = items;
-
-  return (
-    <View
-      accessibilityLabel={t("navigation:dashboard.continue.stackA11y", {
-        count: item.stackCount ?? 1,
-        formattedCount: formatter.formatNumber(item.stackCount ?? 1),
-        title: item.title,
-      })}
-      style={themedStyles.container}
-      testID="stacked-continue-card"
-    >
-      {back ? (
-        <View
-          pointerEvents="none"
-          style={[themedStyles.layer, themedStyles.threeCardBackLayer]}
-          testID="continue-stack-layer-back"
-        >
-          {renderCover(back, "back")}
-        </View>
-      ) : null}
-      {middle ? (
-        <View
-          pointerEvents="none"
-          style={[
-            themedStyles.layer,
-            back
-              ? themedStyles.threeCardMiddleLayer
-              : themedStyles.twoCardBackLayer,
-          ]}
-          testID={
-            back ? "continue-stack-layer-middle" : "continue-stack-layer-back"
-          }
-        >
-          {renderCover(middle, "middle")}
-        </View>
-      ) : null}
-      <View
-        pointerEvents="none"
-        style={[
-          themedStyles.layer,
-          back
-            ? themedStyles.threeCardFrontLayer
-            : themedStyles.twoCardFrontLayer,
-        ]}
-        testID="continue-stack-layer-front"
-      >
-        {renderCover(front, "front")}
-      </View>
-
-      <View
-        pointerEvents="none"
-        style={themedStyles.countPill}
-        testID="continue-stack-count"
-      >
-        <Text style={themedStyles.countText}>
-          +{(item.stackCount ?? 1) - 1}
-        </Text>
-      </View>
-    </View>
-  );
-}
+  },
+);

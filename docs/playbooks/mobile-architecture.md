@@ -51,6 +51,16 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Voice setup and HTTPS/device troubleshooting live in [Mobile Voice Debugging](mobile-voice-debugging.md).
 - For performance changes, use [Mobile React Profiler](mobile-react-profiler.md) for evidence and [Performance Regression Contracts](frontend-mobile-testing.md#performance-regression-contracts) for deterministic work bounds. Keep scenario-specific numbers in reports, not architecture budgets.
 
+## Dashboard Rendering Boundaries
+
+- Home/Library token refreshes belong to `NavCoverAuthBoundary`, not dashboard
+  state or list props. Only the `NavCoverImage` leaves subscribe; protected cover
+  URLs stay token-free, with fresh headers for live fallback. `CachedCoverImage`
+  still owns scoped admission and file leases. Fence late token reads and token
+  notifications by runtime generation, including A→B→A, and never defer security
+  withdrawal to screen focus. Keep unchanged Continue card bodies memoized while
+  allowing content, theme, locale and handoff activity to update normally.
+
 ## Shared List and Content Contract
 
 - `apps/mobile/src/components/UnifiedArticleListMobile.tsx` is shared by Reading entry flows from the mobile `Sources` workspace (`apps/mobile/app/sources.tsx`) and Sentence Study (`apps/mobile/app/sentence-study.tsx`), mirroring web `UnifiedArticleListView`.
