@@ -1,6 +1,12 @@
 import React, { useState } from "react";
-import { I18nManager, ScrollView, TextInput } from "react-native";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  Animated,
+  I18nManager,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+} from "react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Library } from "lucide-react-native";
 import { PodcastTabPager } from "./PodcastTabPager";
 import type { PodcastTopTab } from "./podcastHomeHelpers";
@@ -26,7 +32,10 @@ beforeEach(() => {
       commands.push({ id: this.props.testID, ...options });
   });
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(async () => {
+  await act(async () => {}); // Flush the native reduced-motion preference read.
+  jest.restoreAllMocks();
+});
 
 function Page({ tab }: { tab: PodcastTopTab }) {
   const [text, setText] = useState("");
@@ -95,6 +104,71 @@ it("publishes native swipe selection without issuing a second scroll command", (
     "retained",
   );
 });
+
+it.each([false, true])(
+  "drives label and icon highlights from native scroll before JS selection settles (RTL=%s)",
+  (rtl) => {
+    const original = I18nManager.isRTL;
+    I18nManager.isRTL = rtl;
+    try {
+      const events = jest.spyOn(Animated, "event");
+      const onTabChange = jest.fn();
+      render(
+        <PodcastTabPager
+          tabs={tabs}
+          activeTab="library"
+          onTabChange={onTabChange}
+          renderPage={(key) => <Page tab={key} />}
+        />,
+      );
+      layoutPager();
+      const [mapping, options] = events.mock.calls.at(-1)!;
+      expect(options).toEqual({ useNativeDriver: true }); // No per-frame JS listener.
+      const scrollX = (
+        mapping[0] as { nativeEvent: { contentOffset: { x: Animated.Value } } }
+      ).nativeEvent.contentOffset.x;
+      const colorFor = (tab: string) =>
+        StyleSheet.flatten(
+          screen
+            .UNSAFE_getAllByType(Animated.Text)
+            .find((node) => node.props.testID === `podcast-tab-${tab}-label`)!
+            .props.style,
+        ).color;
+      const opacityFor = (tab: string) =>
+        StyleSheet.flatten(
+          screen
+            .UNSAFE_getAllByType(Animated.View)
+            .find(
+              (node) => node.props.testID === `podcast-tab-${tab}-highlight`,
+            )!.props.style,
+        ).opacity;
+      const libraryColor = colorFor("library");
+      const searchColor = colorFor("search");
+      const activeColor = libraryColor.__getValue();
+      const inactiveColor = searchColor.__getValue();
+      expect(activeColor).not.toBe(inactiveColor);
+      expect(opacityFor("library").__getValue()).toBe(1);
+      expect(opacityFor("search").__getValue()).toBe(0);
+      // Sample the native animation graph halfway, then on the destination page.
+      // The controlled React prop deliberately remains "library" throughout.
+      act(() => scrollX.setValue((rtl ? 3.5 : 0.5) * 360));
+      expect(opacityFor("search").__getValue()).toBe(0.5);
+      expect(libraryColor.__getValue()).toBe(searchColor.__getValue());
+      act(() => scrollX.setValue((rtl ? 3 : 1) * 360));
+      expect(searchColor.__getValue()).toBe(activeColor);
+      expect(libraryColor.__getValue()).toBe(inactiveColor);
+      expect(opacityFor("search").__getValue()).toBe(1);
+      expect(opacityFor("library").__getValue()).toBe(0);
+      expect(onTabChange).not.toHaveBeenCalled();
+      expect(screen.getByTestId("podcast-tab-pager")).toHaveProp(
+        "decelerationRate",
+        "fast",
+      );
+    } finally {
+      I18nManager.isRTL = original;
+    }
+  },
+);
 
 it("does not bounce Playlists back to Favorites after duplicate or interrupted settle events", () => {
   render(<Hub initial="downloads" />);

@@ -14,7 +14,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type NativeScrollEvent,
@@ -40,6 +39,67 @@ const PageBody = memo(function PageBody({
   renderPage: (tab: PodcastTopTab) => ReactNode;
 }) {
   return <>{renderPage(tab)}</>;
+});
+
+// Paint follows native scroll position, not the later settled React selection.
+// The muted icon stays below its primary-color overlay so SVG props need no
+// JS-thread updates; text color and overlay opacity are native Animated nodes.
+const TabLabel = memo(function TabLabel({
+  tab: { key, label, Icon },
+  index,
+  pageWidth,
+  scrollX,
+}: {
+  tab: Tab;
+  index: number;
+  pageWidth: number;
+  scrollX: Animated.Value;
+}) {
+  const { colors } = useMobileTheme();
+  const weight = useMemo(
+    () =>
+      scrollX.interpolate({
+        inputRange: [
+          (index - 1) * pageWidth,
+          index * pageWidth,
+          (index + 1) * pageWidth,
+        ],
+        outputRange: [0, 1, 0],
+        extrapolate: "clamp",
+      }),
+    [index, pageWidth, scrollX],
+  );
+  const color = useMemo(
+    () =>
+      weight.interpolate({
+        inputRange: [0, 1],
+        outputRange: [colors.text.muted, colors.text.primary],
+      }),
+    [weight, colors.text.muted, colors.text.primary],
+  );
+  return (
+    <>
+      <View
+        style={styles.icon}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Icon size={14} color={colors.text.muted} />
+        <Animated.View
+          testID={`podcast-tab-${key}-highlight`}
+          style={[StyleSheet.absoluteFill, { opacity: weight }]}
+        >
+          <Icon size={14} color={colors.text.primary} />
+        </Animated.View>
+      </View>
+      <Animated.Text
+        testID={`podcast-tab-${key}-label`}
+        style={[styles.label, { color }]}
+      >
+        {label}
+      </Animated.Text>
+    </>
+  );
 });
 
 /** Native scroll owns gestures; only taps/external navigation issue scroll commands. */
@@ -188,7 +248,8 @@ export function PodcastTabPager({
         onContentSizeChange={(contentWidth) => setTabContentWidth(contentWidth)}
         testID="podcast-tab-strip"
       >
-        {physicalTabs.map(({ key, label, Icon }, index) => {
+        {physicalTabs.map((tab, index) => {
+          const { key, label } = tab;
           const selected = key === activeTab;
           return (
             <Pressable
@@ -217,18 +278,12 @@ export function PodcastTabPager({
                 { flexDirection: rtl ? "row-reverse" : "row" },
               ]}
             >
-              <Icon
-                size={14}
-                color={selected ? colors.text.primary : colors.text.muted}
+              <TabLabel
+                tab={tab}
+                index={index}
+                pageWidth={width}
+                scrollX={scrollX}
               />
-              <Text
-                style={[
-                  styles.label,
-                  { color: selected ? colors.text.primary : colors.text.muted },
-                ]}
-              >
-                {label}
-              </Text>
             </Pressable>
           );
         })}
@@ -273,6 +328,7 @@ export function PodcastTabPager({
           testID="podcast-tab-pager"
           horizontal
           pagingEnabled
+          decelerationRate="fast"
           nestedScrollEnabled
           directionalLockEnabled
           bounces={false}
@@ -333,6 +389,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     flexShrink: 0,
   },
+  icon: { width: 14, height: 14 },
   label: { fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
   indicator: {
     position: "absolute",
