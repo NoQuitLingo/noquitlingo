@@ -19,6 +19,16 @@ import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 const mockParams = { tab: "search" };
 let mockScope: string | null = "account-a";
 let mockSubscriptionsLoaded = false;
+let mockRecentlyPlayedLoading = false;
+let mockRecentlyPlayed: Array<{
+  episode: {
+    id: number;
+    title: string;
+    duration_seconds: number;
+    position_seconds: number;
+  };
+  feed: { id: number; title: string };
+}> = [];
 let mockSubscriptionFeeds: Array<{ id: number; title: string }> = [];
 const mockRouter = { setParams: jest.fn(), push: jest.fn() };
 const mockDownloads = { downloads: {}, activeDownloads: {} };
@@ -76,7 +86,8 @@ jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
 }));
 jest.mock("./recentlyPlayedQueries", () => ({
   useMobilePodcastRecentlyPlayed: () => ({
-    data: [],
+    data: mockRecentlyPlayed,
+    isLoading: mockRecentlyPlayedLoading,
     revalidate: jest.fn(),
     refetch: jest.fn(),
   }),
@@ -162,6 +173,8 @@ beforeEach(() => {
   mockParams.tab = "search";
   mockScope = "account-a";
   mockSubscriptionsLoaded = false;
+  mockRecentlyPlayedLoading = false;
+  mockRecentlyPlayed = [];
   mockSubscriptionFeeds = [];
   onlineManager.setOnline(true);
   client = new QueryClient({
@@ -215,6 +228,50 @@ it("never paints an empty library before account admission or subscription resto
   rerender();
   expect(screen.getByText("No podcasts yet")).toBeTruthy();
 });
+
+it.each(["subscriptions", "recent"])(
+  "shows one cold-entry spinner when %s finishes first",
+  (first) => {
+    mockParams.tab = "library";
+    mockRecentlyPlayedLoading = true;
+    const view = renderHome();
+    const rerender = () =>
+      view.rerender(
+        <QueryClientProvider client={client}>
+          <PodcastHomeScreen />
+        </QueryClientProvider>,
+      );
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    if (first === "subscriptions") {
+      mockSubscriptionsLoaded = true;
+      mockSubscriptionFeeds = [{ id: 7, title: "Loaded podcast" }];
+    } else {
+      mockRecentlyPlayedLoading = false;
+      mockRecentlyPlayed = [
+        {
+          episode: {
+            id: 42,
+            title: "Resume episode",
+            position_seconds: 60,
+            duration_seconds: 600,
+          },
+          feed: { id: 7, title: "Resume feed" },
+        },
+      ];
+    }
+    rerender();
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    expect(
+      screen.getByText(
+        first === "subscriptions" ? "Loaded podcast" : "Resume episode",
+      ),
+    ).toBeTruthy();
+    mockSubscriptionsLoaded = true;
+    mockRecentlyPlayedLoading = false;
+    rerender();
+    expect(screen.queryAllByRole("progressbar")).toHaveLength(0);
+  },
+);
 
 it("does not claim that paused discovery or favorites requests returned empty lists", async () => {
   onlineManager.setOnline(false);

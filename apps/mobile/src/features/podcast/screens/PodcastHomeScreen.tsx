@@ -491,6 +491,11 @@ export function PodcastHomeScreen() {
     () => filterRecentlyPlayedItems(recentlyPlayedData ?? []),
     [recentlyPlayedData],
   );
+  const libraryLoading = !subscriptionsLoaded && !subscriptionsError;
+  // The two reads share one cold-entry placeholder. Once the rail is visible,
+  // only an unfinished subscription read needs a separate list loading surface.
+  const showLibraryLoadingPlaceholder =
+    recentlyPlayed.length === 0 && (recentlyPlayedLoading || libraryLoading);
   const [downloadCoverImageByEpisodeId, setDownloadCoverImageByEpisodeId] =
     useState<Record<number, string>>({});
   const [transcriptStatus, setTranscriptStatus] = useState<
@@ -1448,15 +1453,21 @@ export function PodcastHomeScreen() {
                       </View>
                     </View>
 
-                    {recentlyPlayedLoading ? (
+                    {showLibraryLoadingPlaceholder ? (
                       <View
+                        accessible
                         style={themedStyles.continuePlaceholder}
                         accessibilityRole="progressbar"
                         accessibilityLabel={t(
-                          "podcast:continueListening.title",
+                          libraryLoading
+                            ? "podcast:library.loading"
+                            : "podcast:continueListening.loading",
                         )}
                       >
-                        <ActivityIndicator color={colors.text.muted} />
+                        <ActivityIndicator
+                          accessible={false}
+                          color={colors.text.muted}
+                        />
                       </View>
                     ) : null}
                     {recentlyPlayed.length > 0 ? (
@@ -1554,15 +1565,20 @@ export function PodcastHomeScreen() {
                   </>
                 }
                 ListEmptyComponent={
-                  !subscriptionsLoaded && !subscriptionsError ? (
-                    <View
-                      accessible
-                      accessibilityRole="progressbar"
-                      accessibilityLabel={t("podcast:library.loading")}
-                      className="items-center py-10"
-                    >
-                      <ActivityIndicator color={colors.text.primary} />
-                    </View>
+                  libraryLoading ? (
+                    showLibraryLoadingPlaceholder ? null : (
+                      <View
+                        accessible
+                        accessibilityRole="progressbar"
+                        accessibilityLabel={t("podcast:library.loading")}
+                        className="items-center py-10"
+                      >
+                        <ActivityIndicator
+                          accessible={false}
+                          color={colors.text.primary}
+                        />
+                      </View>
+                    )
                   ) : subscriptionsError ? (
                     <SurfaceCard className="items-center px-5 py-10">
                       <Text
