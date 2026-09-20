@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Pressable, Text, View } from "react-native";
 
 import { UnifiedPlayerSegmentRow } from "./UnifiedPlayerPanels";
+import { useEventCallback } from "../../hooks/useEventCallback";
+import type { SegmentItem } from "./unifiedPlayerTypes";
 
 jest.mock("lucide-react-native", () => ({
   Bookmark: () => null,
@@ -17,6 +19,94 @@ const segment = {
   segmentIndex: 1,
 };
 const wordbookHighlights = new Set<string>();
+
+it("skips clock-only row work while lookup and seek read the latest committed playback state", () => {
+  const renderedText = jest.fn();
+  const lookup = jest.fn();
+  const seek = jest.fn();
+  function Player({
+    position,
+    title,
+    decoration = "plain",
+    selected = true,
+  }: {
+    position: number;
+    title: string;
+    decoration?: string;
+    selected?: boolean;
+  }) {
+    const onLookup = useEventCallback((item: SegmentItem) =>
+      lookup({
+        position,
+        title,
+        segment: item.id,
+      }),
+    );
+    const onSeek = useEventCallback((item: SegmentItem) =>
+      seek({
+        from: position,
+        title,
+        to: item.startTime,
+      }),
+    );
+    const renderText = useCallback(
+      (item: SegmentItem) => {
+        renderedText();
+        return (
+          <Pressable
+            accessibilityLabel="Look up sentence"
+            onPress={() => onLookup(item)}
+          >
+            <Text>{`${decoration}: ${item.text}`}</Text>
+          </Pressable>
+        );
+      },
+      [decoration, onLookup],
+    );
+    return (
+      <UnifiedPlayerSegmentRow
+        segment={segment}
+        selected={selected}
+        wordbookHighlights={wordbookHighlights}
+        transcriptVisibility="show"
+        onPress={onSeek}
+        renderText={renderText}
+      />
+    );
+  }
+  const view = render(<Player position={12} title="Old title" />);
+  expect(renderedText).toHaveBeenCalledTimes(1);
+  for (const position of [13, 14, 15]) {
+    view.rerender(<Player position={position} title="Current title" />);
+  }
+  expect(renderedText).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByLabelText("Look up sentence"));
+  expect(lookup).toHaveBeenLastCalledWith({
+    position: 15,
+    title: "Current title",
+    segment: segment.id,
+  });
+  fireEvent.press(screen.getByText("12s"));
+  expect(seek).toHaveBeenLastCalledWith({
+    from: 15,
+    title: "Current title",
+    to: 12,
+  });
+  view.rerender(
+    <Player position={16} title="Current title" decoration="highlighted" />,
+  );
+  expect(screen.getByText(`highlighted: ${segment.text}`)).toBeVisible();
+  expect(renderedText).toHaveBeenCalledTimes(2);
+  view.rerender(
+    <Player
+      position={16}
+      title="Current title"
+      decoration="highlighted"
+      selected={false}
+    />,
+  );
+  expect(renderedText).toHaveBeenCalledTimes(3);
+});
 
 it("preserves the text renderer through Show, Mask, and a temporary peek", () => {
   const onMount = jest.fn();

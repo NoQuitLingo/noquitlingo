@@ -85,6 +85,7 @@ import {
 } from "../../../src/utils/mobileActionFailure";
 import { audioService } from "../../../src/services/AudioService";
 import { useWordExplainer } from "../../../src/hooks/useWordExplainer";
+import { useEventCallback } from "../../../src/hooks/useEventCallback";
 import { DictionaryModal } from "../../../src/components/DictionaryModal";
 import {
   type BookmarkedSentence,
@@ -1640,7 +1641,8 @@ export default function UnifiedPlayerRoute() {
     [buildLearningSourceId, contentId, normalizedSourceType],
   );
 
-  const handleContextualWordClick = useCallback(
+  // Playback ticks change the event-time scene, not the rendered transcript.
+  const handleContextualWordClick = useEventCallback(
     (
       word: string,
       sentence: string,
@@ -1707,19 +1709,6 @@ export default function UnifiedPlayerRoute() {
         });
       }
     },
-    [
-      activeSegment,
-      adjustedSegments,
-      buildLearningSourceId,
-      contentId,
-      currentAudioSeconds,
-      mediaActivityResource,
-      normalizedSourceType,
-      openLookup,
-      selectedSegment,
-      setExtraContext,
-      title,
-    ],
   );
 
   const renderInteractiveSegmentText = useCallback(
@@ -2221,7 +2210,7 @@ export default function UnifiedPlayerRoute() {
     seekAudio,
   ]);
 
-  const seekWithActivity = useCallback(
+  const seekWithActivity = useEventCallback(
     async (
       targetSeconds: number,
       trigger: "seek" | "skip" | "keyboard" | "touch" | "programmatic",
@@ -2247,7 +2236,6 @@ export default function UnifiedPlayerRoute() {
       }
       return applied;
     },
-    [currentAudioSeconds, mediaActivityResource, seekAudio, totalAudioSeconds],
   );
 
   const removeUnclearMark = (markId: string) => {
