@@ -1,4 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as React from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 const {
   fetchNextPageMock,
@@ -230,6 +236,22 @@ describe("usePodcastFeedDetailQuery", () => {
 });
 
 describe("usePodcastMutations", () => {
+  let renderer: ReactTestRenderer;
+  let actions: ReturnType<typeof usePodcastMutations>;
+  function Consumer({ scopeKey }: { scopeKey: string }) {
+    actions = usePodcastMutations({ scopeKey });
+    return null;
+  }
+  function mountMutations() {
+    act(() => {
+      renderer = create(
+        React.createElement(Consumer, { scopeKey: "mobile-account-a" }),
+      );
+    });
+  }
+  afterEach(() => {
+    act(() => renderer?.unmount());
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     useMutationMock.mockReturnValue({
@@ -242,7 +264,7 @@ describe("usePodcastMutations", () => {
     const invalidation = Promise.resolve();
     invalidateQueriesMock.mockReturnValue(invalidation);
 
-    usePodcastMutations({ scopeKey: "mobile-account-a" });
+    mountMutations();
 
     const subscribeOptions = useMutationMock.mock.calls[0]?.[0];
     const unsubscribeOptions = useMutationMock.mock.calls[1]?.[0];
@@ -276,11 +298,32 @@ describe("usePodcastMutations", () => {
     ]);
   });
 
+  it("keeps bound mutation actions stable without freezing scoped mutation options", async () => {
+    mountMutations();
+    const first = actions;
+    act(() => {
+      renderer.update(
+        React.createElement(Consumer, { scopeKey: "mobile-account-b" }),
+      );
+    });
+    expect(actions.unsubscribe).toBe(first.unsubscribe);
+    expect(actions.addFavorite).toBe(first.addFavorite);
+    expect(actions.removeFavorite).toBe(first.removeFavorite);
+    await actions.unsubscribe(7, "Example");
+    expect(
+      useMutationMock.mock.results.at(-1)?.value.mutateAsync,
+    ).toHaveBeenCalledWith({ id: 7, title: "Example" });
+    useMutationMock.mock.calls.at(-3)?.[0].onSuccess(undefined, { id: 7 });
+    expect(invalidateQueriesMock).toHaveBeenLastCalledWith({
+      queryKey: ["podcast", "mobile-account-b", "subscriptions"],
+    });
+  });
+
   it("keeps favorite mutations pending until favorite queries refresh", () => {
     const invalidation = Promise.resolve();
     invalidateQueriesMock.mockReturnValue(invalidation);
 
-    usePodcastMutations({ scopeKey: "mobile-account-a" });
+    mountMutations();
 
     const addFavoriteOptions = useMutationMock.mock.calls[2]?.[0];
     const removeFavoriteOptions = useMutationMock.mock.calls[3]?.[0];

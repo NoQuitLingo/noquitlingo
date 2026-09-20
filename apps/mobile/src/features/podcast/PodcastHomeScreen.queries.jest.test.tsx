@@ -31,6 +31,11 @@ let mockRecentlyPlayed: Array<{
 }> = [];
 let mockSubscriptionFeeds: Array<{ id: number; title: string }> = [];
 const mockRouter = { setParams: jest.fn(), push: jest.fn() };
+const mockRefetchSubscriptions = jest.fn();
+const mockRefetchRecent = jest.fn();
+const mockRevalidateRecent = jest.fn();
+const mockOpenIntensive = jest.fn();
+const mockLibraryRender = jest.fn();
 const mockDownloads = { downloads: {}, activeDownloads: {} };
 const mockPlayback = {
   currentEpisode: null,
@@ -88,15 +93,15 @@ jest.mock("./recentlyPlayedQueries", () => ({
   useMobilePodcastRecentlyPlayed: () => ({
     data: mockRecentlyPlayed,
     isLoading: mockRecentlyPlayedLoading,
-    revalidate: jest.fn(),
-    refetch: jest.fn(),
+    revalidate: mockRevalidateRecent,
+    refetch: mockRefetchRecent,
   }),
 }));
 jest.mock("./subscriptionQueries", () => ({
   useMobilePodcastSubscriptions: () => ({
     feeds: mockSubscriptionFeeds,
     hasLoaded: Boolean(mockScope) && mockSubscriptionsLoaded,
-    refetch: jest.fn(),
+    refetch: mockRefetchSubscriptions,
   }),
 }));
 jest.mock("../../services/DownloadService", () => ({ downloadService: {} }));
@@ -112,7 +117,7 @@ jest.mock("../../utils/navHelpers", () => ({
 }));
 jest.mock("./usePodcastIntensiveListeningAction", () => ({
   usePodcastIntensiveListeningAction: () => ({
-    openIntensiveListening: jest.fn(),
+    openIntensiveListening: mockOpenIntensive,
   }),
 }));
 jest.mock("./PodcastCards", () => {
@@ -121,9 +126,10 @@ jest.mock("./PodcastCards", () => {
     PodcastDiscoveryCard: ({ item }: { item: { title: string } }) => (
       <Text>{item.title}</Text>
     ),
-    LibraryFeedCard: ({ item }: { item: { title: string } }) => (
-      <Text>{item.title}</Text>
-    ),
+    LibraryFeedCard: ({ item }: { item: { title: string } }) => {
+      mockLibraryRender(item.title);
+      return <Text>{item.title}</Text>;
+    },
   };
 });
 jest.mock("./PodcastHomeSurfaces", () => {
@@ -272,6 +278,32 @@ it.each(["subscriptions", "recent"])(
     expect(screen.queryAllByRole("progressbar")).toHaveLength(0);
   },
 );
+
+it("does not rebuild the retained library for tab selections, but still admits updated data", async () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = [{ id: 7, title: "Saved library" }];
+  const view = renderHome();
+  await act(async () => {});
+  const initialRenders = mockLibraryRender.mock.calls.length;
+  selectTab("search");
+  await screen.findByText("Trending show");
+  selectTab("downloads");
+  selectTab("favorites");
+  await screen.findByText("Saved favorite");
+  selectTab("playlists");
+  selectTab("library");
+  expect(screen.getByText("Saved library")).toBeTruthy();
+  expect(mockLibraryRender).toHaveBeenCalledTimes(initialRenders);
+  mockSubscriptionFeeds = [{ id: 7, title: "Updated library" }];
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <PodcastHomeScreen />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText("Updated library")).toBeTruthy();
+  expect(mockLibraryRender).toHaveBeenCalledTimes(initialRenders + 1);
+});
 
 it("does not claim that paused discovery or favorites requests returned empty lists", async () => {
   onlineManager.setOnline(false);

@@ -13,6 +13,30 @@ import type { PodcastTopTab } from "./podcastHomeHelpers";
 
 jest.mock("lucide-react-native", () => ({ Library: () => null }));
 
+let mockNativeOffset: { value: number };
+const mockNativeReaction = jest.fn();
+jest.mock("react-native-reanimated", () => {
+  const React = require("react");
+  return {
+    ...require("react-native-reanimated/mock"),
+    useAnimatedRef: () => React.useRef(null),
+    useSharedValue: (value: number) => React.useRef({ value }).current,
+    useScrollOffset: (_ref: unknown, offset: { value: number }) =>
+      (mockNativeOffset = offset),
+    useAnimatedReaction: (...args: unknown[]) => mockNativeReaction(...args),
+    scrollTo: (
+      ref: { current: ScrollView },
+      x: number,
+      y: number,
+      animated: boolean,
+    ) => ref.current?.scrollTo({ x, y, animated }),
+  };
+});
+function runNativeTabStripReaction() {
+  const [prepare, react] = mockNativeReaction.mock.calls.at(-1)!;
+  act(() => react(prepare(), null));
+}
+
 const keys: PodcastTopTab[] = [
   "library",
   "search",
@@ -24,12 +48,16 @@ const tabs = keys.map((key) => ({ key, label: key, Icon: Library }));
 const commands: Array<{ id?: string; x?: number; animated?: boolean }> = [];
 beforeEach(() => {
   commands.length = 0;
+  mockNativeReaction.mockClear();
   jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(function (
     this: ScrollView,
     options,
   ) {
-    if (typeof options === "object")
+    if (typeof options === "object") {
       commands.push({ id: this.props.testID, ...options });
+      if (this.props.testID === "podcast-tab-pager")
+        mockNativeOffset.value = options.x ?? 0;
+    }
   });
 });
 afterEach(async () => {
@@ -170,6 +198,95 @@ it.each([false, true])(
   },
 );
 
+it("publishes a rapid A-to-B-to-A return even before React commits B", () => {
+  const onTabChange = jest.fn();
+  render(
+    <PodcastTabPager
+      tabs={tabs}
+      activeTab="library"
+      onTabChange={onTabChange}
+      renderPage={(key) => <Page tab={key} />}
+    />,
+  );
+  layoutPager();
+  swipeTo(1, 10);
+  swipeTo(0, 20);
+  expect(onTabChange.mock.calls.map(([tab]) => tab)).toEqual([
+    "search",
+    "library",
+  ]);
+  expect(
+    commands.filter((command) => command.id === "podcast-tab-pager"),
+  ).toEqual([]);
+});
+
+it("does not turn delayed selection acknowledgments into backward native commands", () => {
+  const onTabChange = jest.fn();
+  const props = {
+    tabs,
+    onTabChange,
+    renderPage: (key: PodcastTopTab) => <Page tab={key} />,
+  };
+  const view = render(<PodcastTabPager {...props} activeTab="downloads" />);
+  layoutPager();
+  swipeTo(3, 10);
+  swipeTo(4, 20);
+  // Parent commits the older selection while native is already at Playlists.
+  view.rerender(<PodcastTabPager {...props} activeTab="favorites" />);
+  expect(
+    commands.filter((command) => command.id === "podcast-tab-pager"),
+  ).toEqual([]);
+  view.rerender(<PodcastTabPager {...props} activeTab="playlists" />);
+  expect(onTabChange.mock.calls.map(([tab]) => tab)).toEqual([
+    "favorites",
+    "playlists",
+  ]);
+  selected("playlists");
+  // Only a new explicit navigation request may command a different page.
+  const navigationRequest = { tab: "library" as const };
+  view.rerender(
+    <PodcastTabPager
+      {...props}
+      activeTab="library"
+      navigationRequest={navigationRequest}
+    />,
+  );
+  expect(
+    commands.filter((command) => command.id === "podcast-tab-pager"),
+  ).toEqual([{ id: "podcast-tab-pager", x: 0, animated: true }]);
+  view.rerender(
+    <PodcastTabPager
+      {...props}
+      activeTab="library"
+      navigationRequest={navigationRequest}
+    />,
+  );
+  expect(
+    commands.filter((command) => command.id === "podcast-tab-pager"),
+  ).toHaveLength(1);
+});
+
+it("allows a tap on the committed tab to cancel an uncommitted target", () => {
+  const onTabChange = jest.fn();
+  render(
+    <PodcastTabPager
+      tabs={tabs}
+      activeTab="library"
+      onTabChange={onTabChange}
+      renderPage={(key) => <Page tab={key} />}
+    />,
+  );
+  layoutPager();
+  fireEvent.press(screen.getByRole("tab", { name: "playlists" }));
+  fireEvent.press(screen.getByRole("tab", { name: "library" }));
+  expect(onTabChange.mock.calls.map(([tab]) => tab)).toEqual([
+    "playlists",
+    "library",
+  ]);
+  scrollEvent("momentumScrollEnd", 4);
+  expect(onTabChange).toHaveBeenCalledTimes(2);
+});
+
 it("does not bounce Playlists back to Favorites after duplicate or interrupted settle events", () => {
   render(<Hub initial="downloads" />);
   layoutPager();
@@ -231,9 +348,44 @@ it("scrolls Favorites into view after late native content measurement, including
     commands.filter((command) => command.id === "podcast-tab-strip"),
   ).toEqual([]);
   fireEvent(strip, "contentSizeChange", 500, 44);
+  runNativeTabStripReaction();
   expect(commands.at(-1)).toMatchObject({ id: "podcast-tab-strip", x: 200 });
   fireEvent(strip, "layout", { nativeEvent: { layout: { width: 200 } } });
+  runNativeTabStripReaction();
   expect(commands.at(-1)).toMatchObject({ id: "podcast-tab-strip", x: 250 });
+});
+
+it("keeps the target tab in view on the UI thread while React selection is delayed", () => {
+  const onTabChange = jest.fn();
+  render(
+    <PodcastTabPager
+      tabs={tabs}
+      activeTab="library"
+      onTabChange={onTabChange}
+      renderPage={(key) => <Page tab={key} />}
+    />,
+  );
+  layoutPager();
+  const strip = screen.getByTestId("podcast-tab-strip");
+  fireEvent(strip, "layout", { nativeEvent: { layout: { width: 300 } } });
+  keys.forEach((key, index) =>
+    fireEvent(screen.getByTestId(`podcast-tab-${key}`), "layout", {
+      nativeEvent: { layout: { x: index * 100, width: 100 } },
+    }),
+  );
+  mockNativeOffset.value = 4 * 360;
+  runNativeTabStripReaction();
+  expect(
+    commands.filter((command) => command.id === "podcast-tab-strip"),
+  ).toEqual([]);
+  fireEvent(strip, "contentSizeChange", 500, 44);
+  runNativeTabStripReaction();
+  expect(commands.at(-1)).toMatchObject({
+    id: "podcast-tab-strip",
+    x: 200,
+    animated: false,
+  });
+  expect(onTabChange).not.toHaveBeenCalled();
 });
 
 it("does not rerender list bodies for each tab-bar measurement", () => {

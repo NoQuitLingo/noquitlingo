@@ -40,6 +40,14 @@ vi.mock("react-native", async () => {
     await import("../../test/reactNativeTestingMocks");
   const base = createReactNativeMock(ReactModule);
   const unset = Symbol("unset");
+  class PagerAnimatedValue extends base.Animated.Value {
+    interpolate(config: unknown) {
+      return {
+        ...super.interpolate(config),
+        interpolate: (next: unknown) => super.interpolate(next),
+      };
+    }
+  }
 
   const renderOptionalComponent = (
     component:
@@ -91,6 +99,8 @@ vi.mock("react-native", async () => {
     // this adapter still mounts the real panes/list trees for column contracts.
     Animated: {
       ...base.Animated,
+      Value: PagerAnimatedValue,
+      Text: base.Text,
       ScrollView: base.ScrollView,
       event: () => () => undefined,
     },
@@ -104,6 +114,16 @@ vi.mock("react-native", async () => {
       ReactModule,
       "TouchableWithoutFeedback",
     ),
+  };
+});
+
+vi.mock("react-native-reanimated", async () => {
+  const ReactModule = (await import("react")).default;
+  return {
+    ...(await import("../../test/reactNativeReanimatedMock")),
+    useAnimatedRef: () => ReactModule.useRef(null),
+    useScrollOffset: (_ref: unknown, offset: unknown) => offset,
+    scrollTo: () => undefined,
   };
 });
 

@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -451,18 +452,32 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
     },
   });
 
+  const { mutateAsync: mutateUnsubscribe } = unsubscribeMutation;
+  const { mutateAsync: mutateAddFavorite } = addFavoriteMutation;
+  const { mutateAsync: mutateRemoveFavorite } = removeFavoriteMutation;
+  // Consumers memoize page/row actions. Preserve their identity across unrelated
+  // tab selection renders while React Query continues to own current options.
+  const unsubscribe = useCallback(
+    (feedId: number, title?: string) =>
+      mutateUnsubscribe({ id: feedId, title: title || "" }),
+    [mutateUnsubscribe],
+  );
+  const addFavorite = useCallback(
+    (episodeId: number, target: Omit<PodcastMutationTarget, "id"> = {}) =>
+      mutateAddFavorite({ id: episodeId, ...target }),
+    [mutateAddFavorite],
+  );
+  const removeFavorite = useCallback(
+    (episodeId: number, target: Omit<PodcastMutationTarget, "id"> = {}) =>
+      mutateRemoveFavorite({ id: episodeId, ...target }),
+    [mutateRemoveFavorite],
+  );
+
   return {
     subscribe: subscribeMutation.mutateAsync,
-    unsubscribe: (feedId: number, title?: string) =>
-      unsubscribeMutation.mutateAsync({ id: feedId, title: title || "" }),
-    addFavorite: (
-      episodeId: number,
-      target: Omit<PodcastMutationTarget, "id"> = {},
-    ) => addFavoriteMutation.mutateAsync({ id: episodeId, ...target }),
-    removeFavorite: (
-      episodeId: number,
-      target: Omit<PodcastMutationTarget, "id"> = {},
-    ) => removeFavoriteMutation.mutateAsync({ id: episodeId, ...target }),
+    unsubscribe,
+    addFavorite,
+    removeFavorite,
     isSubscribing: subscribeMutation.isPending,
     isUnsubscribing: unsubscribeMutation.isPending,
     isAddingFavorite: addFavoriteMutation.isPending,
