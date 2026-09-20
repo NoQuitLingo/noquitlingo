@@ -46,11 +46,29 @@ Known intentional gaps:
 - Mobile full `ReviewHubScreen`, `PodcastHomeScreen`, hooked dictionary/sentence inspector modals, and full visual-reading screens are store/router/API coupled. Extracted child cards, loading surfaces, retained-data notices, and retry panels are covered first; Login, AI organizer, and Reading Review presentation surfaces are covered without mounting their routes.
 - Mobile comic reader zoom and pan gestures need device or emulator verification because React Native Storybook is not a reliable surface for full-screen native gesture arbitration.
 - Mobile on-device Controls and Actions panels are disabled to avoid native package-size impact.
+- Native full-page stories should set `parameters.layout: "fullscreen"`; the preview decorator otherwise adds 16 points on every edge for standalone components. Do not judge app-sized page layout inside that padded component canvas.
 
 AI collection organizer stories on both platforms include Comics and Audio prompts,
 initial previews and new-item reviews, with explicit Light/Dark variants. They use
 the production source-aware titles, examples, metadata rows and neutral item copy;
 existing loading, error, degraded and limit stories cover the shared states.
+
+## Audiobook Stories
+
+`Prototypes/Audiobook Experience/Web` and
+`Prototypes/Audiobook Experience/Mobile` provide isolated states for the
+[audiobook RSS design](../plans/2026-09-18-audiobook-rss-unified-audio-experience-plan.md).
+They reuse production controls, tokens, and native layout primitives without
+calling APIs, persisting state, or playing media. Keep fixtures deterministic,
+use the local publisher artwork, and set full-page Mobile stories to
+`parameters.layout: "fullscreen"`.
+
+Stories should cover the stable Book Details, chapter, download, playback,
+transcript, and Intensive Listening states without duplicating production route
+or service logic. They are visual review surfaces, not evidence for offline
+admission, exact-byte publication, native background playback, or lock-screen
+behavior. Runtime ownership and product invariants belong in
+[Audiobook System](audiobook-system.md).
 
 ## Coverage Evidence Matrix
 

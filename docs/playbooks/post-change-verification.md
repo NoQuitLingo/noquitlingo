@@ -110,6 +110,16 @@ When a change addresses route latency or a slow interaction:
 
 See [Mobile React Profiler](mobile-react-profiler.md) for painted Mobile latency, [Desktop E2E Automation](desktop-e2e-automation.md) for the Desktop scenario contract, and [Chrome MCP Performance And E2E](chrome-mcp-performance-e2e.md) for browser trace-based attribution.
 
+### Unified Audiobook Changes
+
+Audiobook changes can cross backend persistence, browser storage, Electron,
+native playback, and account admission. Use the domain-specific commands in
+[Backend Testing](backend-testing.md),
+[Frontend And Mobile Testing](frontend-mobile-testing.md), and
+[Desktop Runtime](desktop-runtime-release.md), then run the complete gate for
+the final touched area. Native background and visual acceptance remain separate
+from deterministic unit and integration coverage.
+
 ## Page Inference Rules
 
 Infer which page to verify based on the files you changed:

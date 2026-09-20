@@ -43,6 +43,9 @@ uv run pytest tests/integration/test_connection_lifecycle_postgres.py -m integra
 # and durable AUI input plus LISTEN/NOTIFY across connections.
 uv run pytest tests/integration/test_database_capabilities_postgres.py -m integration -v
 
+# Audiobook conditional writes, learning mutations, and exact-media publication on PostgreSQL
+uv run pytest tests/integration/test_audiobook_progress_postgres.py tests/integration/test_audiobook_study_basket_postgres.py tests/test_audiobook_prepared_assets.py -m integration -v
+
 # External provider checks only when explicitly intended
 uv run pytest -m external -v
 
@@ -119,6 +122,13 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 `pytest.ini` still declares a Postgres URL for environment defaults, but the default pytest fixture path is SQLite. Treat the fast integration layer as API/DI/persistence smoke coverage, not as proof of PostgreSQL-specific behavior.
 
 Do not use this layer as the only coverage for JSONB, TIMESTAMPTZ semantics, indexes, dialect-specific upserts, or PostgreSQL-only SQL. The lifecycle Postgres module accepts only `LUMORA_TEST_POSTGRES_URL`, safety-checks the host/database name, creates an isolated temporary schema, and removes that schema after the run. It must never target production.
+
+Audiobook progress and chapter-learning mutations use PostgreSQL-specific
+serialization in production. Their opt-in tests use the same loopback/rehearsal
+safety contract and must prove concurrent conditional writes, idempotent replay,
+rewinds, tombstone suppression, and explicit revival. Prepared-asset tests also
+exercise source-to-exact-asset associations and duplicate publication races on
+PostgreSQL. SQLite unit/integration coverage cannot replace this evidence.
 
 ## Session Isolation Caveat
 

@@ -63,6 +63,13 @@ const reader = response.body?.getReader();
 For `FormData`, do not set `Content-Type`; the runtime must add its multipart
 boundary.
 
+Authenticated explicit-media downloads must also use `authFetch` (or the
+platform adapter that delegates to the admitted main/native runtime). The
+caller owns streaming, cancellation, positive exact `Content-Length`, bounded
+size, SHA-256 verification, and atomic publication. A first-party URL is not a
+reason to bypass the shared authenticated transport; the Local-Only network
+contract still applies.
+
 ## Runtime And Account Scope
 
 The active API runtime includes the selected account and normalized backend
@@ -123,6 +130,14 @@ absolute deadline.
 Logout clears local tokens before waiting for the remote request. Account removal
 uses `removeAccountById` so the target session and rebuildable read cache are
 cleared without deleting explicit downloads or event outboxes.
+
+A durable explicit-download owner binding is not a cached login and never makes
+`isAuthenticated` true. It may admit only the matching retained media,
+metadata, progress, and learning outboxes after a display lease expires or the
+network is unavailable. Explicit logout/account switching synchronously revokes
+runtime/media admission before asynchronous teardown; returning to a matching
+verified owner can re-admit its retained records. See
+[Audiobook System](audiobook-system.md).
 
 ## Cancellation And Deadlines
 
@@ -204,7 +219,8 @@ ignored intermediate, not a source of truth.
 - Are access-token reads awaited?
 - Can a scope change or cancellation publish a late result?
 - Does the operation have a bounded deadline where required?
-- Are streaming, Blob, and multipart bodies handled through `authFetch`?
+- Are streaming, Blob, multipart, and authenticated download bodies handled through `authFetch` or the admitted native/main-process adapter?
+- Does explicit-download admission remain separate from authentication and revoke synchronously on account/runtime change?
 - Are user-visible failures mapped from stable status/code fields?
 - Does a successful mutation notify the correct cache domains once?
 - Do generated API types match the current backend schema?

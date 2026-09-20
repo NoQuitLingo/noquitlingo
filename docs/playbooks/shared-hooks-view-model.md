@@ -19,6 +19,13 @@ Use this playbook when extracting reusable Web/Mobile business logic.
 
 - `useWordExplainer` exposes explanation state and lookup actions.
 - `useAudioPlayer`, `useReadingTracker`, and content hooks should keep playback/progress/business state reusable while leaving controls and visual states to each app.
+- Audiobook deliberately shares pure identity/download/progress/Study Basket and
+  Current Activity primitives from `packages/shared`, while Web and Mobile keep
+  separate app-lived playback services. Browser `HTMLAudioElement`, Android
+  Media3, and Expo fallback have materially different lifetimes and native fact
+  contracts; forcing them behind one hook would make a shallow module. Share
+  presentation controls and pure state transitions, not physical player owners
+  or Podcast persistence.
 
 ## Zustand Selector Contracts
 

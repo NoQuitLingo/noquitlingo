@@ -16,11 +16,19 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Shelf item APIs: `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, `POST /api/shelf/items/{item_db_id}/open`.
 - Download APIs: `POST /api/shelf/items/{item_db_id}/download`, `GET /api/downloads`, `GET /api/downloads/{download_id}`, `POST /api/downloads/{download_id}/verify`, `DELETE /api/downloads/{download_id}`.
 - Managed learning-content import APIs: Reading one-shot `POST /api/content/uploads`; audiobook session create/list/get/chunk/complete/cancel under `/api/content/uploads/sessions`; claim history/get; and admin/local-operator `DELETE /api/content/uploads/assets/{asset_id}`. See `docs/playbooks/content-upload.md`.
+- RSS audiobook preview/subscription/refresh and the composed authenticated
+  Audio library live under `/api/content/audiobook`. This is an
+  audiobook-specific membership system, not a revival of the removed generic
+  content-source subscription API. See `docs/playbooks/audiobook-system.md`.
 
 ## Service / Router Boundaries
 
 - Source summary and local source library routes are in `app/api/routers/content_interfaces/source_subscriptions.py`.
-- Content-source subscription persistence was removed; runtime ownership/access uses `content_sources`, `source_items`, `source_item_units`, and `download_records`.
+- Generic content-source subscription persistence was removed; runtime
+  ownership/access uses `content_sources`, `source_items`, `source_item_units`,
+  and `download_records`. The domain-owned `audiobook_subscriptions` table is a
+  narrow exception for user membership in shared RSS audiobook editions; it
+  does not restore generic source subscriptions or attest device downloads.
 - Shelf mode capability tri-state is `native|derivable|unsupported`.
 - Upload lifecycle, deduplication, claims, filesystem publication, recovery, and removal belong to `app/services/content/upload/`; routers must not reproduce that orchestration.
 - Old `/sources` web/mobile routes redirect to `/nav`.
@@ -52,7 +60,7 @@ description: Use when changing source-summary, local source library, shelf-item 
 
 - File parsing for Reading EPUB, visual-reading ZIP/CBZ, and Audiobook catalog/unit metadata belongs to background content indexers, not `/nav` request paths.
 - `source_items` is the item-level index for books, comics, audiobooks, and podcast-adjacent source shelves.
-- `source_item_units` is the unit-level index for chapters/pages/tracks. Nav-facing continue, source-summary, catalog, units, and progress metadata paths should read this table instead of provider scans.
+- `source_item_units` is the unit-level index for chapters/pages/tracks. Nav-facing continue, source-summary, catalog, units, and progress metadata paths should read this table instead of provider scans. RSS audiobook units retain an immutable per-book ordinal and opaque stable `track_id`; feed order is separate presentation metadata, and removed units are tombstoned rather than recycled.
 - `content_index_states` stores per-scope generation/status/rerun state. Repeated scans are idempotent; stale cleanup only runs after successful scans and only for the latest generation.
 - Scanner-discovered managed uploads begin as `processing`. Reading and Audiobook indexers may select only processing items carrying canonical `ingest_origin=user_upload` provenance for their domain; ordinary catalog, bundle, unit, asset, and media reads still require `active`. The upload module activates the item only after format-specific ready invariants pass.
 - Manual rebuild command:
@@ -107,6 +115,11 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Shelf open guard: `/api/shelf/items/{item_db_id}/open` for `book` reading/sentence-study requires completed user-native download record.
 - Upload claims and original names are private to the claimant (or an admin inspecting a specific claim). Once ready, managed content is shared through `builtin:reading:local` or `builtin:audiobook:local` with authenticated users.
 - Audiobook catalog/detail/tracks/media routes keep operator-owned folders available to the unauthenticated Desktop loopback plane, but managed uploads are returned only to authenticated users. Managed audio and covers may also use live, scoped media tokens issued by the authenticated media-access route.
+- RSS audiobook library, feed commands, cover, media, transcript, and prepared-
+  download routes are authenticated and membership-filtered. Shared feed and
+  exact-transcript artifacts do not imply public user visibility. Device
+  download manifests remain client-owned and are never projected as backend
+  `download_records`.
 
 ## AI Intent Collections
 

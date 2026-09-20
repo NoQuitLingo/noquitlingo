@@ -1,8 +1,8 @@
-# LumoraLingo Current Activity Context
+# LumoraLingo Domain Language
 
-This file defines the language LumoraLingo uses to describe what a learner is doing now, what has just been confirmed, and how another feature may safely consume that description.
+This file defines LumoraLingo's Current Activity vocabulary and the shared language for listening and audio learning.
 
-**Architecture status:** This is the running V1 vocabulary and Consumer contract. The clean-cut migration in `docs/plans/2026-08-24-current-activity-context-architecture.md` has landed; legacy Current Context, Context Event, Derived Behavior Signal, and generalized Activity Behavior APIs have been removed.
+**Current Activity architecture status:** The Current Activity sections describe the running V1 vocabulary and Consumer contract. The clean-cut migration in `docs/plans/2026-08-24-current-activity-context-architecture.md` has landed; legacy Current Context, Context Event, Derived Behavior Signal, and generalized Activity Behavior APIs have been removed.
 
 ## Consumer Language
 
@@ -83,3 +83,37 @@ _Avoid_: DOM node, transient component instance
 **Analytics** is an independent, privacy-filtered persistent behavior stream. Its Web/Mobile persistence boundary keeps identifiers, counters, timing, enums, and controlled error codes while dropping full learning content, provider/backend messages, and secrets. It is not Current Activity Context and must not be used to reconstruct real-time activity.
 
 **Legacy Learning Context** refers only to the removed pre-migration package/API and historical documents. Do not restore it or introduce Current Context, Context Event, Derived Behavior Signal, `recentBehaviors`, or generalized Activity Behavior as separate Consumer products.
+
+## Audio Learning Language
+
+**Audiobook Edition**:
+A particular recording and reading order of a book. Two recordings of the same literary work are different Editions, even when their titles match.
+_Avoid_: Literary work, podcast show, downloaded copy
+
+**Audiobook Chapter**:
+An ordered listening unit within an Audiobook Edition, which may be a complete audio file or a bounded part of one. Its identity is independent of its current position in the chapter list.
+_Avoid_: Podcast episode, array index, audio file
+
+**Audiobook Subscription**:
+A learner's membership in an RSS audiobook's library entry, including interest in published chapter updates. It does not imply an audio download or automatic transcription.
+_Avoid_: Download, shared library ownership
+
+**Device Download**:
+An explicit copy of audio and its retained offline context on one device. A copy on a server or another device is not this device's Download.
+_Avoid_: Subscription, disposable read cache, server mirror
+
+**Audio Revision**:
+A particular version of the audio bytes underlying a Chapter or episode. A matching URL, title, or duration alone does not prove a matching Revision.
+_Avoid_: Feed refresh time, transcript revision, chapter order
+
+**Prepared Transcript**:
+Retained, time-aligned text associated with an Audio Revision. Realtime captions are not automatically a Prepared Transcript.
+_Avoid_: Live CC, transcription job, book text without audio alignment
+
+**Listen**:
+Continuous playback of an audiobook or podcast, optionally accompanied by prepared text. It is distinct from deliberate sentence-level practice.
+_Avoid_: Source type, download mode
+
+**Intensive Listening**:
+Transcript-backed practice using replay, masked or visible text, lookup, and learning selections. It describes how a learner studies audio, not whether that audio came from a podcast or an audiobook.
+_Avoid_: Podcast-only mode, separate Focus mode, Live CC

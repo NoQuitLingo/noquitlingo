@@ -152,6 +152,51 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Current non-Android native `Live CC` uses the existing `expo-audio` player, `AudioService.startLiveCaptionSampleStream`, and `mobileLiveCaptionController.ts` to stream playback samples to the backend realtime-caption WebSocket proxy; keep it gated to a playable audio URI plus native sampling support. Android must not use `expo-audio` sampling because it is Visualizer-backed waveform data rather than decoded PCM; Android Live CC uses the `apps/mobile/modules/lumora-media3-audio` Media3 PCM tap and mirrors playback pause/resume/seek/rate changes from the normal Podcast player.
 - Live CC is not an Intensive Listening mode and should not be shown inside the transcript-backed player.
 
+## Mobile Audiobook Playback and Offline Contract
+
+- Normal audiobook listening is app-lived in
+  `AudiobookPlaybackService`, not owned by
+  `app/audiobook/[bookId].tsx`. The route selects a stable chapter and renders
+  state from `useAudiobookPlayback`; leaving the route must not stop the owner.
+- `MobileAudioOwnership` arbitrates Podcast normal, audiobook normal, and
+  Intensive playback with monotonic generations. Publish the replacement before
+  stopping the displaced owner. A stale release cannot clear the replacement,
+  and same-physical-owner replacement rotates generation without stopping audio.
+- Android audiobook queues use the existing Media3 foreground service with
+  `mediaKind="audiobook_chapter"`, opaque `track_id`, book identity, exact media
+  revision, clipping offsets, metadata, and an account-scoped cache key. Keep
+  Podcast v2 cache/session identity unchanged. The native queue owns screen-off
+  auto-next and persists progress facts while JS is suspended.
+- Native audiobook facts are acknowledged only after
+  `AudiobookProgressService` has staged them durably in the matching account's
+  progress outbox. Never acknowledge another account's fact or make native
+  snapshots a second progress authority.
+- iOS and non-Media3 fallback use app-lived `expo-audio`, background audio mode,
+  lock-screen metadata, chapter clipping, and queue callbacks. Expo reports the
+  absolute physical-file position for a clipped shared file; subtract
+  `startTimeSeconds` before publishing chapter-relative state. Physical-device
+  unattended iOS background auto-next remains a release qualification item.
+- `AudiobookDownloadService` stores exact-verified audio and retained
+  metadata/cover/transcript in account-hashed document directories. Its
+  `progress-v1.json` and `learning-v1.json` outboxes are separate from removable
+  audio. Missing/nonpositive/oversized/mismatched content length fails before a
+  record becomes ready, and failed index publication deletes the payload.
+- A verified explicit-download binding can expose only that owner's retained
+  audiobook while server auth is unavailable. It is not login. Explicit logout
+  or account switch withdraws UI, Media3/cache, playback, and task admission
+  synchronously before old-scope async cleanup completes.
+- Mobile Book Details stays cover-first. Subscribed, Play, Download all, and
+  Remove downloads share one stable toolbar; Chapters owns per-item/bulk status,
+  cancellation, retry, and removal. There is no separate audiobook Downloads
+  route. Intensive remains transcript-backed and does not gain Podcast Live CC
+  or Clip Plans.
+
+Native contract changes must be compiled/tested through the Media3 module gate.
+Do not run Expo prebuild, reinstall a client, clear app data, or regenerate
+native projects merely to run the focused native unit suite. Device automation
+and screenshots follow the permissions in
+[Mobile Podcast Android Media3 Automation](mobile-podcast-android-media3-automation.md).
+
 ## Activity Snapshot Preparation
 
 - Shared Reading, Sentence Study/Review, and media activity builders prepare normalized text and first-match index lookup once per immutable input array. Replace the array when text, indices or segment timings change; do not mutate an entry in place.

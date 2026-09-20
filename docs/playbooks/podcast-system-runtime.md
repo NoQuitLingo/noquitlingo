@@ -227,6 +227,31 @@ flowchart LR
 - Downloads badge source of truth is `PodcastContext.offlineEpisodes` (not direct `localStorage.offline_episodes`).
 - Podcast surfaces that render many backend artwork URLs must use the shared `PodcastArtworkImage` queue. Keep artwork low-priority and bounded so slow cache misses cannot occupy every HTTP/1.1 connection and block navigation-critical API requests.
 
+## Cross-Domain Audio Ownership and Offline Admission
+
+- Podcast normal playback, audiobook normal playback, and Intensive Listening
+  participate in one process-wide playback coordinator on Web and Mobile. Claims
+  are generation-fenced: publish the replacement before stopping the displaced
+  owner, and never let a late release clear the replacement. Reusing one
+  physical owner rotates generation without stopping it. Account/runtime change
+  withdraws playback synchronously. Leaving Intensive may restore displaced
+  owner visibility, but never restarts it without current domain play intent.
+- This shares playback mechanics only. Podcast retains
+  `podcast_episode_progress`, ordered session-v2 ingest, Podcast cache keys,
+  downloads, Clip Plans, and Live CC. Audiobook routes typed
+  `audiobook_chapter` facts to `content_progress_cursors` and an exact-revision
+  cache. Never translate either domain into the other's persistence records.
+- An explicit offline copy is governed by a durable owner binding, not by the
+  rebuildable client-read cache or cached-session display lease. Lease expiry,
+  network loss, backend outage, or ordinary refresh failure must not hide an
+  already retained copy. Explicit logout/account switching withdraws that owner
+  immediately and fails closed. The binding neither authenticates a user nor
+  authorizes a server request.
+- Audiobook uses the same admission principle but keeps its exact-byte manifest,
+  progress outbox, and learning outbox domain-owned. Do not migrate Podcast
+  downloads or session authority through the audiobook schema. See
+  [Audiobook System](audiobook-system.md).
+
 ## Current Activity authority
 
 - Favorites, subscriptions, and playlist mutations publish Current Activity Facts only after the accepted API or persisted-store boundary. IDs are required; bounded Episode, Feed, and Playlist titles may enrich the resource.

@@ -225,6 +225,16 @@ Do not prefetch the whole library or extend authentication leases.
 Explicit audio downloads, full documents, playback caches, and local source files
 are separate stores. Cache settings and cleanup must preserve them.
 
+An explicit-download owner binding can admit only its matching retained media,
+allowlisted metadata, transcript snapshot, progress outbox, and learning outbox
+after the authentication display lease expires. That is not a stale
+`ClientReadCache` hit, does not renew the lease, and does not authorize a server
+request. The ordinary audiobook catalog remains cache/auth governed; its
+**On this device** projection may instead be synthesized from verified download
+manifests. Explicit logout/account switching revokes this media admission even
+though file deletion remains a separate user action. See
+[Audiobook System](audiobook-system.md).
+
 ## Storage Adapters
 
 | Platform | JSON/index           | Files                                         | Cross-owner notification                                               |
