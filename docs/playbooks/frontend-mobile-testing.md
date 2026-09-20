@@ -108,25 +108,30 @@ pnpm --filter @lumoralingo/mobile test:e2e
 Choose the affected client boundaries below, then run `pnpm test:ci` once over
 the final Web/Mobile range.
 
-| Boundary                                              | Required coverage                                                               |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Shared identity, progress, learning, Current Activity | Focused `@lumoralingo/shared` tests                                             |
-| Web playback and Book Details                         | Focused playback, Book Details, and library tests plus Web typecheck/lint/build |
-| Web retained media                                    | PWA worker owner-admission, `HEAD`, `206`, `416`, and revocation scenario       |
-| Mobile playback, outboxes, and downloads              | Focused audiobook service tests plus full Mobile Vitest/Jest gates              |
-| Account handoff                                       | Synchronous admission withdrawal and late-callback generation fencing           |
+| Boundary                                              | Required coverage                                                                                                                 |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Shared identity, progress, learning, Current Activity | Focused `@lumoralingo/shared` tests                                                                                               |
+| Web playback and Book Details                         | Focused playback, Book Details, and library tests plus Web typecheck/lint/build                                                   |
+| Browser audiobook scope / Desktop retained media      | Browser download absence and normal PWA behavior; Desktop capability/direct/relay transfers, `HEAD`, `206`, `416`, and retirement |
+| Mobile playback, outboxes, and downloads              | Focused audiobook service tests plus full Mobile Vitest/Jest gates                                                                |
+| Account handoff                                       | Synchronous admission withdrawal and late-callback generation fencing                                                             |
 
 ```powershell
 pnpm --filter @lumoralingo/shared test
 pnpm --filter @lumoralingo/web test src/context/AudiobookPlaybackContext.test.tsx src/views/audiobook/AudiobookBookDetailsView.test.tsx src/views/audiobook/AudiobookLibraryView.test.tsx
 pnpm --filter @lumoralingo/mobile test src/services/AudiobookPlaybackService.test.ts src/services/AudiobookProgressService.test.ts src/services/AudiobookDownloadService.test.ts src/services/AudiobookStudyBasketService.test.ts src/services/MobileAudioOwnership.test.ts
-pnpm exec playwright test --config apps/web/playwright.pwa.config.ts apps/web/e2e-pwa/audiobook-offline-worker.spec.ts
+pnpm exec playwright test --config apps/web/playwright.pwa.config.ts apps/web/e2e-pwa/audiobook-browser-scope.spec.ts
 ```
 
 Use [Desktop Runtime](desktop-runtime-release.md) for Electron checks and
 [Media3 automation](mobile-podcast-android-media3-automation.md) for native
 background qualification. Storybook is visual evidence only; it does not prove
-offline storage or background playback.
+offline storage or background playback. Exercise publisher redirects, omitted
+credentials, unknown-length completion, truncation, cancellation, storage errors,
+one broken-link refresh, and bounded relay separately. Real backend/provider/
+proxy/ASR boundaries are required to establish direct transfer and URL-first
+transcription; transport mocks do not establish native network or suspended-JS
+behavior.
 
 Put a focused Vitest file filter directly after the script name. Pass
 `--verbose` when detailed passing output is useful. Install Playwright Chromium

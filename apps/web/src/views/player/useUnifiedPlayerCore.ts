@@ -293,7 +293,7 @@ export function useUnifiedPlayerCore(options: {
         const matchingLocalUrl = matchingOffline ? localAudioUrl : null;
         const media = matchingLocalUrl
           ? {
-              media_revision: matchingOffline!.mediaRevision,
+              source_revision: matchingOffline!.sourceRevision ?? null,
               audio_url: matchingLocalUrl,
             }
           : await audiobookApi.getTrackMediaAccess(
@@ -338,7 +338,8 @@ export function useUnifiedPlayerCore(options: {
             author: book.author ?? undefined,
             track_id: chapter.track_id,
             track_index: chapter.track_index,
-            media_revision: media.media_revision,
+            media_revision:
+              matchingOffline?.mediaRevision ?? media.source_revision,
             subtitle_revision: transcript.transcript_revision ?? "missing",
             transcript_status: transcript.status,
             track_count: book.chapters.length,
@@ -363,6 +364,12 @@ export function useUnifiedPlayerCore(options: {
           { signal: controller.signal },
         );
         while (!controller.signal.aborted) {
+          if (transcript.source_revision !== media.source_revision) {
+            // A refreshed feed must not attach new-recording text to a retained
+            // old file. Keep its immutable snapshot, or require source refresh.
+            if (!hasOfflineBundle) throw new Error("audiobook_source_changed");
+            break;
+          }
           if (transcript.status === "ready" || !hasOfflineBundle) {
             setRssState({
               identity,

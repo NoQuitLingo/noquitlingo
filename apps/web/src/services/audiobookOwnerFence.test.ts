@@ -20,7 +20,7 @@ describe("audiobook owner fence", () => {
     vi.clearAllMocks();
   });
 
-  it("withdraws task, service-worker, and Desktop admission for the old owner", () => {
+  it("withdraws task and Desktop admission without a browser audio worker", () => {
     const postMessage = vi.fn();
     const revokeAudiobookDownloadOwner = vi.fn().mockResolvedValue(true);
     Object.defineProperty(navigator, "serviceWorker", {
@@ -35,10 +35,10 @@ describe("audiobook owner fence", () => {
     signalAudiobookOwnerRevocation("backend/account-a");
 
     expect(mocks.removeTasks).toHaveBeenCalledWith("backend/account-a");
-    expect(postMessage).toHaveBeenCalledWith({
-      type: "LUMORA_AUDIOBOOK_OWNER_REVOKE",
-      scopeHash: audiobookOwnerScopeHash("backend/account-a"),
-    });
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(audiobookOwnerScopeHash("backend/account-a")).toMatch(
+      /^[a-f0-9]{24}$/,
+    );
     expect(revokeAudiobookDownloadOwner).toHaveBeenCalledWith({
       ownerScope: "backend/account-a",
     });

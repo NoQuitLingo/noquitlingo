@@ -1247,17 +1247,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/content/audiobook/books/{book_id}/chapters/{track_id}/prepare-download": {
+    "/api/content/audiobook/books/{book_id}/chapters/{track_id}/download-source": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get Rss Audiobook Download Source */
+        get: operations["get_rss_audiobook_download_source_api_content_audiobook_books__book_id__chapters__track_id__download_source_get"];
         put?: never;
-        /** Prepare Rss Audiobook Download */
-        post: operations["prepare_rss_audiobook_download_api_content_audiobook_books__book_id__chapters__track_id__prepare_download_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1275,6 +1275,23 @@ export interface paths {
         get: operations["get_rss_audiobook_media_access_api_content_audiobook_books__book_id__chapters__track_id__media_access_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/books/{book_id}/chapters/{track_id}/refresh-media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Rss Audiobook Chapter Media */
+        post: operations["refresh_rss_audiobook_chapter_media_api_content_audiobook_books__book_id__chapters__track_id__refresh_media_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4941,6 +4958,31 @@ export interface components {
             /** Media Revision */
             media_revision?: string | null;
         };
+        /** AudiobookDownloadSourceResponse */
+        AudiobookDownloadSourceResponse: {
+            /** Book Id */
+            book_id: string;
+            /** Track Id */
+            track_id: string;
+            /** Track Index */
+            track_index: number;
+            /**
+             * Source Revision
+             * @description Publisher metadata revision, not an audio checksum
+             */
+            source_revision: string;
+            /** Audio Url */
+            audio_url: string;
+            /** Relay Url */
+            relay_url?: string | null;
+            /**
+             * Content Length
+             * @description Publisher-declared length; clients verify the actual transfer
+             */
+            content_length?: number | null;
+            /** Content Type */
+            content_type?: string | null;
+        };
         /** AudiobookFeedPreviewChapter */
         AudiobookFeedPreviewChapter: {
             /** Preview Id */
@@ -5092,14 +5134,6 @@ export interface components {
             /** Expires In */
             expires_in: number;
         };
-        /** AudiobookPrepareRequest */
-        AudiobookPrepareRequest: {
-            /**
-             * Force
-             * @default false
-             */
-            force: boolean;
-        };
         /** AudiobookProgressUpsertRequest */
         AudiobookProgressUpsertRequest: {
             /**
@@ -5161,16 +5195,24 @@ export interface components {
             track_id: string;
             /** Track Index */
             track_index: number;
-            /** Media Revision */
-            media_revision: string;
+            /**
+             * Source Revision
+             * @description Publisher metadata revision, not an audio checksum
+             */
+            source_revision: string;
             /** Audio Url */
             audio_url: string;
-            /** Download Url */
-            download_url: string;
-            /** Content Length */
+            /** Relay Url */
+            relay_url?: string | null;
+            /**
+             * Content Length
+             * @description Publisher-declared length; clients verify the actual transfer
+             */
             content_length?: number | null;
             /** Content Type */
             content_type?: string | null;
+            /** Download Source Url */
+            download_source_url: string;
             /** Expires In */
             expires_in: number;
         };
@@ -5178,8 +5220,8 @@ export interface components {
         AudiobookTrackTranscriptResponse: {
             /** Track Id */
             track_id: string;
-            /** Media Revision */
-            media_revision?: string | null;
+            /** Source Revision */
+            source_revision?: string | null;
             /** Transcript Revision */
             transcript_revision?: string | null;
             /**
@@ -14702,7 +14744,41 @@ export interface operations {
             };
         };
     };
-    prepare_rss_audiobook_download_api_content_audiobook_books__book_id__chapters__track_id__prepare_download_post: {
+    get_rss_audiobook_download_source_api_content_audiobook_books__book_id__chapters__track_id__download_source_get: {
+        parameters: {
+            query: {
+                media_token: string;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookDownloadSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_rss_audiobook_media_access_api_content_audiobook_books__book_id__chapters__track_id__media_access_get: {
         parameters: {
             query?: never;
             header?: {
@@ -14714,11 +14790,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AudiobookPrepareRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -14740,7 +14812,7 @@ export interface operations {
             };
         };
     };
-    get_rss_audiobook_media_access_api_content_audiobook_books__book_id__chapters__track_id__media_access_get: {
+    refresh_rss_audiobook_chapter_media_api_content_audiobook_books__book_id__chapters__track_id__refresh_media_post: {
         parameters: {
             query?: never;
             header?: {

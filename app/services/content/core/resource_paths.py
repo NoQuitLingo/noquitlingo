@@ -20,7 +20,6 @@ class ContentResourcePaths:
     parsed_epub_artifacts: Path
     cover_cache: Path
     comic_page_cache: Path
-    rss_audiobook_audio: Path
     rss_audiobook_transcripts: Path
     manifest_cache: Path
     transcription_staging: Path
@@ -45,7 +44,6 @@ class ContentResourcePaths:
             parsed_epub_artifacts=root_path / "cache" / "epub-artifacts",
             cover_cache=root_path / "cache" / "covers",
             comic_page_cache=root_path / "cache" / "comic-pages",
-            rss_audiobook_audio=(root_path / "cache" / "rss-audiobook-audio"),
             rss_audiobook_transcripts=(
                 root_path / "cache" / "rss-audiobook-transcripts"
             ),
@@ -72,7 +70,6 @@ class ContentResourcePaths:
             self.parsed_epub_artifacts,
             self.cover_cache,
             self.comic_page_cache,
-            self.rss_audiobook_audio,
             self.rss_audiobook_transcripts,
             self.manifest_cache,
             self.transcription_staging,

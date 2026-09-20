@@ -179,96 +179,11 @@ def upgrade() -> None:
     )
 
     op.create_table(
-        "audiobook_audio_assets",
-        sa.Column("id", sa.Text(), nullable=False),
-        sa.Column("book_id", sa.String(length=80), nullable=False),
-        sa.Column("track_id", sa.String(length=80), nullable=False),
-        sa.Column("source_revision", sa.String(length=64), nullable=False),
-        sa.Column("media_revision", sa.String(length=64), nullable=True),
-        sa.Column(
-            "status",
-            sa.String(length=20),
-            server_default="preparing",
-            nullable=False,
-        ),
-        sa.Column("storage_key", sa.Text(), nullable=True),
-        sa.Column("byte_size", sa.BigInteger(), nullable=True),
-        sa.Column("content_type", sa.String(length=160), nullable=True),
-        sa.Column("failure_code", sa.String(length=80), nullable=True),
-        sa.Column("lease_token", sa.String(length=64), nullable=True),
-        sa.Column("lease_expires_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("last_used_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.func.now(),
-            nullable=False,
-        ),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.func.now(),
-            nullable=False,
-        ),
-        sa.CheckConstraint(
-            "status IN ('preparing', 'ready', 'failed')",
-            name="ck_audiobook_audio_assets_status",
-        ),
-        sa.PrimaryKeyConstraint("id"),
-    )
-    op.create_index(
-        "uq_audiobook_audio_assets_active_source",
-        "audiobook_audio_assets",
-        ["book_id", "track_id", "source_revision"],
-        unique=True,
-        postgresql_where=sa.text("status = 'preparing'"),
-        sqlite_where=sa.text("status = 'preparing'"),
-    )
-    op.create_index(
-        "uq_audiobook_audio_assets_exact_revision",
-        "audiobook_audio_assets",
-        ["book_id", "track_id", "media_revision"],
-        unique=True,
-        postgresql_where=sa.text("status = 'ready' AND media_revision IS NOT NULL"),
-        sqlite_where=sa.text("status = 'ready' AND media_revision IS NOT NULL"),
-    )
-    op.create_index(
-        "idx_audiobook_audio_assets_source",
-        "audiobook_audio_assets",
-        ["book_id", "track_id", "source_revision", "created_at"],
-        unique=False,
-    )
-    op.create_index(
-        "idx_audiobook_audio_assets_last_used",
-        "audiobook_audio_assets",
-        ["last_used_at"],
-        unique=False,
-    )
-
-    op.create_table(
-        "audiobook_audio_sources",
-        sa.Column("book_id", sa.String(length=80), nullable=False),
-        sa.Column("track_id", sa.String(length=80), nullable=False),
-        sa.Column("source_revision", sa.String(length=64), nullable=False),
-        sa.Column("audio_asset_id", sa.Text(), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["audio_asset_id"], ["audiobook_audio_assets.id"], ondelete="CASCADE"
-        ),
-        sa.PrimaryKeyConstraint("book_id", "track_id", "source_revision"),
-    )
-    op.create_index(
-        "ix_audiobook_audio_sources_audio_asset_id",
-        "audiobook_audio_sources",
-        ["audio_asset_id"],
-    )
-
-    op.create_table(
         "audiobook_prepared_transcripts",
         sa.Column("id", sa.Text(), nullable=False),
-        sa.Column("audio_asset_id", sa.Text(), nullable=False),
         sa.Column("book_id", sa.String(length=80), nullable=False),
         sa.Column("track_id", sa.String(length=80), nullable=False),
-        sa.Column("media_revision", sa.String(length=64), nullable=False),
+        sa.Column("source_revision", sa.String(length=64), nullable=False),
         sa.Column("transcript_revision", sa.String(length=64), nullable=False),
         sa.Column(
             "language", sa.String(length=35), server_default="und", nullable=False
@@ -287,15 +202,7 @@ def upgrade() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
-        sa.ForeignKeyConstraint(
-            ["audio_asset_id"], ["audiobook_audio_assets.id"], ondelete="CASCADE"
-        ),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint(
-            "audio_asset_id",
-            "language",
-            name="uq_audiobook_prepared_transcripts_asset_language",
-        ),
     )
     op.create_index(
         "idx_audiobook_prepared_transcripts_track",
@@ -306,7 +213,7 @@ def upgrade() -> None:
     op.create_index(
         "uq_audiobook_prepared_transcripts_revision",
         "audiobook_prepared_transcripts",
-        ["book_id", "track_id", "media_revision", "transcript_revision"],
+        ["book_id", "track_id", "source_revision", "language", "transcript_revision"],
         unique=True,
     )
 
@@ -341,8 +248,6 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("audiobook_progress_mutations")
     op.drop_table("audiobook_prepared_transcripts")
-    op.drop_table("audiobook_audio_sources")
-    op.drop_table("audiobook_audio_assets")
     op.drop_table("audiobook_subscriptions")
     op.drop_table("audiobook_feed_aliases")
     op.drop_table("audiobook_feeds")

@@ -1,5 +1,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import BackgroundTasks, HTTPException, Request, Response
@@ -192,6 +194,136 @@ def _rss_source(*, media_revision: str = "a" * 64):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_rss_media_access_is_direct_and_download_capability_does_not_renew_it(
+    monkeypatch, enabled
+):
+    source = _rss_source()
+    module = SimpleNamespace(
+        acquire_track_media=AsyncMock(return_value=source),
+        resolve_track_for_user=AsyncMock(return_value=source),
+    )
+    monkeypatch.setattr(router, "_feed_module", lambda _factory: module)
+    monkeypatch.setattr(router.settings, "AUDIOBOOK_RSS_RELAY_ENABLED", enabled)
+    passthrough = AsyncMock(
+        side_effect=AssertionError("Metadata must not transfer audio")
+    )
+    monkeypatch.setattr(router, "remote_audio_passthrough_response", passthrough)
+    response = Response()
+    access = await router.get_rss_audiobook_media_access(
+        source.book_id,
+        source.track_id,
+        response,
+        user_id="member",
+        session_factory=object(),
+    )
+    assert access.audio_url == source.enclosure_url
+    assert access.source_revision == source.media_revision
+    assert bool(access.relay_url) is enabled
+    assert response.headers["cache-control"] == "private, no-store"
+    token = parse_qs(urlsplit(access.download_source_url).query)["media_token"][0]
+    # A capability lookup must not mint a successor token.
+    monkeypatch.setattr(
+        router,
+        "create_rss_audiobook_playback_token",
+        lambda **_kwargs: pytest.fail("Token renewed"),
+    )
+    approved = await router.get_rss_audiobook_download_source(
+        source.book_id,
+        source.track_id,
+        Response(),
+        media_token=token,
+        session_factory=object(),
+    )
+    assert approved.audio_url == access.audio_url
+    assert approved.relay_url == access.relay_url
+    assert "download_source_url" not in approved.model_dump()
+    passthrough.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_relay_disabled_rejects_even_previously_issued_capabilities(monkeypatch):
+    source = _rss_source()
+    monkeypatch.setattr(router.settings, "AUDIOBOOK_RSS_RELAY_ENABLED", True)
+    access = router._rss_media_access(source, "member")
+    token = parse_qs(urlsplit(access.relay_url).query)["media_token"][0]
+    monkeypatch.setattr(router.settings, "AUDIOBOOK_RSS_RELAY_ENABLED", False)
+    upstream = AsyncMock(side_effect=AssertionError("Disabled relay reached publisher"))
+    monkeypatch.setattr(router, "remote_audio_passthrough_response", upstream)
+    with pytest.raises(HTTPException) as error:
+        await router.stream_rss_audiobook_chapter(
+            source.book_id,
+            source.track_id,
+            Request({"type": "http", "method": "GET", "path": "/audio", "headers": []}),
+            media_token=token,
+            download=True,
+            session_factory=object(),
+        )
+    assert error.value.status_code == 403
+    assert error.value.code == "audiobook.relay.disabled"
+    upstream.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("disabled", [True, False])
+async def test_rss_media_errors_survive_application_error_serialization(
+    monkeypatch, disabled
+):
+    from fastapi import FastAPI
+    import httpx
+    from app.app_factory import register_exception_handlers
+
+    source = _rss_source()
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.include_router(router.router)
+    app.dependency_overrides[router.get_async_session_factory] = lambda: object()
+    monkeypatch.setattr(router.settings, "AUDIOBOOK_RSS_RELAY_ENABLED", not disabled)
+    monkeypatch.setattr(
+        router,
+        "verify_rss_audiobook_playback_token",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            user_id="member", media_revision="old-source"
+        ),
+    )
+    monkeypatch.setattr(
+        router,
+        "_feed_module",
+        lambda _factory: SimpleNamespace(
+            resolve_track_for_user=AsyncMock(return_value=source)
+        ),
+    )
+    endpoint = "audio" if disabled else "download-source"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get(
+            f"/api/content/audiobook/books/{source.book_id}/chapters/{source.track_id}/{endpoint}",
+            params={"media_token": "fixture-capability"},
+        )
+    assert response.status_code == (403 if disabled else 409)
+    assert response.json()["error"] == (
+        "audiobook.relay.disabled" if disabled else "audiobook.chapter.changed"
+    )
+
+
+@pytest.mark.asyncio
+async def test_download_capability_is_chapter_bound(monkeypatch):
+    source = _rss_source()
+    access = router._rss_media_access(source, "member")
+    token = parse_qs(urlsplit(access.download_source_url).query)["media_token"][0]
+    with pytest.raises(HTTPException) as error:
+        await router.get_rss_audiobook_download_source(
+            source.book_id,
+            "atrk_" + "d" * 32,
+            Response(),
+            media_token=token,
+            session_factory=object(),
+        )
+    assert error.value.status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_rss_audio_stream_forwards_range_only_after_membership_check(monkeypatch):
     source = _rss_source()
 
@@ -203,10 +335,6 @@ async def test_rss_audio_stream_forwards_range_only_after_membership_check(monke
                 "track_id": source.track_id,
             }
             return source
-
-    class _AssetService:
-        async def ready_for_revision(self, **_kwargs):
-            return None
 
     observed = {}
 
@@ -226,9 +354,7 @@ async def test_rss_audio_stream_forwards_range_only_after_membership_check(monke
         ),
     )
     monkeypatch.setattr(router, "_feed_module", lambda _factory: _FeedModule())
-    monkeypatch.setattr(
-        router, "_audio_asset_service", lambda _factory: _AssetService()
-    )
+    monkeypatch.setattr(router.settings, "AUDIOBOOK_RSS_RELAY_ENABLED", True)
     monkeypatch.setattr(router, "remote_audio_passthrough_response", _passthrough)
     request = Request(
         {
@@ -255,6 +381,7 @@ async def test_rss_audio_stream_forwards_range_only_after_membership_check(monke
 
 @pytest.mark.asyncio
 async def test_rss_audio_stream_fails_closed_for_revoked_membership(monkeypatch):
+    monkeypatch.setattr(router.settings, "AUDIOBOOK_RSS_RELAY_ENABLED", True)
     source = _rss_source()
 
     class _FeedModule:
@@ -289,7 +416,7 @@ async def test_rss_audio_stream_fails_closed_for_revoked_membership(monkeypatch)
 
 
 @pytest.mark.asyncio
-async def test_rss_audio_stream_rejects_stale_revision_without_exact_asset(
+async def test_rss_audio_stream_rejects_stale_source_revision(
     monkeypatch,
 ):
     source = _rss_source(media_revision="b" * 64)
@@ -297,10 +424,6 @@ async def test_rss_audio_stream_rejects_stale_revision_without_exact_asset(
     class _FeedModule:
         async def resolve_track_for_user(self, **_kwargs):
             return source
-
-    class _AssetService:
-        async def ready_for_source(self, **_kwargs):
-            return None
 
     monkeypatch.setattr(
         router,
@@ -310,9 +433,7 @@ async def test_rss_audio_stream_rejects_stale_revision_without_exact_asset(
         ),
     )
     monkeypatch.setattr(router, "_feed_module", lambda _factory: _FeedModule())
-    monkeypatch.setattr(
-        router, "_audio_asset_service", lambda _factory: _AssetService()
-    )
+    monkeypatch.setattr(router.settings, "AUDIOBOOK_RSS_RELAY_ENABLED", True)
     request = Request(
         {"type": "http", "method": "GET", "path": "/audio", "headers": []}
     )
@@ -331,7 +452,7 @@ async def test_rss_audio_stream_rejects_stale_revision_without_exact_asset(
 
 
 @pytest.mark.asyncio
-async def test_rss_progress_accepts_retained_exact_asset_after_feed_change(
+async def test_rss_progress_accepts_retained_source_revision_after_feed_change(
     db_session,
     monkeypatch,
 ):
@@ -341,15 +462,7 @@ async def test_rss_progress_accepts_retained_exact_asset_after_feed_change(
         async def resolve_track_for_user(self, **_kwargs):
             return source
 
-    class _AssetService:
-        async def ready_for_revision(self, **kwargs):
-            assert kwargs["media_revision"] == "a" * 64
-            return SimpleNamespace(media_revision="a" * 64)
-
     monkeypatch.setattr(router, "_feed_module", lambda _factory: _FeedModule())
-    monkeypatch.setattr(
-        router, "_audio_asset_service", lambda _factory: _AssetService()
-    )
 
     saved = await router.upsert_audiobook_progress(
         source.book_id,

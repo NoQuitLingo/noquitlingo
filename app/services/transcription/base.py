@@ -18,6 +18,10 @@ class BaseTranscriptionEngine(ABC):
     must implement this interface to ensure consistent behavior.
     """
 
+    # URL-capable providers fetch public audio themselves. File-only engines
+    # remain the conservative default; callers own temporary-file acquisition.
+    supports_url_input: bool = False
+
     @property
     @abstractmethod
     def name(self) -> str:

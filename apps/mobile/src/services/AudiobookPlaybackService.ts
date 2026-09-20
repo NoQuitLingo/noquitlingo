@@ -193,7 +193,7 @@ class AudiobookPlaybackService {
       origin: "remote",
       mediaRevision:
         retained?.mediaRevision ??
-        (access && "media_revision" in access ? access.media_revision : null),
+        (access && "source_revision" in access ? access.source_revision : null),
       uri: retained?.storageRef ?? absoluteUrl(access!.audio_url),
       nextTrackId: retained?.nextTrackId,
     };

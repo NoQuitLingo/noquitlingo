@@ -191,6 +191,25 @@ async def test_cancellation_while_queued_is_terminal_and_releases_reservation(
 
 
 @pytest.mark.asyncio
+async def test_queued_job_has_a_deadline_and_releases_its_reservation(
+    target,
+    audiobook_transcription_service,
+    monkeypatch,
+):
+    service = audiobook_transcription_service
+    monkeypatch.setattr(module, "LEASE_SECONDS", 0.05)
+    blocker = service.limiter.try_reserve()
+    await blocker.wait_for_start()
+    accepted = await service.accept(target, "u")
+    try:
+        assert not await service.run(accepted, target, None)
+        assert (await service.latest(target.resource_key)).error_code == "busy"
+        assert service.limiter.reserved_count == 1
+    finally:
+        await blocker.release()
+
+
+@pytest.mark.asyncio
 async def test_heartbeat_keeps_queued_job_live(
     target, audiobook_transcription_service, monkeypatch
 ):

@@ -182,9 +182,11 @@ clearing are separate operations.
 - Retained audiobook APIs: `storeAudiobookDownload`,
   `cancelAudiobookDownload`, `removeAudiobookDownload`,
   `hasAudiobookDownload`, `admitAudiobookDownloadOwner`, and
-  `revokeAudiobookDownloadOwner`. The renderer sends identity, approved URL,
-  expected exact length, and progress callbacks; audio bytes never cross IPC as
-  base64 or a whole-buffer result.
+  `revokeAudiobookDownloadOwner`. The renderer sends chapter/source identity,
+  a signed same-backend `download-source` capability, and progress callbacks.
+  Main returns observed size, locally computed SHA-256, type, and an opaque
+  storage handle; progress totals may be unknown. Audio bytes never cross IPC
+  as base64 or a whole-buffer result.
 
 ## Main Process Structure
 
@@ -192,8 +194,10 @@ clearing are separate operations.
   - `ipcWindowSystemHandlers.ts`
   - `ipcTaskRuntimeHandlers.ts`
   - `ipcFileHandlers.ts`
-  - `audiobookDownloadIpc.ts` for retained exact-byte audiobook storage and the
-    range-capable local protocol
+  - `audiobookDownloadIpc.ts` for capability approval, retained audiobook
+    storage, and the range-capable local protocol
+  - `audiobookPublisherTransport.ts` for credential-free, DNS-pinned public
+    publisher requests and redirect validation
 - Backend lifecycle orchestration lives in `backendLifecycle.ts`.
 
 ## Security Guardrails
@@ -203,10 +207,14 @@ clearing are separate operations.
 - Privileged IPC validates sender origin + main frame.
 - File-system IPC only accepts absolute paths under approved roots (`downloads/documents/desktop/temp/userData`).
 - Audiobook retention is narrower than generic file IPC. Main accepts only
-  credential-free HTTP(S) URLs on the active same-backend
-  `/api/content/audiobook/` path, validates sender/frame and owner admission,
-  uses opaque owner/chapter tokens, and rejects path/symlink escape. The
-  renderer cannot choose a destination path.
+  signed chapter-scoped `download-source` capabilities on the active backend,
+  validates sender/frame, owner admission, and the returned source identity,
+  then downloads from the publisher with public DNS validation/pinning at every
+  redirect. No renderer headers, app cookies, or bearer tokens reach publishers.
+  Only a capability-approved relay may be attempted, once, after an eligible
+  network/access failure. Storage, cancellation, invalid files, and unsafe URLs
+  do not relay. Main uses opaque owner/chapter tokens, rejects path/symlink
+  escape, and never accepts renderer-selected destinations.
 - `app.enableSandbox()` runs before `app.whenReady()`, and each desktop window
   retains `contextIsolation: true`, `nodeIntegration: false`, and `sandbox: true`.
 - Linux stable output, dev sandbox diagnosis, official builder template policy,
@@ -220,21 +228,24 @@ clearing are separate operations.
 - Podcast offline audio is saved under `<desktopContentDownloadDir>/podcasts`.
 - Explicit audiobook audio is stored by Electron under its managed user-data
   root with an owner-hashed serialized index. Main streams to an owned partial,
-  requires a safe positive exact `Content-Length` equal to the prepared value,
-  verifies SHA-256, and atomically publishes before returning
-  `lumoralingo-audiobook://download/...`. Startup removes only managed partials
-  and unindexed orphan payloads. Failed index publication removes the payload.
+  enforces positive bounded completed size and response length when supplied,
+  computes SHA-256 locally, and atomically publishes before returning
+  `lumoralingo-audiobook://download/...`. Publisher-declared length is not an
+  exact-byte prerequisite. Source revision is metadata evidence, not that hash.
+  Startup removes only managed partials and unindexed orphan payloads. Failed
+  index publication removes the new payload without replacing retained history.
 - The dedicated protocol admits only the current owner and supports `HEAD`, one
   byte range (`206` + `Content-Range`), and unsatisfied `416`. Revocation
   withdraws protocol access without deleting files. Explicit removal validates
   owner/book/chapter/revision and the managed path before deletion.
-- Desktop uses a hybrid retained record: Electron owns the large audio bytes;
-  the renderer's versioned IndexedDB/Cache Storage manifest owns allowlisted
-  book/chapter metadata, retained cover reference, and optional exact-matching
-  transcript snapshot. Both survive ordinary read-cache clearing. If transcript,
-  cover, or manifest publication fails after native audio publication, Web
-  best-effort removes the exact native payload so a file is never advertised
-  without its durable record.
+- Desktop uses a hybrid retained record: Electron owns large audio bytes;
+  renderer IndexedDB owns allowlisted metadata and optional source-matching
+  transcript snapshots, with a separate cover-only Cache Storage cache. Covers
+  use revocable blob URLs, not a retained-audio service worker. These records
+  survive ordinary read-cache clearing. Cover/transcript failure does not fail
+  an otherwise valid audio download. Failed manifest publication best-effort
+  removes only the new native payload while its originating runtime is current;
+  a retired renderer must not delete a successor's same-identity file.
 - When local transcription detects decoder errors or a stale declared duration, the loopback backend stages and validates a repaired MP3 beside the download. Without a system FFmpeg, a full PyAV preflight lets healthy media continue but returns `ffmpeg_required_for_playback_repair` for affected media before ASR starts. Web switches the scoped Desktop audio record only after ASR succeeds, retains the original path for rollback, and removes both paths when the offline episode is deleted.
 - Desktop runtime stores the web settings snapshot in app userData. Renderer writers must send only changed fields through `patchSettingsSnapshot`; the main process is the sole read-modify-write authority so runtime, provider, dictionary-artifact, and unknown settings survive concurrent writers.
 - Tray task center persists to `desktop-tasks.json` via preload task APIs (`upsertTask`, `removeTask`, `listTasks`, `clearTasks`).

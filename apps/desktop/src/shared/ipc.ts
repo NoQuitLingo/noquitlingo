@@ -275,22 +275,20 @@ export type DesktopAudiobookDownloadIdentity = {
   ownerScope: string;
   bookId: string;
   trackId: string;
-  mediaRevision: string;
+  sourceRevision: string;
 };
 
 export type StoreDesktopAudiobookDownloadRequest =
   DesktopAudiobookDownloadIdentity & {
     transferId: string;
-    url: string;
-    contentType: string;
-    expectedLength: number;
-    headers?: Record<string, string>;
+    /** Same-backend signed download-source capability, never a publisher URL. */
+    sourceUrl: string;
   };
 
 export type DesktopAudiobookDownloadProgressPayload = {
   transferId: string;
   received: number;
-  total: number;
+  total: number | null;
 };
 
 export type DesktopAudiobookDownloadResult = {
@@ -298,7 +296,9 @@ export type DesktopAudiobookDownloadResult = {
   storageRef?: string;
   byteSize?: number;
   sha256?: string;
+  contentType?: string;
   errorCode?:
+    | "source_unavailable"
     | "account_changed"
     | "cancelled"
     | "invalid_request"

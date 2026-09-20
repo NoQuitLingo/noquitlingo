@@ -1,5 +1,4 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { sha256 } from "@noble/hashes/sha2.js";
 import { authService } from "@lumoralingo/api";
 import type {
   AudioDownloadRecord,
@@ -25,6 +24,7 @@ import {
   buildAudiobookStudyScopeId,
   conflictLocalAudiobookProgress,
   createLocalAudiobookProgressMutation,
+  isAudioDownloadRecord,
   isLocalAudiobookProgressRecord,
   isLocalAudiobookStudyDocument,
   stageAudiobookStudyMutation,
@@ -36,7 +36,8 @@ import {
 
 import {
   getRssAudiobookTranscript,
-  prepareRssAudiobookDownload,
+  getRssAudiobookMediaAccess,
+  refreshRssAudiobookChapterMedia,
 } from "../api/audiobook";
 import { resolveBackendResourceUrl } from "./mediaUrl";
 import { audiobookOwnerScopeHash } from "../services/audiobookOwnerFence";
@@ -48,8 +49,7 @@ const BINDINGS_STORE = "bindings";
 const LEASES_STORE = "leases";
 const PROGRESS_STORE = "progress";
 const STUDY_STORE = "study";
-const AUDIO_CACHE_PREFIX = "audiobook-audio-v1";
-const OFFLINE_AUDIO_PATH = "/__lumora_offline_audio/";
+const COVER_CACHE_PREFIX = "audiobook-covers-v1";
 const LEASE_DURATION_MS = 30 * 60 * 1000;
 const MAX_CLIENT_AUDIO_BYTES = 2 * 1024 * 1024 * 1024;
 const MAX_CLIENT_COVER_BYTES = 10 * 1024 * 1024;
@@ -168,59 +168,80 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-async function postOwnerAdmissionMessage(
-  type: "LUMORA_AUDIOBOOK_OWNER" | "LUMORA_AUDIOBOOK_OWNER_REVOKE",
-  ownerScope: string,
-): Promise<void> {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
-    return;
+export function supportsAudiobookDownloads(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.lumoraDesktop?.storeAudiobookDownload === "function"
+  );
+}
+
+const coverObjectUrls = new Map<string, { ownerScope: string; url: string }>();
+
+function revokeCoverObjectUrls(ownerScope: string) {
+  for (const [key, entry] of coverObjectUrls) {
+    if (entry.ownerScope !== ownerScope) continue;
+    URL.revokeObjectURL(entry.url);
+    coverObjectUrls.delete(key);
   }
-  try {
-    const registration = await navigator.serviceWorker.ready;
-    const worker =
-      navigator.serviceWorker.controller ??
-      registration.active ??
-      registration.waiting;
-    if (!worker) return;
-    await new Promise<void>((resolve) => {
-      const channel = new MessageChannel();
-      const timeout = window.setTimeout(resolve, 1000);
-      channel.port1.onmessage = () => {
-        window.clearTimeout(timeout);
-        resolve();
-      };
-      worker.postMessage(
-        { type, scopeHash: audiobookOwnerScopeHash(ownerScope) },
-        [channel.port2],
-      );
-    });
-  } catch {
-    // Blob URL fallback remains available when the worker cannot be reached.
+}
+
+async function withRetainedCover(
+  record: AudioDownloadRecord,
+): Promise<AudioDownloadRecord> {
+  if (!record.artworkStorageRef) return record;
+  const key = `${record.ownerScope}\u0000${record.artworkStorageRef}`;
+  let entry = coverObjectUrls.get(key);
+  if (!entry) {
+    const isCurrent = authService.captureRuntimeGuard();
+    try {
+      const response = await (
+        await caches.open(cacheName(record.ownerScope))
+      ).match(record.artworkStorageRef);
+      const blob = response ? await response.blob() : null;
+      if (
+        !blob ||
+        !isCurrent() ||
+        authService.getSessionScope() !== record.ownerScope
+      )
+        return { ...record, artworkStorageRef: null };
+      entry = coverObjectUrls.get(key);
+      if (!entry) {
+        entry = {
+          ownerScope: record.ownerScope,
+          url: URL.createObjectURL(blob),
+        };
+        coverObjectUrls.set(key, entry);
+      }
+    } catch {
+      return { ...record, artworkStorageRef: null };
+    }
   }
+  return { ...record, artworkStorageRef: entry.url };
 }
 
 export async function admitAudiobookDownloadOwner(
   ownerScope: string | null,
 ): Promise<void> {
-  if (!ownerScope) return;
-  const desktop =
-    typeof window === "undefined" ? undefined : window.lumoraDesktop;
-  await Promise.all([
-    postOwnerAdmissionMessage("LUMORA_AUDIOBOOK_OWNER", ownerScope),
-    desktop?.admitAudiobookDownloadOwner?.({ ownerScope }),
-  ]);
+  if (
+    !supportsAudiobookDownloads() ||
+    !ownerScope ||
+    authService.getSessionScope() !== ownerScope
+  )
+    return;
+  await window.lumoraDesktop?.admitAudiobookDownloadOwner?.({ ownerScope });
 }
 
 async function setOwnerAdmission(
   ownerScope: string,
   admitted: boolean,
+  isCurrent?: () => boolean,
 ): Promise<boolean> {
   const database = await openDatabase();
   const transaction = database.transaction(BINDINGS_STORE, "readwrite");
   const store = transaction.objectStore(BINDINGS_STORE);
   const binding = (await requestResult(store.get(ownerScope))) as
     ExplicitDownloadOwnerBinding | undefined;
-  if (!binding && admitted) {
+  if (admitted && (!binding || !isCurrent?.())) {
     await transactionDone(transaction);
     return false;
   }
@@ -238,22 +259,31 @@ async function setOwnerAdmission(
 export async function restoreAudiobookDownloadOwnerAdmission(
   ownerScope: string | null,
 ): Promise<boolean> {
-  if (!ownerScope) return false;
-  const restored = await setOwnerAdmission(ownerScope, true).catch(() => false);
+  if (
+    !supportsAudiobookDownloads() ||
+    !ownerScope ||
+    authService.getSessionScope() !== ownerScope
+  )
+    return false;
+  const isCurrent = authService.captureRuntimeGuard();
+  const restored = await setOwnerAdmission(ownerScope, true, isCurrent).catch(
+    () => false,
+  );
+  if (!isCurrent()) return false;
   if (restored) await admitAudiobookDownloadOwner(ownerScope);
-  return restored;
+  return restored && isCurrent();
 }
 
 export async function revokeAudiobookDownloadOwnerAdmission(
   ownerScope: string | null,
 ): Promise<void> {
   if (!ownerScope) return;
-  await setOwnerAdmission(ownerScope, false).catch(() => false);
+  revokeCoverObjectUrls(ownerScope);
   const desktop =
     typeof window === "undefined" ? undefined : window.lumoraDesktop;
   await Promise.all([
-    postOwnerAdmissionMessage("LUMORA_AUDIOBOOK_OWNER_REVOKE", ownerScope),
     desktop?.revokeAudiobookDownloadOwner?.({ ownerScope }),
+    setOwnerAdmission(ownerScope, false).catch(() => false),
   ]);
 }
 
@@ -540,20 +570,11 @@ export function createAudiobookProgressEventId(): string {
 }
 
 function cacheName(ownerScope: string): string {
-  return `${AUDIO_CACHE_PREFIX}-${audiobookOwnerScopeHash(ownerScope)}`;
-}
-
-function stableAudioUrl(
-  ownerScope: string,
-  bookId: string,
-  trackId: string,
-  mediaRevision: string,
-): string {
-  return `${OFFLINE_AUDIO_PATH}${audiobookOwnerScopeHash(ownerScope)}/${encodeURIComponent(bookId)}/${encodeURIComponent(trackId)}/${mediaRevision}`;
+  return `${COVER_CACHE_PREFIX}-${audiobookOwnerScopeHash(ownerScope)}`;
 }
 
 function stableCoverUrl(ownerScope: string, bookId: string): string {
-  return `${OFFLINE_AUDIO_PATH}${audiobookOwnerScopeHash(ownerScope)}/cover/${encodeURIComponent(bookId)}`;
+  return `/__lumora_desktop_audiobook_cover/${audiobookOwnerScopeHash(ownerScope)}/${encodeURIComponent(bookId)}`;
 }
 
 function isDesktopAudiobookStorageRef(storageRef: string): boolean {
@@ -565,48 +586,91 @@ function desktopStorageIdentity(record: AudioDownloadRecord) {
     ownerScope: record.ownerScope,
     bookId: record.parentId,
     trackId: record.resourceId,
-    mediaRevision: record.mediaRevision,
+    sourceRevision: record.sourceRevision || "",
   };
 }
 
 async function retainBookCover(
   ownerScope: string,
   book: DownloadChapterOptions["book"],
-  cache: Cache,
+  signal: AbortSignal | undefined,
+  assertCurrent: () => void,
 ): Promise<string | null> {
-  if (!book.cover_image_url) return null;
-  const storageRef = stableCoverUrl(ownerScope, book.id);
-  if (await cache.match(storageRef)) return storageRef;
+  if (!book.cover_image_url || typeof caches === "undefined") return null;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
-    const response = await authService.authFetch(
+    assertCurrent();
+    const cache = await caches.open(cacheName(ownerScope));
+    const storageRef = stableCoverUrl(ownerScope, book.id);
+    const existing = await cache.match(storageRef);
+    assertCurrent();
+    if (existing) return storageRef;
+    const coverUrl = new URL(
       resolveBackendResourceUrl(book.cover_image_url, {
         accessTokenFallback: "never",
       }),
-      { cache: "no-store" },
     );
-    const declaredSize = Number(response.headers.get("content-length") ?? 0);
+    const backendOrigin = new URL(
+      resolveBackendResourceUrl("/api/content/audiobook/library", {
+        accessTokenFallback: "never",
+      }),
+    ).origin;
+    if (
+      coverUrl.origin !== backendOrigin ||
+      coverUrl.username ||
+      coverUrl.password
+    )
+      return null;
+    const response = await authService.authFetch(coverUrl.href, {
+      signal,
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+    });
+    reader = response.body?.getReader();
+    assertCurrent();
+    const rawLength = response.headers.get("content-length");
+    const declaredSize = rawLength === null ? null : Number(rawLength);
     const contentType = response.headers.get("content-type") ?? "";
     if (
       !response.ok ||
+      !reader ||
       !contentType.toLowerCase().startsWith("image/") ||
-      (declaredSize > 0 && declaredSize > MAX_CLIENT_COVER_BYTES)
-    ) {
+      (rawLength !== null &&
+        (!/^\d+$/.test(rawLength) ||
+          !Number.isSafeInteger(declaredSize) ||
+          declaredSize! <= 0 ||
+          declaredSize! > MAX_CLIENT_COVER_BYTES))
+    )
       return null;
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    let size = 0;
+    for (;;) {
+      const next = await reader.read();
+      assertCurrent();
+      if (next.done) break;
+      size += next.value.byteLength;
+      if (size > MAX_CLIENT_COVER_BYTES) return null;
+      chunks.push(new Uint8Array(next.value));
     }
-    const blob = await response.blob();
-    if (blob.size > MAX_CLIENT_COVER_BYTES) return null;
+    if (size <= 0 || (declaredSize !== null && size !== declaredSize))
+      return null;
     await cache.put(
       storageRef,
-      new Response(blob, {
+      new Response(new Blob(chunks, { type: contentType }), {
         headers: {
-          "Content-Length": String(blob.size),
+          "Content-Length": String(size),
           "Content-Type": contentType,
         },
       }),
     );
+    assertCurrent();
     return storageRef;
   } catch {
+    assertCurrent();
     return null;
+  } finally {
+    await reader?.cancel().catch(() => undefined);
   }
 }
 
@@ -697,6 +761,13 @@ export async function downloadAudiobookChapter({
   signal,
   onProgress,
 }: DownloadChapterOptions): Promise<AudioDownloadRecord> {
+  const desktop =
+    typeof window === "undefined" ? undefined : window.lumoraDesktop;
+  const desktopTransfer = desktop?.storeAudiobookDownload;
+  if (!desktopTransfer)
+    throw Object.assign(new Error("Audiobook downloads require Desktop"), {
+      code: "download_unsupported",
+    });
   const ownerScope = authService.getSessionScope();
   const isCurrentRuntime = authService.captureRuntimeGuard();
   if (!ownerScope) {
@@ -713,8 +784,6 @@ export async function downloadAudiobookChapter({
   if (!isCurrentRuntime() || signal?.aborted) throw cancellationError();
   const key = recordKey(ownerScope, book.id, chapter.track_id);
   const taskId = `download:${book.id}:${chapter.track_id}`;
-  const platform =
-    typeof window !== "undefined" && window.lumoraDesktop ? "desktop" : "web";
   let lastTaskPublishedAt = 0;
   const publishTask = (
     stage: "preparing" | "downloading" | "saving",
@@ -729,7 +798,7 @@ export async function downloadAudiobookChapter({
       id: taskId,
       ownerScope,
       kind: "download",
-      platform,
+      platform: "desktop",
       sourceId: "web:audiobook-download",
       resource: {
         type: "audiobook_chapter",
@@ -745,8 +814,16 @@ export async function downloadAudiobookChapter({
   const leaseToken = await acquireLease(key, ownerScope);
   publishTask("preparing", 0, true);
   let storageRef: string | null = null;
-  let desktopStorage = false;
-  let preparedMediaRevision: string | null = null;
+  let sourceRevision: string | null = null;
+  let recordCommitted = false;
+  const assertCurrent = () => {
+    if (
+      !isCurrentRuntime() ||
+      signal?.aborted ||
+      authService.getSessionScope() !== ownerScope
+    )
+      throw cancellationError();
+  };
   try {
     if (signal?.aborted) throw cancellationError();
     onProgress?.({
@@ -755,64 +832,39 @@ export async function downloadAudiobookChapter({
       receivedBytes: 0,
       totalBytes: chapter.file_size_bytes,
     });
-    const access = await prepareRssAudiobookDownload(book.id, chapter.track_id);
-    preparedMediaRevision = access.media_revision;
+    let access = await getRssAudiobookMediaAccess(book.id, chapter.track_id, {
+      signal,
+    });
+    sourceRevision = access.source_revision;
     if (!isCurrentRuntime() || signal?.aborted) throw cancellationError();
-    if (
-      access.content_length === null ||
-      access.content_length <= 0 ||
-      access.content_length > MAX_CLIENT_AUDIO_BYTES
-    ) {
-      throw Object.assign(
-        new Error("The chapter download cannot be verified"),
-        {
-          code:
-            access.content_length !== null &&
-            access.content_length > MAX_CLIENT_AUDIO_BYTES
-              ? "download_too_large"
-              : "download_verification_failed",
-        },
-      );
-    }
-
-    const expectedLength = access.content_length;
     const existing = await getAudiobookDownload(
       book.id,
       chapter.track_id,
       ownerScope,
     );
     if (!isCurrentRuntime() || signal?.aborted) throw cancellationError();
-    if (
-      existing?.mediaRevision === access.media_revision &&
-      existing.byteSize === expectedLength
-    )
-      return existing;
+    if (existing?.sourceRevision === access.source_revision) return existing;
     let received = 0;
-    const desktop =
-      typeof window === "undefined" ? undefined : window.lumoraDesktop;
-    const desktopTransfer = desktop?.storeAudiobookDownload;
-    if (desktopTransfer) {
-      desktopStorage = true;
-      const transferId = randomToken();
-      const cancel = () =>
-        void desktop.cancelAudiobookDownload?.({ transferId });
-      signal?.addEventListener("abort", cancel, { once: true });
-      try {
-        const result = await desktopTransfer(
+    let localSha256 = "";
+    let contentType = "audio/mpeg";
+    const transferId = randomToken();
+    const cancel = () => void desktop.cancelAudiobookDownload?.({ transferId });
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+      const transfer = () =>
+        desktopTransfer(
           {
             ownerScope,
             bookId: book.id,
             trackId: chapter.track_id,
-            mediaRevision: access.media_revision,
+            sourceRevision: access.source_revision,
             transferId,
-            url: resolveBackendResourceUrl(access.download_url, {
+            sourceUrl: resolveBackendResourceUrl(access.download_source_url, {
               accessTokenFallback: "never",
             }),
-            contentType: access.content_type || "audio/mpeg",
-            expectedLength,
           },
           (progress) => {
-            received = progress.received;
+            if (!isCurrentRuntime() || signal?.aborted) return;
             onProgress?.({
               resourceId: chapter.track_id,
               status: "downloading",
@@ -821,121 +873,74 @@ export async function downloadAudiobookChapter({
             });
             publishTask(
               "downloading",
-              progress.total > 0
+              progress.total && progress.total > 0
                 ? progress.received / progress.total
                 : undefined,
             );
           },
         );
-        if (
-          !result.ok ||
-          !result.storageRef ||
-          result.byteSize !== expectedLength ||
-          result.sha256 !== access.media_revision
-        ) {
-          if (result.errorCode === "cancelled" || signal?.aborted) {
-            throw cancellationError();
-          }
-          throw Object.assign(
-            new Error("Downloaded chapter verification failed"),
-            {
-              code:
-                result.errorCode === "account_changed"
-                  ? "account_changed"
-                  : "download_verification_failed",
-            },
-          );
-        }
-        storageRef = result.storageRef;
-        received = result.byteSize;
-      } finally {
-        signal?.removeEventListener("abort", cancel);
-      }
-    } else {
-      storageRef =
-        stableAudioUrl(
-          ownerScope,
+      let result = await transfer();
+      if (result.ok && result.storageRef) storageRef = result.storageRef;
+      if (!isCurrentRuntime() || signal?.aborted) throw cancellationError();
+      if (result.errorCode === "source_unavailable") {
+        const previous = access;
+        access = await refreshRssAudiobookChapterMedia(
           book.id,
           chapter.track_id,
-          access.media_revision,
-        ) + `/${leaseToken}`;
-      const response = await authService.authFetch(
-        resolveBackendResourceUrl(access.download_url, {
-          accessTokenFallback: "never",
-        }),
-        { signal, cache: "no-store" },
-      );
-      if (!response.ok || !response.body || response.type === "opaque") {
-        throw Object.assign(new Error("The chapter download failed"), {
-          code: "download_transport_failed",
+          { signal },
+        );
+        if (!isCurrentRuntime() || signal?.aborted) throw cancellationError();
+        sourceRevision = access.source_revision;
+        if (
+          access.audio_url !== previous.audio_url ||
+          access.source_revision !== previous.source_revision
+        )
+          result = await transfer();
+      }
+      if (result.ok && result.storageRef) storageRef = result.storageRef;
+      if (!isCurrentRuntime() || signal?.aborted) throw cancellationError();
+      if (
+        !result.ok ||
+        !storageRef ||
+        !isDesktopAudiobookStorageRef(storageRef) ||
+        typeof result.byteSize !== "number" ||
+        !Number.isSafeInteger(result.byteSize) ||
+        result.byteSize <= 0 ||
+        result.byteSize > MAX_CLIENT_AUDIO_BYTES ||
+        typeof result.sha256 !== "string" ||
+        !/^[a-f\d]{64}$/i.test(result.sha256)
+      ) {
+        if (result.errorCode === "cancelled") throw cancellationError();
+        throw Object.assign(new Error("Audiobook download failed"), {
+          code:
+            result.errorCode === "account_changed"
+              ? "account_changed"
+              : result.errorCode === "network_failed" ||
+                  result.errorCode === "source_unavailable"
+                ? "download_transport_failed"
+                : "download_verification_failed",
         });
       }
-      const digest = sha256.create();
-      const transformed = response.body.pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, controller) {
-            if (signal?.aborted) {
-              controller.error(cancellationError());
-              return;
-            }
-            received += chunk.byteLength;
-            if (
-              received > expectedLength ||
-              received > MAX_CLIENT_AUDIO_BYTES
-            ) {
-              controller.error(
-                Object.assign(
-                  new Error("Downloaded chapter verification failed"),
-                  { code: "download_verification_failed" },
-                ),
-              );
-              return;
-            }
-            digest.update(chunk);
-            onProgress?.({
-              resourceId: chapter.track_id,
-              status: "downloading",
-              receivedBytes: received,
-              totalBytes: expectedLength,
-            });
-            publishTask("downloading", received / expectedLength);
-            controller.enqueue(chunk);
-          },
-        }),
-      );
-      const headers = new Headers(response.headers);
-      headers.set("content-type", access.content_type || "audio/mpeg");
-      headers.set("content-length", String(expectedLength));
-      const cache = await caches.open(cacheName(ownerScope));
-      await cache.put(storageRef, new Response(transformed, { headers }));
-      if (!isCurrentRuntime() || signal?.aborted) throw cancellationError();
-      const observedRevision = bytesToHex(digest.digest());
-      if (
-        observedRevision !== access.media_revision ||
-        received !== expectedLength
-      ) {
-        await cache.delete(storageRef);
-        throw Object.assign(
-          new Error("Downloaded chapter verification failed"),
-          { code: "download_verification_failed" },
-        );
-      }
+      received = result.byteSize;
+      localSha256 = result.sha256;
+      contentType = result.contentType || "audio/mpeg";
+    } finally {
+      signal?.removeEventListener("abort", cancel);
     }
     if (!isCurrentRuntime() || signal?.aborted || !storageRef) {
       throw cancellationError();
     }
-    const cache = await caches.open(cacheName(ownerScope));
-
     let transcriptRevision: string | null = null;
     let transcript: OfflineTranscriptSegment[] | null = null;
     try {
       const publication = await getRssAudiobookTranscript(
         book.id,
         chapter.track_id,
+        { signal },
       );
       if (
         publication.status === "ready" &&
-        publication.media_revision === access.media_revision
+        publication.source_revision === access.source_revision
       ) {
         transcriptRevision = publication.transcript_revision;
         transcript = publication.segments.map((segment) => ({
@@ -949,7 +954,14 @@ export async function downloadAudiobookChapter({
     }
 
     publishTask("saving", 1, true);
-    const artworkStorageRef = await retainBookCover(ownerScope, book, cache);
+    assertCurrent();
+    const artworkStorageRef = await retainBookCover(
+      ownerScope,
+      book,
+      signal,
+      assertCurrent,
+    );
+    assertCurrent();
     const record: AudioDownloadRecord = {
       schema: AUDIO_DOWNLOAD_SCHEMA_VERSION,
       ownerScope,
@@ -962,10 +974,10 @@ export async function downloadAudiobookChapter({
       language: book.language,
       artworkStorageRef,
       storageRef,
-      mediaRevision: access.media_revision,
-      sourceRevision: chapter.media_revision ?? null,
+      mediaRevision: localSha256,
+      sourceRevision: access.source_revision,
       byteSize: received,
-      contentType: access.content_type || "audio/mpeg",
+      contentType,
       chapterIndex: chapter.track_index,
       chapterCount: book.chapters.length,
       ...audiobookDownloadChapterMetadata(book.chapters, chapter),
@@ -979,33 +991,39 @@ export async function downloadAudiobookChapter({
       record,
       () => isCurrentRuntime() && !signal?.aborted,
     );
+    recordCommitted = true;
+    assertCurrent();
     onProgress?.({
       resourceId: chapter.track_id,
       status: "downloading",
       receivedBytes: received,
-      totalBytes: expectedLength,
+      totalBytes: received,
     });
+    if (
+      isCurrentRuntime() &&
+      existing?.sourceRevision &&
+      existing.sourceRevision !== record.sourceRevision
+    )
+      await desktop
+        .removeAudiobookDownload?.(desktopStorageIdentity(existing))
+        .catch(() => undefined);
     return record;
   } catch (error) {
-    if (storageRef && desktopStorage) {
-      if (preparedMediaRevision && typeof window !== "undefined") {
-        await window.lumoraDesktop
-          ?.removeAudiobookDownload?.({
-            ownerScope,
-            bookId: book.id,
-            trackId: chapter.track_id,
-            mediaRevision: preparedMediaRevision,
-          })
-          .catch(() => undefined);
-      }
-    } else if (storageRef) {
-      const cache = await caches.open(cacheName(ownerScope));
-      await cache.delete(storageRef);
-    }
+    // Main fences pre-publication work. A retired renderer must not delete a
+    // successor's same-identity file after A → B → A, or undo a committed record.
+    if (!recordCommitted && isCurrentRuntime() && storageRef && sourceRevision)
+      await desktop
+        .removeAudiobookDownload?.({
+          ownerScope,
+          bookId: book.id,
+          trackId: chapter.track_id,
+          sourceRevision,
+        })
+        .catch(() => undefined);
     if (signal?.aborted) throw cancellationError();
     throw error;
   } finally {
-    removeAudiobookBackgroundTask(ownerScope, taskId);
+    if (isCurrentRuntime()) removeAudiobookBackgroundTask(ownerScope, taskId);
     await releaseLease(key, leaseToken);
   }
 }
@@ -1028,8 +1046,15 @@ async function getOwnerBinding(
 export async function listAudiobookDownloads(
   ownerScope = authService.getSessionScope(),
 ): Promise<AudioDownloadRecord[]> {
-  if (!ownerScope) return [];
+  if (
+    !supportsAudiobookDownloads() ||
+    !ownerScope ||
+    authService.getSessionScope() !== ownerScope
+  )
+    return [];
+  const isCurrent = authService.captureRuntimeGuard();
   const binding = await getOwnerBinding(ownerScope);
+  if (!isCurrent()) return [];
   if (binding && binding.admissionRevokedAt == null) {
     await admitAudiobookDownloadOwner(ownerScope);
   }
@@ -1040,7 +1065,18 @@ export async function listAudiobookDownloads(
     AudioDownloadRecord & { key: string }
   >;
   await transactionDone(transaction);
-  return rows.map(({ key: _key, ...record }) => record);
+  if (!isCurrent()) return [];
+  const records = await Promise.all(
+    rows
+      .map(({ key: _key, ...record }) => record)
+      .filter(
+        (record) =>
+          isAudioDownloadRecord(record) &&
+          isDesktopAudiobookStorageRef(record.storageRef),
+      )
+      .map(withRetainedCover),
+  );
+  return isCurrent() ? records : [];
 }
 
 export async function getAudiobookDownload(
@@ -1048,9 +1084,16 @@ export async function getAudiobookDownload(
   trackId: string,
   ownerScope = authService.getSessionScope(),
 ): Promise<AudioDownloadRecord | null> {
-  if (!ownerScope) return null;
+  if (
+    !supportsAudiobookDownloads() ||
+    !ownerScope ||
+    authService.getSessionScope() !== ownerScope
+  )
+    return null;
+  const isCurrent = authService.captureRuntimeGuard();
   const binding = await getOwnerBinding(ownerScope);
-  if (!binding || binding.admissionRevokedAt != null) return null;
+  if (!isCurrent() || !binding || binding.admissionRevokedAt != null)
+    return null;
   await admitAudiobookDownloadOwner(ownerScope);
   const database = await openDatabase();
   const transaction = database.transaction(RECORDS_STORE, "readonly");
@@ -1062,22 +1105,22 @@ export async function getAudiobookDownload(
   await transactionDone(transaction);
   if (!row) return null;
   const { key: _key, ...record } = row;
-  const exists = isDesktopAudiobookStorageRef(record.storageRef)
-    ? Boolean(
-        await window.lumoraDesktop?.hasAudiobookDownload?.(
-          desktopStorageIdentity(record),
-        ),
-      )
-    : Boolean(
-        await (
-          await caches.open(cacheName(ownerScope))
-        ).match(record.storageRef),
-      );
+  if (
+    !isCurrent() ||
+    !isAudioDownloadRecord(record) ||
+    !isDesktopAudiobookStorageRef(record.storageRef)
+  )
+    return null;
+  const exists = await window.lumoraDesktop?.hasAudiobookDownload?.(
+    desktopStorageIdentity(record),
+  );
+  if (!isCurrent()) return null;
   if (!exists) {
     await removeAudiobookDownload(bookId, trackId, ownerScope);
     return null;
   }
-  return record;
+  const retained = await withRetainedCover(record);
+  return isCurrent() ? retained : null;
 }
 
 export async function removeAudiobookDownload(
@@ -1085,7 +1128,7 @@ export async function removeAudiobookDownload(
   trackId: string,
   ownerScope = authService.getSessionScope(),
 ): Promise<boolean> {
-  if (!ownerScope) return false;
+  if (!supportsAudiobookDownloads() || !ownerScope) return false;
   const record = await getRecordWithoutVerification(
     bookId,
     trackId,
@@ -1097,8 +1140,6 @@ export async function removeAudiobookDownload(
     await window.lumoraDesktop?.removeAudiobookDownload?.(
       desktopStorageIdentity(record),
     );
-  } else {
-    await cache.delete(record.storageRef);
   }
   const database = await openDatabase();
   const transaction = database.transaction(RECORDS_STORE, "readwrite");
@@ -1109,7 +1150,13 @@ export async function removeAudiobookDownload(
   const remaining = (await listAudiobookDownloads(ownerScope)).some(
     (item) => item.parentId === bookId,
   );
-  if (!remaining) await cache.delete(stableCoverUrl(ownerScope, bookId));
+  if (!remaining) {
+    const coverKey = `${ownerScope}\u0000${stableCoverUrl(ownerScope, bookId)}`;
+    const objectUrl = coverObjectUrls.get(coverKey);
+    if (objectUrl) URL.revokeObjectURL(objectUrl.url);
+    coverObjectUrls.delete(coverKey);
+    await cache.delete(stableCoverUrl(ownerScope, bookId));
+  }
   emitChanged();
   return true;
 }
@@ -1152,27 +1199,32 @@ async function getRecordWithoutVerification(
 export async function getAudiobookOfflinePlaybackUrl(
   record: AudioDownloadRecord,
 ): Promise<string | null> {
-  if (authService.getSessionScope() !== record.ownerScope) return null;
-  if (!(await hasAudiobookDownloadBinding(record.ownerScope))) return null;
+  if (
+    !supportsAudiobookDownloads() ||
+    authService.getSessionScope() !== record.ownerScope ||
+    !isDesktopAudiobookStorageRef(record.storageRef)
+  )
+    return null;
+  const isCurrent = authService.captureRuntimeGuard();
+  if (!(await hasAudiobookDownloadBinding(record.ownerScope)) || !isCurrent())
+    return null;
   await admitAudiobookDownloadOwner(record.ownerScope);
-  if (isDesktopAudiobookStorageRef(record.storageRef)) {
-    const exists = await window.lumoraDesktop?.hasAudiobookDownload?.(
-      desktopStorageIdentity(record),
-    );
-    return exists ? record.storageRef : null;
-  }
-  const cache = await caches.open(cacheName(record.ownerScope));
-  const response = await cache.match(record.storageRef);
-  if (!response || response.type === "opaque") return null;
-  if (navigator.serviceWorker?.controller) return record.storageRef;
-  const blob = await response.blob();
-  return URL.createObjectURL(blob);
+  const exists = await window.lumoraDesktop?.hasAudiobookDownload?.(
+    desktopStorageIdentity(record),
+  );
+  return isCurrent() && exists ? record.storageRef : null;
 }
 
 export async function hasAudiobookDownloadBinding(
   ownerScope: string | null,
 ): Promise<boolean> {
-  if (!ownerScope) return false;
+  if (
+    !supportsAudiobookDownloads() ||
+    !ownerScope ||
+    ownerScope !== authService.getSessionScope()
+  )
+    return false;
+  const isCurrent = authService.captureRuntimeGuard();
   const binding = await getOwnerBinding(ownerScope);
-  return Boolean(binding && binding.admissionRevokedAt == null);
+  return Boolean(isCurrent() && binding && binding.admissionRevokedAt == null);
 }

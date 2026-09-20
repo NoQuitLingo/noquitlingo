@@ -12,6 +12,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  downloadsSupported: true,
   getBookDetails: vi.fn(),
   getProgress: vi.fn(),
   listDownloads: vi.fn(),
@@ -44,6 +45,7 @@ vi.mock("../../api/audiobook", async (importOriginal) => {
 });
 
 vi.mock("../../utils/audiobookDownloads", () => ({
+  supportsAudiobookDownloads: () => mocks.downloadsSupported,
   listAudiobookDownloads: mocks.listDownloads,
   subscribeAudiobookDownloads: mocks.subscribeDownloads,
   getAudiobookDownload: vi.fn().mockResolvedValue(null),
@@ -115,6 +117,7 @@ function renderView(origin = "remote") {
 describe("AudiobookBookDetailsView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.downloadsSupported = true;
     mocks.getBookDetails.mockResolvedValue(book);
     mocks.getProgress.mockResolvedValue(null);
     mocks.listDownloads.mockResolvedValue([]);
@@ -123,7 +126,7 @@ describe("AudiobookBookDetailsView", () => {
 
   afterEach(() => cleanup());
 
-  it("keeps subscription, play, and download actions in one stable toolbar", async () => {
+  it("keeps Desktop subscription, play, and download actions in one stable toolbar", async () => {
     renderView();
 
     expect(
@@ -141,6 +144,25 @@ describe("AudiobookBookDetailsView", () => {
     expect(
       within(toolbar).getByRole("button", { name: "Download book" }),
     ).toBeTruthy();
+  });
+
+  it("keeps browser streaming and study without download controls", async () => {
+    mocks.downloadsSupported = false;
+    renderView();
+    expect(
+      await screen.findByRole("button", { name: "Play audiobook" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Download book" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Unsubscribe" })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Chapters" })[0]);
+    expect(
+      screen.getByRole("button", { name: "Generate transcript" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Download Chapter 01" }),
+    ).toBeNull();
+    expect(screen.queryByText(/not downloaded/i)).toBeNull();
+    expect(mocks.listDownloads).not.toHaveBeenCalled();
   });
 
   it("keeps explicit local selection out of the remote download fallback", async () => {
@@ -184,8 +206,8 @@ describe("AudiobookBookDetailsView", () => {
         parentTitle: book.title,
         creator: book.author,
         language: "en",
-        artworkStorageRef: "/__lumora_offline_audio/scope/cover/book",
-        storageRef: "/__lumora_offline_audio/scope/book/track/revision",
+        artworkStorageRef: "blob:https://localhost/retained-cover",
+        storageRef: "lumoralingo-audiobook://download/owner/track",
         mediaRevision: "b".repeat(64),
         sourceRevision: "a".repeat(64),
         byteSize: 100,
@@ -207,7 +229,7 @@ describe("AudiobookBookDetailsView", () => {
     expect(screen.queryByText("Audiobook unavailable")).toBeNull();
     expect(
       rendered.container.querySelector("img")?.getAttribute("src"),
-    ).toContain("/__lumora_offline_audio/scope/cover/book");
+    ).toContain("blob:https://localhost/retained-cover");
 
     fireEvent.click(screen.getAllByRole("button", { name: "Chapters" })[0]);
     expect(

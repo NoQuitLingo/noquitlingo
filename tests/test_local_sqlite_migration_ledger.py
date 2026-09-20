@@ -133,7 +133,6 @@ async def test_revision_nine_adds_rss_and_versioned_basket_state_without_data_lo
             )
             for table in (
                 "audiobook_prepared_transcripts",
-                "audiobook_audio_assets",
                 "audiobook_subscriptions",
                 "audiobook_feed_aliases",
                 "audiobook_feeds",
@@ -187,6 +186,22 @@ async def test_revision_nine_adds_rss_and_versioned_basket_state_without_data_lo
                 "[]",
             )
             assert await conn.scalar(text("SELECT COUNT(*) FROM audiobook_feeds")) == 0
+            tables = {
+                row[0]
+                for row in await conn.execute(
+                    text("SELECT name FROM sqlite_master WHERE type='table'")
+                )
+            }
+            assert "audiobook_audio_assets" not in tables
+            assert "audiobook_audio_sources" not in tables
+            transcript_columns = {
+                row[1]
+                for row in await conn.execute(
+                    text("PRAGMA table_info(audiobook_prepared_transcripts)")
+                )
+            }
+            assert "source_revision" in transcript_columns
+            assert "audio_asset_id" not in transcript_columns
     finally:
         await engine.dispose()
 

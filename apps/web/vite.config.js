@@ -229,10 +229,7 @@ if (!isStorybook) {
         // Explicit downloaded audio remains in offline.ts's scoped Cache Storage
         // and uses Blob URLs (including browser-native Range/seek handling).
         runtimeCaching: [],
-        importScripts: [
-          "client-cache-upgrade.js",
-          "audiobook-offline-worker.js",
-        ],
+        importScripts: ["client-cache-upgrade.js"],
       },
     }),
   );

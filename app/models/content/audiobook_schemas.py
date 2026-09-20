@@ -118,19 +118,27 @@ class AudiobookFeedRefreshResponse(BaseModel):
     chapter_count: int = Field(ge=0)
 
 
-class AudiobookPrepareRequest(BaseModel):
-    force: bool = False
-
-
-class AudiobookTrackMediaAccessResponse(BaseModel):
+class AudiobookDownloadSourceResponse(BaseModel):
     book_id: str
     track_id: str
     track_index: int = Field(ge=0)
-    media_revision: str = Field(min_length=64, max_length=64)
+    source_revision: str = Field(
+        min_length=64,
+        max_length=64,
+        description="Publisher metadata revision, not an audio checksum",
+    )
     audio_url: str
-    download_url: str
-    content_length: int | None = Field(default=None, ge=0)
+    relay_url: str | None = None
+    content_length: int | None = Field(
+        default=None,
+        ge=0,
+        description="Publisher-declared length; clients verify the actual transfer",
+    )
     content_type: str | None = None
+
+
+class AudiobookTrackMediaAccessResponse(AudiobookDownloadSourceResponse):
+    download_source_url: str
     expires_in: int = Field(ge=1)
 
 
@@ -175,7 +183,7 @@ class AudiobookTranscriptionStartResponse(BaseModel):
 
 class AudiobookTrackTranscriptResponse(BaseModel):
     track_id: str
-    media_revision: str | None = None
+    source_revision: str | None = None
     transcript_revision: str | None = None
     status: Literal["missing", "queued", "generating", "ready", "failed"]
     segments: list[AudiobookTranscriptSegment] = Field(default_factory=list)

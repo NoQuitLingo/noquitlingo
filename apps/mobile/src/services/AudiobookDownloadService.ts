@@ -1,10 +1,8 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import {
-  createDownloadResumable,
   deleteAsync,
   documentDirectory,
-  downloadAsync,
   EncodingType,
   getFreeDiskStorageAsync,
   getInfoAsync,
@@ -12,8 +10,6 @@ import {
   moveAsync,
   readAsStringAsync,
   writeAsStringAsync,
-  type DownloadProgressData,
-  type DownloadResumable,
 } from "expo-file-system/legacy";
 import {
   audiobookApi,
@@ -54,6 +50,7 @@ import {
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import { getApiBaseUrl } from "../lib/platform-init";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
+import { transferAudiobookFile } from "./audiobookFileTransfer";
 
 function rootPath(): string {
   if (!documentDirectory) {
@@ -76,9 +73,12 @@ export interface MobileAudiobookDownloadInput {
 
 const listeners = new Set<() => void>();
 interface ActiveDownload {
-  resumable?: DownloadResumable;
+  controller: AbortController;
+  taskId: string;
 }
 const activeDownloads = new Map<string, ActiveDownload>();
+// Cancellation fences the identity immediately but holds admission until cleanup.
+const inFlightDownloads = new Set<ActiveDownload>();
 const indexWrites = new Map<string, Promise<unknown>>();
 const progressWrites = new Map<string, Promise<unknown>>();
 const learningWrites = new Map<string, Promise<unknown>>();
@@ -125,6 +125,50 @@ function chapterRoot(scopeId: string, bookId: string, trackId: string) {
 function absoluteUrl(value: string) {
   if (/^https?:\/\//i.test(value)) return value;
   return `${getApiBaseUrl()}${value.startsWith("/") ? "" : "/"}${value}`;
+}
+
+function transferHttpStatus(error: unknown): number | null {
+  if (!error || typeof error !== "object" || !("status" in error)) return null;
+  return typeof error.status === "number" ? error.status : null;
+}
+
+function canRelayTransferFailure(error: unknown): boolean {
+  const status = transferHttpStatus(error);
+  if (status !== null)
+    return (
+      [401, 403, 408, 429].includes(status) || (status >= 500 && status <= 599)
+    );
+  // Native file APIs also reject for storage/permission errors. Unknown failures
+  // are not enough to authorize another transfer; recognize network causes only.
+  const code =
+    error && typeof error === "object" && "code" in error
+      ? String(error.code)
+      : "";
+  if (
+    [
+      "ENOTFOUND",
+      "EAI_AGAIN",
+      "ECONNRESET",
+      "ECONNREFUSED",
+      "ETIMEDOUT",
+      "ENETUNREACH",
+      "EHOSTUNREACH",
+    ].includes(code)
+  )
+    return true;
+  const message = error instanceof Error ? error.message.slice(0, 2048) : "";
+  return /\b(UnknownHostException|SocketTimeoutException|SocketException|ECONNRESET|ENOTFOUND|ETIMEDOUT)\b|Unable to resolve host|Network request failed|network connection was lost|Internet connection appears to be offline|Connection (reset|refused)|Network is unreachable/i.test(
+    message,
+  );
+}
+
+function responseHeader(
+  headers: Record<string, string> | undefined,
+  name: string,
+): string | undefined {
+  return Object.entries(headers ?? {}).find(
+    ([key]) => key.toLowerCase() === name,
+  )?.[1];
 }
 
 async function ensureScopeRoot(scopeId: string) {
@@ -336,14 +380,22 @@ async function updateLearningIndex(
 
 async function hashFile(
   uri: string,
+  assertCurrent: () => void,
 ): Promise<{ digest: string; size: number }> {
   const { File, FileMode } = await import("expo-file-system");
+  assertCurrent();
   const file = new File(uri);
   const handle = file.open(FileMode.ReadOnly);
   const hash = sha256.create();
   let size = 0;
   try {
+    if (handle.size <= 0 || handle.size > MAX_AUDIO_BYTES)
+      throw Object.assign(new Error("Invalid completed audio size"), {
+        code: "download_verification_failed",
+      });
+    const expectedSize = handle.size;
     while (size < handle.size) {
+      assertCurrent();
       const bytes = handle.readBytes(
         Math.min(HASH_CHUNK_BYTES, handle.size - size),
       );
@@ -354,6 +406,11 @@ async function hashFile(
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
     }
+    assertCurrent();
+    if (size !== expectedSize || handle.size !== expectedSize)
+      throw Object.assign(new Error("Incomplete audio file"), {
+        code: "download_verification_failed",
+      });
   } finally {
     handle.close();
   }
@@ -363,30 +420,57 @@ async function hashFile(
 async function retainCover(
   scopeId: string,
   book: AudiobookBook,
+  signal: AbortSignal,
+  assertCurrent: () => void,
 ): Promise<string | null> {
   if (!book.cover_image_url) return null;
   const destination = `${scopeRoot(scopeId)}${digestText(book.id)}.cover`;
-  const current = await getInfoAsync(destination);
-  if (current.exists && !current.isDirectory) return destination;
+  const temporary = `${destination}.${Date.now()}-${Math.random().toString(36).slice(2)}.partial`;
   try {
-    const token = await authService.getAccessToken();
-    const result = await downloadAsync(
-      absoluteUrl(book.cover_image_url),
-      `${destination}.partial`,
-      token ? { headers: { Authorization: `Bearer ${token}` } } : {},
-    );
-    if (result.status !== 200) {
-      await deleteAsync(result.uri, { idempotent: true });
+    const coverUrl = new URL(absoluteUrl(book.cover_image_url));
+    // Cover credentials must never follow a redirect to a publisher.
+    if (
+      coverUrl.origin !== new URL(getApiBaseUrl()).origin ||
+      coverUrl.username ||
+      coverUrl.password
+    )
       return null;
-    }
+    const current = await getInfoAsync(destination);
+    assertCurrent();
+    if (
+      current.exists &&
+      !current.isDirectory &&
+      current.size > 0 &&
+      current.size <= 5 * 1024 * 1024
+    )
+      return destination;
+    const token = await authService.getAccessToken();
+    assertCurrent();
+    const freeBytes = await getFreeDiskStorageAsync();
+    const result = await transferAudiobookFile({
+      url: coverUrl.href,
+      destination: temporary,
+      signal,
+      assertCurrent,
+      maxBytes: 5 * 1024 * 1024,
+      freeBytes,
+      kind: "cover",
+      publisher: false,
+      backendToken: token,
+    });
+    assertCurrent();
     await moveAsync({ from: result.uri, to: destination });
+    assertCurrent();
     return destination;
   } catch (error) {
+    assertCurrent();
     reportMobileActionFailure(error, {
       operation: "audiobook.download.cover",
       severity: "warning",
     });
     return null;
+  } finally {
+    await deleteAsync(temporary, { idempotent: true });
   }
 }
 
@@ -666,13 +750,22 @@ class AudiobookDownloadService {
         code: "download_in_progress",
       });
     }
-    const operation: ActiveDownload = {};
+    if (inFlightDownloads.size >= 2) {
+      throw Object.assign(new Error("Audiobook download slots are occupied"), {
+        code: "download_busy",
+      });
+    }
+    const taskId = `download:${book.id}:${chapter.track_id}`;
+    const operation: ActiveDownload = {
+      controller: new AbortController(),
+      taskId,
+    };
     activeDownloads.set(key, operation);
+    inFlightDownloads.add(operation);
     const assertCurrent = () => {
       if (!isCurrentRuntime() || activeDownloads.get(key) !== operation)
         throw downloadCancelled();
     };
-    const taskId = `download:${book.id}:${chapter.track_id}`;
     let lastTaskPublishedAt = 0;
     const publishTask = (
       stage: "preparing" | "downloading" | "saving",
@@ -718,9 +811,10 @@ class AudiobookDownloadService {
           existing.sourceRevision === chapter.media_revision)
       )
         return existing;
-      const access = await audiobookApi.prepareTrackDownload(
+      let access = await audiobookApi.getTrackMediaAccess(
         book.id,
         chapter.track_id,
+        { signal: operation.controller.signal },
       );
       const currentScope = await getActiveMobilePersistenceScope();
       assertCurrent();
@@ -730,26 +824,10 @@ class AudiobookDownloadService {
           code: "account_changed",
         });
       }
-      if (
-        access.content_length === null ||
-        access.content_length <= 0 ||
-        access.content_length > MAX_AUDIO_BYTES
-      ) {
-        throw Object.assign(
-          new Error("Chapter cannot be verified for download"),
-          {
-            code:
-              access.content_length !== null &&
-              access.content_length > MAX_AUDIO_BYTES
-                ? "download_too_large"
-                : "download_verification_failed",
-          },
-        );
-      }
-      const expectedLength = access.content_length;
+      // Feed-declared size is a hint. Admission and completion limits apply to
+      // HTTP response length and bytes actually transferred, not that estimate.
       const freeBytes = await getFreeDiskStorageAsync();
-      const requiredBytes = expectedLength;
-      if (freeBytes < requiredBytes) {
+      if (!Number.isFinite(freeBytes) || freeBytes <= 0) {
         throw Object.assign(new Error("Insufficient device storage"), {
           code: "insufficient_storage",
         });
@@ -760,49 +838,131 @@ class AudiobookDownloadService {
       const suffix = access.content_type?.includes("mp4") ? ".m4a" : ".mp3";
       const transferId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const partial = `${directory}.${transferId}.partial`;
-      const destination = `${directory}${access.media_revision}-${transferId}${suffix}`;
+      const destination = `${directory}${transferId}${suffix}`;
       await deleteAsync(partial, { idempotent: true });
-      const progress = (event: DownloadProgressData) => {
-        if (!isCurrentRuntime() || activeDownloads.get(key) !== operation)
-          return;
+      const progress = (receivedBytes: number, totalBytes: number | null) => {
+        assertCurrent();
         onProgress?.({
           resourceId: chapter.track_id,
           status: "downloading",
-          receivedBytes: event.totalBytesWritten,
-          totalBytes:
-            event.totalBytesExpectedToWrite > 0
-              ? event.totalBytesExpectedToWrite
-              : expectedLength,
+          receivedBytes,
+          totalBytes,
         });
         publishTask(
           "downloading",
-          event.totalBytesExpectedToWrite > 0
-            ? event.totalBytesWritten / event.totalBytesExpectedToWrite
-            : event.totalBytesWritten / expectedLength,
+          totalBytes ? receivedBytes / totalBytes : undefined,
         );
       };
-      const resumable = createDownloadResumable(
-        absoluteUrl(access.download_url),
-        partial,
-        {},
-        progress,
-      );
-      assertCurrent();
-      operation.resumable = resumable;
-      try {
-        const result = await resumable.downloadAsync();
-        if (!result || result.status !== 200) {
-          if (result) await deleteAsync(result.uri, { idempotent: true });
-          throw Object.assign(new Error("Chapter download failed"), {
-            code: "download_transport_failed",
-          });
-        }
-        const observed = await hashFile(result.uri);
+      const transfer = async (url: string, publisher = true) => {
+        assertCurrent();
         if (
-          observed.digest !== access.media_revision ||
-          observed.size !== expectedLength
+          access.book_id !== book.id ||
+          access.track_id !== chapter.track_id ||
+          !/^[a-f\d]{64}$/i.test(access.source_revision)
+        )
+          throw Object.assign(new Error("Invalid audiobook source identity"), {
+            code: "download_source_invalid",
+          });
+        try {
+          const result = await transferAudiobookFile({
+            url,
+            destination: partial,
+            signal: operation.controller.signal,
+            assertCurrent,
+            maxBytes: MAX_AUDIO_BYTES,
+            freeBytes,
+            kind: "audio",
+            publisher,
+            onProgress: progress,
+          });
+          assertCurrent();
+          return result;
+        } catch (error) {
+          await deleteAsync(partial, { idempotent: true });
+          assertCurrent();
+          throw error;
+        }
+      };
+      try {
+        let result: Awaited<ReturnType<typeof transfer>> | undefined;
+        try {
+          result = await transfer(access.audio_url);
+        } catch (error) {
+          assertCurrent();
+          let directError = error;
+          const status = transferHttpStatus(error);
+          if (status !== null && [401, 403, 404, 410].includes(status)) {
+            const previous = access;
+            access = await audiobookApi.refreshTrackMedia(
+              book.id,
+              chapter.track_id,
+              { signal: operation.controller.signal },
+            );
+            assertCurrent();
+            if (
+              access.audio_url !== previous.audio_url ||
+              access.source_revision !== previous.source_revision
+            ) {
+              try {
+                result = await transfer(access.audio_url);
+              } catch (retryError) {
+                directError = retryError;
+              }
+            }
+          }
+          assertCurrent();
+          if (!result) {
+            if (!access.relay_url || !canRelayTransferFailure(directError))
+              throw directError;
+            const relay = new URL(absoluteUrl(access.relay_url));
+            const approved = new URL(absoluteUrl(access.download_source_url));
+            const backend = new URL(getApiBaseUrl());
+            const chapterPath = `${backend.pathname.replace(/\/$/, "")}/api/content/audiobook/books/${encodeURIComponent(book.id)}/chapters/${encodeURIComponent(chapter.track_id)}`;
+            if (
+              approved.origin !== backend.origin ||
+              approved.username ||
+              approved.password ||
+              approved.hash ||
+              approved.pathname !== `${chapterPath}/download-source` ||
+              [...approved.searchParams.keys()].some(
+                (key) => key !== "media_token",
+              ) ||
+              approved.searchParams.getAll("media_token").length !== 1 ||
+              relay.origin !== approved.origin ||
+              relay.username ||
+              relay.password ||
+              relay.hash ||
+              relay.pathname !== `${chapterPath}/audio` ||
+              [...relay.searchParams.keys()].some(
+                (key) => !["media_token", "download"].includes(key),
+              ) ||
+              relay.searchParams.getAll("media_token").length !== 1 ||
+              !relay.searchParams.get("media_token") ||
+              relay.searchParams.get("media_token") !==
+                approved.searchParams.get("media_token")
+            )
+              throw Object.assign(new Error("Invalid audiobook relay URL"), {
+                code: "download_source_invalid",
+              });
+            result = await transfer(relay.href, false);
+          }
+        }
+        assertCurrent();
+        if (!result) throw downloadCancelled();
+        const declared = responseHeader(result.headers, "content-length");
+        const encoding = responseHeader(result.headers, "content-encoding");
+        const contentType =
+          responseHeader(result.headers, "content-type") ||
+          access.content_type ||
+          "audio/mpeg";
+        const observed = await hashFile(result.uri, assertCurrent);
+        if (
+          observed.size !== result.byteSize ||
+          (declared !== undefined &&
+            (!/^\d+$/.test(declared) || Number(declared) !== observed.size)) ||
+          (encoding && encoding.toLowerCase() !== "identity") ||
+          !/^(audio\/|application\/(octet-stream|ogg)\b)/i.test(contentType)
         ) {
-          await deleteAsync(result.uri, { idempotent: true });
           throw Object.assign(new Error("Chapter verification failed"), {
             code: "download_verification_failed",
           });
@@ -825,10 +985,11 @@ class AudiobookDownloadService {
           const publication = await audiobookApi.getTrackTranscript(
             book.id,
             chapter.track_id,
+            { signal: operation.controller.signal },
           );
           if (
             publication.status === "ready" &&
-            publication.media_revision === access.media_revision
+            publication.source_revision === access.source_revision
           ) {
             transcriptRevision = publication.transcript_revision;
             transcript = publication.segments.map((segment) => ({
@@ -842,7 +1003,13 @@ class AudiobookDownloadService {
         }
         assertCurrent();
         publishTask("saving", 1, true);
-        const artworkStorageRef = await retainCover(scopeId, book);
+        const artworkStorageRef = await retainCover(
+          scopeId,
+          book,
+          operation.controller.signal,
+          assertCurrent,
+        );
+        assertCurrent();
         const record: AudioDownloadRecord = {
           schema: AUDIO_DOWNLOAD_SCHEMA_VERSION,
           ownerScope: scopeId,
@@ -855,10 +1022,10 @@ class AudiobookDownloadService {
           language: book.language,
           artworkStorageRef,
           storageRef: destination,
-          mediaRevision: access.media_revision,
-          sourceRevision: chapter.media_revision,
+          mediaRevision: observed.digest,
+          sourceRevision: access.source_revision,
           byteSize: observed.size,
-          contentType: access.content_type || "audio/mpeg",
+          contentType,
           chapterIndex: chapter.track_index,
           chapterCount: book.chapters.length,
           ...audiobookDownloadChapterMetadata(book.chapters, chapter),
@@ -895,26 +1062,23 @@ class AudiobookDownloadService {
         await deleteAsync(partial, { idempotent: true });
       }
     } finally {
-      if (activeDownloads.get(key) === operation) activeDownloads.delete(key);
-      removeAudiobookBackgroundTask(scopeId, taskId);
+      inFlightDownloads.delete(operation);
+      if (activeDownloads.get(key) === operation) {
+        activeDownloads.delete(key);
+        removeAudiobookBackgroundTask(scopeId, taskId);
+      }
     }
   }
 
   async cancelScope(scopeId: string): Promise<void> {
     const prefix = `${scopeId}\u0000`;
-    const cancellations: Promise<unknown>[] = [];
     for (const [key, download] of activeDownloads) {
       if (!key.startsWith(prefix)) continue;
       activeDownloads.delete(key);
-      if (download.resumable)
-        cancellations.push(
-          download.resumable.cancelAsync().catch(() => undefined),
-        );
+      download.controller.abort();
+      removeAudiobookBackgroundTask(scopeId, download.taskId);
     }
-    await Promise.all([
-      ...cancellations,
-      indexWrites.get(scopeId)?.catch(() => undefined),
-    ]);
+    await indexWrites.get(scopeId)?.catch(() => undefined);
   }
 
   async cancel(bookId: string, trackId: string): Promise<void> {
@@ -923,7 +1087,8 @@ class AudiobookDownloadService {
     const active = activeDownloads.get(key);
     if (!active) return;
     activeDownloads.delete(key);
-    await active.resumable?.cancelAsync().catch(() => undefined);
+    active.controller.abort();
+    removeAudiobookBackgroundTask(scope.scopeId, active.taskId);
   }
 
   async remove(bookId: string, trackId: string): Promise<boolean> {

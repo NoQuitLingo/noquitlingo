@@ -39,9 +39,10 @@ Related contracts:
 - An audiobook chapter is identified by opaque, stable `track_id`. Display
   order and legacy `track_index` are presentation/compatibility fields and must
   not become durable scope identity.
-- Feed/source revision and exact prepared media revision are different facts.
-  A feed refresh can change metadata/order without changing bytes; a SHA-256
-  media revision binds an exact prepared asset or transcript.
+- RSS chapters are assumed to be stable recordings. A source revision records
+  publisher metadata, not proof of identical audio bytes. Stable chapter identity
+  survives source changes. Client-computed SHA-256 identifies only the downloaded
+  local file; do not present it as verification of a transcription provider's input.
 
 ## RSS Feed Lifecycle
 
@@ -60,7 +61,7 @@ Fixed routes are registered before legacy `/{book_id}` routes:
 - `POST /api/content/audiobook/feeds/{feed_id}/refresh`
 - `GET /api/content/audiobook/library`
 - `GET /api/content/audiobook/books/{book_id}`
-- chapter transcript, prepare-download, media-access, and audio routes under
+- chapter transcript, media-access, download-source, refresh-media, and audio routes under
   `/api/content/audiobook/books/{book_id}/chapters/{track_id}/...`
 
 Preview is not acceptance. Subscribe sends the signed preview token; acceptance
@@ -77,8 +78,8 @@ enclosure identity is used. Title, duration, publication date, and array
 position are not sufficient identity. Removed chapters are tombstoned and a
 new chapter never reuses a retired ordinal.
 
-Automatic refresh polls on the configured scheduler but each successfully
-reconciled feed is due at most once per 24 hours by default. Conditional ETag /
+Automatic refresh polls on the configured scheduler but each shared feed is
+due at most once per seven days by default, including after a failed attempt. Conditional ETag /
 Last-Modified requests and durable leases prevent workers from reconciling one
 feed concurrently. Network and parsing occur outside database transactions;
 the short write phase rechecks the lease/generation.
@@ -88,13 +89,14 @@ Configuration:
 - `AUDIOBOOK_RSS_AUTO_REFRESH_ENABLED`
 - `AUDIOBOOK_RSS_AUTO_REFRESH_INTERVAL_SECONDS`
 - `AUDIOBOOK_RSS_AUTO_REFRESH_STARTUP_DELAY_SECONDS`
-- `AUDIOBOOK_RSS_ACQUISITION_CONCURRENCY` (default `2`)
-- `AUDIOBOOK_RSS_ACQUISITION_MAX_QUEUED` (default `8`)
-- `AUDIOBOOK_RSS_ACQUISITION_QUEUE_TIMEOUT_SECONDS` (default `30`)
-- `AUDIOBOOK_RSS_AUDIO_MAX_BYTES` (default `2 GiB`)
-- `AUDIOBOOK_RSS_AUDIO_CACHE_MAX_BYTES` (default `20 GiB`)
-- `AUDIOBOOK_RSS_AUDIO_CACHE_MIN_RETENTION_SECONDS` (default `7 days`)
-- `AUDIOBOOK_RSS_ACQUISITION_LEASE_SECONDS` (default `30 minutes`)
+- `AUDIOBOOK_RSS_FEED_REFRESH_SECONDS` (default `604800`, seven days)
+- `AUDIOBOOK_RSS_RELAY_ENABLED` (default `false`)
+- `AUDIOBOOK_RSS_AUDIO_MAX_BYTES` (default `2 GiB`, temporary transcription input)
+
+Initial subscription and explicit refresh do not wait for the weekly interval.
+Feed refresh does not download audio or regenerate transcripts. A client may
+request one `refresh-media` attempt after a broken chapter link; this refreshes
+the shared feed and returns the current authorized chapter URL.
 
 The composed library response is paginated as
 `{ items, total, limit, offset }`. Merge client cards by `catalog_key`, not bare
@@ -102,54 +104,65 @@ book ID: local and remote content planes may legitimately expose the same ID.
 Retained download manifests enrich only the matching nonlocal card and can
 reconstruct an unsubscribed/offline card.
 
-## Exact Media and Streaming
+## Direct Transfer and Optional Relay
 
-`audio_asset_service.py` acquires an RSS resource into an owned temporary file,
-validates the complete transfer, computes SHA-256, and atomically publishes an
-immutable `AudiobookAudioAsset`. `AudiobookAudioSource` separately associates
-verified source revisions with that exact asset, including changed validators
-that still yield identical bytes. It bounds both active and waiting work,
-acquires admission before claiming a durable lease, and uses duplicate-publication
-recovery, stale-work cleanup, and a storage budget. Never publish a ready asset from a partial file or from a manifest row
-alone.
+Subscription fetches feed metadata, not chapter audio. Media access resolves an
+authorized chapter to its publisher URL without downloading or probing the audio
+first. Desktop and Mobile download directly; ordinary browser Web supports
+streaming and study, not managed audiobook downloads. Browser audio playback
+must not require publisher CORS unnecessarily.
 
-Important invariants:
+`AUDIOBOOK_RSS_RELAY_ENABLED=false` omits relay URLs and rejects relay requests,
+including previously issued URLs. When enabled, a client may try the relay once
+after a direct transport failure. Relay forwards bytes as they arrive, never
+waits for a full server copy, follows existing outbound proxy/bypass rules, and
+closes upstream work on cancellation. Forward each upstream chunk without a
+fixed coalescing threshold. Relay responses declare identity encoding so app
+compression middleware cannot transform ranges/lengths or delay the first byte;
+managed download clients also request identity encoding. Preserve `HEAD`, `206`,
+and `416`. Relay-disabled and changed-source failures use `ApplicationError`
+(`audiobook.relay.disabled` / `audiobook.chapter.changed`); plain HTTP exception
+details do not survive the application's public error serializer. Storage exhaustion, cancellation, account retirement, and invalid files do not
+trigger relay fallback. A removed publisher file cannot be repaired by relaying.
 
-- Enclosure length and upstream validators are hints, not exact-byte identity.
-- Explicit client download preparation returns a positive exact
-  `content_length` and SHA-256 media revision. Missing, invalid, oversized, or
-  mismatched length is a verification failure on Web, Desktop, and Mobile.
-- Interrupted staging files are discarded; they are not resumable proof.
-- An exact duplicate race reuses the winning immutable publication.
-- Active streams/transcription pin their asset. LRU eviction removes only
-  unpinned old assets with no published transcript dependency.
-- Reacquisition must hash to the requested revision. New bytes at the same URL
-  cannot inherit an old transcript.
+Only source-owned, authorized chapter URLs may cross the download/relay boundary.
+Keep credential-free public HTTP(S) validation and redirect checks. Desktop main
+obtains publisher URLs from an approved same-backend download-source capability;
+the renderer cannot turn file IPC into an arbitrary external downloader. App
+credentials and cookies must never be forwarded to the publisher. Desktop pins
+validated public DNS answers. Mobile uses installed Expo fetch/file APIs with
+omitted credentials and manually validated redirects; its device OS resolves
+hostnames, not the backend DNS-pinning mechanism. IPv6 literals fail closed on
+Mobile; hostname-based IPv6 remains supported. Cover requests stay on the backend
+and cannot redirect app credentials elsewhere. Playback and download capabilities
+are expiring access grants, never persistence identity.
 
-Playback tokens are expiring capabilities, never persistence identity. Live
-streaming and prepared exact media preserve `HEAD`, single-range `206`,
-`Content-Range`, and unsatisfied `416`. Authorization resolves the requested
-book and stable chapter; callers cannot provide an arbitrary proxy URL or local
-path.
+Automatic relay fallback belongs to managed downloads. A browser media-element
+error does not reliably distinguish a missing file from CORS/codec/network
+failure, so it is not sufficient evidence to relay an arbitrary failed stream.
 
 ## Shared Prepared Transcripts
 
-`prepared_transcript_service.py` publishes immutable trusted transcript facts
-for an authorized RSS edition, stable chapter, and exact media SHA-256. The
-publication is shared with other authorized subscribers; requester/job identity
-and provider diagnostics remain private.
+`prepared_transcript_service.py` publishes immutable transcript facts for an
+authorized edition, stable chapter, source revision, and language. Publications
+are independent of server-stored audio. Authorized subscribers may reuse them;
+requester/job identity and provider diagnostics remain private.
 
-- Existing ready publication is authoritative. Recheck exact-media publication
-  after acquisition, and write new subtitle candidates to private unique paths.
-  A losing publisher cannot overwrite the winner's bytes; regeneration requires
-  a separate maintenance contract.
+- URL-capable engines receive the validated publisher URL and fetch the audio
+  themselves. File-only engines receive a bounded temporary download, removed
+  after success, failure, or cancellation. Transcription does not require a
+  prior user download or a permanent server audio cache.
+- Existing ready publication is authoritative. Write candidates to private
+  unique paths. Identical output reuses the winning immutable artifact. Explicit
+  `force` transcription runs ASR again and may append a new transcript revision;
+  it never overwrites a previously published file.
 - Queued or failed replacement work does not hide the previous good
   publication.
 - A subscriber may observe shared generating/ready state but may only read a
   transcription job that they requested.
 - Client-supplied hashes or timed segments cannot create a shared publication.
 - Retained transcript snapshots are copied into the explicit-download manifest
-  and stay usable offline even if the server asset cache is later evicted.
+  and stay usable offline independently of server audio storage.
 - Local/operator subtitle publication keeps its existing rules; do not migrate
   those files into RSS tables just for symmetry.
 
@@ -182,9 +195,11 @@ adapter must not fall back to a same-ID remote book. API shapes come from the
 shared API package; Web/Desktop retain their transport adapters.
 
 The persistent audiobook player bar remains available outside Book Details.
-Book Details is cover-first and owns the Chapters panel. Keep Subscribed, Play,
-Download all, and Remove downloads in one stable toolbar. Play, Download, and
-Remove are icon-only with accessible names/tooltips. There is no separate
+Book Details is cover-first and owns the Chapters panel. Desktop keeps Subscribed,
+Play, Download all, and Remove downloads in one stable toolbar. Browser Web keeps
+subscription and playback but has no audiobook download controls or retained-media
+worker. General PWA and Podcast offline support remain intact. Play, Download,
+and Remove are icon-only with accessible names/tooltips. There is no separate
 Downloads page. Web dialogs use `useModalFocus`; visuals use semantic design
 tokens.
 
@@ -202,7 +217,7 @@ old-scope cleanup completes.
 
 - Android uses the existing Media3 foreground service with
   `mediaKind="audiobook_chapter"`, opaque `mediaId`, stable chapter/book
-  identity, exact `mediaRevision`, clipping offsets, metadata, and an
+  identity, source/local-file `mediaRevision` evidence, clipping offsets, metadata, and an
   account-scoped cache key. The app-lived service replenishes bounded ordered
   lookahead on chapter transitions, rather than limiting a book to its initial
   window. Native playback consumes admitted queue entries while JS is suspended.
@@ -231,9 +246,9 @@ and retained media snapshots. It must not delete subscription, progress, Study
 Basket state, tombstones, or history.
 
 Every completed manifest is versioned and contains the verified owner scope,
-book/stable chapter identity, source revision, exact media revision, positive
-size, storage handle, chapter range, retained metadata/cover, and optional
-matching transcript snapshot. Retain edition order and the next stable chapter ID
+book/stable chapter identity, source revision, locally computed file SHA-256,
+positive observed size, storage handle, chapter range, retained metadata/cover,
+and optional source-matching transcript snapshot. Retain edition order and the next stable chapter ID
 so a partial offline snapshot cannot silently skip a missing middle chapter.
 Never persist bearer tokens or signed media URLs.
 
@@ -243,15 +258,20 @@ that binding. Explicit logout, account removal/switch, owner-record corruption,
 or runtime mismatch withdraws admission immediately and fails closed. The
 binding is not authentication and cannot authorize new server operations.
 
-- Web/PWA uses Cache Storage for payloads and IndexedDB for manifests, progress,
-  and learning outboxes. `audiobook-offline-worker.js` admits one owner, supports
-  `HEAD`/ranges, and serves only admitted completed records.
+- Browser Web keeps progress and learning outboxes, but does not own audiobook
+  audio payloads or advertise retained audiobook admission. Desktop renderer
+  still uses IndexedDB for its small metadata and outboxes.
 - Desktop uses the Electron main process for streaming download/hash/publication
   and `lumoralingo-audiobook://download/...` for retained playback. Large bytes
   never cross IPC as base64. See [Desktop Runtime](desktop-runtime-release.md).
 - Mobile uses account-hashed app document directories and atomic JSON indexes.
-  Publication happens only after exact size/hash verification; index failure
-  removes the newly published payload. Disk-first Library, Book Details, and
+  Two operation slots cover acquisition through cleanup, including cancelled
+  operations. Publisher transfers omit cookies, validate each redirect, and
+  stream bounded chunks to staging. These JS-driven downloads do not promise
+  completion while JS remains suspended; background playback is a separate
+  owner. Publication requires a complete successful transfer, positive bounded
+  size, matching response length when provided, and a locally computed hash;
+  index failure removes the newly published payload. Disk-first Library, Book Details, and
   progress queries use `networkMode: "always"`; optional server work cannot gate
   cold-offline reads.
 
@@ -269,12 +289,13 @@ learning item without an explicit revival mutation.
 
 Progress is local-first. Web IndexedDB and Mobile `progress-v1.json` durably
 stage an event before sending it. Each request carries stable chapter identity,
-exact media evidence, an idempotent `progress_event_id`, and optional
+source/local-file evidence, an idempotent `progress_event_id`, and optional
 `if_updated_at` basis.
 
 Backend writes are transaction-serialized (PostgreSQL advisory lock; SQLite
 early write transaction). Replaying an event is idempotent. Rewinds are valid.
-A stale conditional write yields an explicit conflict containing both cursors;
+Source/local-file revisions are private item evidence, not a claim of server-verified
+recording equality. A stale conditional write yields an explicit conflict containing both cursors;
 the UI asks which position to use instead of choosing the furthest timestamp.
 Late ACKs cannot erase a newer staged mutation. Routine checkpoints retain an
 unresolved conflict without adopting its server basis; only an explicit user
@@ -309,7 +330,7 @@ in `finally`.
 ## Schema and Migration
 
 Alembic revision `d1a4b7c9e203` adds RSS feed/alias/subscription state, progress
-receipts, exact audio/transcript publication identity, and versioned Study
+receipts, source-revision transcript publication identity, and versioned Study
 Basket fields. Desktop immutable local schema revision 9 adds the matching RSS
 and `rss-audiobook-learning-v1` ledger entries without discarding legacy
 learning data.
@@ -333,10 +354,12 @@ visual qualification follows
 
 - **Wrong chapter after refresh:** inspect `track_id` and tombstone/reconciliation
   aliases. Never repair by persisting the current array index.
-- **Transcript shown with wrong audio:** compare exact media revision. Source
-  revision or URL equality is insufficient.
-- **Download shown ready too early:** verify positive exact content length,
-  SHA-256, atomic payload publication, then manifest/index commit in that order.
+- **Transcript shown with wrong audio:** source revision and URL equality do not
+  prove byte equality. Inspect publisher changes and explicitly regenerate the
+  transcript rather than silently replacing a published file.
+- **Download shown ready too early:** verify complete transfer, positive bounded
+  observed size and response length where available, local SHA-256, atomic payload
+  publication, then manifest/index commit in that order.
 - **Download/library badge disagreement:** verify admitted account/backend owner
   scope before checking files.
 - **Cross-account task or playback leak:** retire owner admission synchronously,

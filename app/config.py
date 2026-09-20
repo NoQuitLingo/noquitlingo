@@ -453,29 +453,14 @@ class Settings(BaseSettings):
     AUDIOBOOK_RSS_AUTO_REFRESH_ENABLED: bool = True
     AUDIOBOOK_RSS_AUTO_REFRESH_INTERVAL_SECONDS: int = 15 * 60
     AUDIOBOOK_RSS_AUTO_REFRESH_STARTUP_DELAY_SECONDS: int = 300
-    AUDIOBOOK_RSS_ACQUISITION_CONCURRENCY: int = Field(default=2, ge=1, le=8)
-    AUDIOBOOK_RSS_ACQUISITION_MAX_QUEUED: int = Field(default=8, ge=0, le=64)
-    AUDIOBOOK_RSS_ACQUISITION_QUEUE_TIMEOUT_SECONDS: float = Field(
-        default=30, gt=0, le=120
+    AUDIOBOOK_RSS_FEED_REFRESH_SECONDS: int = Field(
+        default=7 * 24 * 60 * 60, ge=3600, le=30 * 24 * 60 * 60
     )
+    AUDIOBOOK_RSS_RELAY_ENABLED: bool = False
     AUDIOBOOK_RSS_AUDIO_MAX_BYTES: int = Field(
         default=2 * 1024 * 1024 * 1024,
         ge=1,
         le=4 * 1024 * 1024 * 1024,
-    )
-    AUDIOBOOK_RSS_AUDIO_CACHE_MAX_BYTES: int = Field(
-        default=20 * 1024 * 1024 * 1024,
-        ge=1,
-    )
-    AUDIOBOOK_RSS_AUDIO_CACHE_MIN_RETENTION_SECONDS: int = Field(
-        default=7 * 24 * 60 * 60,
-        ge=0,
-        le=365 * 24 * 60 * 60,
-    )
-    AUDIOBOOK_RSS_ACQUISITION_LEASE_SECONDS: int = Field(
-        default=30 * 60,
-        ge=60,
-        le=24 * 60 * 60,
     )
 
     @field_validator("PODCAST_DISCOVERY_ENABLED_PROVIDERS", mode="before")

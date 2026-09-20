@@ -40,6 +40,7 @@ import {
   removeAudiobookBookDownloads,
   removeAudiobookDownload,
   subscribeAudiobookDownloads,
+  supportsAudiobookDownloads,
 } from "../../utils/audiobookDownloads";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
@@ -137,6 +138,8 @@ export default function AudiobookBookDetailsView() {
   const playing = currentChapterIsActive && audiobookPlayback.isPlaying;
   const audioLoading = currentChapterIsActive && audiobookPlayback.isLoading;
   const isRss = book?.source_kind === "rss" || bookId?.startsWith("rss-");
+  const downloadsSupported = supportsAudiobookDownloads() && origin !== "local";
+  const canDownload = Boolean(isRss && downloadsSupported);
   const downloadedByTrack = useMemo(
     () => new Map(downloads.map((record) => [record.resourceId, record])),
     [downloads],
@@ -169,7 +172,7 @@ export default function AudiobookBookDetailsView() {
   ]);
 
   const refreshDownloads = useCallback(async () => {
-    if (origin === "local") {
+    if (!downloadsSupported) {
       setDownloads([]);
       return;
     }
@@ -181,7 +184,7 @@ export default function AudiobookBookDetailsView() {
           record.sourceType === "audiobook" && record.parentId === bookId,
       ),
     );
-  }, [bookId, origin]);
+  }, [bookId, downloadsSupported]);
 
   useEffect(() => {
     void refreshDownloads();
@@ -343,7 +346,8 @@ export default function AudiobookBookDetailsView() {
 
   const startChapterDownload = useCallback(
     async (chapter: AudiobookChapter) => {
-      if (!book || !isRss) return;
+      if (!book || !canDownload) return;
+      const isCurrent = authService.captureRuntimeGuard();
       const controller = new AbortController();
       downloadControllersRef.current.set(chapter.track_id, controller);
       try {
@@ -351,12 +355,15 @@ export default function AudiobookBookDetailsView() {
           book,
           chapter,
           signal: controller.signal,
-          onProgress: (task) =>
-            setDownloadTasks((current) => ({
-              ...current,
-              [chapter.track_id]: task,
-            })),
+          onProgress: (task) => {
+            if (isCurrent())
+              setDownloadTasks((current) => ({
+                ...current,
+                [chapter.track_id]: task,
+              }));
+          },
         });
+        if (!isCurrent()) return;
         setDownloadTasks((current) => {
           const next = { ...current };
           delete next[chapter.track_id];
@@ -364,7 +371,7 @@ export default function AudiobookBookDetailsView() {
         });
         await refreshDownloads();
       } catch (error) {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || !isCurrent()) return;
         reportWebActionFailure(error, {
           operation: "audiobook.download.chapter",
         });
@@ -379,14 +386,16 @@ export default function AudiobookBookDetailsView() {
           },
         }));
       } finally {
-        downloadControllersRef.current.delete(chapter.track_id);
+        if (downloadControllersRef.current.get(chapter.track_id) === controller)
+          downloadControllersRef.current.delete(chapter.track_id);
       }
     },
-    [book, isRss, refreshDownloads],
+    [book, canDownload, refreshDownloads],
   );
 
   const startBookDownload = useCallback(async () => {
-    if (!book || !isRss) return;
+    if (!book || !canDownload) return;
+    const isCurrent = authService.captureRuntimeGuard();
     const pending = book.chapters.filter(
       (chapter) =>
         chapter.availability === "available" &&
@@ -395,13 +404,13 @@ export default function AudiobookBookDetailsView() {
     );
     let cursor = 0;
     const worker = async () => {
-      while (cursor < pending.length) {
+      while (cursor < pending.length && isCurrent()) {
         const chapter = pending[cursor++];
         await startChapterDownload(chapter);
       }
     };
     await Promise.all([worker(), worker()]);
-  }, [book, downloadedByTrack, isRss, startChapterDownload]);
+  }, [book, downloadedByTrack, canDownload, startChapterDownload]);
 
   const handleTranscript = useCallback(
     async (chapter: AudiobookChapter) => {
@@ -639,7 +648,7 @@ export default function AudiobookBookDetailsView() {
                   <Play className="h-5 w-5" />
                 )}
               </button>
-              {isRss ? (
+              {canDownload ? (
                 <button
                   type="button"
                   aria-label={t("content:audiobook.downloadBook")}
@@ -657,7 +666,7 @@ export default function AudiobookBookDetailsView() {
                   )}
                 </button>
               ) : null}
-              {isRss && downloadedCount > 0 ? (
+              {canDownload && downloadedCount > 0 ? (
                 <button
                   type="button"
                   aria-label={t("content:audiobook.removeDownloads")}
@@ -758,12 +767,14 @@ export default function AudiobookBookDetailsView() {
                 <h2 className="font-semibold">
                   {t("content:audiobook.chapters")}
                 </h2>
-                <p className="text-xs text-text-muted">
-                  {t("content:audiobook.downloadCoverage", {
-                    completed: formatter.formatNumber(downloadedCount),
-                    total: formatter.formatNumber(book.chapters.length),
-                  })}
-                </p>
+                {canDownload ? (
+                  <p className="text-xs text-text-muted">
+                    {t("content:audiobook.downloadCoverage", {
+                      completed: formatter.formatNumber(downloadedCount),
+                      total: formatter.formatNumber(book.chapters.length),
+                    })}
+                  </p>
+                ) : null}
               </div>
               <button
                 type="button"
@@ -812,7 +823,17 @@ export default function AudiobookBookDetailsView() {
                             · {chapter.title}
                           </span>
                           <span className="mt-1 block text-xs text-text-muted">
-                            {chapterStateLabel(chapter, downloaded, task, t)} ·{" "}
+                            {canDownload ? (
+                              <>
+                                {chapterStateLabel(
+                                  chapter,
+                                  downloaded,
+                                  task,
+                                  t,
+                                )}{" "}
+                                ·{" "}
+                              </>
+                            ) : null}
                             {chapter.transcript_status === "ready"
                               ? t("content:audiobook.transcriptReady")
                               : chapter.transcript_status === "failed"
@@ -824,7 +845,7 @@ export default function AudiobookBookDetailsView() {
                         </span>
                       </button>
                       <div className="flex items-center justify-end gap-2">
-                        {isRss ? (
+                        {canDownload ? (
                           downloaded ? (
                             <button
                               type="button"

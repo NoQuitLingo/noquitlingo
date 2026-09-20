@@ -149,8 +149,8 @@ describe("AudiobookPlaybackService", () => {
     onlineManager.setOnline(true);
     mocks.getDownload.mockResolvedValue(null);
     mocks.getTrackMediaAccess.mockImplementation(async (_book, trackId) => ({
-      audio_url: `/audio/${trackId}`,
-      media_revision: `media-${trackId}`,
+      audio_url: `https://publisher.test/audio/${trackId}`,
+      source_revision: `media-${trackId}`,
     }));
     media3Session.appendQueue.mockResolvedValue({ appended: true });
     mocks.platformOS = "android";

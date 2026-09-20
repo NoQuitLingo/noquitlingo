@@ -29,9 +29,9 @@ assert(
 );
 assert(
   source.includes('createHash("sha256")') &&
-    source.includes("observedHash !== request.mediaRevision") &&
-    source.includes("received !== request.expectedLength"),
-  "main-process publication must verify SHA-256 and exact length",
+    source.includes('sha256: digest.digest("hex")') &&
+    source.includes("received !== length"),
+  "main-process publication must hash local bytes and verify supplied response length",
 );
 assert(
   source.includes(".partial") &&
@@ -56,7 +56,7 @@ assert(
   "startup index loading must remove interrupted and orphaned payloads",
 );
 assert(
-  source.includes("isApprovedDownloadUrl(new URL(request.url))"),
+  source.includes("isApprovedSourceUrl(new URL(request.sourceUrl))"),
   "main-process fetching must reject URLs outside the approved backend boundary",
 );
 assert(
@@ -70,7 +70,7 @@ assert(
   "failed manifest publication must remove the newly published payload",
 );
 assert(
-  source.includes("if (await validEntryFile(root, entry))"),
+  source.includes("await validEntryFile(root, entry)"),
   "removal must not follow a replaced owner directory outside the managed root",
 );
 assert(
@@ -131,6 +131,23 @@ await build({
     {
       name: "electron-runtime-harness",
       setup(context) {
+        context.onResolve({ filter: /audiobookPublisherTransport$/ }, () => ({
+          namespace: "audiobook-publisher",
+          path: "publisher",
+        }));
+        context.onLoad(
+          { filter: /.*/, namespace: "audiobook-publisher" },
+          () => ({
+            contents: `
+            import { AudiobookPublisherError, canRelayAudiobookPublisherError } from ${JSON.stringify(resolve(here, "../src/main/audiobookPublisherTransport.ts").replace(/\\/g, "/"))};
+            export { AudiobookPublisherError, canRelayAudiobookPublisherError };
+            globalThis.__lumoraAudiobookElectronHarness.PublisherError = AudiobookPublisherError;
+            export const fetchAudiobookPublisher = (url, signal) => globalThis.__lumoraAudiobookElectronHarness.publisherFetch(url, { signal });
+          `,
+            loader: "js",
+            resolveDir: here,
+          }),
+        );
         context.onResolve({ filter: /^node:fs\/promises$/ }, (args) =>
           args.namespace === "file"
             ? { namespace: "audiobook-fs", path: args.path }
@@ -176,17 +193,15 @@ function requestFor({
   ownerScope = OWNER_SCOPE,
   trackId = "track-a",
   transferId = `transfer-${trackId}`,
-  url = `https://backend.test/api/content/audiobook/books/${bookId}/tracks/${trackId}/download`,
+  sourceUrl = `https://backend.test/api/content/audiobook/books/${bookId}/chapters/${trackId}/download-source?media_token=approved`,
 }) {
   return {
     bookId,
-    contentType: "audio/mpeg",
-    expectedLength: bytes.byteLength,
-    mediaRevision: hash(bytes),
+    sourceRevision: hash(`source:${bookId}:${trackId}`),
     ownerScope,
     trackId,
     transferId,
-    url,
+    sourceUrl,
   };
 }
 
@@ -235,11 +250,43 @@ function controlledResponse(bytes) {
   };
 }
 
-function createHarness(root, fetchImplementation) {
+function createHarness(
+  root,
+  fetchImplementation,
+  {
+    sourceOverride = {},
+    relayEnabled = false,
+    relayFetch = fetchImplementation,
+  } = {},
+) {
   runtime.resetAudiobookDownloadRuntimeForTests();
   const handlers = new Map();
   const progress = [];
-  globalThis.__lumoraAudiobookElectronHarness.fetch = fetchImplementation;
+  const calls = [];
+  globalThis.__lumoraAudiobookElectronHarness.publisherFetch = (url, init) => {
+    calls.push({ kind: "publisher", url, init });
+    return fetchImplementation(url, init);
+  };
+  globalThis.__lumoraAudiobookElectronHarness.fetch = async (value, init) => {
+    const url = new URL(value);
+    calls.push({ kind: "backend", url: value, init });
+    if (url.pathname.endsWith("/audio")) return relayFetch(value, init);
+    const match = url.pathname.match(
+      /\/books\/([^/]+)\/chapters\/([^/]+)\/download-source$/,
+    );
+    assert(match, "only chapter capabilities can resolve publisher sources");
+    const [, bookId, trackId] = match;
+    return Response.json({
+      book_id: bookId,
+      track_id: trackId,
+      source_revision: hash(`source:${bookId}:${trackId}`),
+      audio_url: `https://publisher.test/${trackId}.mp3`,
+      relay_url: relayEnabled
+        ? `${url.origin}${url.pathname.replace(/\/download-source$/, "/audio")}${url.search}`
+        : null,
+      ...sourceOverride,
+    });
+  };
   globalThis.__lumoraAudiobookElectronHarness.protocolHandler = null;
   globalThis.__lumoraAudiobookElectronHarness.afterRename = null;
   const ipcMain = {
@@ -255,7 +302,7 @@ function createHarness(root, fetchImplementation) {
     assertTrustedIpcSender: () => undefined,
     getRootPath: () => root,
     ipcMain,
-    isApprovedDownloadUrl: (url) =>
+    isApprovedSourceUrl: (url) =>
       url.origin === "https://backend.test" &&
       url.pathname.startsWith("/api/content/audiobook/"),
     logDesktop: () => undefined,
@@ -270,6 +317,7 @@ function createHarness(root, fetchImplementation) {
   };
   return {
     progress,
+    calls,
     protocol: () => globalThis.__lumoraAudiobookElectronHarness.protocolHandler,
     invoke(channel, value) {
       const handler = handlers.get(channel);
@@ -290,7 +338,13 @@ try {
     const root = await mkdtemp(join(tmpdir(), "lumora-audiobook-success-"));
     roots.push(root);
     const bytes = encoder.encode("verified retained audiobook bytes");
-    const request = requestFor({ bytes });
+    const request = {
+      ...requestFor({ bytes }),
+      url: "https://evil.example/arbitrary",
+      headers: { Authorization: "must-not-leak" },
+      expectedLength: 1,
+      mediaRevision: "0".repeat(64),
+    };
     const harness = createHarness(root, async () => responseFor(bytes));
     assert.equal(
       await harness.invoke(CHANNELS.admit, { ownerScope: OWNER_SCOPE }),
@@ -300,7 +354,13 @@ try {
     const result = await harness.invoke(CHANNELS.store, request);
     assert.equal(result.ok, true);
     assert.equal(result.byteSize, bytes.byteLength);
-    assert.equal(result.sha256, request.mediaRevision);
+    assert.equal(result.sha256, hash(bytes));
+    assert.notEqual(result.sha256, request.sourceRevision);
+    assert.equal(harness.calls[0].url, request.sourceUrl);
+    assert.equal(harness.calls[0].init.credentials, "omit");
+    assert.equal(harness.calls[0].init.redirect, "error");
+    assert.equal(harness.calls[1].url, "https://publisher.test/track-a.mp3");
+    assert.equal(harness.calls[1].init.headers, undefined);
     assert.equal(await harness.invoke(CHANNELS.exists, request), true);
     assert(
       harness.progress.length > 0,
@@ -479,16 +539,19 @@ try {
       responseFor(bytes, { includeLength: false }),
     );
     await harness.invoke(CHANNELS.admit, { ownerScope: OWNER_SCOPE });
-    assert.deepEqual(await harness.invoke(CHANNELS.store, request), {
-      ok: false,
-      errorCode: "verification_failed",
-    });
-    assert.deepEqual(await ownerFiles(root), []);
+    const result = await harness.invoke(CHANNELS.store, request);
+    assert.equal(result.ok, true);
+    assert.equal(result.byteSize, bytes.length);
+    assert.equal(result.sha256, hash(bytes));
+    assert.equal(harness.progress.at(-1).total, null);
     assert.deepEqual(
       await harness.invoke(CHANNELS.store, {
         ...request,
         transferId: "wrong-origin",
-        url: "https://evil.example/api/content/audiobook/file",
+        sourceUrl: request.sourceUrl.replace(
+          "https://backend.test",
+          "https://evil.example",
+        ),
       }),
       { ok: false, errorCode: "invalid_request" },
     );
@@ -510,6 +573,112 @@ try {
     controlled.finish();
     assert.deepEqual(await storing, { ok: false, errorCode: "write_failed" });
     assert.deepEqual(await ownerFiles(root), []);
+  }
+
+  for (const enabled of [false, true]) {
+    const root = await mkdtemp(join(tmpdir(), "lumora-audiobook-relay-"));
+    roots.push(root);
+    const bytes = encoder.encode("relayed bytes");
+    const harness = createHarness(
+      root,
+      async () => {
+        throw new globalThis.__lumoraAudiobookElectronHarness.PublisherError(
+          "network",
+        );
+      },
+      { relayEnabled: enabled, relayFetch: async () => responseFor(bytes) },
+    );
+    await harness.invoke(CHANNELS.admit, { ownerScope: OWNER_SCOPE });
+    const result = await harness.invoke(CHANNELS.store, requestFor({ bytes }));
+    assert.equal(result.ok, enabled);
+    assert.equal(
+      harness.calls.filter((call) => call.url.includes("/audio?")).length,
+      enabled ? 1 : 0,
+    );
+    if (enabled) {
+      assert.equal(result.sha256, hash(bytes));
+      assert.equal(harness.calls.at(-1).init.credentials, "omit");
+      assert.equal(harness.calls.at(-1).init.redirect, "error");
+      assert.equal(
+        harness.calls.at(-1).init.headers["Accept-Encoding"],
+        "identity",
+      );
+    } else assert.equal(result.errorCode, "network_failed");
+  }
+
+  for (const status of [401, 403, 404, 410, 429, 503]) {
+    const root = await mkdtemp(
+      join(tmpdir(), "lumora-audiobook-http-fallback-"),
+    );
+    roots.push(root);
+    const bytes = encoder.encode("http fallback");
+    const removed = [404, 410].includes(status);
+    const harness = createHarness(
+      root,
+      async () => new Response(null, { status }),
+      { relayEnabled: true, relayFetch: async () => responseFor(bytes) },
+    );
+    await harness.invoke(CHANNELS.admit, { ownerScope: OWNER_SCOPE });
+    const result = await harness.invoke(CHANNELS.store, requestFor({ bytes }));
+    assert.equal(result.ok, !removed);
+    if (removed) assert.equal(result.errorCode, "source_unavailable");
+    assert.equal(
+      harness.calls.filter((call) => call.url.includes("/audio?")).length,
+      removed ? 0 : 1,
+    );
+  }
+
+  for (const headers of [
+    { "content-length": "999" },
+    { "content-length": "0" },
+    { "content-encoding": "gzip" },
+    { "content-type": "text/html" },
+  ]) {
+    const root = await mkdtemp(
+      join(tmpdir(), "lumora-audiobook-invalid-bytes-"),
+    );
+    roots.push(root);
+    const bytes = encoder.encode("not verified");
+    const harness = createHarness(
+      root,
+      async () =>
+        new Response(bytes, {
+          headers: { "content-type": "audio/mpeg", ...headers },
+        }),
+      { relayEnabled: true },
+    );
+    await harness.invoke(CHANNELS.admit, { ownerScope: OWNER_SCOPE });
+    assert.deepEqual(
+      await harness.invoke(CHANNELS.store, requestFor({ bytes })),
+      { ok: false, errorCode: "verification_failed" },
+    );
+    assert.equal(harness.calls.length, 2, "invalid files must not relay");
+    assert.deepEqual(await ownerFiles(root), []);
+  }
+
+  for (const sourceOverride of [
+    { book_id: "another-book" },
+    { track_id: "another-track" },
+    { source_revision: "f".repeat(64) },
+    { relay_url: "https://evil.example/audio?media_token=approved" },
+    { relay_url: "https://backend.test/api/private?media_token=approved" },
+  ]) {
+    const root = await mkdtemp(join(tmpdir(), "lumora-audiobook-capability-"));
+    roots.push(root);
+    const bytes = encoder.encode("should not download");
+    const harness = createHarness(root, async () => responseFor(bytes), {
+      sourceOverride,
+    });
+    await harness.invoke(CHANNELS.admit, { ownerScope: OWNER_SCOPE });
+    assert.deepEqual(
+      await harness.invoke(CHANNELS.store, requestFor({ bytes })),
+      { ok: false, errorCode: "invalid_request" },
+    );
+    assert.equal(
+      harness.calls.length,
+      1,
+      "source identity approval must precede publisher I/O",
+    );
   }
 
   {

@@ -8,7 +8,7 @@ export function audiobookOwnerScopeHash(scope: string): string {
 
 /**
  * Best-effort synchronous withdrawal signal used before auth runtime mutation.
- * Both transports receive the signal before the caller changes account scope;
+ * Desktop receives the signal before the caller changes account scope;
  * durable binding changes remain owned by the normal async auth/logout flow.
  */
 export function signalAudiobookOwnerRevocation(
@@ -17,11 +17,6 @@ export function signalAudiobookOwnerRevocation(
   if (!ownerScope) return;
   removeAudiobookBackgroundTasksForOwner(ownerScope);
   if (typeof window === "undefined") return;
-  const worker = navigator.serviceWorker?.controller;
-  worker?.postMessage({
-    type: "LUMORA_AUDIOBOOK_OWNER_REVOKE",
-    scopeHash: audiobookOwnerScopeHash(ownerScope),
-  });
   void window.lumoraDesktop
     ?.revokeAudiobookDownloadOwner?.({ ownerScope })
     .catch(() => undefined);

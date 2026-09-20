@@ -43,8 +43,8 @@ uv run pytest tests/integration/test_connection_lifecycle_postgres.py -m integra
 # and durable AUI input plus LISTEN/NOTIFY across connections.
 uv run pytest tests/integration/test_database_capabilities_postgres.py -m integration -v
 
-# Audiobook conditional writes, learning mutations, and exact-media publication on PostgreSQL
-uv run pytest tests/integration/test_audiobook_progress_postgres.py tests/integration/test_audiobook_study_basket_postgres.py tests/test_audiobook_prepared_assets.py -m integration -v
+# Audiobook conditional writes, learning mutations, and immutable transcripts on PostgreSQL
+uv run pytest tests/integration/test_audiobook_progress_postgres.py tests/integration/test_audiobook_study_basket_postgres.py tests/test_audiobook_transcript_publications.py -m integration -v
 
 # External provider checks only when explicitly intended
 uv run pytest -m external -v
@@ -126,9 +126,10 @@ Do not use this layer as the only coverage for JSONB, TIMESTAMPTZ semantics, ind
 Audiobook progress and chapter-learning mutations use PostgreSQL-specific
 serialization in production. Their opt-in tests use the same loopback/rehearsal
 safety contract and must prove concurrent conditional writes, idempotent replay,
-rewinds, tombstone suppression, and explicit revival. Prepared-asset tests also
-exercise source-to-exact-asset associations and duplicate publication races on
-PostgreSQL. SQLite unit/integration coverage cannot replace this evidence.
+rewinds, tombstone suppression, and explicit revival. Transcript-publication tests
+also exercise duplicate publication races, lease fencing, immutable regeneration,
+and URL/file ASR cleanup against PostgreSQL. They do not claim independently fetched
+audio is byte-identical. SQLite coverage cannot replace this evidence.
 
 ## Session Isolation Caveat
 

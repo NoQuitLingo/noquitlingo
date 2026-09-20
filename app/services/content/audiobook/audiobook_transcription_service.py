@@ -18,6 +18,7 @@ from app.db.pragmas import begin_sqlite_write
 from app.models.content.audiobook_orm import AudiobookTranscriptionJob as Job
 from app.models.content.audiobook_schemas import AudiobookTranscriptionJobResponse
 from app.services.content.audiobook.audiobook_subtitles import (
+    AudiobookContentChangedError,
     AudiobookTranscriptionTarget,
     publish_subtitles,
     stage_subtitles,
@@ -70,6 +71,23 @@ def segments_to_srt(segments: list) -> str:
             )
         )
     return "\n".join(parts)
+
+
+async def transcribe_in_thread(
+    engine: BaseTranscriptionEngine, audio: AudioInput
+) -> str:
+    """Retain admission and temporary input until an in-flight worker exits."""
+
+    def transcribe() -> str:
+        return segments_to_srt(engine.transcribe(audio).segments)
+
+    worker = asyncio.create_task(run_in_threadpool(transcribe))
+    try:
+        return await asyncio.shield(worker)
+    except asyncio.CancelledError:
+        with suppress(Exception):
+            await worker
+        raise
 
 
 @dataclass(frozen=True)
@@ -247,70 +265,23 @@ class AudiobookTranscriptionService:
             job.updated_at = job.completed_at = utc_now()
             await session.commit()
 
-    async def run_after_prepare(
+    async def run_operation(
         self,
         accepted: AcceptedTranscription,
-        prepare: Callable[[], Awaitable[AudiobookTranscriptionTarget | None]],
-        engine: BaseTranscriptionEngine,
-        *,
-        on_completed: Callable[[AudiobookTranscriptionTarget], Awaitable[None]]
-        | None = None,
+        operation: Callable[[Callable[[], None]], Awaitable[None]],
     ) -> bool:
+        """One bounded lease covers acquisition, ASR and publication; no open DB wait."""
         reservation = accepted.reservation
         if reservation is None:
             return False
         if accepted.job is None:
             await reservation.release()
             return False
-        try:
-            await reservation.wait_for_start()
-            target = await prepare()
-            if target is None:
-                # Acquisition found an existing exact-byte publication. No ASR or
-                # subtitle write is needed, but the requester's job is complete.
-                async with self.session_factory() as session:
-                    now = utc_now()
-                    await session.execute(
-                        update(Job)
-                        .where(Job.id == accepted.job.id, Job.status.in_(ACTIVE))
-                        .values(status="completed", updated_at=now, completed_at=now)
-                    )
-                    await session.commit()
-                await reservation.release()
-                return True
-        except BaseException as exc:
-            code = (
-                "interrupted"
-                if isinstance(exc, asyncio.CancelledError)
-                else "prepare_failed"
-            )
-            try:
-                await self._fail(accepted.job.id, code)
-            finally:
-                await reservation.release()
-            logger.warning(
-                "Audiobook transcription preparation failed: job=%s code=%s",
-                accepted.job.id,
-                code,
-            )
-            if isinstance(exc, (asyncio.CancelledError, KeyboardInterrupt, SystemExit)):
-                raise
-            return False
-        completed = await self.run(accepted, target, engine)
-        if completed and on_completed is not None:
-            await on_completed(target)
-        return completed
-
-    async def run(
-        self,
-        accepted: AcceptedTranscription,
-        target: AudiobookTranscriptionTarget,
-        engine: BaseTranscriptionEngine,
-    ) -> bool:
-        reservation = accepted.reservation
-        if reservation is None or accepted.job is None:
-            return False
         lease_lost = asyncio.Event()
+
+        def assert_current() -> None:
+            if lease_lost.is_set():
+                raise TranscriptionLeaseLost
 
         async def heartbeat() -> None:
             try:
@@ -326,31 +297,38 @@ class AudiobookTranscriptionService:
                 )
 
         task = asyncio.create_task(heartbeat())
-        staged = None
-        completed = False
-        error_code = "transcription_failed"
         try:
-            await reservation.wait_for_start()
+            await asyncio.wait_for(reservation.wait_for_start(), timeout=LEASE_SECONDS)
             await self._touch(accepted.job.id, start=True)
-
-            def transcribe() -> str:
-                result = engine.transcribe(AudioInput.from_file(target.audio_path))
-                return segments_to_srt(result.segments)
-
-            content = await run_in_threadpool(transcribe)
-            if lease_lost.is_set():
-                raise TranscriptionLeaseLost
-            staged = await run_in_threadpool(stage_subtitles, target, content)
-            if lease_lost.is_set():
-                raise TranscriptionLeaseLost
-            error_code = "content_changed"
-            await self._publish(accepted.job.id, target, staged)
-            completed = True
+            await operation(assert_current)
+            # New publications complete atomically with their job. Reusing an
+            # existing immutable publication only needs this short final phase.
+            async with self.session_factory() as session:
+                job = await session.scalar(
+                    select(Job).where(Job.id == accepted.job.id).with_for_update()
+                )
+                if job is None:
+                    raise TranscriptionLeaseLost
+                if job.status != "completed":
+                    assert_current()
+                    if job.status != "running" or ensure_utc_datetime(
+                        job.updated_at
+                    ) < utc_now() - timedelta(seconds=LEASE_SECONDS):
+                        raise TranscriptionLeaseLost
+                    job.status = "completed"
+                    job.updated_at = job.completed_at = utc_now()
+                    await session.commit()
+            return True
         except BaseException as exc:
-            if isinstance(exc, (asyncio.CancelledError, TranscriptionLeaseLost)):
-                error_code = "interrupted"
-            elif not isinstance(exc, ValueError):
-                error_code = "transcription_failed"
+            error_code = (
+                "interrupted"
+                if isinstance(exc, (asyncio.CancelledError, TranscriptionLeaseLost))
+                else "busy"
+                if isinstance(exc, TimeoutError)
+                else "content_changed"
+                if isinstance(exc, AudiobookContentChangedError)
+                else "transcription_failed"
+            )
             try:
                 await self._fail(accepted.job.id, error_code)
             except Exception:
@@ -364,17 +342,32 @@ class AudiobookTranscriptionService:
             )
             if isinstance(exc, (asyncio.CancelledError, KeyboardInterrupt, SystemExit)):
                 raise
+            return False
         finally:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
-            if staged is not None:
-                try:
-                    await run_in_threadpool(staged.unlink, missing_ok=True)
-                except OSError:
-                    logger.warning(
-                        "Could not remove audiobook subtitle staging file: job=%s",
-                        accepted.job.id,
-                    )
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
             await reservation.release()
-        return completed
+
+    async def run(
+        self,
+        accepted: AcceptedTranscription,
+        target: AudiobookTranscriptionTarget,
+        engine: BaseTranscriptionEngine,
+    ) -> bool:
+        async def operation(assert_current: Callable[[], None]) -> None:
+            staged = None
+            try:
+                content = await transcribe_in_thread(
+                    engine, AudioInput.from_file(target.audio_path)
+                )
+                assert_current()
+                staged = await run_in_threadpool(stage_subtitles, target, content)
+                assert_current()
+                await self._publish(accepted.job.id, target, staged)
+            finally:
+                if staged is not None:
+                    await run_in_threadpool(staged.unlink, missing_ok=True)
+
+        return await self.run_operation(accepted, operation)

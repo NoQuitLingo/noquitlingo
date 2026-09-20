@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
     """Aliyun official transcription engine (DashScope Paraformer)."""
 
+    supports_url_input = True
+
     def __init__(self, api_key: str, model: Optional[str] = None):
         self.api_key = (api_key or "").strip()
         self.model = (model or "fun-asr").strip() or "fun-asr"

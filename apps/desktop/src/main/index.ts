@@ -2055,7 +2055,7 @@ registerAudiobookDownloadIpcHandlers({
   assertTrustedIpcSender,
   getRootPath: () =>
     join(app.getPath("userData"), "downloads", "audiobooks-v1"),
-  isApprovedDownloadUrl: (url) => {
+  isApprovedSourceUrl: (url) => {
     try {
       const backend = new URL(getEffectiveBackendBaseUrl());
       const backendPath = backend.pathname.replace(/\/$/, "");

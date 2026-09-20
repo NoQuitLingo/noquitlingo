@@ -912,8 +912,6 @@ async def ensure_local_sqlite_schema(
                 )
             elif revision == 9:
                 from app.models.content.audiobook_orm import (
-                    AudiobookAudioAsset,
-                    AudiobookAudioSource,
                     AudiobookFeed,
                     AudiobookFeedAlias,
                     AudiobookPreparedTranscript,
@@ -985,8 +983,6 @@ async def ensure_local_sqlite_schema(
                     AudiobookFeed.__table__,
                     AudiobookFeedAlias.__table__,
                     AudiobookSubscription.__table__,
-                    AudiobookAudioAsset.__table__,
-                    AudiobookAudioSource.__table__,
                     AudiobookPreparedTranscript.__table__,
                     AudiobookProgressMutation.__table__,
                 ):

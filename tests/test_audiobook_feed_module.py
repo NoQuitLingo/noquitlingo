@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import timedelta
+from unittest.mock import AsyncMock
 from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.config import settings
+from app.core.datetime_utils import utc_now
 from app.core.db import Base
 from app.db.pragmas import install_sqlite_pragmas
 from app.models.orm import AudiobookFeed, ContentSource, SourceItem, SourceItemUnit
@@ -90,6 +94,92 @@ async def feed_runtime(tmp_path: Path):
         yield sessions
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_weekly_refresh_is_shared_and_media_access_does_not_fetch_audio(
+    feed_runtime, monkeypatch
+):
+    from app.services.content.audiobook import feed_module
+    from app.services.content.podcast import podcast_upstream
+
+    clock = [utc_now()]
+    monkeypatch.setattr(feed_module, "utc_now", lambda: clock[0])
+    monkeypatch.setattr(settings, "AUDIOBOOK_RSS_FEED_REFRESH_SECONDS", 7 * 86400)
+    assert type(settings).model_fields["AUDIOBOOK_RSS_RELAY_ENABLED"].default is False
+    upstream = AsyncMock(side_effect=AssertionError("Metadata refresh fetched audio"))
+    monkeypatch.setattr(podcast_upstream, "send_upstream_request_with_retry", upstream)
+    url = "https://feeds.example.test/request.xml"
+    fetcher = MutableFeedFetcher(
+        _feed(_item("one", "Chapter 1", "one", 1)), final_url=url
+    )
+    module = AudiobookFeedModule(feed_runtime, fetcher=fetcher)
+    for user in ("first", "second"):
+        preview = await module.preview(url)
+        subscribed = await module.subscribe(
+            user_id=user,
+            feed_url=url,
+            preview_revision=preview.preview_revision,
+            preview_token=preview.preview_token,
+        )
+    calls = len(fetcher.requests)
+    chapter = subscribed.book.chapters[0]
+    source = await module.acquire_track_media(
+        user_id="first", book_id=subscribed.book.id, track_id=chapter.track_id
+    )
+    assert source.enclosure_url.endswith("/one.mp3")
+    assert len(source.media_revision) == 64
+    clock[0] += timedelta(days=6)
+    assert await module.refresh_due_feeds() == 0
+    assert len(fetcher.requests) == calls
+    clock[0] += timedelta(days=1, seconds=1)
+    assert await module.refresh_due_feeds() == 1
+    assert len(fetcher.requests) == calls + 1
+    assert await module.refresh_due_feeds() == 0
+    await module.refresh(user_id="second", feed_id=subscribed.feed_id)
+    assert len(fetcher.requests) == calls + 2
+    upstream.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_recording_hints_change_revision_but_title_and_order_do_not(feed_runtime):
+    url = "https://feeds.example.test/request.xml"
+    fetcher = MutableFeedFetcher(
+        _feed(_item("one", "Chapter 1", "one", 1)), final_url=url
+    )
+    module = AudiobookFeedModule(feed_runtime, fetcher=fetcher)
+    preview = await module.preview(url)
+    subscribed = await module.subscribe(
+        user_id="owner",
+        feed_url=url,
+        preview_revision=preview.preview_revision,
+        preview_token=preview.preview_token,
+    )
+    track = subscribed.book.chapters[0]
+    original = await module.acquire_track_media(
+        user_id="owner", book_id=subscribed.book.id, track_id=track.track_id
+    )
+    fetcher.body = _feed(_item("one", "Renamed chapter", "one", 2))
+    await module.refresh(user_id="owner", feed_id=subscribed.feed_id)
+    renamed = await module.acquire_track_media(
+        user_id="owner", book_id=subscribed.book.id, track_id=track.track_id
+    )
+    assert renamed.media_revision == original.media_revision
+    fetcher.body = fetcher.body.replace(b'length="1000"', b'length="2000"')
+    await module.refresh(user_id="owner", feed_id=subscribed.feed_id)
+    changed = await module.acquire_track_media(
+        user_id="owner", book_id=subscribed.book.id, track_id=track.track_id
+    )
+    assert changed.track_id == original.track_id
+    assert changed.media_revision != original.media_revision
+    fetcher.body = _feed(_item("one", "Renamed chapter", "replacement", 2))
+    before = len(fetcher.requests)
+    repaired = await module.refresh_track_media(
+        user_id="owner", book_id=subscribed.book.id, track_id=track.track_id
+    )
+    assert len(fetcher.requests) == before + 1
+    assert repaired.track_id == original.track_id
+    assert repaired.enclosure_url.endswith("/replacement.mp3")
 
 
 @pytest.mark.asyncio

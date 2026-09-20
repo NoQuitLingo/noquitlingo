@@ -249,12 +249,19 @@ export function useUnifiedPlayerContent({
   const rssCoreData = useMemo(() => {
     const book = rssBook;
     const chapter = rssChapter;
+    const remoteTranscript = rssTranscriptQuery.data;
+    const matchingRemoteTranscript =
+      !offlineChapter ||
+      (remoteTranscript?.status === "ready" &&
+        remoteTranscript.source_revision === offlineChapter.sourceRevision)
+        ? remoteTranscript
+        : null;
     const transcript =
-      rssTranscriptQuery.data ??
+      matchingRemoteTranscript ??
       (offlineChapter?.transcript
         ? {
             status: "ready" as const,
-            media_revision: offlineChapter.mediaRevision,
+            source_revision: offlineChapter.sourceRevision ?? null,
             transcript_revision: offlineChapter.transcriptRevision,
             segments: offlineChapter.transcript.map((segment) => ({
               start_time: segment.startTime,
@@ -282,7 +289,8 @@ export function useUnifiedPlayerContent({
         book_id: book.id,
         track_id: chapter.track_id,
         track_index: chapter.track_index,
-        media_revision: transcript.media_revision,
+        media_revision:
+          offlineChapter?.mediaRevision ?? transcript.source_revision,
         subtitle_revision: transcript.transcript_revision ?? "missing",
         transcript_status: transcript.status,
         track_count: book.chapters.length,

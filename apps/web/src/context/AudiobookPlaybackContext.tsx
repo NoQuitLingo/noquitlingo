@@ -335,8 +335,9 @@ export function AudiobookPlaybackProvider({
         { signal },
       );
       const mediaRevision =
-        "media_revision" in access && typeof access.media_revision === "string"
-          ? access.media_revision
+        "source_revision" in access &&
+        typeof access.source_revision === "string"
+          ? access.source_revision
           : null;
       return {
         mediaRevision,

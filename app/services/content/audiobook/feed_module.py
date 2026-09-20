@@ -8,7 +8,7 @@ transactions so a pooled session never crosses an upstream wait.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import timedelta
 import hashlib
 import logging
@@ -23,6 +23,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.core.db import AsyncSessionFactory, open_async_session
 from app.db.pragmas import begin_sqlite_write
@@ -59,8 +60,6 @@ from app.services.content.audiobook.audiobook_identity import (
     build_audiobook_source_id,
     new_audiobook_track_id,
 )
-from app.services.content.audiobook.remote_media import probe_remote_audio
-from app.services.content.audiobook.audiobook_subtitles import subtitle_revision
 from app.services.content.core.resource_paths import content_paths
 from app.services.content.podcast.podcast_feed_fetch import (
     BoundedPodcastFeedFetcher,
@@ -73,8 +72,6 @@ logger = logging.getLogger(__name__)
 RSS_AUDIOBOOK_SOURCE_ID = "builtin:audiobook:rss"
 RSS_AUDIOBOOK_SOURCE_LABEL = "Subscribed audiobooks"
 _PREVIEW_CHAPTER_LIMIT = 256
-_REFRESH_INTERVAL = timedelta(hours=24)
-_REFRESH_FAILURE_BACKOFF = timedelta(hours=1)
 _REFRESH_LEASE = timedelta(minutes=5)
 
 
@@ -208,7 +205,8 @@ class AudiobookFeedModule:
                     title=parsed.title,
                     feed_revision=parsed.revision,
                     refresh_generation=1,
-                    next_refresh_at=utc_now() + _REFRESH_INTERVAL,
+                    next_refresh_at=utc_now()
+                    + timedelta(seconds=settings.AUDIOBOOK_RSS_FEED_REFRESH_SECONDS),
                 )
                 db.add(feed)
                 await db.flush()
@@ -454,84 +452,34 @@ class AudiobookFeedModule:
                 "This chapter is no longer available from the feed.",
                 status_code=410,
             )
-        probe = await probe_remote_audio(
-            upstream_url=source.enclosure_url,
-            resource_id=track_id,
+        # Metadata access is deliberately independent from media transfer. Safe
+        # outbound transports validate DNS/redirects when they actually fetch.
+        return source
+
+    async def refresh_track_media(
+        self,
+        *,
+        user_id: str,
+        book_id: str,
+        track_id: str,
+    ) -> RssAudiobookTrackSource:
+        """One explicit metadata refresh after a client reports a broken link."""
+        await self.resolve_track_for_user(
+            user_id=user_id, book_id=book_id, track_id=track_id
         )
         async with open_async_session(self._session_factory) as db:
-            source_item = await db.scalar(
-                select(SourceItem)
-                .join(
-                    AudiobookFeed,
-                    AudiobookFeed.source_item_id == SourceItem.id,
-                )
-                .join(
-                    AudiobookSubscription,
-                    AudiobookSubscription.feed_id == AudiobookFeed.id,
-                )
-                .where(
-                    AudiobookSubscription.user_id == user_id,
-                    SourceItem.item_id == book_id,
-                    SourceItem.status == "active",
-                )
+            feed_id = await db.scalar(
+                select(AudiobookFeed.id)
+                .join(SourceItem, SourceItem.id == AudiobookFeed.source_item_id)
+                .where(SourceItem.item_id == book_id)
             )
-            if source_item is None:
-                raise AudiobookFeedModuleError(
-                    "audiobook_not_found", "Audiobook not found.", status_code=404
-                )
-            units = list(
-                (
-                    await db.scalars(
-                        select(SourceItemUnit)
-                        .where(SourceItemUnit.source_item_id == source_item.id)
-                        .with_for_update()
-                    )
-                ).all()
+        if feed_id is None:
+            raise AudiobookFeedModuleError(
+                "audiobook_not_found", "Audiobook not found.", status_code=404
             )
-            unit = next(
-                (
-                    candidate
-                    for candidate in units
-                    if (candidate.detail_json or {}).get("track_id") == track_id
-                ),
-                None,
-            )
-            if unit is None or unit.status != "active":
-                raise AudiobookFeedModuleError(
-                    "audiobook_chapter_not_found",
-                    "Audiobook chapter not found.",
-                    status_code=404,
-                )
-            detail = dict(unit.detail_json or {})
-            if detail.get("enclosure_identity") != source.enclosure_identity:
-                raise AudiobookFeedModuleError(
-                    "audiobook_chapter_changed",
-                    "This chapter changed. Open it again to continue.",
-                    status_code=409,
-                )
-            previous_revision = detail.get("media_revision")
-            detail["media_revision"] = probe.media_revision
-            if probe.content_length is not None:
-                detail["file_size_bytes"] = probe.content_length
-            detail["mime_type"] = probe.content_type
-            if previous_revision and previous_revision != probe.media_revision:
-                detail["transcript_status"] = "missing"
-                detail.pop("transcript_media_revision", None)
-                detail.pop("transcript_revision", None)
-                detail.pop("transcript_path", None)
-                unit.capabilities_json = {
-                    **dict(unit.capabilities_json or {}),
-                    "subtitles": False,
-                }
-            unit.detail_json = detail
-            unit.updated_at = utc_now()
-            await db.commit()
-        return replace(
-            source,
-            enclosure_url=probe.upstream_url,
-            media_revision=probe.media_revision,
-            content_length=probe.content_length,
-            content_type=probe.content_type,
+        await self.refresh(user_id=user_id, feed_id=feed_id)
+        return await self.acquire_track_media(
+            user_id=user_id, book_id=book_id, track_id=track_id
         )
 
     async def set_transcript_status(
@@ -539,16 +487,11 @@ class AudiobookFeedModule:
         *,
         book_id: str,
         track_id: str,
-        media_revision: str,
+        source_revision: str,
         status: Literal["missing", "queued", "generating", "ready", "failed"],
         subtitle_path: Path | None = None,
-        source_revision: str | None = None,
+        transcript_revision: str | None = None,
     ) -> bool:
-        transcript_revision = (
-            await run_in_threadpool(subtitle_revision, subtitle_path)
-            if subtitle_path is not None
-            else None
-        )
         relative_path: str | None = None
         if subtitle_path is not None:
             resolved = subtitle_path.resolve(strict=True)
@@ -585,19 +528,17 @@ class AudiobookFeedModule:
             if unit is None:
                 return False
             detail = dict(unit.detail_json or {})
-            expected_source_revision = source_revision or media_revision
-            if detail.get("media_revision") != expected_source_revision:
+            if detail.get("media_revision") != source_revision:
                 return False
             existing_ready = bool(
                 detail.get("transcript_status") == "ready"
-                and detail.get("transcript_source_revision") == expected_source_revision
+                and detail.get("transcript_source_revision") == source_revision
                 and detail.get("transcript_path")
             )
             if status == "ready" and relative_path and transcript_revision:
                 detail["transcript_status"] = "ready"
                 detail.pop("transcript_job_status", None)
-                detail["transcript_source_revision"] = expected_source_revision
-                detail["transcript_media_revision"] = media_revision
+                detail["transcript_source_revision"] = source_revision
                 detail["transcript_revision"] = transcript_revision
                 detail["transcript_path"] = relative_path
             elif status in {"queued", "generating"}:
@@ -609,7 +550,6 @@ class AudiobookFeedModule:
                 if not existing_ready:
                     detail["transcript_status"] = status
                     detail.pop("transcript_source_revision", None)
-                    detail.pop("transcript_media_revision", None)
                     detail.pop("transcript_revision", None)
                     detail.pop("transcript_path", None)
             unit.detail_json = detail
@@ -631,80 +571,6 @@ class AudiobookFeedModule:
             source_item.updated_at = utc_now()
             await db.commit()
             return True
-
-    async def get_transcript_artifact_for_user(
-        self,
-        *,
-        user_id: str,
-        book_id: str,
-        track_id: str,
-    ) -> tuple[RssAudiobookTrackSource, str, str | None, Path | None]:
-        source = await self.resolve_track_for_user(
-            user_id=user_id, book_id=book_id, track_id=track_id
-        )
-        async with open_async_session(self._session_factory) as db:
-            source_item = await db.scalar(
-                select(SourceItem).where(SourceItem.item_id == book_id)
-            )
-            if source_item is None:
-                raise AudiobookFeedModuleError(
-                    "audiobook_not_found", "Audiobook not found.", status_code=404
-                )
-            units = list(
-                (
-                    await db.scalars(
-                        select(SourceItemUnit).where(
-                            SourceItemUnit.source_item_id == source_item.id
-                        )
-                    )
-                ).all()
-            )
-        unit = next(
-            (
-                candidate
-                for candidate in units
-                if (candidate.detail_json or {}).get("track_id") == track_id
-            ),
-            None,
-        )
-        if unit is None:
-            raise AudiobookFeedModuleError(
-                "audiobook_chapter_not_found",
-                "Audiobook chapter not found.",
-                status_code=404,
-            )
-        detail = unit.detail_json or {}
-        status = str(detail.get("transcript_status") or "missing")
-        source_revision = source.media_revision
-        revision = (
-            str(detail["transcript_revision"])
-            if detail.get("transcript_revision")
-            else None
-        )
-        artifact_path = None
-        relative_path = detail.get("transcript_path")
-        if (
-            status == "ready"
-            and source_revision is not None
-            and detail.get("transcript_source_revision") == source_revision
-            and isinstance(detail.get("transcript_media_revision"), str)
-            and isinstance(relative_path, str)
-        ):
-            root = content_paths.root.resolve()
-            candidate = (root / relative_path).resolve()
-            if candidate.is_relative_to(root) and candidate.is_file():
-                artifact_path = candidate
-                source = replace(
-                    source,
-                    media_revision=str(detail["transcript_media_revision"]),
-                )
-            else:
-                status = "missing"
-                revision = None
-        elif status == "ready":
-            status = "missing"
-            revision = None
-        return source, status, revision, artifact_path
 
     async def get_cover_source_for_user(
         self, *, user_id: str, book_id: str
@@ -975,7 +841,9 @@ class AudiobookFeedModule:
             feed.last_checked_at = now
             feed.last_success_at = now
             feed.last_failure_code = None
-            feed.next_refresh_at = now + _REFRESH_INTERVAL
+            feed.next_refresh_at = now + timedelta(
+                seconds=settings.AUDIOBOOK_RSS_FEED_REFRESH_SECONDS
+            )
             feed.refresh_lease_token = None
             feed.refresh_lease_expires_at = None
             chapter_count = await self._active_chapter_count(db, feed.source_item_id)
@@ -1051,7 +919,9 @@ class AudiobookFeedModule:
             now = utc_now()
             feed.last_checked_at = now
             feed.last_failure_code = self._failure_code(error)
-            feed.next_refresh_at = now + _REFRESH_FAILURE_BACKOFF
+            feed.next_refresh_at = now + timedelta(
+                seconds=settings.AUDIOBOOK_RSS_FEED_REFRESH_SECONDS
+            )
             feed.refresh_lease_token = None
             feed.refresh_lease_expires_at = None
             await db.commit()
@@ -1103,8 +973,19 @@ class AudiobookFeedModule:
                 if not track_id:
                     track_id = new_audiobook_track_id()
             previous_detail = dict(unit.detail_json or {})
+            # These are recording-change hints, not proof of identical bytes.
+            # Title/order changes alone must never invalidate a chapter.
             same_media_identity = (
                 previous_detail.get("enclosure_identity") == chapter.enclosure_identity
+                and previous_detail.get("file_size_bytes") == chapter.file_size_bytes
+                and previous_detail.get("duration_seconds") == chapter.duration_seconds
+            )
+            source_revision = hashlib.sha256(
+                f"{chapter.enclosure_identity}\n{chapter.file_size_bytes}\n{chapter.duration_seconds}".encode()
+            ).hexdigest()
+            same_transcript_source = (
+                same_media_identity
+                and (source_item.detail_json or {}).get("language") == parsed.language
             )
             detail = {
                 "book_id": source_item.item_id,
@@ -1121,18 +1002,18 @@ class AudiobookFeedModule:
                 "availability": "available",
                 "transcript_status": (
                     str(previous_detail.get("transcript_status") or "missing")
-                    if same_media_identity
+                    if same_transcript_source
                     else "missing"
                 ),
                 "media_revision": (
-                    previous_detail.get("media_revision")
+                    previous_detail.get("media_revision") or source_revision
                     if same_media_identity
-                    else None
+                    else source_revision
                 ),
             }
-            if same_media_identity:
+            if same_transcript_source:
                 for key in (
-                    "transcript_media_revision",
+                    "transcript_source_revision",
                     "transcript_revision",
                     "transcript_path",
                 ):
@@ -1202,7 +1083,9 @@ class AudiobookFeedModule:
         feed.last_checked_at = now
         feed.last_success_at = now
         feed.last_failure_code = None
-        feed.next_refresh_at = now + _REFRESH_INTERVAL
+        feed.next_refresh_at = now + timedelta(
+            seconds=settings.AUDIOBOOK_RSS_FEED_REFRESH_SECONDS
+        )
         feed.updated_at = now
         await db.flush()
 

@@ -3,7 +3,6 @@ from typing import Optional
 import uuid
 
 from sqlalchemy import (
-    BigInteger,
     CheckConstraint,
     ForeignKey,
     Index,
@@ -112,89 +111,11 @@ class AudiobookSubscription(Base):
     updated_at: Mapped[datetime] = mapped_column(AppDateTime, default=utc_now)
 
 
-class AudiobookAudioAsset(Base):
-    """Immutable, verified RSS chapter bytes owned by the backend cache."""
-
-    __tablename__ = "audiobook_audio_assets"
-    __table_args__ = (
-        CheckConstraint(
-            "status IN ('preparing', 'ready', 'failed')",
-            name="ck_audiobook_audio_assets_status",
-        ),
-        Index(
-            "uq_audiobook_audio_assets_active_source",
-            "book_id",
-            "track_id",
-            "source_revision",
-            unique=True,
-            postgresql_where=text("status = 'preparing'"),
-            sqlite_where=text("status = 'preparing'"),
-        ),
-        Index(
-            "uq_audiobook_audio_assets_exact_revision",
-            "book_id",
-            "track_id",
-            "media_revision",
-            unique=True,
-            postgresql_where=text("status = 'ready' AND media_revision IS NOT NULL"),
-            sqlite_where=text("status = 'ready' AND media_revision IS NOT NULL"),
-        ),
-        Index(
-            "idx_audiobook_audio_assets_source",
-            "book_id",
-            "track_id",
-            "source_revision",
-            "created_at",
-        ),
-        Index("idx_audiobook_audio_assets_last_used", "last_used_at"),
-    )
-
-    id: Mapped[str] = mapped_column(
-        Text, primary_key=True, default=lambda: uuid.uuid4().hex
-    )
-    book_id: Mapped[str] = mapped_column(String(80), nullable=False)
-    track_id: Mapped[str] = mapped_column(String(80), nullable=False)
-    source_revision: Mapped[str] = mapped_column(String(64), nullable=False)
-    media_revision: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="preparing")
-    storage_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    byte_size: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
-    content_type: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
-    failure_code: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
-    lease_token: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
-    lease_expires_at: Mapped[Optional[datetime]] = mapped_column(
-        AppDateTime, nullable=True
-    )
-    last_used_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(AppDateTime, default=utc_now)
-    updated_at: Mapped[datetime] = mapped_column(AppDateTime, default=utc_now)
-
-
-class AudiobookAudioSource(Base):
-    """Verified association from upstream metadata to immutable chapter bytes."""
-
-    __tablename__ = "audiobook_audio_sources"
-
-    book_id: Mapped[str] = mapped_column(String(80), primary_key=True)
-    track_id: Mapped[str] = mapped_column(String(80), primary_key=True)
-    source_revision: Mapped[str] = mapped_column(String(64), primary_key=True)
-    audio_asset_id: Mapped[str] = mapped_column(
-        ForeignKey("audiobook_audio_assets.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-
-
 class AudiobookPreparedTranscript(Base):
-    """Trusted timed text bound to one immutable RSS audio asset."""
+    """Immutable timed text for a stable chapter and observed source revision."""
 
     __tablename__ = "audiobook_prepared_transcripts"
     __table_args__ = (
-        UniqueConstraint(
-            "audio_asset_id",
-            "language",
-            name="uq_audiobook_prepared_transcripts_asset_language",
-        ),
         Index(
             "idx_audiobook_prepared_transcripts_track",
             "book_id",
@@ -205,7 +126,8 @@ class AudiobookPreparedTranscript(Base):
             "uq_audiobook_prepared_transcripts_revision",
             "book_id",
             "track_id",
-            "media_revision",
+            "source_revision",
+            "language",
             "transcript_revision",
             unique=True,
         ),
@@ -214,12 +136,9 @@ class AudiobookPreparedTranscript(Base):
     id: Mapped[str] = mapped_column(
         Text, primary_key=True, default=lambda: uuid.uuid4().hex
     )
-    audio_asset_id: Mapped[str] = mapped_column(
-        ForeignKey("audiobook_audio_assets.id", ondelete="CASCADE"), nullable=False
-    )
     book_id: Mapped[str] = mapped_column(String(80), nullable=False)
     track_id: Mapped[str] = mapped_column(String(80), nullable=False)
-    media_revision: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_revision: Mapped[str] = mapped_column(String(64), nullable=False)
     transcript_revision: Mapped[str] = mapped_column(String(64), nullable=False)
     language: Mapped[str] = mapped_column(String(35), default="und")
     storage_key: Mapped[str] = mapped_column(Text, nullable=False)

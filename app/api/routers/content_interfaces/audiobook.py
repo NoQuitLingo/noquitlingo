@@ -37,13 +37,13 @@ from app.db.pragmas import begin_sqlite_write
 from app.models.content.audiobook_schemas import (
     AudiobookBookResponse,
     AudiobookChapter,
+    AudiobookDownloadSourceResponse,
     AudiobookFeedPreviewRequest,
     AudiobookFeedPreviewResponse,
     AudiobookFeedRefreshResponse,
     AudiobookLibraryItem,
     AudiobookLibraryResponse,
     AudiobookMediaAccessResponse,
-    AudiobookPrepareRequest,
     AudiobookSubscribeRequest,
     AudiobookSubscriptionResponse,
     AudiobookTranscriptionStartResponse,
@@ -61,11 +61,6 @@ from app.services.content.audiobook.audiobook_identity import (
     build_local_audiobook_track_id,
     is_rss_audiobook_book_id,
 )
-from app.services.content.audiobook.audio_asset_service import (
-    AudiobookAudioAssetError,
-    AudiobookAudioAssetService,
-    PreparedAudiobookAudio,
-)
 from app.services.content.audiobook.prepared_transcript_service import (
     AudiobookPreparedTranscriptService,
 )
@@ -73,6 +68,7 @@ from app.services.content.audiobook.feed_module import (
     AudiobookFeedModule,
     AudiobookFeedModuleError,
     AudiobookFeedPreviewChangedError,
+    RssAudiobookTrackSource,
 )
 from app.services.content.audiobook.feed_preview_token import (
     verify_feed_preview_cover_token,
@@ -81,7 +77,7 @@ from app.services.content.audiobook.remote_media import (
     remote_audio_passthrough_response,
 )
 from app.services.content.audiobook.rss_transcription import (
-    prepare_rss_transcription_target,
+    run_rss_transcription,
     rss_transcription_resource_key,
 )
 from app.services.content.audiobook.audiobook_subtitles import parse_srt_segments
@@ -244,23 +240,6 @@ def _catalog_public_projection(item: dict) -> dict:
 
 def _feed_module(session_factory: AsyncSessionFactory) -> AudiobookFeedModule:
     return AudiobookFeedModule(session_factory)
-
-
-def _audio_asset_service(
-    session_factory: AsyncSessionFactory,
-) -> AudiobookAudioAssetService:
-    return AudiobookAudioAssetService(session_factory)
-
-
-def _raise_audio_asset_error(error: AudiobookAudioAssetError) -> None:
-    raise HTTPException(
-        status_code=503 if error.retryable else 422,
-        detail={
-            "code": error.code,
-            "message": str(error),
-            "retryable": error.retryable,
-        },
-    ) from error
 
 
 def _raise_feed_error(error: AudiobookFeedModuleError) -> None:
@@ -434,12 +413,7 @@ async def get_rss_audiobook_transcription(
 ):
     module = _feed_module(session_factory)
     try:
-        (
-            source,
-            status,
-            transcript_revision,
-            artifact_path,
-        ) = await module.get_transcript_artifact_for_user(
+        source = await module.resolve_track_for_user(
             user_id=user_id,
             book_id=book_id,
             track_id=track_id,
@@ -449,6 +423,9 @@ async def get_rss_audiobook_transcription(
     service = AudiobookTranscriptionService(session_factory, transcription_job_limiter)
     job = None
     publication = None
+    artifact_path = None
+    transcript_revision = None
+    status = "missing"
     if source.media_revision:
         job = await service.latest(
             rss_transcription_resource_key(track_id, source.media_revision),
@@ -460,6 +437,7 @@ async def get_rss_audiobook_transcription(
             book_id=book_id,
             track_id=track_id,
             source_revision=source.media_revision,
+            language=source.language,
         )
     if publication is not None:
         artifact_path = publication.path
@@ -484,11 +462,7 @@ async def get_rss_audiobook_transcription(
         }[job.status]
     return AudiobookTrackTranscriptResponse(
         track_id=track_id,
-        media_revision=(
-            publication.media_revision
-            if publication is not None
-            else source.media_revision
-        ),
+        source_revision=source.media_revision,
         transcript_revision=transcript_revision,
         status=status,
         segments=segments,
@@ -515,16 +489,6 @@ async def transcribe_rss_audiobook_chapter(
             book_id=book_id,
             track_id=track_id,
         )
-        (
-            _current_source,
-            current_status,
-            _revision,
-            _artifact,
-        ) = await module.get_transcript_artifact_for_user(
-            user_id=user_id,
-            book_id=book_id,
-            track_id=track_id,
-        )
     except AudiobookFeedModuleError as error:
         _raise_feed_error(error)
     if source.media_revision is None:
@@ -534,22 +498,17 @@ async def transcribe_rss_audiobook_chapter(
         book_id=book_id,
         track_id=track_id,
         source_revision=source.media_revision,
+        language=source.language,
     )
-    if publication is not None:
+    if publication is not None and not (req and req.force):
         await module.set_transcript_status(
             book_id=book_id,
             track_id=track_id,
             source_revision=source.media_revision,
-            media_revision=publication.media_revision,
             status="ready",
             subtitle_path=publication.path,
+            transcript_revision=publication.transcript_revision,
         )
-        # Shared exact-audio publications are immutable for ordinary subscribers.
-        # A maintenance-only regeneration contract can be added separately.
-        return AudiobookTranscriptionStartResponse(job=None)
-    if current_status == "ready":
-        # Retain compatibility with an existing trusted publication while its
-        # exact-asset row is being repaired by maintenance.
         return AudiobookTranscriptionStartResponse(job=None)
     remote_url = req.remote_url if req else None
     api_key = req.api_key if req else None
@@ -586,7 +545,7 @@ async def transcribe_rss_audiobook_chapter(
     await module.set_transcript_status(
         book_id=book_id,
         track_id=track_id,
-        media_revision=source.media_revision,
+        source_revision=source.media_revision,
         status=(
             "generating"
             if accepted.job is not None and accepted.job.status == "running"
@@ -595,126 +554,116 @@ async def transcribe_rss_audiobook_chapter(
     )
 
     if accepted.reservation is not None:
-
-        async def run_job() -> None:
-            prepared_asset: PreparedAudiobookAudio | None = None
-
-            async def prepare():
-                nonlocal prepared_asset
-                prepared_asset = await _audio_asset_service(session_factory).prepare(
-                    source
-                )
-                existing = await transcript_service.for_exact_revision(
-                    book_id=book_id,
-                    track_id=track_id,
-                    media_revision=prepared_asset.media_revision,
-                )
-                if existing is not None:
-                    await module.set_transcript_status(
-                        book_id=book_id,
-                        track_id=track_id,
-                        source_revision=source.media_revision,
-                        media_revision=existing.media_revision,
-                        status="ready",
-                        subtitle_path=existing.path,
-                    )
-                    return None
-                return await prepare_rss_transcription_target(source, prepared_asset)
-
-            async def publish(target):
-                if prepared_asset is None:
-                    raise RuntimeError("Prepared audiobook audio is missing")
-                publication = await AudiobookPreparedTranscriptService(
-                    session_factory
-                ).publish(
-                    asset=prepared_asset,
-                    subtitle_path=target.subtitle_path,
-                    language=source.language,
-                )
-                if publication.path != target.subtitle_path:
-                    await run_in_threadpool(
-                        target.subtitle_path.unlink, missing_ok=True
-                    )
-                await module.set_transcript_status(
-                    book_id=book_id,
-                    track_id=track_id,
-                    source_revision=source.media_revision,
-                    media_revision=publication.media_revision,
-                    status="ready",
-                    subtitle_path=publication.path,
-                )
-
-            completed = await service.run_after_prepare(
-                accepted,
-                prepare,
-                engine,
-                on_completed=publish,
-            )
-            if not completed:
-                await module.set_transcript_status(
-                    book_id=book_id,
-                    track_id=track_id,
-                    source_revision=source.media_revision,
-                    media_revision=source.media_revision or "",
-                    status="failed",
-                )
-
-        background_tasks.add_task(run_job)
+        background_tasks.add_task(
+            run_rss_transcription,
+            service=service,
+            accepted=accepted,
+            session_factory=session_factory,
+            source=source,
+            engine=engine,
+            force=bool(req and req.force),
+        )
     return AudiobookTranscriptionStartResponse(job=accepted.job)
 
 
-@router.post(
-    "/books/{book_id}/chapters/{track_id}/prepare-download",
-    response_model=AudiobookTrackMediaAccessResponse,
-)
-async def prepare_rss_audiobook_download(
+def _rss_media_path(source: RssAudiobookTrackSource) -> str:
+    return (
+        f"/api/content/audiobook/books/{quote(source.book_id, safe='')}/chapters/"
+        f"{quote(source.track_id, safe='')}"
+    )
+
+
+def _rss_download_source(
+    source: RssAudiobookTrackSource, media_token: str
+) -> AudiobookDownloadSourceResponse:
+    return AudiobookDownloadSourceResponse(
+        book_id=source.book_id,
+        track_id=source.track_id,
+        track_index=source.track_index,
+        source_revision=source.media_revision,
+        audio_url=source.enclosure_url,
+        relay_url=(
+            f"{_rss_media_path(source)}/audio?media_token={quote(media_token, safe='')}&download=true"
+            if settings.AUDIOBOOK_RSS_RELAY_ENABLED
+            else None
+        ),
+        content_length=source.content_length,
+        content_type=source.content_type,
+    )
+
+
+def _rss_media_access(
+    source: RssAudiobookTrackSource, user_id: str
+) -> AudiobookTrackMediaAccessResponse:
+    if source.media_revision is None:
+        raise HTTPException(503, "Audiobook chapter is temporarily unavailable")
+    media_token, _expires_at = create_rss_audiobook_playback_token(
+        user_id=user_id,
+        book_id=source.book_id,
+        track_id=source.track_id,
+        media_revision=source.media_revision,
+    )
+    return AudiobookTrackMediaAccessResponse(
+        **_rss_download_source(source, media_token).model_dump(),
+        download_source_url=f"{_rss_media_path(source)}/download-source?media_token={quote(media_token, safe='')}",
+        expires_in=settings.AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES * 60,
+    )
+
+
+async def _rss_capability_source(
+    *,
     book_id: str,
     track_id: str,
-    payload: AudiobookPrepareRequest,
-    response: Response,
-    user_id: str = Depends(get_current_user_id),
-    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
-):
-    if not is_rss_audiobook_book_id(book_id):
+    media_token: str,
+    session_factory: AsyncSessionFactory,
+) -> RssAudiobookTrackSource:
+    claims = verify_rss_audiobook_playback_token(
+        media_token, book_id=book_id, track_id=track_id
+    )
+    if claims is None:
         raise HTTPException(404, "Audiobook chapter not found")
     try:
-        source = await _feed_module(session_factory).acquire_track_media(
-            user_id=user_id,
+        source = await _feed_module(session_factory).resolve_track_for_user(
+            user_id=claims.user_id,
             book_id=book_id,
             track_id=track_id,
         )
-        asset = await _audio_asset_service(session_factory).prepare(
-            source, force=payload.force
+    except AudiobookFeedModuleError:
+        raise HTTPException(404, "Audiobook chapter not found") from None
+    if (
+        source.availability != "available"
+        or not source.media_revision
+        or not secrets.compare_digest(source.media_revision, claims.media_revision)
+    ):
+        raise ApplicationError(
+            status_code=409,
+            code="audiobook.chapter.changed",
+            safe_message="This chapter has changed. Refresh its source before continuing.",
         )
-    except AudiobookFeedModuleError as error:
-        _raise_feed_error(error)
-    except AudiobookAudioAssetError as error:
-        _raise_audio_asset_error(error)
-    media_token, _expires_at = create_rss_audiobook_playback_token(
-        user_id=user_id,
+    return source
+
+
+@router.get(
+    "/books/{book_id}/chapters/{track_id}/download-source",
+    response_model=AudiobookDownloadSourceResponse,
+)
+async def get_rss_audiobook_download_source(
+    book_id: str,
+    track_id: str,
+    response: Response,
+    media_token: str = Query(..., min_length=1),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    source = await _rss_capability_source(
         book_id=book_id,
         track_id=track_id,
-        media_revision=asset.media_revision,
+        media_token=media_token,
+        session_factory=session_factory,
     )
-    encoded_book_id = quote(book_id, safe="")
-    encoded_track_id = quote(track_id, safe="")
-    encoded_token = quote(media_token, safe="")
-    audio_url = (
-        f"/api/content/audiobook/books/{encoded_book_id}/chapters/"
-        f"{encoded_track_id}/audio?media_token={encoded_token}"
-    )
-    response.headers["Cache-Control"] = "no-store"
-    return AudiobookTrackMediaAccessResponse(
-        book_id=book_id,
-        track_id=track_id,
-        track_index=source.track_index,
-        media_revision=asset.media_revision,
-        audio_url=audio_url,
-        download_url=f"{audio_url}&download=true",
-        content_length=asset.byte_size,
-        content_type=asset.content_type,
-        expires_in=settings.AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES * 60,
-    )
+    response.headers["Cache-Control"] = "private, no-store"
+    # The trusted Desktop main process retrieves this capability itself. This
+    # endpoint never refreshes the token or accepts an arbitrary publisher URL.
+    return _rss_download_source(source, media_token)
 
 
 @router.get(
@@ -738,45 +687,31 @@ async def get_rss_audiobook_media_access(
         )
     except AudiobookFeedModuleError as error:
         _raise_feed_error(error)
-    if source.media_revision is None:
-        raise HTTPException(503, "Audiobook chapter is temporarily unavailable")
-    prepared = await _audio_asset_service(session_factory).ready_for_source(
-        book_id=book_id,
-        track_id=track_id,
-        source_revision=source.media_revision,
-    )
-    media_revision = (
-        prepared.media_revision if prepared is not None else source.media_revision
-    )
-    media_token, _expires_at = create_rss_audiobook_playback_token(
-        user_id=user_id,
-        book_id=book_id,
-        track_id=track_id,
-        media_revision=media_revision,
-    )
-    encoded_book_id = quote(book_id, safe="")
-    encoded_track_id = quote(track_id, safe="")
-    encoded_token = quote(media_token, safe="")
-    audio_url = (
-        f"/api/content/audiobook/books/{encoded_book_id}/chapters/"
-        f"{encoded_track_id}/audio?media_token={encoded_token}"
-    )
-    response.headers["Cache-Control"] = "no-store"
-    return AudiobookTrackMediaAccessResponse(
-        book_id=book_id,
-        track_id=track_id,
-        track_index=source.track_index,
-        media_revision=media_revision,
-        audio_url=audio_url,
-        download_url=f"{audio_url}&download=true",
-        content_length=(
-            prepared.byte_size if prepared is not None else source.content_length
-        ),
-        content_type=(
-            prepared.content_type if prepared is not None else source.content_type
-        ),
-        expires_in=settings.AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES * 60,
-    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return _rss_media_access(source, user_id)
+
+
+@router.post(
+    "/books/{book_id}/chapters/{track_id}/refresh-media",
+    response_model=AudiobookTrackMediaAccessResponse,
+)
+async def refresh_rss_audiobook_chapter_media(
+    book_id: str,
+    track_id: str,
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    try:
+        source = await _feed_module(session_factory).refresh_track_media(
+            user_id=user_id,
+            book_id=book_id,
+            track_id=track_id,
+        )
+    except AudiobookFeedModuleError as error:
+        _raise_feed_error(error)
+    response.headers["Cache-Control"] = "private, no-store"
+    return _rss_media_access(source, user_id)
 
 
 @router.api_route(
@@ -792,74 +727,27 @@ async def stream_rss_audiobook_chapter(
     download: bool = Query(False),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    claims = verify_rss_audiobook_playback_token(
-        media_token, book_id=book_id, track_id=track_id
+    if not settings.AUDIOBOOK_RSS_RELAY_ENABLED:
+        raise ApplicationError(
+            status_code=403,
+            code="audiobook.relay.disabled",
+            safe_message="Audiobook audio relay is disabled on this server.",
+        )
+    source = await _rss_capability_source(
+        book_id=book_id,
+        track_id=track_id,
+        media_token=media_token,
+        session_factory=session_factory,
     )
-    if claims is None:
-        raise HTTPException(404, "Audiobook chapter not found")
-    try:
-        source = await _feed_module(session_factory).resolve_track_for_user(
-            user_id=claims.user_id,
-            book_id=book_id,
-            track_id=track_id,
-        )
-    except AudiobookFeedModuleError:
-        raise HTTPException(404, "Audiobook chapter not found") from None
-    if source.availability != "available" or source.media_revision is None:
-        raise HTTPException(
-            409, "Audiobook chapter changed. Open it again to continue."
-        )
-    asset_service = _audio_asset_service(session_factory)
-    prepared = None
-    if not secrets.compare_digest(source.media_revision, claims.media_revision):
-        prepared = await asset_service.ready_for_source(
-            book_id=book_id,
-            track_id=track_id,
-            source_revision=source.media_revision,
-        )
-        if prepared is None or prepared.media_revision != claims.media_revision:
-            raise HTTPException(
-                409, "Audiobook chapter changed. Open it again to continue."
-            )
-    selected_revision = (
-        prepared.media_revision if prepared is not None else source.media_revision
-    )
-    selected_type = (
-        prepared.content_type
-        if prepared is not None
-        else source.content_type or "audio/mpeg"
-    )
-    common_headers = {
-        "Accept-Ranges": "bytes",
-        "Cache-Control": "private, no-store",
-        "Content-Type": selected_type,
-        "X-Media-Revision": selected_revision,
-        "Access-Control-Expose-Headers": (
-            "Content-Length, Content-Range, Accept-Ranges, X-Media-Revision"
-        ),
-    }
-    suffix = ".m4b" if selected_type == "audio/mp4" else ".mp3"
-    filename = f"chapter_{source.track_index + 1}{suffix}"
-    if prepared is not None:
-        await asset_service.touch(prepared.asset_id)
-        return FileResponse(
-            prepared.path,
-            headers=common_headers,
-            media_type=selected_type,
-            filename=filename,
-            content_disposition_type="attachment" if download else "inline",
-        )
-    if request.method.upper() == "HEAD":
-        if source.content_length is not None:
-            common_headers["Content-Length"] = str(source.content_length)
-        return Response(content=b"", status_code=200, headers=common_headers)
+    suffix = ".m4b" if source.content_type == "audio/mp4" else ".mp3"
     return await remote_audio_passthrough_response(
         upstream_url=source.enclosure_url,
         resource_id=track_id,
         client_range_header=request.headers.get("range"),
-        filename=filename,
+        filename=f"chapter_{source.track_index + 1}{suffix}",
         media_revision=source.media_revision,
         as_attachment=download,
+        method=request.method,
     )
 
 
@@ -1115,32 +1003,10 @@ async def upsert_audiobook_progress(
             )
         except AudiobookFeedModuleError as error:
             _raise_feed_error(error)
-        revision_matches_source = bool(
-            source.media_revision
-            and secrets.compare_digest(source.media_revision, media_revision)
-        )
-        revision_matches_asset = False
-        if not revision_matches_source and source.media_revision:
-            prepared = await _audio_asset_service(session_factory).ready_for_revision(
-                book_id=book_id,
-                track_id=track_id,
-                media_revision=media_revision,
-            )
-            # A retained exact download may outlive a feed revision or chapter
-            # tombstone. Its immutable asset identity remains a valid historical
-            # progress locator even though live streaming follows the new source.
-            revision_matches_asset = prepared is not None
-        if not (
-            (source.availability == "available" and revision_matches_source)
-            or revision_matches_asset
-        ):
-            raise HTTPException(
-                409,
-                detail={
-                    "code": "audiobook_progress_revision_changed",
-                    "message": "This chapter changed. Open it again before saving progress.",
-                },
-            )
+        # Progress records the client's observed source revision. Retained audio
+        # can outlive publisher changes/removal; no server audio cache is needed
+        # to save that private historical locator. Stable track identity and the
+        # conditional cursor/mutation receipt still fence all writes.
         safe_track = source.track_index
     elif track_id is None:
         track_id = build_local_audiobook_track_id(book_id, safe_track)

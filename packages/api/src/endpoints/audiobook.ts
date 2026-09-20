@@ -89,17 +89,13 @@ export interface AudiobookSubscriptionResult {
   book: AudiobookBook;
 }
 
-export interface AudiobookTrackMediaAccess {
-  book_id: string;
-  track_id: string;
-  track_index: number;
-  media_revision: string;
-  audio_url: string;
-  download_url: string;
-  content_length: number | null;
-  content_type: string | null;
-  expires_in: number;
-}
+export type AudiobookDownloadSource = Required<
+  components["schemas"]["AudiobookDownloadSourceResponse"]
+>;
+
+export type AudiobookTrackMediaAccess = Required<
+  components["schemas"]["AudiobookTrackMediaAccessResponse"]
+>;
 
 export interface AudiobookTranscriptSegment {
   start_time: number;
@@ -107,14 +103,9 @@ export interface AudiobookTranscriptSegment {
   text: string;
 }
 
-export interface AudiobookTrackTranscript {
-  track_id: string;
-  media_revision: string | null;
-  transcript_revision: string | null;
-  status: "missing" | "queued" | "generating" | "ready" | "failed";
-  segments: AudiobookTranscriptSegment[];
-  job: components["schemas"]["AudiobookTranscriptionJobResponse"] | null;
-}
+export type AudiobookTrackTranscript = Required<
+  components["schemas"]["AudiobookTrackTranscriptResponse"]
+>;
 
 export interface AudiobookBlock {
   type: string;
@@ -226,10 +217,15 @@ export const audiobookApi = {
     ) as Promise<AudiobookBook>;
   },
 
-  async prepareTrackDownload(bookId: string, trackId: string, force = false) {
+  async refreshTrackMedia(
+    bookId: string,
+    trackId: string,
+    options: { signal?: AbortSignal } = {},
+  ) {
     return apiPost(
-      `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/prepare-download`,
-      { force },
+      `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/refresh-media`,
+      {},
+      options,
     ) as Promise<AudiobookTrackMediaAccess>;
   },
 

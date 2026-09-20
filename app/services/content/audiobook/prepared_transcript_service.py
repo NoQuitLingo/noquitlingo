@@ -1,8 +1,10 @@
-"""Trusted RSS audiobook transcript publications bound to exact audio bytes."""
+"""Immutable RSS transcripts, independent of server-side audio storage."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
+import hashlib
 from pathlib import Path
 import uuid
 
@@ -10,17 +12,14 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.core.datetime_utils import utc_now
+from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.core.db import AsyncSessionFactory, open_async_session
-from app.models.orm import (
-    AudiobookAudioAsset,
-    AudiobookAudioSource,
-    AudiobookPreparedTranscript,
-)
-from app.services.content.audiobook.audio_asset_service import PreparedAudiobookAudio
-from app.services.content.audiobook.audiobook_subtitles import (
-    parse_srt_segments,
-    subtitle_revision,
+from app.db.pragmas import begin_sqlite_write
+from app.models.orm import AudiobookPreparedTranscript, AudiobookTranscriptionJob
+from app.services.content.audiobook.audiobook_subtitles import parse_srt_segments
+from app.services.content.audiobook.audiobook_transcription_service import (
+    LEASE_SECONDS,
+    TranscriptionLeaseLost,
 )
 from app.services.content.core.resource_paths import content_paths
 
@@ -28,10 +27,9 @@ from app.services.content.core.resource_paths import content_paths
 @dataclass(frozen=True, slots=True)
 class PreparedAudiobookTranscript:
     publication_id: str
-    audio_asset_id: str
     book_id: str
     track_id: str
-    media_revision: str
+    source_revision: str
     transcript_revision: str
     language: str
     path: Path
@@ -45,59 +43,102 @@ class AudiobookPreparedTranscriptService:
     async def publish(
         self,
         *,
-        asset: PreparedAudiobookAudio,
+        book_id: str,
+        track_id: str,
+        source_revision: str,
         subtitle_path: Path,
         language: str | None,
+        job_id: str | None = None,
     ) -> PreparedAudiobookTranscript:
-        storage_key = self._relative_storage_key(subtitle_path)
-        revision = await run_in_threadpool(subtitle_revision, subtitle_path)
-        segments = await run_in_threadpool(parse_srt_segments, subtitle_path)
+        def inspect_candidate():
+            path = subtitle_path.resolve(strict=True)
+            root = content_paths.rss_audiobook_transcripts.resolve()
+            if not path.is_relative_to(root):
+                raise ValueError("Audiobook transcript escaped its managed root")
+            segments = parse_srt_segments(path)
+            if not segments:
+                raise ValueError("Audiobook transcript has no timed text")
+            with path.open("rb") as stream:
+                revision = hashlib.file_digest(stream, "sha256").hexdigest()
+            return (
+                path.relative_to(content_paths.root.resolve()).as_posix(),
+                revision,
+                len(segments),
+            )
+
+        storage_key, revision, segment_count = await run_in_threadpool(
+            inspect_candidate
+        )
         normalized_language = (language or "und").strip()[:35] or "und"
-        now = utc_now()
-        async with open_async_session(self._session_factory) as db:
-            existing = await db.scalar(
-                select(AudiobookPreparedTranscript).where(
-                    AudiobookPreparedTranscript.audio_asset_id == asset.asset_id,
-                    AudiobookPreparedTranscript.language == normalized_language,
+        query = select(AudiobookPreparedTranscript).where(
+            AudiobookPreparedTranscript.book_id == book_id,
+            AudiobookPreparedTranscript.track_id == track_id,
+            AudiobookPreparedTranscript.source_revision == source_revision,
+            AudiobookPreparedTranscript.language == normalized_language,
+            AudiobookPreparedTranscript.transcript_revision == revision,
+        )
+
+        async def admitted_job(db):
+            if job_id is None:
+                return None
+            job = await db.scalar(
+                select(AudiobookTranscriptionJob)
+                .where(AudiobookTranscriptionJob.id == job_id)
+                .with_for_update()
+            )
+            if (
+                job is None
+                or job.status != "running"
+                or job.book_id != book_id
+                or job.track_id != track_id
+                or job.media_revision != source_revision
+                or ensure_utc_datetime(job.updated_at)
+                < utc_now() - timedelta(seconds=LEASE_SECONDS)
+            ):
+                raise TranscriptionLeaseLost
+            return job
+
+        # SQLite needs writer admission before any connection/transaction is
+        # opened; the measured read-session helper checks out too early here.
+        async with self._session_factory() as db:
+            if db.get_bind().dialect.name == "sqlite":
+                await begin_sqlite_write(db)
+            job = await admitted_job(db)
+            publication = await db.scalar(query)
+            if publication is None:
+                publication = AudiobookPreparedTranscript(
+                    id=uuid.uuid4().hex,
+                    book_id=book_id,
+                    track_id=track_id,
+                    source_revision=source_revision,
+                    transcript_revision=revision,
+                    language=normalized_language,
+                    storage_key=storage_key,
+                    segment_count=segment_count,
                 )
-            )
-            if existing is not None:
-                # Subscriber-triggered publications are immutable. Regeneration
-                # requires a separate maintenance contract with explicit history.
-                projection = await self._project(existing)
-                if projection is None:
-                    raise RuntimeError("Published audiobook transcript is unavailable")
-                return projection
-            existing = AudiobookPreparedTranscript(
-                id=uuid.uuid4().hex,
-                audio_asset_id=asset.asset_id,
-                book_id=asset.book_id,
-                track_id=asset.track_id,
-                media_revision=asset.media_revision,
-                transcript_revision=revision,
-                language=normalized_language,
-                storage_key=storage_key,
-                segment_count=len(segments),
-                updated_at=now,
-            )
-            db.add(existing)
+                db.add(publication)
+            if job is not None:
+                job.status = "completed"
+                job.updated_at = job.completed_at = utc_now()
             try:
                 await db.commit()
             except IntegrityError:
                 await db.rollback()
-                existing = await db.scalar(
-                    select(AudiobookPreparedTranscript).where(
-                        AudiobookPreparedTranscript.audio_asset_id == asset.asset_id,
-                        AudiobookPreparedTranscript.language == normalized_language,
-                    )
-                )
-                if existing is None:
+                if db.get_bind().dialect.name == "sqlite":
+                    await begin_sqlite_write(db)
+                publication = await db.scalar(query)
+                if publication is None:
                     raise
-            await db.refresh(existing)
-        projection = await self._project(existing)
-        if projection is None:
+                job = await admitted_job(db)
+                if job is not None:
+                    job.status = "completed"
+                    job.updated_at = job.completed_at = utc_now()
+                await db.commit()
+            await db.refresh(publication)
+            result = self._snapshot(publication)
+        if result is None or not await run_in_threadpool(result.path.is_file):
             raise RuntimeError("Published audiobook transcript is unavailable")
-        return projection
+        return result
 
     async def latest_for_source(
         self,
@@ -105,35 +146,7 @@ class AudiobookPreparedTranscriptService:
         book_id: str,
         track_id: str,
         source_revision: str,
-    ) -> PreparedAudiobookTranscript | None:
-        async with open_async_session(self._session_factory) as db:
-            publication = await db.scalar(
-                select(AudiobookPreparedTranscript)
-                .join(
-                    AudiobookAudioAsset,
-                    AudiobookAudioAsset.id
-                    == AudiobookPreparedTranscript.audio_asset_id,
-                )
-                .join(
-                    AudiobookAudioSource,
-                    AudiobookAudioSource.audio_asset_id == AudiobookAudioAsset.id,
-                )
-                .where(
-                    AudiobookAudioSource.book_id == book_id,
-                    AudiobookAudioSource.track_id == track_id,
-                    AudiobookAudioSource.source_revision == source_revision,
-                    AudiobookAudioAsset.status == "ready",
-                )
-                .order_by(AudiobookPreparedTranscript.created_at.desc())
-            )
-        return await self._project(publication)
-
-    async def for_exact_revision(
-        self,
-        *,
-        book_id: str,
-        track_id: str,
-        media_revision: str,
+        language: str | None = None,
     ) -> PreparedAudiobookTranscript | None:
         async with open_async_session(self._session_factory) as db:
             publication = await db.scalar(
@@ -141,47 +154,51 @@ class AudiobookPreparedTranscriptService:
                 .where(
                     AudiobookPreparedTranscript.book_id == book_id,
                     AudiobookPreparedTranscript.track_id == track_id,
-                    AudiobookPreparedTranscript.media_revision == media_revision,
+                    AudiobookPreparedTranscript.source_revision == source_revision,
+                    AudiobookPreparedTranscript.language
+                    == ((language or "und").strip()[:35] or "und"),
                 )
                 .order_by(AudiobookPreparedTranscript.created_at.desc())
+                .limit(1)
             )
-        return await self._project(publication)
+            result = self._snapshot(publication)
+        if result is None or not await run_in_threadpool(result.path.is_file):
+            return None
+        return result
 
-    async def _project(
-        self, publication: AudiobookPreparedTranscript | None
+    async def discard_unpublished(self, path: Path) -> None:
+        """A cancellation after commit must not delete a published artifact."""
+        resolved = path.resolve()
+        if not resolved.is_relative_to(
+            content_paths.rss_audiobook_transcripts.resolve()
+        ):
+            raise ValueError("Audiobook transcript escaped its managed root")
+        key = resolved.relative_to(content_paths.root.resolve()).as_posix()
+        async with open_async_session(self._session_factory) as db:
+            exists = await db.scalar(
+                select(AudiobookPreparedTranscript.id)
+                .where(AudiobookPreparedTranscript.storage_key == key)
+                .limit(1)
+            )
+        if exists is None:
+            await run_in_threadpool(resolved.unlink, missing_ok=True)
+
+    @staticmethod
+    def _snapshot(
+        publication: AudiobookPreparedTranscript | None,
     ) -> PreparedAudiobookTranscript | None:
         if publication is None:
             return None
-        try:
-            path = self._resolve_storage_key(publication.storage_key)
-        except ValueError:
-            return None
-        if not await run_in_threadpool(path.is_file):
+        path = (content_paths.root.resolve() / publication.storage_key).resolve()
+        if not path.is_relative_to(content_paths.rss_audiobook_transcripts.resolve()):
             return None
         return PreparedAudiobookTranscript(
             publication_id=publication.id,
-            audio_asset_id=publication.audio_asset_id,
             book_id=publication.book_id,
             track_id=publication.track_id,
-            media_revision=publication.media_revision,
+            source_revision=publication.source_revision,
             transcript_revision=publication.transcript_revision,
             language=publication.language,
             path=path,
             segment_count=publication.segment_count,
         )
-
-    @staticmethod
-    def _relative_storage_key(path: Path) -> str:
-        root = content_paths.root.resolve()
-        resolved = path.resolve(strict=True)
-        if not resolved.is_relative_to(root):
-            raise ValueError("Audiobook transcript escaped content storage")
-        return resolved.relative_to(root).as_posix()
-
-    @staticmethod
-    def _resolve_storage_key(storage_key: str) -> Path:
-        root = content_paths.root.resolve()
-        resolved = (root / storage_key).resolve()
-        if not resolved.is_relative_to(root):
-            raise ValueError("Audiobook transcript escaped content storage")
-        return resolved

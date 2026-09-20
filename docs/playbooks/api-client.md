@@ -65,10 +65,18 @@ boundary.
 
 Authenticated explicit-media downloads must also use `authFetch` (or the
 platform adapter that delegates to the admitted main/native runtime). The
-caller owns streaming, cancellation, positive exact `Content-Length`, bounded
-size, SHA-256 verification, and atomic publication. A first-party URL is not a
-reason to bypass the shared authenticated transport; the Local-Only network
-contract still applies.
+caller owns streaming, cancellation, positive bounded completed size, response
+`Content-Length` verification when supplied, local SHA-256, and atomic
+publication. A first-party URL is not a reason to bypass the shared authenticated
+transport; the Local-Only network contract still applies.
+
+RSS audiobook downloads first request authorized media access through this API,
+then Desktop/Mobile transfer directly from the publisher without app credentials
+or cookies. Desktop main resolves the signed same-backend `download-source`
+capability itself; never pass it an arbitrary renderer-selected publisher URL.
+The optional backend relay is disabled by default and is only a bounded network
+fallback. Publisher length may be unknown; a client file hash is not a server
+checksum or proof of equality with independently fetched transcription input.
 
 ## Runtime And Account Scope
 

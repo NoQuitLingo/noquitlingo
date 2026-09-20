@@ -47,6 +47,8 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
     - Response: JSON matching TranscriptionResult.to_dict() structure
     """
 
+    supports_url_input = True
+
     def __init__(self, remote_url: str, api_key: Optional[str] = None):
         """
         Initialize remote engine.

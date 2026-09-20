@@ -86,6 +86,36 @@ describe("audiobookApi", () => {
     );
   });
 
+  it("resolves RSS source metadata and explicitly refreshes broken media without audio preparation", async () => {
+    const signal = new AbortController().signal;
+    await audiobookApi.getTrackMediaAccess("rss book", "opaque/track", {
+      signal,
+    });
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/audiobook/books/rss%20book/chapters/opaque%2Ftrack/media-access",
+      { cache: "no-store", signal },
+    );
+    await audiobookApi.refreshTrackMedia("rss book", "opaque/track", {
+      signal,
+    });
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/content/audiobook/books/rss%20book/chapters/opaque%2Ftrack/refresh-media",
+      {},
+      { signal },
+    );
+    expect("prepareTrackDownload" in audiobookApi).toBe(false);
+  });
+
+  it("keeps transcript status cancellable and separate from media transfer", async () => {
+    const signal = new AbortController().signal;
+    await audiobookApi.getTrackTranscript("book", "track", { signal });
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/audiobook/books/book/chapters/track/transcription",
+      { cache: "no-store", signal },
+    );
+    expect(apiPostMock).not.toHaveBeenCalled();
+  });
+
   it("keeps transcription on the audiobook transcribe endpoint", async () => {
     apiPostMock.mockResolvedValue({ status: "pending" });
 

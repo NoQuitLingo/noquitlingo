@@ -428,14 +428,15 @@ export async function getRssAudiobookBook(bookId: string) {
   ) as Promise<RssAudiobookBook>;
 }
 
-export async function prepareRssAudiobookDownload(
+export async function refreshRssAudiobookChapterMedia(
   bookId: string,
   trackId: string,
-  force = false,
+  options?: RequestInit,
 ) {
   return apiPost(
-    `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/prepare-download`,
-    { force },
+    `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/refresh-media`,
+    {},
+    options,
   ) as Promise<AudiobookTrackMediaAccess>;
 }
 
@@ -453,9 +454,11 @@ export async function getRssAudiobookMediaAccess(
 export async function getRssAudiobookTranscript(
   bookId: string,
   trackId: string,
+  options?: RequestInit,
 ) {
   return apiGet(
     `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/transcription`,
+    options,
   ) as Promise<AudiobookTrackTranscript>;
 }
 

@@ -57,28 +57,41 @@ learning semantics.
 - A complete, unique explicit episode number defines order; otherwise document
   order is preserved. Publication date is not audiobook chapter order.
 - Refresh uses conditional requests, durable leases, and short write phases.
-  Network, parsing, media acquisition, and provider waits occur outside database
-  transactions.
+  Shared automatic checks default to weekly metadata refresh. Initial subscription,
+  manual refresh, and one broken-link refresh remain immediate. Refresh never
+  downloads audio or starts ASR automatically. Network, parsing, media acquisition,
+  and provider waits occur outside database transactions.
 - Shared feed metadata and prepared artifacts do not expose another user's
   membership, job identity, provider diagnostics, or credentials.
 - Fixed feed/library routes are registered before legacy `/{book_id}` routes.
 
-## Exact Media and Transcripts
+## Direct Media and Immutable Transcripts
 
-- Explicit downloads and transcript generation use an immutable prepared media
-  asset with a positive exact content length and SHA-256 revision.
-- A ready asset is published only after complete transfer, validation, hashing,
-  and atomic replacement. Interrupted or partial files are never completion
-  evidence.
-- Streaming preserves `HEAD`, satisfiable single-range `206`, `Content-Range`,
-  and unsatisfied `416` behavior.
-- Prepared transcripts are immutable publications bound to stable chapter and
-  exact media revision. Ordinary subscribers cannot overwrite an existing ready
-  publication.
+- Desktop and Mobile download directly from publishers; ordinary browser Web is
+  streaming/study only. Media access resolves authorized metadata without an
+  audio probe or mandatory server copy. Desktop main resolves a signed backend
+  capability itself rather than accepting renderer-selected publisher URLs.
+- Backend relay is disabled by default. When enabled, it is one streaming fallback
+  for eligible direct network/access failures and follows existing proxy/bypass
+  rules. Cancellation, storage failures, invalid files, and removed content do not
+  relay. Streaming preserves `HEAD`, `206`, `Content-Range`, and `416`.
+- Client publication requires complete positive bounded bytes, response length
+  verification when supplied, local SHA-256, and atomic publication. Unknown
+  publisher length is supported. No partial file is completion evidence.
+- Source revisions are recording-change hints based on enclosure identity, size,
+  and duration, not audio checksums. Title/order changes preserve chapter identity.
+  A client hash does not establish byte equality with independently fetched ASR
+  input.
+- URL-capable engines fetch the publisher URL themselves. File-only engines use
+  bounded temporary input retained until their worker exits, then cleaned up.
+  Transcription and user downloads are independent; no permanent server audio
+  cache is required.
+- Prepared transcripts are immutable publications bound to stable chapter,
+  source revision, language, and transcript content revision. Ordinary requests
+  reuse ready output; explicit regeneration may append a new revision without
+  overwriting published files. Source-matching snapshots may be retained offline.
 - Transcript artifacts may be shared among authorized subscribers while
   transcription jobs remain private to their requester.
-- Reacquired audio must hash to the requested revision before an existing
-  transcript can be used with it.
 
 ## Playback and Offline Access
 
@@ -93,11 +106,15 @@ learning semantics.
 - Explicit logout, account removal/switch, or runtime mismatch synchronously
   withdraws retained-media admission, playback ownership, task publication, and
   late asynchronous publication.
-- Web uses Cache Storage plus IndexedDB manifests; Mobile uses account-scoped
-  managed files and durable indexes; Desktop streams and stores large media in
-  the Electron main process. Large bytes never cross Desktop IPC as base64.
-- Desktop retained-media access is owner-admitted, same-backend-only,
-  path-confined, symlink-safe, range-capable, and fail-closed after revocation.
+- Browser Web keeps IndexedDB progress/learning outboxes but no managed audiobook
+  payloads or audio worker. General PWA and Podcast behavior are unchanged.
+  Mobile uses account-scoped managed files and durable indexes. Desktop main owns
+  large media; renderer IndexedDB owns small snapshots, with a separate cover-only
+  cache. Audio bytes never cross Desktop IPC as base64.
+- Desktop capability admission is same-backend-only; publisher transfers are
+  credential-free with DNS/redirect validation. Retained-media access is
+  owner-admitted, path-confined, symlink-safe, range-capable, and fail-closed after
+  revocation, including A → B → A.
 
 ## Progress, Learning, and Current Activity
 
@@ -119,8 +136,9 @@ learning semantics.
 
 ## Platform Qualification
 
-Automated tests establish identity, persistence, ownership fencing, exact-byte
-publication, range behavior, and offline admission. Physical-device checks are
+Automated tests cover identity, persistence, ownership fencing, locally verified
+publication, range behavior, and offline admission. Direct download, optional
+relay/proxy, and URL/file ASR journeys also require real service boundaries. Physical-device checks are
 still required before claiming unattended background transitions or lock-screen
 behavior on a platform; browser stories and JS unit tests are not substitutes.
 Follow the platform testing playbooks rather than recording individual test runs

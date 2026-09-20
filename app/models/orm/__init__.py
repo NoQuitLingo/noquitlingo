@@ -1,7 +1,5 @@
 from app.models.auth.user_orm import User
 from app.models.content.audiobook_orm import (
-    AudiobookAudioAsset,
-    AudiobookAudioSource,
     AudiobookFeed,
     AudiobookFeedAlias,
     AudiobookPreparedTranscript,
@@ -90,8 +88,6 @@ from app.models.content.podcast_orm import (
 )
 
 __all__ = [
-    "AudiobookAudioAsset",
-    "AudiobookAudioSource",
     "AudiobookFeed",
     "AudiobookFeedAlias",
     "AudiobookPreparedTranscript",

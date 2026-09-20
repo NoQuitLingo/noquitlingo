@@ -119,6 +119,10 @@ def stage_subtitles(target: AudiobookTranscriptionTarget, content: str) -> Path:
         raise
 
 
+class AudiobookContentChangedError(ValueError):
+    """The guarded local file changed before subtitle publication."""
+
+
 def publish_subtitles(target: AudiobookTranscriptionTarget, staged: Path) -> None:
     """Only the final local rename belongs inside the short writer fence."""
     if (
@@ -130,5 +134,7 @@ def publish_subtitles(target: AudiobookTranscriptionTarget, staged: Path) -> Non
             for path, revision in target.subtitle_revisions
         )
     ):
-        raise ValueError("Audiobook content changed during transcription")
+        raise AudiobookContentChangedError(
+            "Audiobook content changed during transcription"
+        )
     os.replace(staged, target.subtitle_path)

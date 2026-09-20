@@ -31,8 +31,9 @@ export interface AudioDownloadRecord {
   language?: string | null;
   artworkStorageRef?: string | null;
   storageRef: string;
+  /** Locally computed SHA-256 of the completed retained file. */
   mediaRevision: string;
-  /** Upstream validator revision used to acquire these exact bytes. */
+  /** Publisher metadata revision; it does not prove audio/transcript byte equality. */
   sourceRevision?: string | null;
   byteSize: number;
   contentType: string;
@@ -98,7 +99,9 @@ export function isAudioDownloadRecord(
     /^[a-f\d]{64}$/i.test(record.mediaRevision) &&
     typeof record.byteSize === "number" &&
     Number.isSafeInteger(record.byteSize) &&
-    record.byteSize >= 0 &&
+    (record.sourceType === "audiobook"
+      ? record.byteSize > 0
+      : record.byteSize >= 0) &&
     typeof record.contentType === "string" &&
     typeof record.completedAt === "number" &&
     Number.isFinite(record.completedAt)

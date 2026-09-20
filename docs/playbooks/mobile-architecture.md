@@ -176,11 +176,20 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   absolute physical-file position for a clipped shared file; subtract
   `startTimeSeconds` before publishing chapter-relative state. Physical-device
   unattended iOS background auto-next remains a release qualification item.
-- `AudiobookDownloadService` stores exact-verified audio and retained
-  metadata/cover/transcript in account-hashed document directories. Its
-  `progress-v1.json` and `learning-v1.json` outboxes are separate from removable
-  audio. Missing/nonpositive/oversized/mismatched content length fails before a
-  record becomes ready, and failed index publication deletes the payload.
+- `AudiobookDownloadService` downloads publisher audio directly and stores
+  retained metadata/cover/source-matching transcripts in account-hashed document
+  directories. `audiobookFileTransfer` uses the installed Expo fetch/file APIs:
+  credentials omitted, manually validated publisher redirects, bounded streamed
+  writes, cancellation, and at most two admitted download operations through
+  cleanup. Backend relay is a single opt-in network fallback, never a response
+  to cancellation, storage errors, invalid files, or genuinely removed content.
+  Device OS DNS resolution is not backend DNS pinning; IPv6 literals fail closed
+  while ordinary publisher hostnames may resolve over IPv6. These JS-driven
+  transfers do not promise completion while JS is continuously suspended.
+  Unknown response length is supported; empty/oversized/incomplete files and
+  supplied-length mismatches fail before readiness. Completed bytes are hashed
+  locally before atomic publication; index failure deletes the new payload.
+  `progress-v1.json` and `learning-v1.json` remain separate from removable audio.
 - A verified explicit-download binding can expose only that owner's retained
   audiobook while server auth is unavailable. It is not login. Explicit logout
   or account switch withdraws UI, Media3/cache, playback, and task admission
