@@ -1,4 +1,7 @@
 import React from "react";
+import { StyleSheet } from "react-native";
+import { MobileThemeScope } from "../../theme/MobileThemeScope";
+import { getMobileTheme } from "../../theme/mobileTheme";
 import { act, render, screen } from "@testing-library/react-native";
 
 import { PodcastSeekBar } from "./PodcastSeekBar";
@@ -20,6 +23,36 @@ type MockSeekGesture = {
 };
 
 describe("PodcastSeekBar under Jest", () => {
+  it.each(["light", "dark"] as const)(
+    "keeps the unplayed track distinct in %s mode",
+    (theme) => {
+      render(
+        <MobileThemeScope theme={theme}>
+          <PodcastSeekBar
+            positionMillis={30_000}
+            durationMillis={120_000}
+            onSeek={jest.fn()}
+          />
+        </MobileThemeScope>,
+      );
+      const colors = getMobileTheme(theme).colors;
+      const track = StyleSheet.flatten(
+        screen.getByTestId("podcast-seek-bar-track").props.style,
+      );
+      const fill = StyleSheet.flatten(
+        screen.getByTestId("podcast-seek-bar-fill").props.style,
+      );
+      expect(track.backgroundColor).not.toBe(colors.surface.canvas);
+      expect(track.backgroundColor).not.toBe(colors.surface.raised);
+      expect(track.backgroundColor).not.toBe(fill.backgroundColor);
+      expect(track.height).toBeGreaterThanOrEqual(6);
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("podcast-seek-bar-touch-target").props.style,
+        ).height,
+      ).toBeGreaterThanOrEqual(44);
+    },
+  );
   it("commits the seek position from a horizontal drag", () => {
     const onSeek = jest.fn();
 

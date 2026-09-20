@@ -220,7 +220,7 @@ export function PlaybackSeekBar({
         style={themedStyles.touchTarget}
       >
         <View style={themedStyles.trackContainer}>
-          <View style={themedStyles.track}>
+          <View testID={`${testIDPrefix}-track`} style={themedStyles.track}>
             <Reanimated.View
               testID={`${testIDPrefix}-fill`}
               style={[themedStyles.fill, fillStyle]}
@@ -238,7 +238,7 @@ export function PlaybackSeekBar({
 
 const styles = createThemedStyles(({ colors }) => ({
   touchTarget: {
-    height: 28,
+    height: 44,
     justifyContent: "center",
   },
   trackContainer: {
@@ -247,10 +247,12 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
   },
   track: {
-    height: 4,
+    height: 6,
     overflow: "hidden",
     borderRadius: 999,
-    backgroundColor: colors.surface.raised,
+    // The player can sit on either canvas or raised surfaces. A surface token
+    // disappears there; muted foreground keeps the unplayed track visible.
+    backgroundColor: colors.text.muted,
   },
   fill: {
     position: "absolute",
