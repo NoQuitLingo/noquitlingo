@@ -87,6 +87,17 @@ vi.mock("react-native", async () => {
 
   return {
     ...base,
+    // Native pager mechanics are covered by PodcastTabPager's Jest suite;
+    // this adapter still mounts the real panes/list trees for column contracts.
+    Animated: {
+      ...base.Animated,
+      ScrollView: base.ScrollView,
+      event: () => () => undefined,
+    },
+    AccessibilityInfo: {
+      isReduceMotionEnabled: async () => false,
+      addEventListener: () => ({ remove: () => undefined }),
+    },
     FlatList,
     SectionList: createHostComponent(ReactModule, "SectionList"),
     TouchableWithoutFeedback: createHostComponent(
