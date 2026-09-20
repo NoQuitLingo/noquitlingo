@@ -72,6 +72,13 @@ jest.mock("../../lib/queryLifecycle", () => ({
 jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
   useActiveMobilePersistenceScopeKey: () => mockScope,
 }));
+jest.mock("./recentlyPlayedQueries", () => ({
+  useMobilePodcastRecentlyPlayed: () => ({
+    data: [],
+    revalidate: jest.fn(),
+    refetch: jest.fn(),
+  }),
+}));
 jest.mock("./subscriptionQueries", () => ({
   useMobilePodcastSubscriptions: () => ({ feeds: [], refetch: jest.fn() }),
 }));

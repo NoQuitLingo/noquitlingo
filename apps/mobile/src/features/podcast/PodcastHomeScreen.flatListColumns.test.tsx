@@ -176,6 +176,27 @@ vi.mock("@lumoralingo/shared", () => ({
   },
 }));
 
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: () => ({ data: {}, refetch: vi.fn() }),
+}));
+
+vi.mock("./recentlyPlayedQueries", async () => {
+  const { useState, useCallback } = await import("react");
+  return {
+    useMobilePodcastRecentlyPlayed: () => {
+      const [data, setData] = useState<unknown[]>([]);
+      const refetch = useCallback(async () => {
+        try {
+          setData(await podcastHomeMocks.getRecentlyPlayed());
+        } catch {
+          /* retain display */
+        }
+      }, []);
+      return { data, isLoading: false, refetch, revalidate: refetch };
+    },
+  };
+});
+
 vi.mock("./subscriptionQueries", () => ({
   useMobilePodcastSubscriptions: () => ({
     feeds: [],

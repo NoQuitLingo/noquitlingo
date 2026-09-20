@@ -14,6 +14,7 @@ export * from "./pagination";
 export * from "./mutationInvalidation";
 export * from "./resources/navigation";
 export * from "./resources/podcastCatalog";
+export * from "./resources/podcastRecent";
 export * from "./media";
 export * from "./clientCacheRuntime";
 export * from "./resources/sourceLibrary";

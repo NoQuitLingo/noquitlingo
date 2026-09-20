@@ -8,6 +8,7 @@ import {
 } from "@lumoralingo/api";
 import type { CollectionId } from "./navTypes";
 import {
+  podcastQueryKeys,
   useClientReadInfiniteQuery,
   useClientReadQuery,
 } from "@lumoralingo/shared";
@@ -196,7 +197,7 @@ export function useMobileNavCollectionSourcesQuery(
   );
   const podcast = useClientReadQuery({
     cache,
-    queryKey,
+    queryKey: podcastQueryKeys.subscriptions(cacheScopeKey),
     resource: podcastSubscriptionsResource(authFetch, locale),
     enabled: canRead && collectionId === "podcast",
   });

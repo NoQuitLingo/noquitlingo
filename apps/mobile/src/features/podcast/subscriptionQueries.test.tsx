@@ -6,9 +6,11 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   podcastSubscriptionsResource,
+  podcastRecentResource,
 } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "@lumoralingo/api";
 import { useMobilePodcastSubscriptions } from "./subscriptionQueries";
+import { useMobilePodcastRecentlyPlayed } from "./recentlyPlayedQueries";
 import { useMobileNavCollectionSourcesQuery } from "../nav/queries";
 
 const mocks = vi.hoisted(() => ({
@@ -74,6 +76,52 @@ afterEach(async () => {
 });
 
 describe("mobile subscription and navigation cache consumers", () => {
+  it("shows retained Continue Listening immediately on reopen and during a failed refresh", async () => {
+    const saved = [
+      {
+        episode: {
+          id: 42,
+          title: "Continue episode",
+          duration_seconds: 600,
+          position_seconds: 120,
+        },
+        feed: { id: 7, title: "Show" },
+      },
+    ];
+    mocks.request.mockResolvedValue(Response.json(saved));
+    await mocks.cache.read(podcastRecentResource(authFetch, "en-US"));
+    let recent!: ReturnType<typeof useMobilePodcastRecentlyPlayed>;
+    const paints: Array<string | undefined> = [];
+    function Recent() {
+      recent = useMobilePodcastRecentlyPlayed("ui-scope");
+      paints.push(recent.data?.[0]?.episode.title);
+      return null;
+    }
+    const open = async () => {
+      await act(async () => {
+        renderer = create(
+          <QueryClientProvider client={client}>
+            <Recent />
+          </QueryClientProvider>,
+        );
+      });
+      await flush();
+    };
+    await open();
+    expect(recent.data?.[0].episode.title).toBe("Continue episode");
+    await act(async () => renderer?.unmount());
+    await vi.advanceTimersByTimeAsync(6_000);
+    mocks.request.mockRejectedValue(new TypeError("offline"));
+    paints.length = 0;
+    await open();
+    expect(paints[0]).toBe("Continue episode");
+    expect(paints.every((title) => title === "Continue episode")).toBe(true);
+    expect(recent.isLoading).toBe(false);
+    await act(async () => mocks.cache.setScope("account-b"));
+    await flush();
+    expect(recent.data).toBeUndefined();
+  });
+
   it("restores both views before a single coalesced background request finishes", async () => {
     await mocks.cache.read(podcastSubscriptionsResource(authFetch, "en-US"));
     await vi.advanceTimersByTimeAsync(6 * 60_000);

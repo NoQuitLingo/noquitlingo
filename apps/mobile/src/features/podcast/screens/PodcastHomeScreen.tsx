@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
 import {
   classifyPodcastSearchInput,
   usePodcastCategories,
@@ -22,6 +23,7 @@ import {
   useTrendingPodcasts,
 } from "@lumoralingo/shared";
 import { useMobilePodcastSubscriptions } from "../subscriptionQueries";
+import { useMobilePodcastRecentlyPlayed } from "../recentlyPlayedQueries";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import {
   podcastApi,
@@ -139,7 +141,6 @@ import {
   getVisibleFavoriteFeedSections,
   isSamePodcastEpisodeIdentity,
   normalizeDownloadEpisodeMetadata,
-  normalizeRecentlyPlayedItems,
   resolvePodcastArtworkImageUrl,
   resolvePodcastArtworkImageUrls,
   resolvePodcastEpisodeArtworkImageUrls,
@@ -148,7 +149,6 @@ import {
   readStringParam,
   sortFavoritesByFavoriteTime,
   type PodcastTopTab,
-  type RecentlyPlayedItem,
 } from "../podcastHomeHelpers";
 import { rgbaToken } from "../../../styles/tokens";
 import {
@@ -241,6 +241,11 @@ const styles = createThemedStyles(({ colors, themeId }) => ({
   sortChipInactive: {
     backgroundColor: colors.surface.card,
     borderColor: colors.border.default,
+  },
+  continuePlaceholder: {
+    height: 252,
+    justifyContent: "center",
+    alignItems: "center",
   },
   recentlyPlayedOverlay: {
     backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.16),
@@ -482,8 +487,15 @@ export function PodcastHomeScreen() {
   const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [recentlyPlayed, setRecentlyPlayed] = useState<RecentlyPlayedItem[]>(
-    [],
+  const {
+    data: recentlyPlayedData,
+    isLoading: recentlyPlayedLoading,
+    revalidate: revalidateRecentlyPlayed,
+    refetch: refetchRecentlyPlayed,
+  } = useMobilePodcastRecentlyPlayed(downloadScopeKey);
+  const recentlyPlayed = useMemo(
+    () => filterRecentlyPlayedItems(recentlyPlayedData ?? []),
+    [recentlyPlayedData],
   );
   const [downloadCoverImageByEpisodeId, setDownloadCoverImageByEpisodeId] =
     useState<Record<number, string>>({});
@@ -496,8 +508,15 @@ export function PodcastHomeScreen() {
   const isMountedRef = useRef(true);
   const rssResolveInFlightRef = useRef(false);
   const latestDownloadScopeKeyRef = useRef<string | null>(downloadScopeKey);
-  const [subscriptionAccessCounts, setSubscriptionAccessCounts] =
-    useState<PodcastFeedAccessCounts>({});
+  const {
+    data: subscriptionAccessCounts = {},
+    refetch: loadSubscriptionAccessCounts,
+  } = useQuery<PodcastFeedAccessCounts>({
+    queryKey: ["podcast", downloadScopeKey, "access-counts"],
+    queryFn: getPodcastFeedAccessCounts,
+    enabled: Boolean(downloadScopeKey),
+    staleTime: Infinity,
+  });
   const [subscribingRssUrl, setSubscribingRssUrl] = useState<string | null>(
     null,
   );
@@ -597,10 +616,6 @@ export function PodcastHomeScreen() {
     }
   }, []);
 
-  const loadSubscriptionAccessCounts = useCallback(async () => {
-    setSubscriptionAccessCounts(await getPodcastFeedAccessCounts());
-  }, []);
-
   const sortedSubscriptions = useMemo(
     () =>
       sortPodcastFeedsByAccessCount(subscriptions, subscriptionAccessCounts),
@@ -644,13 +659,6 @@ export function PodcastHomeScreen() {
       void loadPlaylists();
     }, [activeTab, loadPlaylists]),
   );
-
-  useEffect(() => {
-    if (activeTab !== "library" || !downloadScopeKey) {
-      return;
-    }
-    void loadSubscriptionAccessCounts();
-  }, [activeTab, downloadScopeKey, loadSubscriptionAccessCounts]);
 
   useFocusEffect(
     useCallback(() => {
@@ -793,37 +801,20 @@ export function PodcastHomeScreen() {
     }, [activeTab, refreshDownloadedEpisodeMetadata]),
   );
 
-  const loadRecentlyPlayed = useCallback(async () => {
-    try {
-      const payload = (await podcastApi.getRecentlyPlayed()) as unknown;
-      setRecentlyPlayed(
-        filterRecentlyPlayedItems(
-          normalizeRecentlyPlayedItems(
-            payload,
-            { formatter, t },
-            resolveAssetUrl,
-          ),
-        ),
-      );
-    } catch {
-      // Keep the current rail visible when a background refresh fails.
-    }
-  }, [formatter, t]);
-
   useFocusEffect(
     useCallback(() => {
       if (activeTab !== "library" || !downloadScopeKey) {
         return;
       }
-      void loadRecentlyPlayed();
-    }, [activeTab, downloadScopeKey, loadRecentlyPlayed]),
+      void revalidateRecentlyPlayed();
+    }, [activeTab, downloadScopeKey, revalidateRecentlyPlayed]),
   );
 
   const handleRefreshLibrary = useCallback(() => {
     void refetch();
-    void loadRecentlyPlayed();
+    void refetchRecentlyPlayed();
     void loadSubscriptionAccessCounts();
-  }, [loadRecentlyPlayed, loadSubscriptionAccessCounts, refetch]);
+  }, [refetchRecentlyPlayed, loadSubscriptionAccessCounts, refetch]);
 
   const cardWidth = Math.max(150, (viewportWidth - 32 - 8) / 2);
 
@@ -1490,6 +1481,15 @@ export function PodcastHomeScreen() {
                   </View>
                 </View>
 
+                {recentlyPlayedLoading ? (
+                  <View
+                    style={themedStyles.continuePlaceholder}
+                    accessibilityRole="progressbar"
+                    accessibilityLabel={t("podcast:continueListening.title")}
+                  >
+                    <ActivityIndicator color={colors.text.muted} />
+                  </View>
+                ) : null}
                 {recentlyPlayed.length > 0 ? (
                   <View className="mb-5">
                     <View className="mb-2 flex-row items-center">
