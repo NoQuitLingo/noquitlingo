@@ -13,6 +13,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { useThemedStyles } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { rgbaToken } from "../../styles/tokens";
 const POSITION_SYNC_DURATION_MS = 220;
 const SEEK_THUMB_SIZE = 12;
 
@@ -250,9 +251,9 @@ const styles = createThemedStyles(({ colors }) => ({
     height: 6,
     overflow: "hidden",
     borderRadius: 999,
-    // The player can sit on either canvas or raised surfaces. A surface token
-    // disappears there; muted foreground keeps the unplayed track visible.
-    backgroundColor: colors.text.muted,
+    // Use the same neutral accent as the controls, but keep the unplayed
+    // portion quiet rather than painting a solid text-colored gray bar.
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.2),
   },
   fill: {
     position: "absolute",
