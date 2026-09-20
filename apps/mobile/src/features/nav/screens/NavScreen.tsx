@@ -30,6 +30,7 @@ import {
   subscribeContentProgressChanged,
 } from "@lumoralingo/shared";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
+import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { markReadingPreviewNavigationStart } from "../../reading/previewNavigationTiming";
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
@@ -261,10 +262,21 @@ const parseRouteCollectionId = (
   return null;
 };
 
+const retainedHomeStyles = StyleSheet.create({
+  viewport: { flex: 1 },
+  pane: { ...StyleSheet.absoluteFill },
+  hidden: { opacity: 0 },
+});
+
 export default function NavScreen() {
+  const cache = getMobileClientCache();
+  const admission = useSyncExternalStore(
+    useCallback((listener) => cache.subscribe(listener), [cache]),
+    useCallback(() => cache.getAdmission(), [cache]),
+  );
   return (
     <NavCoverAuthBoundary>
-      <NavDashboard />
+      <NavDashboard key={admission.epoch} />
     </NavCoverAuthBoundary>
   );
 }
@@ -384,7 +396,7 @@ function NavDashboard() {
     {},
   );
   const epubDetailRequestsRef = useRef<Set<string>>(new Set());
-  const [sourcePreviewSeed, setSourcePreviewSeed] = useState(() =>
+  const [sourcePreviewSeed] = useState(() =>
     Math.floor(Math.random() * 0x100000000),
   );
   const collectionScrollOffsetsRef = useRef<
@@ -409,10 +421,6 @@ function NavDashboard() {
       };
     }, []),
   );
-
-  const refreshSourcePreviews = useCallback(() => {
-    setSourcePreviewSeed(Math.floor(Math.random() * 0x100000000));
-  }, []);
 
   useEffect(() => {
     setView(routeCollectionId ? "collection" : "home");
@@ -778,11 +786,10 @@ function NavDashboard() {
 
   const goHome = useCallback(() => {
     collectionScrollOffsetsRef.current = {};
-    refreshSourcePreviews();
     setView("home");
     setActiveCollectionId(null);
     setActiveSourceId(null);
-  }, [refreshSourcePreviews]);
+  }, []);
 
   const openCollection = useCallback(
     (collectionId: CollectionId) => {
@@ -1219,6 +1226,43 @@ function NavDashboard() {
         </Text>
       </TouchableOpacity>
     ) : null;
+  const dashboardStatus = loading ? (
+    <NavHomeLoadingSkeleton contentWidth={contentWidth} />
+  ) : error ? (
+    <View
+      className="bg-surface-card border border-border-default rounded-2xl p-4 mt-2"
+      style={nativeWindFallbacks.borderDefault}
+    >
+      <Text className="text-text-primary font-semibold">
+        {t("navigation:dashboard.errors.dashboardTitle")}
+      </Text>
+      <Text className="text-text-muted text-xs mt-1 leading-5">
+        {formatMessage(
+          getMobileActionFailureFeedback(error, {
+            titleDescriptor: describeMessage(
+              "navigation:dashboard.errors.dashboardTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "navigation:dashboard.errors.dashboardMessage",
+            ),
+          }).messageDescriptor,
+        )}
+      </Text>
+      <TouchableOpacity
+        className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
+        style={nativeWindFallbacks.borderDefault}
+        onPress={() => {
+          void refetchContinue();
+          void sourceSummaryQuery.refetch();
+        }}
+      >
+        <Text className="text-text-secondary text-[11px] font-bold uppercase">
+          {t("common:actions.retry")}
+        </Text>
+      </TouchableOpacity>
+      {downloadsRecoveryAction}
+    </View>
+  ) : null;
   const collectionHeader = activeCollection ? (
     <View
       className="mb-5 mt-3 flex-row items-center"
@@ -1247,577 +1291,567 @@ function NavDashboard() {
     >
       <MobileNavBackdrop />
 
-      {shouldRenderVirtualizedCollection ? (
-        <NavSourceGrid
-          initialScrollOffset={
-            activeCollectionId
-              ? (collectionScrollOffsetsRef.current[activeCollectionId] ?? 0)
-              : 0
-          }
-          onScrollOffsetChange={handleCollectionScrollOffsetChange}
-          onEndReached={
-            isReadingCollection ? handleLoadMoreCollectionSources : undefined
-          }
-          isLoadingMore={
-            isReadingCollection && readingSourcesQuery.isFetchingNextPage
-          }
-          sources={activeCollectionSources}
-          sourceCardWidth={sourceCardWidth}
-          resolveRenderCoverUri={resolveRenderCoverUri}
-          onOpenSource={openSource}
-          renderSourceCard={activeCollectionRenderer?.renderSourceCard}
-          renderCoverActions={renderVisualReadingCoverActions}
-          renderCoverStatus={renderVisualReadingCoverStatus}
-          ListHeaderComponent={collectionHeader}
-          ListFooterComponent={
-            readingRefreshError ? (
-              <View
-                className="border border-border-default rounded-2xl p-4 mt-4"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <Text className="text-text-muted text-xs leading-5">
-                  {formatSourcesFailureMessage(readingRefreshError)}
-                </Text>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  testID="nav-reading-cache-retry"
-                  className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default"
+      <View style={retainedHomeStyles.viewport}>
+        {shouldRenderVirtualizedCollection ? (
+          <NavSourceGrid
+            initialScrollOffset={
+              activeCollectionId
+                ? (collectionScrollOffsetsRef.current[activeCollectionId] ?? 0)
+                : 0
+            }
+            onScrollOffsetChange={handleCollectionScrollOffsetChange}
+            onEndReached={
+              isReadingCollection ? handleLoadMoreCollectionSources : undefined
+            }
+            isLoadingMore={
+              isReadingCollection && readingSourcesQuery.isFetchingNextPage
+            }
+            sources={activeCollectionSources}
+            sourceCardWidth={sourceCardWidth}
+            resolveRenderCoverUri={resolveRenderCoverUri}
+            onOpenSource={openSource}
+            renderSourceCard={activeCollectionRenderer?.renderSourceCard}
+            renderCoverActions={renderVisualReadingCoverActions}
+            renderCoverStatus={renderVisualReadingCoverStatus}
+            ListHeaderComponent={collectionHeader}
+            ListFooterComponent={
+              readingRefreshError ? (
+                <View
+                  className="border border-border-default rounded-2xl p-4 mt-4"
                   style={nativeWindFallbacks.borderDefault}
-                  onPress={() => {
-                    if (readingSourcesQuery.isFetchNextPageError)
-                      void readingSourcesQuery.fetchNextPage();
-                    else void readingSourcesQuery.refetch();
-                  }}
                 >
-                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                    {t("navigation:dashboard.actions.retrySources")}
+                  <Text className="text-text-muted text-xs leading-5">
+                    {formatSourcesFailureMessage(readingRefreshError)}
                   </Text>
-                </TouchableOpacity>
-              </View>
-            ) : null
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    testID="nav-reading-cache-retry"
+                    className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default"
+                    style={nativeWindFallbacks.borderDefault}
+                    onPress={() => {
+                      if (readingSourcesQuery.isFetchNextPageError)
+                        void readingSourcesQuery.fetchNextPage();
+                      else void readingSourcesQuery.refetch();
+                    }}
+                  >
+                    <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                      {t("navigation:dashboard.actions.retrySources")}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null
+            }
+            contentContainerStyle={themedNavScreenStyles.collectionListContent}
+            style={surfaces.pageBackground}
+          />
+        ) : null}
+        {/* Keep native geometry as well as React instances: display:none would
+            zero image/list sizes and can clear decoded covers on Android. */}
+        <View
+          testID="mobile-home-viewport"
+          collapsable={false}
+          style={[
+            retainedHomeStyles.pane,
+            view !== "home" && retainedHomeStyles.hidden,
+          ]}
+          pointerEvents={view === "home" ? "auto" : "none"}
+          accessibilityElementsHidden={view !== "home"}
+          importantForAccessibility={
+            view === "home" ? "auto" : "no-hide-descendants"
           }
-          contentContainerStyle={themedNavScreenStyles.collectionListContent}
-          style={surfaces.pageBackground}
-        />
-      ) : (
-        <ScrollView
-          className="relative flex-1 px-5 pt-7"
-          style={surfaces.pageBackground}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={themedNavScreenStyles.scrollContent}
         >
-          {loading ? (
-            <NavHomeLoadingSkeleton contentWidth={contentWidth} />
-          ) : error ? (
-            <View
-              className="bg-surface-card border border-border-default rounded-2xl p-4 mt-2"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-primary font-semibold">
-                {t("navigation:dashboard.errors.dashboardTitle")}
-              </Text>
-              <Text className="text-text-muted text-xs mt-1 leading-5">
-                {formatMessage(
-                  getMobileActionFailureFeedback(error, {
-                    titleDescriptor: describeMessage(
-                      "navigation:dashboard.errors.dashboardTitle",
-                    ),
-                    messageDescriptor: describeMessage(
-                      "navigation:dashboard.errors.dashboardMessage",
-                    ),
-                  }).messageDescriptor,
-                )}
-              </Text>
-              <TouchableOpacity
-                className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
+          <ScrollView
+            testID="mobile-home-scroll"
+            className="relative flex-1 px-5 pt-7"
+            style={surfaces.pageBackground}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={themedNavScreenStyles.scrollContent}
+          >
+            {dashboardStatus}
+
+            {!sourceSummary && !isOnline && !error && !homeSourcesError ? (
+              <View
+                className="bg-surface-card border border-border-default rounded-2xl p-4 mt-2"
                 style={nativeWindFallbacks.borderDefault}
-                onPress={() => {
-                  void refetchContinue();
-                  void sourceSummaryQuery.refetch();
-                }}
+                testID="mobile-home-offline-recovery"
               >
-                <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                  {t("common:actions.retry")}
+                <Text className="text-text-muted text-sm">
+                  {t("errors:connection.message")}
                 </Text>
-              </TouchableOpacity>
-              {downloadsRecoveryAction}
-            </View>
-          ) : null}
+                {downloadsRecoveryAction}
+              </View>
+            ) : null}
 
-          {view === "home" &&
-          !sourceSummary &&
-          !isOnline &&
-          !error &&
-          !homeSourcesError ? (
-            <View
-              className="bg-surface-card border border-border-default rounded-2xl p-4 mt-2"
-              style={nativeWindFallbacks.borderDefault}
-              testID="mobile-home-offline-recovery"
-            >
-              <Text className="text-text-muted text-sm">
-                {t("errors:connection.message")}
-              </Text>
-              {downloadsRecoveryAction}
-            </View>
-          ) : null}
+            {!loading && !error ? (
+              <>
+                {/* Keep retained Home sections stationary when tab focus returns. */}
+                <View>
+                  <View className="mb-2 mt-3">
+                    <Text className="text-text-primary text-2xl font-bold tracking-tight">
+                      {t("navigation:dashboard.home.continueTitle")}
+                    </Text>
+                  </View>
 
-          {!loading && !error && view === "home" ? (
-            <>
-              {/* Keep retained Home sections stationary when tab focus returns. */}
-              <View>
-                <View className="mb-2 mt-3">
-                  <Text className="text-text-primary text-2xl font-bold tracking-tight">
-                    {t("navigation:dashboard.home.continueTitle")}
-                  </Text>
+                  {continueError ? (
+                    <View testID="mobile-home-continue-error">
+                      <Text className="text-text-muted text-xs mt-1 leading-5">
+                        {t("navigation:dashboard.errors.homeMessage")}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => {
+                          void refetchContinue();
+                        }}
+                      >
+                        <Text className="text-text-secondary text-xs py-3">
+                          {t("common:actions.retry")}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : continueLoading ? (
+                    <View
+                      testID="mobile-home-continue-loading"
+                      style={[
+                        themedNavScreenStyles.continueLoadingFrame,
+                        { minHeight: continueLoadingMinHeight },
+                      ]}
+                    >
+                      <ActivityIndicator
+                        accessibilityLabel={t("common:status.loading")}
+                        color={colors.text.primary}
+                      />
+                    </View>
+                  ) : continueItems.length === 0 ? (
+                    <NoHistoryTaskHero
+                      title={noHistoryHeroProps.title}
+                      description={noHistoryHeroProps.description}
+                      actions={noHistoryHeroProps.actions}
+                    />
+                  ) : (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={
+                        themedNavScreenStyles.continueRailContent
+                      }
+                    >
+                      {continueItems.slice(0, 5).map((item, index) => {
+                        const path = mapBackendRouteToMobile(item.path);
+
+                        return (
+                          <View
+                            key={item.id}
+                            style={[
+                              themedNavScreenStyles.continueCardSlot,
+                              continueCardLayoutStyles.slots.get(item.id),
+                            ]}
+                          >
+                            <TouchableOpacity
+                              activeOpacity={0.72}
+                              onPress={() => {
+                                openPath(item.path, "continue_card");
+                                deferNavSideEffect(() => {
+                                  trackEvent({
+                                    event_name: "nav_continue_open",
+                                    module: "nav",
+                                    action: "open_continue_item",
+                                    source_type: item.type,
+                                    content_id: item.id,
+                                    attributes: {
+                                      mode_badge: item.modeBadge,
+                                      path,
+                                    },
+                                  });
+                                });
+                              }}
+                            >
+                              <View style={continueCardLayoutStyles.content}>
+                                <StackedContinueCardMobile
+                                  item={item}
+                                  isActive={
+                                    isNavScreenFocused && view === "home"
+                                  }
+                                  recyclingKey={item.id}
+                                  resolveCoverUri={resolveRenderCoverUri}
+                                  toneIndex={index + 1}
+                                />
+                                <ContinueCardCopyMobile item={item} />
+                              </View>
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })}
+                    </ScrollView>
+                  )}
                 </View>
 
-                {continueError ? (
-                  <View testID="mobile-home-continue-error">
-                    <Text className="text-text-muted text-xs mt-1 leading-5">
-                      {t("navigation:dashboard.errors.homeMessage")}
-                    </Text>
-                    <TouchableOpacity
-                      onPress={() => {
-                        void refetchContinue();
-                      }}
+                <View>
+                  {homeSourcesLoading ? (
+                    <NavHomeCollectionLoadingSkeleton />
+                  ) : homeSourcesError ? (
+                    <View
+                      className="bg-surface-card border border-border-default rounded-2xl p-4"
+                      style={nativeWindFallbacks.borderDefault}
                     >
-                      <Text className="text-text-secondary text-xs py-3">
-                        {t("common:actions.retry")}
+                      <Text className="text-text-primary font-semibold">
+                        {t("navigation:dashboard.errors.sourcesTitle")}
                       </Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : continueLoading ? (
-                  <View
-                    testID="mobile-home-continue-loading"
-                    style={[
-                      themedNavScreenStyles.continueLoadingFrame,
-                      { minHeight: continueLoadingMinHeight },
-                    ]}
-                  >
-                    <ActivityIndicator
-                      accessibilityLabel={t("common:status.loading")}
-                      color={colors.text.primary}
-                    />
-                  </View>
-                ) : continueItems.length === 0 ? (
-                  <NoHistoryTaskHero
-                    title={noHistoryHeroProps.title}
-                    description={noHistoryHeroProps.description}
-                    actions={noHistoryHeroProps.actions}
-                  />
-                ) : (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={
-                      themedNavScreenStyles.continueRailContent
-                    }
-                  >
-                    {continueItems.slice(0, 5).map((item, index) => {
-                      const path = mapBackendRouteToMobile(item.path);
+                      <Text className="text-text-muted text-xs mt-1 leading-5">
+                        {formatSourcesFailureMessage(homeSourcesError)}
+                      </Text>
+                      <TouchableOpacity
+                        className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
+                        style={nativeWindFallbacks.borderDefault}
+                        onPress={() => {
+                          void sourceSummaryQuery.refetch();
+                        }}
+                      >
+                        <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                          {t("navigation:dashboard.actions.retrySources")}
+                        </Text>
+                      </TouchableOpacity>
+                      {downloadsRecoveryAction}
+                    </View>
+                  ) : (
+                    <View className="mt-4" testID="mobile-home-collections">
+                      {collections.map((collection) => {
+                        const sourceList = homePreviewSources[collection.id];
+                        const emptyMeta = collectionEmptyMeta[collection.id];
+                        const hasAvailableSources = collection.count > 0;
 
-                      return (
-                        <View
-                          key={item.id}
-                          style={[
-                            themedNavScreenStyles.continueCardSlot,
-                            continueCardLayoutStyles.slots.get(item.id),
-                          ]}
-                        >
-                          <TouchableOpacity
-                            activeOpacity={0.72}
-                            onPress={() => {
-                              openPath(item.path, "continue_card");
-                              deferNavSideEffect(() => {
-                                trackEvent({
-                                  event_name: "nav_continue_open",
-                                  module: "nav",
-                                  action: "open_continue_item",
-                                  source_type: item.type,
-                                  content_id: item.id,
-                                  attributes: {
-                                    mode_badge: item.modeBadge,
-                                    path,
-                                  },
-                                });
-                              });
-                            }}
+                        return (
+                          <View
+                            key={collection.id}
+                            className="border-t border-border-default py-5"
+                            style={nativeWindFallbacks.borderDefault}
+                            testID={`mobile-home-collection-strip-${collection.id}`}
                           >
-                            <View style={continueCardLayoutStyles.content}>
-                              <StackedContinueCardMobile
-                                item={item}
-                                isActive={isNavScreenFocused && view === "home"}
-                                recyclingKey={item.id}
-                                resolveCoverUri={resolveRenderCoverUri}
-                                toneIndex={index + 1}
-                              />
-                              <ContinueCardCopyMobile item={item} />
-                            </View>
-                          </TouchableOpacity>
-                        </View>
-                      );
-                    })}
-                  </ScrollView>
-                )}
-              </View>
+                            <TouchableOpacity
+                              activeOpacity={0.76}
+                              testID={`mobile-home-collection-header-${collection.id}`}
+                              onPress={() => openCollection(collection.id)}
+                            >
+                              <View className="flex-row items-start justify-between gap-3">
+                                <View className="flex-1">
+                                  <Text
+                                    className="text-text-primary text-base font-bold"
+                                    numberOfLines={1}
+                                  >
+                                    {collection.title}
+                                  </Text>
+                                  <Text
+                                    className="text-text-muted text-xs leading-5"
+                                    numberOfLines={2}
+                                  >
+                                    {collection.description}
+                                  </Text>
+                                </View>
+                                <View className="mt-0.5 flex-row items-center gap-2">
+                                  {collection.id === "podcast" ? (
+                                    <PodcastHubHints testID="mobile-home-collection-hub-hints-podcast" />
+                                  ) : null}
+                                  <View
+                                    className="flex-row items-center rounded-full border border-border-default bg-surface-raised px-2.5 py-1"
+                                    style={nativeWindFallbacks.borderDefault}
+                                  >
+                                    <Text className="text-text-muted text-[10px] font-bold uppercase me-1">
+                                      {t("navigation:dashboard.sourceCount", {
+                                        count: collection.count,
+                                        formattedCount: formatter.formatNumber(
+                                          collection.count,
+                                        ),
+                                      })}
+                                    </Text>
+                                    <ForwardArrowIcon
+                                      size={12}
+                                      color={colors.text.muted}
+                                    />
+                                  </View>
+                                </View>
+                              </View>
+                            </TouchableOpacity>
 
-              <View>
-                {homeSourcesLoading ? (
-                  <NavHomeCollectionLoadingSkeleton />
-                ) : homeSourcesError ? (
+                            {sourceList.length > 0 ? (
+                              <HomeCollectionRail
+                                collectionId={collection.id}
+                                imageAuthToken={null}
+                                onEnterCollection={openCollection}
+                                onOpenSource={openSource}
+                                resolveRenderCoverUri={resolveRenderCoverUri}
+                                sourceCardWidth={sourceCardWidth}
+                                sources={sourceList}
+                              />
+                            ) : (
+                              <TouchableOpacity
+                                activeOpacity={0.76}
+                                accessibilityLabel={
+                                  hasAvailableSources
+                                    ? emptyMeta.browseActionLabel
+                                    : emptyMeta.setupActionLabel
+                                }
+                                accessibilityRole="button"
+                                className="mt-4 rounded-2xl border border-border-default bg-surface-card px-4 py-4"
+                                style={nativeWindFallbacks.borderDefault}
+                                onPress={() =>
+                                  hasAvailableSources
+                                    ? openCollection(collection.id)
+                                    : openSetupDestination(collection.id)
+                                }
+                              >
+                                <Text className="text-text-primary text-sm font-bold">
+                                  {hasAvailableSources
+                                    ? emptyMeta.browseActionLabel
+                                    : emptyMeta.setupActionLabel}
+                                </Text>
+                                <Text className="text-text-muted text-xs mt-2 leading-5">
+                                  {hasAvailableSources
+                                    ? emptyMeta.browseDescription(
+                                        collection.count,
+                                      )
+                                    : emptyMeta.setupDescription}
+                                </Text>
+                                <Text className="text-action-primary-bg text-[11px] font-bold uppercase mt-3">
+                                  {hasAvailableSources
+                                    ? t("navigation:dashboard.actions.browse")
+                                    : t(
+                                        "navigation:dashboard.actions.startSetup",
+                                      )}
+                                </Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+              </>
+            ) : null}
+          </ScrollView>
+        </View>
+
+        {view !== "home" && !shouldRenderVirtualizedCollection ? (
+          <ScrollView
+            className="relative flex-1 px-5 pt-7"
+            style={surfaces.pageBackground}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={themedNavScreenStyles.scrollContent}
+          >
+            {dashboardStatus}
+            {!loading &&
+            !error &&
+            view === "collection" &&
+            activeCollectionId &&
+            activeCollection ? (
+              <>
+                {collectionHeader}
+
+                {collectionSourcesLoading ? (
+                  activeCollectionRenderer ? (
+                    <activeCollectionRenderer.LoadingSkeleton />
+                  ) : null
+                ) : collectionSourcesError ? (
                   <View
-                    className="bg-surface-card border border-border-default rounded-2xl p-4"
+                    className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
                     style={nativeWindFallbacks.borderDefault}
                   >
                     <Text className="text-text-primary font-semibold">
                       {t("navigation:dashboard.errors.sourcesTitle")}
                     </Text>
                     <Text className="text-text-muted text-xs mt-1 leading-5">
-                      {formatSourcesFailureMessage(homeSourcesError)}
+                      {formatSourcesFailureMessage(collectionSourcesError)}
                     </Text>
                     <TouchableOpacity
                       className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
                       style={nativeWindFallbacks.borderDefault}
-                      onPress={() => {
-                        void sourceSummaryQuery.refetch();
-                      }}
+                      onPress={refetchCollectionSources}
                     >
                       <Text className="text-text-secondary text-[11px] font-bold uppercase">
                         {t("navigation:dashboard.actions.retrySources")}
                       </Text>
                     </TouchableOpacity>
-                    {downloadsRecoveryAction}
+                  </View>
+                ) : collectionSources[activeCollectionId].length === 0 ? (
+                  <View
+                    className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
+                    style={nativeWindFallbacks.borderDefault}
+                  >
+                    <Text className="text-text-primary font-semibold">
+                      {activeCollectionId === "visual-reading"
+                        ? t("navigation:dashboard.visualReading.emptyTitle")
+                        : t("navigation:dashboard.source.noneTitle")}
+                    </Text>
+                    <Text className="text-text-muted text-xs mt-1 leading-5">
+                      {activeCollectionId === "visual-reading"
+                        ? t("navigation:dashboard.visualReading.emptyMessage")
+                        : t("navigation:dashboard.source.noneMessage")}
+                    </Text>
+                    <TouchableOpacity
+                      className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
+                      style={nativeWindFallbacks.borderDefault}
+                      onPress={() =>
+                        openPath(
+                          activeCollectionId === "visual-reading"
+                            ? "/comic"
+                            : "/sources?tab=library",
+                          "collection_empty",
+                        )
+                      }
+                    >
+                      <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                        {activeCollectionId === "visual-reading"
+                          ? t("navigation:dashboard.actions.openVisualReading")
+                          : t("navigation:dashboard.actions.openSources")}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
                 ) : (
-                  <View className="mt-4" testID="mobile-home-collections">
-                    {collections.map((collection) => {
-                      const sourceList = homePreviewSources[collection.id];
-                      const emptyMeta = collectionEmptyMeta[collection.id];
-                      const hasAvailableSources = collection.count > 0;
-
-                      return (
-                        <View
-                          key={collection.id}
-                          className="border-t border-border-default py-5"
-                          style={nativeWindFallbacks.borderDefault}
-                          testID={`mobile-home-collection-strip-${collection.id}`}
-                        >
-                          <TouchableOpacity
-                            activeOpacity={0.76}
-                            testID={`mobile-home-collection-header-${collection.id}`}
-                            onPress={() => openCollection(collection.id)}
-                          >
-                            <View className="flex-row items-start justify-between gap-3">
-                              <View className="flex-1">
-                                <Text
-                                  className="text-text-primary text-base font-bold"
-                                  numberOfLines={1}
-                                >
-                                  {collection.title}
-                                </Text>
-                                <Text
-                                  className="text-text-muted text-xs leading-5"
-                                  numberOfLines={2}
-                                >
-                                  {collection.description}
-                                </Text>
-                              </View>
-                              <View className="mt-0.5 flex-row items-center gap-2">
-                                {collection.id === "podcast" ? (
-                                  <PodcastHubHints testID="mobile-home-collection-hub-hints-podcast" />
-                                ) : null}
-                                <View
-                                  className="flex-row items-center rounded-full border border-border-default bg-surface-raised px-2.5 py-1"
-                                  style={nativeWindFallbacks.borderDefault}
-                                >
-                                  <Text className="text-text-muted text-[10px] font-bold uppercase me-1">
-                                    {t("navigation:dashboard.sourceCount", {
-                                      count: collection.count,
-                                      formattedCount: formatter.formatNumber(
-                                        collection.count,
-                                      ),
-                                    })}
-                                  </Text>
-                                  <ForwardArrowIcon
-                                    size={12}
-                                    color={colors.text.muted}
-                                  />
-                                </View>
-                              </View>
+                  <View className="mt-4 flex-row flex-wrap justify-between">
+                    {collectionSources[activeCollectionId].map((source) => (
+                      <View
+                        key={source.id}
+                        className="mb-2"
+                        style={{ width: sourceCardWidth }}
+                      >
+                        {activeCollectionRenderer?.renderSourceCard ? (
+                          activeCollectionRenderer.renderSourceCard({
+                            source,
+                            sourceCardWidth,
+                            resolveRenderCoverUri,
+                            onOpenSource: openSource,
+                          })
+                        ) : (
+                          <TouchableOpacity onPress={() => openSource(source)}>
+                            <CoverCard
+                              title={source.title}
+                              subtitle={source.subtitle}
+                              coverGlyph={source.coverGlyph}
+                              coverImage={resolveRenderCoverUri(
+                                source.coverImage,
+                              )}
+                              toneIndex={source.toneIndex}
+                              typeLabel={
+                                source.sourceType === "epub"
+                                  ? "EPUB"
+                                  : source.sourceType.toUpperCase()
+                              }
+                              problemLabel={
+                                source.isProblem
+                                  ? t("navigation:dashboard.source.failed")
+                                  : undefined
+                              }
+                              recyclingKey={source.id}
+                              showBorder={false}
+                            />
+                            <View className="mt-2 min-h-[48px]">
+                              <Text
+                                className="text-text-primary text-xs font-bold"
+                                numberOfLines={2}
+                              >
+                                {source.title}
+                              </Text>
+                              <Text
+                                className="text-text-muted text-[11px] mt-0.5"
+                                numberOfLines={1}
+                              >
+                                {source.subtitle}
+                              </Text>
                             </View>
                           </TouchableOpacity>
-
-                          {sourceList.length > 0 ? (
-                            <HomeCollectionRail
-                              collectionId={collection.id}
-                              imageAuthToken={null}
-                              onEnterCollection={openCollection}
-                              onOpenSource={openSource}
-                              resolveRenderCoverUri={resolveRenderCoverUri}
-                              sourceCardWidth={sourceCardWidth}
-                              sources={sourceList}
-                            />
-                          ) : (
-                            <TouchableOpacity
-                              activeOpacity={0.76}
-                              accessibilityLabel={
-                                hasAvailableSources
-                                  ? emptyMeta.browseActionLabel
-                                  : emptyMeta.setupActionLabel
-                              }
-                              accessibilityRole="button"
-                              className="mt-4 rounded-2xl border border-border-default bg-surface-card px-4 py-4"
-                              style={nativeWindFallbacks.borderDefault}
-                              onPress={() =>
-                                hasAvailableSources
-                                  ? openCollection(collection.id)
-                                  : openSetupDestination(collection.id)
-                              }
-                            >
-                              <Text className="text-text-primary text-sm font-bold">
-                                {hasAvailableSources
-                                  ? emptyMeta.browseActionLabel
-                                  : emptyMeta.setupActionLabel}
-                              </Text>
-                              <Text className="text-text-muted text-xs mt-2 leading-5">
-                                {hasAvailableSources
-                                  ? emptyMeta.browseDescription(
-                                      collection.count,
-                                    )
-                                  : emptyMeta.setupDescription}
-                              </Text>
-                              <Text className="text-action-primary-bg text-[11px] font-bold uppercase mt-3">
-                                {hasAvailableSources
-                                  ? t("navigation:dashboard.actions.browse")
-                                  : t(
-                                      "navigation:dashboard.actions.startSetup",
-                                    )}
-                              </Text>
-                            </TouchableOpacity>
-                          )}
-                        </View>
-                      );
-                    })}
+                        )}
+                      </View>
+                    ))}
                   </View>
                 )}
-              </View>
-            </>
-          ) : null}
+              </>
+            ) : null}
 
-          {!loading &&
-          !error &&
-          view === "collection" &&
-          activeCollectionId &&
-          activeCollection ? (
-            <>
-              {collectionHeader}
+            {!loading &&
+            !error &&
+            view === "source" &&
+            !activeSource &&
+            activeCollectionId ? (
+              <>
+                <HeaderBackButton
+                  accessibilityLabel={t(
+                    "navigation:dashboard.source.backToSources",
+                  )}
+                  className="-ml-2 mb-1 mt-3"
+                  onPress={goBack}
+                  testID="nav-source-back-button"
+                />
 
-              {collectionSourcesLoading ? (
-                activeCollectionRenderer ? (
-                  <activeCollectionRenderer.LoadingSkeleton />
-                ) : null
-              ) : collectionSourcesError ? (
-                <View
-                  className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-primary font-semibold">
-                    {t("navigation:dashboard.errors.sourcesTitle")}
-                  </Text>
-                  <Text className="text-text-muted text-xs mt-1 leading-5">
-                    {formatSourcesFailureMessage(collectionSourcesError)}
-                  </Text>
-                  <TouchableOpacity
-                    className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
+                {sourceViewLoading ? (
+                  activeCollectionRenderer ? (
+                    <activeCollectionRenderer.LoadingSkeleton />
+                  ) : null
+                ) : collectionSourcesError ? (
+                  <View
+                    className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
                     style={nativeWindFallbacks.borderDefault}
-                    onPress={refetchCollectionSources}
                   >
-                    <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                      {t("navigation:dashboard.actions.retrySources")}
+                    <Text className="text-text-primary font-semibold">
+                      {t("navigation:dashboard.errors.sourcesTitle")}
                     </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : collectionSources[activeCollectionId].length === 0 ? (
-                <View
-                  className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-primary font-semibold">
-                    {activeCollectionId === "visual-reading"
-                      ? t("navigation:dashboard.visualReading.emptyTitle")
-                      : t("navigation:dashboard.source.noneTitle")}
-                  </Text>
-                  <Text className="text-text-muted text-xs mt-1 leading-5">
-                    {activeCollectionId === "visual-reading"
-                      ? t("navigation:dashboard.visualReading.emptyMessage")
-                      : t("navigation:dashboard.source.noneMessage")}
-                  </Text>
-                  <TouchableOpacity
-                    className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
-                    style={nativeWindFallbacks.borderDefault}
-                    onPress={() =>
-                      openPath(
-                        activeCollectionId === "visual-reading"
-                          ? "/comic"
-                          : "/sources?tab=library",
-                        "collection_empty",
-                      )
-                    }
-                  >
-                    <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                      {activeCollectionId === "visual-reading"
-                        ? t("navigation:dashboard.actions.openVisualReading")
-                        : t("navigation:dashboard.actions.openSources")}
+                    <Text className="text-text-muted text-xs mt-1 leading-5">
+                      {formatSourcesFailureMessage(collectionSourcesError)}
                     </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View className="mt-4 flex-row flex-wrap justify-between">
-                  {collectionSources[activeCollectionId].map((source) => (
-                    <View
-                      key={source.id}
-                      className="mb-2"
-                      style={{ width: sourceCardWidth }}
+                    <TouchableOpacity
+                      className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
+                      style={nativeWindFallbacks.borderDefault}
+                      onPress={refetchCollectionSources}
                     >
-                      {activeCollectionRenderer?.renderSourceCard ? (
-                        activeCollectionRenderer.renderSourceCard({
-                          source,
-                          sourceCardWidth,
-                          resolveRenderCoverUri,
-                          onOpenSource: openSource,
-                        })
-                      ) : (
-                        <TouchableOpacity onPress={() => openSource(source)}>
-                          <CoverCard
-                            title={source.title}
-                            subtitle={source.subtitle}
-                            coverGlyph={source.coverGlyph}
-                            coverImage={resolveRenderCoverUri(
-                              source.coverImage,
-                            )}
-                            toneIndex={source.toneIndex}
-                            typeLabel={
-                              source.sourceType === "epub"
-                                ? "EPUB"
-                                : source.sourceType.toUpperCase()
-                            }
-                            problemLabel={
-                              source.isProblem
-                                ? t("navigation:dashboard.source.failed")
-                                : undefined
-                            }
-                            recyclingKey={source.id}
-                            showBorder={false}
-                          />
-                          <View className="mt-2 min-h-[48px]">
-                            <Text
-                              className="text-text-primary text-xs font-bold"
-                              numberOfLines={2}
-                            >
-                              {source.title}
-                            </Text>
-                            <Text
-                              className="text-text-muted text-[11px] mt-0.5"
-                              numberOfLines={1}
-                            >
-                              {source.subtitle}
-                            </Text>
-                          </View>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  ))}
-                </View>
-              )}
-            </>
-          ) : null}
-
-          {!loading &&
-          !error &&
-          view === "source" &&
-          !activeSource &&
-          activeCollectionId ? (
-            <>
-              <HeaderBackButton
-                accessibilityLabel={t(
-                  "navigation:dashboard.source.backToSources",
-                )}
-                className="-ml-2 mb-1 mt-3"
-                onPress={goBack}
-                testID="nav-source-back-button"
-              />
-
-              {sourceViewLoading ? (
-                activeCollectionRenderer ? (
-                  <activeCollectionRenderer.LoadingSkeleton />
-                ) : null
-              ) : collectionSourcesError ? (
-                <View
-                  className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-primary font-semibold">
-                    {t("navigation:dashboard.errors.sourcesTitle")}
-                  </Text>
-                  <Text className="text-text-muted text-xs mt-1 leading-5">
-                    {formatSourcesFailureMessage(collectionSourcesError)}
-                  </Text>
-                  <TouchableOpacity
-                    className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
+                      <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                        {t("navigation:dashboard.actions.retrySources")}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View
+                    className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
                     style={nativeWindFallbacks.borderDefault}
-                    onPress={refetchCollectionSources}
                   >
-                    <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                      {t("navigation:dashboard.actions.retrySources")}
+                    <Text className="text-text-primary font-semibold">
+                      {t("navigation:dashboard.errors.sourceNotFoundTitle")}
                     </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View
-                  className="bg-surface-card border border-border-default rounded-2xl p-4 mt-4"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-primary font-semibold">
-                    {t("navigation:dashboard.errors.sourceNotFoundTitle")}
-                  </Text>
-                  <Text className="text-text-muted text-xs mt-1 leading-5">
-                    {t("navigation:dashboard.errors.sourceNotFoundMessage")}
-                  </Text>
-                </View>
-              )}
-            </>
-          ) : null}
-
-          {!loading &&
-          !error &&
-          view === "source" &&
-          activeSource &&
-          activeCollectionId ? (
-            <>
-              <HeaderBackButton
-                accessibilityLabel={t(
-                  "navigation:dashboard.source.backToSources",
+                    <Text className="text-text-muted text-xs mt-1 leading-5">
+                      {t("navigation:dashboard.errors.sourceNotFoundMessage")}
+                    </Text>
+                  </View>
                 )}
-                className="-ml-2 mb-1 mt-3"
-                onPress={goBack}
-                testID="nav-source-back-button"
-              />
+              </>
+            ) : null}
 
-              <NavSourceDetail
-                collectionTitle={collectionMeta[activeCollectionId].title}
-                epubDetailLoading={Boolean(
-                  activeSource.sourceType === "epub" &&
-                  epubDetails[activeSource.itemId]?.loading,
-                )}
-                onOpenMode={handleOpenSourceMode}
-                resolveCoverUri={resolveRenderCoverUri}
-                source={activeSource}
-                sourceModes={sourceModes}
-              />
-            </>
-          ) : null}
-        </ScrollView>
-      )}
+            {!loading &&
+            !error &&
+            view === "source" &&
+            activeSource &&
+            activeCollectionId ? (
+              <>
+                <HeaderBackButton
+                  accessibilityLabel={t(
+                    "navigation:dashboard.source.backToSources",
+                  )}
+                  className="-ml-2 mb-1 mt-3"
+                  onPress={goBack}
+                  testID="nav-source-back-button"
+                />
+
+                <NavSourceDetail
+                  collectionTitle={collectionMeta[activeCollectionId].title}
+                  epubDetailLoading={Boolean(
+                    activeSource.sourceType === "epub" &&
+                    epubDetails[activeSource.itemId]?.loading,
+                  )}
+                  onOpenMode={handleOpenSourceMode}
+                  resolveCoverUri={resolveRenderCoverUri}
+                  source={activeSource}
+                  sourceModes={sourceModes}
+                />
+              </>
+            ) : null}
+          </ScrollView>
+        ) : null}
+      </View>
 
       {!loading &&
       !error &&

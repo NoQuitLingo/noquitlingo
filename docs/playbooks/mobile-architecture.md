@@ -65,6 +65,17 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   lease after cache failure; that is not a reason to publish a null image source
   while retrying. Identity changes, denials and hard clears still withdraw it.
 
+- Home keeps its viewport, horizontal rails and card instances mounted while
+  internal Reading/Audiobook/Visual Reading collections or source details are
+  open. Hide it with opacity plus touch/accessibility exclusion, not zero-size
+  layout; Android image views may discard drawables when sized to zero. Ordinary
+  Back must not reseed previews. Retention is bounded to one Home pane and ends
+  on cache-admission epoch changes (including batched A→B→A). Live data, theme
+  and locale still update; no retained result becomes a separate cache owner.
+- Continue's completed-to-next reveal runs once per mounted chapter-pair identity,
+  not on every focus. Finish an interrupted reveal while hidden, defer unseen
+  reveals until active, and allow a genuinely new chapter pair to animate.
+
 ## Shared List and Content Contract
 
 - `apps/mobile/src/components/UnifiedArticleListMobile.tsx` is shared by Reading entry flows from the mobile `Sources` workspace (`apps/mobile/app/sources.tsx`) and Sentence Study (`apps/mobile/app/sentence-study.tsx`), mirroring web `UnifiedArticleListView`.

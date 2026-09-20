@@ -99,11 +99,12 @@ describe("StackedContinueCardMobile", () => {
     expect(screen.getAllByText("Ch 2")).toHaveLength(1);
   });
 
-  it("replays the handoff when the mounted Home tab becomes active again", () => {
+  it("settles an interrupted handoff and does not replay it when Home becomes active again", () => {
     jest.useFakeTimers();
     const completed = { ...continueItem(1), progress: 100 };
     const next = { ...continueItem(2), progress: 0 };
     const timingSpy = jest.spyOn(Animated, "timing");
+    const setValueSpy = jest.spyOn(Animated.Value.prototype, "setValue");
     const renderCard = (isActive: boolean) => (
       <StackedContinueCardMobile
         isActive={isActive}
@@ -125,6 +126,7 @@ describe("StackedContinueCardMobile", () => {
         jest.advanceTimersByTime(650);
       });
       expect(timingSpy).toHaveBeenCalledTimes(1);
+      setValueSpy.mockClear();
 
       rendered.rerender(renderCard(false));
       rendered.rerender(renderCard(true));
@@ -132,6 +134,55 @@ describe("StackedContinueCardMobile", () => {
         jest.advanceTimersByTime(650);
       });
 
+      expect(timingSpy).toHaveBeenCalledTimes(1);
+      expect(setValueSpy).toHaveBeenCalledWith(1);
+      expect(setValueSpy).not.toHaveBeenCalledWith(0);
+    } finally {
+      rendered.unmount();
+      timingSpy.mockRestore();
+      setValueSpy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
+  it("waits for first visibility and animates again only for a new chapter handoff", () => {
+    jest.useFakeTimers();
+    const timingSpy = jest.spyOn(Animated, "timing");
+    const card = (isActive: boolean, chapter: number) => {
+      const next = continueItem(chapter);
+      return (
+        <StackedContinueCardMobile
+          isActive={isActive}
+          item={{
+            ...next,
+            stackedItems: [continueItem(chapter - 1), next],
+            stackCount: 2,
+            stackTransition: "completed_to_next",
+          }}
+          recyclingKey="handoff"
+          resolveCoverUri={(uri) => uri}
+          toneIndex={2}
+        />
+      );
+    };
+    const rendered = render(card(false, 2));
+    try {
+      act(() => jest.advanceTimersByTime(2000));
+      expect(timingSpy).not.toHaveBeenCalled();
+      rendered.rerender(card(true, 2));
+      act(() => jest.advanceTimersByTime(200));
+      rendered.rerender(card(false, 2));
+      act(() => jest.advanceTimersByTime(2000));
+      expect(timingSpy).not.toHaveBeenCalled();
+      rendered.rerender(card(true, 2));
+      act(() => jest.advanceTimersByTime(2000));
+      expect(timingSpy).toHaveBeenCalledTimes(1);
+      // Fresh result objects for the same handoff are not another completion.
+      rendered.rerender(card(true, 2));
+      act(() => jest.advanceTimersByTime(2000));
+      expect(timingSpy).toHaveBeenCalledTimes(1);
+      rendered.rerender(card(true, 3));
+      act(() => jest.advanceTimersByTime(2000));
       expect(timingSpy).toHaveBeenCalledTimes(2);
     } finally {
       rendered.unmount();

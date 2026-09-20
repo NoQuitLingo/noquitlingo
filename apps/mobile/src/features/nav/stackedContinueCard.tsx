@@ -1,5 +1,5 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { memo, useEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import {
   Animated,
   Easing,
@@ -151,13 +151,29 @@ export const StackedContinueCardMobile = memo(
     const isStacked = (item.stackCount ?? 1) > 1 && items.length > 1;
     const isNextChapterHandoff = isNextChapterHandoffItem(item);
     const handoffProgress = useRef(new Animated.Value(0)).current;
+    const handoffIdentity = isNextChapterHandoff
+      ? JSON.stringify([item.id, items[0].id, items[1].id])
+      : null;
+    const lastHandoff = useRef<string | null>(null);
+    const handoffStarted = useRef(false);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
       handoffProgress.stopAnimation();
-      handoffProgress.setValue(0);
-      if (!isActive || !isNextChapterHandoff) return undefined;
+      if (lastHandoff.current !== handoffIdentity) {
+        lastHandoff.current = handoffIdentity;
+        handoffStarted.current = false;
+        handoffProgress.setValue(0);
+      }
+      if (!isActive) {
+        // Finish an interrupted reveal while hidden; returning must not put the
+        // already-dismissed chapter/badge back on top of the next chapter.
+        if (handoffStarted.current) handoffProgress.setValue(1);
+        return undefined;
+      }
+      if (!handoffIdentity || handoffStarted.current) return undefined;
 
       const timer = setTimeout(() => {
+        handoffStarted.current = true;
         Animated.timing(handoffProgress, {
           duration: NEXT_CHAPTER_HANDOFF_DURATION_MS,
           easing: Easing.out(Easing.cubic),
@@ -169,7 +185,7 @@ export const StackedContinueCardMobile = memo(
         clearTimeout(timer);
         handoffProgress.stopAnimation();
       };
-    }, [handoffProgress, isActive, isNextChapterHandoff, item.id]);
+    }, [handoffProgress, isActive, handoffIdentity]);
 
     const renderCover = (layerItem: ContinueItem, key: string) => (
       <CoverCard

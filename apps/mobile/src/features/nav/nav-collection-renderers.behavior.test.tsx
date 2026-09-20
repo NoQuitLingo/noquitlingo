@@ -1,5 +1,6 @@
 import React from "react";
-import { FlatList } from "react-native";
+import { FlatList, StyleSheet } from "react-native";
+import { pickStablePreviewSources } from "@lumoralingo/shared";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { onlineManager } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,6 +37,7 @@ const navScreenMocks = vi.hoisted(() => ({
   readingIsNextPageError: false,
   fetchNextReadingPage: vi.fn(),
   visualReadingDataEnabled: false,
+  audiobookDataEnabled: false,
   sourceSummaryOverride: undefined as undefined | typeof sourceSummary,
   sourceSummaryUnavailable: false,
   sourceSummaryLoading: false,
@@ -238,11 +240,30 @@ vi.mock("@lumoralingo/shared", async () => ({
         ? record.subtitle.trim()
         : fallbacks.continueLearning,
   }),
-  pickStablePreviewSources: <T,>(items: T[], count: number) =>
-    items.slice(0, count),
+  pickStablePreviewSources: vi.fn(
+    <T,>(items: T[], count: number, _seed: number) => items.slice(0, count),
+  ),
   selectSentenceStudyResumeSourceId: () => null,
   subscribeContentProgressChanged: () => () => undefined,
 }));
+
+vi.mock("../../lib/mobileClientCache", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../lib/mobileClientCache")>();
+  let admission = { scope: navScreenMocks.accountScopeKey, epoch: 0 };
+  const cache = {
+    getAdmission: () => {
+      if (admission.scope !== navScreenMocks.accountScopeKey)
+        admission = {
+          scope: navScreenMocks.accountScopeKey,
+          epoch: admission.epoch + 1,
+        };
+      return admission;
+    },
+    subscribe: () => () => undefined,
+  };
+  return { ...actual, getMobileClientCache: () => cache };
+});
 
 vi.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
   useActiveMobilePersistenceScopeKey: () => navScreenMocks.accountScopeKey,
@@ -328,19 +349,22 @@ vi.mock("./queries", () => ({
     collectionId: string | null,
   ) => ({
     data:
-      collectionId === "visual-reading" &&
-      navScreenMocks.visualReadingDataEnabled
+      (collectionId === "visual-reading" &&
+        navScreenMocks.visualReadingDataEnabled) ||
+      (collectionId === "audiobook" && navScreenMocks.audiobookDataEnabled)
         ? {
             podcastFeeds: [],
-            sourceSummary,
+            sourceSummary:
+              navScreenMocks.sourceSummaryOverride ?? sourceSummary,
           }
         : undefined,
     error: null,
     isLoading:
       Boolean(collectionId && collectionId !== "reading") &&
       !(
-        collectionId === "visual-reading" &&
-        navScreenMocks.visualReadingDataEnabled
+        (collectionId === "visual-reading" &&
+          navScreenMocks.visualReadingDataEnabled) ||
+        (collectionId === "audiobook" && navScreenMocks.audiobookDataEnabled)
       ),
     refetch: navScreenMocks.refetch,
   }),
@@ -384,6 +408,8 @@ describe("mobile nav collection renderers", () => {
     navScreenMocks.fetchNextReadingPage.mockReset();
     navScreenMocks.fetchNextReadingPage.mockResolvedValue(undefined);
     navScreenMocks.visualReadingDataEnabled = false;
+    navScreenMocks.audiobookDataEnabled = false;
+    vi.mocked(pickStablePreviewSources).mockClear();
     navScreenMocks.sourceSummaryOverride = undefined;
     navScreenMocks.sourceSummaryUnavailable = false;
     navScreenMocks.sourceSummaryLoading = false;
@@ -427,6 +453,112 @@ describe("mobile nav collection renderers", () => {
     });
     return view;
   };
+
+  it.each(["reading", "audiobook", "visual-reading"] as const)(
+    "retains Home's scroll and card instances through %s collection/detail/return",
+    async (collection) => {
+      navScreenMocks.readingCollectionDataEnabled = true;
+      navScreenMocks.visualReadingDataEnabled = true;
+      navScreenMocks.audiobookDataEnabled = true;
+      navScreenMocks.sourceSummaryOverride = {
+        ...sourceSummary,
+        collections: {
+          ...sourceSummary.collections,
+          audiobook: {
+            count: 1,
+            previews: [
+              {
+                id: "audiobook:audio-one",
+                source_type: "audiobook",
+                item_id: "audio-one",
+                title: "Audio One",
+                subtitle: "Audio Library",
+              },
+            ],
+          },
+        },
+      } as typeof sourceSummary;
+      const view = await renderNavScreen();
+      const scroll = screen.getByTestId("mobile-home-scroll");
+      const rail = screen.getByTestId(
+        `mobile-home-collection-rail-${collection}`,
+      );
+      const card = screen.getAllByLabelText(
+        collection === "audiobook" ? "Open Audio One" : "Open Book One",
+      )[0];
+      const seed = vi.mocked(pickStablePreviewSources).mock.lastCall?.[2];
+      fireEvent.scroll(scroll, {
+        nativeEvent: { contentOffset: { x: 0, y: 640 } },
+      });
+      fireEvent.press(
+        screen.getByTestId(`mobile-home-collection-header-${collection}`),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("nav-source-grid")).toBeTruthy(),
+      );
+      const retained = screen.getByTestId("mobile-home-viewport", {
+        includeHiddenElements: true,
+      });
+      expect(retained.props.collapsable).toBe(false);
+      expect(retained.props.pointerEvents).toBe("none");
+      expect(retained.props.accessibilityElementsHidden).toBe(true);
+      expect(retained.props.importantForAccessibility).toBe(
+        "no-hide-descendants",
+      );
+      expect(StyleSheet.flatten(retained.props.style)).toMatchObject({
+        position: "absolute",
+        opacity: 0,
+      });
+      expect(StyleSheet.flatten(retained.props.style).display).not.toBe("none");
+      expect(
+        screen.getByTestId("mobile-home-scroll", {
+          includeHiddenElements: true,
+        }),
+      ).toBe(scroll);
+      expect(screen.queryByLabelText("Open Audio One")).toBeNull();
+      // Retention preserves presentation, not a frozen copy of query results.
+      navScreenMocks.continueData = [
+        {
+          id: "podcast:42",
+          source_type: "podcast",
+          content_id: "42",
+          mode: "podcast_normal",
+          title: "Updated while browsing",
+          path: "/podcast/player?id=42",
+        },
+      ];
+      await view.rerenderAsync(
+        <SafeAreaProvider>
+          <NavScreen />
+        </SafeAreaProvider>,
+      );
+      expect(screen.queryByText("Updated while browsing")).toBeNull();
+      fireEvent.press(
+        screen.getAllByText(
+          collection === "audiobook" ? "Audio One" : "Book One",
+        )[0],
+      );
+      await waitFor(() =>
+        expect(screen.getByLabelText("Back to Sources")).toBeTruthy(),
+      );
+      fireEvent.press(screen.getByLabelText("Back to Sources"));
+      fireEvent.press(screen.getByTestId("nav-collection-back-button"));
+      expect(screen.getByTestId("mobile-home-scroll")).toBe(scroll);
+      expect(
+        screen.getByTestId(`mobile-home-collection-rail-${collection}`),
+      ).toBe(rail);
+      expect(
+        screen.getAllByLabelText(
+          collection === "audiobook" ? "Open Audio One" : "Open Book One",
+        )[0],
+      ).toBe(card);
+      expect(vi.mocked(pickStablePreviewSources).mock.lastCall?.[2]).toBe(seed);
+      expect(screen.queryByTestId("nav-source-grid")).toBeNull();
+      expect(
+        screen.getAllByText("Updated while browsing").length,
+      ).toBeGreaterThan(0);
+    },
+  );
 
   it("keeps loaded Home content mounted when foreground auth republishes the same account", async () => {
     navScreenMocks.continueData = [

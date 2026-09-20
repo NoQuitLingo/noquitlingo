@@ -7,6 +7,8 @@ import { withTiming } from "react-native-reanimated";
 import NavScreen from "./screens/NavScreen";
 
 let mockFocused = true;
+let mockAdmission = { scope: "account-a", epoch: 1 };
+const mockAdmissionListeners = new Set<() => void>();
 let mockFinishTiming = false;
 const mockPush = jest.fn();
 const mockRefetch = jest.fn();
@@ -47,6 +49,15 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
   useActiveMobilePersistenceScopeKey: () => "test-account",
+}));
+jest.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => ({
+    getAdmission: () => mockAdmission,
+    subscribe: (listener: () => void) => {
+      mockAdmissionListeners.add(listener);
+      return () => mockAdmissionListeners.delete(listener);
+    },
+  }),
 }));
 jest.mock("../../lib/platform-init", () => ({
   getApiBaseUrl: () => "https://backend.test",
@@ -176,6 +187,8 @@ let client: QueryClient;
 beforeEach(() => {
   jest.clearAllMocks();
   mockFocused = true;
+  mockAdmission = { scope: "account-a", epoch: 1 };
+  mockAdmissionListeners.clear();
   mockFinishTiming = false;
   mockAnimatedStyles.length = 0;
   AppState.currentState = "active";
@@ -219,6 +232,21 @@ it("does not rebuild the dashboard for image token refreshes", async () => {
   });
   expect(mockDashboardRead).not.toHaveBeenCalled();
   expect(screen.getByText("Current episode")).toBeVisible();
+});
+
+it("retires retained Home state on an admission epoch change, even for A -> B -> A", async () => {
+  render(home());
+  await act(async () => {});
+  const homeScroll = screen.getByTestId("mobile-home-scroll");
+  act(() => {
+    mockAdmission = { scope: "account-b", epoch: 2 };
+    mockAdmissionListeners.forEach((listener) => listener());
+    mockAdmission = { scope: "account-a", epoch: 3 };
+    mockAdmissionListeners.forEach((listener) => listener());
+  });
+  expect(screen.getByTestId("mobile-home-scroll")).not.toBe(homeScroll);
+  expect(mockCardMount).toHaveBeenCalledTimes(2);
+  expect(mockCardUnmount).toHaveBeenCalledTimes(1);
 });
 
 it("shows Home at its resting position and opacity on first entry", async () => {
