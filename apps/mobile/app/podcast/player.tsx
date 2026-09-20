@@ -6,6 +6,7 @@ import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFail
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import {
+  authService,
   podcastApi,
   type PodcastCurrentListItem,
   type PodcastCurrentListResponse,
@@ -48,6 +49,7 @@ import {
 } from "@lumoralingo/store";
 import { audioService } from "../../src/services/AudioService";
 import { downloadService } from "../../src/services/DownloadService";
+import { confirmPodcastDownloadDeletion } from "../../src/features/podcast/downloadDeletion";
 import {
   shouldRefreshEpisodeMetadata,
   withFeedImageFallback,
@@ -1236,7 +1238,13 @@ export default function PodcastPlayerScreen() {
   const handleDownload = () => {
     collapseAdjustmentControl();
     if (download) {
-      downloadService.deleteDownload(id);
+      const isRuntimeCurrent = authService.captureRuntimeGuard();
+      void confirmPodcastDownloadDeletion({
+        episodeTitle: download.episode.title,
+        onConfirm: () => {
+          if (isRuntimeCurrent()) void downloadService.deleteDownload(id);
+        },
+      });
     } else if (displayEpisode) {
       downloadService.downloadEpisode(displayEpisode);
     }

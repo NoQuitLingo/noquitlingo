@@ -18,6 +18,8 @@ import { useSettingsStore } from "@lumoralingo/store";
 
 import PodcastPlayerScreen from "../../../app/podcast/player";
 import { audioService } from "../../services/AudioService";
+import { downloadService } from "../../services/DownloadService";
+import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { mapBackendRouteToMobile } from "../../utils/mobileRouteMapper";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import { setupUser } from "../../test/renderWithProviders";
@@ -59,6 +61,7 @@ jest.mock("expo-router", () => ({
   useRouter: () => mockRouter,
 }));
 jest.mock("@lumoralingo/api", () => ({
+  authService: { captureRuntimeGuard: () => () => true },
   podcastApi: { getEpisode: jest.fn() },
   buildPodcastEpisodeArtworkPath: (id: number, variant: string) =>
     `/api/podcast/episode/${id}/artwork?variant=${variant}`,
@@ -143,7 +146,9 @@ jest.mock("../../services/AudioService", () => ({
     startLiveCaptionSampleStream: jest.fn(),
   },
 }));
-jest.mock("../../services/DownloadService", () => ({ downloadService: {} }));
+jest.mock("../../services/DownloadService", () => ({
+  downloadService: { deleteDownload: jest.fn() },
+}));
 jest.mock("../../utils/podcastPlaylists", () => ({}));
 jest.mock("../../utils/mobileActionFailure", () => ({
   getMobileActionFailureFeedback: () => ({
@@ -153,6 +158,7 @@ jest.mock("../../utils/mobileActionFailure", () => ({
 }));
 jest.mock("../../components/ui/nativeDialog", () => ({
   showNativeAlert: jest.fn(),
+  confirmNativeDialog: jest.fn(),
 }));
 jest.mock("../../components/ui/nativeNotice", () => ({
   showNativeNotice: jest.fn(),
@@ -1004,6 +1010,47 @@ describe("PodcastPlayerScreen", () => {
     );
     expect(audioService.playEpisode).toHaveBeenCalledTimes(1);
   });
+
+  it.each([false, true])(
+    "waits for native download removal confirmation (%s)",
+    async (confirmed) => {
+      mockDownloadState.downloads = {
+        downloaded: {
+          episode,
+          scopeId: "scope-a",
+          localPath: "file:///episode.mp3",
+        },
+      };
+      let resolveConfirmation!: (value: boolean) => void;
+      jest.mocked(confirmNativeDialog).mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveConfirmation = resolve;
+        }),
+      );
+      renderPlayer();
+      fireEvent.press(
+        await screen.findByLabelText("Remove downloaded podcast episode"),
+      );
+      expect(confirmNativeDialog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          role: "destructive",
+          message: {
+            id: "podcast:player.download.deleteMessage",
+            values: { title: episode.title },
+          },
+        }),
+      );
+      expect(downloadService.deleteDownload).not.toHaveBeenCalled();
+      await act(async () => {
+        resolveConfirmation(confirmed);
+      });
+      expect(downloadService.deleteDownload).toHaveBeenCalledTimes(
+        confirmed ? 1 : 0,
+      );
+      if (confirmed)
+        expect(downloadService.deleteDownload).toHaveBeenCalledWith(42);
+    },
+  );
 
   it("keeps a scoped download playable while its metadata request is paused", async () => {
     mockDownloadState.downloads = {
