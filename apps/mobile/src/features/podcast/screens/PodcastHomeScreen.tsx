@@ -340,7 +340,7 @@ export function PodcastHomeScreen() {
 
   const {
     feeds: subscriptions,
-    isLoading: subsLoading,
+    hasLoaded: subscriptionsLoaded,
     hasError: subscriptionsError,
     failure: subscriptionsFailure,
     refetch,
@@ -626,7 +626,8 @@ export function PodcastHomeScreen() {
     }
     return feedsByRssUrl;
   }, [subscriptions]);
-  const hasAuthoritativeSubscriptionState = !subsLoading && !subscriptionsError;
+  const hasAuthoritativeSubscriptionState =
+    subscriptionsLoaded && !subscriptionsError;
   const isDiscoveryItemSubscribed = useCallback(
     (item: PodcastCardItem) => {
       const rssUrl = item.rss_url?.trim();
@@ -1562,7 +1563,7 @@ export function PodcastHomeScreen() {
                   </>
                 }
                 ListEmptyComponent={
-                  subsLoading ? (
+                  !subscriptionsLoaded && !subscriptionsError ? (
                     <View
                       accessible
                       accessibilityRole="progressbar"

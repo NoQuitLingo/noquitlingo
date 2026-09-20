@@ -17,6 +17,7 @@ export function useMobilePodcastSubscriptions(
   return {
     feeds: query.data ?? [],
     isLoading: query.isLoading,
+    hasLoaded: options.enabled !== false && query.data !== undefined,
     hasError: query.isError,
     failure: query.error,
     refetch: query.refetch,

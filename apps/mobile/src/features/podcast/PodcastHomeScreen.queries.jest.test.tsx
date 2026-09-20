@@ -18,6 +18,8 @@ import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 
 const mockParams = { tab: "search" };
 let mockScope: string | null = "account-a";
+let mockSubscriptionsLoaded = false;
+let mockSubscriptionFeeds: Array<{ id: number; title: string }> = [];
 const mockRouter = { setParams: jest.fn(), push: jest.fn() };
 const mockDownloads = { downloads: {}, activeDownloads: {} };
 const mockPlayback = {
@@ -80,7 +82,11 @@ jest.mock("./recentlyPlayedQueries", () => ({
   }),
 }));
 jest.mock("./subscriptionQueries", () => ({
-  useMobilePodcastSubscriptions: () => ({ feeds: [], refetch: jest.fn() }),
+  useMobilePodcastSubscriptions: () => ({
+    feeds: mockSubscriptionFeeds,
+    hasLoaded: Boolean(mockScope) && mockSubscriptionsLoaded,
+    refetch: jest.fn(),
+  }),
 }));
 jest.mock("../../services/DownloadService", () => ({ downloadService: {} }));
 jest.mock("../../utils/podcastPlaylists", () => ({
@@ -104,7 +110,9 @@ jest.mock("./PodcastCards", () => {
     PodcastDiscoveryCard: ({ item }: { item: { title: string } }) => (
       <Text>{item.title}</Text>
     ),
-    LibraryFeedCard: () => null,
+    LibraryFeedCard: ({ item }: { item: { title: string } }) => (
+      <Text>{item.title}</Text>
+    ),
   };
 });
 jest.mock("./PodcastHomeSurfaces", () => {
@@ -153,6 +161,8 @@ beforeEach(() => {
   jest.mocked(refreshMobileQueryConnectivity).mockReset();
   mockParams.tab = "search";
   mockScope = "account-a";
+  mockSubscriptionsLoaded = false;
+  mockSubscriptionFeeds = [];
   onlineManager.setOnline(true);
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
@@ -180,6 +190,30 @@ afterEach(() => {
   cleanup();
   client.clear();
   onlineManager.setOnline(true);
+});
+
+it("never paints an empty library before account admission or subscription restoration", async () => {
+  mockParams.tab = "library";
+  mockScope = null;
+  const view = renderHome();
+  const rerender = () =>
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <PodcastHomeScreen />
+      </QueryClientProvider>,
+    );
+  expect(screen.queryByText("No podcasts yet")).toBeNull();
+  mockScope = "account-a";
+  rerender();
+  expect(screen.queryByText("No podcasts yet")).toBeNull();
+  mockSubscriptionFeeds = [{ id: 7, title: "Restored podcast" }];
+  mockSubscriptionsLoaded = true;
+  rerender();
+  expect(screen.getByText("Restored podcast")).toBeTruthy();
+  expect(screen.queryByText("No podcasts yet")).toBeNull();
+  mockSubscriptionFeeds = [];
+  rerender();
+  expect(screen.getByText("No podcasts yet")).toBeTruthy();
 });
 
 it("does not claim that paused discovery or favorites requests returned empty lists", async () => {

@@ -25,6 +25,10 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   Derived persistence scopes follow cache admission identity, not `User` object
   identity or route segments: same-account verification and ordinary navigation
   must not publish a transient `null` scope or replace loaded content with loading.
+  Reopened hooks synchronously reuse a persistence scope verified against the exact
+  cache-admission object; never reuse it across runtime epochs (including A→B→A).
+  Podcast Library may render its empty state only after an admitted subscription
+  result exists, not merely because a disabled/pending query says `isLoading=false`.
   `queryLifecycle.ts` owns app foreground/connectivity events. Re-read native
   connectivity on foreground and explicit query recovery: a missed reconnect
   callback must not leave live queries paused until process restart. Fence older

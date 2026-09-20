@@ -211,6 +211,7 @@ vi.mock("./recentlyPlayedQueries", async () => {
 vi.mock("./subscriptionQueries", () => ({
   useMobilePodcastSubscriptions: () => ({
     feeds: [],
+    hasLoaded: true,
     isLoading: false,
     error: null,
     refetch: podcastHomeMocks.refetchSubscriptions,

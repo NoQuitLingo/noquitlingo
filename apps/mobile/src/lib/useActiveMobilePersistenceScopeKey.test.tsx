@@ -85,6 +85,31 @@ describe("active mobile persistence scope", () => {
     expect(fixture.resolve).toHaveBeenCalledTimes(1);
   });
 
+  it("restores a verified scope on the very first render of a reopened screen", async () => {
+    fixture.resolve.mockResolvedValueOnce({
+      scopeId: "download-a",
+      accountId: "a",
+      backendBaseUrl: "https://a.test",
+    });
+    const first = renderHook(() => useActiveMobilePersistenceScopeKey());
+    await waitFor(() => expect(first.result.current).toBe("download-a"));
+    await act(async () => first.unmount());
+    fixture.resolve.mockImplementation(() => new Promise(() => undefined));
+    const paints: Array<string | null> = [];
+    const reopened = renderHook(() => {
+      const scope = useActiveMobilePersistenceScopeKey();
+      paints.push(scope);
+      return scope;
+    });
+    expect(paints[0]).toBe("download-a");
+    expect(fixture.resolve).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      fixture.cache.setScope(b);
+      fixture.cache.setScope(a);
+    });
+    expect(reopened.result.current).toBeNull();
+  });
+
   it("rejects an old resolver result after a backend switch", async () => {
     let finishA!: (value: {
       scopeId: string;
