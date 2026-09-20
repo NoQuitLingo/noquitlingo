@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { finished } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -384,6 +385,11 @@ describe("Mobile Storybook catalog options and recovery", () => {
       if (state.active?.exitPromise && !state.active.exited) {
         child.emit("close", 0, null);
         await state.active.exitPromise;
+      }
+      // Child close only calls log.end(); the async file open/close may still
+      // be pending. Retain the directory until that owned stream is closed.
+      if (state.active?.log) {
+        await finished(state.active.log, { cleanup: true });
       }
       await fs.rm(outputRoot, { recursive: true, force: true });
     }
