@@ -130,10 +130,12 @@ export function useMediaReadModel(options: {
         if (!force && Date.now() < restored.updatedAt + freshMs) return;
       }
       if (!admission.current) return;
+      // A mounted remote fallback has no file lease. Keep it during ordinary
+      // validation too; only a local warm snapshot requires a held lease.
       setState((previous) =>
         previous.identity === identity &&
         previous.uri &&
-        (!warmKey || held.current)
+        (!warmKey || held.current || previous.uri === fallbackUri)
           ? previous
           : { identity, uri: null, status: "loading" },
       );

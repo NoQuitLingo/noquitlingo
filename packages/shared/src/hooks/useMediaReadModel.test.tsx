@@ -288,6 +288,36 @@ it("keeps a mounted image past cache age while background validation remains sus
   expect(cached.file!.release).not.toHaveBeenCalled();
 });
 
+it.each(["scope", "denial", "clear"] as const)(
+  "retains an admitted remote fallback during refresh, not across %s withdrawal",
+  async (withdrawal) => {
+    read.mockRejectedValueOnce(new Error("storage unavailable"));
+    await act(async () => {
+      renderer = create(<View warmKey="cover" />);
+    });
+    expect(model.data).toEqual({
+      uri: "https://backend.test/cover",
+      status: "ready",
+    });
+    await act(async () => {
+      void model.actions.revalidate();
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(model.data.uri).toBe("https://backend.test/cover");
+    await act(async () => {
+      if (withdrawal === "scope") {
+        scope = null;
+        emit({ kind: "scope", scope });
+      } else if (withdrawal === "denial") {
+        emit({ kind: "denied", scope, reason: "forbidden" });
+      } else {
+        emit({ kind: "invalidate", scope });
+      }
+    });
+    expect(model.data.uri).toBeNull();
+  },
+);
+
 it("uses a live source for intentionally non-persistent images and stops on decode failure", async () => {
   factory.mockResolvedValue(null);
   await mount();

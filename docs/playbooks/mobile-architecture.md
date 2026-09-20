@@ -60,6 +60,10 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   notifications by runtime generation, including A→B→A, and never defer security
   withdrawal to screen focus. Keep unchanged Continue card bodies memoized while
   allowing content, theme, locale and handoff activity to update normally.
+- Foreground and screen-unlock image validation must retain an already-admitted
+  remote fallback as well as a held local cover. A remote fallback has no file
+  lease after cache failure; that is not a reason to publish a null image source
+  while retrying. Identity changes, denials and hard clears still withdraw it.
 
 ## Shared List and Content Contract
 

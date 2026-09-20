@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react-native/pure";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { focusManager } from "@tanstack/react-query";
 import { CachedCoverImage } from "./CachedCoverImage";
 import type {
   MediaCacheChange,
@@ -86,6 +87,7 @@ beforeEach(() => {
   release.mockClear();
 });
 afterEach(() => {
+  focusManager.setFocused(undefined);
   fixture.warm?.clear();
   vi.restoreAllMocks();
 });
@@ -127,6 +129,30 @@ it("displays a scoped local file before refresh and never forwards credentials t
   view.unmount();
   fixture.warm!.clear();
   expect(release).toHaveBeenCalledOnce();
+});
+
+it("keeps a remote fallback painted after long background/screen-off resume, but still withdraws on denial", async () => {
+  // Storage/network failure may leave the native online fallback as the only
+  // usable cover. Foreground refresh must not publish a null source first.
+  fixture.read.mockRejectedValueOnce(new Error("cache unavailable"));
+  render(<CachedCoverImage testID="cover" source={uri} />);
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toBe(uri),
+  );
+  const image = screen.getByTestId("cover");
+  const previousSource = image.props.source;
+  act(() => focusManager.setFocused(false));
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60 * 60 * 1000);
+  fixture.read.mockImplementation(() => new Promise(() => undefined));
+  act(() => focusManager.setFocused(true));
+  await waitFor(() => expect(fixture.read).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId("cover")).toBe(image);
+  expect(image.props.source).toEqual(previousSource);
+
+  act(() => {
+    emit({ kind: "denied", scope: "alice", reason: "forbidden" });
+  });
+  expect(image.props.source).toBeNull();
 });
 
 it("restores a warm cover immediately after navigation without hashing or storage", async () => {
