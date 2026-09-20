@@ -91,6 +91,18 @@ Treat received text, visually revealed text, and transport completion as separat
 
 Dictionary results and AI output remain independent: neither may gate the other's loading, partial, or final state. Exact pacing, fade mechanics, and motion values belong to the platform implementation or their shared token/utility source, not this playbook.
 
+Mobile keeps at most three visited dictionary/Usages/History bodies mounted per
+lookup (least-recently-used eviction), preserving expanded entries and restoring
+per-tab scroll offsets after layout. Hidden bodies are non-interactive and
+excluded from accessibility. The native Modal shell stays mounted; its content
+is keyed by word, sentence/source, contextual session, locale, visible lifetime,
+and cache admission epoch, including A→B→A. Retention is presentation state,
+not a copy of authoritative results: removed sources disappear and current
+payloads still update retained bodies. A requested Usages read belongs to the
+lookup lifetime, not the selected tab; switching away must not cancel publication
+and leave a permanently loading tab on return. A new lookup/account/close must
+retire the old read's presentation.
+
 ## Streaming Protocol
 
 `POST /api/contextual-lookup/follow-up` is authenticated and returns SSE. The only stream events are:

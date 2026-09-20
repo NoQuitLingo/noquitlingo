@@ -42,6 +42,21 @@ import { showNativeAlert } from "./ui/nativeDialog";
 import { createMobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
 import { colorTokensByTheme } from "../styles/tokens";
 
+let mockAdmission = { scope: "account-a", epoch: 0 };
+const mockAdmissionListeners = new Set<() => void>();
+const mockCache = {
+  getAdmission: () => mockAdmission,
+  subscribe: (listener: () => void) => {
+    mockAdmissionListeners.add(listener);
+    return () => {
+      mockAdmissionListeners.delete(listener);
+    };
+  },
+};
+jest.mock("../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => mockCache,
+}));
+
 jest.mock("./ui/nativeDialog", () => ({
   showNativeAlert: jest.fn().mockResolvedValue(undefined),
 }));
