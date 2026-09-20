@@ -35,6 +35,10 @@ import {
 import { mobileStorageAsync } from "../lib/mmkvStorage";
 import { showNativeNotice } from "../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
+import {
+  mobileAudioOwnership,
+  type MobileAudioOwnershipLease,
+} from "./MobileAudioOwnership";
 import { loadPodcastCurrentListWithRetry } from "../features/podcast/podcastCurrentListLoader";
 import { publishPodcastPlaybackContextSnapshot } from "../features/podcast/podcastPlaybackContextSnapshot";
 import {
@@ -238,6 +242,7 @@ class AudioService {
   private lockScreenControlsUnavailable = false;
   private appStateSubscription: { remove: () => void } | null = null;
   private settingsStoreUnsubscribe: (() => void) | null = null;
+  private audioOwnershipLease: MobileAudioOwnershipLease | null = null;
 
   async init() {
     try {
@@ -704,6 +709,24 @@ class AudioService {
       playbackGeneration !== this.playerGeneration
     )
       return;
+
+    const ownershipLease = await mobileAudioOwnership.claim({
+      kind: "podcast-normal",
+      ownerId: "podcast-normal",
+      stop: async () => {
+        await this.unload();
+        usePodcastStore.getState().reset();
+      },
+    });
+    if (
+      !ownershipLease.isCurrent() ||
+      !playbackRuntimeCurrent() ||
+      playbackGeneration !== this.playerGeneration
+    ) {
+      ownershipLease.release();
+      return;
+    }
+    this.audioOwnershipLease = ownershipLease;
 
     const initialPlaybackContext = await this.resolvePlaybackContextForEpisode(
       episode,
@@ -1951,6 +1974,9 @@ class AudioService {
   }
 
   async unload() {
+    const ownershipLease = this.audioOwnershipLease;
+    this.audioOwnershipLease = null;
+    ownershipLease?.release();
     if (this.media3PlaybackSession) {
       const shouldEndSession = Boolean(this.sessionId);
       const finalPosition = this.media3PlaybackPositionSeconds;

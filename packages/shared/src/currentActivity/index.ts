@@ -27,6 +27,8 @@ export * from "./domains/definition";
 export * from "./domains/registry";
 export * from "./domains/podcast";
 export * from "./domains/podcastTaskStore";
+export * from "./domains/audiobook";
+export * from "./domains/audiobookTaskStore";
 export * from "./domains/semanticTaskStore";
 export * from "./domains/media";
 export * from "./domains/reading";

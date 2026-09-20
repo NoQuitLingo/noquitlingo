@@ -12,9 +12,26 @@ const book = {
   id: "book",
   title: "Book",
   author: "Author",
+  publisher: null,
+  description: null,
+  language: null,
+  cover_image_url: null,
   has_subtitles: true,
+  transcript_status: "ready",
   track_count: 3,
+  canonical_id: null,
+  managed: false,
+  subscribed: false,
+  provenance_label: null,
+  feed_id: null,
+  source_kind: "operator",
 };
+const audiobookEnvelope = (items: unknown[]) => ({
+  items,
+  total: items.length,
+  limit: 200,
+  offset: 0,
+});
 const comic = {
   id: "comic-one",
   source_id: "comic:comic-one:0",
@@ -41,16 +58,24 @@ const response = (value: unknown) => vi.fn(async () => Response.json(value));
 describe("dedicated library cache resources", () => {
   it("preserves audiobook card semantics without persisting progress or media credentials", async () => {
     const resource = audiobookLibraryResource(
-      response([
-        { ...book, audio_url: "https://cdn.test/?token=secret", progress: 42 },
-      ]),
+      response(
+        audiobookEnvelope([
+          {
+            ...book,
+            audio_url: "https://cdn.test/?token=secret",
+            progress: 42,
+          },
+        ]),
+      ),
       "en-US",
     );
     const result = await resource.fetch(context);
-    expect(result).toMatchObject({ data: [book] });
+    expect(result).toMatchObject({ data: audiobookEnvelope([book]) });
     if (result.status !== "modified") throw new Error("Expected data");
     expect(resource.validate(result.data)).toBe(true);
-    expect(resource.validate([{ ...book, progress: 42 }])).toBe(false);
+    expect(
+      resource.validate(audiobookEnvelope([{ ...book, progress: 42 }])),
+    ).toBe(false);
   });
   it("splits comic progress from core and preserves only safe availability codes", async () => {
     const request = response({ items: [comic] });
@@ -132,7 +157,7 @@ describe("dedicated library cache resources", () => {
   it.each([401, 403, 404])(
     "withdraws the old audiobook core on confirmed HTTP %s",
     async (status) => {
-      const request = response([book]);
+      const request = response(audiobookEnvelope([book]));
       const cache = new ClientReadCache(createMemoryCacheStorage());
       cache.setScope("alice");
       const resource = audiobookLibraryResource(request, "en-US");

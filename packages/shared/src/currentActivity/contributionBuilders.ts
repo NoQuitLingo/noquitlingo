@@ -19,6 +19,7 @@ import type {
   PodcastPlaybackActivityState,
   SemanticBackgroundTaskActivity,
 } from "./types";
+import type { AudiobookBackgroundTaskActivity } from "./domains/audiobookTaskStore";
 
 interface BaseContributionInput {
   id: string;
@@ -319,6 +320,48 @@ export function createPodcastTasksActivityContribution(input: {
             ? Math.max(0, Math.min(1, task.progress))
             : undefined,
       })),
+    },
+  };
+}
+
+export function createAudiobookTasksActivityContribution(input: {
+  id: string;
+  ownerScope: string;
+  platform: ActivityPlatform;
+  tasks: readonly AudiobookBackgroundTaskActivity[];
+  updatedAt?: string;
+}): ActivityContributionV1 | null {
+  const tasks = input.tasks
+    .filter(
+      (task) =>
+        task.platform === input.platform &&
+        task.ownerScope === input.ownerScope,
+    )
+    .slice(0, PODCAST_TASK_LIMIT);
+  if (!input.id.trim() || !input.ownerScope.trim() || tasks.length === 0) {
+    return null;
+  }
+  const current = tasks[0]!;
+  return {
+    id: input.id,
+    platform: input.platform,
+    domain: "audiobook",
+    activity: "background_tasks",
+    priority: 10,
+    updatedAt: input.updatedAt || current.updatedAt,
+    resource: current.resource,
+    state: {
+      type: "generic",
+      kind: "audiobook_background_tasks",
+      data: {
+        tasks: tasks.map(({ ownerScope: _ownerScope, ...task }) => ({
+          ...task,
+          progress:
+            typeof task.progress === "number" && Number.isFinite(task.progress)
+              ? Math.max(0, Math.min(1, task.progress))
+              : undefined,
+        })),
+      },
     },
   };
 }

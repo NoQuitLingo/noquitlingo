@@ -134,6 +134,7 @@ export const isTabNavigatorPath = (
 
 export const shouldHideGlobalPlayerBar = (pathname: string) =>
   pathname.includes("/podcast/player") ||
+  pathname.startsWith("/audiobook/") ||
   pathname.startsWith("/player/") ||
   pathname.startsWith("/comic") ||
   pathname.startsWith("/pdf") ||

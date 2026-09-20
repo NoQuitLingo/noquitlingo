@@ -27,6 +27,8 @@ import {
   buildAudiobookPlaybackPath,
   buildAudiobookSourceId,
   getAudiobook,
+  getAudiobookBookDetails,
+  getAudiobookChapterMediaAccess,
   getAudiobookProgress,
   listAudiobooks,
   saveAudiobookProgress,
@@ -49,10 +51,12 @@ describe("audiobook api", () => {
       ],
       sharesActiveBackend: false,
     });
-    mocks.apiGet.mockResolvedValue([
-      { id: "same-folder", title: "Cloud edition" },
-      { id: "cloud-only", title: "Cloud only" },
-    ]);
+    mocks.apiGet.mockResolvedValue({
+      items: [
+        { id: "same-folder", title: "Cloud edition" },
+        { id: "cloud-only", title: "Cloud only" },
+      ],
+    });
 
     const catalog = await listAudiobooks();
 
@@ -81,7 +85,9 @@ describe("audiobook api", () => {
       },
     ]);
     expect(new Set(catalog.map((item) => item.catalog_key)).size).toBe(4);
-    expect(mocks.apiGet).toHaveBeenCalledWith("/api/content/audiobook/");
+    expect(mocks.apiGet).toHaveBeenCalledWith(
+      "/api/content/audiobook/library?limit=200&offset=0",
+    );
   });
 
   it("merges a mirrored item only when both planes declare the same canonical identity", async () => {
@@ -96,14 +102,16 @@ describe("audiobook api", () => {
       ],
       sharesActiveBackend: false,
     });
-    mocks.apiGet.mockResolvedValue([
-      {
-        id: "shared-book",
-        canonical_id: "urn:isbn:9780000000001",
-        title: "Cloud copy",
-        track_count: 1,
-      },
-    ]);
+    mocks.apiGet.mockResolvedValue({
+      items: [
+        {
+          id: "shared-book",
+          canonical_id: "urn:isbn:9780000000001",
+          title: "Cloud copy",
+          track_count: 1,
+        },
+      ],
+    });
 
     await expect(listAudiobooks()).resolves.toMatchObject([
       {
@@ -127,14 +135,16 @@ describe("audiobook api", () => {
       ],
       sharesActiveBackend: false,
     });
-    mocks.apiGet.mockResolvedValue([
-      {
-        id: "shared-book",
-        canonical_id: "urn:isbn:9780000000001",
-        title: "Chapter edition",
-        track_count: 12,
-      },
-    ]);
+    mocks.apiGet.mockResolvedValue({
+      items: [
+        {
+          id: "shared-book",
+          canonical_id: "urn:isbn:9780000000001",
+          title: "Chapter edition",
+          track_count: 12,
+        },
+      ],
+    });
 
     const catalog = await listAudiobooks();
 
@@ -155,7 +165,9 @@ describe("audiobook api", () => {
     ]);
 
     mocks.tryGetDesktopLocalAudiobookCatalogSnapshot.mockResolvedValue(null);
-    mocks.apiGet.mockResolvedValue([{ id: "cloud-only", title: "Cloud only" }]);
+    mocks.apiGet.mockResolvedValue({
+      items: [{ id: "cloud-only", title: "Cloud only" }],
+    });
 
     await expect(listAudiobooks()).resolves.toMatchObject([
       { id: "cloud-only", origin: "remote" },
@@ -168,10 +180,12 @@ describe("audiobook api", () => {
       catalog: [{ id: "device-book", title: "Device book" }],
       sharesActiveBackend: true,
     });
-    mocks.apiGet.mockResolvedValue([
-      { id: "device-book", title: "Device book" },
-      { id: "managed-book", title: "Managed book", managed: true },
-    ]);
+    mocks.apiGet.mockResolvedValue({
+      items: [
+        { id: "device-book", title: "Device book" },
+        { id: "managed-book", title: "Managed book", managed: true },
+      ],
+    });
 
     await expect(listAudiobooks()).resolves.toMatchObject([
       {
@@ -186,7 +200,7 @@ describe("audiobook api", () => {
       },
     ]);
     expect(mocks.apiGet).toHaveBeenCalledExactlyOnceWith(
-      "/api/content/audiobook/",
+      "/api/content/audiobook/library?limit=200&offset=0",
     );
   });
 
@@ -217,6 +231,50 @@ describe("audiobook api", () => {
     await expect(getAudiobook("same-id", 0, "local")).rejects.toThrow(
       "no longer available on this device",
     );
+    expect(mocks.apiGet).not.toHaveBeenCalled();
+  });
+
+  it("routes same-ID book details and media to the explicitly selected plane", async () => {
+    const localBook = {
+      id: "same-id",
+      title: "Device edition",
+      source_kind: "operator" as const,
+      chapters: [],
+    };
+    const remoteBook = { ...localBook, title: "Cloud edition" };
+    mocks.tryGetDesktopLocalAudiobookBundle.mockResolvedValueOnce(localBook);
+    mocks.apiGet.mockResolvedValueOnce(remoteBook);
+    expect(await getAudiobookBookDetails("same-id", "local")).toBe(localBook);
+    expect(await getAudiobookBookDetails("same-id", "remote")).toBe(remoteBook);
+    expect(mocks.tryGetDesktopLocalAudiobookBundle).toHaveBeenCalledWith(
+      "/api/content/audiobook/books/same-id",
+      undefined,
+    );
+    mocks.apiGet.mockClear();
+    mocks.tryGetDesktopLocalAudiobookBundle.mockResolvedValueOnce({
+      audio_url: "http://127.0.0.1:8000/local.mp3",
+    });
+    expect(
+      await getAudiobookChapterMediaAccess(
+        localBook,
+        { track_index: 2 } as never,
+        "local",
+      ),
+    ).toEqual({
+      audio_url: "http://127.0.0.1:8000/local.mp3",
+      expires_in: null,
+    });
+    expect(mocks.apiGet).not.toHaveBeenCalled();
+    await expect(getAudiobookBookDetails("same-id", "local")).rejects.toThrow(
+      "Local audiobook is unavailable",
+    );
+    await expect(
+      getAudiobookChapterMediaAccess(
+        localBook,
+        { track_index: 2 } as never,
+        "local",
+      ),
+    ).rejects.toThrow("Local audiobook is unavailable");
     expect(mocks.apiGet).not.toHaveBeenCalled();
   });
 

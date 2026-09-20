@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   client: null as unknown as QueryClient,
   openFilePicker: vi.fn(),
   openFolderPicker: vi.fn(),
+  listDownloads: vi.fn(async () => []),
 }));
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => mocks.cache,
@@ -31,10 +32,18 @@ vi.mock("../../lib/webClientCache", () => ({
 }));
 vi.mock("../../api/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/auth")>()),
-  authFetch: async () => Response.json(await mocks.listAudiobooks()),
+  authFetch: async () => {
+    const items = await mocks.listAudiobooks();
+    return Response.json({ items, total: items.length, limit: 200, offset: 0 });
+  },
 }));
 vi.mock("../../api/audiobookLocalContent", () => ({
   desktopLocalAudiobookSharesActiveBackend: async () => false,
+}));
+
+vi.mock("../../utils/audiobookDownloads", () => ({
+  listAudiobookDownloads: mocks.listDownloads,
+  subscribeAudiobookDownloads: () => () => undefined,
 }));
 
 vi.mock("../../features/content-upload/ContentUploadExperience", () => ({
@@ -249,7 +258,7 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     ).not.toBeNull();
     expect(
-      screen.getByRole("button", {
+      await screen.findByRole("button", {
         name: "Open Remote server audiobook Cloud edition",
       }),
     ).not.toBeNull();

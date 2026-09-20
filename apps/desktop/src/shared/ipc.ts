@@ -271,6 +271,53 @@ export type PodcastDownloadProgressPayload = {
   total: number;
 };
 
+export type DesktopAudiobookDownloadIdentity = {
+  ownerScope: string;
+  bookId: string;
+  trackId: string;
+  mediaRevision: string;
+};
+
+export type StoreDesktopAudiobookDownloadRequest =
+  DesktopAudiobookDownloadIdentity & {
+    transferId: string;
+    url: string;
+    contentType: string;
+    expectedLength: number;
+    headers?: Record<string, string>;
+  };
+
+export type DesktopAudiobookDownloadProgressPayload = {
+  transferId: string;
+  received: number;
+  total: number;
+};
+
+export type DesktopAudiobookDownloadResult = {
+  ok: boolean;
+  storageRef?: string;
+  byteSize?: number;
+  sha256?: string;
+  errorCode?:
+    | "account_changed"
+    | "cancelled"
+    | "invalid_request"
+    | "network_failed"
+    | "verification_failed"
+    | "write_failed";
+};
+
+export type CancelDesktopAudiobookDownloadRequest = {
+  transferId: string;
+};
+
+export type DesktopAudiobookDownloadStorageRequest =
+  DesktopAudiobookDownloadIdentity;
+
+export type DesktopAudiobookOwnerRequest = {
+  ownerScope: string;
+};
+
 export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
@@ -383,6 +430,25 @@ export type LumoraDesktopApi = {
   ) => Promise<SaveFileToPathResult>;
   cancelPodcastEpisodeDownloadToPath: (
     request: CancelPodcastEpisodeDownloadToPathRequest,
+  ) => Promise<boolean>;
+  storeAudiobookDownload: (
+    request: StoreDesktopAudiobookDownloadRequest,
+    onProgress?: (payload: DesktopAudiobookDownloadProgressPayload) => void,
+  ) => Promise<DesktopAudiobookDownloadResult>;
+  cancelAudiobookDownload: (
+    request: CancelDesktopAudiobookDownloadRequest,
+  ) => Promise<boolean>;
+  removeAudiobookDownload: (
+    request: DesktopAudiobookDownloadStorageRequest,
+  ) => Promise<boolean>;
+  hasAudiobookDownload: (
+    request: DesktopAudiobookDownloadStorageRequest,
+  ) => Promise<boolean>;
+  admitAudiobookDownloadOwner: (
+    request: DesktopAudiobookOwnerRequest,
+  ) => Promise<boolean>;
+  revokeAudiobookDownloadOwner: (
+    request: DesktopAudiobookOwnerRequest,
   ) => Promise<boolean>;
   getSettingsSnapshot: () => Promise<DesktopSettingsSnapshot | null>;
   patchSettingsSnapshot: (

@@ -1,3 +1,4 @@
+import { audiobookActivityDefinition } from "./audiobook";
 import { libraryActivityDefinition } from "./library";
 import { lookupActivityDefinition } from "./lookup";
 import { mediaActivityDefinition } from "./media";
@@ -10,6 +11,7 @@ import { voicePracticeActivityDefinition } from "./voicePractice";
 
 /** Metadata registry only; business projection remains inside each domain module. */
 export const activityDomainDefinitions = [
+  audiobookActivityDefinition,
   podcastActivityDefinition,
   mediaActivityDefinition,
   reviewActivityDefinition,

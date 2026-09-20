@@ -4,7 +4,7 @@ import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   AudiobookPlayerShell,
   type AudiobookTrack,
-} from "../../views/audiobook/AudiobookPlayerView";
+} from "../../views/audiobook/AudiobookPlayerShell";
 
 const meta = {
   title: "Patterns/Web/Audiobook Player",
@@ -40,7 +40,7 @@ function MockAudiobookRenderer() {
         </h2>
       </div>
       <div className="flex-1 overflow-y-auto px-6 py-8">
-        <div className="mx-auto max-w-3xl rounded-3xl border border-border-default bg-surface-card p-6 shadow-xl">
+        <div className="mx-auto max-w-3xl rounded-3xl border border-border-default bg-surface-card p-6 shadow-card">
           <div className="aspect-[16/6] rounded-2xl bg-gradient-to-br from-action-primary-bg/25 via-surface-raised to-surface-canvas" />
           <div className="mt-6 h-2 overflow-hidden rounded-full bg-surface-raised">
             <div className="h-full w-2/5 rounded-full bg-action-primary-bg" />

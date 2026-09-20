@@ -1,7 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { authService } from "@lumoralingo/api";
 import { apiGet, apiPut } from "../../api/auth";
+import {
+  buildAudiobookStudyScopeId,
+  buildAudiobookStudySourceId,
+  type AudiobookStudyCollections,
+  type AudiobookStudyIdentity,
+  type LocalAudiobookStudyDocument,
+} from "@lumoralingo/shared";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { trackEvent } from "../../utils/analyticsTracker";
+import {
+  loadWebAudiobookStudyBasket,
+  stageWebAudiobookStudyBasket,
+  syncWebAudiobookStudyBasket,
+} from "../../utils/audiobookStudyBasketPersistence";
 import {
   buildUnclearMarkKey,
   incrementUnclearMarkJumpCount,
@@ -17,6 +30,8 @@ export interface LookupItem {
   sentenceIndex: number;
   sourceId: string;
   count: number;
+  startTime?: number;
+  endTime?: number;
 }
 
 export interface BookmarkedSentence {
@@ -24,6 +39,8 @@ export interface BookmarkedSentence {
   sentence: string;
   sentenceIndex: number;
   sourceId: string;
+  startTime?: number;
+  endTime?: number;
 }
 
 export interface UnclearMark {
@@ -77,14 +94,114 @@ interface StudyBasketUnclearMarkWire {
   auto_replay_count_used?: number;
 }
 
+function fromAudiobookDocument(document: LocalAudiobookStudyDocument) {
+  return {
+    lookupItems: document.collections.lookupItems.map((item): LookupItem => ({
+      key: item.key,
+      kind: item.kind,
+      text: item.text,
+      sentence: item.sentence,
+      sentenceIndex: item.sentenceIndex,
+      sourceId: item.sourceId,
+      count: item.count,
+      startTime: item.startTime,
+      endTime: item.endTime,
+    })),
+    bookmarkedSentences: document.collections.bookmarkedSentences.map(
+      (item): BookmarkedSentence => ({
+        key: item.key,
+        sentence: item.sentence,
+        sentenceIndex: item.sentenceIndex,
+        sourceId: item.sourceId,
+        startTime: item.startTime,
+        endTime: item.endTime,
+      }),
+    ),
+    unclearMarks: document.collections.unclearMarks.map(
+      (item): UnclearMark => ({
+        key: item.key,
+        sentence: item.sentence,
+        sentenceIndex: item.sentenceIndex,
+        sourceId: item.sourceId,
+        markedAtTime: item.markedAtTime,
+        startTime: item.startTime,
+        endTime: item.endTime,
+        markCount: item.markCount,
+        jumpCount: item.jumpCount,
+        lastMarkedAt: item.lastMarkedAt,
+        autoReplayCountUsed: item.autoReplayCountUsed,
+      }),
+    ),
+  };
+}
+
+function mergeByKey<T extends { key: string }>(server: T[], local: T[]): T[] {
+  const merged = new Map(server.map((item) => [item.key, item]));
+  for (const item of local) merged.set(item.key, item);
+  return [...merged.values()];
+}
+
+function toAudiobookCollections(
+  identity: AudiobookStudyIdentity,
+  lookupItems: LookupItem[],
+  bookmarkedSentences: BookmarkedSentence[],
+  unclearMarks: UnclearMark[],
+): AudiobookStudyCollections {
+  const reference = (item: {
+    key: string;
+    sentence: string;
+    sentenceIndex: number;
+    sourceId: string;
+    startTime?: number;
+    endTime?: number;
+  }) => ({
+    key: item.key,
+    sentence: item.sentence,
+    sentenceIndex: item.sentenceIndex,
+    sourceId:
+      item.sourceId ||
+      buildAudiobookStudySourceId(identity, item.sentenceIndex),
+    chapterId: identity.chapterId,
+    mediaRevision: identity.mediaRevision,
+    transcriptRevision: identity.transcriptRevision,
+    startTime: Math.max(0, Number(item.startTime) || 0),
+    endTime: Math.max(
+      Math.max(0, Number(item.startTime) || 0),
+      Number(item.endTime) || 0,
+    ),
+  });
+  return {
+    lookupItems: lookupItems.map((item) => ({
+      ...reference(item),
+      kind: item.kind,
+      text: item.text,
+      count: item.count,
+    })),
+    bookmarkedSentences: bookmarkedSentences.map(reference),
+    unclearMarks: unclearMarks.map((item) => ({
+      ...reference(item),
+      markedAtTime: Math.max(
+        0,
+        Number(item.markedAtTime ?? item.startTime) || 0,
+      ),
+      markCount: item.markCount,
+      jumpCount: item.jumpCount,
+      lastMarkedAt: item.lastMarkedAt,
+      autoReplayCountUsed: item.autoReplayCountUsed,
+    })),
+  };
+}
+
 interface UseStudyBasketParams {
   sourceType: string | undefined;
   contentId: string | undefined;
+  audiobookIdentity?: AudiobookStudyIdentity | null;
 }
 
 export const useStudyBasket = ({
   sourceType,
   contentId,
+  audiobookIdentity = null,
 }: UseStudyBasketParams) => {
   const [lookupItems, setLookupItems] = useState<LookupItem[]>([]);
   const [bookmarkedSentences, setBookmarkedSentences] = useState<
@@ -92,15 +209,34 @@ export const useStudyBasket = ({
   >([]);
   const [unclearMarks, setUnclearMarks] = useState<UnclearMark[]>([]);
   const [studyBasketHydrated, setStudyBasketHydrated] = useState(false);
+  const skipNextAudiobookSaveRef = useRef(true);
+  const localMutationVersionRef = useRef(0);
+  const collectionsRef = useRef({
+    lookupItems,
+    bookmarkedSentences,
+    unclearMarks,
+  });
+
+  useEffect(() => {
+    collectionsRef.current = {
+      lookupItems,
+      bookmarkedSentences,
+      unclearMarks,
+    };
+  }, [bookmarkedSentences, lookupItems, unclearMarks]);
 
   const studyBasketScope = useMemo(() => {
     if (!sourceType || !contentId) return null;
     if (sourceType !== "podcast" && sourceType !== "audiobook") return null;
-    return {
-      sourceType,
-      contentId: String(contentId),
-    };
-  }, [sourceType, contentId]);
+    if (sourceType === "audiobook") {
+      if (!audiobookIdentity) return null;
+      return {
+        sourceType,
+        contentId: buildAudiobookStudyScopeId(audiobookIdentity),
+      };
+    }
+    return { sourceType, contentId: String(contentId) };
+  }, [audiobookIdentity, sourceType, contentId]);
 
   const fromWireLookupItem = useCallback(
     (item: StudyBasketLookupItemWire): LookupItem => ({
@@ -186,26 +322,64 @@ export const useStudyBasket = ({
   );
 
   useEffect(() => {
-    if (!studyBasketScope) {
-      setStudyBasketHydrated(false);
-      setLookupItems([]);
-      setBookmarkedSentences([]);
-      setUnclearMarks([]);
-      return;
-    }
+    setStudyBasketHydrated(false);
+    setLookupItems([]);
+    setBookmarkedSentences([]);
+    setUnclearMarks([]);
+    collectionsRef.current = {
+      lookupItems: [],
+      bookmarkedSentences: [],
+      unclearMarks: [],
+    };
+    skipNextAudiobookSaveRef.current = true;
+    localMutationVersionRef.current = 0;
+    if (!studyBasketScope) return;
 
     let cancelled = false;
-    setStudyBasketHydrated(false);
-
+    const requestMutationVersion = localMutationVersionRef.current;
     const loadStudyBasket = async () => {
-      let loaded = false;
+      if (studyBasketScope.sourceType === "audiobook") {
+        const ownerScope = authService.getSessionScope();
+        if (!ownerScope || !audiobookIdentity) return;
+        const document = await loadWebAudiobookStudyBasket({
+          ownerScope,
+          identity: audiobookIdentity,
+        });
+        if (cancelled) return;
+        const next = document
+          ? fromAudiobookDocument(document)
+          : { lookupItems: [], bookmarkedSentences: [], unclearMarks: [] };
+        const localChanged =
+          requestMutationVersion !== localMutationVersionRef.current;
+        const resolved = localChanged
+          ? {
+              lookupItems: mergeByKey(
+                next.lookupItems,
+                collectionsRef.current.lookupItems,
+              ),
+              bookmarkedSentences: mergeByKey(
+                next.bookmarkedSentences,
+                collectionsRef.current.bookmarkedSentences,
+              ),
+              unclearMarks: mergeByKey(
+                next.unclearMarks,
+                collectionsRef.current.unclearMarks,
+              ),
+            }
+          : next;
+        skipNextAudiobookSaveRef.current = !localChanged;
+        setLookupItems(resolved.lookupItems);
+        setBookmarkedSentences(resolved.bookmarkedSentences);
+        setUnclearMarks(resolved.unclearMarks);
+        setStudyBasketHydrated(true);
+        return;
+      }
+
       try {
         const data = (await apiGet(
           `/api/study-basket/${studyBasketScope.sourceType}/${encodeURIComponent(studyBasketScope.contentId)}`,
         )) as Partial<StudyBasketApiResponse>;
-
         if (cancelled) return;
-
         setLookupItems(
           Array.isArray(data.lookup_items)
             ? data.lookup_items.map(fromWireLookupItem)
@@ -221,16 +395,14 @@ export const useStudyBasket = ({
             ? data.unclear_marks.map(fromWireUnclearMark)
             : [],
         );
-        loaded = true;
+        setStudyBasketHydrated(true);
       } catch (error) {
-        if (cancelled) return;
-        reportWebActionFailure(error, {
-          operation: "study_basket.load",
-          severity: "warning",
-        });
-      } finally {
-        if (cancelled) return;
-        setStudyBasketHydrated(loaded);
+        if (!cancelled) {
+          reportWebActionFailure(error, {
+            operation: "study_basket.load",
+            severity: "warning",
+          });
+        }
       }
     };
 
@@ -239,6 +411,7 @@ export const useStudyBasket = ({
       cancelled = true;
     };
   }, [
+    audiobookIdentity,
     studyBasketScope,
     fromWireLookupItem,
     fromWireSentenceItem,
@@ -247,6 +420,55 @@ export const useStudyBasket = ({
 
   useEffect(() => {
     if (!studyBasketScope || !studyBasketHydrated) return;
+
+    if (studyBasketScope.sourceType === "audiobook") {
+      if (!audiobookIdentity) return;
+      if (skipNextAudiobookSaveRef.current) {
+        skipNextAudiobookSaveRef.current = false;
+        return;
+      }
+      const ownerScope = authService.getSessionScope();
+      if (!ownerScope) return;
+      const mutationVersion = localMutationVersionRef.current;
+      const staged = stageWebAudiobookStudyBasket({
+        ownerScope,
+        identity: audiobookIdentity,
+        collections: toAudiobookCollections(
+          audiobookIdentity,
+          lookupItems,
+          bookmarkedSentences,
+          unclearMarks,
+        ),
+      });
+      void staged.catch((error) => {
+        reportWebActionFailure(error, {
+          operation: "study_basket.persist",
+          severity: "warning",
+        });
+      });
+      let cancelled = false;
+      const timer = window.setTimeout(() => {
+        void staged
+          .then(syncWebAudiobookStudyBasket)
+          .then((document) => {
+            if (
+              cancelled ||
+              localMutationVersionRef.current !== mutationVersion
+            ) {
+              return;
+            }
+            const next = fromAudiobookDocument(document);
+            setLookupItems(next.lookupItems);
+            setBookmarkedSentences(next.bookmarkedSentences);
+            setUnclearMarks(next.unclearMarks);
+          })
+          .catch(() => undefined);
+      }, 450);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+      };
+    }
 
     const timer = window.setTimeout(() => {
       void apiPut(
@@ -268,6 +490,7 @@ export const useStudyBasket = ({
       window.clearTimeout(timer);
     };
   }, [
+    audiobookIdentity,
     studyBasketScope,
     studyBasketHydrated,
     lookupItems,
@@ -285,6 +508,8 @@ export const useStudyBasket = ({
       sentenceIndex: number;
       sourceId: string;
       positionSeconds?: number;
+      startTime?: number;
+      endTime?: number;
     }) => {
       const cleanWord = params.word.toLowerCase().trim();
       if (!cleanWord) return;
@@ -293,6 +518,7 @@ export const useStudyBasket = ({
         ? "phrase"
         : "word";
       const key = `${kind}:${cleanWord}`;
+      localMutationVersionRef.current += 1;
 
       setLookupItems((prev) => {
         const idx = prev.findIndex((item) => item.key === key);
@@ -305,6 +531,8 @@ export const useStudyBasket = ({
             sentenceIndex: params.sentenceIndex,
             sourceId: params.sourceId,
             count: target.count + 1,
+            startTime: params.startTime ?? target.startTime,
+            endTime: params.endTime ?? target.endTime,
           };
           return next;
         }
@@ -318,6 +546,8 @@ export const useStudyBasket = ({
             sentenceIndex: params.sentenceIndex,
             sourceId: params.sourceId,
             count: 1,
+            startTime: params.startTime,
+            endTime: params.endTime,
           },
           ...prev,
         ];
@@ -370,6 +600,7 @@ export const useStudyBasket = ({
       };
 
       let latestCount = 1;
+      localMutationVersionRef.current += 1;
       setUnclearMarks((prev) => {
         const merged = mergeUnclearMark(prev, next);
         const found = merged.find((item) => item.key === key);
@@ -404,10 +635,13 @@ export const useStudyBasket = ({
       sentence: string;
       sentenceIndex: number;
       sourceId: string;
+      startTime?: number;
+      endTime?: number;
     }) => {
       const existed = bookmarkedSentences.some(
         (item) => item.key === params.key,
       );
+      localMutationVersionRef.current += 1;
       setBookmarkedSentences((prev) => {
         const exists = prev.some((item) => item.key === params.key);
         if (exists) {
@@ -419,6 +653,8 @@ export const useStudyBasket = ({
             sentence: params.sentence,
             sentenceIndex: params.sentenceIndex,
             sourceId: params.sourceId,
+            startTime: params.startTime,
+            endTime: params.endTime,
           },
           ...prev,
         ];
@@ -440,22 +676,27 @@ export const useStudyBasket = ({
   );
 
   const removeLookupItem = useCallback((key: string) => {
+    localMutationVersionRef.current += 1;
     setLookupItems((prev) => prev.filter((item) => item.key !== key));
   }, []);
 
   const removeBookmarkedSentence = useCallback((key: string) => {
+    localMutationVersionRef.current += 1;
     setBookmarkedSentences((prev) => prev.filter((item) => item.key !== key));
   }, []);
 
   const removeUnclearMark = useCallback((key: string) => {
+    localMutationVersionRef.current += 1;
     setUnclearMarks((prev) => prev.filter((item) => item.key !== key));
   }, []);
 
   const incrementUnclearMarkJump = useCallback((key: string) => {
+    localMutationVersionRef.current += 1;
     setUnclearMarks((prev) => incrementUnclearMarkJumpCount(prev, key));
   }, []);
 
   const clearAll = useCallback(() => {
+    localMutationVersionRef.current += 1;
     setLookupItems([]);
     setBookmarkedSentences([]);
     setUnclearMarks([]);

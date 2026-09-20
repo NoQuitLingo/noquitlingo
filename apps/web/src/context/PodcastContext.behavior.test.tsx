@@ -184,6 +184,8 @@ import {
   usePodcastPlaybackProgress,
 } from "./PodcastContext";
 import * as podcastApi from "../api/podcast";
+import { AudiobookPlaybackProvider } from "./AudiobookPlaybackContext";
+import { webAudioOwnership } from "../services/WebAudioOwnership";
 
 type Listener = {
   callback: EventListenerOrEventListenerObject;
@@ -443,6 +445,86 @@ describe("PodcastProvider playlist completion", () => {
       );
     } else {
       Reflect.deleteProperty(URL, "revokeObjectURL");
+    }
+  });
+
+  it("keeps system controls with the active owner across nested providers and Intensive", async () => {
+    const handlers = new Map<
+      MediaSessionAction,
+      MediaSessionActionHandler | null
+    >();
+    const previous = Object.getOwnPropertyDescriptor(navigator, "mediaSession");
+    Object.defineProperty(navigator, "mediaSession", {
+      configurable: true,
+      value: {
+        metadata: null,
+        playbackState: "none",
+        setPositionState: vi.fn(),
+        setActionHandler: (
+          action: MediaSessionAction,
+          handler: MediaSessionActionHandler | null,
+        ) => handlers.set(action, handler),
+      },
+    });
+    vi.stubGlobal(
+      "MediaMetadata",
+      class {
+        constructor(value: object) {
+          Object.assign(this, value);
+        }
+      },
+    );
+    const pause = vi
+      .spyOn(HTMLMediaElement.prototype, "pause")
+      .mockImplementation(() => undefined);
+    const load = vi
+      .spyOn(HTMLMediaElement.prototype, "load")
+      .mockImplementation(() => undefined);
+    const view = render(
+      <PodcastProvider>
+        <AudiobookPlaybackProvider>
+          <Harness />
+        </AudiobookPlaybackProvider>
+      </PodcastProvider>,
+    );
+    try {
+      await act(async () => {
+        webAudioOwnership.claim({
+          kind: "audiobook-normal",
+          ownerId: "audiobook-normal",
+          stop: vi.fn(),
+        });
+      });
+      const audiobookPlay = handlers.get("play");
+      expect(audiobookPlay).toBeTypeOf("function");
+      expect(handlers.get("pause")).toBeTypeOf("function");
+      await act(async () => {
+        await latestPodcast?.playEpisode(firstEpisode, feed, 0);
+      });
+      await finishMetadataLoad();
+      expect(handlers.get("play")).toBeTypeOf("function");
+      expect(handlers.get("play")).not.toBe(audiobookPlay);
+      expect(navigator.mediaSession.metadata?.title).toBe(firstEpisode.title);
+      let intensive: ReturnType<typeof webAudioOwnership.claim>;
+      await act(async () => {
+        intensive = webAudioOwnership.claim({
+          kind: "intensive",
+          ownerId: "intensive",
+          stop: vi.fn(),
+        });
+      });
+      expect(handlers.get("play")).toBeNull();
+      expect(navigator.mediaSession.metadata).toBeNull();
+      await act(async () => intensive!.release({ restoreDisplaced: true }));
+      expect(handlers.get("play")).toBeTypeOf("function");
+      expect(navigator.mediaSession.playbackState).toBe("paused");
+    } finally {
+      view.unmount();
+      webAudioOwnership.retireActive();
+      pause.mockRestore();
+      load.mockRestore();
+      if (previous) Object.defineProperty(navigator, "mediaSession", previous);
+      else Reflect.deleteProperty(navigator, "mediaSession");
     }
   });
 

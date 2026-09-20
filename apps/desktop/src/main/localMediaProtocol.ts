@@ -5,6 +5,7 @@ import { stat as statAsync } from "node:fs/promises";
 import { basename } from "node:path";
 import { Readable } from "node:stream";
 import { CACHED_COVER_PROTOCOL_SCHEME } from "./mediaCacheProtocol";
+import { AUDIOBOOK_DOWNLOAD_PROTOCOL_SCHEME } from "./audiobookDownloadIpc";
 
 export const LOCAL_MEDIA_PROTOCOL_SCHEME = "lumoralingo-media";
 
@@ -229,6 +230,16 @@ export function registerLocalMediaProtocolScheme(): void {
     },
     {
       scheme: LOCAL_MEDIA_PROTOCOL_SCHEME,
+      privileges: {
+        standard: true,
+        secure: true,
+        corsEnabled: true,
+        stream: true,
+        supportFetchAPI: true,
+      },
+    },
+    {
+      scheme: AUDIOBOOK_DOWNLOAD_PROTOCOL_SCHEME,
       privileges: {
         standard: true,
         secure: true,

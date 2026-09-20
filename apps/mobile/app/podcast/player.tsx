@@ -1,11 +1,4 @@
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  ActivityIndicator,
-  ScrollView,
-  useWindowDimensions,
-} from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
@@ -34,17 +27,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  ChevronDown,
-  SkipBack,
-  SkipForward,
-  Gauge,
   Heart,
   ListMusic,
   Download,
   CircleCheck,
   ListPlus,
-  Minus,
-  Plus,
 } from "lucide-react-native";
 import {
   formatPodcastSkipSeconds,
@@ -75,6 +62,7 @@ import {
   shouldCollapsePodcastAdjustmentOnPlayToggle,
 } from "../../src/features/podcast/playerControls";
 import { usePodcastPlayerAdjustment } from "../../src/features/podcast/usePodcastPlayerAdjustment";
+import { PodcastPlaybackSpeedControl } from "../../src/features/podcast/PodcastPlaybackSpeedControl";
 import { PodcastLiveCaptionControl } from "../../src/features/podcast/PodcastLiveCaptionControl";
 import {
   getPodcastPlayerVisibleProgressSnapshot,
@@ -103,7 +91,12 @@ import { resolvePodcastPlayerRouteSyncAction } from "../../src/features/podcast/
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
 import { PodcastTranscriptActionButton } from "../../src/features/podcast/PodcastTranscriptActionButton";
-import { getPodcastPlayerArtworkSize } from "../../src/features/podcast/playerLayout";
+import {
+  PodcastArtworkTitleStage,
+  PodcastListenBody,
+  PodcastListenHeader,
+  PodcastSkipButton,
+} from "../../src/features/podcast/PodcastListenLayout";
 import {
   createInitialMobileLiveCaptionState,
   getMobileLiveCaptionDisplay,
@@ -180,47 +173,20 @@ const formatCaptionLookaheadLabel = (
 };
 
 function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
-  const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
   const { t } = useI18n();
-  const { width: viewportWidth, height: viewportHeight } =
-    useWindowDimensions();
-  const artworkSize = getPodcastPlayerArtworkSize({
-    width: viewportWidth,
-    height: viewportHeight,
-  });
   const artworkUrls = resolvePodcastPlayerArtworkUrls(episode);
-
   return (
-    <>
-      <View
-        className="rounded-2xl bg-surface-card border border-border-default shadow-xl mb-8 overflow-hidden"
-        style={[
-          STYLE_BORDER_DEFAULT,
-          { width: artworkSize, height: artworkSize },
-        ]}
-      >
+    <PodcastArtworkTitleStage
+      title={episode.title}
+      subtitle={t("podcast:player.episode")}
+      artwork={
         <PodcastArtworkImage
           uris={artworkUrls}
           className="w-full h-full"
           fallbackIconSize={44}
         />
-      </View>
-
-      <View className="w-full mb-8">
-        <Text
-          className="text-text-primary text-2xl font-bold font-serif text-center mb-2"
-          numberOfLines={3}
-        >
-          {episode.title}
-        </Text>
-        <Text
-          className="text-text-secondary text-sm text-center"
-          numberOfLines={1}
-        >
-          {t("podcast:player.episode")}
-        </Text>
-      </View>
-    </>
+      }
+    />
   );
 }
 
@@ -1393,136 +1359,41 @@ export default function PodcastPlayerScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
-      {/* Header */}
-      <View className="p-4 flex-row justify-between items-center">
-        <TouchableOpacity
-          accessibilityLabel={t("podcast:player.collapse")}
-          accessibilityRole="button"
-          onPress={handleCollapse}
-          hitSlop={12}
-        >
-          <ChevronDown color={colors.text.primary} size={30} />
-        </TouchableOpacity>
-        <PodcastPlayerStatus
-          episodeId={id}
-          episodeDurationMillis={episodeDurationMillis}
-          isEpisodeLoading={isLoading && !displayEpisode}
-        />
-        <View className="h-6 w-6" />
-      </View>
-
-      <View
-        className={`flex-1 items-center px-8 ${
-          liveCaptions.stageVisible ? "justify-start pb-2" : "justify-center"
-        }`}
-      >
-        {liveCaptions.stageVisible ? (
-          <LiveCaptionStage
-            episodeTitle={displayEpisode.title}
-            liveCaptions={liveCaptions}
+      <PodcastListenHeader
+        onCollapse={handleCollapse}
+        collapseLabel={t("podcast:player.collapse")}
+        status={
+          <PodcastPlayerStatus
+            episodeId={id}
+            episodeDurationMillis={episodeDurationMillis}
+            isEpisodeLoading={isLoading && !displayEpisode}
           />
-        ) : (
-          <ArtworkTitleStage episode={displayEpisode} />
-        )}
-
-        <View className="w-full mb-6">
-          <ScrollView
-            horizontal
-            bounces={false}
-            overScrollMode="never"
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={themedStyles.actionRow}
-            style={themedStyles.actionScroller}
-          >
-            {activeAdjustment === "speed" ? (
-              <View
-                testID="playback-speed-inline-control"
-                className="h-11 rounded-full border flex-row items-center justify-center"
-                style={[
-                  themedStyles.inlineSpeedControl,
-                  STYLE_PLAYER_SPEED_OPTION,
-                ]}
-              >
-                <TouchableOpacity
-                  testID="playback-speed-inline-decrease"
-                  accessibilityRole="button"
-                  accessibilityLabel={t("podcast:player.decreaseSpeed")}
-                  accessibilityState={{ disabled: !canDecreaseSpeed }}
-                  disabled={!canDecreaseSpeed}
-                  onPress={() => stepPlaybackRate(-1)}
-                  className="h-9 w-9 items-center justify-center rounded-full"
-                >
-                  <Minus
-                    size={15}
-                    color={
-                      canDecreaseSpeed ? colors.text.primary : colors.text.muted
-                    }
-                  />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={t("podcast:player.collapseSpeed")}
-                  onPress={collapseAdjustmentControl}
-                  className="h-9 flex-row items-center justify-center gap-1 px-1"
-                >
-                  <View style={themedStyles.actionIconSlot}>
-                    <Gauge size={18} color={colors.text.muted} />
-                  </View>
-                  <Text
-                    className="font-mono text-[11px] font-bold"
-                    style={themedStyles.primaryActionText}
-                  >
-                    {t("podcast:player.speedWithRate", {
-                      rate: playbackRateLabel,
-                    })}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  testID="playback-speed-inline-increase"
-                  accessibilityRole="button"
-                  accessibilityLabel={t("podcast:player.increaseSpeed")}
-                  accessibilityState={{ disabled: !canIncreaseSpeed }}
-                  disabled={!canIncreaseSpeed}
-                  onPress={() => stepPlaybackRate(1)}
-                  className="h-9 w-9 items-center justify-center rounded-full"
-                >
-                  <Plus
-                    size={15}
-                    color={
-                      canIncreaseSpeed ? colors.text.primary : colors.text.muted
-                    }
-                  />
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={t("podcast:player.playbackSpeed", {
-                  rate: playbackRateLabel,
-                })}
-                accessibilityState={{ expanded: false }}
-                onPress={() => {
-                  expandAdjustmentControl("speed");
-                }}
-                className="h-11 rounded-full border flex-row items-center justify-center gap-1"
-                style={[
-                  themedStyles.actionButton,
-                  themedStyles.actionButtonWide,
-                  STYLE_PLAYER_SPEED_OPTION,
-                ]}
-              >
-                <View style={themedStyles.actionIconSlot}>
-                  <Gauge size={18} color={colors.text.muted} />
-                </View>
-                <Text
-                  className="font-mono text-[11px] font-bold"
-                  style={themedStyles.primaryActionText}
-                  numberOfLines={1}
-                >
-                  {t("podcast:player.speed")}
-                </Text>
-              </TouchableOpacity>
-            )}
+        }
+      />
+      <PodcastListenBody
+        liveCaptionsVisible={liveCaptions.stageVisible}
+        stage={
+          liveCaptions.stageVisible ? (
+            <LiveCaptionStage
+              episodeTitle={displayEpisode.title}
+              liveCaptions={liveCaptions}
+            />
+          ) : (
+            <ArtworkTitleStage episode={displayEpisode} />
+          )
+        }
+        actions={
+          <>
+            <PodcastPlaybackSpeedControl
+              expanded={activeAdjustment === "speed"}
+              rateLabel={playbackRateLabel}
+              canDecrease={canDecreaseSpeed}
+              canIncrease={canIncreaseSpeed}
+              onExpand={() => expandAdjustmentControl("speed")}
+              onCollapse={collapseAdjustmentControl}
+              onDecrease={() => stepPlaybackRate(-1)}
+              onIncrease={() => stepPlaybackRate(1)}
+            />
 
             <PodcastLiveCaptionControl
               enabled={liveCaptionsOpen}
@@ -1673,48 +1544,38 @@ export default function PodcastPlayerScreen() {
               isStarting={isTranscriptionStarting}
               onPress={handleTranscriptAction}
             />
-          </ScrollView>
-        </View>
-
-        {/* Progress updates stay inside this small subtree so Media3's 500 ms
-            status cadence never rerenders the full player screen. */}
-        <PodcastPlayerProgress
-          episodeId={id}
-          episodePositionMillis={episodePositionMillis}
-          episodeDurationMillis={episodeDurationMillis}
-          episodeIsFinished={episodeIsFinished}
-          onSeek={seek}
-        />
-
-        {/* Controls */}
-        <View
-          className="flex-row items-center justify-center w-full px-4"
-          style={themedStyles.transportControls}
-        >
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={skipBackAccessibilityLabel}
-            onPress={() => seekBy(-skipBackSeconds * 1000)}
-            className="h-14 w-14 items-center justify-center rounded-full"
-          >
-            <SkipBack color={colors.text.primary} size={32} />
-          </TouchableOpacity>
-
-          <PodcastPlayerPlayButton
+          </>
+        }
+        progress={
+          <PodcastPlayerProgress
             episodeId={id}
-            onToggle={handlePlaybackToggle}
+            episodePositionMillis={episodePositionMillis}
+            episodeDurationMillis={episodeDurationMillis}
+            episodeIsFinished={episodeIsFinished}
+            onSeek={seek}
           />
+        }
+        transport={
+          <>
+            <PodcastSkipButton
+              direction="back"
+              label={skipBackAccessibilityLabel}
+              onPress={() => seekBy(-skipBackSeconds * 1000)}
+            />
 
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={skipForwardAccessibilityLabel}
-            onPress={() => seekBy(skipForwardSeconds * 1000)}
-            className="h-14 w-14 items-center justify-center rounded-full"
-          >
-            <SkipForward color={colors.text.primary} size={32} />
-          </TouchableOpacity>
-        </View>
-      </View>
+            <PodcastPlayerPlayButton
+              episodeId={id}
+              onToggle={handlePlaybackToggle}
+            />
+
+            <PodcastSkipButton
+              direction="forward"
+              label={skipForwardAccessibilityLabel}
+              onPress={() => seekBy(skipForwardSeconds * 1000)}
+            />
+          </>
+        }
+      />
 
       {playlistModalOpen ? (
         <PodcastPlaylistModal
@@ -1779,16 +1640,7 @@ const styles = createThemedStyles(({ colors }) => ({
     paddingHorizontal: 24,
     justifyContent: "center",
   },
-  actionScroller: {
-    overflow: "hidden",
-    width: "100%",
-  },
-  actionRow: {
-    flexDirection: "row",
-    gap: 6,
-    paddingLeft: 1,
-    paddingRight: 1,
-  },
+
   actionButton: {
     flexGrow: 0,
     flexShrink: 0,
@@ -1805,15 +1657,7 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     width: 18,
   },
-  inlineSpeedControl: {
-    flexGrow: 0,
-    flexShrink: 0,
-    minWidth: 154,
-    paddingHorizontal: 3,
-  },
-  transportControls: {
-    columnGap: 40,
-  },
+
   liveCaptionViewport: {
     overflow: "hidden",
   },

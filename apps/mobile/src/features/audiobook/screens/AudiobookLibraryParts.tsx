@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { BookOpen, FileUp, Headphones } from "lucide-react-native";
+import { BookOpen, FileUp, Headphones, Rss } from "lucide-react-native";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -22,6 +22,7 @@ import { createThemedStyles } from "../../../theme/mobileTheme";
 type AudiobookLibraryContentProps = {
   books: AudiobookLibraryItem[];
   onAddFile?: () => void;
+  onSubscribe?: () => void;
   onOpenBook: (bookId: string) => void;
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -75,6 +76,7 @@ export function AudiobookLibraryErrorState({
 export function AudiobookLibraryContent({
   books,
   onAddFile,
+  onSubscribe,
   onOpenBook,
   refreshing = false,
   onRefresh,
@@ -89,19 +91,31 @@ export function AudiobookLibraryContent({
           <Text className="text-text-primary text-2xl font-bold font-serif">
             {t("content:audiobook.title")}
           </Text>
-          {onAddFile ? (
-            <Pressable
-              accessibilityLabel={t("content:audiobook.addFile")}
-              accessibilityRole="button"
-              onPress={onAddFile}
-              style={themedAudiobookLibraryStyles.addButton}
-            >
-              <FileUp size={16} color={colors.text.primary} />
-              <Text style={themedAudiobookLibraryStyles.addButtonText}>
-                {t("content:audiobook.addFile")}
-              </Text>
-            </Pressable>
-          ) : null}
+          <View style={themedAudiobookLibraryStyles.headerActions}>
+            {onSubscribe ? (
+              <Pressable
+                accessibilityLabel={t("content:audiobook.rss.subscribe")}
+                accessibilityRole="button"
+                onPress={onSubscribe}
+                style={themedAudiobookLibraryStyles.iconButton}
+              >
+                <Rss size={17} color={colors.text.primary} />
+              </Pressable>
+            ) : null}
+            {onAddFile ? (
+              <Pressable
+                accessibilityLabel={t("content:audiobook.addFile")}
+                accessibilityRole="button"
+                onPress={onAddFile}
+                style={themedAudiobookLibraryStyles.addButton}
+              >
+                <FileUp size={16} color={colors.text.primary} />
+                <Text style={themedAudiobookLibraryStyles.addButtonText}>
+                  {t("content:audiobook.addFile")}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
 
         <FlatList
@@ -270,6 +284,21 @@ const audiobookLibraryStyles = createThemedStyles(({ colors }) => ({
     flexDirection: "row",
     justifyContent: "space-between",
     marginBottom: 24,
+  },
+  headerActions: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+  },
+  iconButton: {
+    alignItems: "center",
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 44,
+    justifyContent: "center",
+    width: 44,
   },
   iconTile: {
     backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.15),

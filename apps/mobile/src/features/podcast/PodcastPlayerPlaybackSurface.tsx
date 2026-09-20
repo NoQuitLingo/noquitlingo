@@ -1,12 +1,10 @@
 import { memo } from "react";
-import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
-import { Pause, Play } from "lucide-react-native";
+import { Text, View } from "react-native";
 import { formatDuration } from "@lumoralingo/shared";
 import { usePodcastStore } from "@lumoralingo/store";
 import { useI18n } from "@lumoralingo/i18n/react";
 
-import { usePodcastStyles } from "../../components/podcast/podcastStyles";
-import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { PodcastPlayButtonSurface } from "./PodcastPlayButtonSurface";
 import {
   getPodcastPlayerStatusLabel,
   getPodcastPlayerVisibleProgress,
@@ -132,9 +130,7 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   episodeId: number;
   onToggle: (intent: PodcastPlayerToggleIntent) => void;
 }) {
-  const { colors } = useMobileTheme();
   const { t } = useI18n();
-  const { STYLE_PLAYER_PRIMARY_BUTTON } = usePodcastStyles();
   const currentEpisodeId = usePodcastStore(
     (state) => state.currentEpisode?.id ?? null,
   );
@@ -161,13 +157,14 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   };
 
   return (
-    <TouchableOpacity
+    <PodcastPlayButtonSurface
       onPress={togglePlay}
+      isPlaying={isPlaying}
+      isBuffering={isBuffering}
       disabled={Boolean(
         activePlaybackError && !activePlaybackError.recoverable,
       )}
-      accessibilityRole="button"
-      accessibilityLabel={
+      label={
         activePlaybackError
           ? activePlaybackError.recoverable
             ? t("podcast:player.retryPlayback")
@@ -176,25 +173,6 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
             ? t("podcast:player.pause")
             : t("podcast:player.resume")
       }
-      className="w-20 h-20 rounded-full items-center justify-center"
-      style={STYLE_PLAYER_PRIMARY_BUTTON}
-    >
-      {isBuffering ? (
-        <ActivityIndicator color={colors.text.inverse} />
-      ) : isPlaying ? (
-        <Pause
-          color={colors.text.inverse}
-          size={32}
-          fill={colors.text.inverse}
-        />
-      ) : (
-        <Play
-          color={colors.text.inverse}
-          size={32}
-          fill={colors.text.inverse}
-          className="ml-1"
-        />
-      )}
-    </TouchableOpacity>
+    />
   );
 });

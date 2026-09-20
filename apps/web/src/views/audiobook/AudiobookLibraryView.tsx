@@ -18,10 +18,18 @@ import {
   FolderOpen,
   HardDrive,
   RefreshCw,
+  Rss,
+  Eye,
+  X,
 } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
-import { buildAudiobookPlaybackPath } from "../../api/audiobook";
+import {
+  buildAudiobookPlaybackPath,
+  previewAudiobookFeed,
+  subscribeAudiobookFeed,
+  type RssAudiobookFeedPreview,
+} from "../../api/audiobook";
 import { navigateBackOr } from "../../utils/navigation";
 import { useAudiobookLibraryReadModel } from "./useAudiobookLibraryReadModel";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
@@ -49,6 +57,14 @@ function AudiobookLibraryContent({
   const { addToast } = useToast();
   const uploads = useOptionalWebContentUploads();
   const [refreshing, setRefreshing] = useState(false);
+  const [showRssSubscription, setShowRssSubscription] = useState(false);
+  const [feedUrl, setFeedUrl] = useState("");
+  const [feedPreview, setFeedPreview] =
+    useState<RssAudiobookFeedPreview | null>(null);
+  const [feedOperation, setFeedOperation] = useState<
+    "preview" | "subscribe" | null
+  >(null);
+  const [feedFailure, setFeedFailure] = useState(false);
   const refreshFlight = useRef<object | null>(null);
   useEffect(
     () => () => {
@@ -128,6 +144,19 @@ function AudiobookLibraryContent({
         <div className="ms-auto flex items-center gap-1 sm:gap-2">
           <button
             type="button"
+            onClick={() => {
+              setShowRssSubscription(true);
+              setFeedFailure(false);
+            }}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border-default px-2.5 text-xs font-semibold text-text-primary hover:bg-surface-cardHover sm:px-3"
+          >
+            <Rss className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden sm:inline">
+              {t("content:audiobook.rss.subscribe")}
+            </span>
+          </button>
+          <button
+            type="button"
             title={t("sources:uploads.selection.audiobookFormats")}
             disabled={!uploads}
             onClick={() => uploads?.openFilePicker()}
@@ -162,6 +191,162 @@ function AudiobookLibraryContent({
 
       {/* Content */}
       <main className="max-w-4xl mx-auto w-full flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-4 sm:p-6">
+        {showRssSubscription ? (
+          <section className="mb-6 space-y-5 rounded-2xl border border-border-default bg-surface-card p-4 shadow-sm sm:p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold text-text-primary">
+                  {t("content:audiobook.rss.heading")}
+                </h2>
+                <p className="mt-1 text-sm text-text-secondary">
+                  {t("content:audiobook.rss.description")}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label={t("common:actions.close")}
+                onClick={() => setShowRssSubscription(false)}
+                className="rounded-lg p-2 text-text-muted hover:bg-surface-cardHover hover:text-text-primary"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <form
+              className="flex flex-col gap-3 sm:flex-row"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!feedUrl.trim() || feedOperation) return;
+                setFeedOperation("preview");
+                setFeedFailure(false);
+                void previewAudiobookFeed(feedUrl.trim())
+                  .then(setFeedPreview)
+                  .catch(() => {
+                    setFeedPreview(null);
+                    setFeedFailure(true);
+                  })
+                  .finally(() => setFeedOperation(null));
+              }}
+            >
+              <label className="min-w-0 flex-1 text-sm font-medium text-text-primary">
+                {t("content:audiobook.rss.urlLabel")}
+                <input
+                  type="url"
+                  required
+                  value={feedUrl}
+                  onChange={(event) => {
+                    setFeedUrl(event.target.value);
+                    setFeedPreview(null);
+                    setFeedFailure(false);
+                  }}
+                  placeholder={t("content:audiobook.rss.urlPlaceholder")}
+                  className="mt-2 min-h-11 w-full rounded-xl border border-border-default bg-surface-raised px-3 text-sm text-text-primary outline-none focus:border-action-primary-bg"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={!feedUrl.trim() || Boolean(feedOperation)}
+                className="mt-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-4 text-sm font-semibold text-text-inverse disabled:opacity-50"
+              >
+                {feedOperation === "preview" ? (
+                  <Loader2
+                    className="h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
+                {t("content:audiobook.rss.preview")}
+              </button>
+            </form>
+            {feedFailure ? (
+              <p role="alert" className="text-sm text-status-error-fg">
+                {t("content:audiobook.rss.previewFailed")}
+              </p>
+            ) : null}
+            {feedPreview ? (
+              <div className="space-y-4 rounded-xl border border-border-default p-4">
+                <div className="flex gap-4">
+                  {feedPreview.cover_url ? (
+                    <img
+                      src={feedPreview.cover_url}
+                      alt=""
+                      className="h-24 w-24 shrink-0 rounded-lg border border-border-default object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg bg-action-primary-bg/10 text-action-primary-bg">
+                      <Book className="h-8 w-8" aria-hidden="true" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <h3 className="truncate font-semibold text-text-primary">
+                      {feedPreview.title}
+                    </h3>
+                    {feedPreview.author ? (
+                      <p className="mt-1 truncate text-sm text-text-secondary">
+                        {feedPreview.author}
+                      </p>
+                    ) : null}
+                    <p className="mt-2 text-sm text-text-muted">
+                      {t("content:audiobook.rss.chapterCount", {
+                        count: feedPreview.chapter_count,
+                        formattedCount: formatter.formatNumber(
+                          feedPreview.chapter_count,
+                        ),
+                      })}
+                    </p>
+                  </div>
+                </div>
+                <ol className="max-h-48 space-y-1 overflow-y-auto rounded-lg bg-surface-raised p-3 text-sm text-text-secondary">
+                  {feedPreview.chapters.slice(0, 12).map((chapter) => (
+                    <li key={chapter.preview_id} className="truncate">
+                      {formatter.formatNumber(chapter.display_order + 1)}.{" "}
+                      {chapter.title}
+                    </li>
+                  ))}
+                </ol>
+                <p className="text-xs text-text-muted">
+                  {t("content:audiobook.rss.noAutomaticDownload")}
+                </p>
+                <button
+                  type="button"
+                  disabled={Boolean(feedOperation)}
+                  onClick={() => {
+                    setFeedOperation("subscribe");
+                    setFeedFailure(false);
+                    void subscribeAudiobookFeed(feedUrl.trim(), feedPreview)
+                      .then(async (result) => {
+                        await actions.refresh();
+                        navigate(
+                          buildAudiobookPlaybackPath(result.book.id, "remote"),
+                        );
+                      })
+                      .catch((cause: unknown) => {
+                        const changed =
+                          cause &&
+                          typeof cause === "object" &&
+                          "status" in cause &&
+                          cause.status === 409;
+                        if (changed) setFeedPreview(null);
+                        setFeedFailure(true);
+                      })
+                      .finally(() => setFeedOperation(null));
+                  }}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-4 text-sm font-semibold text-text-inverse disabled:opacity-50"
+                >
+                  {feedOperation === "subscribe" ? (
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Rss className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  {t("content:audiobook.rss.confirmSubscribe")}
+                </button>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />

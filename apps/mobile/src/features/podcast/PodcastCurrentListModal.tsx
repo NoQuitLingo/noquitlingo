@@ -38,6 +38,7 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { AudioCurrentListRow } from "./AudioCurrentListRow";
 
 const playingIndicatorStyles = createThemedStyles(({ colors }) => ({
   indicator: {
@@ -146,33 +147,21 @@ const CurrentListRow = memo(function CurrentListRow({
   isCurrent: boolean;
   onSelect: (item: PodcastCurrentListItem) => void;
 }) {
-  const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
   const { colors } = useMobileTheme();
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityState={{ selected: isCurrent }}
-      onPress={() => onSelect(item)}
-      className="flex-row items-center rounded-2xl border bg-surface-canvas px-3 py-3"
-      style={STYLE_BORDER_DEFAULT}
-    >
-      {isCurrent ? (
-        <CurrentPlayingBarsIcon />
-      ) : (
-        <ListMusic size={17} color={colors.text.muted} />
-      )}
-      <View className="ml-3 flex-1">
-        <Text
-          className="text-text-primary text-sm font-semibold"
-          numberOfLines={1}
-        >
-          {item.episode.title}
-        </Text>
-        <Text className="text-text-muted mt-0.5 text-xs" numberOfLines={1}>
-          {item.feed.title}
-        </Text>
-      </View>
-    </TouchableOpacity>
+    <AudioCurrentListRow
+      title={item.episode.title}
+      subtitle={item.feed.title}
+      selected={isCurrent}
+      onSelect={() => onSelect(item)}
+      leading={
+        isCurrent ? (
+          <CurrentPlayingBarsIcon />
+        ) : (
+          <ListMusic size={17} color={colors.text.muted} />
+        )
+      }
+    />
   );
 });
 

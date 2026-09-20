@@ -26,6 +26,9 @@ import type {
   PodcastCurrentListResponse,
 } from "@lumoralingo/api";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { useAudiobookPlayback } from "../features/audiobook/useAudiobookPlayback";
+import { audiobookPlaybackService } from "../services/AudiobookPlaybackService";
 
 function persistCurrentDownloadedEpisodeCover(
   episodeId: number,
@@ -68,6 +71,8 @@ function persistCurrentDownloadedEpisodeCover(
 export default function PlayerBar() {
   const router = useRouter();
   const pathname = usePathname();
+  const { t } = useI18n();
+  const audiobookPlayback = useAudiobookPlayback();
   const segments = useSegments();
   const [currentListOpen, setCurrentListOpen] = useState(false);
   const [dismissedEpisodeId, setDismissedEpisodeId] = useState<number | null>(
@@ -91,8 +96,54 @@ export default function PlayerBar() {
   // Hide on player screen and auth screens
   const isHidden = shouldHideGlobalPlayerBar(pathname);
   const isDismissed = currentEpisode?.id === dismissedEpisodeId;
+  const isTabScreen = isTabNavigatorPath(pathname, segments);
+  const bottomOffset = isTabScreen ? 72 : 24;
 
-  if (!currentEpisode || isHidden || isDismissed) return null;
+  if (isHidden) return null;
+  if (
+    audiobookPlayback.activeBookId &&
+    audiobookPlayback.currentTrackId &&
+    audiobookPlayback.currentTrackTitle
+  ) {
+    const shouldPause =
+      audiobookPlayback.isAudioPlaying || audiobookPlayback.isAudioBuffering;
+    return (
+      <PlayerBarView
+        title={audiobookPlayback.currentTrackTitle}
+        artworkSource={
+          audiobookPlayback.artworkUrl
+            ? { uri: audiobookPlayback.artworkUrl }
+            : undefined
+        }
+        durationSeconds={audiobookPlayback.audioDurationMillis / 1000}
+        isPlaying={audiobookPlayback.isAudioPlaying}
+        isLoading={audiobookPlayback.isAudioBuffering}
+        hasPlaybackError={Boolean(audiobookPlayback.errorCode)}
+        canRetryPlaybackError
+        shouldPauseOnToggle={shouldPause}
+        bottomOffset={bottomOffset}
+        onPress={() =>
+          router.push(
+            `${mobileRoutes.audiobookDetail(audiobookPlayback.activeBookId!)}?track=${audiobookPlayback.currentTrackIndex ?? 0}` as never,
+          )
+        }
+        onTogglePlay={() => {
+          if (shouldPause) void audiobookPlaybackService.pause();
+          else void audiobookPlaybackService.resume();
+        }}
+        onClose={() => void audiobookPlaybackService.stop()}
+        openPlayerLabel={t("content:audiobook.openBookA11y", {
+          title:
+            audiobookPlayback.bookTitle || audiobookPlayback.currentTrackTitle,
+        })}
+        pauseLabel={t("content:audiobook.pauseAudiobook")}
+        resumeLabel={t("content:audiobook.playAudiobook")}
+        closeLabel={t("common:actions.close")}
+      />
+    );
+  }
+
+  if (!currentEpisode || isDismissed) return null;
 
   const shouldPauseOnToggle = shouldPausePodcastPlayerOnToggle({
     isCurrentEpisode: true,
@@ -152,9 +203,6 @@ export default function PlayerBar() {
     });
   };
 
-  const isTabScreen = isTabNavigatorPath(pathname, segments);
-
-  const bottomOffset = isTabScreen ? 72 : 24;
   const playerStatusLabel = getPodcastPlayerStatusLabel({
     hasPlaybackError: Boolean(playbackError),
     isEpisodeLoading: false,

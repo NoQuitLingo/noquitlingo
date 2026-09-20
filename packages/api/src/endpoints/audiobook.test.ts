@@ -43,7 +43,7 @@ describe("audiobookApi", () => {
     const payload = {
       duration_seconds: 120,
       is_finished: false,
-      last_mode: "timeline",
+      last_mode: "timeline" as const,
       position_seconds: 42,
       track_index: 0,
     };

@@ -90,10 +90,10 @@ describe("Lumora Media3 native bridge contract", () => {
 
     expect(releasePlayback).toBeDefined();
     expect(
-      releasePlayback!.indexOf('recordPodcastProgressSnapshot("release"'),
+      releasePlayback!.indexOf('recordProgressSnapshot("release"'),
     ).toBeGreaterThan(-1);
     expect(
-      releasePlayback!.indexOf('recordPodcastProgressSnapshot("release"'),
+      releasePlayback!.indexOf('recordProgressSnapshot("release"'),
     ).toBeLessThan(releasePlayback!.indexOf("player = null"));
     expect(releasePlayback!.indexOf("player = null")).toBeLessThan(
       releasePlayback!.indexOf("activePlayer?.release()"),

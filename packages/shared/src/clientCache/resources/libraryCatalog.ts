@@ -1,5 +1,6 @@
 import type {
   AudiobookLibraryItem,
+  AudiobookLibraryResponse,
   ContentProgressResponse,
 } from "@lumoralingo/api";
 import { fetchConditionalCacheJson } from "../conditionalJson";
@@ -69,23 +70,42 @@ export function audiobookLibraryResource(
   return catalogResource(
     request,
     locale,
-    "audiobook-library-core",
-    "/api/content/audiobook/",
-    (value): AudiobookLibraryItem[] =>
-      rows(value).map((entry) => {
-        const row = object(entry);
-        const result: AudiobookLibraryItem = {
-          id: text(row.id),
-          title: text(row.title),
-        };
-        for (const key of ["author", "canonical_id"] as const)
-          if (row[key] != null) result[key] = text(row[key]);
-        if (row.has_subtitles != null)
-          result.has_subtitles = boolean(row.has_subtitles);
-        if (row.track_count != null)
-          result.track_count = integer(row.track_count);
-        return result;
-      }),
+    "audiobook-library-core-v2",
+    "/api/content/audiobook/library?limit=200&offset=0",
+    (value): AudiobookLibraryResponse => {
+      const envelope = object(value);
+      return {
+        items: rows(envelope.items).map((entry): AudiobookLibraryItem => {
+          const row = object(entry);
+          const cover = cacheSafeResourceUrl(row.cover_image_url);
+          const sourceKind = text(row.source_kind);
+          if (!["operator", "managed", "rss"].includes(sourceKind)) invalid();
+          return {
+            id: text(row.id),
+            title: text(row.title),
+            author: row.author == null ? null : text(row.author),
+            publisher: row.publisher == null ? null : text(row.publisher),
+            description: row.description == null ? null : text(row.description),
+            language: row.language == null ? null : text(row.language),
+            cover_image_url: cover ?? null,
+            track_count: integer(row.track_count),
+            has_subtitles: boolean(row.has_subtitles),
+            transcript_status: text(row.transcript_status),
+            canonical_id:
+              row.canonical_id == null ? null : text(row.canonical_id),
+            managed: boolean(row.managed),
+            subscribed: boolean(row.subscribed),
+            provenance_label:
+              row.provenance_label == null ? null : text(row.provenance_label),
+            feed_id: row.feed_id == null ? null : integer(row.feed_id),
+            source_kind: sourceKind as "operator" | "managed" | "rss",
+          };
+        }),
+        total: integer(envelope.total),
+        limit: integer(envelope.limit),
+        offset: integer(envelope.offset),
+      };
+    },
   );
 }
 

@@ -23,7 +23,7 @@ export function useAudiobookLibraryReadModel(options: Options) {
   });
   return {
     data: {
-      books: core.data ?? [],
+      books: core.data?.items ?? [],
       hasContent: Boolean(core.data),
       isLoading: core.isLoading,
       isRefreshing: core.isFetching,

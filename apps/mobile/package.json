@@ -74,6 +74,7 @@
     "@lumoralingo/shared": "workspace:*",
     "@lumoralingo/store": "workspace:*",
     "@lumoralingo/ui-tokens": "workspace:^",
+    "@noble/hashes": "2.3.0",
     "buffer": "^6.0.3",
     "expo": "~57.0.17",
     "expo-audio": "~57.0.4",

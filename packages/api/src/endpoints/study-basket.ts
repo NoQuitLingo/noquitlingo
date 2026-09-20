@@ -11,7 +11,10 @@ export type StudyBasketSentenceItem =
 export type StudyBasketUnclearMarkItem =
   components["schemas"]["StudyBasketUnclearMarkItem"];
 
-const studyBasketPath = (sourceType: StudyBasketSourceType, contentId: string) =>
+const studyBasketPath = (
+  sourceType: StudyBasketSourceType,
+  contentId: string,
+) =>
   `/api/study-basket/${encodeURIComponent(sourceType)}/${encodeURIComponent(
     contentId,
   )}`;
@@ -21,7 +24,9 @@ export const studyBasketApi = {
     sourceType: StudyBasketSourceType,
     contentId: string,
   ): Promise<StudyBasketResponse> {
-    return apiGet(studyBasketPath(sourceType, contentId)) as Promise<StudyBasketResponse>;
+    return apiGet(
+      studyBasketPath(sourceType, contentId),
+    ) as Promise<StudyBasketResponse>;
   },
 
   save(
@@ -29,6 +34,9 @@ export const studyBasketApi = {
     contentId: string,
     payload: StudyBasketPayload,
   ): Promise<StudyBasketResponse> {
-    return apiPut(studyBasketPath(sourceType, contentId), payload) as Promise<StudyBasketResponse>;
+    return apiPut(
+      studyBasketPath(sourceType, contentId),
+      payload,
+    ) as Promise<StudyBasketResponse>;
   },
 };

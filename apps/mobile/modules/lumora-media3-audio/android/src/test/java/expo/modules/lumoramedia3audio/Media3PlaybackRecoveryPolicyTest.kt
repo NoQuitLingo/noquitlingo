@@ -357,6 +357,62 @@ class Media3PlaybackRecoveryPolicyTest {
   }
 
   @Test
+  fun `opaque audiobook chapter cache identity is domain and account scoped`() {
+    val owner = "[\"https://api.example/tenant-a\",\"account-a\"]"
+    val chapter = Media3PlaybackCacheKey.resolve(
+      owner,
+      "audiobook_chapter",
+      "atrk_opaque_chapter",
+      "sha256-a"
+    )
+    val podcast = Media3PlaybackCacheKey.resolve(
+      owner,
+      "podcast_episode",
+      "atrk_opaque_chapter"
+    )
+
+    assertFalse(chapter == podcast)
+    assertFalse(
+      chapter == Media3PlaybackCacheKey.resolve(
+        "[\"https://api.example/tenant-a\",\"account-b\"]",
+        "audiobook_chapter",
+        "atrk_opaque_chapter",
+        "sha256-a"
+      )
+    )
+    assertFalse(
+      chapter == Media3PlaybackCacheKey.resolve(
+        owner,
+        "audiobook_chapter",
+        "atrk_opaque_chapter",
+        "sha256-b"
+      )
+    )
+    assertEquals(
+      null,
+      Media3PlaybackCacheKey.resolve(
+        owner,
+        "audiobook_chapter",
+        "atrk_opaque_chapter"
+      )
+    )
+    assertEquals(
+      "atrk_opaque_chapter",
+      Media3AudioQueueItem(
+        mediaKind = "audiobook_chapter",
+        mediaId = "atrk_opaque_chapter",
+        episodeId = null,
+        uri = "file:///chapter.mp3",
+        title = null,
+        artist = null,
+        artworkUrl = null,
+        durationMs = null,
+        startPositionMs = null
+      ).stableMediaId()
+    )
+  }
+
+  @Test
   fun `native owner lease rejects stale starts and appends including ABA`() {
     val lease = Media3CacheOwnerLease()
     assertFalse(lease.matches(null, 0))

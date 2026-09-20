@@ -61,9 +61,15 @@ describe("Podcast detail performance contracts", () => {
     );
     expect(routeSource).not.toContain("isSecondaryPlayerUiReady");
     expect(routeSource).not.toContain("deferredActionPlaceholder");
-    expect(routeSource).toContain(
-      "contentContainerStyle={themedStyles.actionRow}",
+    const layoutSource = readMobileSource(
+      "src/features/podcast/PodcastListenLayout.tsx",
     );
+    expect(routeSource).toContain("<PodcastListenBody");
+    expect(routeSource).toContain("actions={");
+    expect(layoutSource).toContain("contentContainerStyle={s.actionRow}");
+    expect(layoutSource).toContain("{actions}");
+    expect(layoutSource).not.toContain("InteractionManager");
+    expect(layoutSource).not.toContain("isSecondaryPlayerUiReady");
     expect(routeSource).toContain("playlistModalOpen ? (");
     expect(routeSource).toContain("currentListModalOpen ? (");
   });

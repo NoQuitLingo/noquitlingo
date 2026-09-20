@@ -83,6 +83,7 @@ export function useUnifiedPlayerBundle({
             Number(latest?.track_index ?? 0) === audiobookTrackIndex
               ? Math.max(0, Number(latest?.position_seconds ?? 0))
               : 0;
+          metadata.progress_updated_at = latest?.updated_at ?? null;
         }
         if (!cancelled && getWebClientCache().getScope() === scope)
           setPosition({ identity, metadata });
@@ -210,6 +211,8 @@ export function useUnifiedPlayerBundle({
     audioSourcePending: Boolean(
       bundle && sourceType === "podcast" && liveAudio.pending,
     ),
+    transcriptionStatus: core.transcriptionStatus,
+    transcribeAudiobook: core.transcribeAudiobook,
     retry,
   };
 }

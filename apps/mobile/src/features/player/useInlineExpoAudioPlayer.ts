@@ -9,6 +9,10 @@ import {
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { trackEvent } from "../../utils/analyticsTracker";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
+import {
+  mobileAudioOwnership,
+  type MobileAudioOwnershipLease,
+} from "../../services/MobileAudioOwnership";
 import type { UnifiedSourceType } from "./unifiedPlayerTypes";
 import { clamp } from "./unifiedPlayerUtils";
 import {
@@ -21,12 +25,14 @@ import {
 } from "./inlineExpoAudioPlayerTiming";
 
 const OPTIMISTIC_AUDIO_STATE_MS = 900;
+let nextInlineAudioOwnerId = 0;
 
 type UseInlineExpoAudioPlayerOptions = {
   sourceType: UnifiedSourceType | null;
   contentId?: string | null;
   playbackUrl: string | null;
   fallbackDurationSeconds?: number;
+  initialPositionSeconds?: number;
   onResetReplay: () => void;
 };
 
@@ -47,6 +53,7 @@ export function useInlineExpoAudioPlayer({
   contentId,
   playbackUrl,
   fallbackDurationSeconds,
+  initialPositionSeconds = 0,
   onResetReplay,
 }: UseInlineExpoAudioPlayerOptions) {
   const [isAudioReady, setIsAudioReady] = useState(false);
@@ -58,6 +65,8 @@ export function useInlineExpoAudioPlayer({
   const [reloadGeneration, setReloadGeneration] = useState(0);
 
   const soundRef = useRef<AudioPlayer | null>(null);
+  const ownershipLeaseRef = useRef<MobileAudioOwnershipLease | null>(null);
+  const ownershipIdRef = useRef(`unified-inline:${++nextInlineAudioOwnerId}`);
   const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
     null,
   );
@@ -262,6 +271,26 @@ export function useInlineExpoAudioPlayer({
     [contentId, onResetReplay, sourceType],
   );
 
+  const stopOwnedPlayer = useCallback(async (revoked = false) => {
+    const sound = soundRef.current;
+    soundRef.current = null;
+    soundStatusSubscriptionRef.current?.remove();
+    soundStatusSubscriptionRef.current = null;
+    if (sound) {
+      try {
+        await Promise.resolve(sound.pause());
+        sound.remove();
+      } catch {
+        // Ignore teardown races from already-removed players.
+      }
+    }
+    setIsAudioPlaying(false);
+    isAudioPlayingRef.current = false;
+    setIsAudioBuffering(false);
+    setIsAudioReady(false);
+    if (revoked) setAudioLoadFailed(true);
+  }, []);
+
   const toggleAudioPlay = useCallback(async () => {
     if (!soundRef.current || !sourceType || !contentId) {
       return;
@@ -308,17 +337,18 @@ export function useInlineExpoAudioPlayer({
         return;
       }
 
-      if (soundRef.current) {
-        soundStatusSubscriptionRef.current?.remove();
-        soundStatusSubscriptionRef.current = null;
-        try {
-          await Promise.resolve(soundRef.current.pause());
-          soundRef.current.remove();
-        } catch {
-          // Ignore teardown races from already-removed players.
-        }
-        soundRef.current = null;
+      const lease = await mobileAudioOwnership.claim({
+        kind: "unified-intensive",
+        ownerId: ownershipIdRef.current,
+        stop: () => stopOwnedPlayer(true),
+      });
+      if (cancelled || !lease.isCurrent()) {
+        lease.release();
+        return;
       }
+      ownershipLeaseRef.current = lease;
+      await stopOwnedPlayer(false);
+      if (cancelled || !lease.isCurrent()) return;
 
       setIsAudioReady(false);
       setAudioLoadFailed(false);
@@ -463,6 +493,20 @@ export function useInlineExpoAudioPlayer({
           return;
         }
 
+        const safeInitialPosition = Math.max(
+          0,
+          Number.isFinite(initialPositionSeconds) ? initialPositionSeconds : 0,
+        );
+        if (safeInitialPosition > 0) {
+          await sound.seekTo(safeInitialPosition);
+          const initialMillis = safeInitialPosition * 1000;
+          audioPositionSecondsRef.current = safeInitialPosition;
+          setAudioPositionMillis(initialMillis);
+          committedAudioStatusRef.current = {
+            ...committedAudioStatusRef.current,
+            positionBucket: getInlineExpoAudioPositionBucket(initialMillis),
+          };
+        }
         soundRef.current = sound;
         soundStatusSubscriptionRef.current = subscription;
         setIsAudioReady(sound.isLoaded);
@@ -494,20 +538,19 @@ export function useInlineExpoAudioPlayer({
 
     return () => {
       cancelled = true;
-      const sound = soundRef.current;
-      soundRef.current = null;
-      soundStatusSubscriptionRef.current?.remove();
-      soundStatusSubscriptionRef.current = null;
-      if (sound) {
-        try {
-          void Promise.resolve(sound.pause()).catch(() => undefined);
-          sound.remove();
-        } catch {
-          // Ignore teardown races from already-removed players.
-        }
-      }
+      ownershipLeaseRef.current?.release();
+      ownershipLeaseRef.current = null;
+      void stopOwnedPlayer(false);
     };
-  }, [contentId, onResetReplay, playbackUrl, reloadGeneration, sourceType]);
+  }, [
+    contentId,
+    initialPositionSeconds,
+    onResetReplay,
+    playbackUrl,
+    reloadGeneration,
+    sourceType,
+    stopOwnedPlayer,
+  ]);
 
   const retryAudioLoad = useCallback(() => {
     setAudioLoadFailed(false);

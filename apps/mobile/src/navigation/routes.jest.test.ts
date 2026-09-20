@@ -66,6 +66,7 @@ describe("mobile podcast routes under Jest", () => {
   it("hides the global mini player on unified player routes", () => {
     expect(shouldHideGlobalPlayerBar("/player/podcast/42")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/player/audiobook/book-1")).toBe(true);
+    expect(shouldHideGlobalPlayerBar("/audiobook/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/comic/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/pdf/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/pdf-visual/book-1")).toBe(true);

@@ -26,8 +26,12 @@ export type PlayerBarViewProps = {
   bottomOffset?: number;
   onPress: () => void;
   onTogglePlay: () => void;
-  onOpenCurrentList: () => void;
+  onOpenCurrentList?: () => void;
   onClose: () => void;
+  openPlayerLabel?: string;
+  pauseLabel?: string;
+  resumeLabel?: string;
+  closeLabel?: string;
 };
 
 export function PlayerBarView({
@@ -45,6 +49,10 @@ export function PlayerBarView({
   onTogglePlay,
   onOpenCurrentList,
   onClose,
+  openPlayerLabel,
+  pauseLabel,
+  resumeLabel,
+  closeLabel,
 }: PlayerBarViewProps) {
   const { colors, floatingGlassSurface } = useMobileTheme();
   const { formatter, t } = useI18n();
@@ -77,7 +85,7 @@ export function PlayerBarView({
           onPress={onPress}
           className="flex-1 flex-row items-center mr-2"
           accessibilityRole="button"
-          accessibilityLabel={t("podcast:player.openPlayer")}
+          accessibilityLabel={openPlayerLabel ?? t("podcast:player.openPlayer")}
         >
           {artworkSource ? (
             <Image
@@ -121,8 +129,8 @@ export function PlayerBarView({
               hasPlaybackError
                 ? t("podcast:player.retryPlayback")
                 : shouldPauseOnToggle
-                  ? t("podcast:player.pause")
-                  : t("podcast:player.resume")
+                  ? (pauseLabel ?? t("podcast:player.pause"))
+                  : (resumeLabel ?? t("podcast:player.resume"))
             }
             accessibilityState={{ busy: isLoading }}
             className="w-8 h-8 rounded-full items-center justify-center mr-2"
@@ -147,20 +155,22 @@ export function PlayerBarView({
           </TouchableOpacity>
         )}
 
-        <TouchableOpacity
-          onPress={onOpenCurrentList}
-          accessibilityRole="button"
-          accessibilityLabel={t("podcast:player.openList")}
-          hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-          className="w-8 h-8 rounded-full items-center justify-center mr-2 bg-surface-canvas"
-        >
-          <ListMusic size={16} color={colors.text.muted} />
-        </TouchableOpacity>
+        {onOpenCurrentList ? (
+          <TouchableOpacity
+            onPress={onOpenCurrentList}
+            accessibilityRole="button"
+            accessibilityLabel={t("podcast:player.openList")}
+            hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+            className="w-8 h-8 rounded-full items-center justify-center mr-2 bg-surface-canvas"
+          >
+            <ListMusic size={16} color={colors.text.muted} />
+          </TouchableOpacity>
+        ) : null}
 
         <TouchableOpacity
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel={t("podcast:player.closeMiniPlayer")}
+          accessibilityLabel={closeLabel ?? t("podcast:player.closeMiniPlayer")}
           hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
           className="p-1"
         >

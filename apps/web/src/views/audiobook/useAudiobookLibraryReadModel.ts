@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { clientReadQueryMeta, useClientReadQuery } from "@lumoralingo/shared";
@@ -8,6 +8,7 @@ import { authService } from "@lumoralingo/api";
 import {
   listDesktopLocalAudiobooks,
   mergeAudiobookCatalogs,
+  type AudiobookLibraryItem,
 } from "../../api/audiobook";
 import { desktopLocalAudiobookSharesActiveBackend } from "../../api/audiobookLocalContent";
 import { getDesktopLocalAuthRuntime } from "../../utils/desktopLocalAuthRuntime";
@@ -16,6 +17,10 @@ import {
   getWebClientReadQueryClient,
 } from "../../lib/webClientCache";
 import { webAudiobookLibraryResource } from "./audiobookLibraryResource";
+import {
+  listAudiobookDownloads,
+  subscribeAudiobookDownloads,
+} from "../../utils/audiobookDownloads";
 
 export function useAudiobookLibraryReadModel() {
   const { locale } = useI18n();
@@ -28,6 +33,32 @@ export function useAudiobookLibraryReadModel() {
     resource: webAudiobookLibraryResource(authFetch, locale),
   });
   const scope = cache.getScope();
+  const downloadScope = authService.getSessionScope();
+  const downloadsEnabled = Boolean(downloadScope);
+  const downloads = useQuery(
+    {
+      queryKey: ["web-audiobook-library", "downloads", downloadScope],
+      enabled: downloadsEnabled,
+      gcTime: 0,
+      staleTime: 0,
+      retry: false,
+      networkMode: "always",
+      queryFn: () => listAudiobookDownloads(downloadScope),
+    },
+    client,
+  );
+  const {
+    data: downloadRecords,
+    isPending: downloadsPending,
+    refetch: refetchDownloads,
+  } = downloads;
+  useEffect(
+    () =>
+      subscribeAudiobookDownloads(() => {
+        void refetchDownloads();
+      }),
+    [refetchDownloads],
+  );
   const local = useQuery(
     {
       queryKey: ["web-audiobook-library", "device", scope],
@@ -73,20 +104,79 @@ export function useAudiobookLibraryReadModel() {
     }
     return mergeAudiobookCatalogs(localData?.catalog?.items, core.data);
   }, [core.data, denied, localData, sharesBackend]);
+  const mergedBooks = useMemo(() => {
+    const byCatalogKey = new Map(
+      books.map((book) => [book.catalog_key, book] as const),
+    );
+    const grouped = new Map<string, NonNullable<typeof downloadRecords>>();
+    for (const record of downloadRecords ?? []) {
+      const records = grouped.get(record.parentId) ?? [];
+      records.push(record);
+      grouped.set(record.parentId, records);
+    }
+    for (const [bookId, records] of grouped) {
+      const current = books.find(
+        (book) => book.id === bookId && book.origin !== "local",
+      );
+      if (current) {
+        byCatalogKey.set(current.catalog_key, {
+          ...current,
+          downloaded_track_count: records.length,
+          retained_download: current.subscribed === false,
+          cover_image_url:
+            current.cover_image_url ??
+            records.find((record) => record.artworkStorageRef)
+              ?.artworkStorageRef ??
+            null,
+        });
+        continue;
+      }
+      const first = records[0];
+      const retained: AudiobookLibraryItem = {
+        id: bookId,
+        title: first.parentTitle,
+        author: first.creator ?? undefined,
+        cover_image_url:
+          records.find((record) => record.artworkStorageRef)
+            ?.artworkStorageRef ?? null,
+        track_count: first.chapterCount ?? records.length,
+        transcript_status: records.every((record) => record.transcript)
+          ? "completed"
+          : "none",
+        subscribed: false,
+        source_kind: "rss",
+        provenance_label: "RSS",
+        catalog_key: `remote:${encodeURIComponent(bookId)}`,
+        availability: ["remote"],
+        origin: "remote",
+        downloaded_track_count: records.length,
+        retained_download: true,
+      };
+      byCatalogKey.set(retained.catalog_key, retained);
+    }
+    return [...byCatalogKey.values()];
+  }, [books, downloadRecords]);
   const { refetch: refetchCore } = core;
   const { refetch: refetchLocal } = local;
   const refresh = useCallback(
-    () => Promise.all([refetchCore(), refetchLocal()]),
-    [refetchCore, refetchLocal],
+    () => Promise.all([refetchCore(), refetchLocal(), refetchDownloads()]),
+    [refetchCore, refetchDownloads, refetchLocal],
   );
   const hasContent = Boolean(
-    core.data || (localData?.catalog && (!sharesBackend || !denied)),
+    mergedBooks.length > 0 ||
+    core.data ||
+    (localData?.catalog && (!sharesBackend || !denied)),
   );
   return {
     data: {
-      books,
+      books: mergedBooks,
       hasContent,
-      isLoading: !denied && !hasContent && (core.isLoading || local.isPending),
+      isLoading:
+        !denied &&
+        !hasContent &&
+        (core.isLoading ||
+          local.isPending ||
+          (downloadsEnabled && downloadsPending)),
       failure: core.error ?? local.error,
       scope,
     },

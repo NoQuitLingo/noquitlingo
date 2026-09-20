@@ -192,6 +192,16 @@
       "detailSourceId": "web:podcast-review"
     },
     {
+      "id": "podcast.clip_review",
+      "path": "/review/podcast-clips",
+      "domain": "review",
+      "activity": "reviewing_podcast_clips",
+      "journey": "review_podcast_clips",
+      "title": "Podcast clip review",
+      "priority": 25,
+      "searchParams": ["queue"]
+    },
+    {
       "id": "podcast.downloads",
       "path": "/podcast/downloads",
       "domain": "podcast",

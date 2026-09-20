@@ -32,6 +32,7 @@ import {
 } from "@lumoralingo/store";
 import Constants from "expo-constants";
 import {
+  getActiveMobilePersistenceScope,
   invalidateMobilePersistenceScopeCache,
   refreshActiveNativePodcastSyncScopeId,
 } from "./persistenceScope";
@@ -47,6 +48,8 @@ import { getResolvedMobileUiLocale } from "../i18n/mobileI18n";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
 import { getMobileClientCache } from "./mobileClientCache";
 import { bindMedia3PlaybackCacheOwner } from "../features/podcast/media3Audio";
+import { mobileAudioOwnership } from "../services/MobileAudioOwnership";
+import { removeAudiobookBackgroundTasksForOwner } from "@lumoralingo/shared/current-activity";
 
 type BackendOverrideSettingsLike = {
   backendOverrideEnabled?: boolean;
@@ -374,14 +377,32 @@ async function syncApiBaseUrlFromRuntime(
   return resolvedApiBaseUrl;
 }
 
-function suspendMobileAuthRuntime() {
-  // Suspend before mutating the registry, including same-backend account changes.
+async function suspendMobileAuthRuntime() {
+  // Start retiring account-bound owners before mutating the registry,
+  // including same-backend account changes. UI/cache admission is withdrawn
+  // synchronously, while the auth scope remains available until native release
+  // facts and account-scoped cancellations have settled.
   runtimeBindingGeneration++;
-  authService.invalidateRuntime();
-  authService.setSessionScope(null);
+  const previousScopePromise = Promise.resolve()
+    .then(() => getActiveMobilePersistenceScope())
+    .catch(() => null);
+  const stopActivePromise = mobileAudioOwnership.stopActive();
   bindMedia3PlaybackCacheOwner(null);
   getMobileClientCache().setScope(null);
   useAuthStore.getState()._bindSession(null);
+
+  const previousScope = await previousScopePromise;
+  await stopActivePromise;
+  if (previousScope) {
+    await import("../services/AudiobookDownloadService")
+      .then(({ audiobookDownloadService }) =>
+        audiobookDownloadService.cancelScope(previousScope.scopeId),
+      )
+      .catch(() => undefined);
+    removeAudiobookBackgroundTasksForOwner(previousScope.scopeId);
+  }
+  authService.invalidateRuntime();
+  authService.setSessionScope(null);
 }
 
 export async function initializeAuthRuntimeFromStorage(): Promise<string> {
@@ -417,7 +438,7 @@ export async function readMobileAccountRegistry(): Promise<AccountRegistry> {
 export async function activateMobileAccountById(
   accountId: string,
 ): Promise<AccountRegistry> {
-  suspendMobileAuthRuntime();
+  await suspendMobileAuthRuntime();
   const registry = await setActiveAccount(accountId, mobileStorageAdapter);
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
@@ -439,7 +460,9 @@ export async function removeMobileAccountById(
 ): Promise<AccountRegistry> {
   const before = await readMobileAccountRegistry();
   const removed = before.accounts.find((account) => account.id === accountId);
-  if (before.activeAccountId === accountId) suspendMobileAuthRuntime();
+  if (before.activeAccountId === accountId) {
+    await suspendMobileAuthRuntime();
+  }
   const registry = await removeAccountProfile(accountId, mobileStorageAdapter);
   if (removed) {
     const scope = createCacheScope(removed.backendBaseUrl, removed.id);
@@ -470,7 +493,7 @@ export async function beginMobileLoginAccountAttempt(input: {
   email: string;
   backendBaseUrl: string;
 }): Promise<LoginAccountAttempt> {
-  suspendMobileAuthRuntime();
+  await suspendMobileAuthRuntime();
   const attempt = await beginSharedLoginAccountAttempt(
     input,
     mobileStorageAdapter,
@@ -490,7 +513,7 @@ export async function beginMobileLoginAccountAttempt(input: {
 export async function rollbackMobileLoginAccountAttempt(
   attempt: LoginAccountAttempt,
 ): Promise<void> {
-  suspendMobileAuthRuntime();
+  await suspendMobileAuthRuntime();
   await rollbackSharedLoginAccountAttempt(attempt, mobileStorageAdapter);
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
@@ -525,7 +548,12 @@ export function initializePlatformAdapters() {
 
   // The session lease, not a persisted Zustand user, enables protected reads.
   useAuthStore.subscribe((state) => {
-    bindMedia3PlaybackCacheOwner(state.user ? state.sessionScope : null);
+    // A display-lease expiry is not logout: retained audiobook files keep their
+    // already-bound native owner. Explicit account transitions call
+    // suspendMobileAuthRuntime(), which revokes playback synchronously.
+    if (state.user && state.sessionScope) {
+      bindMedia3PlaybackCacheOwner(state.sessionScope);
+    }
     getMobileClientCache().setScope(
       state.user && state.displayUntil && state.displayUntil > Date.now()
         ? state.sessionScope
@@ -535,6 +563,8 @@ export function initializePlatformAdapters() {
   authService.subscribeAccessToken((token) => {
     if (token !== null) return;
     const scope = authService.getSessionScope();
+    void mobileAudioOwnership.stopActive();
+    bindMedia3PlaybackCacheOwner(null);
     useAuthStore.getState()._clearSession();
     if (scope) void getMobileClientCache().invalidateScope(scope);
   });

@@ -44,8 +44,11 @@ import {
 import { NativeDialogHost, NativeNoticeHost } from "../src/components/ui";
 import { PodcastPlaybackErrorAlert } from "../src/features/podcast/PodcastPlaybackErrorAlert";
 import { audioService } from "../src/services/AudioService";
+import { audiobookPlaybackService } from "../src/services/AudiobookPlaybackService";
+import { useAudiobookPlayback } from "../src/features/audiobook/useAudiobookPlayback";
 import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
+import { audiobookDownloadService } from "../src/services/AudiobookDownloadService";
 import { initAnalyticsTracker } from "../src/utils/analyticsTracker";
 import {
   getMobileAuthGuardRedirect,
@@ -61,6 +64,7 @@ import { motionTokens } from "../src/styles/tokens";
 import { MobileAppThemeScope, useMobileTheme } from "../src/theme";
 import { reportMobileActionFailure } from "../src/utils/mobileActionFailure";
 import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcastActivityBridge";
+import { MobileAudiobookActivityBridge } from "../src/currentActivity/MobileAudiobookActivityBridge";
 import {
   MobileContentUploadProvider,
   useMobileContentUploadSnapshot,
@@ -115,6 +119,24 @@ function MobileGlobalFeedbackHosts({ bottomOffset }: { bottomOffset: number }) {
   );
 }
 
+function offlineAudiobookRoute(pathname: string): {
+  eligible: boolean;
+  bookId: string | null;
+} {
+  if (pathname === "/audiobook" || pathname === "/audiobook/") {
+    return { eligible: true, bookId: null };
+  }
+  const details = /^\/audiobook\/([^/]+)\/?$/.exec(pathname);
+  const player = /^\/player\/audiobook\/([^/]+)\/?$/.exec(pathname);
+  const encodedBookId = details?.[1] ?? player?.[1];
+  if (!encodedBookId) return { eligible: false, bookId: null };
+  try {
+    return { eligible: true, bookId: decodeURIComponent(encodedBookId) };
+  } catch {
+    return { eligible: false, bookId: null };
+  }
+}
+
 function RootContent() {
   const clientReadStorageProbeStarted = useRef(false);
   useEffect(
@@ -140,12 +162,16 @@ function RootContent() {
   const hasPlayerEpisode = usePodcastStore((state) =>
     Boolean(state.currentEpisode),
   );
+  const audiobookPlayback = useAudiobookPlayback();
+  const hasGlobalPlayer =
+    hasPlayerEpisode || Boolean(audiobookPlayback.activeBookId);
   const noticeBottomOffset =
     (isTabNavigatorPath(noticePathname, noticeSegments) ? 84 : 24) +
-    (hasPlayerEpisode && !shouldHideGlobalPlayerBar(noticePathname) ? 76 : 0);
+    (hasGlobalPlayer && !shouldHideGlobalPlayerBar(noticePathname) ? 76 : 0);
   const { colors, surfaces } = useMobileTheme();
   const isInitialized = useAuthStore((state) => state.isInitialized);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
+  const authSessionScope = useAuthStore((state) => state.sessionScope);
   const initializeAuth = useAuthStore((state) => state._initialize);
   const user = useCurrentUser();
   const notificationsEnabled = useSettingsStore(
@@ -158,6 +184,60 @@ function RootContent() {
   const router = useRouter();
   const queryCacheScopeRef = useRef<string | null>(null);
   const authRedirectRequestRef = useRef<string | null>(null);
+  const offlineRoute = offlineAudiobookRoute(noticePathname);
+  const offlineAdmissionKey = `${authSessionScope ?? "unbound"}\u0000${noticePathname}`;
+  const [offlineAdmission, setOfflineAdmission] = useState<{
+    key: string;
+    status: "checking" | "allowed" | "denied" | "not-applicable";
+  }>({ key: "", status: "not-applicable" });
+  const effectiveOfflineAdmission =
+    offlineAdmission.key === offlineAdmissionKey
+      ? offlineAdmission.status
+      : "checking";
+
+  useEffect(() => {
+    let cancelled = false;
+    if (user) {
+      setOfflineAdmission({
+        key: offlineAdmissionKey,
+        status: "not-applicable",
+      });
+      void audiobookDownloadService.restoreOfflineAdmission();
+      return;
+    }
+    if (!offlineRoute.eligible) {
+      setOfflineAdmission({
+        key: offlineAdmissionKey,
+        status: "not-applicable",
+      });
+      return;
+    }
+    setOfflineAdmission({ key: offlineAdmissionKey, status: "checking" });
+    void audiobookDownloadService
+      .hasOfflineAdmission(offlineRoute.bookId)
+      .then((allowed) => {
+        if (!cancelled) {
+          setOfflineAdmission({
+            key: offlineAdmissionKey,
+            status: allowed ? "allowed" : "denied",
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setOfflineAdmission({ key: offlineAdmissionKey, status: "denied" });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authSessionScope,
+    offlineAdmissionKey,
+    offlineRoute.bookId,
+    offlineRoute.eligible,
+    user,
+  ]);
 
   // Load Fonts
   const [fontsLoaded] = useFonts({
@@ -175,6 +255,12 @@ function RootContent() {
     void (async () => {
       await initializeAuthRuntimeFromStorage();
       await initializeAuth();
+      await audiobookPlaybackService.init().catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "audiobook.audio_service.initialize",
+          severity: "warning",
+        });
+      });
       void warmAuthenticatedSseHeader().catch((error) => {
         reportMobileActionFailure(error, {
           operation: "auth.sse_header.warm",
@@ -206,6 +292,12 @@ function RootContent() {
         void audioService.checkpoint().catch((error) => {
           reportMobileActionFailure(error, {
             operation: "podcast.playback.background_checkpoint",
+            severity: "warning",
+          });
+        });
+        void audiobookPlaybackService.checkpoint().catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "audiobook.playback.background_checkpoint",
             severity: "warning",
           });
         });
@@ -259,6 +351,21 @@ function RootContent() {
   useEffect(() => {
     if (!isInitialized || !fontsLoaded) return;
     if (isAuthLoading && !user) return;
+    if (
+      !user &&
+      offlineRoute.eligible &&
+      effectiveOfflineAdmission === "checking"
+    ) {
+      return;
+    }
+    if (
+      !user &&
+      offlineRoute.eligible &&
+      effectiveOfflineAdmission === "allowed"
+    ) {
+      authRedirectRequestRef.current = null;
+      return;
+    }
 
     const redirectTarget = getMobileAuthGuardRedirect({
       hasUser: Boolean(user),
@@ -291,6 +398,8 @@ function RootContent() {
     isAuthLoading,
     fontsLoaded,
     router,
+    offlineRoute.eligible,
+    effectiveOfflineAdmission,
   ]);
 
   useEffect(() => {
@@ -341,6 +450,7 @@ function RootContent() {
         </Stack>
         <MobileRouteActivityBridge />
         <MobilePodcastActivityBridge />
+        <MobileAudiobookActivityBridge />
         <PodcastPlaybackErrorAlert />
         <NativeDialogHost />
         <MobileGlobalFeedbackHosts bottomOffset={noticeBottomOffset} />

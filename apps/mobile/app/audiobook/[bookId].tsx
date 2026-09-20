@@ -1,1269 +1,1194 @@
 import {
-  View,
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
   Text,
   TouchableOpacity,
-  ActivityIndicator,
-  ScrollView,
-  FlatList,
-  type ListRenderItemInfo,
+  View,
 } from "react-native";
+import { Image } from "expo-image";
+import {
+  Stack,
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Check,
+  ChevronLeft,
+  Download,
+  FileText,
+  Headphones,
+  ListMusic,
+  Loader2,
+  Pause,
+  Play,
+  RefreshCw,
+  Rss,
+  Trash2,
+  X,
+} from "lucide-react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter, Stack } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  createAudioPlayer,
-  type AudioPlayer,
-  type AudioStatus,
-} from "expo-audio";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import { useSharedValue } from "react-native-reanimated";
-import { ChevronLeft } from "lucide-react-native";
 import {
   audiobookApi,
-  authFetch,
-  runWithRequestDeadline,
-  lexicalMasteryApi,
-  type AudiobookProgressResponse,
+  type AudiobookBook,
+  type AudiobookChapter,
+  type AudiobookContentOrigin,
 } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
-  filterCollocationsByLevel,
-  notifyContentProgressChanged,
-  useCollocationLoader,
-  useClientReadQuery,
-  useAudiobookSubtitleUpdates,
-  type LookupOrigin,
+  createOfflineAudiobookBook as createOfflineBook,
+  type AudioDownloadTaskState,
+  type LocalAudiobookProgressRecord,
 } from "@lumoralingo/shared";
+
+import { NativeBottomSheet } from "../../src/components/ui/NativeBottomSheet";
+import { PlaybackSeekBar } from "../../src/features/player/PlaybackSeekBar";
 import {
-  createMediaActivityContribution,
-  mediaActivity,
-  type ActivityResourceRef,
-} from "@lumoralingo/shared/current-activity";
-import { useSettingsStore } from "@lumoralingo/store";
+  PodcastPlaybackTransport,
+  PodcastSkipButton,
+} from "../../src/features/podcast/PodcastListenLayout";
+import { useAudiobookPlayback } from "../../src/features/audiobook/useAudiobookPlayback";
+import {
+  audiobookDownloadService,
+  subscribeMobileAudiobookDownloads,
+} from "../../src/services/AudiobookDownloadService";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
-import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
-import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { audiobookProgressService } from "../../src/services/AudiobookProgressService";
+import {
+  captureMobileAudiobookTaskOwnerScope,
+  registerMobileAudiobookTranscriptionTask,
+} from "../../src/services/AudiobookBackgroundTaskService";
+import { audiobookPlaybackService } from "../../src/services/AudiobookPlaybackService";
+import { reportMobileActionFailure } from "../../src/utils/mobileActionFailure";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
-import { useWordExplainer } from "../../src/hooks/useWordExplainer";
-import { getAudiobookTranscriptionFailureFeedback } from "../../src/features/transcription/transcriptionFailureFeedback";
-import {
-  getMobileActionFailureFeedback,
-  reportMobileActionFailure,
-} from "../../src/utils/mobileActionFailure";
-import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
-import { DictionaryModal } from "../../src/components/DictionaryModal";
-import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
-import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
-import {
-  clampAudiobookSeekSeconds,
-  getAudiobookResumeSeconds,
-  parseAudiobookStartAtSeconds,
-} from "../../src/features/audiobook/audiobookProgress";
-import { AudiobookPlaybackControls } from "../../src/features/audiobook/AudiobookPlaybackControls";
-import { findActiveSegmentIndexByTime } from "../../src/features/player/activeSegmentLookup";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
-import { getMobileClientCache } from "../../src/lib/mobileClientCache";
-import { playerCoreResource } from "@lumoralingo/shared/client-cache";
+import {
+  audiobookDownloadsQueryOptions,
+  audiobookProgressQueryOptions,
+} from "../../src/features/audiobook/audiobookOfflineQueries";
 
-type SubtitleSegment = {
-  text: string;
-  startTime: number;
-  endTime: number;
-};
+const DOWNLOAD_CONCURRENCY = 2;
+const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2] as const;
 
-function resolveAudioUrl(audioUrl: string): string {
-  if (audioUrl.startsWith("http://") || audioUrl.startsWith("https://")) {
-    return audioUrl;
-  }
-  return `${getApiBaseUrl()}${audioUrl.startsWith("/") ? "" : "/"}${audioUrl}`;
+function formatProgressTime(seconds: number) {
+  const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const remainder = safe % 60;
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
+    : `${minutes}:${String(remainder).padStart(2, "0")}`;
 }
 
-export default function AudiobookPlayerScreen() {
-  const { formatMessage, formatter, t, locale } = useI18n();
-  const { nativeWindFallbacks, surfaces, colors } = useMobileTheme();
-  const { bookId, startAt } = useLocalSearchParams<{
-    bookId: string;
-    startAt?: string | string[];
+function absoluteMediaUrl(value: string) {
+  if (/^[a-z][a-z\d+.-]*:/i.test(value)) return value;
+  return `${getApiBaseUrl()}${value.startsWith("/") ? "" : "/"}${value}`;
+}
+
+function downloadStateLabel(
+  downloaded: boolean,
+  task: AudioDownloadTaskState | undefined,
+  t: ReturnType<typeof useI18n>["t"],
+) {
+  if (downloaded) return t("content:audiobook.downloaded");
+  if (task?.status === "preparing") {
+    return t("content:audiobook.preparingDownload");
+  }
+  if (task?.status === "downloading") {
+    return t("content:audiobook.downloading");
+  }
+  if (task?.status === "failed") {
+    return t("content:audiobook.downloadFailed");
+  }
+  return t("content:audiobook.notDownloaded");
+}
+
+export default function AudiobookBookScreen() {
+  const { bookId: rawBookId, track: rawTrack } = useLocalSearchParams<{
+    bookId?: string | string[];
+    track?: string | string[];
   }>();
+  const bookId = Array.isArray(rawBookId) ? rawBookId[0] : rawBookId;
+  const requestedTrack = Number(
+    Array.isArray(rawTrack) ? rawTrack[0] : rawTrack,
+  );
   const router = useRouter();
   const queryClient = useQueryClient();
-  const initialSeekSeconds = parseAudiobookStartAtSeconds(startAt);
-  const hasExplicitStartAt = initialSeekSeconds !== null;
-  const [track, setTrack] = useState(0);
-  const [isTranscribing, setIsTranscribing] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isBuffering, setIsBuffering] = useState(false);
-  const [playbackSetupFailed, setPlaybackSetupFailed] = useState(false);
-  const [playbackSetupGeneration, setPlaybackSetupGeneration] = useState(0);
-  const [positionMillis, setPositionMillis] = useState(0);
-  const [durationMillis, setDurationMillis] = useState(0);
-  const livePositionMillis = useSharedValue(0);
-  const soundRef = useRef<AudioPlayer | null>(null);
-  const playbackOwner = useRef<{
-    identity: string;
-    loaded: boolean;
-    initialized: boolean;
-  } | null>(null);
-  const progressDataRef = useRef<AudiobookProgressResponse | null | undefined>(
-    undefined,
+  const { formatter, t } = useI18n();
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const [chapterIndex, setChapterIndex] = useState(
+    Number.isSafeInteger(requestedTrack) && requestedTrack >= 0
+      ? requestedTrack
+      : 0,
   );
-  const latestDurationSecondsRef = useRef(0);
-  const latestPositionSecondsRef = useRef(0);
-  const lastPublishedPositionSecondRef = useRef(-1);
-  const lastPublishedSegmentIndexRef = useRef<number | null>(null);
-  const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
-    null,
+  const [chaptersOpen, setChaptersOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState<
+    "unsubscribe" | "remove" | null
+  >(null);
+  const [downloadGeneration, setDownloadGeneration] = useState(0);
+  const [downloadTasks, setDownloadTasks] = useState<
+    Record<string, AudioDownloadTaskState>
+  >({});
+  const [transcribingTracks, setTranscribingTracks] = useState<Set<string>>(
+    () => new Set(),
   );
+  const [playbackStarting, setPlaybackStarting] = useState(false);
+  const initialResumeRef = useRef(0);
+  const audiobookPlayback = useAudiobookPlayback();
 
-  useEffect(() => {
-    if (!bookId) return;
-    trackScreenView("audiobook_player", { content_id: bookId });
-  }, [bookId]);
+  const downloadsQuery = useQuery({
+    ...audiobookDownloadsQueryOptions(bookId, downloadGeneration),
+    enabled: Boolean(bookId),
+  });
 
-  const collocationDisplayLevel = useSettingsStore(
-    (state) => state.collocationDisplayLevel,
-  );
-  const highlightState = useEffectiveHighlightSets();
-  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
-    new Set(),
-  );
-  const effectiveKnownWords = useMemo(
+  useEffect(
     () =>
-      new Set([
-        ...highlightState.masteredWordSet,
-        ...highlightState.masteredPhraseSet,
-        ...sessionKnownWords,
-      ]),
-    [
-      highlightState.masteredPhraseSet,
-      highlightState.masteredWordSet,
-      sessionKnownWords,
-    ],
+      subscribeMobileAudiobookDownloads(() => {
+        setDownloadGeneration((value) => value + 1);
+      }),
+    [],
   );
 
-  const { getCollocations, loadCollocations, prefetchCollocations } =
-    useCollocationLoader({ prefetchAhead: 8 });
-
-  const {
-    selectedWord,
-    inspectorData,
-    isInspecting,
-    retryDictionary,
-    isExplaining,
-    contextExplanation,
-    explanationStore,
-    currentSentenceContext,
-    explainStyle,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
-    contextualLookupSession,
-    conversation,
-    openLookup,
-    setExtraContext,
-    closeInspector,
-    changeExplainStyle,
-    generateImage,
-    recordLookupInteraction,
-  } = useWordExplainer();
-
-  const cache = getMobileClientCache();
-  const scope = useSyncExternalStore(
-    useCallback((listener) => cache.subscribe(listener), [cache]),
-    () => cache.getScope(),
-    () => null,
-  );
-  const playbackIdentity = JSON.stringify([scope, bookId, track]);
-  const coreQuery = useClientReadQuery({
-    cache,
-    resource: playerCoreResource(authFetch, {
-      sourceType: "audiobook",
-      contentId: bookId || "unknown",
-      trackIndex: track,
-      locale,
-    }),
-    queryKey: ["audiobook", "detail", bookId, track],
-    enabled: !!bookId,
+  const bookQuery = useQuery({
+    queryKey: ["audiobook-book-details", bookId],
+    queryFn: ({ signal }) => audiobookApi.getBookDetails(bookId!, { signal }),
+    enabled: Boolean(bookId),
+    retry: 1,
   });
-  const { data, isLoading, error } = coreQuery;
-  const mediaAccessQuery = useQuery({
-    queryKey: ["audiobook", "media-access", scope, bookId, track],
-    queryFn: ({ signal }) =>
-      runWithRequestDeadline(
-        (signal) =>
-          audiobookApi.getMediaAccess(bookId || "", track, { signal }),
-        15_000,
-        signal,
+  const offlineBook = useMemo(
+    () =>
+      bookId ? createOfflineBook(bookId, downloadsQuery.data ?? []) : null,
+    [bookId, downloadsQuery.data],
+  );
+  const book = bookQuery.data ?? offlineBook;
+  const isRss = book?.source_kind === "rss" || bookId?.startsWith("rss-");
+  // Mobile books are backend/account content even when they are managed uploads;
+  // only Desktop's device-local catalog uses the local progress plane.
+  const origin: AudiobookContentOrigin = "remote";
+  const downloadsByTrack = useMemo(
+    () =>
+      new Map(
+        (downloadsQuery.data ?? []).map((record) => [
+          record.resourceId,
+          record,
+        ]),
       ),
-    enabled: Boolean(scope && bookId && data),
-    staleTime: 5 * 60 * 1_000,
-    gcTime: 0,
-    retry: false,
-  });
-  const subtitleUpdates = useAudiobookSubtitleUpdates({
-    cache,
-    request: authFetch,
-    bookId,
-    track,
-    currentRevision: data
-      ? (data.metadata.subtitle_revision ?? "unknown")
-      : undefined,
-    refreshCore: coreQuery.refetch,
-    enabled: !!bookId,
-  });
-  const refetch = () =>
-    Promise.all([coreQuery.refetch(), subtitleUpdates.actions.retry()]);
+    [downloadsQuery.data],
+  );
+  const chapters = useMemo(
+    () =>
+      [...(book?.chapters ?? [])].sort(
+        (left, right) => left.display_order - right.display_order,
+      ),
+    [book?.chapters],
+  );
+  const currentChapter = useMemo(
+    () =>
+      chapters.find((chapter) => chapter.track_index === chapterIndex) ??
+      chapters.find((chapter) => chapter.availability === "available") ??
+      null,
+    [chapterIndex, chapters],
+  );
 
   const progressQuery = useQuery({
-    queryKey: ["audiobook", "content-progress", scope, bookId],
-    queryFn: ({ signal }) =>
-      runWithRequestDeadline(
-        (signal) => audiobookApi.getProgress(bookId || "", { signal }),
-        15_000,
-        signal,
-      ),
-    enabled: !!scope && !!bookId && track === 0 && !hasExplicitStartAt,
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
+    ...audiobookProgressQueryOptions(bookId ?? "", origin),
+    enabled: Boolean(bookId && book),
   });
+  const progressRecord = progressQuery.data ?? null;
 
-  useEffect(() => {
-    if (!error) return;
-    reportMobileActionFailure(error, {
-      operation: "audiobook.player.load",
-    });
-  }, [error]);
-
-  useEffect(() => {
-    if (!mediaAccessQuery.error) return;
-    reportMobileActionFailure(mediaAccessQuery.error, {
-      operation: "audiobook.audio.access",
-    });
-    setPlaybackSetupFailed(true);
-  }, [mediaAccessQuery.error]);
-
-  useEffect(() => {
-    if (!progressQuery.error) return;
-    reportMobileActionFailure(progressQuery.error, {
-      operation: "audiobook.progress.load",
-      severity: "warning",
-    });
-  }, [progressQuery.error]);
-
-  useEffect(() => {
-    progressDataRef.current = progressQuery.data;
-  }, [progressQuery.data]);
-
-  const tracks = data?.metadata?.tracks || [];
-
-  const segments = useMemo<SubtitleSegment[]>(() => {
-    if (!data?.blocks) return [];
-    return data.blocks
-      .filter(
-        (block) =>
-          block.type === "audio_segment" &&
-          typeof block.start_time === "number" &&
-          typeof block.end_time === "number",
-      )
-      .map((block) => ({
-        text: block.text || block.sentences?.join(" ") || "",
-        startTime: block.start_time as number,
-        endTime: block.end_time as number,
-      }))
-      .filter((seg) => seg.text.trim().length > 0);
-  }, [data?.blocks]);
-
-  const segmentsRef = useRef(segments);
-  segmentsRef.current = segments;
-  const publishPlaybackPosition = useCallback(
-    (nextSeconds: number, forceReactUpdate = false) => {
-      const safeSeconds = Number.isFinite(nextSeconds)
-        ? Math.max(0, nextSeconds)
-        : 0;
-      const nextMillis = safeSeconds * 1000;
-      const nextSecond = Math.floor(safeSeconds);
-      const nextSegmentIndex = findActiveSegmentIndexByTime(
-        segmentsRef.current,
-        safeSeconds,
-        { previousIndex: lastPublishedSegmentIndexRef.current },
-      );
-
-      latestPositionSecondsRef.current = safeSeconds;
-      livePositionMillis.value = nextMillis;
-
-      if (
-        forceReactUpdate ||
-        nextSecond !== lastPublishedPositionSecondRef.current ||
-        nextSegmentIndex !== lastPublishedSegmentIndexRef.current
-      ) {
-        lastPublishedPositionSecondRef.current = nextSecond;
-        lastPublishedSegmentIndexRef.current = nextSegmentIndex;
-        setPositionMillis(nextMillis);
-      }
-    },
-    [livePositionMillis],
-  );
-
-  const currentTime = positionMillis / 1000;
-  const shouldWaitForProgress =
-    !!bookId && track === 0 && !hasExplicitStartAt && !progressQuery.isFetched;
-  const activeSegmentIndex = useMemo(
-    () =>
-      findActiveSegmentIndexByTime(segments, currentTime, {
-        toleranceSeconds: 0.2,
-      }) ?? -1,
-    [segments, currentTime],
-  );
-  const [activitySegmentIndex, setActivitySegmentIndex] = useState<
-    number | null
-  >(null);
-  const audiobookResourceId = bookId
-    ? `audiobook:${bookId}:${Math.max(0, track)}`
-    : "";
-  const audiobookActivityResource = useMemo<ActivityResourceRef | null>(
-    () =>
-      audiobookResourceId
-        ? {
-            type: "audiobook_chapter",
-            id: audiobookResourceId,
-            title: data?.title,
-            sourceId: bookId,
-          }
-        : null,
-    [audiobookResourceId, bookId, data?.title],
-  );
-  const roundedActivityPositionSeconds = Math.floor(Math.max(0, currentTime));
-  const activitySegments = useMemo(
-    () =>
-      segments.map((segment, index) => ({
-        index,
-        text: segment.text,
-        startSeconds: segment.startTime,
-        endSeconds: segment.endTime,
-      })),
-    [segments],
-  );
-  const audiobookActivityContribution = useMemo(
-    () =>
-      audiobookResourceId
-        ? createMediaActivityContribution({
-            id: "mobile:audiobook-player",
-            platform: "mobile",
-            title: data?.title || t("content:audiobook.singular"),
-            priority: 50,
-            resource: {
-              type: "audiobook_chapter",
-              id: audiobookResourceId,
-              title: data?.title,
-              sourceId: bookId,
-            },
-            sourceType: "audiobook",
-            playback: {
-              isPlaying,
-              positionSec: roundedActivityPositionSeconds,
-              durationSec: durationMillis / 1000,
-            },
-            activeSegmentIndex:
-              activitySegmentIndex ?? Math.max(0, activeSegmentIndex),
-            segments: activitySegments,
-            selectedLookup: selectedWord
-              ? {
-                  term: selectedWord,
-                  sentenceIndex: activitySegmentIndex ?? undefined,
-                  sentenceText: currentSentenceContext,
-                  sourceId: audiobookResourceId,
-                }
-              : undefined,
-          })
-        : null,
-    [
-      activeSegmentIndex,
-      audiobookResourceId,
-      bookId,
-      currentSentenceContext,
-      data?.title,
-      durationMillis,
-      isPlaying,
-      activitySegmentIndex,
-      roundedActivityPositionSeconds,
-      activitySegments,
-      selectedWord,
-      t,
-    ],
-  );
-
-  useFocusedActivitySource(
-    "mobile:audiobook-player",
-    audiobookActivityContribution
-      ? {
-          contribution: audiobookActivityContribution,
-          role: "primary",
-          attention: "focused",
-          signature: `${audiobookResourceId}:${activitySegmentIndex ?? Math.max(0, activeSegmentIndex)}:${roundedActivityPositionSeconds}:${isPlaying ? "playing" : "paused"}:${selectedWord || ""}`,
-        }
-      : null,
-  );
-
-  useEffect(() => {
-    if (!segments.length) return;
-    const center = activeSegmentIndex >= 0 ? activeSegmentIndex : 0;
-
-    const visible = segments
-      .slice(Math.max(0, center - 2), Math.min(segments.length, center + 4))
-      .map((s) => s.text)
-      .filter((s) => s && s.trim().length > 0);
-    const ahead = segments
-      .slice(Math.max(0, center + 4), Math.min(segments.length, center + 12))
-      .map((s) => s.text)
-      .filter((s) => s && s.trim().length > 0);
-
-    if (visible.length) {
-      void loadCollocations(visible);
-    }
-    if (ahead.length) {
-      prefetchCollocations(ahead);
-    }
-  }, [segments, activeSegmentIndex, loadCollocations, prefetchCollocations]);
-
-  const handleAudiobookWordPress = useCallback(
-    (
-      word: string,
-      sentence: string,
-      sentenceIndex: number,
-      keyWord?: string,
-      lookupOrigin?: LookupOrigin,
-    ) => {
-      const resolvedIndex = Math.max(0, sentenceIndex);
-      const segment = segments[resolvedIndex];
-      setActivitySegmentIndex(resolvedIndex);
-      setExtraContext({
-        prevSentence:
-          resolvedIndex > 0 ? segments[resolvedIndex - 1]?.text || null : null,
-        nextSentence:
-          resolvedIndex < segments.length - 1
-            ? segments[resolvedIndex + 1]?.text || null
-            : null,
-      });
-      openLookup({
-        text: word,
-        sentence,
-        keyWord,
-        sceneKind: "audiobook",
-        source: {
-          sourceType: "audiobook",
-          resourceId: audiobookResourceId,
-          sourceId: audiobookResourceId
-            ? `${audiobookResourceId}:${resolvedIndex}`
-            : null,
-          sourceTitle: data?.title || null,
-        },
-        location: {
-          segmentIndex: resolvedIndex,
-          startSeconds: segment?.startTime,
-          endSeconds: segment?.endTime,
-          positionSeconds: latestPositionSecondsRef.current,
-        },
-        contextWindow: segments
-          .slice(Math.max(0, resolvedIndex - 3), resolvedIndex + 4)
-          .map((item, index) => ({
-            text: item.text,
-            index: Math.max(0, resolvedIndex - 3) + index,
-            startSeconds: item.startTime,
-            endSeconds: item.endTime,
-          })),
-        lookupOrigin,
-      });
-      if (audiobookActivityResource) {
-        mediaActivity.lookupOpened({
-          sourceId: "mobile:audiobook-player",
-          resource: audiobookActivityResource,
-          term: word,
-          sentenceIndex: resolvedIndex,
-          sentence,
-          keyWord,
-          startSec: segment?.startTime,
-          endSec: segment?.endTime,
+  useFocusEffect(
+    useCallback(() => {
+      if (!bookId) return undefined;
+      let active = true;
+      void audiobookProgressService.reconcileNativeSnapshots().finally(() => {
+        if (!active) return;
+        void queryClient.invalidateQueries({
+          queryKey: ["audiobook-progress", bookId, origin],
         });
-      }
-    },
-    [
-      audiobookActivityResource,
-      audiobookResourceId,
-      data?.title,
-      openLookup,
-      segments,
-      setExtraContext,
-    ],
-  );
-
-  const renderSegmentText = useCallback(
-    (segmentText: string, sentenceIndex: number) => {
-      const raw = getCollocations(segmentText) || [];
-      const collocations = filterCollocationsByLevel(
-        raw,
-        collocationDisplayLevel,
-      );
-      return (
-        <NativeSentence
-          text={segmentText}
-          sentenceIndex={sentenceIndex}
-          showHighlights={true}
-          highlightSet={highlightState.wordbookWordSet}
-          studyWordSet={highlightState.studyWordSet}
-          studyPhraseSet={highlightState.studyPhraseSet}
-          wordbookPhraseSet={highlightState.wordbookPhraseSet}
-          knownWords={effectiveKnownWords}
-          collocations={collocations}
-          onWordPress={(word, sentence, _index, keyWord) =>
-            handleAudiobookWordPress(word, sentence, sentenceIndex, keyWord)
-          }
-        />
-      );
-    },
-    [
-      collocationDisplayLevel,
-      effectiveKnownWords,
-      getCollocations,
-      handleAudiobookWordPress,
-      highlightState.studyPhraseSet,
-      highlightState.studyWordSet,
-      highlightState.wordbookWordSet,
-      highlightState.wordbookPhraseSet,
-    ],
-  );
-
-  const audioUrl =
-    data && bookId && scope && mediaAccessQuery.data?.audio_url
-      ? resolveAudioUrl(mediaAccessQuery.data.audio_url)
-      : null;
-  useEffect(() => {
-    let cancelled = false;
-    let statusFailureReported = false;
-    const setup = async () => {
-      if (!audioUrl || !scope) return;
-      if (shouldWaitForProgress) return;
-
-      setPlaybackSetupFailed(false);
-      if (soundRef.current) {
-        soundStatusSubscriptionRef.current?.remove();
-        soundStatusSubscriptionRef.current = null;
-        soundRef.current.pause();
-        soundRef.current.remove();
-        soundRef.current = null;
-      }
-
-      playbackOwner.current = {
-        identity: playbackIdentity,
-        loaded: false,
-        initialized: false,
-      };
-
-      const sound = createAudioPlayer(
-        { uri: audioUrl },
-        { updateInterval: 250 },
-      );
-      const subscription = sound.addListener(
-        "playbackStatusUpdate",
-        (status: AudioStatus) => {
-          if (cancelled) return;
-          if (playbackOwner.current?.identity !== playbackIdentity) return;
-          if (!status.isLoaded) {
-            const playbackState = status.playbackState?.toLowerCase?.() || "";
-            const waitingReason =
-              status.reasonForWaitingToPlay?.toLowerCase?.() || "";
-            if (
-              !statusFailureReported &&
-              (playbackState.includes("error") ||
-                playbackState.includes("fail") ||
-                waitingReason.includes("error") ||
-                waitingReason.includes("fail"))
-            ) {
-              statusFailureReported = true;
-              reportMobileActionFailure(
-                { code: "native_audio_load_failed" },
-                { operation: "audiobook.audio.load" },
-              );
-              setPlaybackSetupFailed(true);
-              setIsBuffering(false);
-            }
-            return;
-          }
-          statusFailureReported = false;
-          playbackOwner.current.loaded = true;
-          setPlaybackSetupFailed(false);
-          const durationSeconds =
-            typeof status.duration === "number" &&
-            Number.isFinite(status.duration)
-              ? Math.max(0, status.duration)
-              : 0;
-          publishPlaybackPosition(status.currentTime);
-          latestDurationSecondsRef.current = durationSeconds;
-          setDurationMillis(durationSeconds > 0 ? durationSeconds * 1000 : 0);
-          setIsPlaying(status.playing);
-          setIsBuffering(status.isBuffering);
-        },
-      );
-
-      soundRef.current = sound;
-      soundStatusSubscriptionRef.current = subscription;
-      const setupSeekSeconds = hasExplicitStartAt
-        ? (initialSeekSeconds ?? 0)
-        : track === 0
-          ? (getAudiobookResumeSeconds(progressDataRef.current) ?? 0)
-          : 0;
-
-      latestDurationSecondsRef.current = 0;
-      setDurationMillis(0);
-      setIsPlaying(false);
-      if (setupSeekSeconds > 0) {
-        await sound.seekTo(setupSeekSeconds);
-      }
-      if (cancelled) return;
-      publishPlaybackPosition(setupSeekSeconds, true);
-      if (playbackOwner.current?.identity === playbackIdentity)
-        playbackOwner.current.initialized = true;
-      setPlaybackSetupFailed(false);
-    };
-
-    setup().catch((error) => {
-      if (cancelled) return;
-      reportMobileActionFailure(error, {
-        operation: "audiobook.audio.load",
       });
-      soundStatusSubscriptionRef.current?.remove();
-      soundStatusSubscriptionRef.current = null;
-      const failedSound = soundRef.current;
-      soundRef.current = null;
-      if (failedSound) {
-        try {
-          failedSound.pause();
-          failedSound.remove();
-        } catch {
-          // The failed player may already be unloaded.
-        }
-      }
-      setPlaybackSetupFailed(true);
-      setIsBuffering(false);
-      setIsPlaying(false);
-    });
+      return () => {
+        active = false;
+      };
+    }, [bookId, origin, queryClient]),
+  );
 
-    return () => {
-      cancelled = true;
-      if (soundRef.current) {
-        soundStatusSubscriptionRef.current?.remove();
-        soundStatusSubscriptionRef.current = null;
-        try {
-          soundRef.current.pause();
-          soundRef.current.remove();
-        } catch {
-          // Ignore teardown races from already-removed players.
-        }
-        soundRef.current = null;
-      }
-    };
+  useEffect(() => {
+    if (
+      audiobookPlayback.activeBookId === bookId &&
+      audiobookPlayback.currentTrackIndex != null
+    ) {
+      setChapterIndex(audiobookPlayback.currentTrackIndex);
+      initialResumeRef.current = 0;
+      return;
+    }
+    if (!progressRecord) return;
+    const explicitTrack =
+      Number.isSafeInteger(requestedTrack) && requestedTrack >= 0
+        ? requestedTrack
+        : null;
+    const selectedTrack = explicitTrack ?? progressRecord.trackIndex;
+    if (explicitTrack === null) setChapterIndex(selectedTrack);
+    initialResumeRef.current =
+      selectedTrack === progressRecord.trackIndex && !progressRecord.conflict
+        ? progressRecord.positionSeconds
+        : 0;
   }, [
-    audioUrl,
-    scope,
-    playbackIdentity,
-    hasExplicitStartAt,
-    initialSeekSeconds,
-    playbackSetupGeneration,
-    publishPlaybackPosition,
-    shouldWaitForProgress,
-    track,
+    audiobookPlayback.activeBookId,
+    audiobookPlayback.currentTrackIndex,
+    bookId,
+    progressRecord,
+    requestedTrack,
   ]);
 
-  const persistProgressAt = useCallback(
-    async (positionSeconds: number) => {
-      if (
-        !bookId ||
-        track !== 0 ||
-        !scope ||
-        cache.getScope() !== scope ||
-        playbackOwner.current?.identity !== playbackIdentity ||
-        !playbackOwner.current.loaded ||
-        !playbackOwner.current.initialized
-      )
-        return;
-      const safePositionSeconds = Math.max(0, positionSeconds);
-      const durationSeconds = Math.max(0, latestDurationSecondsRef.current);
-
-      await audiobookApi.putProgress(bookId, {
-        duration_seconds: durationSeconds,
-        is_finished:
-          durationSeconds > 0 && safePositionSeconds >= durationSeconds - 1,
-        last_mode: "timeline",
-        position_seconds: safePositionSeconds,
-        track_index: track,
-      });
-      if (cache.getScope() !== scope) return;
-      notifyContentProgressChanged({
-        sourceType: "audiobook",
-        contentId: bookId,
-        status: "progress",
-        origin: "mobile",
-      });
-      queryClient.setQueryData(
-        ["audiobook", "content-progress", scope, bookId],
-        {
-          book_id: bookId,
-          duration_seconds: durationSeconds,
-          is_finished:
-            durationSeconds > 0 && safePositionSeconds >= durationSeconds - 1,
-          last_mode: "timeline",
-          position_seconds: safePositionSeconds,
-          track_index: track,
-          updated_at: new Date().toISOString(),
-        },
-      );
-    },
-    [bookId, queryClient, track, cache, scope, playbackIdentity],
-  );
+  const currentDownload = currentChapter
+    ? downloadsByTrack.get(currentChapter.track_id)
+    : undefined;
 
   useEffect(() => {
-    return () => {
-      void persistProgressAt(latestPositionSecondsRef.current).catch(
-        (error) => {
-          reportMobileActionFailure(error, {
-            operation: "audiobook.progress.save_on_exit",
-            severity: "warning",
-          });
-        },
-      );
-    };
-  }, [persistProgressAt]);
-
-  const togglePlay = async () => {
-    if (!soundRef.current) return;
-    const actionPositionSeconds = latestPositionSecondsRef.current;
-    if (isPlaying) {
-      try {
-        soundRef.current.pause();
-      } catch (pauseError) {
-        reportMobileActionFailure(pauseError, {
-          operation: "audiobook.audio.pause",
-        });
-        showNativeNotice({
-          message: describeMessage("content:audiobook.pauseFailed"),
-          tone: "warning",
-        });
-        return;
-      }
-      void persistProgressAt(actionPositionSeconds).catch((error) => {
-        reportMobileActionFailure(error, {
-          operation: "audiobook.progress.save_on_pause",
-          severity: "warning",
-        });
-      });
-      trackEvent({
-        event_name: "audiobook_pause",
-        module: "audiobook",
-        action: "pause",
-        source_type: "audiobook",
-        content_id: bookId,
-        position_seconds: actionPositionSeconds,
-      });
-    } else {
-      try {
-        soundRef.current.play();
-      } catch (playError) {
-        reportMobileActionFailure(playError, {
-          operation: "audiobook.audio.play",
-        });
-        showNativeNotice({
-          message: describeMessage("content:audiobook.playFailed"),
-          tone: "warning",
-        });
-        return;
-      }
-      trackEvent({
-        event_name: "audiobook_play",
-        module: "audiobook",
-        action: "play",
-        source_type: "audiobook",
-        content_id: bookId,
-        position_seconds: actionPositionSeconds,
-      });
-    }
-  };
-
-  const handleTranscribe = async () => {
-    if (!bookId) return;
-    setIsTranscribing(true);
-    try {
-      await audiobookApi.transcribe(bookId, track, true);
+    if (audiobookPlayback.errorCode === "next_chapter_offline")
       showNativeNotice({
-        title: describeMessage("content:audiobook.transcriptionStarted"),
-        message: describeMessage("content:audiobook.transcriptionBackground"),
-        tone: "info",
+        message: t("content:audiobook.nextChapterOffline"),
+        tone: "warning",
+        dedupeKey: "audiobook-next-chapter-offline",
       });
-      trackEvent({
-        event_name: "audiobook_transcribe",
-        module: "audiobook",
-        action: "transcribe",
-        source_type: "audiobook",
-        content_id: `${bookId}:${track}`,
-      });
-      // The accepted command restarts live status polling; only a new subtitle
-      // revision refreshes content, not the background-task acceptance.
-    } catch (error) {
-      reportMobileActionFailure(error, {
-        operation: "audiobook.transcription.start",
-      });
-      trackEvent({
-        event_name: "audiobook_transcribe_failed",
-        module: "audiobook",
-        action: "transcribe",
-        source_type: "audiobook",
-        content_id: `${bookId}:${track}`,
-        success: false,
-      });
-      void showNativeAlert(getAudiobookTranscriptionFailureFeedback(error));
-    } finally {
-      setIsTranscribing(false);
-    }
-  };
+  }, [audiobookPlayback.errorCode, t]);
 
-  const seekTo = useCallback(
-    async (
-      seconds: number,
-      trigger: "seek" | "skip" | "touch" = "seek",
-      triggerDetail?: string,
-    ) => {
-      if (!soundRef.current) return false;
-      const fromSeconds = Math.max(0, latestPositionSecondsRef.current);
-      const knownDurationSeconds =
-        latestDurationSecondsRef.current > 0
-          ? latestDurationSecondsRef.current
-          : durationMillis / 1000;
-      const nextSeconds = clampAudiobookSeekSeconds(
-        seconds,
-        knownDurationSeconds,
-      );
+  const startChapterPlayback = useCallback(
+    async (chapter: AudiobookChapter, positionSeconds = 0) => {
+      setPlaybackStarting(true);
       try {
-        await soundRef.current.seekTo(nextSeconds);
-      } catch (seekError) {
-        reportMobileActionFailure(seekError, {
-          operation: "audiobook.audio.seek",
+        if (!book) return;
+        await audiobookPlaybackService.playBook({
+          book,
+          currentTrackId: chapter.track_id,
+          playbackRate: audiobookPlayback.playbackRate,
+          startPositionSeconds: Math.max(0, positionSeconds),
+        });
+        initialResumeRef.current = 0;
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "audiobook.playback.start",
         });
         showNativeNotice({
-          message: describeMessage("content:audiobook.seekFailed"),
+          message: t("content:audiobook.playFailed"),
           tone: "warning",
-          dedupeKey: "audiobook-seek-failed",
+          dedupeKey: "audiobook-playback-unavailable",
         });
-        return false;
+      } finally {
+        setPlaybackStarting(false);
       }
-      publishPlaybackPosition(nextSeconds, true);
-      if (audiobookActivityResource && nextSeconds < fromSeconds - 0.05) {
-        mediaActivity.playbackRewound({
-          sourceId: "mobile:audiobook-player",
-          resource: audiobookActivityResource,
-          fromSec: fromSeconds,
-          toSec: nextSeconds,
-          trigger,
-          triggerDetail,
+    },
+    [audiobookPlayback.playbackRate, book, t],
+  );
+
+  const playbackOwnsBook = audiobookPlayback.activeBookId === bookId;
+  const playbackOwnsChapter =
+    playbackOwnsBook &&
+    audiobookPlayback.currentTrackId === currentChapter?.track_id;
+  const currentAudioSeconds = playbackOwnsBook
+    ? audiobookPlayback.audioPositionMillis / 1000
+    : 0;
+  const totalAudioSeconds = playbackOwnsBook
+    ? audiobookPlayback.audioDurationMillis / 1000
+    : Math.max(0, currentChapter?.duration_seconds ?? 0);
+  const toggleAudioPlay = useCallback(async () => {
+    if (!currentChapter) return;
+    if (playbackOwnsChapter && audiobookPlayback.isAudioReady) {
+      if (audiobookPlayback.isAudioPlaying) {
+        await audiobookPlaybackService.pause();
+      } else {
+        await audiobookPlaybackService.resume();
+      }
+      return;
+    }
+    const resumePosition =
+      progressRecord?.trackId === currentChapter.track_id &&
+      !progressRecord.conflict
+        ? progressRecord.positionSeconds
+        : initialResumeRef.current;
+    await startChapterPlayback(currentChapter, resumePosition);
+  }, [
+    audiobookPlayback.isAudioPlaying,
+    audiobookPlayback.isAudioReady,
+    currentChapter,
+    playbackOwnsChapter,
+    progressRecord,
+    startChapterPlayback,
+  ]);
+  const player = {
+    audioDurationMillis: Math.max(1, totalAudioSeconds * 1000),
+    audioPositionMillis: Math.max(0, currentAudioSeconds * 1000),
+    currentAudioSeconds,
+    isAudioBuffering:
+      playbackStarting ||
+      (playbackOwnsBook && audiobookPlayback.isAudioBuffering),
+    isAudioPlaying: playbackOwnsChapter && audiobookPlayback.isAudioPlaying,
+    seekAudio: (seconds: number) => audiobookPlaybackService.seek(seconds),
+    toggleAudioPlay,
+    totalAudioSeconds,
+  };
+
+  useEffect(() => {
+    if (
+      playbackOwnsBook &&
+      audiobookPlayback.currentTrackIndex != null &&
+      audiobookPlayback.currentTrackIndex !== chapterIndex
+    ) {
+      setChapterIndex(audiobookPlayback.currentTrackIndex);
+    }
+  }, [audiobookPlayback.currentTrackIndex, chapterIndex, playbackOwnsBook]);
+
+  const chooseChapter = useCallback(
+    async (chapter: AudiobookChapter, autoplay = false) => {
+      if (playbackOwnsBook) await audiobookPlaybackService.checkpoint();
+      initialResumeRef.current = 0;
+      setChapterIndex(chapter.track_index);
+      setChaptersOpen(false);
+      if (autoplay) await startChapterPlayback(chapter, 0);
+    },
+    [playbackOwnsBook, startChapterPlayback],
+  );
+
+  const startChapterDownload = useCallback(
+    async (chapter: AudiobookChapter) => {
+      if (!book || !bookQuery.data) return;
+      try {
+        await audiobookDownloadService.downloadChapter({
+          book: bookQuery.data,
+          chapter,
+          onProgress: (task) =>
+            setDownloadTasks((current) => ({
+              ...current,
+              [chapter.track_id]: task,
+            })),
         });
-      }
-      void persistProgressAt(nextSeconds).catch((error) => {
+        setDownloadTasks((current) => {
+          const next = { ...current };
+          delete next[chapter.track_id];
+          return next;
+        });
+        setDownloadGeneration((value) => value + 1);
+      } catch (error) {
+        if ((error as { name?: string }).name === "AbortError") return;
         reportMobileActionFailure(error, {
-          operation: "audiobook.progress.save_after_seek",
-          severity: "warning",
+          operation: "audiobook.download.chapter",
         });
+        setDownloadTasks((current) => ({
+          ...current,
+          [chapter.track_id]: {
+            resourceId: chapter.track_id,
+            status: "failed",
+            receivedBytes: current[chapter.track_id]?.receivedBytes ?? 0,
+            totalBytes: chapter.file_size_bytes,
+            errorCode: "download_failed",
+          },
+        }));
+        showNativeNotice({
+          message: t("content:audiobook.downloadFailed"),
+          tone: "warning",
+          dedupeKey: `audiobook-download-${chapter.track_id}`,
+        });
+      }
+    },
+    [book, bookQuery.data, t],
+  );
+
+  const activeDownloadIds = Object.entries(downloadTasks)
+    .filter(
+      ([, task]) =>
+        task.status === "preparing" || task.status === "downloading",
+    )
+    .map(([trackId]) => trackId);
+  const startBookDownload = useCallback(async () => {
+    if (!bookQuery.data) return;
+    const pending = chapters.filter(
+      (chapter) =>
+        chapter.availability === "available" &&
+        !downloadsByTrack.has(chapter.track_id),
+    );
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < pending.length) {
+        const chapter = pending[cursor++];
+        await startChapterDownload(chapter);
+      }
+    };
+    await Promise.all(
+      Array.from(
+        { length: Math.min(DOWNLOAD_CONCURRENCY, pending.length) },
+        worker,
+      ),
+    );
+  }, [bookQuery.data, chapters, downloadsByTrack, startChapterDownload]);
+
+  const handleTranscript = useCallback(
+    async (chapter: AudiobookChapter) => {
+      if (!bookId) return;
+      if (chapter.transcript_status === "ready") {
+        router.push(
+          `/player/audiobook/${encodeURIComponent(bookId)}?track=${chapter.track_index}`,
+        );
+        setChaptersOpen(false);
+        return;
+      }
+      setTranscribingTracks((current) =>
+        new Set(current).add(chapter.track_id),
+      );
+      try {
+        const taskOwnerScope = await captureMobileAudiobookTaskOwnerScope();
+        if (isRss) {
+          await audiobookApi.transcribeTrack(bookId, chapter.track_id);
+        } else {
+          await audiobookApi.transcribe(bookId, chapter.track_index);
+        }
+        if (bookQuery.data) {
+          await registerMobileAudiobookTranscriptionTask(
+            taskOwnerScope,
+            bookQuery.data,
+            chapter,
+          );
+        }
+        showNativeNotice({
+          message: t("content:audiobook.transcriptionBackground"),
+          tone: "success",
+          dedupeKey: `audiobook-transcript-${chapter.track_id}`,
+        });
+        await queryClient.invalidateQueries({
+          queryKey: ["audiobook-book-details", bookId],
+        });
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "audiobook.transcription.start",
+        });
+        showNativeNotice({
+          message: t("content:audiobook.transcriptionFailedMessage"),
+          tone: "warning",
+          dedupeKey: `audiobook-transcript-failed-${chapter.track_id}`,
+        });
+      } finally {
+        setTranscribingTracks((current) => {
+          const next = new Set(current);
+          next.delete(chapter.track_id);
+          return next;
+        });
+      }
+    },
+    [bookId, bookQuery.data, isRss, queryClient, router, t],
+  );
+
+  const chooseProgressConflict = useCallback(
+    async (choice: "device" | "server") => {
+      if (!progressRecord?.conflict) return;
+      const resolved = await audiobookProgressService.resolveConflict({
+        record: progressRecord,
+        choice,
       });
-      trackEvent({
-        event_name: "audiobook_seek",
-        module: "audiobook",
-        action: "seek",
-        source_type: "audiobook",
-        content_id: bookId,
-        position_seconds: nextSeconds,
-      });
-      return true;
+      queryClient.setQueryData<LocalAudiobookProgressRecord | null>(
+        ["audiobook-progress", bookId, origin],
+        resolved,
+      );
+      const selected =
+        choice === "server" ? progressRecord.conflict.server : resolved;
+      setChapterIndex(selected.trackIndex);
+      const selectedChapter =
+        chapters.find((chapter) => chapter.track_id === selected.trackId) ??
+        chapters.find((chapter) => chapter.track_index === selected.trackIndex);
+      if (!selectedChapter) return;
+      if (
+        playbackOwnsBook &&
+        audiobookPlayback.currentTrackId === selectedChapter.track_id
+      ) {
+        await audiobookPlaybackService.seek(selected.positionSeconds);
+      } else {
+        await startChapterPlayback(selectedChapter, selected.positionSeconds);
+      }
     },
     [
-      audiobookActivityResource,
+      audiobookPlayback.currentTrackId,
       bookId,
-      durationMillis,
-      persistProgressAt,
-      publishPlaybackPosition,
+      chapters,
+      origin,
+      playbackOwnsBook,
+      progressRecord,
+      queryClient,
+      startChapterPlayback,
     ],
   );
 
-  const handleSeekMillis = useCallback(
-    async (millis: number) => {
-      await seekTo(millis / 1000, "seek", "scrubber");
-    },
-    [seekTo],
-  );
+  useEffect(() => {
+    if (
+      !bookQuery.data?.chapters.some((chapter) =>
+        ["preparing", "queued", "generating"].includes(
+          chapter.transcript_status,
+        ),
+      )
+    ) {
+      return;
+    }
+    const timer = setInterval(
+      () =>
+        void queryClient.invalidateQueries({
+          queryKey: ["audiobook-book-details", bookId],
+        }),
+      4000,
+    );
+    return () => clearInterval(timer);
+  }, [bookId, bookQuery.data?.chapters, queryClient]);
 
-  const handleSkipBy = useCallback(
-    (seconds: number) => {
-      void seekTo(
-        latestPositionSecondsRef.current + seconds,
-        "skip",
-        seconds < 0 ? "skip_back" : "skip_forward",
-      );
-    },
-    [seekTo],
-  );
-
-  const onMarkAsKnown = useCallback(
-    async (word: string) => {
-      try {
-        const mastery = await lexicalMasteryApi.set({
-          text: word,
-          mastered: true,
-        });
-        recordLookupInteraction({
-          type: "vocabulary_mastery_changed",
-          mastered: true,
-        });
-        setSessionKnownWords((previous) =>
-          new Set(previous).add(mastery.canonical_text),
-        );
-        closeInspector();
-      } catch (error) {
-        const feedback = getMobileActionFailureFeedback(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "content:audiobook.wordKnownTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "content:audiobook.wordKnownMessage",
-            ),
-          },
-          { operation: "audiobook.lexical_mastery.mark_known" },
-        );
-        void showNativeAlert({
-          title: feedback.titleDescriptor,
-          message: feedback.messageDescriptor,
-        });
-      }
-    },
-    [closeInspector, recordLookupInteraction],
-  );
-
-  const onAddToReview = useCallback(
-    async (word: string) => {
-      try {
-        await lexicalMasteryApi.set({ text: word, mastered: false });
-        recordLookupInteraction({ type: "vocabulary_review_enrolled" });
-        closeInspector();
-      } catch (error) {
-        const feedback = getMobileActionFailureFeedback(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "content:audiobook.wordReviewTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "content:audiobook.wordReviewMessage",
-            ),
-          },
-          { operation: "audiobook.lexical_mastery.add_to_review" },
-        );
-        void showNativeAlert({
-          title: feedback.titleDescriptor,
-          message: feedback.messageDescriptor,
-        });
-      }
-    },
-    [closeInspector, recordLookupInteraction],
-  );
-
-  const renderTranscriptSegment = useCallback(
-    ({ item: segment, index }: ListRenderItemInfo<SubtitleSegment>) => (
-      <TouchableOpacity
-        className={`p-3 rounded-lg mb-2 border ${
-          index === activeSegmentIndex
-            ? "border-action-primary-bg"
-            : "bg-surface-card border-border-default"
-        }`}
-        style={
-          index === activeSegmentIndex
-            ? nativeWindFallbacks.primarySoft
-            : nativeWindFallbacks.borderDefault
-        }
-        onPress={() =>
-          void seekTo(segment.startTime, "touch", "transcript_segment")
-        }
-      >
-        {renderSegmentText(segment.text, index)}
-      </TouchableOpacity>
-    ),
-    [activeSegmentIndex, nativeWindFallbacks, renderSegmentText, seekTo],
-  );
-
-  const loadFailure = getMobileActionFailureFeedback(error, {
-    titleDescriptor: describeMessage("content:audiobook.readerUnavailable"),
-    messageDescriptor: describeMessage("content:audiobook.openFailed"),
-  });
-
-  if (!bookId) {
-    return null;
-  }
-
-  if (isLoading) {
+  if (!bookId) return null;
+  if (!book && (bookQuery.isLoading || downloadsQuery.isLoading)) {
     return (
-      <View
-        className="flex-1 justify-center items-center bg-surface-canvas"
-        style={surfaces.page}
+      <SafeAreaView
+        className="flex-1 items-center justify-center bg-surface-canvas"
+        style={{ backgroundColor: colors.surface.canvas }}
       >
-        <ActivityIndicator color={colors.text.primary} size="large" />
-      </View>
+        <Stack.Screen options={{ headerShown: false }} />
+        <ActivityIndicator color={colors.action.primaryBg} size="large" />
+      </SafeAreaView>
     );
   }
-
-  if (!data) {
+  if (!book) {
     return (
-      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
-        <View className="flex-1 justify-center items-center px-6">
-          <Text className="text-action-destructive-bg font-bold mb-2">
-            {formatMessage(loadFailure.titleDescriptor)}
+      <SafeAreaView
+        className="flex-1 items-center justify-center bg-surface-canvas px-6"
+        style={{ backgroundColor: colors.surface.canvas }}
+      >
+        <Stack.Screen options={{ headerShown: false }} />
+        <Text className="text-text-primary text-lg font-bold text-center">
+          {t("content:audiobook.readerUnavailable")}
+        </Text>
+        <Text className="mt-2 text-text-muted text-center">
+          {t("content:audiobook.openFailed")}
+        </Text>
+        <TouchableOpacity
+          className="mt-5 min-h-11 rounded-xl bg-action-primary-bg px-5 items-center justify-center"
+          onPress={() => void bookQuery.refetch()}
+        >
+          <Text className="text-text-inverse font-bold">
+            {t("common:actions.retry")}
           </Text>
-          <Text
-            accessibilityLiveRegion="polite"
-            accessibilityRole="alert"
-            className="text-text-muted text-center"
-          >
-            {formatMessage(loadFailure.messageDescriptor)}
-          </Text>
-          <View className="mt-4 flex-row gap-3">
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={() => void refetch()}
-              className="bg-action-primary-bg px-4 py-3 rounded-lg"
-            >
-              <Text className="font-semibold text-text-inverse">
-                {t("common:actions.retry")}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              className="border border-border-default bg-surface-card px-4 py-3 rounded-lg"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="font-semibold text-text-primary">
-                {t("common:actions.back")}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        </TouchableOpacity>
       </SafeAreaView>
     );
   }
 
-  return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
-      <Stack.Screen options={{ headerShown: false }} />
+  const coverSource =
+    currentDownload?.artworkStorageRef ??
+    downloadsQuery.data?.find((record) => record.artworkStorageRef)
+      ?.artworkStorageRef ??
+    (book.cover_image_url ? absoluteMediaUrl(book.cover_image_url) : null);
+  const downloadedCount = downloadsQuery.data?.length ?? 0;
+  const allDownloaded =
+    chapters.length > 0 &&
+    chapters.every((chapter) => downloadsByTrack.has(chapter.track_id));
+  const batchActive = activeDownloadIds.length > 0;
 
+  return (
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={{ backgroundColor: colors.surface.canvas }}
+    >
+      <Stack.Screen options={{ headerShown: false }} />
       <View
-        className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
+        className="h-14 flex-row items-center border-b border-border-default px-3"
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity
-          accessibilityLabel={t("common:actions.back")}
-          accessibilityRole="button"
+          accessibilityLabel={t("content:audiobook.backToAudiobooks")}
           onPress={() => router.back()}
-          className="p-2 -ml-2"
+          className="min-h-11 min-w-11 items-center justify-center"
         >
-          <ChevronLeft size={24} color={colors.text.secondary} />
+          <ChevronLeft size={24} color={colors.text.primary} />
         </TouchableOpacity>
         <Text
-          className="text-text-primary font-bold ml-2 flex-1"
+          className="flex-1 text-text-primary text-base font-bold"
           numberOfLines={1}
         >
-          {data.title}
+          {book.title}
         </Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={t("content:audiobook.chapters")}
+          onPress={() => setChaptersOpen(true)}
+          className="min-h-11 flex-row items-center justify-center gap-2 rounded-xl border border-border-default px-3"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <ListMusic size={17} color={colors.text.secondary} />
+          <Text className="text-text-secondary text-sm font-bold">
+            {t("content:audiobook.chapters")}
+          </Text>
+        </TouchableOpacity>
       </View>
 
-      {subtitleUpdates.data.status === "failed" && (
-        <View className="flex-row items-center justify-between gap-3 px-4 py-2">
-          <Text
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-            className="flex-1 text-text-muted"
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {coverSource ? (
+          <Image
+            source={coverSource}
+            contentFit="contain"
+            transition={120}
+            style={[
+              styles.cover,
+              {
+                backgroundColor: colors.surface.card,
+                borderColor: colors.border.default,
+              },
+            ]}
+          />
+        ) : (
+          <View
+            style={[
+              styles.cover,
+              styles.coverPlaceholder,
+              {
+                backgroundColor: colors.surface.card,
+                borderColor: colors.border.default,
+              },
+            ]}
           >
-            {t("content:audiobook.transcriptionJobFailed")}
+            <Headphones size={58} color={colors.text.muted} />
+          </View>
+        )}
+        <View className="mt-5 flex-row items-center justify-center gap-2">
+          {isRss ? <Rss size={14} color={colors.text.muted} /> : null}
+          <Text className="text-text-muted text-xs font-bold uppercase tracking-wider">
+            {book.provenance_label || t("content:audiobook.singular")}
           </Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            disabled={isTranscribing}
-            accessibilityLabel={t("common:actions.retry")}
-            onPress={() => void handleTranscribe()}
-          >
-            <Text className="font-semibold text-action-primary-bg">
-              {t("common:actions.retry")}
-            </Text>
-          </TouchableOpacity>
         </View>
-      )}
-
-      {(error || subtitleUpdates.data.error) && (
-        <View className="flex-row items-center justify-between gap-3 px-4 py-2">
-          <Text
-            accessibilityLiveRegion="polite"
-            className="flex-1 text-text-muted"
-          >
-            {t("player:errors.refreshContentMessage")}
+        <Text className="mt-2 text-text-primary text-3xl font-bold text-center">
+          {book.title}
+        </Text>
+        {book.author ? (
+          <Text className="mt-2 text-text-secondary text-base text-center">
+            {book.author}
           </Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            onPress={() => void refetch()}
-          >
-            <Text className="font-semibold text-action-primary-bg">
-              {t("common:actions.retry")}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
+        ) : null}
+        {currentChapter ? (
+          <Text className="mt-4 text-text-secondary text-sm font-bold text-center">
+            {currentChapter.title} ·{" "}
+            {formatter.formatNumber(currentChapter.display_order + 1)} /{" "}
+            {formatter.formatNumber(chapters.length)}
+          </Text>
+        ) : null}
 
-      {tracks.length > 1 && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          className="px-4 py-3 border-b border-border-default"
-          style={nativeWindFallbacks.borderBottomDefault}
-          contentContainerStyle={{ paddingRight: 16 }}
+        <View
+          testID="audiobook-book-actions"
+          className="mt-6 min-h-12 flex-row flex-wrap items-center justify-center gap-2"
         >
-          {tracks.map((item) => (
+          {isRss && book.subscribed !== false && book.feed_id ? (
             <TouchableOpacity
-              key={item.index}
-              onPress={() => setTrack(item.index)}
-              className={`mr-2 px-3 py-2 rounded-lg border ${
-                item.index === track
-                  ? "border-action-primary-bg"
-                  : "bg-surface-card border-border-default"
+              accessibilityRole="button"
+              accessibilityLabel={t("content:audiobook.unsubscribe")}
+              className={`h-11 min-w-24 items-center justify-center rounded-xl border px-3 ${
+                confirmation === "unsubscribe"
+                  ? "border-action-destructive-bg"
+                  : "border-border-default"
               }`}
               style={
-                item.index === track
-                  ? nativeWindFallbacks.primarySelected
+                confirmation === "unsubscribe"
+                  ? nativeWindFallbacks.borderDestructive
                   : nativeWindFallbacks.borderDefault
               }
+              onPress={() => {
+                if (confirmation !== "unsubscribe") {
+                  setConfirmation("unsubscribe");
+                  return;
+                }
+                void audiobookApi
+                  .unsubscribeFeed(book.feed_id!)
+                  .then(() =>
+                    queryClient.invalidateQueries({
+                      queryKey: ["audiobook-book-details", bookId],
+                    }),
+                  )
+                  .finally(() => setConfirmation(null));
+              }}
             >
               <Text
-                className={`text-xs font-bold ${
-                  item.index === track
-                    ? "text-action-primary-bg"
+                className={`text-sm font-bold ${
+                  confirmation === "unsubscribe"
+                    ? "text-action-destructive-bg"
                     : "text-text-secondary"
                 }`}
               >
-                {item.title ||
-                  t("content:audiobook.track", {
-                    number: formatter.formatNumber(item.index + 1),
-                  })}
+                {confirmation === "unsubscribe"
+                  ? t("content:audiobook.confirmUnsubscribe")
+                  : t("content:audiobook.subscribed")}
               </Text>
             </TouchableOpacity>
-          ))}
-        </ScrollView>
-      )}
-
-      <AudiobookPlaybackControls
-        durationMillis={durationMillis}
-        isBuffering={isBuffering}
-        isPlaying={isPlaying}
-        isTranscribing={
-          isTranscribing ||
-          ["queued", "running"].includes(subtitleUpdates.data.status ?? "")
-        }
-        livePositionMillis={livePositionMillis}
-        onSeek={handleSeekMillis}
-        onSkipBy={handleSkipBy}
-        onTogglePlay={() => void togglePlay()}
-        onTranscribe={() => void handleTranscribe()}
-        positionMillis={positionMillis}
-      />
-
-      {playbackSetupFailed ? (
-        <View
-          className="mx-4 mt-3 items-center rounded-xl border border-border-default bg-surface-card p-4"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <Text
-            accessibilityLiveRegion="polite"
-            accessibilityRole="alert"
-            className="text-text-muted text-center text-sm"
-          >
-            {t("content:audiobook.audioPrepareFailed")}
-          </Text>
+          ) : null}
           <TouchableOpacity
             accessibilityRole="button"
-            className="mt-3 rounded-lg border border-border-default px-4 py-2"
-            style={nativeWindFallbacks.borderDefault}
-            onPress={() => {
-              if (mediaAccessQuery.error) void mediaAccessQuery.refetch();
-              setPlaybackSetupGeneration((generation) => generation + 1);
-            }}
+            accessibilityLabel={t(
+              player.isAudioPlaying
+                ? "content:audiobook.pauseAudiobook"
+                : "content:audiobook.playAudiobook",
+            )}
+            disabled={!currentChapter || player.isAudioBuffering}
+            onPress={() => void player.toggleAudioPlay()}
+            className="h-11 w-11 items-center justify-center rounded-xl bg-action-primary-bg disabled:opacity-50"
           >
-            <Text className="text-text-primary text-sm font-semibold">
-              {t("content:audiobook.tryAudioAgain")}
+            {player.isAudioBuffering ? (
+              <ActivityIndicator color={colors.text.inverse} />
+            ) : player.isAudioPlaying ? (
+              <Pause size={21} color={colors.text.inverse} />
+            ) : (
+              <Play size={21} color={colors.text.inverse} />
+            )}
+          </TouchableOpacity>
+          {isRss && bookQuery.data ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={
+                batchActive
+                  ? t("common:actions.cancel")
+                  : t("content:audiobook.downloadBook")
+              }
+              disabled={!batchActive && allDownloaded}
+              onPress={() => {
+                if (batchActive) {
+                  void Promise.all(
+                    activeDownloadIds.map((trackId) =>
+                      audiobookDownloadService.cancel(book.id, trackId),
+                    ),
+                  ).then(() => setDownloadTasks({}));
+                } else {
+                  void startBookDownload();
+                }
+              }}
+              className="h-11 w-11 items-center justify-center rounded-xl border border-border-default disabled:opacity-40"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              {batchActive ? (
+                <X size={20} color={colors.text.secondary} />
+              ) : (
+                <Download size={20} color={colors.text.secondary} />
+              )}
+            </TouchableOpacity>
+          ) : null}
+          {isRss && downloadedCount > 0 ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={t("content:audiobook.removeDownloads")}
+              onPress={() => {
+                if (confirmation !== "remove") {
+                  setConfirmation("remove");
+                  return;
+                }
+                void (
+                  playbackOwnsBook
+                    ? audiobookPlaybackService.stop()
+                    : Promise.resolve()
+                )
+                  .then(() => audiobookDownloadService.removeBook(book.id))
+                  .then(() => setDownloadGeneration((value) => value + 1))
+                  .finally(() => setConfirmation(null));
+              }}
+              className={`h-11 min-w-11 items-center justify-center rounded-xl border px-3 ${
+                confirmation === "remove"
+                  ? "border-action-destructive-bg"
+                  : "border-border-default"
+              }`}
+              style={
+                confirmation === "remove"
+                  ? nativeWindFallbacks.borderDestructive
+                  : nativeWindFallbacks.borderDefault
+              }
+            >
+              {confirmation === "remove" ? (
+                <Text className="text-action-destructive-bg text-sm font-bold">
+                  {t("content:audiobook.confirmRemoveDownloads")}
+                </Text>
+              ) : (
+                <Trash2 size={20} color={colors.text.secondary} />
+              )}
+            </TouchableOpacity>
+          ) : null}
+        </View>
+        {confirmation ? (
+          <Text className="mt-2 px-5 text-text-muted text-xs text-center">
+            {confirmation === "unsubscribe"
+              ? t("content:audiobook.unsubscribeRetainsDownloads")
+              : t("content:audiobook.removeRetainsLearning")}
+          </Text>
+        ) : null}
+        {progressRecord?.conflict ? (
+          <View
+            accessibilityLiveRegion="polite"
+            className="mt-4 w-full max-w-xl rounded-2xl border border-status-warning-fg bg-surface-card p-4"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Text className="text-text-primary text-sm font-bold">
+              {t("content:audiobook.progressConflictTitle")}
             </Text>
+            <Text className="mt-1 text-text-secondary text-xs">
+              {t("content:audiobook.progressConflictDescription")}
+            </Text>
+            <View className="mt-3 flex-row flex-wrap gap-2">
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void chooseProgressConflict("device")}
+                className="min-h-11 justify-center rounded-xl bg-action-primary-bg px-3"
+              >
+                <Text className="text-text-inverse text-sm font-bold">
+                  {t("content:audiobook.useDevicePosition", {
+                    position: formatProgressTime(
+                      progressRecord.positionSeconds,
+                    ),
+                  })}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void chooseProgressConflict("server")}
+                className="min-h-11 justify-center rounded-xl border border-border-default px-3"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <Text className="text-text-primary text-sm font-bold">
+                  {t("content:audiobook.useSyncedPosition", {
+                    position: formatProgressTime(
+                      progressRecord.conflict.server.positionSeconds,
+                    ),
+                  })}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+        {book.description ? (
+          <Text className="mt-6 max-w-xl text-text-secondary text-sm leading-6 text-center">
+            {book.description}
+          </Text>
+        ) : null}
+      </ScrollView>
+
+      <View
+        className="border-t border-border-default bg-surface-card px-4 pb-3 pt-3"
+        style={nativeWindFallbacks.borderTopDefault}
+      >
+        <Text
+          className="mb-2 text-text-primary text-sm font-bold"
+          numberOfLines={1}
+        >
+          {currentChapter?.title ?? book.title}
+        </Text>
+        <PlaybackSeekBar
+          accessibilityLabel={t("content:audiobook.seek")}
+          durationMillis={player.audioDurationMillis}
+          onSeek={(millis) => {
+            void player.seekAudio(millis / 1000);
+          }}
+          positionMillis={player.audioPositionMillis}
+          syncBlocked={player.isAudioBuffering}
+          testIDPrefix="audiobook-book-seek"
+        />
+        <View className="mb-1 flex-row justify-between">
+          <Text className="text-text-muted text-xs">
+            {formatter.formatDuration(Math.floor(player.currentAudioSeconds), {
+              maxUnits: 2,
+              unitDisplay: "narrow",
+            })}
+          </Text>
+          <Text className="text-text-muted text-xs">
+            {formatter.formatDuration(Math.floor(player.totalAudioSeconds), {
+              maxUnits: 2,
+              unitDisplay: "narrow",
+            })}
+          </Text>
+        </View>
+        <PodcastPlaybackTransport>
+          <PodcastSkipButton
+            direction="back"
+            label={t("content:audiobook.skipBack")}
+            onPress={() => {
+              void player.seekAudio(player.currentAudioSeconds - 10);
+            }}
+          />
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={t(
+              player.isAudioPlaying
+                ? "content:audiobook.pauseAudiobook"
+                : "content:audiobook.playAudiobook",
+            )}
+            disabled={!currentChapter || player.isAudioBuffering}
+            onPress={() => void player.toggleAudioPlay()}
+            className="h-14 w-14 items-center justify-center rounded-full bg-action-primary-bg disabled:opacity-50"
+          >
+            {player.isAudioBuffering ? (
+              <ActivityIndicator color={colors.text.inverse} />
+            ) : player.isAudioPlaying ? (
+              <Pause size={28} color={colors.text.inverse} />
+            ) : (
+              <Play size={28} color={colors.text.inverse} />
+            )}
+          </TouchableOpacity>
+          <PodcastSkipButton
+            direction="forward"
+            label={t("content:audiobook.skipForward")}
+            onPress={() => {
+              void player.seekAudio(player.currentAudioSeconds + 15);
+            }}
+          />
+        </PodcastPlaybackTransport>
+        <View className="mt-2 flex-row justify-center">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("content:audiobook.playbackSpeed")}
+            onPress={() => {
+              const currentIndex = PLAYBACK_RATES.findIndex(
+                (rate) => rate === audiobookPlayback.playbackRate,
+              );
+              const next =
+                PLAYBACK_RATES[(currentIndex + 1) % PLAYBACK_RATES.length];
+              audiobookPlaybackService.setPlaybackRate(next);
+            }}
+            className="min-h-11 min-w-16 items-center justify-center rounded-xl border border-border-default px-3"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Text className="text-text-secondary text-sm font-bold">
+              {audiobookPlayback.playbackRate}×
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <NativeBottomSheet
+        visible={chaptersOpen}
+        onDismiss={() => setChaptersOpen(false)}
+        snapPoints={["94%"]}
+        showDragIndicator
+        testID="audiobook-chapters-sheet"
+      >
+        <View
+          className="flex-row items-center border-b border-border-default px-4 pb-3"
+          style={nativeWindFallbacks.borderBottomDefault}
+        >
+          <View className="flex-1">
+            <Text className="text-text-primary text-lg font-bold">
+              {t("content:audiobook.chapters")}
+            </Text>
+            <Text className="mt-0.5 text-text-muted text-xs">
+              {t("content:audiobook.downloadCoverage", {
+                completed: formatter.formatNumber(downloadedCount),
+                total: formatter.formatNumber(chapters.length),
+              })}
+            </Text>
+          </View>
+          <TouchableOpacity
+            accessibilityLabel={t("content:audiobook.closeChapters")}
+            onPress={() => setChaptersOpen(false)}
+            className="h-11 w-11 items-center justify-center"
+          >
+            <X size={22} color={colors.text.secondary} />
           </TouchableOpacity>
         </View>
-      ) : null}
-
-      <FlatList
-        data={segments}
-        keyExtractor={(segment, index) => `${segment.startTime}-${index}`}
-        className="flex-1"
-        contentContainerStyle={{
-          paddingHorizontal: 16,
-          paddingTop: 16,
-          paddingBottom: 30,
-        }}
-        ListEmptyComponent={
-          <Text className="text-text-muted text-center mt-10">
-            {t("content:audiobook.noSubtitles")}
-          </Text>
-        }
-        renderItem={renderTranscriptSegment}
-      />
-
-      <DictionaryModal
-        visible={!!selectedWord}
-        onClose={closeInspector}
-        inspectorData={inspectorData}
-        contextExplanation={contextExplanation}
-        explanationStore={explanationStore}
-        isInspecting={isInspecting}
-        onRetryDictionary={retryDictionary}
-        isExplaining={isExplaining}
-        selectedWord={selectedWord}
-        explainStyle={explainStyle}
-        generatedImage={generatedImage}
-        isGeneratingImage={isGeneratingImage}
-        imagePrompt={imagePrompt}
-        onExplainStyle={changeExplainStyle}
-        onGenerateImage={generateImage}
-        onMarkAsKnown={onMarkAsKnown}
-        onAddToReview={onAddToReview}
-        onPlayAudio={() => {}}
-        onLookupInteraction={recordLookupInteraction}
-        onLookupTerm={(term, origin) =>
-          handleAudiobookWordPress(
-            term,
-            currentSentenceContext || term,
-            activitySegmentIndex ?? Math.max(0, activeSegmentIndex),
-            term,
-            origin,
-          )
-        }
-        currentSentenceContext={currentSentenceContext}
-        contextualLookupSessionKey={contextualLookupSession?.key}
-        conversation={contextualLookupSession ? conversation : undefined}
-      />
+        <FlatList
+          data={chapters}
+          keyExtractor={(chapter) => chapter.track_id}
+          contentContainerStyle={styles.chapterList}
+          renderItem={({ item: chapter }) => {
+            const downloaded = downloadsByTrack.has(chapter.track_id);
+            const task = downloadTasks[chapter.track_id];
+            const pending =
+              task?.status === "preparing" || task?.status === "downloading";
+            const transcribing =
+              transcribingTracks.has(chapter.track_id) ||
+              ["preparing", "queued", "generating"].includes(
+                chapter.transcript_status,
+              );
+            return (
+              <View
+                style={[
+                  styles.chapterRow,
+                  {
+                    borderBottomColor: colors.border.default,
+                    backgroundColor:
+                      chapter.track_id === currentChapter?.track_id
+                        ? colors.surface.subtle
+                        : colors.surface.card,
+                  },
+                ]}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={chapter.availability !== "available"}
+                  onPress={() => void chooseChapter(chapter, true)}
+                  style={styles.chapterMain}
+                >
+                  <View style={styles.chapterPlayIcon}>
+                    {chapter.track_id === currentChapter?.track_id &&
+                    player.isAudioPlaying ? (
+                      <Pause size={17} color={colors.text.secondary} />
+                    ) : (
+                      <Play size={17} color={colors.text.secondary} />
+                    )}
+                  </View>
+                  <View style={styles.chapterCopy}>
+                    <Text
+                      className="text-text-primary text-sm font-bold"
+                      numberOfLines={2}
+                    >
+                      {formatter.formatNumber(chapter.display_order + 1)} ·{" "}
+                      {chapter.title}
+                    </Text>
+                    <Text
+                      className="mt-1 text-text-muted text-xs"
+                      numberOfLines={2}
+                    >
+                      {downloadStateLabel(downloaded, task, t)} ·{" "}
+                      {chapter.transcript_status === "ready"
+                        ? t("content:audiobook.transcriptReady")
+                        : chapter.transcript_status === "failed"
+                          ? t(
+                              "content:audiobook.transcriptFailedAudioAvailable",
+                            )
+                          : t("content:audiobook.transcriptMissing")}
+                    </Text>
+                  </View>
+                </Pressable>
+                <View style={styles.chapterActions}>
+                  {isRss && bookQuery.data ? (
+                    downloaded ? (
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={t(
+                          "content:audiobook.removeChapterDownload",
+                          { title: chapter.title },
+                        )}
+                        className="h-11 w-11 items-center justify-center rounded-xl border border-border-default"
+                        style={nativeWindFallbacks.borderDefault}
+                        onPress={() =>
+                          void audiobookDownloadService
+                            .remove(book.id, chapter.track_id)
+                            .then(() =>
+                              setDownloadGeneration((value) => value + 1),
+                            )
+                        }
+                      >
+                        <Check size={19} color={colors.status.successFg} />
+                      </TouchableOpacity>
+                    ) : (
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          task?.status === "failed"
+                            ? t("content:audiobook.retryChapterDownload", {
+                                title: chapter.title,
+                              })
+                            : t("content:audiobook.downloadChapter", {
+                                title: chapter.title,
+                              })
+                        }
+                        disabled={pending}
+                        className="h-11 w-11 items-center justify-center rounded-xl border border-border-default disabled:opacity-50"
+                        style={nativeWindFallbacks.borderDefault}
+                        onPress={() => void startChapterDownload(chapter)}
+                      >
+                        {pending ? (
+                          <Loader2 size={19} color={colors.text.secondary} />
+                        ) : task?.status === "failed" ? (
+                          <RefreshCw size={19} color={colors.text.secondary} />
+                        ) : (
+                          <Download size={19} color={colors.text.secondary} />
+                        )}
+                      </TouchableOpacity>
+                    )
+                  ) : null}
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    disabled={transcribing}
+                    className="h-11 min-w-40 flex-row items-center justify-center gap-2 rounded-xl border border-border-default px-3 disabled:opacity-50"
+                    style={nativeWindFallbacks.borderDefault}
+                    onPress={() => void handleTranscript(chapter)}
+                  >
+                    {chapter.transcript_status === "ready" ? (
+                      <Headphones size={17} color={colors.text.secondary} />
+                    ) : transcribing ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.text.secondary}
+                      />
+                    ) : chapter.transcript_status === "failed" ? (
+                      <RefreshCw size={17} color={colors.text.secondary} />
+                    ) : (
+                      <FileText size={17} color={colors.text.secondary} />
+                    )}
+                    <Text className="text-text-secondary text-xs font-bold">
+                      {chapter.transcript_status === "ready"
+                        ? t("content:audiobook.intensiveListening")
+                        : transcribing
+                          ? t("content:audiobook.transcribing")
+                          : chapter.transcript_status === "failed"
+                            ? t("content:audiobook.retryTranscript")
+                            : t("content:audiobook.generateTranscript")}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            );
+          }}
+        />
+      </NativeBottomSheet>
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  content: {
+    alignItems: "center",
+    paddingBottom: 28,
+    paddingHorizontal: 24,
+    paddingTop: 30,
+  },
+  cover: {
+    aspectRatio: 0.75,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    maxWidth: 280,
+    overflow: "hidden",
+    width: "72%",
+  },
+  coverPlaceholder: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chapterList: {
+    paddingBottom: 24,
+  },
+  chapterRow: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  chapterMain: {
+    alignItems: "center",
+    flexDirection: "row",
+    minHeight: 48,
+  },
+  chapterPlayIcon: {
+    alignItems: "center",
+    justifyContent: "center",
+    width: 30,
+  },
+  chapterCopy: {
+    flex: 1,
+    minWidth: 0,
+    paddingLeft: 6,
+  },
+  chapterActions: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+    justifyContent: "flex-end",
+    marginTop: 8,
+  },
+});

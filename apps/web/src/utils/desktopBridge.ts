@@ -267,6 +267,12 @@ export type DesktopApi = {
   cancelPodcastEpisodeDownloadToPath?: (request: {
     transferId: string;
   }) => Promise<boolean>;
+  storeAudiobookDownload?: LumoraDesktopApi["storeAudiobookDownload"];
+  cancelAudiobookDownload?: LumoraDesktopApi["cancelAudiobookDownload"];
+  removeAudiobookDownload?: LumoraDesktopApi["removeAudiobookDownload"];
+  hasAudiobookDownload?: LumoraDesktopApi["hasAudiobookDownload"];
+  admitAudiobookDownloadOwner?: LumoraDesktopApi["admitAudiobookDownloadOwner"];
+  revokeAudiobookDownloadOwner?: LumoraDesktopApi["revokeAudiobookDownloadOwner"];
   readTextFile?: (filePath: string) => Promise<string | null>;
   readBinaryFile?: (
     filePath: string,

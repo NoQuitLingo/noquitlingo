@@ -97,10 +97,27 @@ const books = [
     id: "one",
     title: "Saved audiobook",
     author: "Author",
+    publisher: null,
+    description: null,
+    language: "en",
+    cover_image_url: null,
     track_count: 3,
     has_subtitles: true,
+    transcript_status: "completed",
+    canonical_id: null,
+    managed: false,
+    subscribed: true,
+    provenance_label: "RSS",
+    feed_id: 1,
+    source_kind: "rss",
   },
 ];
+const audiobooks = {
+  items: books,
+  total: books.length,
+  limit: 100,
+  offset: 0,
+};
 const comics = {
   items: [
     {
@@ -154,7 +171,7 @@ describe.each([
     mocks.cache = new ClientReadCache(storage);
     mocks.cache.setScope("https://backend.test|alice");
     mocks.request.mockImplementation(async (path: string) =>
-      Response.json(path.includes("catalog/comic") ? comics : books),
+      Response.json(path.includes("catalog/comic") ? comics : audiobooks),
     );
     const view = await mount(Screen);
     await flush();
@@ -179,7 +196,7 @@ describe.each([
     );
     expect(getActiveNativeNotice()?.placement).toBe("bottom");
     mocks.request.mockImplementation(async (path: string) =>
-      Response.json(path.includes("catalog/comic") ? comics : books),
+      Response.json(path.includes("catalog/comic") ? comics : audiobooks),
     );
     fireEvent(screen.UNSAFE_getByType(FlatList), "refresh");
     await flush();
@@ -196,7 +213,7 @@ describe.each([
     mocks.cache = new ClientReadCache(createMemoryCacheStorage());
     mocks.cache.setScope("alice");
     const reply = (path: string) =>
-      Response.json(path.includes("catalog/comic") ? comics : books);
+      Response.json(path.includes("catalog/comic") ? comics : audiobooks);
     mocks.request.mockImplementation(async (path: string) => reply(path));
     await mount(Screen);
     await flush();
@@ -234,7 +251,7 @@ describe.each([
     mocks.cache = new ClientReadCache(createMemoryCacheStorage());
     mocks.cache.setScope("alice");
     mocks.request.mockImplementation(async (path: string) =>
-      Response.json(path.includes("catalog/comic") ? comics : books),
+      Response.json(path.includes("catalog/comic") ? comics : audiobooks),
     );
     await mount(Screen);
     await flush();
@@ -256,7 +273,7 @@ describe.each([
     mocks.cache = new ClientReadCache(createMemoryCacheStorage());
     mocks.cache.setScope("alice");
     mocks.request.mockImplementation(async (path: string) =>
-      Response.json(path.includes("catalog/comic") ? comics : books),
+      Response.json(path.includes("catalog/comic") ? comics : audiobooks),
     );
     await mount(Screen);
     await flush();

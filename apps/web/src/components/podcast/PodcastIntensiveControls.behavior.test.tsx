@@ -15,6 +15,51 @@ import {
 afterEach(cleanup);
 
 describe("PodcastIntensiveHeader", () => {
+  it("keeps the Podcast back label by default and accepts a chapter label", () => {
+    const onBack = vi.fn();
+    const onChapters = vi.fn();
+    const props = {
+      title: "Chapter 1",
+      feedTitle: "Huckleberry Finn",
+      menuOpen: false,
+      transcriptVisibility: "mask" as const,
+      onBack,
+      onToggleMenu: vi.fn(),
+      onCloseMenu: vi.fn(),
+      onOpenShortcutMap: vi.fn(),
+      onTranscriptVisibilityChange: vi.fn(),
+      replayEnabled: true,
+      replayCount: 2,
+      revealContextOnFinalReplay: true,
+      subtitleOffsetLabel: "0.00s",
+      keymapMode: "standard" as const,
+      onSetReplayEnabled: vi.fn(),
+      onSetReplayCount: vi.fn(),
+      onSetRevealContextOnFinalReplay: vi.fn(),
+      onAdjustSubtitleOffset: vi.fn(),
+      onResetSubtitleOffset: vi.fn(),
+      onSetKeymapMode: vi.fn(),
+    };
+    const view = render(<PodcastIntensiveHeader {...props} />);
+    expect(
+      screen.getByRole("button", { name: "Back to episode" }),
+    ).toBeVisible();
+    view.rerender(
+      <PodcastIntensiveHeader
+        {...props}
+        backLabel="Back to listening"
+        navigationActions={<button onClick={onChapters}>Chapters</button>}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Back to listening" }));
+    expect(onBack).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
+    expect(onChapters).toHaveBeenCalledOnce();
+    expect(
+      screen.queryByRole("button", { name: "Back to episode" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("renders an opaque Session Tools panel wired to persisted preferences", () => {
     const onSetReplayEnabled = vi.fn();
     const onSetReplayCount = vi.fn();

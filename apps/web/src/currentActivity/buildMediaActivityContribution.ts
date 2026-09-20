@@ -47,8 +47,11 @@ function resourceType(sourceType: string | undefined): string {
 export function buildMediaActivityContribution(
   input: BuildMediaActivityContributionInput,
 ): ActivityContributionV1 | null {
+  const parentContentId = String(input.contentId || input.content?.id || "");
   const contentId = String(
-    input.content?.metadata?.episode_id ||
+    (input.sourceType === "audiobook"
+      ? input.content?.metadata?.track_id
+      : input.content?.metadata?.episode_id) ||
       input.content?.id ||
       input.contentId ||
       "",
@@ -70,6 +73,7 @@ export function buildMediaActivityContribution(
       type: resourceType(input.sourceType),
       id: contentId,
       title,
+      sourceId: input.sourceType === "audiobook" ? parentContentId : undefined,
       sourceTitle: feedTitle,
     },
     sourceType: input.sourceType,

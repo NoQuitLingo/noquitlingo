@@ -23,6 +23,12 @@ import type {
   DownloadPodcastEpisodeToPathRequest,
   CancelPodcastEpisodeDownloadToPathRequest,
   PodcastDownloadProgressPayload,
+  StoreDesktopAudiobookDownloadRequest,
+  DesktopAudiobookDownloadProgressPayload,
+  DesktopAudiobookDownloadResult,
+  CancelDesktopAudiobookDownloadRequest,
+  DesktopAudiobookDownloadStorageRequest,
+  DesktopAudiobookOwnerRequest,
   WriteTextFileRequest,
   EnsureLocalProfileRequest,
   DesktopLocalProfile,
@@ -245,6 +251,70 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     );
     return Boolean(result);
   },
+  storeAudiobookDownload: async (
+    request: StoreDesktopAudiobookDownloadRequest,
+    onProgress?: (payload: DesktopAudiobookDownloadProgressPayload) => void,
+  ) => {
+    const progressHandler = (
+      _event: Electron.IpcRendererEvent,
+      payload: unknown,
+    ) => {
+      if (!onProgress || !payload || typeof payload !== "object") return;
+      const progress = payload as DesktopAudiobookDownloadProgressPayload;
+      if (progress.transferId === request.transferId) onProgress(progress);
+    };
+    ipcRenderer.on(IPC_CHANNELS.audiobookDownloadProgress, progressHandler);
+    try {
+      const result = await ipcRenderer.invoke(
+        IPC_CHANNELS.audiobookDownloadStore,
+        request,
+      );
+      if (!result || typeof result !== "object") {
+        return {
+          ok: false,
+          errorCode: "write_failed",
+        } satisfies DesktopAudiobookDownloadResult;
+      }
+      return result as DesktopAudiobookDownloadResult;
+    } finally {
+      ipcRenderer.removeListener(
+        IPC_CHANNELS.audiobookDownloadProgress,
+        progressHandler,
+      );
+    }
+  },
+  cancelAudiobookDownload: async (
+    request: CancelDesktopAudiobookDownloadRequest,
+  ) =>
+    Boolean(
+      await ipcRenderer.invoke(IPC_CHANNELS.audiobookDownloadCancel, request),
+    ),
+  removeAudiobookDownload: async (
+    request: DesktopAudiobookDownloadStorageRequest,
+  ) =>
+    Boolean(
+      await ipcRenderer.invoke(IPC_CHANNELS.audiobookDownloadRemove, request),
+    ),
+  hasAudiobookDownload: async (
+    request: DesktopAudiobookDownloadStorageRequest,
+  ) =>
+    Boolean(
+      await ipcRenderer.invoke(IPC_CHANNELS.audiobookDownloadExists, request),
+    ),
+  admitAudiobookDownloadOwner: async (request: DesktopAudiobookOwnerRequest) =>
+    Boolean(
+      await ipcRenderer.invoke(
+        IPC_CHANNELS.audiobookDownloadAdmitOwner,
+        request,
+      ),
+    ),
+  revokeAudiobookDownloadOwner: async (request: DesktopAudiobookOwnerRequest) =>
+    Boolean(
+      await ipcRenderer.invoke(
+        IPC_CHANNELS.audiobookDownloadRevokeOwner,
+        request,
+      ),
+    ),
   getSettingsSnapshot: async () => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.getSettingsSnapshot);
     if (!result || typeof result !== "object") {

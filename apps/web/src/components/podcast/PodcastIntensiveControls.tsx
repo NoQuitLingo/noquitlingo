@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Bookmark,
@@ -381,6 +381,8 @@ export interface PodcastIntensiveHeaderProps extends PodcastSessionToolsPanelPro
   title: string;
   feedTitle: string;
   artworkUrl?: string;
+  backLabel?: string;
+  navigationActions?: ReactNode;
   menuOpen: boolean;
   transcriptVisibility: PodcastTranscriptVisibility;
   onBack: () => void;
@@ -395,6 +397,8 @@ export function PodcastIntensiveHeader({
   title,
   feedTitle,
   artworkUrl,
+  backLabel,
+  navigationActions,
   menuOpen,
   transcriptVisibility,
   onBack,
@@ -432,7 +436,7 @@ export function PodcastIntensiveHeader({
         <button
           type="button"
           onClick={onBack}
-          aria-label={t("podcast:intensive.backToEpisode")}
+          aria-label={backLabel ?? t("podcast:intensive.backToEpisode")}
           className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${focusRingClass}`}
         >
           <BackArrowIcon className="h-4 w-4" />
@@ -447,6 +451,7 @@ export function PodcastIntensiveHeader({
           </h1>
         </div>
 
+        {navigationActions}
         <PodcastTranscriptVisibilityControl
           value={transcriptVisibility}
           onChange={onTranscriptVisibilityChange}

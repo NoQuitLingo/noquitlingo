@@ -92,29 +92,35 @@ describe("audiobook progress helpers", () => {
     expect(getAudiobookProgressPercent(5_000, 10_000)).toBe(50);
   });
 
-  it("keeps the mobile audiobook page on the dedicated progress endpoint", () => {
-    const source = readFileSync(
+  it("keeps the mobile audiobook page on the durable progress service", () => {
+    const pageSource = readFileSync(
       join(__dirname, "..", "..", "..", "app", "audiobook", "[bookId].tsx"),
       "utf8",
     );
+    const serviceSource = readFileSync(
+      join(__dirname, "..", "..", "services", "AudiobookProgressService.ts"),
+      "utf8",
+    );
 
-    expect(source).toContain("audiobookApi.getProgress");
-    expect(source).toContain("audiobookApi.putProgress");
-    expect(source).not.toContain("contentProgressApi.getProgress");
-    expect(source).not.toContain("contentProgressApi.putProgress");
+    expect(pageSource).toContain("audiobookProgressQueryOptions");
+    expect(pageSource).toContain("audiobookProgressService.resolveConflict");
+    expect(serviceSource).toContain("audiobookApi.getProgress");
+    expect(serviceSource).toContain("audiobookApi.putProgress");
+    expect(pageSource).not.toContain("contentProgressApi");
   });
 
-  it("does not rebuild the mobile player from live progress cache updates", () => {
+  it("keeps app-lived playback setup independent of live progress updates", () => {
     const source = readFileSync(
       join(__dirname, "..", "..", "..", "app", "audiobook", "[bookId].tsx"),
       "utf8",
     );
-    const setupEffectMatch = source.match(
-      /setup\(\)\.catch\([\s\S]*?\n\s*}, \[([^\]]*)\]\);/,
+    const startCallback = source.match(
+      /const startChapterPlayback = useCallback\([\s\S]*?\s*\[([^\]]*)\],\s*\);/,
     );
 
-    expect(setupEffectMatch?.[1]).not.toContain("progressQuery.data");
-    expect(setupEffectMatch?.[1]).not.toContain("resumeSeconds");
-    expect(source).toContain("progressDataRef.current = progressQuery.data");
+    expect(startCallback?.[1]).toBeDefined();
+    expect(startCallback?.[1]).not.toContain("progressRecord");
+    expect(source).toContain("audiobookPlaybackService.playBook");
+    expect(source).toContain("initialResumeRef.current");
   });
 });

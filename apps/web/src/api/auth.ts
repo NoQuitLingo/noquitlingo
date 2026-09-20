@@ -37,6 +37,8 @@ import {
   getDesktopLocalAuthRuntime,
   setDesktopLocalAuthRuntime,
 } from "../utils/desktopLocalAuthRuntime";
+import { retireActiveWebAudioOwner } from "../services/WebAudioOwnership";
+import { signalAudiobookOwnerRevocation } from "../services/audiobookOwnerFence";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
 const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
@@ -98,7 +100,10 @@ function bindAuthSessionScope(storage?: StorageLike): void {
             account.id,
           )
         : null;
-  if (scope === authService.getSessionScope()) return;
+  const previousScope = authService.getSessionScope();
+  if (scope === previousScope) return;
+  signalAudiobookOwnerRevocation(previousScope);
+  retireActiveWebAudioOwner();
   // AuthProvider enables the new scope only after verified/cached-lease admission.
   getWebClientCache().setScope(null);
   authService.setSessionScope(scope);
@@ -118,6 +123,8 @@ export async function bindDesktopLocalAuthProfile(
     return;
   }
 
+  signalAudiobookOwnerRevocation(authService.getSessionScope());
+  retireActiveWebAudioOwner();
   authService.invalidateRuntime();
   setDesktopLocalAuthRuntime(null);
   bindLocalProfileTokenStorage();
@@ -339,6 +346,8 @@ export function activateAccountById(
     return "";
   }
 
+  signalAudiobookOwnerRevocation(authService.getSessionScope());
+  retireActiveWebAudioOwner();
   authService.invalidateRuntime();
   getWebClientCache().setScope(null);
   setActiveAccount(accountId, resolvedStorage);
@@ -374,8 +383,11 @@ export function removeAccountById(
       .forgetCachedSession(scope, resolvedStorage)
       .catch(() => undefined);
   }
-  if (readAccountRegistry(resolvedStorage).activeAccountId === accountId)
+  if (readAccountRegistry(resolvedStorage).activeAccountId === accountId) {
+    signalAudiobookOwnerRevocation(authService.getSessionScope());
+    retireActiveWebAudioOwner();
     authService.invalidateRuntime();
+  }
   const registry = removeAccountProfile(accountId, resolvedStorage);
   syncLegacyTokenFromActiveAccount(resolvedStorage);
   const origin = getResolvedBackendOriginFromStorage(resolvedStorage);

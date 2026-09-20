@@ -8,6 +8,7 @@ import { MobileThemeScope } from "../src/theme";
 type MobileStoryContext = {
   parameters?: {
     theme?: unknown;
+    layout?: "fullscreen" | "padded";
   };
 };
 
@@ -19,7 +20,13 @@ const preview = {
       return (
         <GestureHandlerRootView style={{ flex: 1 }}>
           <SafeAreaProvider>
-            <MobileThemeScope theme={theme} style={{ flex: 1, padding: 16 }}>
+            <MobileThemeScope
+              theme={theme}
+              style={{
+                flex: 1,
+                padding: context.parameters?.layout === "fullscreen" ? 0 : 16,
+              }}
+            >
               <Story />
             </MobileThemeScope>
           </SafeAreaProvider>

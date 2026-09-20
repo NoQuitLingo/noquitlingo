@@ -5,6 +5,9 @@ import type { PodcastPlaybackErrorCategory } from "@lumoralingo/store";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import type {
   LumoraMedia3AudioAppendQueueResult,
+  LumoraMedia3AudiobookProgressAck,
+  LumoraMedia3AudiobookProgressAckResult,
+  LumoraMedia3AudiobookProgressSnapshot,
   LumoraMedia3AudioChunkEvent,
   LumoraMedia3AudioNativeModuleContract,
   LumoraMedia3AudioPlaybackCacheInfo,
@@ -53,6 +56,12 @@ export type Media3CurrentMetadataUpdateResult =
   LumoraMedia3CurrentMetadataUpdateResult;
 
 export type Media3PlaybackLedgerEvent = LumoraMedia3PlaybackLedgerEvent;
+
+export type NativeAudiobookProgressSnapshot =
+  LumoraMedia3AudiobookProgressSnapshot;
+export type NativeAudiobookProgressAck = LumoraMedia3AudiobookProgressAck;
+export type NativeAudiobookProgressAckResult =
+  LumoraMedia3AudiobookProgressAckResult;
 
 export type NativePodcastProgressFact = LumoraMedia3PodcastProgressFact;
 
@@ -278,6 +287,34 @@ export async function exportDownloadedPodcastClip(
     );
   }
   return nativeModule.exportPodcastClip(options);
+}
+
+export async function getPendingMedia3AudiobookProgressSnapshots(): Promise<
+  NativeAudiobookProgressSnapshot[]
+> {
+  if (
+    Platform.OS !== "android" ||
+    !nativeModule?.getPendingMedia3AudiobookProgressSnapshots
+  ) {
+    return [];
+  }
+  return nativeModule.getPendingMedia3AudiobookProgressSnapshots();
+}
+
+export async function ackMedia3AudiobookProgressSnapshots(
+  acks: NativeAudiobookProgressAck[],
+): Promise<NativeAudiobookProgressAckResult[]> {
+  if (
+    Platform.OS !== "android" ||
+    !nativeModule?.ackMedia3AudiobookProgressSnapshots
+  ) {
+    return acks.map((ack) => ({
+      ...ack,
+      status: "failed" as const,
+      error: "Audiobook progress recovery isn't available on this device.",
+    }));
+  }
+  return nativeModule.ackMedia3AudiobookProgressSnapshots({ acks });
 }
 
 export async function getPendingMedia3PodcastProgressSnapshots(): Promise<

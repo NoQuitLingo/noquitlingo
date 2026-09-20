@@ -41,6 +41,11 @@ import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../utils/actionFailureReporting";
+import {
+  restoreAudiobookDownloadOwnerAdmission,
+  revokeAudiobookDownloadOwnerAdmission,
+} from "../utils/audiobookDownloads";
+import { retireActiveWebAudioOwner } from "../services/WebAudioOwnership";
 
 interface AuthUser {
   id?: number | string;
@@ -117,6 +122,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userStateVersionRef.current += 1;
       const scope = getAuthSessionScope();
       getWebClientCache().setScope(nextUser ? scope : null);
+      if (nextUser) {
+        void restoreAudiobookDownloadOwnerAdmission(scope);
+      }
       sessionRef.current = nextUser ? { user: nextUser, scope } : null;
       setSession(sessionRef.current);
       setLeaseExpiresAt(
@@ -445,7 +453,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    retireActiveWebAudioOwner();
     const scope = getWebClientCache().getScope();
+    await revokeAudiobookDownloadOwnerAdmission(getAuthSessionScope());
     setUser(null);
     if (scope) void getWebClientCache().invalidateScope(scope);
     if (

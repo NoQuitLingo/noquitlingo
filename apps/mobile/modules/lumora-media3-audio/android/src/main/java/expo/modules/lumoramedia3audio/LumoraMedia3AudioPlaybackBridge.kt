@@ -99,7 +99,7 @@ internal object LumoraMedia3AudioPlaybackBridge {
     ownerScope: String?,
     ownerGeneration: Int
   ): Map<String, Any?> {
-    if (!cacheOwner.matches(ownerScope, ownerGeneration) || items.any { it.episodeId.isNullOrBlank() }) {
+    if (!cacheOwner.matches(ownerScope, ownerGeneration) || items.any { it.stableMediaId().isNullOrBlank() }) {
       return mapOf("appended" to false, "reason" to "owner_changed")
     }
     val service = currentService ?: return mapOf(

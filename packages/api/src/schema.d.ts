@@ -1128,6 +1128,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/audiobook/feeds/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Audiobook Feed */
+        post: operations["preview_audiobook_feed_api_content_audiobook_feeds_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Subscribe Audiobook Feed */
+        post: operations["subscribe_audiobook_feed_api_content_audiobook_subscriptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/subscriptions/{feed_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unsubscribe Audiobook Feed */
+        delete: operations["unsubscribe_audiobook_feed_api_content_audiobook_subscriptions__feed_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/feeds/{feed_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Audiobook Feed */
+        post: operations["refresh_audiobook_feed_api_content_audiobook_feeds__feed_id__refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Audiobook Library */
+        get: operations["get_audiobook_library_api_content_audiobook_library_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/books/{book_id}/chapters/{track_id}/transcription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Rss Audiobook Transcription */
+        get: operations["get_rss_audiobook_transcription_api_content_audiobook_books__book_id__chapters__track_id__transcription_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/books/{book_id}/chapters/{track_id}/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transcribe Rss Audiobook Chapter */
+        post: operations["transcribe_rss_audiobook_chapter_api_content_audiobook_books__book_id__chapters__track_id__transcribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/books/{book_id}/chapters/{track_id}/prepare-download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Rss Audiobook Download */
+        post: operations["prepare_rss_audiobook_download_api_content_audiobook_books__book_id__chapters__track_id__prepare_download_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/books/{book_id}/chapters/{track_id}/media-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Rss Audiobook Media Access */
+        get: operations["get_rss_audiobook_media_access_api_content_audiobook_books__book_id__chapters__track_id__media_access_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/books/{book_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Audiobook Book */
+        get: operations["get_audiobook_book_api_content_audiobook_books__book_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/audiobook/": {
         parameters: {
             query?: never;
@@ -4681,6 +4851,238 @@ export interface components {
              */
             offset: number;
         };
+        /** AudiobookBookResponse */
+        AudiobookBookResponse: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Author */
+            author?: string | null;
+            /** Publisher */
+            publisher?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Cover Image Url */
+            cover_image_url?: string | null;
+            /** Track Count */
+            track_count: number;
+            /**
+             * Has Subtitles
+             * @default false
+             */
+            has_subtitles: boolean;
+            /**
+             * Transcript Status
+             * @default none
+             */
+            transcript_status: string;
+            /** Canonical Id */
+            canonical_id?: string | null;
+            /**
+             * Managed
+             * @default false
+             */
+            managed: boolean;
+            /**
+             * Subscribed
+             * @default true
+             */
+            subscribed: boolean;
+            /** Provenance Label */
+            provenance_label?: string | null;
+            /** Feed Id */
+            feed_id?: number | null;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "operator" | "managed" | "rss";
+            /** Chapters */
+            chapters?: components["schemas"]["AudiobookChapter"][];
+        };
+        /** AudiobookChapter */
+        AudiobookChapter: {
+            /** Track Id */
+            track_id: string;
+            /** Track Index */
+            track_index: number;
+            /** Display Order */
+            display_order: number;
+            /** Title */
+            title: string;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /**
+             * Start Time Seconds
+             * @default 0
+             */
+            start_time_seconds: number;
+            /** End Time Seconds */
+            end_time_seconds?: number | null;
+            /** File Size Bytes */
+            file_size_bytes?: number | null;
+            /** Mime Type */
+            mime_type?: string | null;
+            /**
+             * Availability
+             * @default available
+             * @enum {string}
+             */
+            availability: "available" | "removed";
+            /**
+             * Transcript Status
+             * @default missing
+             * @enum {string}
+             */
+            transcript_status: "missing" | "preparing" | "queued" | "generating" | "ready" | "failed";
+            /** Media Revision */
+            media_revision?: string | null;
+        };
+        /** AudiobookFeedPreviewChapter */
+        AudiobookFeedPreviewChapter: {
+            /** Preview Id */
+            preview_id: string;
+            /** Display Order */
+            display_order: number;
+            /** Title */
+            title: string;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /** File Size Bytes */
+            file_size_bytes?: number | null;
+            /** Mime Type */
+            mime_type?: string | null;
+        };
+        /** AudiobookFeedPreviewRequest */
+        AudiobookFeedPreviewRequest: {
+            /** Feed Url */
+            feed_url: string;
+        };
+        /** AudiobookFeedPreviewResponse */
+        AudiobookFeedPreviewResponse: {
+            /** Preview Revision */
+            preview_revision: string;
+            /** Preview Token */
+            preview_token: string;
+            /** Title */
+            title: string;
+            /** Author */
+            author?: string | null;
+            /** Publisher */
+            publisher?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
+            /** Chapter Count */
+            chapter_count: number;
+            /** Unsupported Entry Count */
+            unsupported_entry_count: number;
+            /** Known Duration Seconds */
+            known_duration_seconds?: number | null;
+            /**
+             * Duration Complete
+             * @default false
+             */
+            duration_complete: boolean;
+            /**
+             * Ordering Basis
+             * @enum {string}
+             */
+            ordering_basis: "explicit_episode" | "document";
+            /**
+             * Ordering Ambiguous
+             * @default false
+             */
+            ordering_ambiguous: boolean;
+            /** Chapters */
+            chapters?: components["schemas"]["AudiobookFeedPreviewChapter"][];
+            /**
+             * Chapters Truncated
+             * @default false
+             */
+            chapters_truncated: boolean;
+        };
+        /** AudiobookFeedRefreshResponse */
+        AudiobookFeedRefreshResponse: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "refreshed" | "unchanged" | "busy";
+            /** Feed Id */
+            feed_id: number;
+            /** Feed Revision */
+            feed_revision: string;
+            /** Chapter Count */
+            chapter_count: number;
+        };
+        /** AudiobookLibraryItem */
+        AudiobookLibraryItem: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Author */
+            author?: string | null;
+            /** Publisher */
+            publisher?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Cover Image Url */
+            cover_image_url?: string | null;
+            /** Track Count */
+            track_count: number;
+            /**
+             * Has Subtitles
+             * @default false
+             */
+            has_subtitles: boolean;
+            /**
+             * Transcript Status
+             * @default none
+             */
+            transcript_status: string;
+            /** Canonical Id */
+            canonical_id?: string | null;
+            /**
+             * Managed
+             * @default false
+             */
+            managed: boolean;
+            /**
+             * Subscribed
+             * @default true
+             */
+            subscribed: boolean;
+            /** Provenance Label */
+            provenance_label?: string | null;
+            /** Feed Id */
+            feed_id?: number | null;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "operator" | "managed" | "rss";
+        };
+        /** AudiobookLibraryResponse */
+        AudiobookLibraryResponse: {
+            /** Items */
+            items?: components["schemas"]["AudiobookLibraryItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** AudiobookMediaAccessResponse */
         AudiobookMediaAccessResponse: {
             /** Audio Url */
@@ -4690,6 +5092,14 @@ export interface components {
             /** Expires In */
             expires_in: number;
         };
+        /** AudiobookPrepareRequest */
+        AudiobookPrepareRequest: {
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+        };
         /** AudiobookProgressUpsertRequest */
         AudiobookProgressUpsertRequest: {
             /**
@@ -4697,6 +5107,10 @@ export interface components {
              * @default 0
              */
             track_index: number;
+            /** Track Id */
+            track_id?: string | null;
+            /** Media Revision */
+            media_revision?: string | null;
             /**
              * Position Seconds
              * @default 0
@@ -4713,7 +5127,78 @@ export interface components {
              */
             is_finished: boolean;
             /** Last Mode */
-            last_mode?: string | null;
+            last_mode?: ("listen" | "intensive" | "casual" | "timeline") | null;
+            /** Progress Event Id */
+            progress_event_id?: string | null;
+            /** If Updated At */
+            if_updated_at?: string | null;
+        };
+        /** AudiobookSubscribeRequest */
+        AudiobookSubscribeRequest: {
+            /** Feed Url */
+            feed_url: string;
+            /** Preview Revision */
+            preview_revision: string;
+            /** Preview Token */
+            preview_token: string;
+        };
+        /** AudiobookSubscriptionResponse */
+        AudiobookSubscriptionResponse: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "subscribed" | "already_subscribed";
+            /** Feed Id */
+            feed_id: number;
+            book: components["schemas"]["AudiobookBookResponse"];
+        };
+        /** AudiobookTrackMediaAccessResponse */
+        AudiobookTrackMediaAccessResponse: {
+            /** Book Id */
+            book_id: string;
+            /** Track Id */
+            track_id: string;
+            /** Track Index */
+            track_index: number;
+            /** Media Revision */
+            media_revision: string;
+            /** Audio Url */
+            audio_url: string;
+            /** Download Url */
+            download_url: string;
+            /** Content Length */
+            content_length?: number | null;
+            /** Content Type */
+            content_type?: string | null;
+            /** Expires In */
+            expires_in: number;
+        };
+        /** AudiobookTrackTranscriptResponse */
+        AudiobookTrackTranscriptResponse: {
+            /** Track Id */
+            track_id: string;
+            /** Media Revision */
+            media_revision?: string | null;
+            /** Transcript Revision */
+            transcript_revision?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "missing" | "queued" | "generating" | "ready" | "failed";
+            /** Segments */
+            segments?: components["schemas"]["AudiobookTranscriptSegment"][];
+            job?: components["schemas"]["AudiobookTranscriptionJobResponse"] | null;
+        };
+        /** AudiobookTranscriptSegment */
+        AudiobookTranscriptSegment: {
+            /** Start Time */
+            start_time: number;
+            /** End Time */
+            end_time: number;
+            /** Text */
+            text: string;
         };
         /** AudiobookTranscriptionJobResponse */
         AudiobookTranscriptionJobResponse: {
@@ -4749,13 +5234,23 @@ export interface components {
              * @constant
              */
             status: "pending";
-            job: components["schemas"]["AudiobookTranscriptionJobResponse"];
+            job?: components["schemas"]["AudiobookTranscriptionJobResponse"] | null;
         };
         /** AudiobookTranscriptionStatusResponse */
         AudiobookTranscriptionStatusResponse: {
             /** Subtitle Revision */
             subtitle_revision: string;
             job?: components["schemas"]["AudiobookTranscriptionJobResponse"] | null;
+        };
+        /** AudiobookUnsubscribeResponse */
+        AudiobookUnsubscribeResponse: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unsubscribed" | "not_subscribed";
+            /** Feed Id */
+            feed_id: number;
         };
         /** BatchEpisodesRequest */
         BatchEpisodesRequest: {
@@ -10571,8 +11066,28 @@ export interface components {
              */
             executor: "server" | "desktop_local";
         };
+        /** StudyBasketItemReference */
+        StudyBasketItemReference: {
+            /**
+             * Collection
+             * @enum {string}
+             */
+            collection: "lookup_items" | "bookmarked_sentences" | "unclear_marks";
+            /** Key */
+            key: string;
+        };
         /** StudyBasketLookupItem */
         StudyBasketLookupItem: {
+            /** Chapter Id */
+            chapter_id?: string | null;
+            /** Media Revision */
+            media_revision?: string | null;
+            /** Transcript Revision */
+            transcript_revision?: string | null;
+            /** Start Time */
+            start_time?: number | null;
+            /** End Time */
+            end_time?: number | null;
             /** Key */
             key: string;
             /**
@@ -10608,6 +11123,14 @@ export interface components {
             bookmarked_sentences?: components["schemas"]["StudyBasketSentenceItem"][];
             /** Unclear Marks */
             unclear_marks?: components["schemas"]["StudyBasketUnclearMarkItem"][];
+            /** Base Version */
+            base_version?: number | null;
+            /** Mutation Id */
+            mutation_id?: string | null;
+            /** Removed Items */
+            removed_items?: components["schemas"]["StudyBasketItemReference"][];
+            /** Revived Items */
+            revived_items?: components["schemas"]["StudyBasketItemReference"][];
         };
         /** StudyBasketResponse */
         StudyBasketResponse: {
@@ -10617,6 +11140,14 @@ export interface components {
             bookmarked_sentences?: components["schemas"]["StudyBasketSentenceItem"][];
             /** Unclear Marks */
             unclear_marks?: components["schemas"]["StudyBasketUnclearMarkItem"][];
+            /** Base Version */
+            base_version?: number | null;
+            /** Mutation Id */
+            mutation_id?: string | null;
+            /** Removed Items */
+            removed_items?: components["schemas"]["StudyBasketItemReference"][];
+            /** Revived Items */
+            revived_items?: components["schemas"]["StudyBasketItemReference"][];
             /**
              * Source Type
              * @enum {string}
@@ -10624,11 +11155,26 @@ export interface components {
             source_type: "podcast" | "audiobook";
             /** Content Id */
             content_id: string;
+            /**
+             * Version
+             * @default 0
+             */
+            version: number;
             /** Updated At */
             updated_at?: string | null;
         };
         /** StudyBasketSentenceItem */
         StudyBasketSentenceItem: {
+            /** Chapter Id */
+            chapter_id?: string | null;
+            /** Media Revision */
+            media_revision?: string | null;
+            /** Transcript Revision */
+            transcript_revision?: string | null;
+            /** Start Time */
+            start_time?: number | null;
+            /** End Time */
+            end_time?: number | null;
             /** Key */
             key: string;
             /** Sentence */
@@ -10640,6 +11186,16 @@ export interface components {
         };
         /** StudyBasketUnclearMarkItem */
         StudyBasketUnclearMarkItem: {
+            /** Chapter Id */
+            chapter_id?: string | null;
+            /** Media Revision */
+            media_revision?: string | null;
+            /** Transcript Revision */
+            transcript_revision?: string | null;
+            /** Start Time */
+            start_time: number;
+            /** End Time */
+            end_time: number;
             /** Key */
             key: string;
             /**
@@ -10653,10 +11209,6 @@ export interface components {
             source_id: string;
             /** Marked At Time */
             marked_at_time?: number | null;
-            /** Start Time */
-            start_time: number;
-            /** End Time */
-            end_time: number;
             /**
              * Mark Count
              * @default 1
@@ -13895,6 +14447,353 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_audiobook_feed_api_content_audiobook_feeds_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudiobookFeedPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookFeedPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    subscribe_audiobook_feed_api_content_audiobook_subscriptions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudiobookSubscribeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookSubscriptionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsubscribe_audiobook_feed_api_content_audiobook_subscriptions__feed_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                feed_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookUnsubscribeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_audiobook_feed_api_content_audiobook_feeds__feed_id__refresh_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                feed_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookFeedRefreshResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_audiobook_library_api_content_audiobook_library_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookLibraryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_rss_audiobook_transcription_api_content_audiobook_books__book_id__chapters__track_id__transcription_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                book_id: string;
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookTrackTranscriptResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transcribe_rss_audiobook_chapter_api_content_audiobook_books__book_id__chapters__track_id__transcribe_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                book_id: string;
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TranscribeRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookTranscriptionStartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_rss_audiobook_download_api_content_audiobook_books__book_id__chapters__track_id__prepare_download_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                book_id: string;
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudiobookPrepareRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookTrackMediaAccessResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_rss_audiobook_media_access_api_content_audiobook_books__book_id__chapters__track_id__media_access_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                book_id: string;
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookTrackMediaAccessResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_audiobook_book_api_content_audiobook_books__book_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookBookResponse"];
                 };
             };
             /** @description Validation Error */

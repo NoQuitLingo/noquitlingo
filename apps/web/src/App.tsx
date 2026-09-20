@@ -58,8 +58,11 @@ const WeakPointsView = lazy(() => import("./views/WeakPointsView"));
 
 // Podcast
 import { PodcastProvider } from "./context/PodcastContext";
+import { AudiobookPlaybackProvider } from "./context/AudiobookPlaybackContext";
 
 import PlayerBar from "./components/podcast/PlayerBar";
+import AudiobookPlayerBar from "./components/audiobook/AudiobookPlayerBar";
+import { WebAudiobookActivityBridge } from "./currentActivity/WebAudiobookActivityBridge";
 import { buildRouteActivityContribution } from "./currentActivity/buildRouteActivityContribution";
 import { resolveProductActivityJourney } from "./currentActivity/productActivityJourney";
 import { resolveDesktopRuntimeActivity } from "./currentActivity/desktopRuntimeActivity";
@@ -606,8 +609,12 @@ function RuntimeScopedApp() {
       <AuthenticatedWebContentUploadProvider>
         <GlobalProvider>
           <PodcastProvider>
-            {routeContent}
-            <PlayerBar />
+            <AudiobookPlaybackProvider>
+              <WebAudiobookActivityBridge />
+              {routeContent}
+              <PlayerBar />
+              <AudiobookPlayerBar />
+            </AudiobookPlaybackProvider>
           </PodcastProvider>
         </GlobalProvider>
       </AuthenticatedWebContentUploadProvider>
@@ -618,8 +625,12 @@ function RuntimeScopedApp() {
     <AuthenticatedWebContentUploadProvider>
       <GlobalProvider>
         <PodcastProvider>
-          {routeContent}
-          <PlayerBar />
+          <AudiobookPlaybackProvider>
+            <WebAudiobookActivityBridge />
+            {routeContent}
+            <PlayerBar />
+            <AudiobookPlayerBar />
+          </AudiobookPlaybackProvider>
         </PodcastProvider>
       </GlobalProvider>
     </AuthenticatedWebContentUploadProvider>

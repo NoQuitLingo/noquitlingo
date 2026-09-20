@@ -1,2 +1,2 @@
 export { default as AudiobookLibraryView } from "./AudiobookLibraryView";
-export { default as AudiobookPlayerView } from "./AudiobookPlayerView";
+export { default as AudiobookPlayerView } from "./AudiobookBookDetailsView";

@@ -96,7 +96,10 @@
     {
       "folder": "10-audiobook",
       "label": "Audiobook",
-      "groups": ["Patterns/Mobile/Audiobook Library"]
+      "groups": [
+        "Patterns/Mobile/Audiobook Library",
+        "Prototypes/Audiobook Experience/Mobile"
+      ]
     },
     {
       "folder": "11-visual-reading",

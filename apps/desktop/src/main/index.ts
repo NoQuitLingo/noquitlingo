@@ -115,6 +115,10 @@ import {
   registerLocalMediaProtocolHandler,
   registerLocalMediaProtocolScheme,
 } from "./localMediaProtocol";
+import {
+  registerAudiobookDownloadIpcHandlers,
+  registerAudiobookDownloadProtocolHandler,
+} from "./audiobookDownloadIpc";
 
 // Enforce sandboxing for every renderer, including future BrowserWindows that
 // might otherwise omit webPreferences.sandbox. A process-level --no-sandbox
@@ -2047,6 +2051,28 @@ registerFileSystemIpcHandlers({
   isDesktopPathAllowed,
   logDesktop,
 });
+registerAudiobookDownloadIpcHandlers({
+  assertTrustedIpcSender,
+  getRootPath: () =>
+    join(app.getPath("userData"), "downloads", "audiobooks-v1"),
+  isApprovedDownloadUrl: (url) => {
+    try {
+      const backend = new URL(getEffectiveBackendBaseUrl());
+      const backendPath = backend.pathname.replace(/\/$/, "");
+      return (
+        (url.protocol === "http:" || url.protocol === "https:") &&
+        !url.username &&
+        !url.password &&
+        url.origin === backend.origin &&
+        url.pathname.startsWith(`${backendPath}/api/content/audiobook/`)
+      );
+    } catch {
+      return false;
+    }
+  },
+  ipcMain,
+  logDesktop,
+});
 
 ipcMain.handle(IPC_CHANNELS.showNotification, (_event, rawRequest: unknown) => {
   assertTrustedIpcSender(_event, IPC_CHANNELS.showNotification);
@@ -2220,6 +2246,11 @@ app.whenReady().then(async () => {
 
   registerLocalMediaProtocolHandler({
     isDesktopPathAllowed,
+    logDesktop,
+  });
+  registerAudiobookDownloadProtocolHandler({
+    getRootPath: () =>
+      join(app.getPath("userData"), "downloads", "audiobooks-v1"),
     logDesktop,
   });
   protocol.handle(CACHED_COVER_PROTOCOL_SCHEME, (request) =>

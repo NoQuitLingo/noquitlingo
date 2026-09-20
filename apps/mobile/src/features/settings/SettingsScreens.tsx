@@ -986,6 +986,9 @@ function SettingsScreen({
   const handleLogout = () => {
     detachActiveWordbookSnapshot();
     void (async () => {
+      const { audiobookDownloadService } =
+        await import("../../services/AudiobookDownloadService");
+      await audiobookDownloadService.revokeOfflineAdmission();
       await logout();
       await refreshAccounts();
       router.replace("/auth/login");
