@@ -34,6 +34,9 @@ from app.models.content.content_schemas import (
 )
 from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.base import BaseContentProvider
+from app.services.content.audiobook.audiobook_identity import (
+    build_local_audiobook_track_id,
+)
 from app.services.content.audiobook.audiobook_subtitles import (
     AudiobookTranscriptionTarget,
     SUBTITLE_EXTENSIONS,
@@ -545,6 +548,8 @@ class AudiobookProvider(BaseContentProvider):
         return [
             {
                 "index": t["index"],
+                "track_id": build_local_audiobook_track_id(book_id, t["index"]),
+                "display_order": t["index"],
                 "title": t["title"],
                 "has_subtitles": t["subtitle_path"] is not None,
                 "start_time": t.get("start_time", 0),
@@ -639,10 +644,21 @@ class AudiobookProvider(BaseContentProvider):
             metadata={
                 "book_id": book_id,
                 "track_index": track_index,
+                "track_id": build_local_audiobook_track_id(book_id, track_index),
                 "track_count": len(tracks),
                 "audio_file": audio_file.name,
                 "subtitle_file": subtitle_file.name if subtitle_file else None,
-                "tracks": [{"index": t["index"], "title": t["title"]} for t in tracks],
+                "tracks": [
+                    {
+                        "index": t["index"],
+                        "track_id": build_local_audiobook_track_id(book_id, t["index"]),
+                        "display_order": t["index"],
+                        "title": t["title"],
+                        "start_time": t.get("start_time", 0),
+                        "end_time": t.get("end_time"),
+                    }
+                    for t in tracks
+                ],
                 "start_time": start_time,
                 "end_time": end_time,
                 "capabilities": self.get_capabilities(),

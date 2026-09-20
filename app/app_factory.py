@@ -380,6 +380,33 @@ async def lifespan(app: FastAPI):
                 "Skipping subscribed podcast feed auto-refresh because the database was unavailable at startup."
             )
 
+    audiobook_refresh_interval = int(
+        settings.AUDIOBOOK_RSS_AUTO_REFRESH_INTERVAL_SECONDS or 0
+    )
+    if settings.AUDIOBOOK_RSS_AUTO_REFRESH_ENABLED and audiobook_refresh_interval > 0:
+        if database_ready:
+            from app.core.db import AsyncSessionLocal
+            from app.services.content.audiobook.feed_module import (
+                AudiobookFeedModule,
+            )
+
+            audiobook_feed_module = AudiobookFeedModule(AsyncSessionLocal)
+            audiobook_refresh_task = asyncio.create_task(
+                audiobook_feed_module.start_auto_refresher(
+                    interval_seconds=audiobook_refresh_interval,
+                    initial_delay_seconds=int(
+                        settings.AUDIOBOOK_RSS_AUTO_REFRESH_STARTUP_DELAY_SECONDS or 0
+                    ),
+                )
+            )
+            background_tasks.append(
+                ("audiobook_rss_auto_refresh", audiobook_refresh_task)
+            )
+        else:
+            logger.info(
+                "Skipping RSS audiobook auto-refresh because the database was unavailable at startup."
+            )
+
     content_index_scan_interval = int(settings.CONTENT_INDEX_SCAN_INTERVAL_SECONDS or 0)
     if database_ready:
         from app.services.content.index.content_index_service import (

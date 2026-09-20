@@ -1,0 +1,312 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- Sanitized from https://www.loyalbooks.com/book/adventures-of-huckleberry-finn-by-mark-twain/feed on 2026-09-19; media hosts replaced. -->
+<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" version="2.0">
+  <channel>
+    <title>The Adventures of Huckleberry Finn by Mark Twain</title>
+    <author>Loyal Books</author>
+    <description>Sanitized RSS audiobook fixture retained for deterministic parser tests.</description>
+    <language>en-us</language>
+    <itunes:image href="http://images.example.test/huckleberry.jpg" />
+    <item>
+      <title>Chapter 01</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_01_twain_64kb.mp3</guid>
+      <pubDate>Fri, 02 Jan 2026 00:00:00 +0000</pubDate>
+      <itunes:duration>10:54</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/001.mp3" type="audio/mpeg" length="5000000" />
+    </item>
+    <item>
+      <title>Chapter 02</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_02_twain_64kb.mp3</guid>
+      <pubDate>Thu, 01 Jan 2026 00:00:00 +0000</pubDate>
+      <itunes:duration>15:21</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/002.mp3" type="audio/mpeg" length="7000000" />
+    </item>
+    <item>
+      <title>Chapter 03</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_03_twain_64kb.mp3</guid>
+      <pubDate>Wed, 31 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>10:55</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/003.mp3" type="audio/mpeg" length="5000000" />
+    </item>
+    <item>
+      <title>Chapter 04</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_04_twain_64kb.mp3</guid>
+      <pubDate>Tue, 30 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>09:01</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/004.mp3" type="audio/mpeg" length="4000000" />
+    </item>
+    <item>
+      <title>Chapter 05</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_05_twain_64kb.mp3</guid>
+      <pubDate>Mon, 29 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>10:39</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/005.mp3" type="audio/mpeg" length="5000000" />
+    </item>
+    <item>
+      <title>Chapter 06</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_06_twain_64kb.mp3</guid>
+      <pubDate>Sun, 28 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>17:55</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/006.mp3" type="audio/mpeg" length="8000000" />
+    </item>
+    <item>
+      <title>Chapter 07</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_07_twain_64kb.mp3</guid>
+      <pubDate>Sat, 27 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>15:36</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/007.mp3" type="audio/mpeg" length="7000000" />
+    </item>
+    <item>
+      <title>Chapter 08</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_08_twain_64kb.mp3</guid>
+      <pubDate>Fri, 26 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>27:20</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/008.mp3" type="audio/mpeg" length="13000000" />
+    </item>
+    <item>
+      <title>Chapter 09</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_09_twain_64kb.mp3</guid>
+      <pubDate>Thu, 25 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>09:33</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/009.mp3" type="audio/mpeg" length="4000000" />
+    </item>
+    <item>
+      <title>Chapter 10</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_10_twain_64kb.mp3</guid>
+      <pubDate>Wed, 24 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>08:39</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/010.mp3" type="audio/mpeg" length="4000000" />
+    </item>
+    <item>
+      <title>Chapter 11</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_11_twain_64kb.mp3</guid>
+      <pubDate>Tue, 23 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>17:37</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/011.mp3" type="audio/mpeg" length="8000000" />
+    </item>
+    <item>
+      <title>Chapter 12</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_12_twain_64kb.mp3</guid>
+      <pubDate>Mon, 22 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>17:55</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/012.mp3" type="audio/mpeg" length="8000000" />
+    </item>
+    <item>
+      <title>Chapter 13</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_13_twain_64kb.mp3</guid>
+      <pubDate>Sun, 21 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>12:35</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/013.mp3" type="audio/mpeg" length="6000000" />
+    </item>
+    <item>
+      <title>Chapter 14</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_14_twain_64kb.mp3</guid>
+      <pubDate>Sat, 20 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>10:33</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/014.mp3" type="audio/mpeg" length="5000000" />
+    </item>
+    <item>
+      <title>Chapter 15</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_15_twain_64kb.mp3</guid>
+      <pubDate>Fri, 19 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>14:48</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/015.mp3" type="audio/mpeg" length="7000000" />
+    </item>
+    <item>
+      <title>Chapter 16</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_16_twain_64kb.mp3</guid>
+      <pubDate>Thu, 18 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>20:35</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/016.mp3" type="audio/mpeg" length="9000000" />
+    </item>
+    <item>
+      <title>Chapter 17</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_17_twain_64kb.mp3</guid>
+      <pubDate>Wed, 17 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>20:40</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/017.mp3" type="audio/mpeg" length="9000000" />
+    </item>
+    <item>
+      <title>Chapter 18</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_18_twain_64kb.mp3</guid>
+      <pubDate>Tue, 16 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>28:56</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/018.mp3" type="audio/mpeg" length="13000000" />
+    </item>
+    <item>
+      <title>Chapter 19</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_19_twain_64kb.mp3</guid>
+      <pubDate>Mon, 15 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>21:43</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/019.mp3" type="audio/mpeg" length="10000000" />
+    </item>
+    <item>
+      <title>Chapter 20</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_20_twain_64kb.mp3</guid>
+      <pubDate>Sun, 14 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>22:03</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/020.mp3" type="audio/mpeg" length="10000000" />
+    </item>
+    <item>
+      <title>Chapter 21</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_21_twain_64kb.mp3</guid>
+      <pubDate>Sat, 13 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>22:38</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/021.mp3" type="audio/mpeg" length="10000000" />
+    </item>
+    <item>
+      <title>Chapter 22</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_22_twain_64kb.mp3</guid>
+      <pubDate>Fri, 12 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>13:31</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/022.mp3" type="audio/mpeg" length="6000000" />
+    </item>
+    <item>
+      <title>Chapter 23</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_23_twain_64kb.mp3</guid>
+      <pubDate>Thu, 11 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>15:22</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/023.mp3" type="audio/mpeg" length="7000000" />
+    </item>
+    <item>
+      <title>Chapter 24</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_24_twain_64kb.mp3</guid>
+      <pubDate>Wed, 10 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>15:05</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/024.mp3" type="audio/mpeg" length="7000000" />
+    </item>
+    <item>
+      <title>Chapter 25</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_25_twain_64kb.mp3</guid>
+      <pubDate>Tue, 09 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>17:59</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/025.mp3" type="audio/mpeg" length="8000000" />
+    </item>
+    <item>
+      <title>Chapter 26</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_26_twain_64kb.mp3</guid>
+      <pubDate>Mon, 08 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>17:48</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/026.mp3" type="audio/mpeg" length="8000000" />
+    </item>
+    <item>
+      <title>Chapter 27</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_27_twain_64kb.mp3</guid>
+      <pubDate>Sun, 07 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>16:34</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/027.mp3" type="audio/mpeg" length="7000000" />
+    </item>
+    <item>
+      <title>Chapter 28</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_28_twain_64kb.mp3</guid>
+      <pubDate>Sat, 06 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>22:39</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/028.mp3" type="audio/mpeg" length="10000000" />
+    </item>
+    <item>
+      <title>Chapter 29</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_29_twain_64kb.mp3</guid>
+      <pubDate>Fri, 05 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>22:34</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/029.mp3" type="audio/mpeg" length="10000000" />
+    </item>
+    <item>
+      <title>Chapter 30</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_30_twain_64kb.mp3</guid>
+      <pubDate>Thu, 04 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>07:52</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/030.mp3" type="audio/mpeg" length="3000000" />
+    </item>
+    <item>
+      <title>Chapter 31</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_31_twain_64kb.mp3</guid>
+      <pubDate>Wed, 03 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>22:47</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/031.mp3" type="audio/mpeg" length="10000000" />
+    </item>
+    <item>
+      <title>Chapter 32</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_32_twain_64kb.mp3</guid>
+      <pubDate>Tue, 02 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>15:00</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/032.mp3" type="audio/mpeg" length="7000000" />
+    </item>
+    <item>
+      <title>Chapter 33</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_33_twain_64kb.mp3</guid>
+      <pubDate>Mon, 01 Dec 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>16:39</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/033.mp3" type="audio/mpeg" length="7000000" />
+    </item>
+    <item>
+      <title>Chapter 34</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_34_twain_64kb.mp3</guid>
+      <pubDate>Sun, 30 Nov 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>13:43</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/034.mp3" type="audio/mpeg" length="6000000" />
+    </item>
+    <item>
+      <title>Chapter 35</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_35_twain_64kb.mp3</guid>
+      <pubDate>Sat, 29 Nov 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>17:21</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/035.mp3" type="audio/mpeg" length="8000000" />
+    </item>
+    <item>
+      <title>Chapter 36</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_36_twain_64kb.mp3</guid>
+      <pubDate>Fri, 28 Nov 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>13:16</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/036.mp3" type="audio/mpeg" length="6000000" />
+    </item>
+    <item>
+      <title>Chapter 37</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_37_twain_64kb.mp3</guid>
+      <pubDate>Thu, 27 Nov 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>16:12</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/037.mp3" type="audio/mpeg" length="7000000" />
+    </item>
+    <item>
+      <title>Chapter 38</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_38_twain_64kb.mp3</guid>
+      <pubDate>Wed, 26 Nov 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>16:25</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/038.mp3" type="audio/mpeg" length="7000000" />
+    </item>
+    <item>
+      <title>Chapter 39</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_39_twain_64kb.mp3</guid>
+      <pubDate>Tue, 25 Nov 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>13:14</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/039.mp3" type="audio/mpeg" length="6000000" />
+    </item>
+    <item>
+      <title>Chapter 40</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_40_twain_64kb.mp3</guid>
+      <pubDate>Mon, 24 Nov 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>13:57</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/040.mp3" type="audio/mpeg" length="6000000" />
+    </item>
+    <item>
+      <title>Chapter 41</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_41_twain_64kb.mp3</guid>
+      <pubDate>Sun, 23 Nov 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>16:21</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/041.mp3" type="audio/mpeg" length="7000000" />
+    </item>
+    <item>
+      <title>Chapter 42</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_42_twain_64kb.mp3</guid>
+      <pubDate>Sat, 22 Nov 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>18:33</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/042.mp3" type="audio/mpeg" length="8000000" />
+    </item>
+    <item>
+      <title>Chapter 43</title>
+      <guid>http://www.archive.org/download/huckleberry_mfs_librivox/huckleberry_finn_43_twain_64kb.mp3</guid>
+      <pubDate>Fri, 21 Nov 2025 00:00:00 +0000</pubDate>
+      <itunes:duration>04:31</itunes:duration>
+      <enclosure url="http://media.example.test/huckleberry/043.mp3" type="audio/mpeg" length="2000000" />
+    </item>
+  </channel>
+</rss>

@@ -115,6 +115,83 @@ async def test_revision_seven_adds_content_upload_tables_without_rebuilding_data
 
 
 @pytest.mark.asyncio
+async def test_revision_nine_adds_rss_and_versioned_basket_state_without_data_loss(
+    tmp_path,
+):
+    engine = _engine(tmp_path / "v8-audiobook-upgrade.db")
+    try:
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "INSERT INTO study_basket_states "
+                    "(user_id, source_type, content_id, lookup_items, "
+                    "bookmarked_sentences, unclear_marks) VALUES "
+                    "('owner', 'audiobook', 'legacy-book', '[]', "
+                    "'[{\"key\":\"legacy\"}]', '[]')"
+                )
+            )
+            for table in (
+                "audiobook_prepared_transcripts",
+                "audiobook_audio_assets",
+                "audiobook_subscriptions",
+                "audiobook_feed_aliases",
+                "audiobook_feeds",
+                "audiobook_progress_mutations",
+            ):
+                await conn.execute(text(f"DROP TABLE {table}"))
+            for column in (
+                "track_id",
+                "media_revision",
+                "source_kind",
+            ):
+                await conn.execute(
+                    text(
+                        f"ALTER TABLE audiobook_transcription_jobs DROP COLUMN {column}"
+                    )
+                )
+            for column in ("version", "tombstones", "applied_mutation_ids"):
+                await conn.execute(
+                    text(f"ALTER TABLE study_basket_states DROP COLUMN {column}")
+                )
+            await conn.execute(
+                text("DELETE FROM local_schema_migrations WHERE revision>=9")
+            )
+            original = await _history(conn)
+
+        await local_schema.ensure_local_sqlite_schema(engine)
+        await local_schema.ensure_local_sqlite_schema(engine)
+
+        async with engine.connect() as conn:
+            assert (await _history(conn))[:8] == original
+            assert [
+                row[1]
+                for row in await conn.execute(
+                    text("PRAGMA table_info(study_basket_states)")
+                )
+            ][-3:] == ["version", "tombstones", "applied_mutation_ids"]
+            retained = (
+                await conn.execute(
+                    text(
+                        "SELECT content_id, bookmarked_sentences, version, "
+                        "tombstones, applied_mutation_ids "
+                        "FROM study_basket_states"
+                    )
+                )
+            ).one()
+            assert retained == (
+                "legacy-book",
+                '[{"key":"legacy"}]',
+                0,
+                "{}",
+                "[]",
+            )
+            assert await conn.scalar(text("SELECT COUNT(*) FROM audiobook_feeds")) == 0
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
 async def test_reopen_does_not_repeat_migrations_or_rewrite_ledger(
     tmp_path, monkeypatch
 ):

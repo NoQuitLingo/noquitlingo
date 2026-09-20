@@ -1,12 +1,20 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
-from fastapi import BackgroundTasks, HTTPException
+from fastapi import BackgroundTasks, HTTPException, Request, Response
 from sqlalchemy import select
 
 from app.api.routers.content_interfaces import audiobook as router
 from app.models.content.content_schemas import ContentBlock, ContentBundle
 from app.models.orm import ContentProgressCursor
+from app.services.content.audiobook.audiobook_identity import (
+    build_local_audiobook_track_id,
+)
+from app.services.content.audiobook.feed_module import (
+    AudiobookFeedModuleError,
+    RssAudiobookTrackSource,
+)
 from app.services.content.audiobook.audiobook_subtitles import (
     prepare_transcription_target,
 )
@@ -58,6 +66,51 @@ async def test_get_audiobook_provider_and_list_tracks_audio(tmp_path, monkeypatc
     head_resp = await router.head_audio("book-1", track=0)
     assert head_resp.headers["accept-ranges"] == "bytes"
     assert head_resp.headers["content-length"] == str(audio_file.stat().st_size)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("user_id", [None, "member"])
+async def test_book_details_expose_local_chapter_playback_range(monkeypatch, user_id):
+    class _Provider:
+        def list_audiobooks(self):
+            return [
+                {
+                    "id": "range-book",
+                    "title": "Range Book",
+                    "track_count": 1,
+                }
+            ]
+
+        def get_tracks(self, _book_id):
+            return [
+                {
+                    "index": 0,
+                    "title": "Chapter One",
+                    "start_time": 12.5,
+                    "end_time": 42.5,
+                    "has_subtitles": False,
+                }
+            ]
+
+    provider = _Provider()
+    _install_provider(monkeypatch, provider)
+
+    book = await router.get_audiobook_book(
+        "range-book", user_id=user_id, session_factory=object()
+    )
+
+    assert book.chapters[0].start_time_seconds == 12.5
+    assert book.chapters[0].end_time_seconds == 42.5
+    assert book.chapters[0].duration_seconds == 30
+
+
+@pytest.mark.asyncio
+async def test_rss_book_details_require_authentication():
+    with pytest.raises(HTTPException) as error:
+        await router.get_audiobook_book(
+            _rss_source().book_id, user_id=None, session_factory=object()
+        )
+    assert error.value.status_code == 401
 
 
 @pytest.mark.asyncio
@@ -122,6 +175,230 @@ async def test_get_audiobook_success_and_not_found(monkeypatch):
     assert exc.value.status_code == 404
 
 
+def _rss_source(*, media_revision: str = "a" * 64):
+    return RssAudiobookTrackSource(
+        book_id="rss-" + "b" * 32,
+        track_id="atrk_" + "c" * 32,
+        track_index=0,
+        title="Chapter One",
+        enclosure_url="https://media.example.test/chapter.mp3",
+        enclosure_identity="https://media.example.test/chapter.mp3",
+        media_revision=media_revision,
+        content_length=100,
+        content_type="audio/mpeg",
+        availability="available",
+        language="en",
+    )
+
+
+@pytest.mark.asyncio
+async def test_rss_audio_stream_forwards_range_only_after_membership_check(monkeypatch):
+    source = _rss_source()
+
+    class _FeedModule:
+        async def resolve_track_for_user(self, **kwargs):
+            assert kwargs == {
+                "user_id": "member",
+                "book_id": source.book_id,
+                "track_id": source.track_id,
+            }
+            return source
+
+    class _AssetService:
+        async def ready_for_revision(self, **_kwargs):
+            return None
+
+    observed = {}
+
+    async def _passthrough(**kwargs):
+        observed.update(kwargs)
+        return Response(
+            b"bytes",
+            status_code=206,
+            headers={"Content-Range": "bytes 5-9/100"},
+        )
+
+    monkeypatch.setattr(
+        router,
+        "verify_rss_audiobook_playback_token",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            user_id="member", media_revision=source.media_revision
+        ),
+    )
+    monkeypatch.setattr(router, "_feed_module", lambda _factory: _FeedModule())
+    monkeypatch.setattr(
+        router, "_audio_asset_service", lambda _factory: _AssetService()
+    )
+    monkeypatch.setattr(router, "remote_audio_passthrough_response", _passthrough)
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/audio",
+            "headers": [(b"range", b"bytes=5-9")],
+        }
+    )
+
+    response = await router.stream_rss_audiobook_chapter(
+        source.book_id,
+        source.track_id,
+        request,
+        media_token="valid",
+        download=False,
+        session_factory=object(),
+    )
+
+    assert response.status_code == 206
+    assert observed["client_range_header"] == "bytes=5-9"
+    assert observed["media_revision"] == source.media_revision
+
+
+@pytest.mark.asyncio
+async def test_rss_audio_stream_fails_closed_for_revoked_membership(monkeypatch):
+    source = _rss_source()
+
+    class _FeedModule:
+        async def resolve_track_for_user(self, **_kwargs):
+            raise AudiobookFeedModuleError(
+                "audiobook_not_found", "not found", status_code=404
+            )
+
+    monkeypatch.setattr(
+        router,
+        "verify_rss_audiobook_playback_token",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            user_id="former-member", media_revision=source.media_revision
+        ),
+    )
+    monkeypatch.setattr(router, "_feed_module", lambda _factory: _FeedModule())
+    request = Request(
+        {"type": "http", "method": "GET", "path": "/audio", "headers": []}
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await router.stream_rss_audiobook_chapter(
+            source.book_id,
+            source.track_id,
+            request,
+            media_token="formerly-valid",
+            download=False,
+            session_factory=object(),
+        )
+
+    assert error.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_rss_audio_stream_rejects_stale_revision_without_exact_asset(
+    monkeypatch,
+):
+    source = _rss_source(media_revision="b" * 64)
+
+    class _FeedModule:
+        async def resolve_track_for_user(self, **_kwargs):
+            return source
+
+    class _AssetService:
+        async def ready_for_source(self, **_kwargs):
+            return None
+
+    monkeypatch.setattr(
+        router,
+        "verify_rss_audiobook_playback_token",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            user_id="member", media_revision="a" * 64
+        ),
+    )
+    monkeypatch.setattr(router, "_feed_module", lambda _factory: _FeedModule())
+    monkeypatch.setattr(
+        router, "_audio_asset_service", lambda _factory: _AssetService()
+    )
+    request = Request(
+        {"type": "http", "method": "GET", "path": "/audio", "headers": []}
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await router.stream_rss_audiobook_chapter(
+            source.book_id,
+            source.track_id,
+            request,
+            media_token="stale",
+            download=False,
+            session_factory=object(),
+        )
+
+    assert error.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_rss_progress_accepts_retained_exact_asset_after_feed_change(
+    db_session,
+    monkeypatch,
+):
+    source = replace(_rss_source(media_revision="b" * 64), availability="removed")
+
+    class _FeedModule:
+        async def resolve_track_for_user(self, **_kwargs):
+            return source
+
+    class _AssetService:
+        async def ready_for_revision(self, **kwargs):
+            assert kwargs["media_revision"] == "a" * 64
+            return SimpleNamespace(media_revision="a" * 64)
+
+    monkeypatch.setattr(router, "_feed_module", lambda _factory: _FeedModule())
+    monkeypatch.setattr(
+        router, "_audio_asset_service", lambda _factory: _AssetService()
+    )
+
+    saved = await router.upsert_audiobook_progress(
+        source.book_id,
+        router.AudiobookProgressUpsertRequest(
+            track_id=source.track_id,
+            media_revision="a" * 64,
+            position_seconds=12,
+            duration_seconds=100,
+            progress_event_id="retained-progress",
+        ),
+        origin="remote",
+        user_id="retained-user",
+        db=db_session,
+        session_factory=object(),
+    )
+
+    assert saved["track_id"] == source.track_id
+    assert saved["media_revision"] == "a" * 64
+    assert saved["position_seconds"] == 12
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["timeline", "intensive"])
+async def test_intensive_progress_restores_continue_mode(db_session, mode):
+    from app.services.content.core.continue_items_service import (
+        _build_audiobook_continue_item,
+    )
+
+    await router.upsert_audiobook_progress(
+        "local-book",
+        router.AudiobookProgressUpsertRequest(
+            track_index=0,
+            position_seconds=12,
+            duration_seconds=100,
+            last_mode=mode,
+        ),
+        origin="local",
+        user_id="continue-user",
+        db=db_session,
+    )
+    item = await _build_audiobook_continue_item(
+        db_session,
+        "continue-user",
+        include_device_local=True,
+    )
+    assert item["mode"] == "audiobook_timeline"
+    assert item["path"].startswith("/player/audiobook/local-book?")
+
+
 @pytest.mark.asyncio
 async def test_audiobook_progress_isolated_by_content_origin(db_session):
     remote_request = router.AudiobookProgressUpsertRequest(
@@ -171,6 +448,7 @@ async def test_audiobook_progress_isolated_by_content_origin(db_session):
         "kind": "audio_time",
         "book_id": "same-book",
         "content_origin": "local",
+        "track_id": build_local_audiobook_track_id("same-book", 2),
     }
 
     local_progress = await router.get_audiobook_progress(
@@ -189,6 +467,115 @@ async def test_audiobook_progress_isolated_by_content_origin(db_session):
     assert local_progress["content_origin"] == "local"
     assert remote_progress["position_seconds"] == 12
     assert remote_progress["content_origin"] == "remote"
+
+
+@pytest.mark.asyncio
+async def test_audiobook_progress_event_replay_is_idempotent(db_session):
+    first = await router.upsert_audiobook_progress(
+        "idempotent-book",
+        router.AudiobookProgressUpsertRequest(
+            track_index=1,
+            position_seconds=25,
+            duration_seconds=100,
+            progress_event_id="event-1",
+        ),
+        origin="local",
+        user_id="idempotent-user",
+        db=db_session,
+    )
+    replay = await router.upsert_audiobook_progress(
+        "idempotent-book",
+        router.AudiobookProgressUpsertRequest(
+            track_index=2,
+            position_seconds=80,
+            duration_seconds=100,
+            progress_event_id="event-1",
+        ),
+        origin="local",
+        user_id="idempotent-user",
+        db=db_session,
+    )
+
+    assert first["idempotent"] is False
+    assert replay["idempotent"] is True
+    assert replay["track_index"] == 1
+    assert replay["position_seconds"] == 25
+
+
+@pytest.mark.asyncio
+async def test_audiobook_progress_rejects_stale_conditional_write(db_session):
+    first = await router.upsert_audiobook_progress(
+        "conditional-book",
+        router.AudiobookProgressUpsertRequest(
+            position_seconds=10,
+            duration_seconds=100,
+            progress_event_id="event-1",
+        ),
+        origin="local",
+        user_id="conditional-user",
+        db=db_session,
+    )
+    second = await router.upsert_audiobook_progress(
+        "conditional-book",
+        router.AudiobookProgressUpsertRequest(
+            position_seconds=20,
+            duration_seconds=100,
+            progress_event_id="event-2",
+            if_updated_at=first["updated_at"],
+        ),
+        origin="local",
+        user_id="conditional-user",
+        db=db_session,
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await router.upsert_audiobook_progress(
+            "conditional-book",
+            router.AudiobookProgressUpsertRequest(
+                position_seconds=30,
+                duration_seconds=100,
+                progress_event_id="event-3",
+                if_updated_at=first["updated_at"],
+            ),
+            origin="local",
+            user_id="conditional-user",
+            db=db_session,
+        )
+
+    assert second["position_seconds"] == 20
+    assert error.value.status_code == 409
+    assert error.value.detail["code"] == "audiobook_progress_conflict"
+    assert error.value.detail["current"]["position_seconds"] == 20
+
+
+@pytest.mark.asyncio
+async def test_audiobook_progress_accepts_a_conditional_rewind(db_session):
+    forward = await router.upsert_audiobook_progress(
+        "rewind-book",
+        router.AudiobookProgressUpsertRequest(
+            position_seconds=80,
+            duration_seconds=100,
+            progress_event_id="forward",
+        ),
+        origin="local",
+        user_id="rewind-user",
+        db=db_session,
+    )
+    rewind = await router.upsert_audiobook_progress(
+        "rewind-book",
+        router.AudiobookProgressUpsertRequest(
+            position_seconds=15,
+            duration_seconds=100,
+            progress_event_id="rewind",
+            if_updated_at=forward["updated_at"],
+        ),
+        origin="local",
+        user_id="rewind-user",
+        db=db_session,
+    )
+
+    assert rewind["position_seconds"] == 15
+    assert rewind["is_finished"] is False
 
 
 @pytest.mark.asyncio

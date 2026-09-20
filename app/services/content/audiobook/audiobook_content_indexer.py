@@ -8,6 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.datetime_utils import utc_now
 from app.models.orm import ContentIndexState, ContentSource, SourceItem
 from app.services.content.index.content_index_repository import upsert_source_item_unit
+from app.services.content.audiobook.audiobook_identity import (
+    build_audiobook_source_id,
+    build_local_audiobook_track_id,
+)
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 
 
@@ -229,18 +233,21 @@ async def index_audiobook_content(
             track_index = int(track.get("index") or 0)
             track_detail = {
                 "book_id": item_id,
+                "track_id": build_local_audiobook_track_id(item_id, track_index),
                 "track_index": track_index,
+                "display_order": track_index,
                 "title": track.get("title"),
                 "has_subtitles": bool(track.get("has_subtitles")),
                 "start_time": track.get("start_time") or 0,
                 "end_time": track.get("end_time"),
+                "availability": "available",
             }
             await upsert_source_item_unit(
                 db,
                 source_item_id=item.id,
                 unit_index=track_index,
                 payload={
-                    "source_id": f"audiobook:{item_id}:{track_index}",
+                    "source_id": build_audiobook_source_id(item_id, track_index),
                     "source_type": "audiobook",
                     "title": str(track.get("title") or f"Track {track_index + 1}"),
                     "preview": None,

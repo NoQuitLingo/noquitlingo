@@ -33,7 +33,7 @@ def target(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_same_physical_resource_joins_across_users_and_chapter_aliases(
+async def test_same_physical_resource_joins_without_exposing_another_users_job(
     target, audiobook_transcription_service
 ):
     service = audiobook_transcription_service
@@ -41,9 +41,17 @@ async def test_same_physical_resource_joins_across_users_and_chapter_aliases(
         service.accept(target, "alice"),
         service.accept(replace(target, track_index=3), "bob"),
     )
-    assert results[0].job.id == results[1].job.id
-    assert sum(item.reservation is not None for item in results) == 1
+    owner_results = [item for item in results if item.job is not None]
+    joined_results = [item for item in results if item.job is None]
+    assert len(owner_results) == 1
+    assert len(joined_results) == 1
+    assert owner_results[0].reservation is not None
+    assert joined_results[0].reservation is None
     assert service.limiter.reserved_count == 1
+    async with service.session_factory() as session:
+        jobs = (await session.scalars(select(Job))).all()
+        assert len(jobs) == 1
+        assert jobs[0].resource_key == target.resource_key
     for item in results:
         if item.reservation:
             await item.reservation.release()

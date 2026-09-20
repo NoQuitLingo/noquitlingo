@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+from fastapi import HTTPException
 import pytest
 
 from app.api.routers.learning import study_basket as router
@@ -24,6 +25,12 @@ class _FakeDB:
 
     async def execute(self, _stmt):
         return _ExecResult(self.values.pop(0))
+
+    async def scalar(self, _stmt):
+        return self.values.pop(0)
+
+    def get_bind(self):
+        return SimpleNamespace(dialect=SimpleNamespace(name="test"))
 
     def add(self, obj):
         self.added.append(obj)
@@ -165,7 +172,7 @@ async def test_save_study_basket_create_and_update():
     )
     db_update = _FakeDB([existing_state])
     updated = await router.save_study_basket(
-        "audiobook",
+        "podcast",
         "book1",
         payload,
         db=db_update,
@@ -177,3 +184,19 @@ async def test_save_study_basket_create_and_update():
     assert updated.unclear_marks[0].jump_count == 4
     assert isinstance(existing_state.unclear_marks[0]["last_marked_at"], str)
     assert existing_state.unclear_marks[0]["jump_count"] == 4
+
+
+@pytest.mark.asyncio
+async def test_audiobook_rejects_full_replacement_that_could_bypass_deletions():
+    db = _FakeDB([])
+    with pytest.raises(HTTPException) as error:
+        await router.save_study_basket(
+            "audiobook",
+            "book1",
+            StudyBasketPayload(),
+            db=db,
+            user_id="user",
+        )
+    assert error.value.status_code == 422
+    assert error.value.detail["code"] == "audiobook_study_basis_required"
+    assert db.commits == 0

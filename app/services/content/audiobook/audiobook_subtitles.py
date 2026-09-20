@@ -5,8 +5,40 @@ import hashlib
 import os
 from pathlib import Path
 import tempfile
+import re
 
 SUBTITLE_EXTENSIONS = (".srt", ".vtt", ".lrc")
+_SRT_BLOCK_RE = re.compile(
+    r"(?:^|\n)\s*(?:\d+\s*\n)?"
+    r"(?P<start>\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*"
+    r"(?P<end>\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})[^\n]*\n"
+    r"(?P<text>.*?)(?=\n\s*\n|\Z)",
+    re.DOTALL,
+)
+
+
+def _srt_time_seconds(value: str) -> float:
+    hours, minutes, seconds = value.replace(",", ".").split(":")
+    return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+
+
+def parse_srt_segments(path: Path) -> list[dict[str, object]]:
+    content = path.read_text(encoding="utf-8-sig", errors="replace").replace(
+        "\r\n", "\n"
+    )
+    segments: list[dict[str, object]] = []
+    for match in _SRT_BLOCK_RE.finditer(content):
+        text = re.sub(r"\s*\n\s*", " ", match.group("text")).strip()
+        if not text:
+            continue
+        segments.append(
+            {
+                "start_time": _srt_time_seconds(match.group("start")),
+                "end_time": _srt_time_seconds(match.group("end")),
+                "text": text,
+            }
+        )
+    return segments
 
 
 def subtitle_revision(path: Path | None) -> str:

@@ -30,6 +30,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (6, "comic-ocr-job-revision-v1"),
     (7, "content-upload-assets-v1"),
     (8, "managed-audiobook-upload-sessions-v1"),
+    (9, "rss-audiobook-learning-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -909,6 +910,94 @@ async def ensure_local_sqlite_schema(
                         connection, checkfirst=True
                     )
                 )
+            elif revision == 9:
+                from app.models.content.audiobook_orm import (
+                    AudiobookAudioAsset,
+                    AudiobookAudioSource,
+                    AudiobookFeed,
+                    AudiobookFeedAlias,
+                    AudiobookPreparedTranscript,
+                    AudiobookProgressMutation,
+                    AudiobookSubscription,
+                    AudiobookTranscriptionJob,
+                )
+                from app.models.learning.learning_orm import StudyBasketState
+
+                transcription_columns = {
+                    row[1]
+                    for row in await conn.execute(
+                        text("PRAGMA table_info(audiobook_transcription_jobs)")
+                    )
+                }
+                if "track_id" not in transcription_columns:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE audiobook_transcription_jobs "
+                            "ADD COLUMN track_id VARCHAR(80)"
+                        )
+                    )
+                if "media_revision" not in transcription_columns:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE audiobook_transcription_jobs "
+                            "ADD COLUMN media_revision VARCHAR(64)"
+                        )
+                    )
+                if "source_kind" not in transcription_columns:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE audiobook_transcription_jobs "
+                            "ADD COLUMN source_kind VARCHAR(20) NOT NULL "
+                            "DEFAULT 'local'"
+                        )
+                    )
+
+                basket_columns = {
+                    row[1]
+                    for row in await conn.execute(
+                        text("PRAGMA table_info(study_basket_states)")
+                    )
+                }
+                if "version" not in basket_columns:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE study_basket_states "
+                            "ADD COLUMN version INTEGER NOT NULL DEFAULT 0"
+                        )
+                    )
+                if "tombstones" not in basket_columns:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE study_basket_states "
+                            "ADD COLUMN tombstones JSON NOT NULL DEFAULT '{}'"
+                        )
+                    )
+                if "applied_mutation_ids" not in basket_columns:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE study_basket_states "
+                            "ADD COLUMN applied_mutation_ids JSON NOT NULL "
+                            "DEFAULT '[]'"
+                        )
+                    )
+
+                for table in (
+                    AudiobookFeed.__table__,
+                    AudiobookFeedAlias.__table__,
+                    AudiobookSubscription.__table__,
+                    AudiobookAudioAsset.__table__,
+                    AudiobookAudioSource.__table__,
+                    AudiobookPreparedTranscript.__table__,
+                    AudiobookProgressMutation.__table__,
+                ):
+                    await conn.run_sync(
+                        lambda connection, target=table: target.create(
+                            connection, checkfirst=True
+                        )
+                    )
+                # Keep the import above intentional: it verifies the ORM table
+                # used by the altered columns is registered in this runtime.
+                _ = (AudiobookTranscriptionJob, StudyBasketState)
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

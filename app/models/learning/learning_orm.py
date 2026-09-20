@@ -350,6 +350,13 @@ class StudyBasketState(Base):
         JSON, default=list
     )
     unclear_marks: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    tombstones: Mapped[Dict[str, int]] = mapped_column(
+        JSON, default=dict, server_default="{}"
+    )
+    applied_mutation_ids: Mapped[List[str]] = mapped_column(
+        JSON, default=list, server_default="[]"
+    )
 
     created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
