@@ -262,6 +262,13 @@ per job**, and **bounded request fan-out**. Satisfying one does not imply the ot
 - A translated Review pager strip must span all measured panes, not just its
   viewport. Keep the strip and accessibility-owning pane wrappers non-collapsible
   so Android clipping and accessibility bounds follow the actual page geometry.
+  Review mode drag/release, target selection and spring settling belong to
+  `useReviewModePager` on the UI runtime. React selection only acknowledges the
+  current motion generation; it must not command a scroll on acknowledgment.
+  Interruptions start from the actual animated position, not a stale React tab.
+  Taps (including the already-selected tab), resize and direction changes retire
+  older motion; cancelled gestures settle back to the native target. Step
+  highlights follow native position, and unchanged retained cards stay memoized.
   Verify first entry and each selected mode on the native build; mocked animation
   and text-presence tests cannot prove native clipping or touch accessibility.
 - Review covers pass stable token-free resource URLs to `CachedCoverImage`.

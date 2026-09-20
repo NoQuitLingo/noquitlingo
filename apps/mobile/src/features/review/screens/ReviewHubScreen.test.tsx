@@ -25,6 +25,7 @@ const reviewHubMocks = vi.hoisted(() => {
   };
   return {
     getSentenceQueue: vi.fn(),
+    renderCover: vi.fn(),
     getReadingQueue: vi.fn(),
     getPodcastInventory: vi.fn(),
     flushPodcastClips: vi.fn(),
@@ -96,9 +97,7 @@ vi.mock("expo-router", () => ({
     }, [callback]);
   },
   useLocalSearchParams: () => reviewHubMocks.searchParams,
-  useRouter: () => ({
-    push: reviewHubMocks.push,
-  }),
+  useRouter: () => React.useMemo(() => ({ push: reviewHubMocks.push }), []),
 }));
 
 vi.mock("../../../hooks/useProtectedImageAuthToken", () => ({
@@ -117,6 +116,7 @@ vi.mock("expo-image", () => ({
     contentFit?: string;
     source?: { uri?: string };
   }) => {
+    reviewHubMocks.renderCover(source?.uri);
     return React.createElement(
       "Text",
       null,
@@ -604,6 +604,19 @@ describe("ReviewHubScreen", () => {
     ).toBeTruthy();
   });
 
+  it("does not rebuild retained covers on mode selection", async () => {
+    await renderReviewHubAndFlushEffects();
+    await screen.findByText("Continue sentence review");
+    await act(async () => {});
+    reviewHubMocks.renderCover.mockClear();
+    fireEvent.press(screen.getByText("Article"));
+    await screen.findByText("Continue article review");
+    expect(reviewHubMocks.renderCover).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("Sentence"));
+    expect(screen.getByText("Continue sentence review")).toBeTruthy();
+    expect(reviewHubMocks.renderCover).not.toHaveBeenCalled();
+  });
+
   it("switches review modes on a short horizontal swipe release", async () => {
     await renderReviewHubAndFlushEffects();
 
@@ -611,14 +624,19 @@ describe("ReviewHubScreen", () => {
       expect(screen.getByText("Continue sentence review")).toBeTruthy();
     });
 
+    fireEvent(screen.getByTestId("review-mode-pager"), "layout", {
+      nativeEvent: { layout: { width: 328, height: 480, x: 0, y: 0 } },
+    });
     const pagerGesture = screen.getByTestId("review-mode-pager").props
       .gesture as {
       __handlers: {
+        onStart: () => void;
         onEnd: (event: { translationX: number; velocityX: number }) => void;
       };
     };
 
     act(() => {
+      pagerGesture.__handlers.onStart();
       pagerGesture.__handlers.onEnd({ translationX: -40, velocityX: 0 });
     });
 
