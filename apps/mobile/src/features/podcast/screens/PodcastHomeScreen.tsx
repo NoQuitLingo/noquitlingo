@@ -305,9 +305,8 @@ export function PodcastHomeScreen() {
     readStringParam(params.from) === "nav" &&
     readStringParam(params.collection) === "podcast";
 
-  const [activeTab, setActiveTab] = useState<PodcastTopTab>(
-    normalizeTopTab(readStringParam(params.tab)),
-  );
+  const routeTab = normalizeTopTab(readStringParam(params.tab));
+  const [activeTab, setActiveTab] = useState<PodcastTopTab>(routeTab);
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [isResolvingRssFeed, setIsResolvingRssFeed] = useState(false);
@@ -329,8 +328,8 @@ export function PodcastHomeScreen() {
   );
 
   useEffect(() => {
-    setActiveTab(normalizeTopTab(readStringParam(params.tab)));
-  }, [params.tab]);
+    setActiveTab(routeTab);
+  }, [routeTab]);
 
   useEffect(() => {
     if (searchInput.trim().length === 0 && searchQuery.length > 0) {
@@ -814,20 +813,9 @@ export function PodcastHomeScreen() {
 
   const cardWidth = Math.max(150, (viewportWidth - 32 - 8) / 2);
 
-  const switchTab = (nextTab: PodcastTopTab) => {
-    setActiveTab(nextTab);
-    const nextParams: Record<string, string | undefined> = {};
-    if (isFromNavPodcastSource) {
-      nextParams.from = "nav";
-      nextParams.collection = "podcast";
-    }
-    if (nextTab === "library") {
-      nextParams.tab = undefined;
-    } else {
-      nextParams.tab = nextTab;
-    }
-    router.setParams(nextParams as never);
-  };
+  // Route params select an entry tab; in-hub paging is local state. Writing each
+  // swipe back to the router creates delayed echoes that can undo a newer swipe.
+  const switchTab = setActiveTab;
 
   const openFeed = useCallback(
     (item: PodcastCardItem) => {
@@ -1397,6 +1385,9 @@ export function PodcastHomeScreen() {
             <View className="flex-1 px-4 pt-4">
               <FlatList
                 key="podcast-library-grid"
+                initialNumToRender={6}
+                maxToRenderPerBatch={4}
+                windowSize={5}
                 data={sortedSubscriptions}
                 numColumns={2}
                 keyExtractor={(item) => item.id.toString()}
@@ -1733,6 +1724,9 @@ export function PodcastHomeScreen() {
 
               <FlatList
                 testID="podcast-discovery-list"
+                initialNumToRender={6}
+                maxToRenderPerBatch={4}
+                windowSize={5}
                 key={
                   isResolvingRssFeed
                     ? "rss-resolving"
@@ -2163,6 +2157,9 @@ export function PodcastHomeScreen() {
               ) : sortMode === "favorite-time" ? (
                 <FlatList
                   data={sortedByFavoriteTime}
+                  initialNumToRender={8}
+                  maxToRenderPerBatch={4}
+                  windowSize={5}
                   keyExtractor={(item) => item.episode.id.toString()}
                   contentContainerStyle={{ paddingBottom: 24 }}
                   ListEmptyComponent={
@@ -2179,6 +2176,9 @@ export function PodcastHomeScreen() {
               ) : (
                 <SectionList
                   sections={visibleGroupedByFeed}
+                  initialNumToRender={8}
+                  maxToRenderPerBatch={4}
+                  windowSize={5}
                   keyExtractor={(item) => item.episode.id.toString()}
                   contentContainerStyle={{ paddingBottom: 24 }}
                   renderSectionHeader={({ section }) => (

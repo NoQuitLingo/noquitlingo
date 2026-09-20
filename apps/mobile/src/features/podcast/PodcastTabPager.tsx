@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   AccessibilityInfo,
   Animated,
@@ -9,14 +17,32 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
 import type { LucideIcon } from "lucide-react-native";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import type { PodcastTopTab } from "./podcastHomeHelpers";
 
 type Tab = { key: PodcastTopTab; label: string; Icon: LucideIcon };
+type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
+type Motion =
+  | { kind: "idle" }
+  | { kind: "dragging" | "settling"; startedAt: number }
+  | { kind: "command"; target: number };
 
-/** Native paging keeps drag/settle motion off the JS thread. Pages retain their lists. */
+// Tab measurements/scroll geometry must not rebuild the page's list tree.
+const PageBody = memo(function PageBody({
+  tab,
+  renderPage,
+}: {
+  tab: PodcastTopTab;
+  renderPage: (tab: PodcastTopTab) => ReactNode;
+}) {
+  return <>{renderPage(tab)}</>;
+});
+
+/** Native scroll owns gestures; only taps/external navigation issue scroll commands. */
 export function PodcastTabPager({
   tabs,
   activeTab,
@@ -55,44 +81,98 @@ export function PodcastTabPager({
   );
   const { width: windowWidth } = useWindowDimensions();
   const [width, setWidth] = useState(windowWidth);
-  const [tabViewportWidth, setTabViewportWidth] = useState(windowWidth);
+  const [tabViewportWidth, setTabViewportWidth] = useState(0);
+  const [tabContentWidth, setTabContentWidth] = useState(0);
   const [tabLayouts, setTabLayouts] = useState<
     Record<string, { x: number; width: number }>
   >({});
-  const [visited, setVisited] = useState(() => new Set([activeTab]));
+  const mountedTabs = useRef(new Set<PodcastTopTab>());
+  physicalTabs.forEach((tab, index) => {
+    if (Math.abs(index - selectedIndex) <= 1) mountedTabs.current.add(tab.key);
+  });
   const pager = useRef<ScrollView>(null);
   const tabBar = useRef<ScrollView>(null);
   const scrollX = useRef(new Animated.Value(selectedIndex * width)).current;
   const initialOffset = useRef({ x: selectedIndex * width, y: 0 }).current;
-  const pendingIndex = useRef<number | null>(null);
+  const requestedIndex = useRef(selectedIndex);
+  const motion = useRef<Motion>({ kind: "idle" });
   const previousWidth = useRef(width);
+  const latest = useRef({ activeTab, onTabChange, physicalTabs });
+  latest.current = { activeTab, onTabChange, physicalTabs };
+
+  const requestPage = useCallback(
+    (index: number, animate: boolean) => {
+      requestedIndex.current = index;
+      const animated = animate && !reducedMotion;
+      // Set ownership BEFORE dispatch: late settle events cannot publish another tab.
+      motion.current = animated
+        ? { kind: "command", target: index }
+        : { kind: "idle" };
+      pager.current?.scrollTo({ x: index * width, animated });
+      if (!animated) scrollX.setValue(index * width);
+    },
+    [width, reducedMotion, scrollX],
+  );
 
   useEffect(() => {
-    setVisited((previous) =>
-      previous.has(activeTab) ? previous : new Set([...previous, activeTab]),
-    );
-    pendingIndex.current = selectedIndex;
     const resized = previousWidth.current !== width;
     previousWidth.current = width;
-    pager.current?.scrollTo({
-      x: selectedIndex * width,
-      animated: !resized && !reducedMotion,
-    });
-    if (resized || reducedMotion) scrollX.setValue(selectedIndex * width);
-  }, [activeTab, selectedIndex, width, reducedMotion, scrollX]);
+    // A native settle already updated requestedIndex. Never echo it back to native,
+    // particularly if the user has begun their next swipe before this effect runs.
+    if (resized || requestedIndex.current !== selectedIndex)
+      requestPage(selectedIndex, !resized);
+  }, [selectedIndex, width, requestPage]);
 
   useEffect(() => {
     const layout = tabLayouts[activeTab];
-    if (!layout) return;
+    if (!layout || !tabViewportWidth || !tabContentWidth) return;
     tabBar.current?.scrollTo({
-      x: Math.max(0, layout.x + layout.width / 2 - tabViewportWidth / 2),
+      x: Math.min(
+        Math.max(0, tabContentWidth - tabViewportWidth),
+        Math.max(0, layout.x + layout.width / 2 - tabViewportWidth / 2),
+      ),
       animated: !reducedMotion,
     });
-  }, [activeTab, tabLayouts, tabViewportWidth, reducedMotion]);
+  }, [activeTab, tabLayouts, tabViewportWidth, tabContentWidth, reducedMotion]);
+
+  const settle = useCallback(
+    (event: ScrollEvent) => {
+      const owner = motion.current;
+      if (owner.kind === "idle" || owner.kind === "dragging") return;
+      const offset = event.nativeEvent.contentOffset.x;
+      const index = Math.max(
+        0,
+        Math.min(
+          latest.current.physicalTabs.length - 1,
+          Math.round(offset / width),
+        ),
+      );
+      // Do not round an interrupted, mid-page scroll into a new selection.
+      if (Math.abs(offset - index * width) > 2) return;
+      if (owner.kind === "command") {
+        if (owner.target === index) motion.current = { kind: "idle" };
+        return;
+      }
+      if (event.timeStamp && event.timeStamp < owner.startedAt) return;
+      motion.current = { kind: "idle" };
+      requestedIndex.current = index;
+      const tab = latest.current.physicalTabs[index]?.key;
+      if (tab && tab !== latest.current.activeTab)
+        latest.current.onTabChange(tab);
+    },
+    [width],
+  );
 
   const layouts = physicalTabs.map((tab) => tabLayouts[tab.key]);
   const indicatorReady = width > 0 && layouts.every(Boolean);
   const inputRange = physicalTabs.map((_, index) => index * width);
+  const scrollEvent = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
+        useNativeDriver: true,
+      }),
+    [scrollX],
+  );
 
   return (
     <View style={styles.root}>
@@ -105,9 +185,10 @@ export function PodcastTabPager({
         onLayout={(event) =>
           setTabViewportWidth(event.nativeEvent.layout.width)
         }
+        onContentSizeChange={(contentWidth) => setTabContentWidth(contentWidth)}
         testID="podcast-tab-strip"
       >
-        {physicalTabs.map(({ key, label, Icon }) => {
+        {physicalTabs.map(({ key, label, Icon }, index) => {
           const selected = key === activeTab;
           return (
             <Pressable
@@ -127,7 +208,10 @@ export function PodcastTabPager({
                       };
                 })
               }
-              onPress={() => onTabChange(key)}
+              onPress={() => {
+                requestPage(index, true);
+                if (!selected) onTabChange(key);
+              }}
               style={[
                 styles.tab,
                 { flexDirection: rtl ? "row-reverse" : "row" },
@@ -199,29 +283,23 @@ export function PodcastTabPager({
           style={styles.pager}
           contentContainerStyle={styles.pages}
           scrollEventThrottle={16}
-          onScroll={Animated.event(
-            [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-            { useNativeDriver: true },
-          )}
-          onScrollBeginDrag={() => {
-            pendingIndex.current = null;
+          onScroll={scrollEvent}
+          onScrollBeginDrag={(event) => {
+            motion.current = {
+              kind: "dragging",
+              startedAt: event.timeStamp ?? 0,
+            };
           }}
-          onMomentumScrollEnd={(event) => {
-            const index = Math.max(
-              0,
-              Math.min(
-                tabs.length - 1,
-                Math.round(event.nativeEvent.contentOffset.x / width),
-              ),
-            );
-            if (pendingIndex.current !== null && pendingIndex.current !== index)
-              return;
-            pendingIndex.current = null;
-            const tab = physicalTabs[index]?.key;
-            if (tab && tab !== activeTab) onTabChange(tab);
+          onScrollEndDrag={(event) => {
+            const owner = motion.current;
+            if (owner.kind !== "dragging") return;
+            motion.current = { kind: "settling", startedAt: owner.startedAt };
+            // A stationary release exactly on a page may have no momentum callback.
+            if (event.nativeEvent.velocity?.x === 0) settle(event);
           }}
+          onMomentumScrollEnd={settle}
         >
-          {physicalTabs.map((tab, index) => (
+          {physicalTabs.map((tab) => (
             <View
               key={tab.key}
               testID={`podcast-tab-page-${tab.key}`}
@@ -233,9 +311,9 @@ export function PodcastTabPager({
               }
               pointerEvents={tab.key === activeTab ? "auto" : "none"}
             >
-              {visited.has(tab.key) || Math.abs(index - selectedIndex) <= 1
-                ? renderPage(tab.key)
-                : null}
+              {mountedTabs.current.has(tab.key) ? (
+                <PageBody tab={tab.key} renderPage={renderPage} />
+              ) : null}
             </View>
           ))}
         </Animated.ScrollView>
@@ -248,7 +326,13 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   tabBar: { flexGrow: 0, direction: "ltr", marginHorizontal: 16 },
   tabContent: { flexDirection: "row", direction: "ltr" },
-  tab: { alignItems: "center", gap: 6, paddingHorizontal: 12, minHeight: 44 },
+  tab: {
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    flexShrink: 0,
+  },
   label: { fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
   indicator: {
     position: "absolute",
@@ -261,5 +345,5 @@ const styles = StyleSheet.create({
   viewport: { flex: 1, overflow: "hidden" },
   pager: { flex: 1, direction: "ltr" },
   pages: { flexDirection: "row", direction: "ltr" },
-  page: { height: "100%" },
+  page: { height: "100%", flexShrink: 0 },
 });

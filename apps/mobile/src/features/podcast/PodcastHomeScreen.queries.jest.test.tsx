@@ -263,6 +263,28 @@ it("distinguishes a paused submitted search from a successful empty response", a
   expect(await screen.findByText("Matching show")).toBeTruthy();
 });
 
+it("keeps in-hub tab changes local instead of round-tripping through route params", async () => {
+  mockParams.tab = "library";
+  const view = renderHome();
+  selectTab("favorites");
+  selectTab("playlists");
+  expect(mockRouter.setParams).not.toHaveBeenCalled();
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <PodcastHomeScreen />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole("tab", { name: "Playlists" })).toBeSelected();
+  // A genuinely new external entry can still select its requested tab.
+  mockParams.tab = "downloads";
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <PodcastHomeScreen />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole("tab", { name: "Downloads" })).toBeSelected();
+});
+
 it("keeps already loaded favorites visible when a refresh pauses", async () => {
   mockParams.tab = "favorites";
   renderHome();
