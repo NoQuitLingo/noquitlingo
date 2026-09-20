@@ -1,7 +1,6 @@
 import {
   View,
   Text,
-  Image,
   TouchableOpacity,
   Pressable,
   ScrollView,
@@ -74,6 +73,9 @@ import {
 interface Props {
   data: FeedDetailResponse;
   isRefreshing?: boolean;
+  isUpdating?: boolean;
+  updateFailed?: boolean;
+  onRetryUpdate?: () => void;
   isRefreshDisabled?: boolean;
   onRefresh?: () => void;
   onSubscribe?: () => void;
@@ -827,6 +829,9 @@ function areEpisodeRowsEqual(
 export const PodcastDetailView = ({
   data,
   isRefreshing,
+  isUpdating = false,
+  updateFailed = false,
+  onRetryUpdate,
   isRefreshDisabled,
   onRefresh,
   onSubscribe,
@@ -936,10 +941,8 @@ export const PodcastDetailView = ({
         ) : null}
 
         <View className="mb-3 flex-row">
-          <Image
-            source={{
-              uri: feedArtworkUrl || "https://via.placeholder.com/150",
-            }}
+          <PodcastArtworkImage
+            uri={feedArtworkUrl}
             className="h-20 w-20 rounded-xl bg-surface-card"
           />
 
@@ -1092,8 +1095,10 @@ export const PodcastDetailView = ({
         {PROGRESS_FILTER_OPTIONS.map((value) => {
           const isActive = progressFilter === value;
           return (
-            <TouchableOpacity
+            <Pressable
               key={value}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
               onPress={() => onProgressFilterChange(value)}
               className="rounded-full border px-3 py-1.5"
               style={
@@ -1109,9 +1114,40 @@ export const PodcastDetailView = ({
               >
                 {t(`podcast:feed.filters.${value}`)}
               </Text>
-            </TouchableOpacity>
+            </Pressable>
           );
         })}
+        <View
+          style={{
+            width: 44,
+            height: 44,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          {updateFailed ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("podcast:actions.tryAgain")}
+              accessibilityHint={t("podcast:feed.unavailableMessage")}
+              onPress={onRetryUpdate}
+              style={{
+                width: 44,
+                height: 44,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <RotateCcw size={18} color={colors.text.primary} />
+            </Pressable>
+          ) : isUpdating ? (
+            <ActivityIndicator
+              accessibilityRole="progressbar"
+              accessibilityLabel={t("podcast:feed.loading")}
+              color={colors.text.muted}
+            />
+          ) : null}
+        </View>
       </View>
 
       {normalizedQuery ? (
@@ -1130,6 +1166,7 @@ export const PodcastDetailView = ({
   const listExtraData = useMemo(
     () => ({
       currentEpisodeId,
+      isUpdating,
       isCurrentEpisodePlaying: Boolean(isCurrentEpisodePlaying),
       isCurrentEpisodeBuffering: Boolean(isCurrentEpisodeBuffering),
       offlineEpisodeIds,
@@ -1140,6 +1177,7 @@ export const PodcastDetailView = ({
     [
       activeDownloads,
       currentEpisodeId,
+      isUpdating,
       favoriteEpisodeIds,
       favoriteLoading,
       isCurrentEpisodeBuffering,
@@ -1152,34 +1190,42 @@ export const PodcastDetailView = ({
     ({ item }: { item: PodcastEpisode }) => {
       const isCurrentEpisode = currentEpisodeId === item.id;
       return (
-        <PodcastEpisodeRow
-          item={item}
-          feedImageUrl={feedArtworkUrl}
-          feedImageSourceUrl={feedImageSourceUrl}
-          transcriptStatus={transcriptStatus?.[item.id]}
-          isCurrentEpisode={isCurrentEpisode}
-          isCurrentEpisodePlaying={
-            isCurrentEpisode && Boolean(isCurrentEpisodePlaying)
+        <View
+          pointerEvents={isUpdating ? "none" : "auto"}
+          accessibilityElementsHidden={isUpdating}
+          importantForAccessibility={
+            isUpdating ? "no-hide-descendants" : "auto"
           }
-          isCurrentEpisodeBuffering={
-            isCurrentEpisode && Boolean(isCurrentEpisodeBuffering)
-          }
-          currentPositionSeconds={currentPositionSeconds}
-          currentDurationSeconds={currentDurationSeconds}
-          isOffline={offlineEpisodeIds.has(item.id)}
-          activeDownload={getScopedPodcastActiveDownload(
-            activeDownloads,
-            item.id,
-            downloadScopeKey,
-          )}
-          isFavorite={favoriteEpisodeIds?.has(item.id)}
-          isFavoriteLoading={!!favoriteLoading?.[item.id]}
-          onPlayEpisode={onPlayEpisode}
-          onDownloadEpisode={onDownloadEpisode}
-          onIntensiveEpisode={onIntensiveEpisode}
-          onToggleFavorite={onToggleFavorite}
-          onAddToPlaylist={onAddToPlaylist}
-        />
+        >
+          <PodcastEpisodeRow
+            item={item}
+            feedImageUrl={feedArtworkUrl}
+            feedImageSourceUrl={feedImageSourceUrl}
+            transcriptStatus={transcriptStatus?.[item.id]}
+            isCurrentEpisode={isCurrentEpisode}
+            isCurrentEpisodePlaying={
+              isCurrentEpisode && Boolean(isCurrentEpisodePlaying)
+            }
+            isCurrentEpisodeBuffering={
+              isCurrentEpisode && Boolean(isCurrentEpisodeBuffering)
+            }
+            currentPositionSeconds={currentPositionSeconds}
+            currentDurationSeconds={currentDurationSeconds}
+            isOffline={offlineEpisodeIds.has(item.id)}
+            activeDownload={getScopedPodcastActiveDownload(
+              activeDownloads,
+              item.id,
+              downloadScopeKey,
+            )}
+            isFavorite={favoriteEpisodeIds?.has(item.id)}
+            isFavoriteLoading={!!favoriteLoading?.[item.id]}
+            onPlayEpisode={onPlayEpisode}
+            onDownloadEpisode={onDownloadEpisode}
+            onIntensiveEpisode={onIntensiveEpisode}
+            onToggleFavorite={onToggleFavorite}
+            onAddToPlaylist={onAddToPlaylist}
+          />
+        </View>
       );
     },
     [
@@ -1187,6 +1233,7 @@ export const PodcastDetailView = ({
       currentDurationSeconds,
       currentEpisodeId,
       currentPositionSeconds,
+      isUpdating,
       downloadScopeKey,
       favoriteEpisodeIds,
       favoriteLoading,

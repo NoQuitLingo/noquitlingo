@@ -36,6 +36,7 @@ const fixture = vi.hoisted(() => ({
   getFeed: vi.fn(),
   alert: vi.fn(),
   nowOffset: 0,
+  detailMounted: vi.fn(),
 }));
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => fixture.cache,
@@ -111,54 +112,80 @@ vi.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
 }));
 vi.mock("../../components/podcast/PodcastDetailView", async () => {
   const { Text, View, TouchableOpacity } = await import("react-native");
+  const { useEffect } = await import("react");
   return {
-    PodcastDetailView: (props: any) => (
-      <View>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Refresh podcast"
-          onPress={props.onRefresh}
-        >
-          <Text>Refresh</Text>
-        </TouchableOpacity>
-        {props.data.episodes.map((episode: any) => (
-          <View key={episode.id}>
-            <Text>{episode.title}</Text>
-            <Text>{`preview:${episode.position_seconds}`}</Text>
+    PodcastDetailView: (props: any) => {
+      useEffect(() => {
+        fixture.detailMounted();
+      }, []);
+      return (
+        <View>
+          <Text>{`filter:${props.progressFilter}:${props.isUpdating ? "pending" : "ready"}`}</Text>
+          {["all", "unfinished", "finished"].map((filter) => (
+            <TouchableOpacity
+              key={filter}
+              accessibilityRole="tab"
+              accessibilityLabel={filter}
+              onPress={() => props.onProgressFilterChange(filter)}
+            >
+              <Text>{filter}</Text>
+            </TouchableOpacity>
+          ))}
+          {props.updateFailed ? (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel={`Play ${episode.id}`}
-              onPress={() => props.onPlayEpisode(episode)}
+              accessibilityLabel="Retry filter"
+              onPress={props.onRetryUpdate}
             >
-              <Text>Play</Text>
+              <Text>Retry filter</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={`Download ${episode.id}`}
-              onPress={() => props.onDownloadEpisode(episode)}
-            >
-              <Text>Download</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={`Intensive ${episode.id}`}
-              onPress={() => props.onIntensiveEpisode(episode)}
-            >
-              <Text>Intensive</Text>
-            </TouchableOpacity>
-          </View>
-        ))}
-        {props.onSubscribe ? (
+          ) : null}
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Subscribe"
-            onPress={props.onSubscribe}
+            accessibilityLabel="Refresh podcast"
+            onPress={props.onRefresh}
           >
-            <Text>Subscribe</Text>
+            <Text>Refresh</Text>
           </TouchableOpacity>
-        ) : null}
-      </View>
-    ),
+          {props.data.episodes.map((episode: any) => (
+            <View key={episode.id}>
+              <Text>{episode.title}</Text>
+              <Text>{`preview:${episode.position_seconds}`}</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Play ${episode.id}`}
+                onPress={() => props.onPlayEpisode(episode)}
+              >
+                <Text>Play</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Download ${episode.id}`}
+                onPress={() => props.onDownloadEpisode(episode)}
+              >
+                <Text>Download</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Intensive ${episode.id}`}
+                onPress={() => props.onIntensiveEpisode(episode)}
+              >
+                <Text>Intensive</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+          {props.onSubscribe ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Subscribe"
+              onPress={props.onSubscribe}
+            >
+              <Text>Subscribe</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      );
+    },
   };
 });
 
@@ -221,6 +248,73 @@ afterEach(() => {
 });
 
 describe("mobile podcast feed read-cache integration", () => {
+  it("retains the detail page during cold filter loads and ignores a late obsolete filter", async () => {
+    mount();
+    await waitFor(() => expect(screen.getByText("preview:12")).toBeTruthy());
+    const waiting: Record<string, Array<(response: Response) => void>> = {};
+    fixture.request.mockImplementation((path: string) => {
+      const filter = new URL(path, "https://api.test").searchParams.get(
+        "progress_filter",
+      );
+      if (!filter) return Promise.resolve(Response.json({ jobs: {} }));
+      return new Promise<Response>((resolve) => {
+        (waiting[filter] ??= []).push(resolve);
+      });
+    });
+    fireEvent.press(screen.getByLabelText("finished"));
+    expect(screen.getByText("filter:finished:pending")).toBeTruthy();
+    expect(screen.getByText("Episode one")).toBeTruthy();
+    expect(fixture.detailMounted).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(waiting.finished?.length).toBeGreaterThan(0));
+    fireEvent.press(screen.getByLabelText("unfinished"));
+    await waitFor(() => expect(waiting.unfinished?.length).toBeGreaterThan(0));
+    await act(async () => {
+      for (const resolve of waiting.unfinished)
+        resolve(
+          Response.json({
+            ...body(),
+            episodes: [{ ...current, title: "Unfinished result" }],
+          }),
+        );
+    });
+    await waitFor(() =>
+      expect(screen.getByText("Unfinished result")).toBeTruthy(),
+    );
+    await act(async () => {
+      for (const resolve of waiting.finished)
+        resolve(
+          Response.json({
+            ...body(),
+            episodes: [
+              {
+                ...current,
+                title: "Obsolete finished result",
+                is_finished: true,
+              },
+            ],
+          }),
+        );
+    });
+    expect(screen.queryByText("Obsolete finished result")).toBeNull();
+    expect(screen.getByText("filter:unfinished:ready")).toBeTruthy();
+    expect(fixture.detailMounted).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a failed filter retry inside the mounted page but withdraws retained data on denial", async () => {
+    mount();
+    await waitFor(() => expect(screen.getByText("preview:12")).toBeTruthy());
+    fixture.request.mockRejectedValue(new TypeError("offline"));
+    fireEvent.press(screen.getByLabelText("finished"));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Retry filter")).toBeTruthy(),
+    );
+    expect(screen.getByText("Episode one")).toBeTruthy();
+    expect(fixture.detailMounted).toHaveBeenCalledTimes(1);
+    fixture.request.mockResolvedValue(Response.json({}, { status: 403 }));
+    fireEvent.press(screen.getByLabelText("Retry filter"));
+    await waitFor(() => expect(screen.queryByText("Episode one")).toBeNull());
+  });
+
   it("shows persisted metadata before pending network validation and hides expired state actions", async () => {
     const first = mount();
     await waitFor(() => expect(screen.getByText("Episode one")).toBeTruthy());

@@ -59,6 +59,7 @@ import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import { resolvePodcastReadAction } from "../../src/features/podcast/resolvePodcastReadAction";
 import { downloadService } from "../../src/services/DownloadService";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
+import { CacheReadError } from "@lumoralingo/shared/client-cache";
 
 export default function PodcastDetailScreen() {
   const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
@@ -69,6 +70,13 @@ export default function PodcastDetailScreen() {
     useCallback((listener) => cache.subscribe(listener), [cache]),
     useCallback(() => cache.getScope(), [cache]),
   );
+  const retainedFeed = useRef<{
+    admission: ReturnType<typeof cache.getAdmission>;
+    feedId: number;
+    locale: string;
+    requestKey: string;
+    data: FeedDetailResponse;
+  } | null>(null);
   const pendingActions = useRef(new Set<AbortController>());
   const playIntent = useRef(0);
   const scopeEpoch = useRef(0);
@@ -81,6 +89,15 @@ export default function PodcastDetailScreen() {
     };
     const unsubscribe = cache.subscribe((change) => {
       if (change.kind === "scope" || change.kind === "denied") cancel();
+      if (
+        change.kind === "scope" ||
+        change.kind === "denied" ||
+        (change.kind === "invalidate" &&
+          change.mode !== "refresh" &&
+          change.mode !== "repair")
+      ) {
+        retainedFeed.current = null;
+      }
     });
     return () => {
       unsubscribe();
@@ -193,7 +210,7 @@ export default function PodcastDetailScreen() {
   // Only the presentational list consumes these defaults. An unknown preview
   // draws no progress badge and offers no subscription action. Never seed
   // playback/download owners or their queues with this compatibility shape.
-  const data = useMemo<FeedDetailResponse | undefined>(() => {
+  const currentData = useMemo<FeedDetailResponse | undefined>(() => {
     if (!feedModel.data.feed) return undefined;
     return {
       feed: feedModel.data.feed,
@@ -215,6 +232,37 @@ export default function PodcastDetailScreen() {
     feedModel.data.isSubscribed,
     feedModel.data.episodes,
   ]);
+
+  // Keep only an already admitted view of this feed while another filter loads.
+  // This is presentation continuity, never a cache entry for the new filter.
+  const requestKey = JSON.stringify([debouncedQuery.trim(), progressFilter]);
+  const admission = cache.getAdmission();
+  const previousFeed = retainedFeed.current;
+  const canRetainFilterView = Boolean(
+    !currentData &&
+    previousFeed &&
+    cacheScope &&
+    podcastScopeKey &&
+    previousFeed.admission === admission &&
+    previousFeed.feedId === feedId &&
+    previousFeed.locale === locale &&
+    previousFeed.requestKey !== requestKey &&
+    (!(feedModel.data.failure instanceof CacheReadError) ||
+      ["unavailable", "invalid-response"].includes(
+        feedModel.data.failure.code,
+      )),
+  );
+  const data =
+    currentData ?? (canRetainFilterView ? previousFeed?.data : undefined);
+  if (currentData) {
+    retainedFeed.current = {
+      admission,
+      feedId,
+      locale,
+      requestKey,
+      data: currentData,
+    };
+  }
 
   const runCurrentAction = useCallback(
     async (operation: string, work: (signal: AbortSignal) => Promise<void>) => {
@@ -699,7 +747,12 @@ export default function PodcastDetailScreen() {
       <PodcastDetailView
         data={data}
         isRefreshing={refreshBusy}
-        isRefreshDisabled={refreshBusy}
+        isUpdating={canRetainFilterView}
+        updateFailed={canRetainFilterView && Boolean(feedModel.data.failure)}
+        onRetryUpdate={() => {
+          void retry();
+        }}
+        isRefreshDisabled={refreshBusy || canRetainFilterView}
         onRefresh={() => {
           void handleRefreshFeed();
         }}
@@ -712,7 +765,7 @@ export default function PodcastDetailScreen() {
         progressFilter={progressFilter}
         onProgressFilterChange={setProgressFilter}
         totalEpisodes={totalEpisodes}
-        hasMore={Boolean(hasNextPage)}
+        hasMore={!canRetainFilterView && Boolean(hasNextPage)}
         loadingMore={isFetchingNextPage}
         loadMoreFailed={feedModel.data.isLoadMoreError}
         onLoadMore={() => {
