@@ -77,7 +77,7 @@ import {
   NavHomeLoadingSkeleton,
 } from "../components/NavHomeSkeleton";
 import { HomeCollectionRail } from "../components/HomeCollectionRail";
-import { NavCoverAuthBoundary } from "../components/NavCoverImage";
+import { NavCoverAuthBoundary } from "../components/NavCoverAuthBoundary";
 import {
   type CollectionId,
   type ContinueItem,

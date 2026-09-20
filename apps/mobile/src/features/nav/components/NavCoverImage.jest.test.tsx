@@ -1,7 +1,7 @@
 import React from "react";
 import { act, render, screen } from "@testing-library/react-native";
 import { authService } from "@lumoralingo/api";
-import { NavCoverAuthBoundary } from "./NavCoverImage";
+import { NavCoverAuthBoundary } from "./NavCoverAuthBoundary";
 import { CoverCard } from "../../../components/nav/NavCards";
 
 let mockScope: string | null = "account-a";
