@@ -16,6 +16,7 @@ type PodcastArtworkImageProps = {
   style?: ImageProps["style"];
   contentFit?: "cover" | "contain" | "fill" | "none" | "scale-down";
   fallbackIconSize?: number;
+  eagerCredentialFreeFallback?: boolean;
   testID?: string;
   fallbackTestID?: string;
 };
@@ -48,6 +49,7 @@ export function PodcastArtworkImage({
   style,
   contentFit = "cover",
   fallbackIconSize = 24,
+  eagerCredentialFreeFallback = false,
   testID = "podcast-artwork-image",
   fallbackTestID = "podcast-artwork-fallback",
 }: PodcastArtworkImageProps) {
@@ -111,6 +113,7 @@ export function PodcastArtworkImage({
     >
       <CachedCoverImage
         contentFit={contentFit}
+        eagerCredentialFreeFallback={eagerCredentialFreeFallback}
         onError={() => {
           if (
             imageUri &&

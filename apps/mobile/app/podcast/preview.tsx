@@ -7,7 +7,10 @@ import {
   Stack,
 } from "expo-router";
 import { usePodcastPreview } from "@lumoralingo/shared";
-import type { PodcastEpisodeProgressFilter } from "@lumoralingo/api";
+import type {
+  PodcastEpisode,
+  PodcastEpisodeProgressFilter,
+} from "@lumoralingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -98,6 +101,40 @@ export default function PodcastPreviewScreen() {
     });
   }, [failure]);
 
+  const handlePlayEpisode = useCallback(
+    (episode: PodcastEpisode) => {
+      router.push({
+        pathname: "/podcast/player",
+        params: { episodeId: episode.id },
+      });
+    },
+    [router],
+  );
+
+  const handleAddToPlaylist = useCallback(async (episodeId: number) => {
+    setPlaylistTargetEpisodeId(episodeId);
+    setPlaylistFeedback(null);
+    try {
+      setPlaylists(await getPlaylists());
+      setPlaylistModalOpen(true);
+    } catch (playlistError) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(
+          playlistError,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:playlists.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.unavailableMessage",
+            ),
+          },
+          { operation: "podcast.playlists.load_for_episode" },
+        ),
+      );
+    }
+  }, []);
+
   if (hasError && !data) {
     return (
       <View
@@ -155,30 +192,6 @@ export default function PodcastPreviewScreen() {
     );
   }
 
-  const handleAddToPlaylist = async (episodeId: number) => {
-    setPlaylistTargetEpisodeId(episodeId);
-    setPlaylistFeedback(null);
-    try {
-      setPlaylists(await getPlaylists());
-      setPlaylistModalOpen(true);
-    } catch (playlistError) {
-      void showNativeAlert(
-        getMobileActionFailureFeedback(
-          playlistError,
-          {
-            titleDescriptor: describeMessage(
-              "podcast:playlists.unavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "podcast:playlists.unavailableMessage",
-            ),
-          },
-          { operation: "podcast.playlists.load_for_episode" },
-        ),
-      );
-    }
-  };
-
   const handleSelectPlaylist = async (playlistId: string) => {
     if (playlistSaving || playlistTargetEpisodeId == null) return;
     try {
@@ -233,6 +246,11 @@ export default function PodcastPreviewScreen() {
     }
   };
 
+  const handleClosePlaylistModal = () => {
+    setPlaylistFeedback(null);
+    setPlaylistModalOpen(false);
+  };
+
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -262,33 +280,22 @@ export default function PodcastPreviewScreen() {
         data={filteredData}
         progressFilter={progressFilter}
         onProgressFilterChange={setProgressFilter}
-        onPlayEpisode={(episode) => {
-          router.push({
-            pathname: "/podcast/player",
-            params: {
-              episodeId: episode.id,
-              // Pass initial data if not yet in DB?
-              // Ideally player fetches from DB, but preview episodes might not be fully indexed?
-              // Backend preview saves feed and episodes to DB, so IDs are valid.
-            },
-          });
-        }}
+        onPlayEpisode={handlePlayEpisode}
         onAddToPlaylist={handleAddToPlaylist}
       />
-      <PodcastPlaylistModal
-        visible={playlistModalOpen}
-        episodeId={playlistTargetEpisodeId ?? undefined}
-        playlists={playlists}
-        isSaving={playlistSaving}
-        feedbackMessage={playlistFeedback}
-        feedbackTone="error"
-        onClose={() => {
-          setPlaylistFeedback(null);
-          setPlaylistModalOpen(false);
-        }}
-        onCreatePlaylist={handleCreatePlaylist}
-        onSelectPlaylist={handleSelectPlaylist}
-      />
+      {playlistModalOpen ? (
+        <PodcastPlaylistModal
+          visible={true}
+          episodeId={playlistTargetEpisodeId ?? undefined}
+          playlists={playlists}
+          isSaving={playlistSaving}
+          feedbackMessage={playlistFeedback}
+          feedbackTone="error"
+          onClose={handleClosePlaylistModal}
+          onCreatePlaylist={handleCreatePlaylist}
+          onSelectPlaylist={handleSelectPlaylist}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

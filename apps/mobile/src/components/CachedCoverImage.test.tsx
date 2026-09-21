@@ -92,6 +92,96 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const neverRead = () => new Promise<MediaReadResult>(() => undefined);
+const publicArtworkUri = "https://podcast-cdn.test/show/cover.jpg";
+const backendPodcastArtworkUri =
+  "https://backend.test/api/podcast/episode/42/artwork?variant=thumb";
+
+it("paints credential-free external artwork during a recycled row cache lookup", () => {
+  fixture.read.mockImplementation(neverRead);
+  const view = render(
+    <CachedCoverImage
+      eagerCredentialFreeFallback
+      testID="cover"
+      source={publicArtworkUri}
+    />,
+  );
+  expect(screen.getByTestId("cover").props.source?.uri).toBe(publicArtworkUri);
+  const nextArtworkUri = "https://podcast-cdn.test/show/episode.jpg";
+  view.rerender(
+    <CachedCoverImage
+      eagerCredentialFreeFallback
+      testID="cover"
+      source={nextArtworkUri}
+    />,
+  );
+  expect(screen.getByTestId("cover").props.source?.uri).toBe(nextArtworkUri);
+});
+
+it("eagerly paints the public backend podcast artwork route", () => {
+  fixture.read.mockImplementation(neverRead);
+  render(
+    <CachedCoverImage
+      eagerCredentialFreeFallback
+      testID="cover"
+      source={backendPodcastArtworkUri}
+    />,
+  );
+  expect(screen.getByTestId("cover").props.source?.uri).toBe(
+    backendPodcastArtworkUri,
+  );
+});
+
+it.each([
+  ["protected backend artwork", uri, undefined],
+  [
+    "tokenized backend podcast artwork",
+    `${backendPodcastArtworkUri}&token=secret`,
+    undefined,
+  ],
+  ["header-bearing artwork", publicArtworkUri, { Authorization: "secret" }],
+  [
+    "signed external artwork",
+    `${publicArtworkUri}?X-Amz-Signature=secret`,
+    undefined,
+  ],
+] as const)("does not eagerly publish %s", (_label, sourceUri, headers) => {
+  fixture.read.mockImplementation(neverRead);
+  render(
+    <CachedCoverImage
+      eagerCredentialFreeFallback
+      testID="cover"
+      source={{ uri: sourceUri, headers }}
+    />,
+  );
+  expect(screen.getByTestId("cover").props.source).toBeNull();
+});
+
+it("withdraws eager artwork on denial or missing account scope", () => {
+  fixture.read.mockImplementation(neverRead);
+  const view = render(
+    <CachedCoverImage
+      eagerCredentialFreeFallback
+      testID="cover"
+      source={publicArtworkUri}
+    />,
+  );
+  expect(screen.getByTestId("cover").props.source?.uri).toBe(publicArtworkUri);
+  act(() => emit({ kind: "denied", scope: "alice", reason: "forbidden" }));
+  expect(screen.getByTestId("cover").props.source).toBeNull();
+
+  view.unmount();
+  fixture.scope = null;
+  render(
+    <CachedCoverImage
+      eagerCredentialFreeFallback
+      testID="cover"
+      source={publicArtworkUri}
+    />,
+  );
+  expect(screen.getByTestId("cover").props.source).toBeNull();
+});
+
 it("displays a scoped local file before refresh and never forwards credentials to local files", async () => {
   let finish!: (result: MediaReadResult) => void;
   fixture.read.mockImplementation((_resource, options) => {

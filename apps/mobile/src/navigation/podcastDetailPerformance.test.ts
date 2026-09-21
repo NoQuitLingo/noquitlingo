@@ -16,6 +16,16 @@ describe("Podcast detail performance contracts", () => {
     expect(routeSource).not.toContain("currentDurationSeconds=");
   });
 
+  it("keeps search-preview filter commits free of modal and callback churn", () => {
+    const previewSource = readMobileSource("app/podcast/preview.tsx");
+
+    expect(previewSource).toContain("const handlePlayEpisode = useCallback");
+    expect(previewSource).toContain("const handleAddToPlaylist = useCallback");
+    expect(previewSource).toContain("{playlistModalOpen ? (");
+    expect(previewSource).toContain("onClose={handleClosePlaylistModal}");
+    expect(previewSource).not.toContain("onPlayEpisode={(episode) =>");
+  });
+
   it("queues player navigation before playback startup work", () => {
     const routeSource = readMobileSource("app/podcast/[id].tsx");
     const playHandler = routeSource.slice(
@@ -134,7 +144,7 @@ describe("Podcast detail performance contracts", () => {
     expect(viewSource).toContain("extraData={listExtraData}");
     expect(viewSource).toContain("recycleItems");
     expect(viewSource).toContain("maintainVisibleContentPosition={false}");
-    expect(viewSource).toContain("drawDistance={900}");
+    expect(viewSource).toContain("drawDistance={50}");
     expect(viewSource).toContain("estimatedItemSize={88}");
   });
 });

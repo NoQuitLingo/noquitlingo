@@ -18,20 +18,12 @@ import type {
   PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
 import {
-  Play,
-  Pause,
-  Check,
-  CheckCircle2,
   Heart,
   Info,
-  ListPlus,
   ExternalLink,
   Search,
-  MinusCircle,
-  AlertCircle,
   CheckCheck,
   RotateCcw,
-  Download,
   BookOpen,
   RefreshCw,
 } from "lucide-react-native";
@@ -111,7 +103,6 @@ interface SwipeActionItem {
 
 interface TranscriptMeta {
   label: string;
-  icon: React.ComponentType<{ size?: number; color?: string }>;
   iconColor: string;
   labelColor: string;
 }
@@ -160,7 +151,6 @@ const getTranscriptMeta = (
   if (normalized === "completed") {
     return {
       label: t("podcast:feed.transcript.ready"),
-      icon: CheckCircle2,
       iconColor: iconColors.success,
       labelColor: iconColors.success,
     };
@@ -168,7 +158,6 @@ const getTranscriptMeta = (
   if (normalized === "pending" || normalized === "processing") {
     return {
       label: t("podcast:feed.transcript.transcribing"),
-      icon: Info,
       iconColor: iconColors.accent,
       labelColor: iconColors.accent,
     };
@@ -176,14 +165,12 @@ const getTranscriptMeta = (
   if (normalized === "failed") {
     return {
       label: t("podcast:feed.transcript.failed"),
-      icon: AlertCircle,
       iconColor: iconColors.danger,
       labelColor: iconColors.danger,
     };
   }
   return {
     label: t("podcast:feed.transcript.none"),
-    icon: MinusCircle,
     iconColor: iconColors.muted,
     labelColor: iconColors.muted,
   };
@@ -221,6 +208,13 @@ const styles = createThemedStyles(({ colors }) => ({
     position: "absolute",
     end: 4,
     width: 22,
+  },
+  episodePlayGlyph: {
+    fontSize: 11,
+    fontWeight: "700",
+    includeFontPadding: false,
+    lineHeight: 13,
+    textAlign: "center",
   },
   episodeBody: {
     flex: 1,
@@ -267,7 +261,6 @@ const styles = createThemedStyles(({ colors }) => ({
   episodeTranscriptLabel: {
     fontSize: 9,
     lineHeight: 11,
-    marginStart: 4,
   },
   episodeActions: {
     alignSelf: "flex-end",
@@ -278,6 +271,12 @@ const styles = createThemedStyles(({ colors }) => ({
     height: 28,
     justifyContent: "center",
     width: 30,
+  },
+  episodeActionGlyph: {
+    fontSize: 18,
+    fontWeight: "500",
+    lineHeight: 20,
+    textAlign: "center",
   },
   episodeProgressTrack: {
     backgroundColor: colors.surface.raised,
@@ -338,6 +337,7 @@ function EpisodeCoverPlayButton({
       testID={`${testID}-artwork-action`}
     >
       <PodcastArtworkImage
+        eagerCredentialFreeFallback
         fallbackIconSize={18}
         fallbackTestID={`${testID}-artwork`}
         style={themedStyles.episodeArtwork}
@@ -350,12 +350,18 @@ function EpisodeCoverPlayButton({
       >
         {isDownloading || isBuffering ? (
           <ActivityIndicator size="small" color={colors.text.inverse} />
-        ) : isPlaying ? (
-          <Pause size={12} color={colors.text.inverse} />
-        ) : isFinished ? (
-          <Check size={12} color={colors.status.success} strokeWidth={3} />
         ) : (
-          <Play size={12} color={colors.text.inverse} />
+          <Text
+            accessible={false}
+            style={[
+              themedStyles.episodePlayGlyph,
+              {
+                color: isFinished ? colors.status.success : colors.text.inverse,
+              },
+            ]}
+          >
+            {isPlaying ? "Ⅱ" : isFinished ? "✓" : "▶"}
+          </Text>
         )}
       </View>
     </Pressable>
@@ -460,7 +466,6 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
     t,
   );
   const transcriptAction = getPodcastTranscriptAction(mergedTranscriptStatus);
-  const TranscriptIcon = transcriptMeta.icon;
   const { effectivePosition, progressPercent, isFinished } =
     resolvePodcastEpisodeProgress({
       episode: item,
@@ -553,7 +558,17 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       accessibilityLabel: t("podcast:actions.addNamedToPlaylist", {
         title: item.title,
       }),
-      icon: <ListPlus size={15} color={colors.text.muted} />,
+      icon: (
+        <Text
+          accessible={false}
+          style={[
+            themedStyles.episodeActionGlyph,
+            { color: colors.text.muted },
+          ]}
+        >
+          ＋
+        </Text>
+      ),
       onPress: () => {
         onAddToPlaylist(item.id);
       },
@@ -624,7 +639,17 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       accessibilityLabel: t("podcast:actions.downloadNamed", {
         title: item.title,
       }),
-      icon: <Download size={15} color={colors.text.muted} />,
+      icon: (
+        <Text
+          accessible={false}
+          style={[
+            themedStyles.episodeActionGlyph,
+            { color: colors.text.muted },
+          ]}
+        >
+          ↓
+        </Text>
+      ),
       onPress: () => {
         if (onDownloadEpisode) onDownloadEpisode(playableEpisode);
         else void downloadService.downloadEpisode(playableEpisode);
@@ -686,7 +711,6 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
             style={themedStyles.episodeTranscriptStatus}
             testID={`${rowTestID}-transcript-status`}
           >
-            <TranscriptIcon size={10} color={transcriptMeta.iconColor} />
             <Text
               numberOfLines={1}
               style={[
@@ -1187,7 +1211,10 @@ export const PodcastDetailView = ({
       contentContainerStyle={LIST_CONTENT_CONTAINER_STYLE}
       recycleItems
       maintainVisibleContentPosition={false}
-      drawDistance={900}
+      // Rows contain several native SVG/action nodes. Match LegendList's
+      // visible-first window so a filter change does not schedule a second,
+      // expensive off-screen prewarm commit.
+      drawDistance={50}
       estimatedItemSize={88}
       ListEmptyComponent={
         <View className="px-6 py-8">
