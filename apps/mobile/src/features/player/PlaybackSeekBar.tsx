@@ -14,6 +14,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { rgbaToken } from "../../styles/tokens";
+
 const POSITION_SYNC_DURATION_MS = 220;
 const SEEK_THUMB_SIZE = 12;
 
@@ -30,6 +31,8 @@ type PlaybackSeekBarProps = {
   positionMillis: number;
   syncBlocked?: boolean;
   testIDPrefix: string;
+  thumbTone?: "primary" | "foreground";
+  trackTone?: "primary" | "subtle";
 };
 
 /**
@@ -44,6 +47,8 @@ export function PlaybackSeekBar({
   positionMillis,
   syncBlocked: isExternalSyncBlocked = false,
   testIDPrefix,
+  thumbTone = "primary",
+  trackTone = "primary",
 }: PlaybackSeekBarProps) {
   const themedStyles = useThemedStyles(styles);
   const trackWidth = useSharedValue(0);
@@ -221,7 +226,13 @@ export function PlaybackSeekBar({
         style={themedStyles.touchTarget}
       >
         <View style={themedStyles.trackContainer}>
-          <View testID={`${testIDPrefix}-track`} style={themedStyles.track}>
+          <View
+            testID={`${testIDPrefix}-track`}
+            style={[
+              themedStyles.track,
+              trackTone === "subtle" ? themedStyles.subtleTrack : undefined,
+            ]}
+          >
             <Reanimated.View
               testID={`${testIDPrefix}-fill`}
               style={[themedStyles.fill, fillStyle]}
@@ -229,7 +240,13 @@ export function PlaybackSeekBar({
           </View>
           <Reanimated.View
             testID={`${testIDPrefix}-thumb`}
-            style={[themedStyles.thumb, thumbStyle]}
+            style={[
+              themedStyles.thumb,
+              thumbTone === "foreground"
+                ? themedStyles.foregroundThumb
+                : undefined,
+              thumbStyle,
+            ]}
           />
         </View>
       </View>
@@ -251,9 +268,10 @@ const styles = createThemedStyles(({ colors }) => ({
     height: 6,
     overflow: "hidden",
     borderRadius: 999,
-    // Use the same neutral accent as the controls, but keep the unplayed
-    // portion quiet rather than painting a solid text-colored gray bar.
     backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.2),
+  },
+  subtleTrack: {
+    backgroundColor: colors.surface.subtle,
   },
   fill: {
     position: "absolute",
@@ -272,6 +290,9 @@ const styles = createThemedStyles(({ colors }) => ({
     height: SEEK_THUMB_SIZE,
     borderRadius: SEEK_THUMB_SIZE / 2,
     backgroundColor: colors.action.primaryBg,
+  },
+  foregroundThumb: {
+    backgroundColor: colors.text.primary,
   },
 }));
 

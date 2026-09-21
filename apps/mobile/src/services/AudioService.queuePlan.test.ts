@@ -97,6 +97,12 @@ vi.mock("@lumoralingo/api", () => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  isPodcastPlaybackNearCompletion: (position: number, duration: number) =>
+    Number.isFinite(position) &&
+    position >= 0 &&
+    Number.isFinite(duration) &&
+    duration > 0 &&
+    duration - position <= 5,
   getActionFailureDiagnostics: vi.fn((_failure, context) => ({
     category: "unknown",
     event: "client.action_failure",
@@ -1293,7 +1299,7 @@ describe("AudioService queue planning", () => {
     }
   });
 
-  it("does not finish Media3 paused near the end without native completion", async () => {
+  it("does not finish paused Media3 playback at the five-second boundary", async () => {
     vi.useFakeTimers();
     try {
       (audioService as any).media3PlaybackSession = { remove: vi.fn() };
@@ -1312,12 +1318,12 @@ describe("AudioService queue planning", () => {
 
       await (audioService as any).onMedia3PlaybackStatusUpdate(
         createMedia3Status({
-          currentTime: 98,
+          currentTime: 95,
           duration: 100,
           durationMillis: 100_000,
           isBuffering: false,
           playing: false,
-          positionMillis: 98_000,
+          positionMillis: 95_000,
         }),
         1,
       );
@@ -1334,7 +1340,7 @@ describe("AudioService queue planning", () => {
         expect.objectContaining({
           session_id: 123,
           session_token: "token-123",
-          position_seconds: 98,
+          position_seconds: 95,
           duration_seconds: 100,
           is_playing: false,
           reason: "pause",
@@ -1346,7 +1352,7 @@ describe("AudioService queue planning", () => {
     }
   });
 
-  it("finishes a Media3 near-end stream only while native playback is active", async () => {
+  it("finishes active Media3 playback at the five-second boundary", async () => {
     (audioService as any).media3PlaybackSession = { remove: vi.fn() };
     (audioService as any).media3PlaybackGeneration = 1;
     usePodcastStore.getState().setEpisode({
@@ -1363,12 +1369,12 @@ describe("AudioService queue planning", () => {
 
     await (audioService as any).onMedia3PlaybackStatusUpdate(
       createMedia3Status({
-        currentTime: 98,
+        currentTime: 95,
         duration: 100,
         durationMillis: 100_000,
         isBuffering: false,
         playing: true,
-        positionMillis: 98_000,
+        positionMillis: 95_000,
       }),
       1,
     );
@@ -1390,7 +1396,7 @@ describe("AudioService queue planning", () => {
     });
   });
 
-  it("lets Media3 native queue advance from the second item instead of rebuilding near the end", async () => {
+  it("marks the current Media3 queue item complete without rebuilding the native queue", async () => {
     const previousEpisode = {
       id: 42,
       title: "Media3 native queue previous",
@@ -1436,25 +1442,35 @@ describe("AudioService queue planning", () => {
     try {
       await (audioService as any).onMedia3PlaybackStatusUpdate(
         createMedia3Status({
-          currentTime: 98,
+          currentTime: 95,
           duration: 100,
           durationMillis: 100_000,
           isBuffering: false,
           mediaId: "43",
           mediaItemIndex: 1,
           playing: true,
-          positionMillis: 98_000,
+          positionMillis: 95_000,
         }),
         1,
       );
 
       expect(playNextSpy).not.toHaveBeenCalled();
       expect(usePodcastStore.getState().currentEpisode?.id).toBe(43);
-      expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(
-        false,
+      expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(true);
+      expect(usePodcastStore.getState().isPlaying).toBe(true);
+      expect((podcastApi.session as any).endV2).toHaveBeenCalledWith(
+        expect.objectContaining({
+          position_seconds: 100,
+          is_finished: true,
+          reason: "end",
+        }),
       );
-      expect((podcastApi.session as any).endV2).not.toHaveBeenCalled();
-      expect(notifyContentProgressChanged).not.toHaveBeenCalled();
+      expect(notifyContentProgressChanged).toHaveBeenCalledWith({
+        sourceType: "podcast",
+        contentId: "43",
+        status: "finished",
+        origin: "mobile",
+      });
     } finally {
       playNextSpy.mockRestore();
     }

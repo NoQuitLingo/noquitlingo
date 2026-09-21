@@ -1,7 +1,7 @@
 import { View, ActivityIndicator, Text, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
-import { usePodcastPreview, usePodcastMutations } from "@lumoralingo/shared";
+import { usePodcastPreview } from "@lumoralingo/shared";
 import type { PodcastEpisodeProgressFilter } from "@lumoralingo/api";
 import {
   message as describeMessage,
@@ -19,8 +19,6 @@ import {
   type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
-import { mobileRoutes } from "../../src/navigation/routes";
-import { getPodcastSubscriptionErrorMessage } from "../../src/features/podcast/podcastSubscriptionFeedback";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import {
@@ -55,8 +53,6 @@ export default function PodcastPreviewScreen() {
     rss_url as string,
     podcastQueryOptions,
   );
-  const { subscribe, isSubscribing } = usePodcastMutations(podcastQueryOptions);
-
   useEffect(() => {
     if (!failure) return;
     reportMobileActionFailure(failure, {
@@ -120,23 +116,6 @@ export default function PodcastPreviewScreen() {
       </View>
     );
   }
-
-  const handleSubscribe = async () => {
-    try {
-      const feed = await subscribe(data.feed.rss_url);
-      router.replace(
-        mobileRoutes.podcastFeed(feed.id, { title: feed.title }) as never,
-      );
-    } catch (error) {
-      reportMobileActionFailure(error, {
-        operation: "podcast.subscription.subscribe",
-      });
-      void showNativeAlert({
-        title: describeMessage("podcast:subscription.notAddedTitle"),
-        message: getPodcastSubscriptionErrorMessage(error, "subscribe", t),
-      });
-    }
-  };
 
   const handleAddToPlaylist = async (episodeId: number) => {
     setPlaylistTargetEpisodeId(episodeId);
@@ -243,8 +222,6 @@ export default function PodcastPreviewScreen() {
 
       <PodcastDetailView
         data={data}
-        onSubscribe={handleSubscribe}
-        isSubscribing={isSubscribing}
         progressFilter={progressFilter}
         onProgressFilterChange={setProgressFilter}
         onPlayEpisode={(episode) => {

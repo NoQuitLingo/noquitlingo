@@ -3,7 +3,25 @@ import { describe, expect, it } from "vitest";
 import {
   formatPodcastSkipSeconds,
   getPodcastSkipStepsForPlaybackRate,
+  isPodcastPlaybackNearCompletion,
+  PODCAST_COMPLETION_REMAINING_SECONDS,
 } from "./podcastPlaybackControls";
+
+describe("isPodcastPlaybackNearCompletion", () => {
+  it("includes the exact five-second completion boundary", () => {
+    expect(PODCAST_COMPLETION_REMAINING_SECONDS).toBe(5);
+    expect(isPodcastPlaybackNearCompletion(95, 100)).toBe(true);
+    expect(isPodcastPlaybackNearCompletion(94.999, 100)).toBe(false);
+  });
+
+  it("rejects unknown or invalid playback timing", () => {
+    expect(isPodcastPlaybackNearCompletion(0, 0)).toBe(false);
+    expect(isPodcastPlaybackNearCompletion(Number.NaN, 100)).toBe(false);
+    expect(isPodcastPlaybackNearCompletion(95, Number.POSITIVE_INFINITY)).toBe(
+      false,
+    );
+  });
+});
 
 describe("getPodcastSkipStepsForPlaybackRate", () => {
   it("keeps the existing media-time steps at 1x", () => {

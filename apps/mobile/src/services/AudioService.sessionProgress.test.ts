@@ -95,6 +95,12 @@ vi.mock("@lumoralingo/api", () => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  isPodcastPlaybackNearCompletion: (position: number, duration: number) =>
+    Number.isFinite(position) &&
+    position >= 0 &&
+    Number.isFinite(duration) &&
+    duration > 0 &&
+    duration - position <= 5,
   getActionFailureDiagnostics: vi.fn((_failure, context) => ({
     category: "unknown",
     event: "client.action_failure",
@@ -1108,7 +1114,7 @@ describe("AudioService session progress", () => {
     }
   });
 
-  it("does not finish a paused stream near the end without native completion", async () => {
+  it("does not finish paused playback at the five-second boundary", async () => {
     usePodcastStore.getState().setEpisode({
       id: 42,
       title: "Near-end network pause episode",
@@ -1122,7 +1128,7 @@ describe("AudioService session progress", () => {
     (audioService as any).sessionToken = "token-123";
 
     await (audioService as any).onPlaybackStatusUpdate({
-      currentTime: 98,
+      currentTime: 95,
       didJustFinish: false,
       duration: 100,
       isLoaded: true,
@@ -1136,7 +1142,7 @@ describe("AudioService session progress", () => {
     expect(notifyContentProgressChanged).not.toHaveBeenCalled();
   });
 
-  it("finishes a near-end stream only while native playback is active", async () => {
+  it("finishes active playback at the five-second boundary", async () => {
     usePodcastStore.getState().setEpisode({
       id: 42,
       title: "Near-end active episode",
@@ -1150,7 +1156,7 @@ describe("AudioService session progress", () => {
     (audioService as any).sessionToken = "token-123";
 
     await (audioService as any).onPlaybackStatusUpdate({
-      currentTime: 98,
+      currentTime: 95,
       didJustFinish: false,
       duration: 100,
       isLoaded: true,
@@ -1175,7 +1181,7 @@ describe("AudioService session progress", () => {
     });
   });
 
-  it("continues a playlist after near-end fallback completion", async () => {
+  it("continues a playlist at the five-second completion boundary", async () => {
     vi.useFakeTimers();
     try {
       const currentEpisode = {
@@ -1208,7 +1214,7 @@ describe("AudioService session progress", () => {
         queue: [currentEpisode, nextEpisode],
       };
       const finishPromise = (audioService as any).onPlaybackStatusUpdate({
-        currentTime: 98,
+        currentTime: 95,
         didJustFinish: false,
         duration: 100,
         isLoaded: true,

@@ -44,7 +44,6 @@ import {
 } from "../../src/utils/podcastPlaylists";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
-import { getPodcastSubscriptionErrorMessage } from "../../src/features/podcast/podcastSubscriptionFeedback";
 import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
@@ -134,7 +133,7 @@ export default function PodcastDetailScreen() {
   const isPlaying = usePodcastStore(selectIsPlaying);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
 
-  const { subscribe, addFavorite, removeFavorite, isSubscribing } =
+  const { addFavorite, removeFavorite } =
     usePodcastMutations(podcastQueryOptions);
   const [favoriteLoading, setFavoriteLoading] = useState<
     Record<number, boolean>
@@ -539,34 +538,6 @@ export default function PodcastDetailScreen() {
     );
   }
 
-  const handleSubscribe = async () => {
-    const epoch = scopeEpoch.current;
-    const stillActive = () =>
-      epoch === scopeEpoch.current &&
-      isMountedRef.current &&
-      activeFeedIdRef.current === feedId;
-    try {
-      // Private RSS credentials were deliberately removed from the read cache.
-      const current = await runWithRequestDeadline(
-        (signal) => podcastApi.getFeed(feedId, 1, 0, "", "all", { signal }),
-        15_000,
-      );
-      if (!stillActive()) return;
-      if (!current.is_subscribed) await subscribe(current.feed.rss_url);
-      if (!stillActive()) return;
-      await refetch();
-    } catch (error) {
-      if (!stillActive()) return;
-      reportMobileActionFailure(error, {
-        operation: "podcast.subscription.subscribe",
-      });
-      void showNativeAlert({
-        title: describeMessage("podcast:subscription.notAddedTitle"),
-        message: getPodcastSubscriptionErrorMessage(error, "subscribe", t),
-      });
-    }
-  };
-
   const handleAddToPlaylist = async (episodeId: number) => {
     setPlaylistTargetEpisodeId(episodeId);
     setPlaylistFeedback(null);
@@ -756,10 +727,6 @@ export default function PodcastDetailScreen() {
         onRefresh={() => {
           void handleRefreshFeed();
         }}
-        onSubscribe={
-          feedModel.data.isSubscribed === false ? handleSubscribe : undefined
-        }
-        isSubscribing={isSubscribing}
         query={query}
         onQueryChange={setQuery}
         progressFilter={progressFilter}

@@ -11,6 +11,7 @@ import {
   type PodcastPlaybackErrorCategory,
 } from "@lumoralingo/store";
 import {
+  isPodcastPlaybackNearCompletion,
   notifyContentProgressChanged,
   PODCAST_SESSION_HEARTBEAT_MS,
 } from "@lumoralingo/shared";
@@ -2209,12 +2210,15 @@ class AudioService {
         }
       }
 
-      // Mark as finished if very close to end (3-second buffer for playback rate edge cases)
-      // This prevents 95% stuck issue when using 1.5x or 2x speed
+      // Mark actively playing audio complete once no more than five seconds remain.
+      // Paused, buffering, and interrupted playback must not infer completion.
       const positionSec = status.currentTime;
       const durationSec =
         knownDurationMillis > 0 ? knownDurationMillis / 1000 : 0;
-      const isNearEnd = durationSec > 0 && positionSec >= durationSec - 3;
+      const isNearEnd = isPodcastPlaybackNearCompletion(
+        positionSec,
+        durationSec,
+      );
       const shouldFinishFromNearEnd = Boolean(
         isNearEnd &&
         effectiveIsPlaying &&
@@ -2428,25 +2432,30 @@ class AudioService {
       }
     }
 
-    const isNearEnd =
-      durationSeconds > 0 && positionSeconds >= durationSeconds - 3;
+    const isNearEnd = isPodcastPlaybackNearCompletion(
+      positionSeconds,
+      durationSeconds,
+    );
     const currentStoreEpisodeId = usePodcastStore.getState().currentEpisode?.id;
     const finishedEpisodeId = nativeEpisodeId ?? currentStoreEpisodeId;
     const isCurrentStoreEpisode = finishedEpisodeId === currentStoreEpisodeId;
     const shouldFinishFromNearEnd = Boolean(
-      isNearEnd &&
-      effectiveIsPlaying &&
-      status.playing &&
-      !status.isBuffering &&
-      !this.hasMedia3QueuedSuccessor(finishedEpisodeId),
+      isNearEnd && effectiveIsPlaying && status.playing && !status.isBuffering,
+    );
+    const shouldKeepNativeQueuePlaying = Boolean(
+      shouldFinishFromNearEnd &&
+      !effectiveDidJustFinish &&
+      this.hasMedia3QueuedSuccessor(finishedEpisodeId),
     );
     if (effectiveDidJustFinish || shouldFinishFromNearEnd) {
       const alreadyMarkedFinished =
         isCurrentStoreEpisode && this.hasMarkedCurrentEpisodeFinished;
       if (!alreadyMarkedFinished) {
-        store.setIsPlaying(false);
-        this.clearResumeProbe();
-        this.clearMedia3ResumeProbe();
+        if (!shouldKeepNativeQueuePlaying) {
+          store.setIsPlaying(false);
+          this.clearResumeProbe();
+          this.clearMedia3ResumeProbe();
+        }
         if (finishedEpisodeId && !isCurrentStoreEpisode) {
           const completionKey = this.getMedia3StatusCompletionKey(
             status,
@@ -2469,6 +2478,9 @@ class AudioService {
           }
         } else {
           this.markCurrentEpisodeFinished(durationSeconds || positionSeconds);
+          if (shouldKeepNativeQueuePlaying) {
+            usePodcastStore.getState().setIsPlaying(true);
+          }
         }
         if (this.sessionId && isCurrentStoreEpisode) {
           await this.endSession(durationSeconds || positionSeconds, true);
@@ -2480,7 +2492,7 @@ class AudioService {
         ) {
           return;
         }
-        if (finishedEpisodeId) {
+        if (finishedEpisodeId && !shouldKeepNativeQueuePlaying) {
           await this.playNextFromQueueIfAvailable(finishedEpisodeId);
         }
       }

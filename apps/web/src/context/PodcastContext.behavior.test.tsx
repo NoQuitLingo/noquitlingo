@@ -1057,11 +1057,11 @@ describe("PodcastProvider playlist completion", () => {
     );
   });
 
-  it("continues the playlist after near-end fallback when ended is missed", async () => {
+  it("continues the playlist at the five-second completion boundary when ended is missed", async () => {
     await startPlaylist();
 
     await act(async () => {
-      audio.currentTime = 59.7;
+      audio.currentTime = 55;
       audio.dispatch("timeupdate");
       await flushPromises();
     });
@@ -1075,6 +1075,35 @@ describe("PodcastProvider playlist completion", () => {
       status: "finished",
       origin: "web",
     });
+  });
+
+  it("does not complete before the five-second boundary", async () => {
+    await startPlaylist();
+
+    await act(async () => {
+      audio.currentTime = 54.99;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("1");
+    expect(screen.getByTestId("finished-episodes")).toBeEmptyDOMElement();
+    expect(mocks.trackerInstances[0]?.end).not.toHaveBeenCalledWith(true);
+  });
+
+  it("does not complete paused playback at the five-second boundary", async () => {
+    await startPlaylist();
+
+    await act(async () => {
+      audio.pause();
+      audio.currentTime = 55;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("1");
+    expect(screen.getByTestId("finished-episodes")).toBeEmptyDOMElement();
+    expect(mocks.trackerInstances[0]?.end).not.toHaveBeenCalledWith(true);
   });
 
   it("pauses current playback before resolving direct playback audio", async () => {
@@ -1344,7 +1373,7 @@ describe("PodcastProvider playlist completion", () => {
     await finishMetadataLoad();
 
     await act(async () => {
-      audio.currentTime = 59.7;
+      audio.currentTime = 55;
       audio.dispatch("timeupdate");
       await flushPromises();
     });

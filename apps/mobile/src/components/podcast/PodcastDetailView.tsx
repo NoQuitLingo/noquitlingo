@@ -21,7 +21,6 @@ import {
   Play,
   Pause,
   Check,
-  Plus,
   CheckCircle2,
   Heart,
   Info,
@@ -78,8 +77,6 @@ interface Props {
   onRetryUpdate?: () => void;
   isRefreshDisabled?: boolean;
   onRefresh?: () => void;
-  onSubscribe?: () => void;
-  isSubscribing?: boolean;
   onPlayEpisode: (episode: PodcastEpisode) => void;
   onDownloadEpisode?: (episode: PodcastEpisode) => void;
   onIntensiveEpisode?: (episode: PodcastEpisode) => void;
@@ -149,57 +146,6 @@ interface PodcastEpisodeRowProps {
 
 const stripHtml = (value?: string) => (value || "").replace(/<[^>]*>/g, "");
 
-interface PodcastSubscriptionActionProps {
-  title: string;
-  isSubscribed: boolean;
-  isSubscribing?: boolean;
-  onSubscribe?: () => void;
-}
-
-export function PodcastSubscriptionAction({
-  title,
-  isSubscribed,
-  isSubscribing = false,
-  onSubscribe,
-}: PodcastSubscriptionActionProps) {
-  const { ACCENT_PRIMARY_HEX, STYLE_TINT_PRIMARY } = usePodcastStyles();
-  const { t } = useI18n();
-  const themedStyles = useThemedStyles(styles);
-  if (isSubscribed || !onSubscribe) {
-    return null;
-  }
-
-  return (
-    <Pressable
-      onPress={onSubscribe}
-      disabled={isSubscribing}
-      accessibilityRole="button"
-      accessibilityLabel={t("podcast:actions.subscribeTo", { title })}
-      accessibilityState={{
-        busy: isSubscribing,
-        disabled: isSubscribing,
-      }}
-      className="flex-row items-center"
-      style={[
-        themedStyles.subscriptionAction,
-        STYLE_TINT_PRIMARY,
-        isSubscribing ? themedStyles.disabledAction : undefined,
-      ]}
-    >
-      {isSubscribing ? (
-        <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
-      ) : (
-        <>
-          <Plus size={12} color={ACCENT_PRIMARY_HEX} />
-          <Text className="ml-1 text-action-primary-bg text-[10px] font-bold uppercase">
-            {t("podcast:feed.subscribe")}
-          </Text>
-        </>
-      )}
-    </Pressable>
-  );
-}
-
 const getTranscriptMeta = (
   status: string | undefined,
   iconColors: {
@@ -244,17 +190,6 @@ const getTranscriptMeta = (
 };
 
 const styles = createThemedStyles(({ colors }) => ({
-  subscriptionAction: {
-    alignItems: "center",
-    borderRadius: 8,
-    borderWidth: 1,
-    flexDirection: "row",
-    minHeight: 28,
-    paddingHorizontal: 8,
-  },
-  disabledAction: {
-    opacity: 0.6,
-  },
   episodeRow: {
     alignItems: "flex-start",
     flexDirection: "row",
@@ -834,8 +769,6 @@ export const PodcastDetailView = ({
   onRetryUpdate,
   isRefreshDisabled,
   onRefresh,
-  onSubscribe,
-  isSubscribing,
   onPlayEpisode,
   onDownloadEpisode,
   onIntensiveEpisode,
@@ -869,7 +802,7 @@ export const PodcastDetailView = ({
     STYLE_TINT_SUCCESS,
   } = usePodcastStyles();
   const themedStyles = useThemedStyles(styles);
-  const { feed, episodes, is_subscribed } = data;
+  const { feed, episodes } = data;
   const feedArtworkUrl = resolvePodcastArtworkImageUrl(feed, resolveAssetUrl);
   const feedImageSourceUrl = resolvePodcastArtworkSourceUrl(feed);
   const [localSearchInput, setLocalSearchInput] = useState("");
@@ -987,12 +920,6 @@ export const PodcastDetailView = ({
                   </Text>
                 </View>
               ) : null}
-              <PodcastSubscriptionAction
-                title={feed.title}
-                isSubscribed={is_subscribed}
-                isSubscribing={isSubscribing}
-                onSubscribe={onSubscribe}
-              />
             </View>
           </View>
         </View>

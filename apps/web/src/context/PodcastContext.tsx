@@ -37,6 +37,7 @@ import {
 import { trackEvent } from "../utils/analyticsTracker";
 import { buildPodcastPlayPauseEvent } from "../utils/podcastAnalytics";
 import {
+  isPodcastPlaybackNearCompletion,
   notifyContentProgressChanged,
   PODCAST_SESSION_HEARTBEAT_MS,
 } from "@lumoralingo/shared";
@@ -1132,10 +1133,15 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           }
           handleLiveCaptionTimeUpdate(time, audio.paused);
 
-          // Fallback completion detection:
-          // Some browsers/devices can miss 'ended' in edge cases.
-          // Do NOT pause early; only finalize very close to the end.
-          if (dur > 0 && time >= dur - 0.5 && !isFinishingRef.current) {
+          // Fallback completion detection for browsers/devices that miss
+          // `ended`. Only active playback may complete from the five-second
+          // threshold; paused seeks and interruptions remain unfinished.
+          if (
+            isPodcastPlaybackNearCompletion(time, dur) &&
+            !audio.paused &&
+            playbackActiveRef.current &&
+            !isFinishingRef.current
+          ) {
             const didFinalize =
               await finalizeEpisodePlaybackRef.current?.("near-end");
             if (didFinalize) {

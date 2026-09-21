@@ -2,10 +2,7 @@ import React from "react";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
 
-import {
-  PodcastEpisodeRow,
-  PodcastSubscriptionAction,
-} from "./PodcastDetailView";
+import { PodcastEpisodeRow } from "./PodcastDetailView";
 import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 
 jest.mock("lucide-react-native", () => {
@@ -25,7 +22,6 @@ jest.mock("lucide-react-native", () => {
     MinusCircle: Icon,
     Pause: Icon,
     Play: Icon,
-    Plus: Icon,
     RefreshCw: Icon,
     RotateCcw: Icon,
     Search: Icon,
@@ -236,36 +232,5 @@ describe("PodcastDetailView loading playback state", () => {
     expect(
       StyleSheet.flatten(favoriteAction.props.style).opacity,
     ).toBeUndefined();
-  });
-});
-
-describe("PodcastDetailView subscription action", () => {
-  it("hides the action on an already subscribed podcast", () => {
-    const view = render(
-      <PodcastSubscriptionAction
-        title="Daily English"
-        isSubscribed
-        onSubscribe={jest.fn()}
-      />,
-    );
-
-    expect(view.queryByText("Subscribed")).toBeNull();
-    expect(view.queryByLabelText("Unsubscribe from Daily English")).toBeNull();
-  });
-
-  it("offers subscribe on an unsubscribed podcast", () => {
-    const onSubscribe = jest.fn();
-    const view = render(
-      <PodcastSubscriptionAction
-        title="Daily English"
-        isSubscribed={false}
-        onSubscribe={onSubscribe}
-      />,
-    );
-
-    fireEvent.press(view.getByLabelText("Subscribe to Daily English"));
-
-    expect(view.getByText("Subscribe")).toBeTruthy();
-    expect(onSubscribe).toHaveBeenCalledTimes(1);
   });
 });

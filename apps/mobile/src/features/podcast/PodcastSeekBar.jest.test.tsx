@@ -2,7 +2,6 @@ import React from "react";
 import { StyleSheet } from "react-native";
 import { MobileThemeScope } from "../../theme/MobileThemeScope";
 import { getMobileTheme } from "../../theme/mobileTheme";
-import { rgbaToken } from "../../styles/tokens";
 import { act, render, screen } from "@testing-library/react-native";
 
 import { PodcastSeekBar } from "./PodcastSeekBar";
@@ -25,7 +24,7 @@ type MockSeekGesture = {
 
 describe("PodcastSeekBar under Jest", () => {
   it.each(["light", "dark"] as const)(
-    "keeps the unplayed track distinct in %s mode",
+    "uses the selected subtle track with a foreground handle in %s mode",
     (theme) => {
       render(
         <MobileThemeScope theme={theme}>
@@ -43,11 +42,13 @@ describe("PodcastSeekBar under Jest", () => {
       const fill = StyleSheet.flatten(
         screen.getByTestId("podcast-seek-bar-fill").props.style,
       );
-      expect(track.backgroundColor).toBe(
-        rgbaToken(colors.action.primaryBgRgb, 0.2),
+      const thumb = StyleSheet.flatten(
+        screen.getByTestId("podcast-seek-bar-thumb").props.style,
       );
+      expect(track.backgroundColor).toBe(colors.surface.subtle);
       expect(track.backgroundColor).not.toBe(colors.text.muted);
       expect(fill.backgroundColor).toBe(colors.action.primaryBg);
+      expect(thumb.backgroundColor).toBe(colors.text.primary);
       expect(track.backgroundColor).not.toBe(colors.surface.canvas);
       expect(track.backgroundColor).not.toBe(colors.surface.raised);
       expect(track.backgroundColor).not.toBe(fill.backgroundColor);
