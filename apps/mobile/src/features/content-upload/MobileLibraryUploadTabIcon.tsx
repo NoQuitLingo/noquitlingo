@@ -7,17 +7,17 @@ import { MobileTabBarButton } from "../../navigation/MobileTabBarButton";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { useMobileContentUploadSnapshot } from "./MobileContentUploadProvider";
 
-interface MobileSourcesUploadTabIconViewProps {
+interface MobileLibraryUploadTabIconViewProps {
   color: ColorValue;
   size: number;
   hasFailures: boolean;
 }
 
-export function MobileSourcesUploadTabIconView({
+export function MobileLibraryUploadTabIconView({
   color,
   size,
   hasFailures,
-}: MobileSourcesUploadTabIconViewProps) {
+}: MobileLibraryUploadTabIconViewProps) {
   const { colors } = useMobileTheme();
 
   return (
@@ -34,7 +34,7 @@ export function MobileSourcesUploadTabIconView({
               borderColor: colors.surface.canvas,
             },
           ]}
-          testID="sources-upload-attention-indicator"
+          testID="library-upload-attention-indicator"
         >
           <AlertCircle color={colors.status.error} size={10} strokeWidth={3} />
         </View>
@@ -43,7 +43,7 @@ export function MobileSourcesUploadTabIconView({
   );
 }
 
-export function MobileSourcesUploadTabIcon({
+export function MobileLibraryUploadTabIcon({
   color,
   size,
 }: {
@@ -53,7 +53,7 @@ export function MobileSourcesUploadTabIcon({
   const snapshot = useMobileContentUploadSnapshot();
 
   return (
-    <MobileSourcesUploadTabIconView
+    <MobileLibraryUploadTabIconView
       color={color}
       size={size}
       hasFailures={snapshot.failedCount > 0}
@@ -61,7 +61,7 @@ export function MobileSourcesUploadTabIcon({
   );
 }
 
-export function MobileSourcesUploadTabButton(
+export function MobileLibraryUploadTabButton(
   props: ComponentProps<typeof MobileTabBarButton>,
 ) {
   const { t } = useI18n();
@@ -70,7 +70,7 @@ export function MobileSourcesUploadTabButton(
     ? t("sources:uploads.mobile.tabUploading")
     : snapshot.failedCount > 0
       ? t("sources:uploads.mobile.tabAttention")
-      : t("navigation:tabs.sources");
+      : t("navigation:tabs.library");
 
   return (
     <MobileTabBarButton {...props} accessibilityLabel={accessibilityLabel} />

@@ -5,8 +5,6 @@ import { rgbaToken, type ColorTokens } from "../styles/tokens";
 export type NavCollectionId =
   "reading" | "podcast" | "audiobook" | "visual-reading";
 
-export const PODCAST_SOURCE_ENTRY_PATH = mobileRoutes.podcastFromNavSource();
-
 const getColorTones = (colors: ColorTokens) => [
   {
     base: rgbaToken(colors.surface.subtleRgb, 0.16),
@@ -125,8 +123,8 @@ export const isNavFullyEmpty = (input: {
 };
 
 export const getNoHistoryPrimaryPath = (sourceType: NavCollectionId) => {
-  if (sourceType === "reading") return "/reading";
-  if (sourceType === "podcast") return PODCAST_SOURCE_ENTRY_PATH;
+  if (sourceType === "reading") return mobileRoutes.tabLibrary();
+  if (sourceType === "podcast") return mobileRoutes.podcastRoot();
   if (sourceType === "audiobook") return mobileRoutes.audiobookLibrary();
   return mobileRoutes.visualReadingLibrary();
 };

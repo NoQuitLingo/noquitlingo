@@ -219,8 +219,8 @@
       "expired": "Este envio expirou. Selecione os arquivos novamente."
     },
     "mobile": {
-      "tabUploading": "Fontes, envio em andamento",
-      "tabAttention": "Fontes, envios precisam de atenção"
+      "tabUploading": "Biblioteca, envio em andamento",
+      "tabAttention": "Biblioteca, envios precisam de atenção"
     }
   },
   "organizer": {

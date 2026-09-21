@@ -215,8 +215,8 @@
       "expired": "This upload expired. Select the files again."
     },
     "mobile": {
-      "tabUploading": "Sources, upload in progress",
-      "tabAttention": "Sources, uploads need attention"
+      "tabUploading": "Library, upload in progress",
+      "tabAttention": "Library, uploads need attention"
     }
   },
   "organizer": {

@@ -485,7 +485,6 @@
     "navigation:dashboard.source.pageCount_one": "{{formattedCount}} page",
     "navigation:dashboard.source.pageCount_other": "{{formattedCount}} pages",
     "navigation:tabs.podcast": "Podcast",
-    "navigation:tabs.sources": "Sources",
     "player:actions.focus": "Focus",
     "player:basket.rate": "{{rate}}×",
     "player:hotkeys.standard": "Standard",

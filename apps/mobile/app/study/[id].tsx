@@ -456,11 +456,7 @@ export default function StudyScreen() {
           <TouchableOpacity
             className="bg-action-primary-bg/10 px-6 py-3 rounded-full border border-action-primary-bg/30"
             style={nativeWindFallbacks.primarySoft}
-            onPress={() =>
-              router.replace(
-                mobileRoutes.tabSources({ tab: "library" }) as never,
-              )
-            }
+            onPress={() => router.replace(mobileRoutes.tabLibrary() as never)}
           >
             <Text className="text-action-primary-bg font-bold">
               {t("learning:sentenceStudy.actions.goToSources")}
@@ -476,8 +472,7 @@ export default function StudyScreen() {
       sourceId={sourceId}
       onBack={() => {
         if (router.canGoBack()) router.back();
-        else
-          router.replace(mobileRoutes.tabSources({ tab: "library" }) as never);
+        else router.replace(mobileRoutes.tabLibrary() as never);
       }}
     >
       {(content, binding, onDenied) => (
@@ -1170,11 +1165,7 @@ function ReadyStudyScreen({
             <TouchableOpacity
               className="bg-action-primary-bg/10 px-6 py-3 rounded-full border border-action-primary-bg/30"
               style={nativeWindFallbacks.primarySoft}
-              onPress={() =>
-                router.replace(
-                  mobileRoutes.tabSources({ tab: "library" }) as never,
-                )
-              }
+              onPress={() => router.replace(mobileRoutes.tabLibrary() as never)}
             >
               <Text className="text-action-primary-bg font-bold">
                 {t("learning:sentenceStudy.actions.goToSources")}
@@ -1210,11 +1201,7 @@ function ReadyStudyScreen({
             onRetry={() => {
               void retryCompletion();
             }}
-            onFinish={() =>
-              router.replace(
-                mobileRoutes.tabSources({ tab: "library" }) as never,
-              )
-            }
+            onFinish={() => router.replace(mobileRoutes.tabLibrary() as never)}
           />
         )}
       </View>

@@ -83,10 +83,10 @@
       "backToLibrary": "Retour à la bibliothèque",
       "clear": "Clair",
       "unclear": "Peu clair",
-      "returnToSources": "Retour à Sources"
+      "returnToSources": "Retour à la bibliothèque"
     },
     "actions": {
-      "goToSources": "Aller à Sources",
+      "goToSources": "Aller à la bibliothèque",
       "tryAgain": "Réessayer",
       "dismiss": "Fermer"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "Statut non enregistré",
       "statusNotSavedMessage": "Impossible d’enregistrer ce mot comme connu. Réessayez.",
       "missingArticleTitle": "Identifiant d’article manquant",
-      "missingArticleMessage": "Impossible de charger l’article. Réessayez depuis Sources.",
+      "missingArticleMessage": "Impossible de charger l’article. Réessayez depuis la bibliothèque.",
       "wordNotUpdatedTitle": "Mot non mis à jour",
       "wordNotUpdatedMessage": "Le mot n’a pas été modifié. Réessayez.",
       "wordNotAddedTitle": "Mot non ajouté",

@@ -83,10 +83,10 @@
       "backToLibrary": "Voltar à biblioteca",
       "clear": "Claro",
       "unclear": "Pouco claro",
-      "returnToSources": "Voltar a Fontes"
+      "returnToSources": "Voltar à Biblioteca"
     },
     "actions": {
-      "goToSources": "Ir para Fontes",
+      "goToSources": "Ir para a Biblioteca",
       "tryAgain": "Tentar novamente",
       "dismiss": "Dispensar"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "Status não salvo",
       "statusNotSavedMessage": "Não foi possível salvar esta palavra como conhecida. Tente novamente.",
       "missingArticleTitle": "ID do artigo ausente",
-      "missingArticleMessage": "Não foi possível carregar o artigo. Tente novamente em Fontes.",
+      "missingArticleMessage": "Não foi possível carregar o artigo. Tente novamente na Biblioteca.",
       "wordNotUpdatedTitle": "Palavra não atualizada",
       "wordNotUpdatedMessage": "A palavra não foi alterada. Tente novamente.",
       "wordNotAddedTitle": "Palavra não adicionada",

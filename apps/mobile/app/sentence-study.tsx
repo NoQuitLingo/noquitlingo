@@ -19,7 +19,7 @@ export default function SentenceStudyEntryScreen() {
           router.back();
           return;
         }
-        router.replace(mobileRoutes.tabSources({ tab: "library" }) as never);
+        router.replace(mobileRoutes.tabLibrary() as never);
       }}
       onArticlePress={(sourceId) =>
         router.push(`/study/${encodeURIComponent(sourceId)}` as never)

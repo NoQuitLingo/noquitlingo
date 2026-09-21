@@ -10,10 +10,12 @@ jest.mock("lucide-react-native", () => {
   return {
     BookOpen: Icon,
     Headphones: Icon,
+    Images: Icon,
     MoreHorizontal: Icon,
     Pause: Icon,
     Play: Icon,
     Plus: Icon,
+    Radio: Icon,
     RefreshCw: Icon,
     Trash2: Icon,
   };

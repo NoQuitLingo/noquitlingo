@@ -99,7 +99,7 @@ def test_default_mobile_e2e_stays_state_independent():
     add_account_link = 'openLink: "lumoralingo://auth/add-account"'
     assert startup_wait in smoke_text
     assert smoke_text.index(startup_wait) < smoke_text.index(add_account_link)
-    assert "Welcome back|Sign in|Sign-in options|Sources|Review|Stats" not in smoke_text
+    assert "Welcome back|Sign in|Sign-in options|Library|Review|Stats" not in smoke_text
 
 
 def test_mobile_maestro_regression_bundles_keep_dependency_boundaries():
@@ -143,7 +143,7 @@ def test_mobile_maestro_regression_bundles_keep_dependency_boundaries():
     assert seeded_flows == [
         "authenticated-real-content-smoke.yaml",
         "authenticated-real-learning-smoke.yaml",
-        "authenticated-real-sources-smoke.yaml",
+        "authenticated-real-library-smoke.yaml",
         "authenticated-epub-css-semantics.yaml",
     ]
     assert "tcp:8000" in seeded_command
@@ -265,7 +265,7 @@ def test_authenticated_auth_routes_smoke_covers_signed_in_auth_guard():
         "lumoralingo://auth/register",
         "lumoralingo://auth/login?mode=add-account",
         "lumoralingo://auth/add-account",
-        "Home|Sources|Review|Stats|Settings",
+        "Home|Library|Review|Stats|Settings",
         "Back to account manager",
     ]:
         assert expected_signal in flow_text
@@ -358,7 +358,7 @@ def test_authenticated_maestro_login_uses_shared_dev_only_prefill_flow():
     tabs_layout = (MOBILE_ROOT / "app" / "(tabs)" / "_layout.tsx").read_text(
         encoding="utf-8"
     )
-    for tab_id in ["home", "sources", "review", "stats", "settings"]:
+    for tab_id in ["home", "library", "review", "stats", "settings"]:
         assert f'tabBarButtonTestID: "mobile-tab-{tab_id}"' in tabs_layout
 
     locale_flow_path = MOBILE_ROOT / "maestro" / "flows" / "set-ui-locale-english.yaml"
@@ -582,7 +582,7 @@ def test_authenticated_smokes_use_stable_native_control_selectors():
             'testID="settings-account-add"',
             'testID="settings-account-logout"',
         ],
-        "src/features/podcast/screens/PodcastHomeScreen.tsx": [
+        "src/features/podcast/PodcastTabPager.tsx": [
             "testID={`podcast-tab-${key}`}",
         ],
         "src/features/voice/screens/VoiceLabScreen.tsx": [
@@ -622,7 +622,7 @@ def test_route_guard_covers_core_protected_mobile_deep_links():
         "lumoralingo://voice",
         "lumoralingo://voice-lab",
         "lumoralingo://stats",
-        "lumoralingo://sources",
+        "lumoralingo://library",
         "lumoralingo://nav",
         "lumoralingo://audiobook",
         "lumoralingo://audiobook/mobile-e2e-audiobook",
@@ -663,7 +663,7 @@ def test_authenticated_navigation_smoke_covers_bottom_tabs():
 
     assert flow_name in scripts["test:e2e:authenticated-navigation"]
 
-    for tab_label in ["Home", "Sources", "Review", "Stats", "Settings"]:
+    for tab_label in ["Home", "Library", "Review", "Stats", "Settings"]:
         assert f'id: "mobile-tab-{tab_label.lower()}"' in flow_text
 
     for destination_signal in [
@@ -745,30 +745,25 @@ def test_epub_css_semantics_accepts_phrase_scoped_native_token_ids():
     assert "description.includes('id=\"token-4-h2o')" in verifier_text
 
 
-def test_authenticated_real_sources_smoke_covers_seeded_study_modes_only():
+def test_authenticated_real_library_smoke_covers_seeded_category_hubs():
     scripts = _mobile_package_scripts()
-    flow_name = "authenticated-real-sources-smoke.yaml"
+    flow_name = "authenticated-real-library-smoke.yaml"
     flow_text = (MOBILE_ROOT / "maestro" / flow_name).read_text(encoding="utf-8")
 
-    assert flow_name in scripts["test:e2e:authenticated-real-sources"]
+    assert flow_name in scripts["test:e2e:authenticated-real-library"]
 
     for expected_signal in [
+        "lumoralingo://library",
         "mobile-e2e-reading",
         "Mobile E2E Audiobook",
-        "Study Modes",
-        "Sentence Study",
-        "Casual Listening",
-        "Timeline Study",
+        "mobile-library-category-books",
+        "mobile-library-category-audiobooks",
+        "mobile-library-category-podcasts",
+        "mobile-library-category-comics",
     ]:
         assert expected_signal in flow_text
 
-    for mode_label in [
-        "Reading",
-        "Sentence Study",
-        "Casual Listening",
-        "Timeline Study",
-    ]:
-        assert f'- tapOn:\n    text: "{mode_label}"' not in flow_text
+    assert "Sources" not in flow_text
 
 
 def test_authenticated_real_content_uses_visible_reader_back_control():

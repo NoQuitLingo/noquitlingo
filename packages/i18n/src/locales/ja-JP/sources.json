@@ -215,8 +215,8 @@
       "expired": "アップロードの期限が切れました。ファイルを再選択してください。"
     },
     "mobile": {
-      "tabUploading": "ソース、アップロード中",
-      "tabAttention": "ソース、アップロードの確認が必要"
+      "tabUploading": "ライブラリ、アップロード中",
+      "tabAttention": "ライブラリ、アップロードの確認が必要"
     }
   },
   "organizer": {

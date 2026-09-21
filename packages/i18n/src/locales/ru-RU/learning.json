@@ -83,10 +83,10 @@
       "backToLibrary": "Назад в библиотеку",
       "clear": "Понятно",
       "unclear": "Непонятно",
-      "returnToSources": "Вернуться к источникам"
+      "returnToSources": "Вернуться в Библиотеку"
     },
     "actions": {
-      "goToSources": "Перейти к источникам",
+      "goToSources": "Перейти в Библиотеку",
       "tryAgain": "Повторить",
       "dismiss": "Закрыть"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "Статус не сохранён",
       "statusNotSavedMessage": "Не удалось сохранить это слово как знакомое. Повторите попытку.",
       "missingArticleTitle": "Отсутствует ID статьи",
-      "missingArticleMessage": "Не удалось загрузить статью. Повторите попытку в разделе «Источники».",
+      "missingArticleMessage": "Не удалось загрузить статью. Повторите попытку в разделе «Библиотека».",
       "wordNotUpdatedTitle": "Слово не обновлено",
       "wordNotUpdatedMessage": "Слово не изменено. Повторите попытку.",
       "wordNotAddedTitle": "Слово не добавлено",

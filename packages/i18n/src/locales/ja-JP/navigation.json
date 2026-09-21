@@ -2,7 +2,6 @@
   "tabs": {
     "home": "ホーム",
     "library": "ライブラリ",
-    "sources": "ソース",
     "review": "復習",
     "stats": "統計",
     "settings": "設定",
@@ -151,7 +150,6 @@
     "source": {
       "collection": "コレクション",
       "backToCollections": "コレクションに戻る",
-      "backToSources": "ソースに戻る",
       "studyModes": "学習モード",
       "chooseBookMode": "この本の学習方法を選択してください。",
       "chooseSourceMode": "このソースの学習方法を選択してください。",

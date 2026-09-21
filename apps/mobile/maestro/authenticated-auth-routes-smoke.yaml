@@ -5,21 +5,21 @@ appId: com.lumoralingo.practice
 - runFlow: flows/login-dev-admin.yaml
 - runFlow: flows/set-ui-locale-english.yaml
 - extendedWaitUntil:
-    visible: "Home|Sources|Review|Stats|Settings"
+    visible: "Home|Library|Review|Stats|Settings"
     timeout: 30000
 
 - openLink: "lumoralingo://auth/login"
 - extendedWaitUntil:
-    visible: "Home|Sources|Review|Stats|Settings|Continue Learning"
+    visible: "Home|Library|Review|Stats|Settings|Continue Learning"
     timeout: 30000
 - assertVisible:
     text: "Home"
 - assertVisible:
-    text: "Sources"
+    text: "Library"
 
 - openLink: "lumoralingo://auth/register"
 - extendedWaitUntil:
-    visible: "Home|Sources|Review|Stats|Settings|Continue Learning"
+    visible: "Home|Library|Review|Stats|Settings|Continue Learning"
     timeout: 30000
 - assertVisible:
     text: "Home"

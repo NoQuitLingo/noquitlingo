@@ -83,10 +83,10 @@
       "backToLibrary": "返回资料库",
       "clear": "清楚",
       "unclear": "不清楚",
-      "returnToSources": "返回资源"
+      "returnToSources": "返回资料库"
     },
     "actions": {
-      "goToSources": "前往资源",
+      "goToSources": "前往资料库",
       "tryAgain": "重试",
       "dismiss": "关闭"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "未能保存状态",
       "statusNotSavedMessage": "无法将这个词保存为已掌握，请重试。",
       "missingArticleTitle": "缺少文章 ID",
-      "missingArticleMessage": "无法加载文章，请从资源页重新打开。",
+      "missingArticleMessage": "无法加载文章，请从资料库重新打开。",
       "wordNotUpdatedTitle": "未能更新单词",
       "wordNotUpdatedMessage": "单词状态未更改，请重试。",
       "wordNotAddedTitle": "未能添加单词",

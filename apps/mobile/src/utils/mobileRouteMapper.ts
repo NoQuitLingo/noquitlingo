@@ -50,14 +50,8 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
     return withQuery(tabNavigatorRoutes.home, params);
   }
 
-  if (pathname === "/sources") {
-    const next = new URLSearchParams(params);
-    if (next.get("tab") === "discover") {
-      next.delete("tab");
-      next.delete("source_type");
-      next.delete("q");
-    }
-    return withQuery(tabNavigatorRoutes.sources, next);
+  if (pathname === "/library") {
+    return tabNavigatorRoutes.library;
   }
 
   if (pathname === "/settings") {
@@ -105,7 +99,7 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
   }
 
   if (pathname === "/pdf") {
-    return withQuery(mobileRoutes.tabSources(), params);
+    return withQuery(mobileRoutes.tabLibrary(), params);
   }
 
   if (pathname.startsWith("/comic/")) {
@@ -121,7 +115,7 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
     if (itemId) {
       return withQuery(`/pdf/${encodePathSegment(itemId)}`, params);
     }
-    return withQuery(mobileRoutes.tabSources(), params);
+    return withQuery(mobileRoutes.tabLibrary(), params);
   }
 
   if (pathname.startsWith("/mobile-pdf/")) {
@@ -129,7 +123,7 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
     if (itemId) {
       return withQuery(`/pdf/${encodePathSegment(itemId)}`, params);
     }
-    return withQuery(mobileRoutes.tabSources(), params);
+    return withQuery(mobileRoutes.tabLibrary(), params);
   }
 
   if (pathname.startsWith("/podcast/feed/")) {

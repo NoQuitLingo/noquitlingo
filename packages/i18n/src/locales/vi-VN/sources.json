@@ -211,8 +211,8 @@
       "expired": "Lượt tải lên đã hết hạn. Hãy chọn lại tệp."
     },
     "mobile": {
-      "tabUploading": "Nguồn, đang tải lên",
-      "tabAttention": "Nguồn, cần kiểm tra tệp tải lên"
+      "tabUploading": "Thư viện, đang tải lên",
+      "tabAttention": "Thư viện, cần kiểm tra tệp tải lên"
     }
   },
   "organizer": {

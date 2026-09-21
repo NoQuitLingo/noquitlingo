@@ -2,7 +2,6 @@
   "tabs": {
     "home": "หน้าหลัก",
     "library": "คลัง",
-    "sources": "แหล่งเนื้อหา",
     "review": "ทบทวน",
     "stats": "สถิติ",
     "settings": "การตั้งค่า",
@@ -151,7 +150,6 @@
     "source": {
       "collection": "คอลเลกชัน",
       "backToCollections": "กลับไปคอลเลกชัน",
-      "backToSources": "กลับไปแหล่งเนื้อหา",
       "studyModes": "โหมดการเรียน",
       "chooseBookMode": "เลือกเส้นทางการเรียนสำหรับหนังสือนี้",
       "chooseSourceMode": "เลือกเส้นทางการเรียนสำหรับแหล่งนี้",

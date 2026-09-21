@@ -2781,7 +2781,7 @@ const getVisualPageReaderConfig = (
       unreadableTitleKey: "content:pdf.unreadableTitle",
       unreadableDescriptionKey: "content:pdf.unreadableMessage",
       pageTypeLabelKey: "content:pdf.title",
-      libraryFallbackPath: mobileRoutes.tabSources(),
+      libraryFallbackPath: mobileRoutes.tabLibrary(),
       libraryFallbackLabelKey: "content:pdf.backToSources",
       screenName: "pdf_reader",
       analyticsModule: "pdf",

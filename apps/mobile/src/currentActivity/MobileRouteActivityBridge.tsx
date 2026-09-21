@@ -24,7 +24,7 @@ function routeIdentity(pathname: string) {
     return { domain: "review", activity: "browsing_review" };
   }
   if (
-    pathname.startsWith("/sources") ||
+    pathname.startsWith("/library") ||
     pathname.startsWith("/reading") ||
     pathname.startsWith("/comic") ||
     pathname.startsWith("/audiobook")

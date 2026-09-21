@@ -19,6 +19,7 @@ import { AlertTriangle, RefreshCw } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
+import { LibraryCategoryNav } from "../../components/library/LibraryCategoryNav";
 import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { showRefreshNotice } from "../../components/ui/nativeNotice";
@@ -203,6 +204,7 @@ export default function ComicLibraryScreen() {
       style={surfaces.page}
     >
       <MobileNavBackdrop />
+      <LibraryCategoryNav activeCategory="comics" />
       <View className="flex-1 px-5 pt-4">
         <TouchableOpacity
           className="mb-4 self-start flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-2"

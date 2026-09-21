@@ -2,7 +2,6 @@
   "tabs": {
     "home": "首頁",
     "library": "資料庫",
-    "sources": "資源",
     "review": "複習",
     "stats": "統計",
     "settings": "設定",
@@ -151,7 +150,6 @@
     "source": {
       "collection": "集合",
       "backToCollections": "返回集合",
-      "backToSources": "返回資源",
       "studyModes": "學習模式",
       "chooseBookMode": "為這本書選擇一種學習方式。",
       "chooseSourceMode": "為這個資源選擇一種學習方式。",

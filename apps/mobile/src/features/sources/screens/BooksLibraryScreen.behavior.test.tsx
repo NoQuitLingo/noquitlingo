@@ -29,10 +29,10 @@ import {
 } from "../../../components/ui/nativeNotice";
 import { message } from "@lumoralingo/i18n";
 import {
-  resetSourcesScreenShelfSession,
-  setSourcesScreenShelfSessionForTest,
-  SourcesScreen,
-} from "./SourcesScreen";
+  resetBooksLibraryScreenShelfSession as resetSourcesScreenShelfSession,
+  setBooksLibraryScreenShelfSessionForTest as setSourcesScreenShelfSessionForTest,
+  BooksLibraryScreen as SourcesScreen,
+} from "./BooksLibraryScreen";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -60,6 +60,7 @@ const sourcesScreenMocks = vi.hoisted(() => ({
   back: vi.fn(),
   getAccessToken: vi.fn(),
   push: vi.fn(),
+  replace: vi.fn(),
   getLocalSourceLibrary: vi.fn(),
   legendListScrollState: { scroll: 0 },
   legendListScrollToOffset: vi.fn(),
@@ -192,6 +193,7 @@ vi.mock("expo-router", async () => {
     useRouter: () => ({
       back: sourcesScreenMocks.back,
       push: sourcesScreenMocks.push,
+      replace: sourcesScreenMocks.replace,
     }),
   };
 });
@@ -274,6 +276,7 @@ vi.mock("lucide-react-native", () => {
     Images: Icon,
     Info: Icon,
     MoreHorizontal: Icon,
+    Radio: Icon,
     RefreshCw: Icon,
     Search: Icon,
     Send: Icon,
@@ -514,7 +517,7 @@ const getNearestAncestorBackgroundColor = (node: TestTreeNode) => {
   return undefined;
 };
 
-describe("SourcesScreen local library", () => {
+describe("BooksLibraryScreen", () => {
   beforeEach(() => {
     resetNativeNoticesForTests();
     notifyManager.setScheduler(queueMicrotask);
@@ -535,14 +538,15 @@ describe("SourcesScreen local library", () => {
     sourcesScreenMocks.isTokenExpired.mockReset();
     sourcesScreenMocks.isTokenExpired.mockResolvedValue(false);
     sourcesScreenMocks.push.mockReset();
+    sourcesScreenMocks.replace.mockReset();
     sourcesScreenMocks.getLocalSourceLibrary.mockReset();
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue(localLibrary);
     sourcesScreenMocks.legendListScrollState.scroll = 0;
     sourcesScreenMocks.legendListScrollToOffset.mockReset();
     sourcesScreenMocks.openItem.mockReset();
     sourcesScreenMocks.openItem.mockResolvedValue({
-      path: "/player/audiobook/audio-one",
-      query: {},
+      path: "/reading",
+      query: { source_id: "book-one" },
     });
     sourcesScreenMocks.applyLibraryCollectionAI.mockReset();
     sourcesScreenMocks.applyPendingLibraryCollectionAI.mockReset();
@@ -585,7 +589,7 @@ describe("SourcesScreen local library", () => {
     });
   };
 
-  it("shows usable Books, Comics and Audio navigation before the first directory response", async () => {
+  it("keeps the four Library categories available before the first directory response", async () => {
     let resolveDirectory!: (value: typeof localLibrary) => void;
     sourcesScreenMocks.getLocalSourceLibrary.mockImplementationOnce(
       () =>
@@ -596,45 +600,40 @@ describe("SourcesScreen local library", () => {
 
     await renderSourcesScreen();
 
-    expect(screen.getByLabelText("Books")).toBeTruthy();
-    expect(screen.getByLabelText("Comics")).toBeTruthy();
-    expect(screen.getByLabelText("Audio")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Comics"));
     expect(
-      screen.getByLabelText("Comics").props.accessibilityState.selected,
+      screen.getByLabelText("Books").props.accessibilityState.selected,
     ).toBe(true);
+    expect(screen.getByLabelText("Audiobooks")).toBeTruthy();
+    expect(screen.getByLabelText("Podcasts")).toBeTruthy();
+    expect(screen.getByLabelText("Comics")).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText("Audiobooks"));
+    fireEvent.press(screen.getByLabelText("Podcasts"));
+    fireEvent.press(screen.getByLabelText("Comics"));
+    expect(sourcesScreenMocks.replace.mock.calls).toEqual([
+      ["/audiobook"],
+      ["/podcast"],
+      ["/comic"],
+    ]);
 
     await act(async () => resolveDirectory(localLibrary));
     await waitFor(() =>
-      expect(screen.getByLabelText("Open Comic One")).toBeTruthy(),
+      expect(screen.getByLabelText("Open Book One details")).toBeTruthy(),
     );
-    expect(screen.queryByText("Book One")).toBeNull();
+    expect(screen.queryByText("Comic One")).toBeNull();
   });
 
-  it("offers the same organizer on Books, Comics and Audio", async () => {
+  it("binds the collection organizer to the fixed Books source", async () => {
     await renderSourcesScreen();
     await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+
     expect(
       screen.UNSAFE_getByType(LibraryCollectionOrganizer).props.source
         .source_id,
     ).toBe("builtin:reading:local");
-    fireEvent.press(screen.getByLabelText("Comics shelf, 1 item"));
-    await waitFor(() =>
-      expect(
-        screen.UNSAFE_getByType(LibraryCollectionOrganizer).props.source
-          .source_id,
-      ).toBe("builtin:visual-reading:local"),
-    );
-    fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
-    await waitFor(() =>
-      expect(
-        screen.UNSAFE_getByType(LibraryCollectionOrganizer).props.source
-          .source_id,
-      ).toBe("builtin:audiobook:local"),
-    );
   });
 
-  it("opens the global upload picker from the Sources header", async () => {
+  it("opens the global upload picker from the Books header", async () => {
     await renderSourcesScreen();
 
     fireEvent.press(screen.getByLabelText("Add files"));
@@ -642,7 +641,7 @@ describe("SourcesScreen local library", () => {
     expect(sourcesScreenMocks.chooseContentUploadFiles).toHaveBeenCalledOnce();
   });
 
-  it("refreshes only the visible cover shelf after an upload batch completes", async () => {
+  it("refreshes only the fixed Books shelf after an upload batch completes", async () => {
     await renderSourcesScreen();
     await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
 
@@ -669,7 +668,9 @@ describe("SourcesScreen local library", () => {
 
     await waitFor(() => expect(requestedPaths).toHaveLength(1));
     expect(requestedPaths[0]).toContain("source_id=builtin%3Areading%3Alocal");
-    expect(screen.getByLabelText("Books shelf, 2 items")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Books").props.accessibilityState.selected,
+    ).toBe(true);
     expect(screen.getByText("Book One")).toBeTruthy();
     expect(screen.queryByText("Uploaded Book")).toBeNull();
 
@@ -691,7 +692,7 @@ describe("SourcesScreen local library", () => {
     });
 
     await waitFor(() => expect(screen.getByText("Uploaded Book")).toBeTruthy());
-    expect(screen.getByLabelText("Books shelf, 2 items")).toBeTruthy();
+    expect(screen.queryByText("Comic One")).toBeNull();
     expect(requestedPaths.every((path) => path.includes("source_id="))).toBe(
       true,
     );
@@ -909,100 +910,17 @@ describe("SourcesScreen local library", () => {
     ).toBeUndefined();
   });
 
-  it("pages sources from a shared row gesture with stable two-line title slots", async () => {
-    await renderSourcesScreen();
-
-    const bookPressable = screen.getByLabelText("Open Book One details");
-    let coverGestureSurface = bookPressable.parent;
-    while (coverGestureSurface && !coverGestureSurface.props.gesture) {
-      coverGestureSurface = coverGestureSurface.parent;
-    }
-    let siblingGestureSurface = screen.getByLabelText(
-      "Open PDF One details",
-    ).parent;
-    while (siblingGestureSurface && !siblingGestureSurface.props.gesture) {
-      siblingGestureSurface = siblingGestureSurface.parent;
-    }
-
-    expect(coverGestureSurface).toBeTruthy();
-    expect(
-      siblingGestureSurface?.props.gesture ===
-        coverGestureSurface?.props.gesture,
-    ).toBe(true);
-    expect(flattenStyle(coverGestureSurface?.props.style)).toMatchObject({
-      flexDirection: "row",
-    });
-    expect(
-      flattenStyle(screen.getByText("Book One").props.style),
-    ).toMatchObject({
-      lineHeight: 20,
-      minHeight: 40,
-    });
-    const coverPanGesture = coverGestureSurface?.props.gesture as {
-      __calls: Array<{ method: string; args: unknown[] }>;
-      __handlers: {
-        onEnd: (event: {
-          translationX: number;
-          translationY: number;
-          velocityX: number;
-        }) => void;
-      };
-      __type: string;
-    };
-    expect(coverPanGesture.__type).toBe("Pan");
-    expect(
-      coverPanGesture.__calls.find(({ method }) => method === "activeOffsetX")
-        ?.args,
-    ).toEqual([[-7, 7]]);
-    expect(
-      coverPanGesture.__calls.find(({ method }) => method === "failOffsetY")
-        ?.args,
-    ).toEqual([[-28, 28]]);
-    expect(
-      coverPanGesture.__calls.find(
-        ({ method }) => method === "shouldCancelWhenOutside",
-      )?.args,
-    ).toEqual([false]);
-
-    act(() => {
-      coverPanGesture.__handlers.onEnd({
-        translationX: -80,
-        translationY: 96,
-        velocityX: -640,
-      });
-    });
-    expect(screen.getByText("Book One")).toBeTruthy();
-    expect(screen.queryByText("Comic One")).toBeNull();
-
-    act(() => {
-      coverPanGesture.__handlers.onEnd({
-        translationX: -30,
-        translationY: 7,
-        velocityX: -350,
-      });
-    });
-
-    expect((await screen.findAllByText("Comic One")).length).toBeGreaterThan(0);
-  });
-
-  it("switches active local sources and opens shelf item modes", async () => {
+  it("opens book and PDF modes from the fixed Books shelf", async () => {
     await renderSourcesScreen();
 
     expect(screen.queryByText("Reading Library")).toBeNull();
     expect(screen.getByText("Book One")).toBeTruthy();
-
-    const booksShelf = screen.getByLabelText("Books shelf, 2 items");
-    expect(booksShelf).toBeTruthy();
-    expect(booksShelf.props.accessibilityRole).toBe("button");
-    expect(screen.getByLabelText("Comics shelf, 1 item")).toBeTruthy();
-    expect(screen.queryByLabelText(/PDFs shelf/i)).toBeNull();
-    expect(screen.getByLabelText("Audio shelf, 1 item")).toBeTruthy();
-    expect(screen.queryByText(/ready/i)).toBeNull();
-
     expect(screen.getAllByText("PDF One").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Comic One")).toBeNull();
+    expect(screen.queryByText("Audio One")).toBeNull();
+
     fireEvent.press(screen.getByLabelText("Open PDF One details"));
     expect(screen.getByLabelText("Back to Library")).toBeTruthy();
-    expect(screen.queryByText("Back to Library")).toBeNull();
     expect(screen.getByText("Study Modes")).toBeTruthy();
     expect(screen.queryByText("Sentence Study")).toBeNull();
     fireEvent.press(screen.getByText("Reading"));
@@ -1013,59 +931,20 @@ describe("SourcesScreen local library", () => {
     expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/pdf/pdf-one");
     fireEvent.press(screen.getByLabelText("Back to Library"));
 
-    fireEvent.press(screen.getByLabelText("Comics shelf, 1 item"));
-    expect((await screen.findAllByText("Comic One")).length).toBeGreaterThan(0);
-    fireEvent.press(screen.getByLabelText("Open Comic One"));
-    expect(sourcesScreenMocks.openItem).not.toHaveBeenCalledWith(
-      303,
-      expect.anything(),
-    );
-    expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/comic/comic-one");
-    expect(screen.queryByText("Study Modes")).toBeNull();
-
-    fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
-
-    expect((await screen.findAllByText("Audio One")).length).toBeGreaterThan(0);
-    expect(
-      screen.getByLabelText("Generated cover for Audio One, Audio"),
-    ).toBeTruthy();
-    expect(screen.queryByText("Open In")).toBeNull();
-
-    fireEvent.press(await screen.findByLabelText("Open Audio One details"));
-    expect(screen.getByLabelText("Back to Library")).toBeTruthy();
-    expect(screen.queryByText("Back to Library")).toBeNull();
-    expect(screen.getByText("Study Modes")).toBeTruthy();
-    fireEvent.press(screen.getByText("Casual Listening"));
-
+    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    expect(screen.getByText("Sentence Study")).toBeTruthy();
+    fireEvent.press(screen.getByText("Reading"));
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(sourcesScreenMocks.openItem).toHaveBeenCalledWith(
-      202,
-      "audiobook_casual",
-    );
-    expect(sourcesScreenMocks.push).toHaveBeenCalledWith(
-      "/player/audiobook/audio-one",
-    );
+    expect(sourcesScreenMocks.openItem).toHaveBeenCalledWith(101, "reading");
+    expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/reading/book-one");
     expect(
       activityProbe
         .getContext()
         .recent.filter((entry) => entry.type === "library.item_opened.v1"),
-    ).toHaveLength(3);
-
-    sourcesScreenMocks.openItem.mockRejectedValueOnce(
-      new Error("open rejected"),
-    );
-    fireEvent.press(screen.getByText("Casual Listening"));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(
-      activityProbe
-        .getContext()
-        .recent.filter((entry) => entry.type === "library.item_opened.v1"),
-    ).toHaveLength(3);
+    ).toHaveLength(2);
   });
 
   it("searches the full shelf and renders one stable result page", async () => {
@@ -1339,68 +1218,6 @@ describe("SourcesScreen local library", () => {
     );
   });
 
-  it("does not arm LegendList initial-scroll state while an adjacent shelf hydrates", async () => {
-    const pagedLibrary = {
-      ...localLibrary,
-      sources: localLibrary.sources.map((source) => ({
-        ...source,
-        has_more_items: true,
-        item_count: source.items.length,
-        items: [],
-      })),
-    };
-    let resolveComicShelf!: (value: typeof localLibrary) => void;
-    sourcesScreenMocks.getLocalSourceLibrary
-      .mockResolvedValueOnce(pagedLibrary)
-      .mockResolvedValueOnce({
-        ...localLibrary,
-        sources: [{ ...localLibrary.sources[0], has_more_items: false }],
-      })
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveComicShelf = resolve;
-          }),
-      );
-
-    await renderSourcesScreen();
-    await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
-    expect(
-      screen.getByTestId("source-shelf-grid").props.initialScrollOffset,
-    ).toBeUndefined();
-
-    fireEvent.press(screen.getByLabelText("Comics shelf, 1 item"));
-
-    await waitFor(() =>
-      expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(
-        3,
-        {
-          collectionKey: null,
-          itemsLimit: 36,
-          itemsOffset: 0,
-          sourceId: "builtin:visual-reading:local",
-        },
-      ),
-    );
-    expect(screen.queryByText("Book One")).toBeNull();
-    expect(screen.getByTestId("source-shelf-grid").props.extraData).toBe(
-      JSON.stringify(["builtin:visual-reading:local", null]),
-    );
-
-    await act(async () => {
-      resolveComicShelf({
-        ...localLibrary,
-        sources: [{ ...localLibrary.sources[1], has_more_items: false }],
-      });
-    });
-    await waitFor(() =>
-      expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0),
-    );
-    expect(
-      screen.getByTestId("source-shelf-grid").props.initialScrollOffset,
-    ).toBeUndefined();
-  });
-
   it("does not wrap the shelf header in horizontal motion", async () => {
     await renderSourcesScreen();
 
@@ -1595,7 +1412,7 @@ describe("SourcesScreen local library", () => {
     expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(2);
   });
 
-  it("stops reading index polling when the Sources tab loses focus", async () => {
+  it("stops reading index polling when the Books Library loses focus", async () => {
     vi.useFakeTimers();
     sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
       status: "running",
@@ -1934,7 +1751,7 @@ describe("SourcesScreen local library", () => {
         sourceId: "builtin:reading:local",
       },
     );
-    expect(screen.getByLabelText("Books shelf, 236 items")).toBeTruthy();
+    expect(screen.getByLabelText("All collections, 236 items")).toBeTruthy();
     expect(screen.getByLabelText("Open Book One details")).toBeTruthy();
     expect(screen.getByLabelText("Open Blocked Book details")).toBeTruthy();
     expect(screen.getByTestId("source-shelf-grid").type).toBe("LegendList");
@@ -1967,11 +1784,10 @@ describe("SourcesScreen local library", () => {
     ]);
   });
 
-  it("uses hardware back to leave shelf detail before route navigation", async () => {
+  it("uses hardware back to leave book detail before route navigation", async () => {
     await renderSourcesScreen();
 
-    fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
-    fireEvent.press(await screen.findByLabelText("Open Audio One details"));
+    fireEvent.press(screen.getByLabelText("Open Book One details"));
 
     const latestBackHandlerCall =
       sourcesScreenMocks.useNavBackHandler.mock.calls.at(-1)?.[0];
@@ -1983,7 +1799,7 @@ describe("SourcesScreen local library", () => {
 
     expect(screen.queryByText("Study Modes")).toBeNull();
     expect(screen.getByTestId("source-shelf-grid")).toBeTruthy();
-    expect((await screen.findAllByText("Audio One")).length).toBeGreaterThan(0);
+    expect(screen.getByText("Book One")).toBeTruthy();
     expect(sourcesScreenMocks.back).not.toHaveBeenCalled();
   });
 
@@ -2097,22 +1913,19 @@ describe("SourcesScreen local library", () => {
     resetNativeNoticesForTests();
   });
 
-  it("does not restore another backend's books or navigation preferences for the same user ID", async () => {
+  it("does not restore another backend's books for the same user ID", async () => {
     const first = renderWithProviders(<SourcesScreen hideBack />);
     await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
-    });
-    expect(screen.getByLabelText("Open Audio One details")).toBeTruthy();
     first.unmount();
     cacheFixture.cache.setScope("source-library:user-a:server-b");
     const pending: Array<(response: Response) => void> = [];
     cacheFixture.request.mockImplementation(
       () => new Promise<Response>((done) => pending.push(done)),
     );
+
     await renderSourcesScreen();
+
     expect(screen.queryByText("Book One")).toBeNull();
-    expect(screen.queryByText("Audio One")).toBeNull();
     expect(screen.getAllByText("Books").length).toBeGreaterThan(0);
     expect(
       screen.getAllByRole("progressbar", { name: "Loading shelf items…" }),
@@ -2122,7 +1935,8 @@ describe("SourcesScreen local library", () => {
       pending.forEach((done) => done(Response.json(localLibrary)));
     });
     expect(screen.getByLabelText("Open Book One details")).toBeTruthy();
-    expect(screen.queryByLabelText("Open Audio One details")).toBeNull();
+    expect(screen.queryByText("Audio One")).toBeNull();
+    expect(screen.queryByText("Comic One")).toBeNull();
   });
 
   it("restores loaded shelf state and scroll offset after route remount", async () => {
@@ -2132,7 +1946,6 @@ describe("SourcesScreen local library", () => {
     setSourcesScreenShelfSessionForTest({
       accountScopeKey: "source-library:user-a:server-a",
       activeLibraryCollectionKey: null,
-      activeSourceId: "builtin:reading:local",
       scrollOffset: 2200,
     });
 

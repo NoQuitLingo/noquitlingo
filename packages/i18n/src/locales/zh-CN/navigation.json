@@ -2,7 +2,6 @@
   "tabs": {
     "home": "首页",
     "library": "资料库",
-    "sources": "资源",
     "review": "复习",
     "stats": "统计",
     "settings": "设置",
@@ -151,7 +150,6 @@
     "source": {
       "collection": "集合",
       "backToCollections": "返回集合",
-      "backToSources": "返回资源",
       "studyModes": "学习模式",
       "chooseBookMode": "为这本书选择一种学习方式。",
       "chooseSourceMode": "为这个资源选择一种学习方式。",

@@ -40,10 +40,13 @@ describe("mobile podcast routes under Jest", () => {
     );
   });
 
-  it("opens nav podcast sources through the public podcast route", () => {
-    expect(mobileRoutes.podcastFromNavSource()).toBe(
-      "/podcast?from=nav&collection=podcast",
-    );
+  it("builds canonical Library category routes without Sources aliases", () => {
+    expect(mobileRoutes.tabLibrary()).toBe("/(tabs)/library");
+    expect(mobileRoutes.audiobookLibrary()).toBe("/audiobook");
+    expect(mobileRoutes.podcastRoot()).toBe("/podcast");
+    expect(mobileRoutes.visualReadingLibrary()).toBe("/comic");
+    expect("tabSources" in mobileRoutes).toBe(false);
+    expect("sources" in mobileRoutes).toBe(false);
   });
 
   it("builds the development design system route", () => {

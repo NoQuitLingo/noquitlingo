@@ -1,5 +1,3 @@
-import PodcastScreen from "../(tabs)/podcast";
+import PodcastHomeScreen from "../../src/features/podcast/screens/PodcastHomeScreen";
 
-export default function PodcastIndexRoute() {
-  return <PodcastScreen />;
-}
+export default PodcastHomeScreen;

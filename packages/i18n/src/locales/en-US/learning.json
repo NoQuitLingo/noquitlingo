@@ -83,10 +83,10 @@
       "backToLibrary": "Back to Library",
       "clear": "Clear",
       "unclear": "Unclear",
-      "returnToSources": "Return to Sources"
+      "returnToSources": "Return to Library"
     },
     "actions": {
-      "goToSources": "Go to sources",
+      "goToSources": "Go to Library",
       "tryAgain": "Try again",
       "dismiss": "Dismiss"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "Status not saved",
       "statusNotSavedMessage": "We couldn't save this word as known. Try again.",
       "missingArticleTitle": "Missing article ID",
-      "missingArticleMessage": "Could not load the article. Please try again from Sources.",
+      "missingArticleMessage": "Could not load the article. Please try again from Library.",
       "wordNotUpdatedTitle": "Word not updated",
       "wordNotUpdatedMessage": "The word is unchanged. Try again.",
       "wordNotAddedTitle": "Word not added",

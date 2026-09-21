@@ -549,7 +549,7 @@ NativeWind 的 `bg-black/50` 语法不生效，导致背景完全透明。
 
 ### 完整示例
 
-见 `apps/mobile/app/sources.tsx` 中的书籍选择器 Modal。
+见 `apps/mobile/src/features/sources/screens/BooksLibraryScreen.tsx` 中的图书馆 Modal。
 
 ---
 
@@ -1077,7 +1077,7 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 - 没有真实恢复位置时传 `undefined` 或直接省略 `initialScrollOffset`，不要传 `0`。
 - 只有保存的偏移严格大于 0 时才向 `LegendList` 传该 prop；非零滚动恢复仍按原逻辑执行。
 - 不要用关闭 `recycleItems` 掩盖这个状态问题。
-- Sources 回归覆盖在 `apps/mobile/src/features/sources/screens/SourcesScreen.behavior.test.tsx`，需同时验证相邻 shelf 懒加载和非零详情返回恢复。
+- Books Library 回归覆盖在 `apps/mobile/src/features/sources/screens/BooksLibraryScreen.behavior.test.tsx`，需验证固定 `builtin:reading:local` shelf 的懒加载和非零详情返回恢复。
 
 ---
 

@@ -2,7 +2,6 @@
   "tabs": {
     "home": "Beranda",
     "library": "Perpustakaan",
-    "sources": "Sumber",
     "review": "Ulasan",
     "stats": "Statistik",
     "settings": "Pengaturan",
@@ -151,7 +150,6 @@
     "source": {
       "collection": "Koleksi",
       "backToCollections": "Kembali ke Koleksi",
-      "backToSources": "Kembali ke Sumber",
       "studyModes": "Mode Belajar",
       "chooseBookMode": "Pilih jalur belajar untuk buku ini.",
       "chooseSourceMode": "Pilih jalur belajar untuk sumber ini.",

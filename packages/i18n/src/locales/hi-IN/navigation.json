@@ -2,7 +2,6 @@
   "tabs": {
     "home": "मुख्य पेज",
     "library": "लाइब्रेरी",
-    "sources": "स्रोत",
     "review": "समीक्षा",
     "stats": "आँकड़े",
     "settings": "सेटिंग",
@@ -155,7 +154,6 @@
     "source": {
       "collection": "संग्रह",
       "backToCollections": "संग्रह पर वापस जाएँ",
-      "backToSources": "स्रोत पर वापस जाएँ",
       "studyModes": "अध्ययन मोड",
       "chooseBookMode": "इस पुस्तक के लिए अध्ययन का तरीका चुनें।",
       "chooseSourceMode": "इस स्रोत के लिए अध्ययन का तरीका चुनें।",

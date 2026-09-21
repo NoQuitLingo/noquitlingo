@@ -2,7 +2,6 @@
   "tabs": {
     "home": "Главная",
     "library": "Библиотека",
-    "sources": "Источники",
     "review": "Повторение",
     "stats": "Статистика",
     "settings": "Параметры",
@@ -163,7 +162,6 @@
     "source": {
       "collection": "Подборка",
       "backToCollections": "Назад к подборкам",
-      "backToSources": "Назад к источникам",
       "studyModes": "Режимы обучения",
       "chooseBookMode": "Выберите способ изучения этой книги.",
       "chooseSourceMode": "Выберите способ изучения этого источника.",

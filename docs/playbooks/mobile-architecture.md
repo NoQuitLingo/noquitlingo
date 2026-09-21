@@ -65,38 +65,41 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   lease after cache failure; that is not a reason to publish a null image source
   while retrying. Identity changes, denials and hard clears still withdraw it.
 
-- Home keeps its viewport, horizontal rails and card instances mounted while
-  internal Reading/Audiobook/Visual Reading collections or source details are
-  open. Hide it with opacity plus touch/accessibility exclusion, not zero-size
-  layout; Android image views may discard drawables when sized to zero. Ordinary
-  Back must not reseed previews. Retention is bounded to one Home pane and ends
-  on cache-admission epoch changes (including batched A→B→A). Live data, theme
-  and locale still update; no retained result becomes a separate cache owner.
+- Home is a preview/resume surface only. Category headers and end-of-rail actions
+  navigate directly to the Books, Audiobooks, Podcasts, or Comics domain hub;
+  Home must not retain or render nested category/detail products. Cache-admission
+  epoch changes (including batched A→B→A) still remount Home so old-account
+  previews and decoded covers cannot survive identity withdrawal.
 - Continue's completed-to-next reveal runs once per mounted chapter-pair identity,
   not on every focus. Finish an interrupted reveal while hidden, defer unseen
   reveals until active, and allow a genuinely new chapter pair to animate.
 
 ## Shared List and Content Contract
 
-- `apps/mobile/src/components/UnifiedArticleListMobile.tsx` is shared by Reading entry flows from the mobile `Sources` workspace (`apps/mobile/app/sources.tsx`) and Sentence Study (`apps/mobile/app/sentence-study.tsx`), mirroring web `UnifiedArticleListView`.
+- `apps/mobile/src/components/UnifiedArticleListMobile.tsx` is shared by the Books-to-Reading entry flow and Sentence Study (`apps/mobile/app/sentence-study.tsx`), mirroring web `UnifiedArticleListView`.
 - Mobile loaders must accept catalog payload as `items` (legacy `books`) and units payload as `units` (legacy `articles`) for `/api/content/catalog/epub` and `/api/content/units/epub/{item_id}/with-status` compatibility.
 
-## Mobile Sources Workspace Contract
+## Mobile Library Contract
 
-- Mobile top-level source management uses a single `Sources` tab, aligned with web top navigation.
-- `Library` and `Discover` are internal states of `apps/mobile/app/sources.tsx`, not separate mobile top-level tabs.
-- Mobile route normalization for backend `/sources?...` links should target the unified mobile sources workspace, not legacy `library` / `discover` tab wrappers.
-- The dedicated `/audiobook` and `/comic` entry screens also use the shared
-  client read cache. Their card-specific catalog projections retain audiobook
-  author/track/subtitle metadata and comic page counts/availability, which the
-  generic source shelf does not expose. Comic progress is a separate short-lived
-  preview from the already-batched catalog response, never a reader resume/save
-  authority. Expired detached previews cannot supply New/progress claims;
-  already-admitted metadata stays visible without becoming resume authority.
-  Covers use `CachedCoverImage`. Eligible cards survive transient refresh failures with an
-  ordinary refresh control and no background-failure banner; explicit refresh
-  failures use a brief notice. Scope changes and denials withdraw the affected
-  content; cache age alone does not erase mounted cards or their image leases.
+- The bottom tab is `Library` at `/(tabs)/library`; it opens **Books**. The former
+  `/(tabs)/sources`, `/sources`, and route aliases are removed without redirects.
+- Shared `LibraryCategoryNav` exposes exactly **Books**, **Audiobooks**,
+  **Podcasts**, and **Comics**. Audiobooks (`/audiobook`), Podcasts (`/podcast`),
+  and Comics (`/comic`) remain domain-owned stack hubs; shared chrome does not
+  merge their queries, caches, mutations, or item schemas.
+- Books is fixed to `builtin:reading:local` and owns search, pagination, indexing,
+  Reading/Sentence Study entry, upload, and book collection organization. It does
+  not expose the former Audio/Comics source selector.
+- Home may use source-summary counts/previews, but category headers route to the
+  canonical hubs and preview cards deep-link only when a stable domain item route
+  exists. Home has no `?collection=` or source-detail state.
+- Audiobook and Comic hubs use the shared client read cache. Their domain-specific
+  projections retain audiobook author/track/subtitle metadata and comic page
+  counts/availability. Comic progress remains a separate short-lived preview from
+  the already-batched catalog response, never a reader resume/save authority.
+  Expired detached previews cannot supply New/progress claims; admitted metadata
+  survives transient refresh failures but scope changes and denials withdraw it.
+  Covers use `CachedCoverImage`; explicit refresh failures use a brief notice.
 
 ## Collocation Contract (Mobile)
 
@@ -176,7 +179,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Podcast detail filter/search changes retain only the already-admitted same-feed presentation while the new keyed result loads. Keep the list/header mounted, show filter-local loading/retry, and disable retained-row actions until the new result arrives. Do not write previous rows into the new filter cache or retain them across account epochs, denials, hard clears, feed changes, or locale changes. Header artwork uses `PodcastArtworkImage`, not a direct network image.
 - Podcast hub tabs use `PodcastTabPager`: a native horizontal paging scroll view linked to a measured, auto-scrolling tab strip. Route params are entry commands only; in-hub selection must not round-trip through `router.setParams`. Label color, icon highlight, underline, and strip centering follow native scroll position, not the later React momentum-end selection; centering uses a Reanimated UI-thread offset reaction and fast paging deceleration. Selection acknowledgments are never scroll commands: only taps, explicit navigation requests, and resize may command the pager. Compare settled pages with the last native/commanded index, not the committed React tab, so queued A→B→A gestures cannot lose the final A. Tap/external commands own their target and ignore older/duplicate completions. Wait for both tab geometry and native content size before centering the selected label. Keep mounted lists and scroll positions, bounded initial/batch/window sizes, and inaccessible offscreen panes. Memoize each pane by its own data/actions (including stable shared mutation wrappers); selection-only renders and tab measurements must not rebuild offscreen lists. Rich Downloads/Favorites rows mount in small batches, without truncating their data. Rotation, reduced motion, and logical RTL order must agree. This follows Animeko's CollectionPage pager/tab-row and per-tab state pattern, without importing its Compose implementation.
 - Podcast hub Continue Listening uses the scoped `podcast-recent-v1` user-state preview cache, not screen-local fetch state. Restore its rail before revalidation; it is display-only and the player still resolves authoritative resume progress. Home and the hub share the subscription query identity so warm navigation does not remount a loading catalog. Retain scoped access-count sorting across hub visits, and reserve rail space only during a genuinely cold restore. Continue Listening and subscriptions share one cold-entry loading indicator; show already-restored sections independently without adding a second spinner.
-- When the Podcast hub is entered from Home, keep the return action as an icon-only chevron immediately left of the `Podcast` title and dismiss to the existing Home tab root; do not add a separate `Back to Podcast Source` text row.
+- Home opens the canonical Podcast hub directly. Do not carry a `from=nav`/collection compatibility state or add a `Back to Podcast Source` row; the shared Library category control owns cross-category navigation.
 - Transcript-backed player lists are JS-thread sensitive. Keep row render callbacks stable, limit rich collocation/token rendering to the current/small-nearby window, suppress auto-follow while the user browses, and prioritize selected-row visual feedback before seek/preload work. Lookup/seek handlers use `useEventCallback` to read the latest committed playback scene at invocation without invalidating every transcript row on clock ticks. Do not use this event-only helper for render callbacks: segment, selection, visibility, decoration, theme and locale changes must still render. See the transcript large-list performance section in `docs/playbooks/mobile-dev-pitfalls.md`.
 - Podcast artwork fallback failures are scoped to the primary artwork identity, not the entire candidate list. Secondary metadata updates during resume must not retry a failed large image and clear a working thumbnail. A primary-artwork change starts a new generation; late failures from the previous generation must not reset the new image.
 - The current podcast list must remain virtualized with bounded initial/batch mounts and memoized rows. The request's upcoming limit is not a bound on the complete source `items` array. Preserve source order, current-row accessibility, and dismissal before deferred audio startup; a selected episode must still restore its saved progress.
@@ -226,7 +229,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   audiobook while server auth is unavailable. It is not login. Explicit logout
   or account switch withdraws UI, Media3/cache, playback, and task admission
   synchronously before old-scope async cleanup completes.
-- Mobile Audiobook Library uses the Reading Sources cover-shelf pattern. A cover
+- Mobile Audiobook Library uses the Books cover-shelf pattern. A cover
   press starts normal listening, metadata opens Book Details, neutral cover
   overlays own track count/play state, and subscribed RSS covers expose
   unsubscribe with an explicit confirmation. Durable list/detail/player covers

@@ -215,8 +215,8 @@
       "expired": "Dieser Upload ist abgelaufen. Wähle die Dateien erneut aus."
     },
     "mobile": {
-      "tabUploading": "Quellen, Upload läuft",
-      "tabAttention": "Quellen, Uploads prüfen"
+      "tabUploading": "Bibliothek, Upload läuft",
+      "tabAttention": "Bibliothek, Uploads prüfen"
     }
   },
   "organizer": {

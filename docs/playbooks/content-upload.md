@@ -207,7 +207,7 @@ authoritative.
 Web and the Desktop renderer own the global experience in
 `apps/web/src/features/content-upload/ContentUploadExperience.tsx`:
 
-- app-wide drag/drop and the Sources picker accept Reading files, direct audio,
+- app-wide drag/drop and the Library picker accept Reading files, direct audio,
   and audiobook ZIPs; multiple loose audio files become separate books;
 - the Audiobook library exposes **Add file** and, where the browser supports
   directory selection, **Add folder**;
@@ -226,7 +226,7 @@ Mobile owns its queue provider, global progress bubble, and tab indicator under
 files, direct audiobook audio, and ZIPs without first copying a potentially
 2 GiB source into app cache. Mobile has **Add file**, but no folder selector.
 The persistent bubble shows byte progress and pause/resume/cancel/reselect
-controls above tab/player chrome. The Sources tab remains stable while work is
+controls above tab/player chrome. The Library tab remains stable while work is
 active and shows attention only for unresolved failures. Do not turn each chunk
 or poll update into a toast.
 
@@ -238,7 +238,7 @@ Use the Storybook groups `Patterns/Web/Content Upload` and
 `Patterns/Mobile/Content Upload` to review every upload presentation state:
 pre-drop guidance, picker actions, byte progress, paused/reselect/checking
 states, multi-file processing, completion, retryable and replacement failures,
-neutral unsupported selection, and Mobile Sources-tab indicators. Stories must
+neutral unsupported selection, and Mobile Library-tab indicators. Stories must
 render the production presentation components rather than copied markup.
 
 ## Validation and Security

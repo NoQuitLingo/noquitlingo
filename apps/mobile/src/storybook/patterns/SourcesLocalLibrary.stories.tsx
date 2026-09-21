@@ -1,11 +1,6 @@
-import { useEffect, useState } from "react";
 import { View } from "react-native";
-import type {
-  LocalSourceLibrarySource,
-  SourceShelfItem,
-} from "@lumoralingo/api";
+import type { SourceShelfItem } from "@lumoralingo/api";
 
-import { SourceSelectorCard } from "../../features/sources/screens/SourceSelectorCard";
 import { SourceShelfGrid } from "../../features/sources/screens/SourceShelfGrid";
 import {
   EmptySourcesPrompt,
@@ -15,55 +10,12 @@ import {
 } from "../../features/sources/screens/SourcesScreenParts";
 
 const meta = {
-  title: "Patterns/Mobile/Local Library Sources",
+  title: "Patterns/Mobile/Books Library",
 };
 
 export default meta;
 
 const noop = () => {};
-
-function SwipeShelfTransitionPreview({
-  initialSourceIndex,
-}: {
-  initialSourceIndex: number;
-}) {
-  const [sourceIndex, setSourceIndex] = useState(initialSourceIndex);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), 800);
-    return () => clearTimeout(timer);
-  }, [sourceIndex]);
-  const source = sources[sourceIndex]!;
-  const selectSource = (sourceId: string) => {
-    const next = sources.findIndex((entry) => entry.source_id === sourceId);
-    if (next < 0 || next === sourceIndex) return;
-    setLoading(true);
-    setSourceIndex(next);
-  };
-  return (
-    <View className="h-[720px]">
-      <SourceShelfGrid
-        activeSourceType={source.source_type}
-        imageAuthToken={null}
-        isLoading={loading}
-        items={loading ? [] : source.items}
-        shelfIdentity={source.source_id}
-        ListHeaderComponent={
-          <SourceSelectorCard
-            activeSourceId={source.source_id}
-            sources={sources}
-            onSelectSource={selectSource}
-          />
-        }
-        onHorizontalSourceSwipe={(releaseX) => {
-          const next = sources[sourceIndex + (releaseX < 0 ? 1 : -1)];
-          if (next) selectSource(next.source_id);
-        }}
-        onSelectItem={noop}
-      />
-    </View>
-  );
-}
 
 const shelfItems = [
   {
@@ -119,75 +71,21 @@ const shelfItems = [
   },
 ] as unknown as SourceShelfItem[];
 
-const sources = [
-  {
-    source_id: "builtin:reading:local",
-    source_type: "reading",
-    title: "Local Books",
-    item_count: 1280,
-    items: shelfItems,
-  },
-  {
-    source_id: "builtin:visual-reading:local",
-    source_type: "visual-reading",
-    title: "Comics",
-    item_count: 42,
-    items: [
-      {
-        item_db_id: 201,
-        item_id: "quiet-city-frames",
-        source_type: "visual-reading",
-        title: "Quiet City Frames",
-        mode_capabilities: { visual_reading: "native" },
-      },
-    ],
-  },
-  {
-    source_id: "builtin:audiobook:local",
-    source_type: "audiobook",
-    title: "Audiobooks",
-    item_count: 7,
-    items: [
-      {
-        item_db_id: 301,
-        item_id: "slow-conversations",
-        source_type: "audiobook",
-        title: "Slow Conversations",
-        mode_capabilities: {
-          audiobook_casual: "native",
-          audiobook_timeline: "native",
-        },
-      },
-    ],
-  },
-] as unknown as LocalSourceLibrarySource[];
-
-export const SourceSelectorStates = {
-  render: () => (
-    <View className="gap-4">
-      <SourceSelectorCard
-        activeSourceId={sources[0]!.source_id}
-        sources={sources}
-        onSelectSource={noop}
-      />
-      <SourceSelectorCard
-        activeSourceId="builtin:reading:local"
-        sources={[]}
-        onSelectSource={noop}
-      />
-    </View>
-  ),
-};
-
-export const ShelfGridStates = {
-  render: () => (
+function BooksShelf({
+  isLoading = false,
+  message,
+}: {
+  isLoading?: boolean;
+  message?: string;
+}) {
+  return (
     <View className="h-[720px]">
       <SourceShelfGrid
         activeSourceType="reading"
         imageAuthToken={null}
-        isLoading={false}
-        items={shelfItems}
-        shelfIdentity="storybook:reading"
+        isLoading={isLoading}
+        items={isLoading ? [] : shelfItems}
+        shelfIdentity="builtin:reading:local"
         ListHeaderComponent={
           <View className="px-4 pt-4">
             <SourcesPageTitle
@@ -195,43 +93,26 @@ export const ShelfGridStates = {
               onRefresh={noop}
               onUpload={noop}
             />
-            <SourcesMessageBanner message="Indexing is running in the background for one local book." />
+            {message ? <SourcesMessageBanner message={message} /> : null}
           </View>
         }
         onSelectItem={noop}
       />
     </View>
-  ),
+  );
+}
+
+export const BooksShelfGrid = {
+  render: () => <BooksShelf />,
 };
 
-export const SwipeForwardShelfEntrance = {
-  render: () => <SwipeShelfTransitionPreview initialSourceIndex={0} />,
-};
-
-export const SwipeBackwardShelfEntrance = {
-  render: () => <SwipeShelfTransitionPreview initialSourceIndex={1} />,
+export const BooksShelfGridDark = {
+  ...BooksShelfGrid,
+  parameters: { theme: "dark" },
 };
 
 export const ColdStartNavigation = {
-  render: () => (
-    <View className="h-[720px]">
-      <SourceShelfGrid
-        activeSourceType="reading"
-        imageAuthToken={null}
-        isLoading
-        items={[]}
-        shelfIdentity="storybook:cold-start"
-        ListHeaderComponent={
-          <SourceSelectorCard
-            activeSourceId="builtin:reading:local"
-            sources={[]}
-            onSelectSource={noop}
-          />
-        }
-        onSelectItem={noop}
-      />
-    </View>
-  ),
+  render: () => <BooksShelf isLoading />,
 };
 
 export const ColdStartNavigationDark = {
@@ -286,29 +167,7 @@ export const RetainedShelfRefreshing = {
 
 export const RetainedShelfRefreshFailed = {
   render: () => (
-    <View className="h-[720px]">
-      <SourceShelfGrid
-        activeSourceType="reading"
-        imageAuthToken={null}
-        isLoading={false}
-        items={shelfItems}
-        shelfIdentity="storybook:refresh-failed"
-        ListHeaderComponent={
-          <View className="px-4 pt-4">
-            <SourcesPageTitle
-              isRefreshPending={false}
-              onRefresh={noop}
-              onUpload={noop}
-            />
-            <SourcesMessageBanner
-              message="The latest library update could not be loaded. Previously saved books are still shown."
-              onRetry={noop}
-            />
-          </View>
-        }
-        onSelectItem={noop}
-      />
-    </View>
+    <BooksShelf message="The latest library update could not be loaded. Previously saved books are still shown." />
   ),
 };
 

@@ -106,12 +106,12 @@ import {
   Pause,
 } from "lucide-react-native";
 import {
-  HeaderBackButton,
   IconButton,
   NativeBottomSheet,
   SearchInput,
   SurfaceCard,
 } from "../../../components/ui";
+import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
 import {
   confirmNativeDialog,
   showNativeAlert,
@@ -296,14 +296,8 @@ export function PodcastHomeScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
     tab?: string | string[];
-    from?: string | string[];
-    collection?: string | string[];
   }>();
   const { width: viewportWidth } = useWindowDimensions();
-
-  const isFromNavPodcastSource =
-    readStringParam(params.from) === "nav" &&
-    readStringParam(params.collection) === "podcast";
 
   const routeTab = normalizeTopTab(readStringParam(params.tab));
   const [activeTab, setActiveTab] = useState<PodcastTopTab>(routeTab);
@@ -2317,19 +2311,12 @@ export function PodcastHomeScreen() {
       edges={["top", "left", "right"]}
       style={surfaces.page}
     >
+      <LibraryCategoryNav activeCategory="podcasts" />
       <View
         className="border-b bg-surface-canvas px-4 pb-2"
         style={surfaces.headerBorder}
       >
         <View className="mb-2 flex-row items-start">
-          {isFromNavPodcastSource ? (
-            <HeaderBackButton
-              accessibilityLabel={t("podcast:actions.backHome")}
-              className="-ml-2 mr-1"
-              onPress={() => router.dismissTo(mobileRoutes.tabHome() as never)}
-              testID="podcast-home-back-button"
-            />
-          ) : null}
           <View className="flex-1">
             <Text className="text-text-primary text-2xl font-bold font-serif">
               {t("podcast:title")}

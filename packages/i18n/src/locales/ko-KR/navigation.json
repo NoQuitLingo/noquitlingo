@@ -2,7 +2,6 @@
   "tabs": {
     "home": "홈",
     "library": "라이브러리",
-    "sources": "소스",
     "review": "복습",
     "stats": "통계",
     "settings": "설정",
@@ -155,7 +154,6 @@
     "source": {
       "collection": "컬렉션",
       "backToCollections": "컬렉션으로 돌아가기",
-      "backToSources": "소스로 돌아가기",
       "studyModes": "학습 모드",
       "chooseBookMode": "이 책의 학습 방식을 선택하세요.",
       "chooseSourceMode": "이 소스의 학습 방식을 선택하세요.",

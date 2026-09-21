@@ -17,8 +17,6 @@ import {
   useMemo,
   useRef,
 } from "react";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { scheduleOnRN } from "react-native-worklets";
 import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -33,11 +31,6 @@ const getShelfCoverKey = (
   item: SourceShelfItem,
   uri = resolveSourceListCoverUrl(item),
 ) => JSON.stringify([item.item_db_id, uri]);
-const SOURCE_SWIPE_DISTANCE = 28;
-const SOURCE_SWIPE_VELOCITY = 420;
-const SOURCE_SWIPE_X_ACTIVATION = 7;
-const SOURCE_SWIPE_Y_FAILURE = 28;
-
 type SourceShelfRow = {
   items: SourceShelfItem[];
   key: number | string;
@@ -69,7 +62,6 @@ type SourceShelfGridProps = {
   ListHeaderComponent?: ReactElement | null;
   ListFooterComponent?: ReactElement | null;
   onEndReached?: () => void;
-  onHorizontalSourceSwipe?: (releaseX: number) => void;
   onScrollOffsetChange?: (offsetY: number) => void;
   onSelectItem: (item: SourceShelfItem) => void;
 };
@@ -88,7 +80,6 @@ export function SourceShelfGrid({
   ListHeaderComponent,
   ListFooterComponent,
   onEndReached,
-  onHorizontalSourceSwipe,
   onScrollOffsetChange,
   onSelectItem,
 }: SourceShelfGridProps) {
@@ -167,7 +158,6 @@ export function SourceShelfGrid({
           items={row.items}
           shelfIdentity={row.shelfIdentity}
           loadingMessage={resolvedLoadingMessage}
-          onHorizontalSourceSwipe={onHorizontalSourceSwipe}
           onSelectItem={handleSelectItem}
         />
       ),
@@ -175,7 +165,6 @@ export function SourceShelfGrid({
       activeSourceType,
       handleSelectItem,
       imageAuthToken,
-      onHorizontalSourceSwipe,
       resolvedLoadingMessage,
     ],
   );
@@ -241,7 +230,6 @@ type SourceShelfGridRowProps = {
   items: SourceShelfItem[];
   shelfIdentity: string;
   loadingMessage: string;
-  onHorizontalSourceSwipe?: (releaseX: number) => void;
   onSelectItem: (item: SourceShelfItem) => void;
 };
 
@@ -251,58 +239,29 @@ const SourceShelfGridRow = memo(function SourceShelfGridRow({
   items,
   shelfIdentity,
   loadingMessage,
-  onHorizontalSourceSwipe,
   onSelectItem,
 }: SourceShelfGridRowProps) {
   const selectedShelfIdentity = useContext(SelectedShelfContext);
   const themedStyles = useThemedStyles(styles);
-  const horizontalSourceSwipeGesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(Boolean(onHorizontalSourceSwipe))
-        .shouldCancelWhenOutside(false)
-        .activeOffsetX([-SOURCE_SWIPE_X_ACTIVATION, SOURCE_SWIPE_X_ACTIVATION])
-        .failOffsetY([-SOURCE_SWIPE_Y_FAILURE, SOURCE_SWIPE_Y_FAILURE])
-        .onEnd(({ translationX, translationY, velocityX }) => {
-          const horizontalDistance = Math.abs(translationX);
-          if (horizontalDistance <= Math.abs(translationY)) return;
-          if (
-            horizontalDistance < SOURCE_SWIPE_DISTANCE &&
-            Math.abs(velocityX) < SOURCE_SWIPE_VELOCITY
-          ) {
-            return;
-          }
-          const releaseX =
-            horizontalDistance >= SOURCE_SWIPE_DISTANCE
-              ? translationX
-              : velocityX;
-          if (onHorizontalSourceSwipe) {
-            scheduleOnRN(onHorizontalSourceSwipe, releaseX);
-          }
-        }),
-    [onHorizontalSourceSwipe],
-  );
 
   if (shelfIdentity !== selectedShelfIdentity) {
     return <SourceShelfSkeletonRow label={loadingMessage} />;
   }
 
   return (
-    <GestureDetector gesture={horizontalSourceSwipeGesture}>
-      <View style={themedStyles.libraryGridRow}>
-        {items.map((item) => (
-          <SourceShelfItemCard
-            activeSourceType={activeSourceType}
-            imageAuthToken={imageAuthToken}
-            item={item}
-            key={getShelfCoverKey(item)}
-            onSelectItem={onSelectItem}
-          />
-        ))}
-        {items.length < SOURCE_SHELF_COLUMN_COUNT ? (
-          <View style={themedStyles.libraryGridSpacer} />
-        ) : null}
-      </View>
-    </GestureDetector>
+    <View style={themedStyles.libraryGridRow}>
+      {items.map((item) => (
+        <SourceShelfItemCard
+          activeSourceType={activeSourceType}
+          imageAuthToken={imageAuthToken}
+          item={item}
+          key={getShelfCoverKey(item)}
+          onSelectItem={onSelectItem}
+        />
+      ))}
+      {items.length < SOURCE_SHELF_COLUMN_COUNT ? (
+        <View style={themedStyles.libraryGridSpacer} />
+      ) : null}
+    </View>
   );
 });

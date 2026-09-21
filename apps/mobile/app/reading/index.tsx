@@ -39,7 +39,7 @@ export default function ReadingIndexRoute() {
           router.back();
           return;
         }
-        router.replace(mobileRoutes.tabSources({ tab: "library" }) as never);
+        router.replace(mobileRoutes.tabLibrary() as never);
       }}
       onArticlePress={(sourceId, sourceTitle) =>
         router.push(buildReadingArticleRoute(sourceId, sourceTitle) as never)

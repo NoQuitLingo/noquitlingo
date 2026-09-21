@@ -83,10 +83,10 @@
       "backToLibrary": "라이브러리로 돌아가기",
       "clear": "이해함",
       "unclear": "이해 안 됨",
-      "returnToSources": "소스로 돌아가기"
+      "returnToSources": "라이브러리로 돌아가기"
     },
     "actions": {
-      "goToSources": "소스로 이동",
+      "goToSources": "라이브러리로 이동",
       "tryAgain": "다시 시도",
       "dismiss": "닫기"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "상태가 저장되지 않음",
       "statusNotSavedMessage": "이 단어를 아는 단어로 저장하지 못했습니다. 다시 시도하세요.",
       "missingArticleTitle": "글 ID가 없음",
-      "missingArticleMessage": "글을 불러올 수 없습니다. 소스에서 다시 시도하세요.",
+      "missingArticleMessage": "글을 불러올 수 없습니다. 라이브러리에서 다시 시도하세요.",
       "wordNotUpdatedTitle": "단어가 업데이트되지 않음",
       "wordNotUpdatedMessage": "단어가 변경되지 않았습니다. 다시 시도하세요.",
       "wordNotAddedTitle": "단어가 추가되지 않음",

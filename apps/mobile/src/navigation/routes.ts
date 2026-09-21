@@ -25,8 +25,7 @@ const withQuery = (
 
 export const tabNavigatorRoutes = Object.freeze({
   home: "/(tabs)/nav",
-  sources: "/(tabs)/sources",
-  podcast: "/(tabs)/podcast",
+  library: "/(tabs)/library",
   review: "/(tabs)",
   settings: "/(tabs)/settings",
   stats: "/(tabs)/stats",
@@ -42,8 +41,6 @@ export const mobileRoutes = Object.freeze({
   reviewQueue: () => "/review-queue",
   podcastClipReview: (queue: "due" | "new") =>
     withQuery("/review/podcast-clips", { queue }),
-  sources: (query?: Record<string, RouteQueryValue>) =>
-    withQuery("/sources", query),
   readingIndex: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/reading", query),
   sentenceStudy: (query?: Record<string, RouteQueryValue>) =>
@@ -57,8 +54,7 @@ export const mobileRoutes = Object.freeze({
   performanceAnalyticsDebug: () => "/performance/analytics-debug",
   designSystem: () => "/debug/design-system",
   tabHome: () => tabNavigatorRoutes.home,
-  tabSources: (query?: Record<string, RouteQueryValue>) =>
-    withQuery(tabNavigatorRoutes.sources, query),
+  tabLibrary: () => tabNavigatorRoutes.library,
   tabReview: (query?: Record<string, RouteQueryValue>) =>
     withQuery(tabNavigatorRoutes.review, query),
   tabSettings: () => tabNavigatorRoutes.settings,
@@ -66,11 +62,6 @@ export const mobileRoutes = Object.freeze({
     withQuery(tabNavigatorRoutes.stats, query),
   podcastRoot: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/podcast", query),
-  podcastFromNavSource: () =>
-    withQuery("/podcast", {
-      from: "nav",
-      collection: "podcast",
-    }),
   podcastFeed: (
     feedId: string | number,
     query?: Record<string, RouteQueryValue>,
@@ -121,7 +112,7 @@ export const getPodcastPlayerCollapseFallback = (
 const tabNavigatorPublicPaths = new Set<string>([
   "/",
   "/nav",
-  "/sources",
+  "/library",
   "/stats",
   "/settings",
 ]);

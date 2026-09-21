@@ -2,7 +2,6 @@
   "tabs": {
     "home": "الرئيسية",
     "library": "المكتبة",
-    "sources": "المصادر",
     "review": "المراجعة",
     "stats": "الإحصاءات",
     "settings": "الإعدادات",
@@ -171,7 +170,6 @@
     "source": {
       "collection": "المجموعة",
       "backToCollections": "العودة إلى المجموعات",
-      "backToSources": "العودة إلى المصادر",
       "studyModes": "أوضاع الدراسة",
       "chooseBookMode": "اختر مسار دراسة لهذا الكتاب.",
       "chooseSourceMode": "اختر مسار دراسة لهذا المصدر.",

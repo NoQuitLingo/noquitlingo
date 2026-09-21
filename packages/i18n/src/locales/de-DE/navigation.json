@@ -2,7 +2,6 @@
   "tabs": {
     "home": "Start",
     "library": "Bibliothek",
-    "sources": "Quellen",
     "review": "Wiederholen",
     "stats": "Statistiken",
     "settings": "Einstellungen",
@@ -155,7 +154,6 @@
     "source": {
       "collection": "Sammlung",
       "backToCollections": "Zurück zu Sammlungen",
-      "backToSources": "Zurück zu Quellen",
       "studyModes": "Lernmodi",
       "chooseBookMode": "Wählen Sie einen Lernweg für dieses Buch.",
       "chooseSourceMode": "Wählen Sie einen Lernweg für diese Quelle.",

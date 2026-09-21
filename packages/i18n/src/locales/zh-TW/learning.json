@@ -83,10 +83,10 @@
       "backToLibrary": "返回資料庫",
       "clear": "清楚",
       "unclear": "不清楚",
-      "returnToSources": "返回資源"
+      "returnToSources": "返回資料庫"
     },
     "actions": {
-      "goToSources": "前往資源",
+      "goToSources": "前往資料庫",
       "tryAgain": "重試",
       "dismiss": "關閉"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "未能儲存狀態",
       "statusNotSavedMessage": "無法將這個詞儲存為已掌握，請重試。",
       "missingArticleTitle": "缺少文章 ID",
-      "missingArticleMessage": "無法載入文章，請從資源頁重新開啟。",
+      "missingArticleMessage": "無法載入文章，請從資料庫重新開啟。",
       "wordNotUpdatedTitle": "未能更新單字",
       "wordNotUpdatedMessage": "單字狀態未更改，請重試。",
       "wordNotAddedTitle": "未能新增單字",

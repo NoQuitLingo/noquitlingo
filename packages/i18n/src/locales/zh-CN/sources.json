@@ -211,8 +211,8 @@
       "expired": "此上传已过期。请重新选择文件。"
     },
     "mobile": {
-      "tabUploading": "资源：正在上传",
-      "tabAttention": "资源：上传需要处理"
+      "tabUploading": "资料库：正在上传",
+      "tabAttention": "资料库：上传需要处理"
     }
   },
   "organizer": {

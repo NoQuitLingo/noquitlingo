@@ -83,10 +83,10 @@
       "backToLibrary": "Zurück zur Bibliothek",
       "clear": "Verstanden",
       "unclear": "Unklar",
-      "returnToSources": "Zurück zu Quellen"
+      "returnToSources": "Zurück zur Bibliothek"
     },
     "actions": {
-      "goToSources": "Zu Quellen",
+      "goToSources": "Zur Bibliothek",
       "tryAgain": "Erneut versuchen",
       "dismiss": "Schließen"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "Status nicht gespeichert",
       "statusNotSavedMessage": "Dieses Wort konnte nicht als bekannt gespeichert werden. Versuchen Sie es erneut.",
       "missingArticleTitle": "Artikel-ID fehlt",
-      "missingArticleMessage": "Der Artikel konnte nicht geladen werden. Versuchen Sie es unter Quellen erneut.",
+      "missingArticleMessage": "Der Artikel konnte nicht geladen werden. Versuchen Sie es über die Bibliothek erneut.",
       "wordNotUpdatedTitle": "Wort nicht aktualisiert",
       "wordNotUpdatedMessage": "Das Wort wurde nicht geändert. Versuchen Sie es erneut.",
       "wordNotAddedTitle": "Wort nicht hinzugefügt",

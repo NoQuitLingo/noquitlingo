@@ -10,9 +10,9 @@ import {
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 import { MobileTabBarButton } from "../../src/navigation/MobileTabBarButton";
 import {
-  MobileSourcesUploadTabButton,
-  MobileSourcesUploadTabIcon,
-} from "../../src/features/content-upload/MobileSourcesUploadTabIcon";
+  MobileLibraryUploadTabButton,
+  MobileLibraryUploadTabIcon,
+} from "../../src/features/content-upload/MobileLibraryUploadTabIcon";
 
 export default function TabsLayout() {
   const { t } = useI18n();
@@ -41,13 +41,13 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="sources"
+        name="library"
         options={{
-          title: t("navigation:tabs.sources"),
-          tabBarButton: (props) => <MobileSourcesUploadTabButton {...props} />,
-          tabBarButtonTestID: "mobile-tab-sources",
+          title: t("navigation:tabs.library"),
+          tabBarButton: (props) => <MobileLibraryUploadTabButton {...props} />,
+          tabBarButtonTestID: "mobile-tab-library",
           tabBarIcon: ({ color }) => (
-            <MobileSourcesUploadTabIcon
+            <MobileLibraryUploadTabIcon
               size={FLOATING_TAB_ICON_SIZE}
               color={color}
             />
@@ -86,8 +86,6 @@ export default function TabsLayout() {
       />
 
       <Tabs.Screen name="dictionary" options={{ href: null }} />
-      <Tabs.Screen name="podcast" options={{ href: null }} />
-      <Tabs.Screen name="audiobook" options={{ href: null }} />
     </Tabs>
   );
 }

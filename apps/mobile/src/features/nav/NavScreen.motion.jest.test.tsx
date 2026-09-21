@@ -125,37 +125,26 @@ jest.mock("./queries", () => {
       return query(continueData);
     },
     useMobileNavSourceSummaryQuery: () => query(summary),
-    useMobileNavReadingSourcesQuery: () => query(),
-    useMobileNavCollectionSourcesQuery: () => query(),
   };
 });
-jest.mock("./useComicOcrItemJobs", () => ({
-  useComicOcrItemJobs: () => ({
-    data: { jobsBySourceId: {}, startingSourceIds: {} },
-    actions: { startJob: jest.fn() },
-  }),
-}));
 jest.mock("lucide-react-native", () => ({
   ArrowRight: () => null,
+  BookOpen: () => null,
   Download: () => null,
+  FileText: () => null,
+  Headphones: () => null,
   ListMusic: () => null,
+  Radio: () => null,
   Search: () => null,
+  Subtitles: () => null,
+  Target: () => null,
 }));
-jest.mock("../../components/ui", () => ({ HeaderBackButton: () => null }));
 jest.mock("../../components/nav/MobileNavBackdrop", () => ({
   MobileNavBackdrop: () => null,
 }));
 jest.mock("../../components/nav/NavCards", () => ({
   CoverCard: () => null,
   NoHistoryTaskHero: () => null,
-}));
-jest.mock("./components/NavSourceDetail", () => ({
-  NavSourceDetail: () => null,
-  NavSourceResumeDock: () => null,
-}));
-jest.mock("./components/NavSourceGrid", () => ({
-  NAV_SOURCE_GRID_COLUMN_GAP: 12,
-  NavSourceGrid: () => null,
 }));
 jest.mock("./components/NavHomeSkeleton", () => ({
   NavHomeLoadingSkeleton: () => null,
@@ -164,7 +153,6 @@ jest.mock("./components/NavHomeSkeleton", () => ({
 jest.mock("./components/HomeCollectionRail", () => ({
   HomeCollectionRail: () => null,
 }));
-jest.mock("./collectionRenderers", () => ({ mobileCollectionRenderers: {} }));
 jest.mock("./stackedContinueCard", () => ({
   getContinueCardSlotWidth: (_item: unknown, width: number) => width,
   ContinueCardCopyMobile: ({ item }: { item: { title: string } }) => {

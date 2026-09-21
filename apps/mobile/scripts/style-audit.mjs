@@ -181,7 +181,7 @@ export function auditStyles({
         ![
           "src/features/sources/screens/LibraryCollectionOrganizerSurface.tsx",
           "src/features/sources/screens/LibraryCollectionOrganizer.jest.test.tsx",
-          "src/features/sources/screens/SourcesScreen.behavior.test.tsx",
+          "src/features/sources/screens/BooksLibraryScreen.behavior.test.tsx",
         ].includes(relPath),
     ).length;
     const namedPaletteColorCount = isTestFile(relPath)

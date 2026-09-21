@@ -83,10 +83,10 @@
       "backToLibrary": "लाइब्रेरी पर वापस जाएँ",
       "clear": "स्पष्ट",
       "unclear": "अस्पष्ट",
-      "returnToSources": "स्रोतों पर वापस जाएँ"
+      "returnToSources": "लाइब्रेरी पर वापस जाएँ"
     },
     "actions": {
-      "goToSources": "स्रोतों पर जाएँ",
+      "goToSources": "लाइब्रेरी पर जाएँ",
       "tryAgain": "फिर कोशिश करें",
       "dismiss": "हटाएँ"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "स्थिति सहेजी नहीं गई",
       "statusNotSavedMessage": "हम इस शब्द को ज्ञात के रूप में सहेज नहीं पाए। फिर कोशिश करें।",
       "missingArticleTitle": "लेख ID मौजूद नहीं है",
-      "missingArticleMessage": "लेख लोड नहीं हो सका। कृपया स्रोत से फिर कोशिश करें।",
+      "missingArticleMessage": "लेख लोड नहीं हो सका। कृपया लाइब्रेरी से फिर कोशिश करें।",
       "wordNotUpdatedTitle": "शब्द अपडेट नहीं हुआ",
       "wordNotUpdatedMessage": "शब्द में बदलाव नहीं हुआ। फिर कोशिश करें।",
       "wordNotAddedTitle": "शब्द जोड़ा नहीं गया",

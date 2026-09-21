@@ -18,7 +18,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     id: "mobile-tab-home"
 - assertVisible:
-    id: "mobile-tab-sources"
+    id: "mobile-tab-library"
 - assertVisible:
     id: "mobile-tab-review"
 - assertVisible:
@@ -27,7 +27,7 @@ appId: com.lumoralingo.practice
     id: "mobile-tab-settings"
 
 - tapOn:
-    id: "mobile-tab-sources"
+    id: "mobile-tab-library"
 - extendedWaitUntil:
     visible:
       id: "source-shelf-pager"

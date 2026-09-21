@@ -83,10 +83,10 @@
       "backToLibrary": "العودة إلى المكتبة",
       "clear": "واضح",
       "unclear": "غير واضح",
-      "returnToSources": "العودة إلى المصادر"
+      "returnToSources": "العودة إلى المكتبة"
     },
     "actions": {
-      "goToSources": "الانتقال إلى المصادر",
+      "goToSources": "الانتقال إلى المكتبة",
       "tryAgain": "المحاولة مرة أخرى",
       "dismiss": "إغلاق"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "لم تُحفظ الحالة",
       "statusNotSavedMessage": "تعذّر حفظ هذه الكلمة ككلمة معروفة. حاول مرة أخرى.",
       "missingArticleTitle": "معرّف المقال مفقود",
-      "missingArticleMessage": "تعذّر تحميل المقال. حاول مرة أخرى من «المصادر».",
+      "missingArticleMessage": "تعذّر تحميل المقال. حاول مرة أخرى من «المكتبة».",
       "wordNotUpdatedTitle": "لم تُحدَّث الكلمة",
       "wordNotUpdatedMessage": "لم تتغير الكلمة. حاول مرة أخرى.",
       "wordNotAddedTitle": "لم تُضف الكلمة",

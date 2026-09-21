@@ -5,13 +5,22 @@ appId: com.lumoralingo.practice
 - runFlow: flows/login-dev-admin.yaml
 - runFlow: flows/set-ui-locale-english.yaml
 - extendedWaitUntil:
-    visible: "Settings|Home|Review|Sources"
+    visible: "Settings|Home|Review|Library"
     timeout: 30000
 
-- openLink: "lumoralingo://sources"
+- openLink: "lumoralingo://library"
 - extendedWaitUntil:
-    visible: "Sources|Local Library|Loading sources|Refresh shelf|No local library sources"
+    visible:
+      id: "mobile-library-category-nav"
     timeout: 30000
+- assertVisible:
+    id: "mobile-library-category-books"
+- assertVisible:
+    id: "mobile-library-category-audiobooks"
+- assertVisible:
+    id: "mobile-library-category-podcasts"
+- assertVisible:
+    id: "mobile-library-category-comics"
 
 - openLink: "lumoralingo://reading"
 - extendedWaitUntil:

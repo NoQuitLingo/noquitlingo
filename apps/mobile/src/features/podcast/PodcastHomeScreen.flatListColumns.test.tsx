@@ -10,9 +10,9 @@ import { StyleSheet } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const routerMocks = vi.hoisted(() => ({
-  dismissTo: vi.fn(),
   params: { tab: "downloads" } as Record<string, string | undefined>,
   push: vi.fn(),
+  replace: vi.fn(),
   setParams: vi.fn(),
 }));
 
@@ -145,8 +145,8 @@ vi.mock("expo-router", async () => {
     },
     useLocalSearchParams: () => routerMocks.params,
     useRouter: () => ({
-      dismissTo: routerMocks.dismissTo,
       push: routerMocks.push,
+      replace: routerMocks.replace,
       setParams: routerMocks.setParams,
     }),
   };
@@ -327,10 +327,12 @@ vi.mock("../../utils/podcastFeedAccess", () => ({
 
 vi.mock("../../navigation/routes", () => ({
   mobileRoutes: {
+    audiobookLibrary: () => "/audiobook",
     podcastFeed: (feedId: number, query?: { title?: string }) =>
       `/podcast/${feedId}?title=${encodeURIComponent(query?.title || "")}`,
-    podcastFromNavSource: () => "/podcast?from=nav&collection=podcast",
-    tabHome: () => "/(tabs)/nav",
+    podcastRoot: () => "/podcast",
+    tabLibrary: () => "/(tabs)/library",
+    visualReadingLibrary: () => "/comic",
   },
 }));
 
@@ -360,12 +362,14 @@ vi.mock("lucide-react-native", async () => {
     Download: Icon,
     Heart: Icon,
     Headphones: Icon,
+    Images: Icon,
     Library: Icon,
     ListMusic: Icon,
     ListPlus: Icon,
     Pause: Icon,
     PlayCircle: Icon,
     Plus: Icon,
+    Radio: Icon,
     RefreshCw: Icon,
     Rss: Icon,
     Search: Icon,
@@ -389,8 +393,8 @@ describe("PodcastHomeScreen FlatList layout", () => {
     vi.mocked(downloadService.retryDownload).mockClear();
     vi.mocked(downloadService.cancelDownload).mockClear();
     vi.mocked(downloadService.deleteDownload).mockClear();
-    routerMocks.dismissTo.mockClear();
     routerMocks.push.mockClear();
+    routerMocks.replace.mockClear();
     routerMocks.setParams.mockClear();
     podcastDiscoveryMocks.categories = [];
     podcastDiscoveryMocks.searchLimit = null;
@@ -632,15 +636,14 @@ describe("PodcastHomeScreen FlatList layout", () => {
     });
   });
 
-  it("returns nav podcast sources through the compact header arrow", () => {
-    routerMocks.params = { from: "nav", collection: "podcast" };
-
+  it("renders Podcasts as the active Library category without a legacy Home back action", () => {
     render(<PodcastHomeScreen />);
 
+    expect(
+      screen.getByLabelText("Podcasts").props.accessibilityState.selected,
+    ).toBe(true);
+    expect(screen.queryByLabelText("Back to Home")).toBeNull();
     expect(screen.queryByText("Back to Podcast Source")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Back to Home"));
-    expect(routerMocks.dismissTo).toHaveBeenCalledWith("/(tabs)/nav");
-    expect(routerMocks.push).not.toHaveBeenCalled();
   });
 
   it("switches favorite views without a black selected border", () => {

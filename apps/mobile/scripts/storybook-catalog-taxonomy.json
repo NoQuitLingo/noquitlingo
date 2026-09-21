@@ -31,14 +31,14 @@
       "groups": ["Patterns/Mobile/Nav Home Skeletons"]
     },
     {
-      "folder": "04-library-and-sources",
-      "label": "Library and Sources",
+      "folder": "04-library",
+      "label": "Library",
       "groups": [
         "Components/Mobile/Cover Overlay Actions",
         "Components/Mobile/Unified Article List",
+        "Patterns/Mobile/Books Library",
         "Patterns/Mobile/Content Upload",
-        "Patterns/Mobile/Library Collection Organizer",
-        "Patterns/Mobile/Local Library Sources"
+        "Patterns/Mobile/Library Collection Organizer"
       ]
     },
     {

@@ -1,0 +1,68 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- runFlow: flows/open-dev-client.yaml
+- runFlow: flows/login-dev-admin.yaml
+- runFlow: flows/set-ui-locale-english.yaml
+- extendedWaitUntil:
+    visible: "Settings|Home|Review|Library"
+    timeout: 30000
+
+- openLink: "lumoralingo://library"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-library-category-nav"
+    timeout: 30000
+- assertVisible:
+    id: "mobile-library-category-books"
+- assertVisible:
+    id: "mobile-library-category-audiobooks"
+- assertVisible:
+    id: "mobile-library-category-podcasts"
+- assertVisible:
+    id: "mobile-library-category-comics"
+- scrollUntilVisible:
+    element:
+      text: "mobile-e2e-reading"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    text: "mobile-e2e-reading"
+- extendedWaitUntil:
+    visible: "Study Modes|mobile-e2e-reading|Reading|Sentence Study"
+    timeout: 30000
+- tapOn:
+    id: "source-detail-back-button"
+
+- tapOn:
+    id: "mobile-library-category-audiobooks"
+- extendedWaitUntil:
+    visible: "Audiobooks|Mobile E2E Audiobook"
+    timeout: 30000
+- assertVisible:
+    id: "mobile-library-category-nav"
+- tapOn:
+    text: "Mobile E2E Audiobook"
+- extendedWaitUntil:
+    visible: "Audiobook|Mobile E2E Audiobook|Mobile E2E Audiobook subtitle|TRANSCRIBE"
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: "Audiobooks|Mobile E2E Audiobook"
+    timeout: 30000
+
+- tapOn:
+    id: "mobile-library-category-podcasts"
+- extendedWaitUntil:
+    visible: "Podcasts|Library|Discover|Downloads"
+    timeout: 30000
+- assertVisible:
+    id: "mobile-library-category-nav"
+
+- tapOn:
+    id: "mobile-library-category-comics"
+- extendedWaitUntil:
+    visible: "Comics|Mobile E2E Comic|mobile-e2e-comic"
+    timeout: 30000
+- assertVisible:
+    id: "mobile-library-category-nav"

@@ -219,8 +219,8 @@
       "expired": "Esta carga venció. Vuelve a elegir los archivos."
     },
     "mobile": {
-      "tabUploading": "Fuentes, carga en curso",
-      "tabAttention": "Fuentes, cargas pendientes"
+      "tabUploading": "Biblioteca, carga en curso",
+      "tabAttention": "Biblioteca, cargas pendientes"
     }
   },
   "organizer": {

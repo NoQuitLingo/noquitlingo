@@ -5,7 +5,7 @@ appId: com.lumoralingo.practice
 - runFlow: flows/login-dev-admin.yaml
 - runFlow: flows/set-ui-locale-english.yaml
 - extendedWaitUntil:
-    visible: "Home|Sources|Review|Stats|Settings"
+    visible: "Home|Library|Review|Stats|Settings"
     timeout: 30000
 
 - openLink: "lumoralingo://settings/account"

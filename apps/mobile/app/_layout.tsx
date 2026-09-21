@@ -435,7 +435,6 @@ function RootContent() {
           <Stack.Screen name="performance" />
           <Stack.Screen name="voice" />
           <Stack.Screen name="voice-lab" />
-          <Stack.Screen name="sources" />
           <Stack.Screen
             name="settings"
             options={{ animation: "slide_from_right" }}

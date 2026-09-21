@@ -1,7 +1,6 @@
 import { BookOpen, Headphones, Images } from "lucide-react-native";
 import type {
   LocalSourceLibraryCollection,
-  LocalSourceLibrarySource,
   SourceShelfItem,
 } from "@lumoralingo/api";
 import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
@@ -12,20 +11,6 @@ export type SourcesLocalization = {
   formatter: LocaleFormatter;
   t: I18nRuntime["t"];
 };
-
-/** Built-in navigation exists independently of the account-scoped directory. */
-export const SOURCE_SHELVES = [
-  { source_id: "builtin:reading:local", source_type: "reading" },
-  { source_id: "builtin:visual-reading:local", source_type: "visual-reading" },
-  { source_id: "builtin:audiobook:local", source_type: "audiobook" },
-] as const;
-
-export const BUILTIN_LOCAL_SOURCE_IDS = new Set<string>(
-  SOURCE_SHELVES.map((source) => source.source_id),
-);
-
-export const isBuiltinLocalSource = (source: LocalSourceLibrarySource) =>
-  BUILTIN_LOCAL_SOURCE_IDS.has(source.source_id);
 
 export const formatSourceTypeLabel = (
   sourceType: string | undefined,

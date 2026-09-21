@@ -138,7 +138,7 @@ export default function AudiobookTabScreen() {
       router.back();
       return;
     }
-    router.replace(mobileRoutes.tabSources() as never);
+    router.replace(mobileRoutes.tabLibrary() as never);
   }, [router]);
 
   const openBook = useCallback(

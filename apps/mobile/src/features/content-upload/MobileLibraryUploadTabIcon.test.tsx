@@ -32,11 +32,11 @@ vi.mock("./MobileContentUploadProvider", () => ({
 }));
 
 import {
-  MobileSourcesUploadTabButton,
-  MobileSourcesUploadTabIcon,
-} from "./MobileSourcesUploadTabIcon";
+  MobileLibraryUploadTabButton,
+  MobileLibraryUploadTabIcon,
+} from "./MobileLibraryUploadTabIcon";
 
-describe("MobileSourcesUploadTabIcon", () => {
+describe("MobileLibraryUploadTabIcon", () => {
   beforeEach(() => {
     Object.assign(fixture.snapshot, {
       items: [],
@@ -49,22 +49,22 @@ describe("MobileSourcesUploadTabIcon", () => {
     });
   });
 
-  it("keeps the Sources icon visually unchanged while uploads are active", () => {
+  it("keeps the Library icon visually unchanged while uploads are active", () => {
     Object.assign(fixture.snapshot, {
       activeCount: 1,
       failedCount: 0,
       isActive: true,
       totalCount: 1,
     });
-    render(<MobileSourcesUploadTabIcon color="#333333" size={14} />);
+    render(<MobileLibraryUploadTabIcon color="#333333" size={14} />);
 
     expect(
-      screen.queryByTestId("sources-upload-active-indicator", {
+      screen.queryByTestId("library-upload-active-indicator", {
         includeHiddenElements: true,
       }),
     ).toBeNull();
     expect(
-      screen.queryByTestId("sources-upload-attention-indicator", {
+      screen.queryByTestId("library-upload-attention-indicator", {
         includeHiddenElements: true,
       }),
     ).toBeNull();
@@ -77,29 +77,29 @@ describe("MobileSourcesUploadTabIcon", () => {
       isActive: false,
       totalCount: 1,
     });
-    render(<MobileSourcesUploadTabIcon color="#333333" size={14} />);
+    render(<MobileLibraryUploadTabIcon color="#333333" size={14} />);
 
     expect(
-      screen.getByTestId("sources-upload-attention-indicator", {
+      screen.getByTestId("library-upload-attention-indicator", {
         includeHiddenElements: true,
       }),
     ).toBeTruthy();
     expect(
-      screen.queryByTestId("sources-upload-active-indicator", {
+      screen.queryByTestId("library-upload-active-indicator", {
         includeHiddenElements: true,
       }),
     ).toBeNull();
   });
 
-  it("scopes the dynamic upload label to the Sources tab button", () => {
+  it("scopes the dynamic upload label to the Library tab button", () => {
     Object.assign(fixture.snapshot, {
       activeCount: 1,
       failedCount: 0,
       isActive: true,
       totalCount: 1,
     });
-    render(<MobileSourcesUploadTabButton testID="sources-tab-button" />);
+    render(<MobileLibraryUploadTabButton testID="library-tab-button" />);
 
-    expect(screen.getByLabelText("Sources, upload in progress")).toBeTruthy();
+    expect(screen.getByLabelText("Library, upload in progress")).toBeTruthy();
   });
 });

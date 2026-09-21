@@ -219,8 +219,8 @@
       "expired": "Cet envoi a expiré. Resélectionnez les fichiers."
     },
     "mobile": {
-      "tabUploading": "Sources, envoi en cours",
-      "tabAttention": "Sources, envois à vérifier"
+      "tabUploading": "Bibliothèque, envoi en cours",
+      "tabAttention": "Bibliothèque, envois à vérifier"
     }
   },
   "organizer": {

@@ -2,7 +2,6 @@
   "tabs": {
     "home": "Trang chủ",
     "library": "Thư viện",
-    "sources": "Nguồn",
     "review": "Ôn tập",
     "stats": "Thống kê",
     "settings": "Cài đặt",
@@ -151,7 +150,6 @@
     "source": {
       "collection": "Bộ sưu tập",
       "backToCollections": "Quay lại Bộ sưu tập",
-      "backToSources": "Quay lại Nguồn",
       "studyModes": "Chế độ Học",
       "chooseBookMode": "Chọn một cách học cho sách này.",
       "chooseSourceMode": "Chọn một cách học cho nguồn này.",

@@ -2,16 +2,16 @@ import { describe, expect, it } from "vitest";
 import { mapBackendRouteToMobile } from "../../../mobile/src/utils/mobileRouteMapper";
 
 describe("mobileRouteMapper", () => {
-  it("maps sources library routes to the unified mobile sources tab", () => {
-    expect(mapBackendRouteToMobile("/sources?tab=library")).toBe(
-      "/(tabs)/sources?tab=library",
-    );
+  it("maps Library routes to the canonical native Library tab", () => {
+    expect(
+      mapBackendRouteToMobile("/library?collection=reading&from=nav"),
+    ).toBe("/(tabs)/library");
   });
 
-  it("maps stale sources discover routes to the mobile sources library tab", () => {
-    expect(
-      mapBackendRouteToMobile("/sources?tab=discover&source_type=podcast"),
-    ).toBe("/(tabs)/sources");
+  it("does not preserve a compatibility alias for removed Sources routes", () => {
+    expect(mapBackendRouteToMobile("/sources?tab=library")).toBe(
+      "/sources?tab=library",
+    );
   });
 
   it("maps podcast preview routes with query params", () => {

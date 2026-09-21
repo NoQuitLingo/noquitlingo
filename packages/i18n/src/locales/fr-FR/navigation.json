@@ -2,7 +2,6 @@
   "tabs": {
     "home": "Accueil",
     "library": "Bibliothèque",
-    "sources": "Sources",
     "review": "Révision",
     "stats": "Statistiques",
     "settings": "Paramètres",
@@ -159,7 +158,6 @@
     "source": {
       "collection": "Collection",
       "backToCollections": "Retour aux collections",
-      "backToSources": "Retour aux sources",
       "studyModes": "Modes d’étude",
       "chooseBookMode": "Choisissez un parcours d’étude pour ce livre.",
       "chooseSourceMode": "Choisissez un parcours d’étude pour cette source.",

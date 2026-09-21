@@ -8,8 +8,8 @@ import type {
 
 import { NativeNoticeCard, SurfaceCard } from "../../components/ui";
 import { MobileContentUploadProgressCard } from "../../features/content-upload/MobileContentUploadProgressBubble";
-import { MobileSourcesUploadTabIconView } from "../../features/content-upload/MobileSourcesUploadTabIcon";
-import { SourcesPageTitle } from "../../features/sources/screens/SourcesScreenParts";
+import { MobileLibraryUploadTabIconView } from "../../features/content-upload/MobileLibraryUploadTabIcon";
+import { SourcesPageTitle as LibraryPageTitle } from "../../features/sources/screens/SourcesScreenParts";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 const meta = {
@@ -156,7 +156,7 @@ function UploadScreenPreview({
 }) {
   return (
     <View className="gap-3">
-      <SourcesPageTitle
+      <LibraryPageTitle
         isRefreshPending={false}
         onRefresh={noop}
         onUpload={noop}
@@ -167,7 +167,7 @@ function UploadScreenPreview({
         </Text>
         <Text className="text-text-secondary text-sm leading-5">
           Upload progress floats above the bottom chrome without replacing the
-          source header or shelf.
+          Library header or shelf.
         </Text>
       </SurfaceCard>
       {snapshot ? (
@@ -198,7 +198,7 @@ function TabIndicatorPreview() {
   return (
     <SurfaceCard variant="default" className="gap-2">
       <Text className="mb-2 text-text-primary text-base font-bold">
-        Sources tab states
+        Library tab states
       </Text>
       {states.map((state) => (
         <View
@@ -215,12 +215,12 @@ function TabIndicatorPreview() {
             {state.label}
           </Text>
           <View className="items-center gap-1">
-            <MobileSourcesUploadTabIconView
+            <MobileLibraryUploadTabIconView
               color={colors.text.primary}
               size={20}
               hasFailures={state.hasFailures}
             />
-            <Text className="text-text-muted text-[10px]">Sources</Text>
+            <Text className="text-text-muted text-[10px]">Library</Text>
           </View>
         </View>
       ))}
@@ -307,12 +307,12 @@ export const PartialSuccess = {
   render: () => <UploadScreenPreview snapshot={partialSuccess} />,
 };
 
-export const SourcesTabIndicators = {
+export const LibraryTabIndicators = {
   render: () => <TabIndicatorPreview />,
 };
 
-export const SourcesTabIndicatorsDark = {
-  ...SourcesTabIndicators,
+export const LibraryTabIndicatorsDark = {
+  ...LibraryTabIndicators,
   parameters: { theme: "dark" },
 };
 

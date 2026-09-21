@@ -22,6 +22,7 @@ import type { AudiobookLibraryItem } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
+import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { SourcesBackButton } from "../../sources/screens/SourcesScreenParts";
 import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
@@ -53,6 +54,7 @@ export function AudiobookLibraryLoadingState() {
   const { t } = useI18n();
   return (
     <SafeAreaView style={[surfaces.page, styles.page]}>
+      <LibraryCategoryNav activeCategory="audiobooks" />
       <View style={styles.loadingHeader}>
         <View style={[styles.loadingLine, styles.loadingTitle]} />
         <View style={[styles.loadingLine, styles.loadingAction]} />
@@ -91,6 +93,7 @@ export function AudiobookLibraryErrorState({
   const styles = useThemedStyles(audiobookLibraryStyles);
   return (
     <SafeAreaView style={[surfaces.page, styles.page]}>
+      <LibraryCategoryNav activeCategory="audiobooks" />
       <View style={styles.pagePadding}>
         {onBack ? <SourcesBackButton onPress={onBack} /> : null}
         <View style={styles.errorState}>
@@ -137,6 +140,7 @@ export function AudiobookLibraryContent({
 
   return (
     <SafeAreaView style={[surfaces.page, styles.page]}>
+      <LibraryCategoryNav activeCategory="audiobooks" />
       <FlatList
         data={books}
         numColumns={2}

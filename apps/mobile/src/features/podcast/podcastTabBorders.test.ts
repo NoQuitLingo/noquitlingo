@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const sourcePaths = [
-  "app/(tabs)/podcast.tsx",
+  "app/podcast/index.tsx",
   "app/podcast/[id].tsx",
   "app/podcast/preview.tsx",
   "app/podcast/player.tsx",
@@ -18,7 +18,8 @@ const tagPattern = /<(View|TouchableOpacity|TextInput|Image)\b/;
 
 const getOpeningElements = (source: string) => {
   const lines = source.split(/\r?\n/);
-  const elements: Array<{ tag: string; attrs: string; lineNumber: number }> = [];
+  const elements: Array<{ tag: string; attrs: string; lineNumber: number }> =
+    [];
 
   for (let index = 0; index < lines.length; index += 1) {
     const tag = lines[index].match(tagPattern)?.[1];

@@ -94,7 +94,7 @@ appId: com.lumoralingo.practice
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://sources"
+      PROTECTED_LINK: "lumoralingo://library"
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:

@@ -83,10 +83,10 @@
       "backToLibrary": "ライブラリに戻る",
       "clear": "理解できた",
       "unclear": "不明",
-      "returnToSources": "ソースに戻る"
+      "returnToSources": "ライブラリに戻る"
     },
     "actions": {
-      "goToSources": "ソースへ移動",
+      "goToSources": "ライブラリへ移動",
       "tryAgain": "もう一度試す",
       "dismiss": "閉じる"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "状態を保存できませんでした",
       "statusNotSavedMessage": "この単語を既知として保存できませんでした。もう一度お試しください。",
       "missingArticleTitle": "記事IDがありません",
-      "missingArticleMessage": "記事を読み込めませんでした。ソースからもう一度お試しください。",
+      "missingArticleMessage": "記事を読み込めませんでした。ライブラリからもう一度お試しください。",
       "wordNotUpdatedTitle": "単語を更新できませんでした",
       "wordNotUpdatedMessage": "単語は変更されていません。もう一度お試しください。",
       "wordNotAddedTitle": "単語を追加できませんでした",

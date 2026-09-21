@@ -83,10 +83,10 @@
       "backToLibrary": "Kembali ke Pustaka",
       "clear": "Jelas",
       "unclear": "Belum jelas",
-      "returnToSources": "Kembali ke Sumber"
+      "returnToSources": "Kembali ke Perpustakaan"
     },
     "actions": {
-      "goToSources": "Buka sumber",
+      "goToSources": "Buka Perpustakaan",
       "tryAgain": "Coba lagi",
       "dismiss": "Tutup"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "Status tidak disimpan",
       "statusNotSavedMessage": "Kami tidak dapat menyimpan kata ini sebagai sudah diketahui. Coba lagi.",
       "missingArticleTitle": "ID artikel tidak ditemukan",
-      "missingArticleMessage": "Artikel tidak dapat dimuat. Silakan coba lagi dari Sumber.",
+      "missingArticleMessage": "Artikel tidak dapat dimuat. Silakan coba lagi dari Perpustakaan.",
       "wordNotUpdatedTitle": "Kata tidak diperbarui",
       "wordNotUpdatedMessage": "Kata tidak berubah. Coba lagi.",
       "wordNotAddedTitle": "Kata tidak ditambahkan",

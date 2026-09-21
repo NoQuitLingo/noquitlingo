@@ -83,10 +83,10 @@
       "backToLibrary": "กลับไปคลัง",
       "clear": "ชัดเจน",
       "unclear": "ไม่ชัดเจน",
-      "returnToSources": "กลับไปแหล่งเนื้อหา"
+      "returnToSources": "กลับไปคลัง"
     },
     "actions": {
-      "goToSources": "ไปยังแหล่งเนื้อหา",
+      "goToSources": "ไปยังคลัง",
       "tryAgain": "ลองอีกครั้ง",
       "dismiss": "ปิด"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "ไม่ได้บันทึกสถานะ",
       "statusNotSavedMessage": "บันทึกคำนี้ว่ารู้แล้วไม่ได้ โปรดลองอีกครั้ง",
       "missingArticleTitle": "ไม่มี ID บทความ",
-      "missingArticleMessage": "โหลดบทความไม่ได้ โปรดลองอีกครั้งจากแหล่งเนื้อหา",
+      "missingArticleMessage": "โหลดบทความไม่ได้ โปรดลองอีกครั้งจากคลัง",
       "wordNotUpdatedTitle": "ไม่ได้อัปเดตคำ",
       "wordNotUpdatedMessage": "คำยังไม่เปลี่ยนแปลง โปรดลองอีกครั้ง",
       "wordNotAddedTitle": "ไม่ได้เพิ่มคำ",

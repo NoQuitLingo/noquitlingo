@@ -7,7 +7,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  I18nManager,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -62,6 +61,7 @@ import { rgbaToken } from "../../../styles/tokens";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
 import { NavigationContentEntrance } from "../../../components/ui/NavigationContentEntrance";
+import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
 import { showRefreshNotice } from "../../../components/ui/nativeNotice";
 import {
   GeneratedCover,
@@ -75,12 +75,10 @@ import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 import { LibraryCollectionFilter } from "./LibraryCollectionFilter";
-import { SourceSelectorCard } from "./SourceSelectorCard";
 import { SourceShelfGrid } from "./SourceShelfGrid";
 import { styles } from "./SourcesScreen.styles";
 import {
   type LibraryCollectionOption,
-  SOURCE_SHELVES,
   formatModeDescription,
   formatModeLabel,
   formatShelfItemTime,
@@ -107,6 +105,7 @@ import {
 import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const LOCAL_LIBRARY_PAGE_SIZE = 36;
+const BOOKS_LIBRARY_SOURCE_ID = "builtin:reading:local";
 
 function toLibraryItemActivityResource(
   item: SourceShelfItem,
@@ -133,23 +132,22 @@ function toLibraryItemActivityResource(
   };
 }
 
-type SourcesShelfSessionState = {
+type BooksShelfSessionState = {
   accountScopeKey: string;
   activeLibraryCollectionKey: string | null;
-  activeSourceId: string | null;
   scrollOffset: number;
 };
 
-let sourcesShelfSessionState: SourcesShelfSessionState | null = null;
+let booksShelfSessionState: BooksShelfSessionState | null = null;
 
-export const resetSourcesScreenShelfSession = () => {
-  sourcesShelfSessionState = null;
+export const resetBooksLibraryScreenShelfSession = () => {
+  booksShelfSessionState = null;
 };
 
-export const setSourcesScreenShelfSessionForTest = (
-  state: SourcesShelfSessionState | null,
+export const setBooksLibraryScreenShelfSessionForTest = (
+  state: BooksShelfSessionState | null,
 ) => {
-  sourcesShelfSessionState = state;
+  booksShelfSessionState = state;
 };
 
 const isPdfShelfItem = (item: SourceShelfItem) =>
@@ -537,7 +535,7 @@ const sourceDetailStyles = createThemedStyles(({ colors }) => ({
   },
 }));
 
-export function SourcesScreen({
+export function BooksLibraryScreen({
   hideBack = false,
 }: {
   hideBack?: boolean;
@@ -555,19 +553,11 @@ export function SourcesScreen({
     useCallback(() => cache.getScope(), [cache]),
   );
   const initialShelfSessionRef = useRef(
-    sourcesShelfSessionState?.accountScopeKey === accountScopeKey
-      ? sourcesShelfSessionState
+    booksShelfSessionState?.accountScopeKey === accountScopeKey
+      ? booksShelfSessionState
       : null,
   );
   const accountScopeKeyRef = useRef(accountScopeKey);
-  const [activeSourceId, setActiveSourceId] = useState<string | null>(
-    () =>
-      initialShelfSessionRef.current?.activeSourceId ??
-      SOURCE_SHELVES[0].source_id,
-  );
-  const activeShelf =
-    SOURCE_SHELVES.find((source) => source.source_id === activeSourceId) ??
-    SOURCE_SHELVES[0];
   const [activeLibraryCollectionKey, setActiveLibraryCollectionKey] = useState<
     string | null
   >(() => initialShelfSessionRef.current?.activeLibraryCollectionKey ?? null);
@@ -585,7 +575,7 @@ export function SourcesScreen({
     cache,
     request: authFetch,
     locale,
-    sourceId: activeSourceId,
+    sourceId: BOOKS_LIBRARY_SOURCE_ID,
     collectionKey: activeLibraryCollectionKey,
     pageSize: LOCAL_LIBRARY_PAGE_SIZE,
   });
@@ -616,7 +606,7 @@ export function SourcesScreen({
     initialShelfSessionRef.current?.scrollOffset ?? 0,
   );
   useEffect(() => {
-    trackScreenView("sources");
+    trackScreenView("library_books");
   }, []);
 
   useFocusEffect(
@@ -651,20 +641,13 @@ export function SourcesScreen({
   );
 
   useEffect(() => {
-    if (library.data.hasDirectory && library.data.sourceId) {
-      setActiveSourceId(library.data.sourceId);
-    }
-  }, [library.data.hasDirectory, library.data.sourceId]);
-
-  useEffect(() => {
     if (accountScopeKeyRef.current === accountScopeKey) return;
 
     accountScopeKeyRef.current = accountScopeKey;
-    sourcesShelfSessionState = null;
+    booksShelfSessionState = null;
     shelfScrollOffsetRef.current = 0;
     indexRefreshPollUntilRef.current = null;
     hasPendingReadingIndexesRef.current = false;
-    setActiveSourceId(SOURCE_SHELVES[0].source_id);
     setActiveLibraryCollectionKey(null);
     setSelectedItemId(null);
     setShelfSearchQuery("");
@@ -679,19 +662,18 @@ export function SourcesScreen({
     if (!accountScopeKey || accountScopeKeyRef.current !== accountScopeKey)
       return;
     // Navigation preferences only. The scoped, expiring read cache owns books.
-    sourcesShelfSessionState = {
+    booksShelfSessionState = {
       accountScopeKey,
       activeLibraryCollectionKey,
-      activeSourceId,
       scrollOffset: shelfScrollOffsetRef.current,
     };
-  }, [accountScopeKey, activeLibraryCollectionKey, activeSourceId]);
+  }, [accountScopeKey, activeLibraryCollectionKey]);
 
   const activeSource = useMemo(
     () =>
-      sources.find((source) => source.source_id === activeShelf.source_id) ??
+      sources.find((source) => source.source_id === BOOKS_LIBRARY_SOURCE_ID) ??
       null,
-    [activeShelf.source_id, sources],
+    [sources],
   );
 
   const libraryCollectionOptions = useMemo<LibraryCollectionOption[]>(() => {
@@ -732,7 +714,7 @@ export function SourcesScreen({
     pageSize: LOCAL_LIBRARY_PAGE_SIZE,
     query: shelfSearchQuery,
     search: sourcesApi.getLocalSourceLibrary,
-    sourceId: activeSourceId,
+    sourceId: BOOKS_LIBRARY_SOURCE_ID,
   });
   const filteredItems = shelfSearch.data.isActive
     ? shelfSearch.data.items
@@ -917,33 +899,6 @@ export function SourcesScreen({
     };
   }, [accountScopeKey, runIndexPoll, shouldPollReadingIndex]);
 
-  const handleSelectSource = useCallback(
-    (sourceId: string) => {
-      if (sourceId === activeSourceId) return;
-      shelfScrollOffsetRef.current = 0;
-      setActiveSourceId(sourceId);
-      setActiveLibraryCollectionKey(null);
-      setSelectedItemId(null);
-      setShelfSearchQuery("");
-    },
-    [activeSourceId],
-  );
-
-  const handleCoverGridSourceSwipe = useCallback(
-    (releaseX: number) => {
-      const activeSourceIndex = SOURCE_SHELVES.findIndex(
-        (source) => source.source_id === activeSourceId,
-      );
-      if (activeSourceIndex < 0) return;
-      const forward = I18nManager.isRTL ? releaseX > 0 : releaseX < 0;
-      const nextSourceIndex = activeSourceIndex + (forward ? 1 : -1);
-      const nextSource = SOURCE_SHELVES[nextSourceIndex];
-      if (!nextSource) return;
-      handleSelectSource(nextSource.source_id);
-    },
-    [activeSourceId, handleSelectSource],
-  );
-
   const handleSelectLibraryCollection = useCallback(
     (collectionKey: string | null) => {
       shelfScrollOffsetRef.current = 0;
@@ -968,9 +923,9 @@ export function SourcesScreen({
   const handleShelfScrollOffsetChange = useCallback(
     (offsetY: number) => {
       shelfScrollOffsetRef.current = offsetY;
-      if (sourcesShelfSessionState?.accountScopeKey === cache.getScope()) {
-        sourcesShelfSessionState = {
-          ...sourcesShelfSessionState,
+      if (booksShelfSessionState?.accountScopeKey === cache.getScope()) {
+        booksShelfSessionState = {
+          ...booksShelfSessionState,
           scrollOffset: offsetY,
         };
       }
@@ -1037,41 +992,9 @@ export function SourcesScreen({
     await loadData("silent");
   }, [loadData]);
 
-  const handleSelectItem = useCallback(
-    (item: SourceShelfItem) => {
-      if (activeSource?.source_type === "visual-reading") {
-        const isPdfItem = isPdfShelfItem(item);
-        const targetPath = isPdfItem
-          ? `/pdf/${encodeURIComponent(item.item_id)}`
-          : `/comic/${encodeURIComponent(item.item_id)}`;
-        trackEvent({
-          event_name: "sources_open_item",
-          module: "sources",
-          action: "open_item",
-          source_type: isPdfItem ? "pdf" : "visual_reading",
-          content_id: item.item_id,
-          attributes: { target_path: targetPath },
-        });
-        router.push(targetPath as never);
-        libraryActivity.itemOpened({
-          sourceId: "mobile:source-library",
-          resource: toLibraryItemActivityResource(
-            item,
-            isPdfItem ? "pdf" : "comic",
-          ),
-          librarySource: {
-            id: activeSource.source_id,
-            title: activeSource.title,
-            type: activeSource.source_type,
-          },
-          mode: isPdfItem ? "pdf" : "visual-reading",
-        });
-        return;
-      }
-      setSelectedItemId(item.item_db_id);
-    },
-    [activeSource, router],
-  );
+  const handleSelectItem = useCallback((item: SourceShelfItem) => {
+    setSelectedItemId(item.item_db_id);
+  }, []);
 
   const openItem = useCallback(
     async (item: SourceShelfItem, mode: string) => {
@@ -1198,15 +1121,10 @@ export function SourcesScreen({
         onUpload={() => void chooseContentUploadFiles()}
       />
       {feedbackBanner}
-      <SourceSelectorCard
-        activeSourceId={activeShelf.source_id}
-        sources={sources}
-        onSelectSource={handleSelectSource}
-      />
       <LibraryShelfSearch
         onChange={setShelfSearchQuery}
         query={shelfSearchQuery}
-        sourceType={activeShelf.source_type}
+        sourceType="reading"
       />
       <LibraryCollectionFilter
         action={
@@ -1234,6 +1152,7 @@ export function SourcesScreen({
       style={surfaces.page}
     >
       <MobileNavBackdrop />
+      <LibraryCategoryNav activeCategory="books" />
       <View style={themedStyles.pageShell}>
         <View style={themedStyles.foregroundLayer}>
           <View
@@ -1244,9 +1163,7 @@ export function SourcesScreen({
               key={accountScopeKey ?? "unbound"}
               activeSourceType={activeSource?.source_type}
               contentContainerStyle={pageContentContainerStyle}
-              emptyContent={
-                sources.length === 0 ? <EmptySourcesPrompt /> : undefined
-              }
+              emptyContent={!activeSource ? <EmptySourcesPrompt /> : undefined}
               emptyMessage={
                 shelfSearchQuery.trim()
                   ? `${t("sources:library.search.noneTitle", {
@@ -1281,11 +1198,10 @@ export function SourcesScreen({
                   : undefined
               }
               shelfIdentity={JSON.stringify([
-                activeShelf.source_id,
+                BOOKS_LIBRARY_SOURCE_ID,
                 activeLibraryCollectionKey,
               ])}
               onEndReached={handleLoadMoreShelfItems}
-              onHorizontalSourceSwipe={handleCoverGridSourceSwipe}
               onScrollOffsetChange={handleShelfScrollOffsetChange}
               onSelectItem={handleSelectItem}
             />
@@ -1312,6 +1228,6 @@ export function SourcesScreen({
   );
 }
 
-export default function SourcesRoute() {
-  return <SourcesScreen />;
+export default function BooksLibraryRoute() {
+  return <BooksLibraryScreen />;
 }

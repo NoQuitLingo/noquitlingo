@@ -83,10 +83,10 @@
       "backToLibrary": "Quay lại Thư viện",
       "clear": "Đã rõ",
       "unclear": "Chưa rõ",
-      "returnToSources": "Quay lại Nguồn"
+      "returnToSources": "Quay lại Thư viện"
     },
     "actions": {
-      "goToSources": "Đi đến nguồn",
+      "goToSources": "Đi đến Thư viện",
       "tryAgain": "Thử lại",
       "dismiss": "Đóng"
     },
@@ -113,7 +113,7 @@
       "statusNotSavedTitle": "Chưa lưu trạng thái",
       "statusNotSavedMessage": "Chúng tôi không thể lưu từ này là đã biết. Hãy thử lại.",
       "missingArticleTitle": "Thiếu ID bài viết",
-      "missingArticleMessage": "Không thể tải bài viết. Vui lòng thử lại từ Nguồn.",
+      "missingArticleMessage": "Không thể tải bài viết. Vui lòng thử lại từ Thư viện.",
       "wordNotUpdatedTitle": "Chưa cập nhật từ",
       "wordNotUpdatedMessage": "Từ không thay đổi. Hãy thử lại.",
       "wordNotAddedTitle": "Chưa thêm từ",
