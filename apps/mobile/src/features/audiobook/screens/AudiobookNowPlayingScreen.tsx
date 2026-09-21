@@ -1,0 +1,384 @@
+import { useCallback, useEffect } from "react";
+import { Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Headphones, ListMusic } from "lucide-react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
+
+import { CachedCoverImage } from "../../../components/CachedCoverImage";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
+import { PlaybackSeekBar } from "../../player/PlaybackSeekBar";
+import { PodcastPlaybackSpeedControl } from "../../podcast/PodcastPlaybackSpeedControl";
+import { PodcastPlayButtonSurface } from "../../podcast/PodcastPlayButtonSurface";
+import {
+  PodcastArtworkTitleStage,
+  PodcastListenBody,
+  PodcastListenHeader,
+  PodcastSkipButton,
+} from "../../podcast/PodcastListenLayout";
+import { usePodcastPlayerAdjustment } from "../../podcast/usePodcastPlayerAdjustment";
+import { usePodcastStyles } from "../../../components/podcast/podcastStyles";
+import { mobileRoutes } from "../../../navigation/routes";
+import { audiobookPlaybackService } from "../../../services/AudiobookPlaybackService";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
+import { useAudiobookPlayback } from "../useAudiobookPlayback";
+
+const SPEED_MIN = 0.5;
+const SPEED_MAX = 2;
+const SPEED_STEP = 0.1;
+
+const normalizeRate = (rate: number) =>
+  Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(rate * 10) / 10));
+
+export default function AudiobookNowPlayingScreen() {
+  const { bookId: rawBookId } = useLocalSearchParams<{
+    bookId?: string | string[];
+  }>();
+  const bookId = Array.isArray(rawBookId) ? rawBookId[0] : rawBookId;
+  const router = useRouter();
+  const playback = useAudiobookPlayback();
+  const { formatter, t } = useI18n();
+  const { colors, surfaces } = useMobileTheme();
+  const styles = useThemedStyles(nowPlayingStyles);
+  const { STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
+  const {
+    activeAdjustment,
+    collapseAdjustmentControl,
+    expandAdjustmentControl,
+    resetAdjustmentAutoFold,
+  } = usePodcastPlayerAdjustment();
+
+  const ownsRoute = Boolean(bookId && playback.activeBookId === bookId);
+  const playbackRate = normalizeRate(playback.playbackRate);
+  const rateLabel = `${formatter.formatNumber(playbackRate, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })}×`;
+
+  useEffect(() => {
+    if (playback.errorCode !== "next_chapter_offline") return;
+    showNativeNotice({
+      message: t("content:audiobook.nextChapterOffline"),
+      tone: "warning",
+      dedupeKey: "audiobook-next-chapter-offline",
+    });
+  }, [playback.errorCode, t]);
+
+  const openDetails = useCallback(
+    (openChapters = false) => {
+      if (!bookId) return;
+      const params = new URLSearchParams();
+      if (playback.currentTrackIndex != null) {
+        params.set("track", String(playback.currentTrackIndex));
+      }
+      if (openChapters) params.set("chapters", "1");
+      const query = params.toString();
+      router.replace(
+        `${mobileRoutes.audiobookDetail(bookId)}${query ? `?${query}` : ""}` as never,
+      );
+    },
+    [bookId, playback.currentTrackIndex, router],
+  );
+
+  const collapse = useCallback(() => {
+    collapseAdjustmentControl();
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    openDetails();
+  }, [collapseAdjustmentControl, openDetails, router]);
+
+  const togglePlayback = useCallback(() => {
+    collapseAdjustmentControl();
+    if (playback.isAudioPlaying || playback.isAudioBuffering) {
+      void audiobookPlaybackService.pause();
+    } else {
+      void audiobookPlaybackService.resume();
+    }
+  }, [collapseAdjustmentControl, playback]);
+
+  const stepRate = (direction: -1 | 1) => {
+    resetAdjustmentAutoFold();
+    const next = normalizeRate(playbackRate + direction * SPEED_STEP);
+    if (next === playbackRate) return;
+    audiobookPlaybackService.setPlaybackRate(next);
+  };
+
+  if (!bookId || !ownsRoute || !playback.currentTrackTitle) {
+    return (
+      <SafeAreaView style={[surfaces.page, styles.entryState]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <Headphones color={colors.text.muted} size={42} />
+        <Text accessibilityRole="header" style={styles.entryTitle}>
+          {t("content:audiobook.readerUnavailable")}
+        </Text>
+        <Text style={styles.entryMessage}>
+          {t("content:audiobook.openFailed")}
+        </Text>
+        <View style={styles.entryActions}>
+          {bookId ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => openDetails()}
+              style={styles.entryPrimaryButton}
+            >
+              <Text style={styles.entryPrimaryText}>
+                {t("content:audiobook.singular")}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={collapse}
+            style={styles.entrySecondaryButton}
+          >
+            <Text style={styles.entrySecondaryText}>
+              {t("common:actions.back")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const playbackStatus = playback.errorCode
+    ? t("podcast:player.playbackInterruptedTitle")
+    : playback.isAudioBuffering
+      ? t("podcast:player.status.loading")
+      : playback.isAudioPlaying
+        ? t("podcast:player.status.playing")
+        : t("podcast:player.status.paused");
+
+  return (
+    <SafeAreaView style={[surfaces.page, styles.page]}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <PodcastListenHeader
+        collapseLabel={t("common:actions.back")}
+        onCollapse={collapse}
+        status={
+          <Text numberOfLines={1} style={styles.status}>
+            {playbackStatus}
+          </Text>
+        }
+      />
+      <PodcastListenBody
+        stage={
+          <PodcastArtworkTitleStage
+            artworkAspectRatio={2 / 3}
+            title={playback.currentTrackTitle}
+            subtitle={playback.bookTitle || t("content:audiobook.singular")}
+            titleLabel={t("content:audiobook.openBookA11y", {
+              title: playback.bookTitle || playback.currentTrackTitle,
+            })}
+            onTitlePress={() => openDetails()}
+            artwork={
+              playback.artworkUrl ? (
+                <CachedCoverImage
+                  accessibilityIgnoresInvertColors
+                  contentFit="cover"
+                  source={{ uri: playback.artworkUrl }}
+                  style={styles.artwork}
+                  transition={0}
+                />
+              ) : (
+                <View style={styles.artworkFallback}>
+                  <Headphones color={colors.text.muted} size={52} />
+                </View>
+              )
+            }
+          />
+        }
+        actions={
+          <>
+            <PodcastPlaybackSpeedControl
+              expanded={activeAdjustment === "speed"}
+              rateLabel={rateLabel}
+              canDecrease={playbackRate > SPEED_MIN}
+              canIncrease={playbackRate < SPEED_MAX}
+              onExpand={() => expandAdjustmentControl("speed")}
+              onCollapse={collapseAdjustmentControl}
+              onDecrease={() => stepRate(-1)}
+              onIncrease={() => stepRate(1)}
+            />
+            <TouchableOpacity
+              accessibilityLabel={t("content:audiobook.chapters")}
+              accessibilityRole="button"
+              onPress={() => openDetails(true)}
+              style={[styles.actionButton, STYLE_PLAYER_SPEED_OPTION]}
+            >
+              <ListMusic color={colors.text.muted} size={17} />
+              <Text numberOfLines={1} style={styles.actionText}>
+                {t("content:audiobook.chapters")}
+              </Text>
+            </TouchableOpacity>
+          </>
+        }
+        progress={
+          <View style={styles.progress}>
+            <PlaybackSeekBar
+              accessibilityLabel={t("content:audiobook.seek")}
+              durationMillis={playback.audioDurationMillis}
+              onSeek={(millis) => {
+                void audiobookPlaybackService.seek(millis / 1000);
+              }}
+              positionMillis={playback.audioPositionMillis}
+              syncBlocked={playback.isAudioBuffering}
+              testIDPrefix="audiobook-now-playing-seek"
+            />
+            <View style={styles.progressLabels}>
+              <Text style={styles.progressLabel}>
+                {formatter.formatDuration(
+                  Math.floor(playback.audioPositionMillis / 1000),
+                  { maxUnits: 2, unitDisplay: "narrow" },
+                )}
+              </Text>
+              <Text style={styles.progressLabel}>
+                {formatter.formatDuration(
+                  Math.floor(playback.audioDurationMillis / 1000),
+                  { maxUnits: 2, unitDisplay: "narrow" },
+                )}
+              </Text>
+            </View>
+          </View>
+        }
+        transport={
+          <>
+            <PodcastSkipButton
+              direction="back"
+              label={t("content:audiobook.skipBack")}
+              onPress={() => {
+                collapseAdjustmentControl();
+                void audiobookPlaybackService.seek(
+                  playback.audioPositionMillis / 1000 - 10,
+                );
+              }}
+            />
+            <PodcastPlayButtonSurface
+              isPlaying={playback.isAudioPlaying}
+              isBuffering={playback.isAudioBuffering}
+              disabled={!playback.isAudioReady && !playback.isAudioBuffering}
+              label={t(
+                playback.isAudioPlaying
+                  ? "content:audiobook.pauseAudiobook"
+                  : "content:audiobook.playAudiobook",
+              )}
+              onPress={togglePlayback}
+            />
+            <PodcastSkipButton
+              direction="forward"
+              label={t("content:audiobook.skipForward")}
+              onPress={() => {
+                collapseAdjustmentControl();
+                void audiobookPlaybackService.seek(
+                  playback.audioPositionMillis / 1000 + 15,
+                );
+              }}
+            />
+          </>
+        }
+      />
+    </SafeAreaView>
+  );
+}
+
+const nowPlayingStyles = createThemedStyles(({ colors }) => ({
+  actionButton: {
+    alignItems: "center",
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 6,
+    height: 44,
+    justifyContent: "center",
+    minWidth: 98,
+    paddingHorizontal: 11,
+  },
+  actionText: {
+    color: colors.text.primary,
+    fontFamily: "JetBrains Mono-Bold",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  artwork: { height: "100%", width: "100%" },
+  artworkFallback: {
+    alignItems: "center",
+    backgroundColor: colors.surface.subtle,
+    height: "100%",
+    justifyContent: "center",
+    width: "100%",
+  },
+  entryActions: { gap: 10, marginTop: 10, width: "100%" },
+  entryMessage: {
+    color: colors.text.secondary,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: "center",
+  },
+  entryPrimaryButton: {
+    alignItems: "center",
+    backgroundColor: colors.action.primaryBg,
+    borderRadius: 12,
+    justifyContent: "center",
+    minHeight: 46,
+    paddingHorizontal: 18,
+  },
+  entryPrimaryText: {
+    color: colors.action.primaryFg,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  entrySecondaryButton: {
+    alignItems: "center",
+    borderColor: colors.border.default,
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 46,
+    paddingHorizontal: 18,
+  },
+  entrySecondaryText: {
+    color: colors.text.primary,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  entryState: {
+    alignItems: "center",
+    backgroundColor: colors.surface.canvas,
+    flex: 1,
+    gap: 10,
+    justifyContent: "center",
+    padding: 24,
+  },
+  entryTitle: {
+    color: colors.text.primary,
+    fontSize: 20,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  page: { backgroundColor: colors.surface.canvas, flex: 1 },
+  progress: { marginBottom: 28, width: "100%" },
+  progressLabel: {
+    color: colors.text.muted,
+    fontFamily: "JetBrains Mono",
+    fontSize: 11,
+  },
+  progressLabels: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 3,
+  },
+  status: {
+    color: colors.text.muted,
+    flex: 1,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.1,
+    textAlign: "right",
+    textTransform: "uppercase",
+  },
+}));

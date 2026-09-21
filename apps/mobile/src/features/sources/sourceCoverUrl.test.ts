@@ -86,6 +86,18 @@ describe("resolveSourceCoverUrl", () => {
     ).toBe("http://127.0.0.1:8000/api/content/asset?path=cover");
   });
 
+  it("resolves audiobook cover_image_url through the shared cover path", () => {
+    const audiobook = {
+      cover_image_url: "/api/content/audiobook/books/rss-book/cover",
+    };
+    expect(resolveSourceListCoverUrl(audiobook)).toBe(
+      "http://127.0.0.1:8000/api/content/audiobook/books/rss-book/cover",
+    );
+    expect(resolveSourceLargeCoverUrl(audiobook)).toBe(
+      "http://127.0.0.1:8000/api/content/audiobook/books/rss-book/cover",
+    );
+  });
+
   it("prefers full-size artwork before thumbnails for large cover displays", () => {
     expect(
       resolveSourceLargeCoverUrl({

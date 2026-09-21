@@ -124,7 +124,9 @@ export default function PlayerBar() {
         bottomOffset={bottomOffset}
         onPress={() =>
           router.push(
-            `${mobileRoutes.audiobookDetail(audiobookPlayback.activeBookId!)}?track=${audiobookPlayback.currentTrackIndex ?? 0}` as never,
+            mobileRoutes.audiobookNowPlaying(
+              audiobookPlayback.activeBookId!,
+            ) as never,
           )
         }
         onTogglePlay={() => {

@@ -13,12 +13,18 @@ const meta = {
 export default meta;
 
 const noop = () => {};
+const libraryActions = {
+  onAddAudiobook: noop,
+  onOpenBook: noop,
+  onPlayBook: noop,
+};
 
 const subtitleBook: AudiobookLibraryItem = {
   id: "story-audio-subtitles",
   title: "The Secret Garden",
   author: "Frances Hodgson Burnett",
   has_subtitles: true,
+  transcript_status: "completed",
   track_count: 1,
 };
 
@@ -27,7 +33,11 @@ const multiTrackBook: AudiobookLibraryItem = {
   title: "English Listening Field Notes",
   author: "Lumora Studio",
   has_subtitles: true,
+  transcript_status: "completed",
   track_count: 12,
+  source_kind: "rss",
+  subscribed: true,
+  feed_id: 12,
 };
 
 const noSubtitleBook: AudiobookLibraryItem = {
@@ -45,51 +55,37 @@ const longTitleBook: AudiobookLibraryItem = {
   author:
     "An Author With An Equally Long Name For Testing Metadata Overflow In Compact Mobile Cards",
   has_subtitles: true,
+  transcript_status: "completed",
   track_count: 4,
 };
 
 export const EmptyLibrary = {
-  render: () => (
-    <AudiobookLibraryContent books={[]} onAddFile={noop} onOpenBook={noop} />
-  ),
+  render: () => <AudiobookLibraryContent {...libraryActions} books={[]} />,
 };
 
 export const SingleBookWithSubtitles = {
   render: () => (
-    <AudiobookLibraryContent
-      books={[subtitleBook]}
-      onAddFile={noop}
-      onOpenBook={noop}
-    />
+    <AudiobookLibraryContent {...libraryActions} books={[subtitleBook]} />
   ),
 };
 
 export const MultiTrackBook = {
   render: () => (
-    <AudiobookLibraryContent
-      books={[multiTrackBook]}
-      onAddFile={noop}
-      onOpenBook={noop}
-    />
+    <AudiobookLibraryContent {...libraryActions} books={[multiTrackBook]} />
   ),
 };
 
 export const LongTitleAndAuthor = {
   render: () => (
-    <AudiobookLibraryContent
-      books={[longTitleBook]}
-      onAddFile={noop}
-      onOpenBook={noop}
-    />
+    <AudiobookLibraryContent {...libraryActions} books={[longTitleBook]} />
   ),
 };
 
 export const MixedLibrary = {
   render: () => (
     <AudiobookLibraryContent
+      {...libraryActions}
       books={[subtitleBook, multiTrackBook, noSubtitleBook, longTitleBook]}
-      onAddFile={noop}
-      onOpenBook={noop}
     />
   ),
 };
@@ -105,23 +101,20 @@ export const Error = {
 export const RetainedLibraryRefreshing = {
   render: () => (
     <AudiobookLibraryContent
+      {...libraryActions}
       books={[subtitleBook, multiTrackBook, noSubtitleBook]}
-      onAddFile={noop}
       refreshing
       onRefresh={noop}
-      onOpenBook={noop}
     />
   ),
 };
 
-// A background refresh failure leaves the usable library unchanged.
 export const RetainedLibraryRefreshFailed = {
   render: () => (
     <AudiobookLibraryContent
+      {...libraryActions}
       books={[subtitleBook, multiTrackBook, noSubtitleBook]}
-      onAddFile={noop}
       onRefresh={noop}
-      onOpenBook={noop}
     />
   ),
 };

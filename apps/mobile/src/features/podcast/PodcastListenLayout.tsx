@@ -66,12 +66,14 @@ export function PodcastSkipButton({
 }
 export function PodcastArtworkTitleStage({
   artwork,
+  artworkAspectRatio = 1,
   title,
   subtitle,
   onTitlePress,
   titleLabel,
 }: {
   artwork: ReactNode;
+  artworkAspectRatio?: number;
   title: string;
   subtitle: string;
   onTitlePress?: () => void;
@@ -80,6 +82,14 @@ export function PodcastArtworkTitleStage({
   const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
   const viewport = useWindowDimensions();
   const size = getPodcastPlayerArtworkSize(viewport);
+  const safeArtworkAspectRatio =
+    Number.isFinite(artworkAspectRatio) && artworkAspectRatio > 0
+      ? artworkAspectRatio
+      : 1;
+  const artworkDimensions =
+    safeArtworkAspectRatio <= 1
+      ? { height: size, width: size * safeArtworkAspectRatio }
+      : { height: size / safeArtworkAspectRatio, width: size };
   const identity = (
     <>
       <Text
@@ -101,7 +111,7 @@ export function PodcastArtworkTitleStage({
       <View
         testID="normal-player-artwork"
         className="rounded-2xl bg-surface-card border border-border-default shadow-xl mb-8 overflow-hidden"
-        style={[STYLE_BORDER_DEFAULT, { width: size, height: size }]}
+        style={[STYLE_BORDER_DEFAULT, artworkDimensions]}
       >
         {artwork}
       </View>

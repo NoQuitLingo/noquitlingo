@@ -49,6 +49,22 @@ vi.mock("../content-upload/MobileContentUploadProvider", () => ({
     chooseFiles: mocks.chooseUploadFiles,
   }),
 }));
+vi.mock("../audiobook/useAudiobookPlayback", () => ({
+  useAudiobookPlayback: () => ({
+    activeBookId: null,
+    currentTrackId: null,
+    isAudioBuffering: false,
+    isAudioPlaying: false,
+    playbackRate: 1,
+  }),
+}));
+vi.mock("../../services/AudiobookPlaybackService", () => ({
+  audiobookPlaybackService: {
+    pause: () => Promise.resolve(),
+    playBook: () => Promise.resolve(),
+    resume: () => Promise.resolve(),
+  },
+}));
 vi.mock("../../utils/analyticsTracker", () => ({
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
@@ -79,7 +95,13 @@ vi.mock("../visual-reading/ComicLibraryParts", async () => {
 vi.mock("expo-router", async () => {
   const React = await import("react");
   return {
-    useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
+    useRouter: () => ({
+      back: vi.fn(),
+      canGoBack: () => false,
+      push: vi.fn(),
+      replace: vi.fn(),
+    }),
+    useSegments: () => ["(tabs)", "audiobook"],
     useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
   };
 });
@@ -151,6 +173,10 @@ const flush = () =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(100);
   });
+const expectTitleVisible = (title: string) =>
+  expect(screen.queryAllByText(title).length).toBeGreaterThan(0);
+const expectTitleHidden = (title: string) =>
+  expect(screen.queryAllByText(title)).toHaveLength(0);
 afterEach(async () => {
   await cleanupAsync();
   for (const client of clients.splice(0)) client.clear();
@@ -175,7 +201,7 @@ describe.each([
     );
     const view = await mount(Screen);
     await flush();
-    expect(screen.getByText(title)).toBeTruthy();
+    expectTitleVisible(title);
     await view.unmountAsync();
     mocks.cache.dispose();
     await act(async () => {
@@ -186,7 +212,7 @@ describe.each([
     mocks.request.mockRejectedValue(new Error("offline"));
     await mount(Screen);
     await flush();
-    expect(screen.getByText(title)).toBeTruthy();
+    expectTitleVisible(title);
     expect(screen.queryByText("Try again")).toBeNull();
     expect(getActiveNativeNotice()).toBeNull();
     fireEvent(screen.UNSAFE_getByType(FlatList), "refresh");
@@ -201,12 +227,12 @@ describe.each([
     fireEvent(screen.UNSAFE_getByType(FlatList), "refresh");
     await flush();
     expect(screen.queryByText("Try again")).toBeNull();
-    expect(screen.getByText(title)).toBeTruthy();
+    expectTitleVisible(title);
     mocks.request.mockRejectedValue(new Error("offline"));
     await act(async () => mocks.cache!.setScope("https://other.test|alice"));
-    expect(screen.queryByText(title)).toBeNull();
+    expectTitleHidden(title);
     await flush();
-    expect(screen.queryByText(title)).toBeNull();
+    expectTitleHidden(title);
   });
   it("keeps background refresh quiet and shows the spinner only for a gesture", async () => {
     vi.useFakeTimers();
@@ -255,7 +281,7 @@ describe.each([
     );
     await mount(Screen);
     await flush();
-    expect(screen.getByText(title)).toBeTruthy();
+    expectTitleVisible(title);
     await act(async () => {
       await mocks.cache!.invalidateScope(
         "alice",
@@ -263,7 +289,7 @@ describe.each([
         "forbidden",
       );
     });
-    expect(screen.queryByText(title)).toBeNull();
+    expectTitleHidden(title);
     const count = mocks.request.mock.calls.length;
     await flush();
     expect(mocks.request).toHaveBeenCalledTimes(count);
@@ -277,13 +303,13 @@ describe.each([
     );
     await mount(Screen);
     await flush();
-    expect(screen.getByText(title)).toBeTruthy();
+    expectTitleVisible(title);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(
         CLIENT_CACHE_LIMITS.domains.navigation.displayMs + 1,
       );
     });
-    expect(screen.getByText(title)).toBeTruthy();
+    expectTitleVisible(title);
   });
 });
 

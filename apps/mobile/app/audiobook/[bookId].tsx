@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Image } from "expo-image";
 import {
   Stack,
   useFocusEffect,
@@ -18,7 +17,6 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
-  ChevronLeft,
   Download,
   FileText,
   Headphones,
@@ -46,18 +44,15 @@ import {
   type LocalAudiobookProgressRecord,
 } from "@lumoralingo/shared";
 
+import { CachedCoverImage } from "../../src/components/CachedCoverImage";
+import { MobileTopHeader } from "../../src/components/ui/MobileTopHeader";
 import { NativeBottomSheet } from "../../src/components/ui/NativeBottomSheet";
-import { PlaybackSeekBar } from "../../src/features/player/PlaybackSeekBar";
-import {
-  PodcastPlaybackTransport,
-  PodcastSkipButton,
-} from "../../src/features/podcast/PodcastListenLayout";
 import { useAudiobookPlayback } from "../../src/features/audiobook/useAudiobookPlayback";
 import {
   audiobookDownloadService,
   subscribeMobileAudiobookDownloads,
 } from "../../src/services/AudiobookDownloadService";
-import { getApiBaseUrl } from "../../src/lib/platform-init";
+import { resolveSourceLargeCoverUrl } from "../../src/features/sources/sourceCoverUrl";
 import { audiobookProgressService } from "../../src/services/AudiobookProgressService";
 import {
   captureMobileAudiobookTaskOwnerScope,
@@ -66,6 +61,7 @@ import {
 import { audiobookPlaybackService } from "../../src/services/AudiobookPlaybackService";
 import { reportMobileActionFailure } from "../../src/utils/mobileActionFailure";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
+import { mobileRoutes } from "../../src/navigation/routes";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 import {
   audiobookDownloadsQueryOptions,
@@ -73,7 +69,6 @@ import {
 } from "../../src/features/audiobook/audiobookOfflineQueries";
 
 const DOWNLOAD_CONCURRENCY = 2;
-const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2] as const;
 
 function formatProgressTime(seconds: number) {
   const safe = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -83,11 +78,6 @@ function formatProgressTime(seconds: number) {
   return hours > 0
     ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
     : `${minutes}:${String(remainder).padStart(2, "0")}`;
-}
-
-function absoluteMediaUrl(value: string) {
-  if (/^[a-z][a-z\d+.-]*:/i.test(value)) return value;
-  return `${getApiBaseUrl()}${value.startsWith("/") ? "" : "/"}${value}`;
 }
 
 function downloadStateLabel(
@@ -109,8 +99,13 @@ function downloadStateLabel(
 }
 
 export default function AudiobookBookScreen() {
-  const { bookId: rawBookId, track: rawTrack } = useLocalSearchParams<{
+  const {
+    bookId: rawBookId,
+    chapters: rawChapters,
+    track: rawTrack,
+  } = useLocalSearchParams<{
     bookId?: string | string[];
+    chapters?: string | string[];
     track?: string | string[];
   }>();
   const bookId = Array.isArray(rawBookId) ? rawBookId[0] : rawBookId;
@@ -126,7 +121,9 @@ export default function AudiobookBookScreen() {
       ? requestedTrack
       : 0,
   );
-  const [chaptersOpen, setChaptersOpen] = useState(false);
+  const [chaptersOpen, setChaptersOpen] = useState(
+    (Array.isArray(rawChapters) ? rawChapters[0] : rawChapters) === "1",
+  );
   const [confirmation, setConfirmation] = useState<
     "unsubscribe" | "remove" | null
   >(null);
@@ -140,6 +137,10 @@ export default function AudiobookBookScreen() {
   const [playbackStarting, setPlaybackStarting] = useState(false);
   const initialResumeRef = useRef(0);
   const audiobookPlayback = useAudiobookPlayback();
+  const closeBook = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace(mobileRoutes.audiobookLibrary() as never);
+  }, [router]);
 
   const downloadsQuery = useQuery({
     ...audiobookDownloadsQueryOptions(bookId, downloadGeneration),
@@ -290,12 +291,6 @@ export default function AudiobookBookScreen() {
   const playbackOwnsChapter =
     playbackOwnsBook &&
     audiobookPlayback.currentTrackId === currentChapter?.track_id;
-  const currentAudioSeconds = playbackOwnsBook
-    ? audiobookPlayback.audioPositionMillis / 1000
-    : 0;
-  const totalAudioSeconds = playbackOwnsBook
-    ? audiobookPlayback.audioDurationMillis / 1000
-    : Math.max(0, currentChapter?.duration_seconds ?? 0);
   const toggleAudioPlay = useCallback(async () => {
     if (!currentChapter) return;
     if (playbackOwnsChapter && audiobookPlayback.isAudioReady) {
@@ -303,6 +298,7 @@ export default function AudiobookBookScreen() {
         await audiobookPlaybackService.pause();
       } else {
         await audiobookPlaybackService.resume();
+        router.push(mobileRoutes.audiobookNowPlaying(bookId!) as never);
       }
       return;
     }
@@ -312,25 +308,25 @@ export default function AudiobookBookScreen() {
         ? progressRecord.positionSeconds
         : initialResumeRef.current;
     await startChapterPlayback(currentChapter, resumePosition);
+    if (audiobookPlaybackService.getSnapshot().activeBookId === bookId) {
+      router.push(mobileRoutes.audiobookNowPlaying(bookId!) as never);
+    }
   }, [
     audiobookPlayback.isAudioPlaying,
     audiobookPlayback.isAudioReady,
+    bookId,
     currentChapter,
     playbackOwnsChapter,
     progressRecord,
+    router,
     startChapterPlayback,
   ]);
   const player = {
-    audioDurationMillis: Math.max(1, totalAudioSeconds * 1000),
-    audioPositionMillis: Math.max(0, currentAudioSeconds * 1000),
-    currentAudioSeconds,
     isAudioBuffering:
       playbackStarting ||
       (playbackOwnsBook && audiobookPlayback.isAudioBuffering),
     isAudioPlaying: playbackOwnsChapter && audiobookPlayback.isAudioPlaying,
-    seekAudio: (seconds: number) => audiobookPlaybackService.seek(seconds),
     toggleAudioPlay,
-    totalAudioSeconds,
   };
 
   useEffect(() => {
@@ -544,35 +540,48 @@ export default function AudiobookBookScreen() {
   if (!book && (bookQuery.isLoading || downloadsQuery.isLoading)) {
     return (
       <SafeAreaView
-        className="flex-1 items-center justify-center bg-surface-canvas"
+        className="flex-1 bg-surface-canvas"
         style={{ backgroundColor: colors.surface.canvas }}
       >
         <Stack.Screen options={{ headerShown: false }} />
-        <ActivityIndicator color={colors.action.primaryBg} size="large" />
+        <MobileTopHeader
+          title={t("content:audiobook.singular")}
+          onBack={closeBook}
+        />
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator color={colors.action.primaryBg} size="large" />
+        </View>
       </SafeAreaView>
     );
   }
   if (!book) {
     return (
       <SafeAreaView
-        className="flex-1 items-center justify-center bg-surface-canvas px-6"
+        className="flex-1 bg-surface-canvas"
         style={{ backgroundColor: colors.surface.canvas }}
       >
         <Stack.Screen options={{ headerShown: false }} />
-        <Text className="text-text-primary text-lg font-bold text-center">
-          {t("content:audiobook.readerUnavailable")}
-        </Text>
-        <Text className="mt-2 text-text-muted text-center">
-          {t("content:audiobook.openFailed")}
-        </Text>
-        <TouchableOpacity
-          className="mt-5 min-h-11 rounded-xl bg-action-primary-bg px-5 items-center justify-center"
-          onPress={() => void bookQuery.refetch()}
-        >
-          <Text className="text-text-inverse font-bold">
-            {t("common:actions.retry")}
+        <MobileTopHeader
+          title={t("content:audiobook.singular")}
+          onBack={closeBook}
+        />
+        <View className="flex-1 items-center justify-center px-6">
+          <Text className="text-text-primary text-lg font-bold text-center">
+            {t("content:audiobook.readerUnavailable")}
           </Text>
-        </TouchableOpacity>
+          <Text className="mt-2 text-text-muted text-center">
+            {t("content:audiobook.openFailed")}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="mt-5 min-h-11 rounded-xl bg-action-primary-bg px-5 items-center justify-center"
+            onPress={() => void bookQuery.refetch()}
+          >
+            <Text className="text-text-inverse font-bold">
+              {t("common:actions.retry")}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
@@ -581,7 +590,8 @@ export default function AudiobookBookScreen() {
     currentDownload?.artworkStorageRef ??
     downloadsQuery.data?.find((record) => record.artworkStorageRef)
       ?.artworkStorageRef ??
-    (book.cover_image_url ? absoluteMediaUrl(book.cover_image_url) : null);
+    resolveSourceLargeCoverUrl(book) ??
+    null;
   const downloadedCount = downloadsQuery.data?.length ?? 0;
   const allDownloaded =
     chapters.length > 0 &&
@@ -594,69 +604,70 @@ export default function AudiobookBookScreen() {
       style={{ backgroundColor: colors.surface.canvas }}
     >
       <Stack.Screen options={{ headerShown: false }} />
-      <View
-        className="h-14 flex-row items-center border-b border-border-default px-3"
-        style={nativeWindFallbacks.borderBottomDefault}
-      >
-        <TouchableOpacity
-          accessibilityLabel={t("content:audiobook.backToAudiobooks")}
-          onPress={() => router.back()}
-          className="min-h-11 min-w-11 items-center justify-center"
-        >
-          <ChevronLeft size={24} color={colors.text.primary} />
-        </TouchableOpacity>
-        <Text
-          className="flex-1 text-text-primary text-base font-bold"
-          numberOfLines={1}
-        >
-          {book.title}
-        </Text>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={t("content:audiobook.chapters")}
-          onPress={() => setChaptersOpen(true)}
-          className="min-h-11 flex-row items-center justify-center gap-2 rounded-xl border border-border-default px-3"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <ListMusic size={17} color={colors.text.secondary} />
-          <Text className="text-text-secondary text-sm font-bold">
-            {t("content:audiobook.chapters")}
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <MobileTopHeader
+        title={book.title}
+        onBack={closeBook}
+        rightSlot={
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={t("content:audiobook.chapters")}
+            onPress={() => setChaptersOpen(true)}
+            className="min-h-11 flex-row items-center justify-center gap-2 rounded-xl border border-border-default px-3"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <ListMusic size={17} color={colors.text.secondary} />
+            <Text className="text-text-secondary text-sm font-bold">
+              {t("content:audiobook.chapters")}
+            </Text>
+          </TouchableOpacity>
+        }
+      />
 
       <ScrollView
         className="flex-1"
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {coverSource ? (
-          <Image
-            source={coverSource}
-            contentFit="contain"
-            transition={120}
-            style={[
-              styles.cover,
-              {
-                backgroundColor: colors.surface.card,
-                borderColor: colors.border.default,
-              },
-            ]}
-          />
-        ) : (
-          <View
-            style={[
-              styles.cover,
-              styles.coverPlaceholder,
-              {
-                backgroundColor: colors.surface.card,
-                borderColor: colors.border.default,
-              },
-            ]}
-          >
+        <View
+          style={[
+            styles.cover,
+            {
+              backgroundColor: colors.surface.card,
+              borderColor: colors.border.default,
+            },
+          ]}
+        >
+          <View style={styles.coverPlaceholder}>
             <Headphones size={58} color={colors.text.muted} />
           </View>
-        )}
+          {coverSource ? (
+            <CachedCoverImage
+              accessibilityIgnoresInvertColors
+              contentFit="cover"
+              source={{ uri: coverSource }}
+              style={StyleSheet.absoluteFill}
+              transition={0}
+            />
+          ) : null}
+          {chapters.length > 0 ? (
+            <View
+              style={[
+                styles.coverTrackBadge,
+                {
+                  backgroundColor: colors.surface.card,
+                  borderColor: colors.border.default,
+                },
+              ]}
+            >
+              <Text className="text-text-secondary text-[10px] font-bold">
+                {t("content:audiobook.trackCount", {
+                  count: chapters.length,
+                  formattedCount: formatter.formatNumber(chapters.length),
+                })}
+              </Text>
+            </View>
+          ) : null}
+        </View>
         <View className="mt-5 flex-row items-center justify-center gap-2">
           {isRss ? <Rss size={14} color={colors.text.muted} /> : null}
           <Text className="text-text-muted text-xs font-bold uppercase tracking-wider">
@@ -704,11 +715,28 @@ export default function AudiobookBookScreen() {
                 }
                 void audiobookApi
                   .unsubscribeFeed(book.feed_id!)
-                  .then(() =>
-                    queryClient.invalidateQueries({
+                  .then(async () => {
+                    showNativeNotice({
+                      message: t("content:audiobook.unsubscribed", {
+                        title: book.title,
+                      }),
+                      tone: "success",
+                      dedupeKey: `audiobook-unsubscribed-${book.feed_id}`,
+                    });
+                    await queryClient.invalidateQueries({
                       queryKey: ["audiobook-book-details", bookId],
-                    }),
-                  )
+                    });
+                  })
+                  .catch((unsubscribeError) => {
+                    reportMobileActionFailure(unsubscribeError, {
+                      operation: "audiobook.unsubscribe",
+                    });
+                    showNativeNotice({
+                      message: t("content:audiobook.unsubscribeFailed"),
+                      tone: "warning",
+                      dedupeKey: `audiobook-unsubscribe-failed-${book.feed_id}`,
+                    });
+                  })
                   .finally(() => setConfirmation(null));
               }}
             >
@@ -869,97 +897,6 @@ export default function AudiobookBookScreen() {
           </Text>
         ) : null}
       </ScrollView>
-
-      <View
-        className="border-t border-border-default bg-surface-card px-4 pb-3 pt-3"
-        style={nativeWindFallbacks.borderTopDefault}
-      >
-        <Text
-          className="mb-2 text-text-primary text-sm font-bold"
-          numberOfLines={1}
-        >
-          {currentChapter?.title ?? book.title}
-        </Text>
-        <PlaybackSeekBar
-          accessibilityLabel={t("content:audiobook.seek")}
-          durationMillis={player.audioDurationMillis}
-          onSeek={(millis) => {
-            void player.seekAudio(millis / 1000);
-          }}
-          positionMillis={player.audioPositionMillis}
-          syncBlocked={player.isAudioBuffering}
-          testIDPrefix="audiobook-book-seek"
-        />
-        <View className="mb-1 flex-row justify-between">
-          <Text className="text-text-muted text-xs">
-            {formatter.formatDuration(Math.floor(player.currentAudioSeconds), {
-              maxUnits: 2,
-              unitDisplay: "narrow",
-            })}
-          </Text>
-          <Text className="text-text-muted text-xs">
-            {formatter.formatDuration(Math.floor(player.totalAudioSeconds), {
-              maxUnits: 2,
-              unitDisplay: "narrow",
-            })}
-          </Text>
-        </View>
-        <PodcastPlaybackTransport>
-          <PodcastSkipButton
-            direction="back"
-            label={t("content:audiobook.skipBack")}
-            onPress={() => {
-              void player.seekAudio(player.currentAudioSeconds - 10);
-            }}
-          />
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={t(
-              player.isAudioPlaying
-                ? "content:audiobook.pauseAudiobook"
-                : "content:audiobook.playAudiobook",
-            )}
-            disabled={!currentChapter || player.isAudioBuffering}
-            onPress={() => void player.toggleAudioPlay()}
-            className="h-14 w-14 items-center justify-center rounded-full bg-action-primary-bg disabled:opacity-50"
-          >
-            {player.isAudioBuffering ? (
-              <ActivityIndicator color={colors.text.inverse} />
-            ) : player.isAudioPlaying ? (
-              <Pause size={28} color={colors.text.inverse} />
-            ) : (
-              <Play size={28} color={colors.text.inverse} />
-            )}
-          </TouchableOpacity>
-          <PodcastSkipButton
-            direction="forward"
-            label={t("content:audiobook.skipForward")}
-            onPress={() => {
-              void player.seekAudio(player.currentAudioSeconds + 15);
-            }}
-          />
-        </PodcastPlaybackTransport>
-        <View className="mt-2 flex-row justify-center">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("content:audiobook.playbackSpeed")}
-            onPress={() => {
-              const currentIndex = PLAYBACK_RATES.findIndex(
-                (rate) => rate === audiobookPlayback.playbackRate,
-              );
-              const next =
-                PLAYBACK_RATES[(currentIndex + 1) % PLAYBACK_RATES.length];
-              audiobookPlaybackService.setPlaybackRate(next);
-            }}
-            className="min-h-11 min-w-16 items-center justify-center rounded-xl border border-border-default px-3"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Text className="text-text-secondary text-sm font-bold">
-              {audiobookPlayback.playbackRate}×
-            </Text>
-          </Pressable>
-        </View>
-      </View>
 
       <NativeBottomSheet
         visible={chaptersOpen}
@@ -1145,21 +1082,32 @@ export default function AudiobookBookScreen() {
 const styles = StyleSheet.create({
   content: {
     alignItems: "center",
-    paddingBottom: 28,
+    paddingBottom: 132,
     paddingHorizontal: 24,
     paddingTop: 30,
   },
   cover: {
-    aspectRatio: 0.75,
+    aspectRatio: 2 / 3,
     borderRadius: 22,
     borderWidth: StyleSheet.hairlineWidth,
     maxWidth: 280,
     overflow: "hidden",
+    position: "relative",
     width: "72%",
   },
   coverPlaceholder: {
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
+  },
+  coverTrackBadge: {
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    bottom: 12,
+    left: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    position: "absolute",
   },
   chapterList: {
     paddingBottom: 24,

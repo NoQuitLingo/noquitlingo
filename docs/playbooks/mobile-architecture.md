@@ -226,11 +226,21 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   audiobook while server auth is unavailable. It is not login. Explicit logout
   or account switch withdraws UI, Media3/cache, playback, and task admission
   synchronously before old-scope async cleanup completes.
+- Mobile Audiobook Library uses the Reading Sources cover-shelf pattern. A cover
+  press starts normal listening, metadata opens Book Details, neutral cover
+  overlays own track count/play state, and subscribed RSS covers expose
+  unsubscribe with an explicit confirmation. Durable list/detail/player covers
+  use the shared source-cover resolvers and `CachedCoverImage`; temporary RSS
+  previews remain direct, short-lived capabilities. Add file and RSS entry share
+  one fixed-size sheet, and successful subscription refreshes the shelf without
+  auto-opening or auto-playing the new book.
 - Mobile Book Details stays cover-first. Subscribed, Play, Download all, and
   Remove downloads share one stable toolbar; Chapters owns per-item/bulk status,
-  cancellation, retry, and removal. There is no separate audiobook Downloads
-  route. Intensive remains transcript-backed and does not gain Podcast Live CC
-  or Clip Plans.
+  cancellation, retry, and removal. Details does not create a second persistent
+  playback bar: normal listening uses the Podcast-derived now-playing surface,
+  and Podcast/Audiobook share `PlayerBarView` as the one collapsed global bar.
+  There is no separate audiobook Downloads route. Intensive remains
+  transcript-backed and does not gain Podcast Live CC or Clip Plans.
 
 Native contract changes must be compiled/tested through the Media3 module gate.
 Do not run Expo prebuild, reinstall a client, clear app data, or regenerate

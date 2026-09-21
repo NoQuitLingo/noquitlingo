@@ -127,8 +127,9 @@ function offlineAudiobookRoute(pathname: string): {
     return { eligible: true, bookId: null };
   }
   const details = /^\/audiobook\/([^/]+)\/?$/.exec(pathname);
+  const listening = /^\/audiobook\/listen\/([^/]+)\/?$/.exec(pathname);
   const player = /^\/player\/audiobook\/([^/]+)\/?$/.exec(pathname);
-  const encodedBookId = details?.[1] ?? player?.[1];
+  const encodedBookId = details?.[1] ?? listening?.[1] ?? player?.[1];
   if (!encodedBookId) return { eligible: false, bookId: null };
   try {
     return { eligible: true, bookId: decodeURIComponent(encodedBookId) };

@@ -94,6 +94,8 @@ export const mobileRoutes = Object.freeze({
   }),
   audiobookLibrary: () => "/audiobook",
   audiobookDetail: (bookId: string) => `/audiobook/${toPathSegment(bookId)}`,
+  audiobookNowPlaying: (bookId: string) =>
+    `/audiobook/listen/${toPathSegment(bookId)}`,
   audiobookPlayer: (bookId: string) =>
     `/player/audiobook/${toPathSegment(bookId)}`,
   visualReadingLibrary: () => "/comic",
@@ -134,7 +136,7 @@ export const isTabNavigatorPath = (
 
 export const shouldHideGlobalPlayerBar = (pathname: string) =>
   pathname.includes("/podcast/player") ||
-  pathname.startsWith("/audiobook/") ||
+  pathname.startsWith("/audiobook/listen/") ||
   pathname.startsWith("/player/") ||
   pathname.startsWith("/comic") ||
   pathname.startsWith("/pdf") ||

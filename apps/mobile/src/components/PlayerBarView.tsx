@@ -1,21 +1,22 @@
 import {
   ActivityIndicator,
-  Image,
   Pressable,
+  StyleSheet,
   Text,
   TouchableOpacity,
   View,
-  type ImageSourcePropType,
 } from "react-native";
+import type { ImageProps } from "expo-image";
 import { ListMusic, Music, Pause, Play, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "./podcast/podcastStyles";
 import { useMobileTheme } from "../theme/mobileThemeContext";
+import { CachedCoverImage } from "./CachedCoverImage";
 
 export type PlayerBarViewProps = {
   title: string;
-  artworkSource?: ImageSourcePropType;
+  artworkSource?: ImageProps["source"];
   durationSeconds?: number | null;
   isPlaying: boolean;
   isLoading: boolean;
@@ -88,10 +89,11 @@ export function PlayerBarView({
           accessibilityLabel={openPlayerLabel ?? t("podcast:player.openPlayer")}
         >
           {artworkSource ? (
-            <Image
+            <CachedCoverImage
               source={artworkSource}
-              resizeMode="cover"
-              className="w-10 h-10 rounded-md mr-3"
+              contentFit="cover"
+              style={styles.artwork}
+              transition={0}
             />
           ) : (
             <View
@@ -180,3 +182,12 @@ export function PlayerBarView({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  artwork: {
+    borderRadius: 6,
+    height: 40,
+    marginRight: 12,
+    width: 40,
+  },
+});

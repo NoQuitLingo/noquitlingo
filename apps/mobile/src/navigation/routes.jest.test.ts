@@ -32,6 +32,12 @@ describe("mobile podcast routes under Jest", () => {
     expect(mobileRoutes.unifiedPlayer("audiobook", "book id")).toBe(
       "/player/audiobook/book%20id",
     );
+    expect(mobileRoutes.audiobookDetail("book id")).toBe(
+      "/audiobook/book%20id",
+    );
+    expect(mobileRoutes.audiobookNowPlaying("book id")).toBe(
+      "/audiobook/listen/book%20id",
+    );
   });
 
   it("opens nav podcast sources through the public podcast route", () => {
@@ -63,10 +69,11 @@ describe("mobile podcast routes under Jest", () => {
     expect("podcastIntensive" in mobileRoutes).toBe(false);
   });
 
-  it("hides the global mini player on unified player routes", () => {
+  it("hides the global mini player only on full player routes", () => {
     expect(shouldHideGlobalPlayerBar("/player/podcast/42")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/player/audiobook/book-1")).toBe(true);
-    expect(shouldHideGlobalPlayerBar("/audiobook/book-1")).toBe(true);
+    expect(shouldHideGlobalPlayerBar("/audiobook/listen/book-1")).toBe(true);
+    expect(shouldHideGlobalPlayerBar("/audiobook/book-1")).toBe(false);
     expect(shouldHideGlobalPlayerBar("/comic/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/pdf/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/pdf-visual/book-1")).toBe(true);

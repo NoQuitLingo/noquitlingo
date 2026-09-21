@@ -238,11 +238,22 @@ old-scope cleanup completes.
   queue transition callbacks. Real unattended iOS background auto-next remains
   a physical-device release qualification item; do not infer it from unit tests.
 
+The Mobile Library mirrors the Reading Sources cover shelf: cover presses start
+normal listening, title/metadata presses open Book Details, track count lives on
+the neutral cover overlay, and subscribed RSS covers own the unsubscribe action.
+Durable covers resolve through the same source-cover helpers and render with
+`CachedCoverImage`; temporary feed-preview capabilities remain uncached. The Add
+audiobook sheet keeps file and RSS entry in one fixed-size flow and subscription
+returns to the refreshed shelf instead of implicitly opening or playing the book.
+
 The Mobile Book Details screen is cover-first with one stable toolbar and a
-Chapters bottom sheet. Chapter lists own per-item/bulk download status, cancel,
-retry, and removal. Intensive remains route-owned, starts masked, keeps bookmark
-actions hidden until reveal, and shares symmetric Podcast-derived transport
-controls without gaining Podcast Clip Plans or Live CC.
+Chapters bottom sheet. It does not own a second persistent playback bar. Normal
+listening expands into the Podcast-derived now-playing layout, while the shared
+global `PlayerBarView` remains the single collapsed Podcast/Audiobook bar.
+Chapter lists own per-item/bulk download status, cancel, retry, and removal.
+Intensive remains route-owned, starts masked, keeps bookmark actions hidden until
+reveal, and shares symmetric Podcast-derived transport controls without gaining
+Podcast Clip Plans or Live CC.
 
 ## Explicit Downloads and Offline Admission
 
