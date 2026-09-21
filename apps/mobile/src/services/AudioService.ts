@@ -112,6 +112,9 @@ const PODCAST_REPLAY_END_EPSILON_SECONDS = 3;
 const MEDIA3_NATIVE_QUEUE_LOOKAHEAD_EPISODES = 10;
 const MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES =
   MEDIA3_NATIVE_QUEUE_LOOKAHEAD_EPISODES + 1;
+// Keep two successors ready for system Next, even near the seeded queue tail.
+const MEDIA3_QUEUE_MIN_SUCCESSORS = 2;
+const MEDIA3_QUEUE_LOOKAHEAD_RETRY_MS = 30_000;
 const MEDIA3_LEDGER_RECONCILE_INTERVAL_MS = 5000;
 const MEDIA3_SEEK_CONFIRMATION_TOLERANCE_SECONDS = 2;
 
@@ -228,6 +231,12 @@ class AudioService {
   private media3PlaybackSyncScopeId: string | null = null;
   private media3NativeQueueEpisodesById = new Map<number, PodcastEpisode>();
   private media3NativeQueueEpisodeIds: number[] = [];
+  private media3QueueLookaheadInFlight: Promise<void> | null = null;
+  private media3QueueLookaheadAttempt: {
+    generation: number;
+    tailEpisodeId: number;
+    retryAfter: number;
+  } | null = null;
   private media3PlaybackSourceGeneration: number | null = null;
   private media3LedgerReconciliationInFlight: Promise<void> | null = null;
   private media3NativeProgressReconciliationInFlight: Promise<void> | null =
@@ -1183,6 +1192,8 @@ class AudioService {
       ? nativeQueue.map((item) => item.episode)
       : [episode];
     this.media3PlaybackGeneration = playbackGeneration;
+    this.media3QueueLookaheadInFlight = null;
+    this.media3QueueLookaheadAttempt = null;
     this.media3PlaybackSyncScopeId = syncScopeId;
     this.media3PlaybackPositionSeconds = resolvedStartPosition;
     this.media3PlaybackDurationSeconds = Math.max(
@@ -1986,6 +1997,8 @@ class AudioService {
       // that status before yielding so it cannot overwrite a new episode's
       // freshly published progress while playEpisode awaits this unload.
       this.media3PlaybackGeneration = 0;
+      this.media3QueueLookaheadInFlight = null;
+      this.media3QueueLookaheadAttempt = null;
       if (this.playbackHandle?.id === "media3") {
         await this.playbackHandle.remove();
       } else {
@@ -2439,6 +2452,9 @@ class AudioService {
     const currentStoreEpisodeId = usePodcastStore.getState().currentEpisode?.id;
     const finishedEpisodeId = nativeEpisodeId ?? currentStoreEpisodeId;
     const isCurrentStoreEpisode = finishedEpisodeId === currentStoreEpisodeId;
+    if (status.isLoaded && !effectiveDidJustFinish && trustedNativeEpisodeId) {
+      this.maintainMedia3QueueLookahead(trustedNativeEpisodeId);
+    }
     const shouldFinishFromNearEnd = Boolean(
       isNearEnd && effectiveIsPlaying && status.playing && !status.isBuffering,
     );
@@ -3488,9 +3504,57 @@ class AudioService {
     );
   }
 
+  private maintainMedia3QueueLookahead(episodeId: number) {
+    if (!this.media3PlaybackSession || !this.playbackHandle?.appendQueue)
+      return;
+    if (this.media3QueueLookaheadInFlight) return;
+    const queue = this.media3NativeQueueEpisodeIds;
+    const currentIndex = queue.indexOf(episodeId);
+    const tailEpisodeId = queue.at(-1);
+    if (
+      currentIndex < 0 ||
+      !tailEpisodeId ||
+      queue.length - currentIndex - 1 >= MEDIA3_QUEUE_MIN_SUCCESSORS
+    )
+      return;
+
+    const now = Date.now();
+    const attempt = this.media3QueueLookaheadAttempt;
+    if (
+      attempt?.generation === this.media3PlaybackGeneration &&
+      attempt.tailEpisodeId === tailEpisodeId &&
+      now < attempt.retryAfter
+    )
+      return;
+    // Empty sources and transient failures must not turn status ticks into API
+    // polling. A successful append changes the tail and admits the next top-up.
+    this.media3QueueLookaheadAttempt = {
+      generation: this.media3PlaybackGeneration,
+      tailEpisodeId,
+      retryAfter: now + MEDIA3_QUEUE_LOOKAHEAD_RETRY_MS,
+    };
+    const work = this.playNextFromQueueIfAvailable(tailEpisodeId, true).finally(
+      () => {
+        if (this.media3QueueLookaheadInFlight === work) {
+          this.media3QueueLookaheadInFlight = null;
+        }
+      },
+    );
+    this.media3QueueLookaheadInFlight = work;
+  }
+
   private async appendEpisodeToActiveMedia3Queue(episode: PodcastEpisode) {
-    const appendQueue = this.playbackHandle?.appendQueue;
-    if (!this.media3PlaybackSession || !appendQueue) return false;
+    const handle = this.playbackHandle;
+    const session = this.media3PlaybackSession;
+    const generation = this.media3PlaybackGeneration;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      runtimeCurrent() &&
+      session === this.media3PlaybackSession &&
+      handle === this.playbackHandle &&
+      generation === this.media3PlaybackGeneration;
+    const appendQueue = handle?.appendQueue;
+    if (!session || !appendQueue) return false;
 
     if (this.media3NativeQueueEpisodeIds.includes(episode.id)) {
       return true;
@@ -3499,14 +3563,17 @@ class AudioService {
     try {
       const downloadState = useDownloadStore.getState();
       const downloadScope = await getActiveMobilePersistenceScope();
+      if (!isCurrent()) return false;
       const uri = await this.resolveQueuedPodcastPlaybackUri(
         episode,
         downloadState,
         downloadScope.scopeId,
       );
-      if (!uri) return false;
+      if (!isCurrent() || !uri) return false;
+      if (this.media3NativeQueueEpisodeIds.includes(episode.id)) return true;
 
       const result = await appendQueue([{ episode, uri }]);
+      if (!isCurrent()) return false;
       if (!result.appended) {
         reportMobileActionFailure(
           { code: result.reason || "queue_append_declined" },
@@ -3532,9 +3599,26 @@ class AudioService {
     }
   }
 
-  private async playNextFromQueueIfAvailable(finishedEpisodeId: number) {
+  private async playNextFromQueueIfAvailable(
+    finishedEpisodeId: number,
+    quiet = false,
+  ) {
     const context = this.playbackContext;
     if (context.mode !== "playlist" && context.mode !== "channel") return;
+    const session = this.media3PlaybackSession;
+    const generation = this.media3PlaybackGeneration;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      runtimeCurrent() &&
+      session === this.media3PlaybackSession &&
+      generation === this.media3PlaybackGeneration;
+    if (session && !quiet) {
+      // Natural completion can race a lookahead request. Reuse its append;
+      // never resolve/restart the same successor a second time.
+      await this.media3QueueLookaheadInFlight;
+      if (!isCurrent() || this.hasMedia3QueuedSuccessor(finishedEpisodeId))
+        return;
+    }
 
     const queue = context.queue ?? [];
     const currentIndex = queue.findIndex(
@@ -3543,9 +3627,10 @@ class AudioService {
     const nextEpisode = currentIndex >= 0 ? queue[currentIndex + 1] : null;
     if (nextEpisode) {
       if (this.media3PlaybackSession) {
-        if (!(await this.appendEpisodeToActiveMedia3Queue(nextEpisode))) {
+        const appended =
+          await this.appendEpisodeToActiveMedia3Queue(nextEpisode);
+        if (!appended && !quiet && isCurrent())
           this.showNextEpisodeUnavailable();
-        }
         return;
       }
       await this.playEpisode(nextEpisode, 0, "normal", context);
@@ -3555,22 +3640,25 @@ class AudioService {
     try {
       const nextItem =
         await podcastApi.session.getCurrentListNext(finishedEpisodeId);
-      if (!nextItem?.episode) {
+      if (!isCurrent() || !nextItem?.episode) {
         return;
       }
       if (this.media3PlaybackSession) {
-        if (!(await this.appendEpisodeToActiveMedia3Queue(nextItem.episode))) {
+        const appended = await this.appendEpisodeToActiveMedia3Queue(
+          nextItem.episode,
+        );
+        if (!appended && !quiet && isCurrent())
           this.showNextEpisodeUnavailable();
-        }
         return;
       }
       await this.playEpisode(nextItem.episode, 0, "normal", context);
     } catch (error) {
+      if (!isCurrent()) return;
       reportMobileActionFailure(error, {
         operation: "podcast.queue.next_item.load",
         severity: "warning",
       });
-      this.showNextEpisodeUnavailable();
+      if (!quiet) this.showNextEpisodeUnavailable();
     }
   }
 

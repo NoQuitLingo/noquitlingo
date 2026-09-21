@@ -298,6 +298,8 @@ describe("AudioService queue planning", () => {
     (audioService as any).media3PlaybackGeneration = 0;
     (audioService as any).media3NativeQueueEpisodeIds = [];
     (audioService as any).media3NativeQueueEpisodesById = new Map();
+    (audioService as any).media3QueueLookaheadInFlight = null;
+    (audioService as any).media3QueueLookaheadAttempt = null;
     (audioService as any).media3PlaybackPositionSeconds = 0;
     (audioService as any).media3PlaybackSession = null;
     (audioService as any).media3PlaybackSourceGeneration = null;
@@ -1474,6 +1476,240 @@ describe("AudioService queue planning", () => {
     } finally {
       playNextSpy.mockRestore();
     }
+  });
+
+  describe("Media3 system Next availability", () => {
+    const episode = (id: number) =>
+      ({
+        id,
+        title: `Episode ${id}`,
+        audio_url: `https://example.com/${id}.mp3`,
+        duration_seconds: 100,
+      }) as any;
+
+    function setupQueue() {
+      const appendQueue = vi.fn().mockResolvedValue({ appended: true });
+      (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+      (audioService as any).media3PlaybackGeneration = 1;
+      (audioService as any).playerGeneration = 1;
+      (audioService as any).playbackHandle = { id: "media3", appendQueue };
+      (audioService as any).media3NativeQueueEpisodeIds = [42, 43];
+      (audioService as any).playbackContext = {
+        mode: "channel",
+        feedId: 7,
+        queue: [episode(42), episode(43)],
+      };
+      usePodcastStore.getState().setEpisode(episode(43));
+      return appendQueue;
+    }
+
+    async function reportStatus(playing = true, currentTime = 14) {
+      await (audioService as any).onMedia3PlaybackStatusUpdate(
+        createMedia3Status({
+          mediaId: "43",
+          mediaItemIndex: 1,
+          currentTime,
+          positionMillis: currentTime * 1000,
+          duration: 100,
+          durationMillis: 100_000,
+          playing,
+          isBuffering: false,
+        }),
+        1,
+      );
+      await (audioService as any).media3QueueLookaheadInFlight;
+    }
+
+    it.each([true, false])(
+      "queues the next episode before completion when playing=%s",
+      async (playing) => {
+        const appendQueue = setupQueue();
+        vi.mocked(podcastApi.session.getCurrentListNext).mockResolvedValue({
+          episode: episode(44),
+        } as any);
+
+        await reportStatus(playing);
+
+        expect(appendQueue).toHaveBeenCalledWith([
+          { episode: episode(44), uri: "https://example.com/44.mp3" },
+        ]);
+        expect((audioService as any).media3NativeQueueEpisodeIds).toEqual([
+          42, 43, 44,
+        ]);
+        expect(usePodcastStore.getState().currentEpisode?.id).toBe(43);
+        expect(usePodcastStore.getState().currentEpisode?.is_finished).not.toBe(
+          true,
+        );
+        expect(usePodcastStore.getState().isPlaying).toBe(playing);
+        expect(startMedia3Audio).not.toHaveBeenCalled();
+        expect(podcastApi.session.endV2).not.toHaveBeenCalled();
+      },
+    );
+
+    it("replenishes before reaching the native tail and coalesces status ticks", async () => {
+      const appendQueue = setupQueue();
+      (audioService as any).media3NativeQueueEpisodeIds = [42, 43, 44];
+      let resolveNext!: (value: any) => void;
+      vi.mocked(podcastApi.session.getCurrentListNext).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveNext = resolve;
+          }),
+      );
+      const first = reportStatus();
+      await flushMicrotasksUntil(() => Boolean(resolveNext));
+      const second = reportStatus();
+      resolveNext({ episode: episode(45) });
+      await Promise.all([first, second]);
+
+      expect(
+        podcastApi.session.getCurrentListNext,
+      ).toHaveBeenCalledExactlyOnceWith(44);
+      expect(appendQueue).toHaveBeenCalledOnce();
+      await reportStatus();
+      expect(podcastApi.session.getCurrentListNext).toHaveBeenCalledOnce();
+    });
+
+    it("replenishes after an actual native episode transition", async () => {
+      const appendQueue = setupQueue();
+      usePodcastStore.getState().setEpisode(episode(42));
+      vi.mocked(podcastApi.session.getCurrentListNext).mockResolvedValue({
+        episode: episode(44),
+      } as any);
+      await reportStatus();
+      expect(usePodcastStore.getState().currentEpisode?.id).toBe(43);
+      expect(podcastApi.session.startV2).toHaveBeenCalledWith(
+        43,
+        "normal",
+        expect.objectContaining({ mode: "channel" }),
+      );
+      expect(appendQueue).toHaveBeenCalledOnce();
+    });
+
+    it("shares pending lookahead with natural completion", async () => {
+      const appendQueue = setupQueue();
+      let resolveNext!: (value: any) => void;
+      vi.mocked(podcastApi.session.getCurrentListNext).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveNext = resolve;
+          }),
+      );
+      const pending = reportStatus();
+      await flushMicrotasksUntil(() => Boolean(resolveNext));
+      expect(resolveNext).toBeTypeOf("function");
+      const completion = reportStatus(true, 99);
+      resolveNext({ episode: episode(44) });
+      await Promise.all([pending, completion]);
+      expect(podcastApi.session.getCurrentListNext).toHaveBeenCalledOnce();
+      expect(appendQueue).toHaveBeenCalledOnce();
+    });
+
+    it("backs off failed lookahead and retries without stopping playback", async () => {
+      const appendQueue = setupQueue();
+      const now = vi.spyOn(Date, "now").mockReturnValue(100_000);
+      try {
+        vi.mocked(podcastApi.session.getCurrentListNext)
+          .mockRejectedValueOnce(new Error("offline"))
+          .mockResolvedValue({ episode: episode(44) } as any);
+        await reportStatus();
+        await reportStatus();
+        expect(podcastApi.session.getCurrentListNext).toHaveBeenCalledOnce();
+        expect(usePodcastStore.getState().isPlaying).toBe(true);
+        now.mockReturnValue(130_001);
+        await reportStatus();
+        expect(appendQueue).toHaveBeenCalledOnce();
+        expect(podcastApi.session.getCurrentListNext).toHaveBeenCalledTimes(2);
+      } finally {
+        now.mockRestore();
+      }
+    });
+
+    it("does not invent a successor or repeatedly query a true list end", async () => {
+      const appendQueue = setupQueue();
+      vi.mocked(podcastApi.session.getCurrentListNext).mockResolvedValue(null);
+      await reportStatus();
+      await reportStatus();
+      expect(
+        podcastApi.session.getCurrentListNext,
+      ).toHaveBeenCalledExactlyOnceWith(43);
+      expect(appendQueue).not.toHaveBeenCalled();
+    });
+
+    it.each(["playback", "account"])(
+      "discards a next lookup after %s changes",
+      async (change) => {
+        const appendQueue = setupQueue();
+        let runtimeCurrent = true;
+        vi.mocked(authService.captureRuntimeGuard).mockReturnValue(
+          () => runtimeCurrent,
+        );
+        let resolveNext!: (value: any) => void;
+        vi.mocked(podcastApi.session.getCurrentListNext).mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              resolveNext = resolve;
+            }),
+        );
+        const pending = reportStatus();
+        await flushMicrotasksUntil(() => Boolean(resolveNext));
+        if (change === "playback") {
+          (audioService as any).media3PlaybackGeneration = 2;
+        } else {
+          runtimeCurrent = false;
+        }
+        resolveNext({ episode: episode(44) });
+        await pending;
+
+        expect(appendQueue).not.toHaveBeenCalled();
+        expect((audioService as any).media3NativeQueueEpisodeIds).toEqual([
+          42, 43,
+        ]);
+        vi.mocked(authService.captureRuntimeGuard).mockReturnValue(() => true);
+      },
+    );
+
+    it.each(["source", "append"])(
+      "does not publish stale queue state after a pending %s operation",
+      async (stage) => {
+        const appendQueue = setupQueue();
+        vi.mocked(podcastApi.session.getCurrentListNext).mockResolvedValue({
+          episode: episode(44),
+        } as any);
+        let release!: (value: any) => void;
+        const wait = new Promise<any>((resolve) => {
+          release = resolve;
+        });
+        const resolveUri = vi.spyOn(
+          audioService as any,
+          "resolveQueuedPodcastPlaybackUri",
+        );
+        if (stage === "source") resolveUri.mockReturnValueOnce(wait);
+        else appendQueue.mockReturnValueOnce(wait);
+        try {
+          const pending = reportStatus();
+          await flushMicrotasksUntil(() =>
+            stage === "source"
+              ? resolveUri.mock.calls.length > 0
+              : appendQueue.mock.calls.length > 0,
+          );
+          (audioService as any).media3PlaybackGeneration = 2;
+          (audioService as any).media3NativeQueueEpisodeIds = [99];
+          release(
+            stage === "source"
+              ? "https://example.com/44.mp3"
+              : { appended: true },
+          );
+          await pending;
+          expect((audioService as any).media3NativeQueueEpisodeIds).toEqual([
+            99,
+          ]);
+          if (stage === "source") expect(appendQueue).not.toHaveBeenCalled();
+        } finally {
+          resolveUri.mockRestore();
+        }
+      },
+    );
   });
 
   it("appends active Media3 continuation without rebuilding playback", async () => {

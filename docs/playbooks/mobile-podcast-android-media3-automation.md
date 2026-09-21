@@ -203,6 +203,25 @@ Interpretation rule:
 - A queue shorter than 11 is expected when the selected item is near the tail of the current-list response.
 - A short queue is stale-code evidence only if the current item has more than 10 later items available but the native queue still seeds fewer.
 
+### System Previous/Next Availability
+
+Android derives Previous/Next from the native Media3 timeline, not from the
+in-app Current List. A list with later episodes can therefore still lose Next
+when its initial native queue window runs out. `AudioService` replenishes that
+window while playing or paused, once fewer than two successors remain. It appends
+to the live player; it must not wait for completion, restart playback, or mark
+an episode finished to expose Next. Status ticks share one top-up; unavailable
+successors and transient failures have a 30-second retry cooldown. Completion
+joins pending lookahead, and account/player generation changes discard late work.
+
+For diagnosis, compare current-list upcoming IDs with `dumpsys media_session`:
+`actions & 16` is Previous and `actions & 32` is Next. A missing Next on the true
+final item is correct; a missing Next at an exhausted native window while the
+source has a successor is not. Verify the action bit returns after `queue_appended`
+without a new player/session start, and test a real system Next command. The
+lookahead is JS-owned; it extends the native buffer while JS runs, not indefinitely
+while the process is suspended.
+
 ## Native-Only Transition Probe
 
 The strongest evidence is a `media_item_transition` without a new JS playback start.
