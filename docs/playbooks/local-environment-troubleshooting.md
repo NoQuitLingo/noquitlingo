@@ -10,6 +10,36 @@ Keep new entries concise and structured:
 - Fix: copyable commands where possible.
 - Verification: commands or observations that prove the fix is active.
 
+## Windows Vite exits with EBUSY while another process builds or edits files
+
+- Symptom: `pnpm --filter @lumoralingo/web dev` exits with
+  `EBUSY: resource busy or locked, watch .../storybook-static/favicon.svg`
+  and an unhandled `FSWatcher` error.
+- Cause: Vite recursively watches the app root. Git ignore rules do not define
+  its watch exclusions. Storybook output and browser reports can be replaced
+  while Vite registers native watches; Windows can reject registration with
+  `EBUSY`. The trace identifies the failed watch, not the process holding the
+  lock. Concurrent builds, editors, and scanners are possible triggers.
+- Fix: Web's `server.watch.ignored` excludes `storybook-static`,
+  `playwright-report`, and `coverage` trees. Keep source, public assets, and
+  workspace package sources watched. Restart Vite once after applying this
+  config. Do not delete output repeatedly as a permanent workaround.
+- If the same error subsequently names a required source file, try polling for
+  that Web invocation (higher CPU cost):
+  `pnpm exec cross-env CHOKIDAR_USEPOLLING=1 CHOKIDAR_INTERVAL=300 pnpm --filter @lumoralingo/web dev`.
+  This selects stat polling instead of native watch registration; it does not
+  make a persistently unreadable file readable.
+- Do not swallow all watcher/uncaught errors: the server may stay alive with
+  broken HMR. `awaitWriteFinish` delays change notifications, and
+  `ignorePermissionErrors` handles EPERM/EACCES, not EBUSY.
+- Verification: `pnpm --filter @lumoralingo/web test scripts/vite-watch.test.mjs`
+  injects EBUSY at the real native-watch boundary for disposable output and
+  verifies that source edits still produce change notifications.
+- Mobile uses Metro, not Vite/Chokidar: `CHOKIDAR_USEPOLLING` is not a Metro fix.
+  Obtain its own error code and stack. Keep its existing source-only
+  `watchFolders` policy; for `EMFILE`, follow the separate Metro entry below.
+  Dependency installs and Metro config changes require a restart.
+
 ## Reused Vite server returns outdated optimized PDF worker modules
 
 - Symptom: PDF E2E renders the fallback page image instead of Canvas; browser

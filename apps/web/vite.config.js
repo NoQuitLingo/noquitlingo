@@ -252,6 +252,15 @@ export default defineConfig({
     include: ["pdfjs-dist", "pdfjs-dist/build/pdf.worker.mjs"],
   },
   server: {
+    // Concurrent builds/reports can replace locked files on Windows. These
+    // outputs are not HMR inputs; .gitignore does not exclude them from Vite.
+    watch: {
+      ignored: [
+        "**/storybook-static/**",
+        "**/playwright-report/**",
+        "**/coverage/**",
+      ],
+    },
     host: true, // Listen on all addresses (0.0.0.0)
     https: useHttps, // Enable/Disable HTTPS server
     proxy: {
