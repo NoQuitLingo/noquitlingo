@@ -82,6 +82,16 @@ const sourceSummaryWithCountsButNoPreviews = () => ({
   },
 });
 
+const sourceSummaryWithAudiobook = () => ({
+  schema_version: "1.0",
+  collections: {
+    reading: { count: 0, previews: [] },
+    podcast: { count: 0, previews: [] },
+    audiobook: { count: 1, previews: [] },
+    "visual-reading": { count: 0, previews: [] },
+  },
+});
+
 const readingShelfItem = (
   itemId: string,
   title: string,
@@ -274,6 +284,23 @@ describe("NavDashboard behavior", () => {
       },
       active_session: null,
     });
+  });
+
+  it("opens the unified audiobook hub from the Home collection", async () => {
+    const user = userEvent.setup();
+    navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithAudiobook());
+
+    render(
+      <MemoryRouter initialEntries={["/nav"]}>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Open Audiobook Sources" }),
+    );
+
+    expect(navMocks.navigate).toHaveBeenCalledWith("/audiobook");
   });
 
   it("refreshes only Reading Sources when an upload batch completes", async () => {

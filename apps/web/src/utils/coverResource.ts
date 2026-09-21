@@ -13,6 +13,7 @@ export type CoverLike = {
   thumbnail_url?: string | null;
   image_url?: string | null;
   artwork_url?: string | null;
+  cover_image_url?: string | null;
   cover_url?: string | null;
 };
 
@@ -46,6 +47,7 @@ export const resolveListCoverImageUrl = (
     cleanOptionalString(item.artwork?.thumbnail_url),
     cleanOptionalString(item.cover?.thumbnail_url),
     cleanOptionalString(item.thumbnail_url),
+    cleanOptionalString(item.cover_image_url),
     cleanOptionalString(item.artwork?.image_url),
     cleanOptionalString(item.image_url),
     cleanOptionalString(item.artwork_url),
@@ -65,6 +67,7 @@ export const resolveLargeCoverImageUrl = (
     cleanOptionalString(item.cover?.image_url),
     cleanOptionalString(item.image_url),
     cleanOptionalString(item.artwork_url),
+    cleanOptionalString(item.cover_image_url),
     cleanOptionalString(item.cover_url),
     cleanOptionalString(item.artwork?.thumbnail_url),
     cleanOptionalString(item.cover?.thumbnail_url),

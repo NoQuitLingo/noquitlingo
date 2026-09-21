@@ -88,6 +88,14 @@ describe("resolveListCoverImageUrl", () => {
     expect(resolveCoverImageUrl).not.toHaveBeenCalled();
   });
 
+  it("uses the shared audiobook cover field when no thumbnail is available", () => {
+    expect(
+      resolveListCoverImageUrl({
+        cover_image_url: " /api/content/audiobook/books/rss-book/cover ",
+      }),
+    ).toBe("resolved:/api/content/audiobook/books/rss-book/cover");
+  });
+
   it("delegates the selected candidate to resolveCoverImageUrl", () => {
     vi.mocked(resolveCoverImageUrl).mockClear();
 
@@ -116,6 +124,14 @@ describe("resolveLargeCoverImageUrl", () => {
         image_url: "https://cdn.example.com/podcast-full.jpg",
       }),
     ).toBe("resolved:https://cdn.example.com/podcast-full.jpg");
+  });
+
+  it("uses the shared audiobook cover field for full-size surfaces", () => {
+    expect(
+      resolveLargeCoverImageUrl({
+        cover_image_url: " /api/content/audiobook/books/rss-book/cover ",
+      }),
+    ).toBe("resolved:/api/content/audiobook/books/rss-book/cover");
   });
 
   it("falls back to thumbnails when no full-size cover exists", () => {

@@ -42,14 +42,28 @@ vi.mock("../api/audiobook", async (importOriginal) => ({
   listDesktopLocalAudiobooks: mocks.local,
 }));
 vi.mock("../components/layout/AppTopNav", () => ({ default: () => null }));
+vi.mock("../context/AudiobookPlaybackContext", () => ({
+  useAudiobookPlayback: () => ({
+    book: null,
+    contentOrigin: "remote",
+    errorCode: null,
+    isLoading: false,
+    isPlaying: false,
+    playChapter: vi.fn(),
+    retry: vi.fn(),
+    toggle: vi.fn(),
+  }),
+}));
 vi.mock("../currentActivity/useDetailedActivitySource", () => ({
   useDetailedActivitySource: () => {},
 }));
 vi.mock("../utils/analyticsTracker", () => ({ trackEvent: vi.fn() }));
 vi.mock("./navDashboard/coverCard", () => ({
   CoverArtwork: () => null,
+  CoverCard: () => <div data-testid="audiobook-cover" />,
   backButtonClass: "",
   elevatedCardClass: "",
+  titleGlyph: () => "AB",
   withTone: () => "",
 }));
 import AudiobookLibraryView from "./audiobook/AudiobookLibraryView";

@@ -101,6 +101,12 @@ it("normalizes only backend credential fallbacks and preserves variants, version
       "https://backend.test/prefix",
     ),
   ).not.toContain("secret");
+  const audiobookCover = createMediaDescriptor(
+    "https://backend.test/prefix/api/content/audiobook/books/rss-book/cover?token=secret",
+    "https://backend.test/prefix",
+  );
+  expect(audiobookCover).not.toBeNull();
+  expect(audiobookCover).not.toContain("secret");
   for (const uri of [
     "file:///secret",
     "data:image/png;base64,aaa",

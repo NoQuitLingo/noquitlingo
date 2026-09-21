@@ -144,7 +144,7 @@ const COLLECTION_ICONS: Record<
 const COLLECTION_SETUP_PATHS: Record<CollectionId, string> = {
   reading: "/sources",
   podcast: "/podcast/search",
-  audiobook: "/sources",
+  audiobook: "/audiobook?add=1",
   "visual-reading": "/comic",
 };
 
@@ -255,7 +255,7 @@ export default function NavDashboard() {
       },
       audiobook: {
         setupDescription: t("navigation:dashboard.empty.audiobook.description"),
-        setupActionLabel: t("navigation:dashboard.empty.audiobook.setup"),
+        setupActionLabel: t("content:audiobook.addAudiobook"),
         setupPath: COLLECTION_SETUP_PATHS.audiobook,
         browseActionLabel: t("navigation:dashboard.empty.audiobook.browse"),
         browseDescription: describeSourceAvailability,
@@ -930,6 +930,10 @@ export default function NavDashboard() {
   const openCollection = (collectionId: CollectionId) => {
     if (collectionId === "podcast") {
       openPodcastHub();
+      return;
+    }
+    if (collectionId === "audiobook") {
+      navigate("/audiobook");
       return;
     }
     collectionScrollOffsetsRef.current[collectionId] = 0;

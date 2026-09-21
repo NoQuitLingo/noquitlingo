@@ -31,7 +31,8 @@ import {
   unsubscribeAudiobookFeed,
 } from "../../api/audiobook";
 import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
-import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
+import CachedImage from "../../components/CachedImage";
+import { BackIconButton } from "../../components/ui";
 import { useToast } from "../../components/ui/Toast";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import {
@@ -42,8 +43,10 @@ import {
   subscribeAudiobookDownloads,
   supportsAudiobookDownloads,
 } from "../../utils/audiobookDownloads";
-import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
+import { resolveLargeCoverImageUrl } from "../../utils/coverResource";
+import { resolveCoverImageUrl } from "../../utils/mediaUrl";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+import { navigateBackOr } from "../../utils/navigation";
 import {
   reconcileAudiobookTranscriptionTasks,
   registerAudiobookTranscriptionTask,
@@ -515,23 +518,20 @@ export default function AudiobookBookDetailsView() {
     (task) => task.status === "preparing" || task.status === "downloading",
   );
   const downloadedCount = downloads.length;
-  const coverUrl = book.cover_image_url
-    ? resolveBackendResourceUrl(book.cover_image_url, {
-        accessTokenFallback: "auto",
-      })
-    : null;
+  const coverUrl =
+    resolveLargeCoverImageUrl(book) ??
+    resolveCoverImageUrl(book.cover_image_url) ??
+    null;
+  const retainedCoverUrl =
+    coverUrl && /^(?:blob:|data:)/i.test(coverUrl) ? coverUrl : null;
 
   return (
     <div className="h-safe-viewport-titlebar flex flex-col bg-surface-canvas text-text-primary">
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border-subtle px-4 sm:px-6">
-        <button
-          type="button"
-          aria-label={t("content:audiobook.backToAudiobooks")}
-          onClick={() => navigate("/audiobook")}
-          className="rounded-lg p-2 hover:bg-surface-raisedHover"
-        >
-          <BackArrowIcon className="h-5 w-5" />
-        </button>
+        <BackIconButton
+          label={t("content:audiobook.backToAudiobooks")}
+          onClick={() => navigateBackOr(navigate, "/audiobook")}
+        />
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">
           {book.title}
         </h1>
@@ -548,17 +548,23 @@ export default function AudiobookBookDetailsView() {
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-5 py-8 pb-32 sm:px-8">
         <section className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
           <div className="mx-auto w-full max-w-64">
-            {coverUrl ? (
-              <img
-                src={coverUrl}
-                alt=""
-                className="aspect-[3/4] w-full rounded-2xl border border-border-default bg-surface-raised object-contain shadow-card"
-              />
-            ) : (
-              <div className="flex aspect-[3/4] items-center justify-center rounded-2xl border border-border-default bg-surface-raised">
-                <Headphones className="h-14 w-14 text-text-muted" />
-              </div>
-            )}
+            <div className="relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-2xl border border-border-default bg-surface-raised shadow-card">
+              <Headphones className="h-14 w-14 text-text-muted" />
+              {retainedCoverUrl ? (
+                <img
+                  src={retainedCoverUrl}
+                  alt=""
+                  className="absolute inset-0 h-full w-full object-contain"
+                />
+              ) : coverUrl ? (
+                <CachedImage
+                  src={coverUrl}
+                  alt=""
+                  loading="eager"
+                  className="absolute inset-0 h-full w-full object-contain"
+                />
+              ) : null}
+            </div>
           </div>
           <div className="min-w-0 self-center">
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-text-muted">

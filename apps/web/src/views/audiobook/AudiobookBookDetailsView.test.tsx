@@ -8,7 +8,13 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -62,6 +68,7 @@ vi.mock("../../utils/actionFailureReporting", () => ({
 import AudiobookBookDetailsView from "./AudiobookBookDetailsView";
 import { ToastProvider } from "../../components/ui/Toast";
 import { AudiobookPlaybackProvider } from "../../context/AudiobookPlaybackContext";
+import { navigateBackOr } from "../../utils/navigation";
 
 const book = {
   id: "rss-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -95,19 +102,41 @@ const book = {
   ],
 };
 
-function renderView(origin = "remote") {
+function LocationProbe() {
+  const location = useLocation();
+  return (
+    <output aria-label="current location">{`${location.pathname}${location.search}`}</output>
+  );
+}
+
+function LibraryBackProbe() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigateBackOr(navigate)}>
+      Back from audiobook library
+    </button>
+  );
+}
+
+function renderView(origin = "remote", initialEntries?: string[]) {
+  const detailsPath = `/audiobook/${book.id}?origin=${origin}`;
+  const entries = initialEntries ?? [detailsPath];
   return render(
     <ToastProvider>
       <AudiobookPlaybackProvider>
         <MemoryRouter
-          initialEntries={[`/audiobook/${book.id}?origin=${origin}`]}
+          initialEntries={entries}
+          initialIndex={entries.length - 1}
         >
           <Routes>
+            <Route path="/audiobook" element={<LibraryBackProbe />} />
             <Route
               path="/audiobook/:bookId"
               element={<AudiobookBookDetailsView />}
             />
+            <Route path="/nav" element={<p>Home</p>} />
           </Routes>
+          <LocationProbe />
         </MemoryRouter>
       </AudiobookPlaybackProvider>
     </ToastProvider>,
@@ -125,6 +154,36 @@ describe("AudiobookBookDetailsView", () => {
   });
 
   afterEach(() => cleanup());
+
+  it("returns through the existing library entry without creating a back loop", async () => {
+    const historyState = vi
+      .spyOn(window.history, "state", "get")
+      .mockReturnValue({ idx: 2 });
+    renderView("remote", [
+      "/nav",
+      "/audiobook",
+      `/audiobook/${book.id}?origin=remote`,
+    ]);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Back to audiobooks" }),
+    );
+    await waitFor(() => {
+      expect(screen.getByLabelText("current location").textContent).toBe(
+        "/audiobook",
+      );
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Back from audiobook library" }),
+    );
+    await waitFor(() => {
+      expect(screen.getByLabelText("current location").textContent).toBe(
+        "/nav",
+      );
+    });
+    historyState.mockRestore();
+  });
 
   it("keeps Desktop subscription, play, and download actions in one stable toolbar", async () => {
     renderView();
@@ -227,9 +286,11 @@ describe("AudiobookBookDetailsView", () => {
       await screen.findAllByRole("heading", { name: book.title }),
     ).toHaveLength(2);
     expect(screen.queryByText("Audiobook unavailable")).toBeNull();
-    expect(
-      rendered.container.querySelector("img")?.getAttribute("src"),
-    ).toContain("blob:https://localhost/retained-cover");
+    await waitFor(() => {
+      expect(
+        rendered.container.querySelector("img")?.getAttribute("src"),
+      ).toContain("blob:https://localhost/retained-cover");
+    });
 
     fireEvent.click(screen.getAllByRole("button", { name: "Chapters" })[0]);
     expect(

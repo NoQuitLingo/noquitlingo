@@ -25,7 +25,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import logging
 import secrets
 
-from app.api.deps.auth import get_current_user_id, get_optional_current_user_id
+from app.api.deps.auth import (
+    get_current_user_id,
+    get_current_user_id_with_access_or_refresh,
+    get_optional_current_user_id,
+)
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.core.db import (
     AsyncSessionFactory,
@@ -838,7 +842,7 @@ async def get_audiobook_book(
 @router.get("/books/{book_id}/cover", include_in_schema=False)
 async def get_rss_audiobook_cover(
     book_id: str,
-    user_id: str = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     if not is_rss_audiobook_book_id(book_id):

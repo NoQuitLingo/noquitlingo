@@ -195,13 +195,19 @@ adapter must not fall back to a same-ID remote book. API shapes come from the
 shared API package; Web/Desktop retain their transport adapters.
 
 The persistent audiobook player bar remains available outside Book Details.
-Book Details is cover-first and owns the Chapters panel. Desktop keeps Subscribed,
-Play, Download all, and Remove downloads in one stable toolbar. Browser Web keeps
-subscription and playback but has no audiobook download controls or retained-media
-worker. General PWA and Podcast offline support remain intact. Play, Download,
-and Remove are icon-only with accessible names/tooltips. There is no separate
-Downloads page. Web dialogs use `useModalFocus`; visuals use semantic design
-tokens.
+Book Details is cover-first and owns the Chapters panel. Durable Web/Desktop cover
+selection uses the shared `coverResource` resolvers and renders through
+`CachedImage`, matching Reading Sources. The media descriptor recognizes fixed
+backend audiobook cover routes, strips bearer-token query fallbacks from cache
+identity, and fetches with fresh authenticated headers; direct query-token loading
+is only a compatibility fallback. RSS cover variants reuse the bounded Podcast
+artwork disk cache, while temporary feed-preview capabilities remain uncached.
+Desktop keeps Subscribed, Play, Download all, and Remove downloads in one stable
+toolbar. Browser Web keeps subscription and playback but has no audiobook download
+controls or retained-media worker. General PWA and Podcast offline support remain
+intact. Play, Download, and Remove are icon-only with accessible names/tooltips.
+There is no separate Downloads page. Web dialogs use `useModalFocus`; visuals use
+semantic design tokens.
 
 Audiobook speed is stored under `audiobook_playback_rate_v1`. It is seeded once
 from the Podcast setting only when no audiobook value exists; later changes do

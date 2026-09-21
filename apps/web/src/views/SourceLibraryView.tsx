@@ -19,6 +19,7 @@ import {
   Headphones,
   Images,
   Loader2,
+  Plus,
   Search,
   Target,
   RefreshCw,
@@ -1529,7 +1530,18 @@ export default function SourceLibraryView() {
                 </h1>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <WebContentUploadPickerButton onClick={openFilePicker} />
+                {activeSource?.source_type === "audiobook" ? (
+                  <button
+                    type="button"
+                    onClick={() => navigate("/audiobook?add=1")}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-full bg-action-primary-bg px-4 text-sm font-semibold text-action-primary-fg shadow-accent transition-colors hover:bg-action-primary-bgHover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    {t("content:audiobook.addAudiobook")}
+                  </button>
+                ) : (
+                  <WebContentUploadPickerButton onClick={openFilePicker} />
+                )}
                 <button
                   type="button"
                   aria-label={shelfActionAriaLabel}

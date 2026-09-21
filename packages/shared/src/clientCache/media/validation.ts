@@ -95,7 +95,7 @@ export function createMediaDescriptor(
     const path = own ? url.pathname.slice(basePath.length) : url.pathname;
     const protectedAsset =
       own &&
-      /^\/api\/(?:content\/asset(?:$|\/)|podcast\/(?:feed|episode)\/\d+\/artwork(?:$|\/))/.test(
+      /^\/api\/(?:content\/(?:asset(?:$|\/)|audiobook\/(?:books\/[^/]+|[^/]+)\/cover(?:$|\/))|podcast\/(?:feed|episode)\/\d+\/artwork(?:$|\/))/.test(
         path,
       );
     for (const key of [...url.searchParams.keys()]) {

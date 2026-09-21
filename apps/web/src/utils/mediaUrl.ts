@@ -165,6 +165,9 @@ const shouldAppendAssetToken = (
   }
   return (
     pathName.endsWith("/api/content/asset") ||
+    /\/api\/content\/audiobook\/(?:books\/[^/]+|[^/]+)\/cover$/.test(
+      pathName,
+    ) ||
     /^\/api\/podcast\/episode\/\d+\/download$/.test(pathName) ||
     /^\/api\/podcast-review\/assets\/\d+$/.test(pathName)
   );
@@ -185,7 +188,8 @@ const appendAssetAuthFallbacksIfNeeded = (
     const token = getStoredAccessToken();
     const hasExplicitToken =
       parsed.searchParams.has("token") ||
-      parsed.searchParams.has("access_token");
+      parsed.searchParams.has("access_token") ||
+      parsed.searchParams.has("media_token");
     if (token && hasExplicitToken) {
       // Keep the explicit token that the caller/server already supplied.
     } else if (token) {
@@ -244,6 +248,14 @@ export const resolveCoverImageUrl = (value: unknown): string | undefined => {
   }
   if (isDataOrBlobUrl(trimmed)) {
     return trimmed;
+  }
+  // Absolute-root resource paths can consist entirely of Base64 characters.
+  // Resolve them before attempting legacy naked-Base64 normalization. JPEG
+  // payloads are the exception because their standard signature starts /9j/.
+  if (trimmed.startsWith("/") && !trimmed.startsWith("/9j/")) {
+    return resolveBackendResourceUrl(trimmed, {
+      accessTokenFallback: "auto",
+    });
   }
   const base64Url = toBase64DataUrl(trimmed);
   if (base64Url) {

@@ -7,6 +7,7 @@ import pytest
 from fastapi import BackgroundTasks, HTTPException, Request, Response
 from sqlalchemy import select
 
+from app.api.deps.auth import get_current_user_id_with_access_or_refresh
 from app.api.routers.content_interfaces import audiobook as router
 from app.models.content.content_schemas import ContentBlock, ContentBundle
 from app.models.orm import ContentProgressCursor
@@ -113,6 +114,18 @@ async def test_rss_book_details_require_authentication():
             _rss_source().book_id, user_id=None, session_factory=object()
         )
     assert error.value.status_code == 401
+
+
+def test_rss_cover_route_accepts_query_token_asset_auth():
+    routes = [
+        route
+        for route in router.router.routes
+        if getattr(route, "path", "") == "/api/content/audiobook/books/{book_id}/cover"
+    ]
+
+    assert len(routes) == 1
+    dependencies = [dependency.call for dependency in routes[0].dependant.dependencies]
+    assert get_current_user_id_with_access_or_refresh in dependencies
 
 
 @pytest.mark.asyncio

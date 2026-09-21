@@ -109,6 +109,30 @@ describe("ConfirmDialog", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
+  it("supports the project responsive-sheet presentation and header description", () => {
+    render(
+      <Dialog
+        isOpen
+        onClose={vi.fn()}
+        title="Add audiobook"
+        description="Choose how to add it."
+        presentation="responsive-sheet"
+      >
+        Add methods
+      </Dialog>,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Add audiobook" });
+    const descriptionId = dialog.getAttribute("aria-describedby");
+    expect(dialog.getAttribute("data-dialog-presentation")).toBe(
+      "responsive-sheet",
+    );
+    expect(descriptionId).toBeTruthy();
+    expect(document.getElementById(descriptionId!)?.textContent).toBe(
+      "Choose how to add it.",
+    );
+  });
+
   it("keeps the underlying dialog open when a nested dialog closes", async () => {
     const user = userEvent.setup();
     render(<NestedDialogHarness />);

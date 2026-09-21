@@ -6,6 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { authService } from "@lumoralingo/api";
 import CachedImage from "./CachedImage";
 import type {
   MediaCacheChange,
@@ -92,6 +93,39 @@ afterEach(() => {
   fixture.warm?.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it("fetches audiobook covers through fresh auth instead of a tokenized image fallback", async () => {
+  const authFetch = vi
+    .spyOn(authService, "authFetch")
+    .mockResolvedValue(
+      new Response(
+        new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]),
+        { headers: { "Content-Type": "image/png" } },
+      ),
+    );
+  fixture.read.mockImplementation(async (resource) => {
+    await resource.fetch({
+      signal: new AbortController().signal,
+      validators: {},
+    });
+    return cached();
+  });
+  const tokenized =
+    "https://backend.test/api/content/audiobook/books/rss-book/cover?token=stale-token";
+
+  render(<CachedImage src={tokenized} alt="Cover" loading="eager" />);
+
+  await waitFor(() =>
+    expect(screen.getByAltText("Cover")).toHaveAttribute(
+      "src",
+      "blob:local-cover",
+    ),
+  );
+  expect(authFetch).toHaveBeenCalledOnce();
+  expect(authFetch.mock.calls[0]?.[0]).toBe(
+    "https://backend.test/api/content/audiobook/books/rss-book/cover",
+  );
 });
 
 it("admits cold lazy covers only near the viewport and retains a bounded warm lease after unmount", async () => {

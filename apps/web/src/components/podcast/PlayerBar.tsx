@@ -30,8 +30,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { KeyboardEvent, MouseEvent } from "react";
-import { OverflowMarquee } from "../ui/OverflowMarquee";
+import type { MouseEvent } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { BackChevronIcon, ForwardChevronIcon } from "../ui/DirectionalIcons";
@@ -53,7 +52,8 @@ import type { PodcastPlaybackRecoveryPhase } from "../../context/podcast/playbac
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import { webAudioOwnership } from "../../services/WebAudioOwnership";
 import {
-  DesktopAudioPlayerBarLayout,
+  DesktopAudioPlayerBar,
+  DesktopAudioPlayerIdentity,
   DesktopAudioPlaybackControls,
   DesktopAudioSpeedControl,
 } from "./DesktopAudioPlayerControls";
@@ -67,27 +67,6 @@ function formatTime(seconds: number) {
     return `${hours}:${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   }
   return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
-
-type ProgressPreview = {
-  percent: number;
-  seconds: number;
-};
-
-function getProgressPreview(
-  clientX: number,
-  rect: Pick<DOMRect, "left" | "width">,
-  duration: number,
-): ProgressPreview | null {
-  if (!Number.isFinite(duration) || duration <= 0 || rect.width <= 0) {
-    return null;
-  }
-
-  const fraction = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-  return {
-    percent: fraction * 100,
-    seconds: Math.min(duration, Math.round(fraction * duration)),
-  };
 }
 
 const SPEED_MIN = 0.5;
@@ -227,36 +206,6 @@ export interface PlayerBarSurfaceProps {
   stopLiveCaptions: () => void | Promise<void>;
   initialMobileHubOpen?: boolean;
   initialMobileHubView?: MobileHubView;
-}
-
-function DesktopPodcastTitle({
-  episodeTitle,
-  subtitle,
-  subtitleIsStatus,
-}: {
-  episodeTitle: string;
-  subtitle?: string | null;
-  subtitleIsStatus: boolean;
-}) {
-  const { t } = useI18n();
-
-  return (
-    <div className="flex min-w-0 max-w-full flex-col justify-center">
-      <OverflowMarquee
-        text={episodeTitle}
-        label={t("podcast:player.episodeTitleA11y")}
-        testId="desktop-podcast-title"
-        textClassName="text-sm font-semibold text-text-primary drop-shadow-sm"
-      />
-      <p
-        className="truncate text-xs text-text-muted transition-colors hover:text-action-primary-bg"
-        role={subtitleIsStatus ? "status" : undefined}
-        aria-live={subtitleIsStatus ? "polite" : undefined}
-      >
-        {subtitle}
-      </p>
-    </div>
-  );
 }
 
 function LiveCaptionPanel({
@@ -693,8 +642,6 @@ export function PlayerBarSurface({
   const podcastSeekSequenceRef = useRef<PodcastSeekSequence | null>(null);
   const podcastSeekSequenceResetTimerRef = useRef<number | null>(null);
 
-  const [progressPreview, setProgressPreview] =
-    useState<ProgressPreview | null>(null);
   const episode = currentEpisode;
   const isRecovering = playbackPhase === "recovering";
   const hasPlaybackFailed = playbackPhase === "failed";
@@ -1121,55 +1068,6 @@ export function PlayerBarSurface({
       ? t("podcast:currentList.singleEpisode")
       : t("podcast:currentList.title");
 
-  const updateProgressPreview = (event: MouseEvent<HTMLDivElement>) => {
-    setProgressPreview(
-      getProgressPreview(
-        event.clientX,
-        event.currentTarget.getBoundingClientRect(),
-        duration,
-      ),
-    );
-  };
-
-  const seekFromProgressPointer = (event: MouseEvent<HTMLDivElement>) => {
-    const preview = getProgressPreview(
-      event.clientX,
-      event.currentTarget.getBoundingClientRect(),
-      duration,
-    );
-    if (preview) {
-      seek(preview.seconds);
-    }
-  };
-
-  const handleProgressKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!hasValidDuration) return;
-
-    const step = event.shiftKey ? 30 : 5;
-    let nextTime: number | null = null;
-    switch (event.key) {
-      case "ArrowLeft":
-      case "ArrowDown":
-        nextTime = safeCurrentTime - step;
-        break;
-      case "ArrowRight":
-      case "ArrowUp":
-        nextTime = safeCurrentTime + step;
-        break;
-      case "Home":
-        nextTime = 0;
-        break;
-      case "End":
-        nextTime = duration;
-        break;
-      default:
-        return;
-    }
-
-    event.preventDefault();
-    seek(Math.max(0, Math.min(nextTime, duration)));
-  };
-
   return (
     <>
       <LiveCaptionPanel
@@ -1181,181 +1079,109 @@ export function PlayerBarSurface({
       />
 
       {episode ? (
-        <div className="fixed inset-x-0 bottom-0 z-50 hidden border-t border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl lg:block">
-          <div
-            className="group relative h-1 cursor-pointer bg-surface-raised transition-all duration-300 hover:h-2"
-            role="slider"
-            tabIndex={0}
-            aria-label={t("podcast:player.position")}
-            aria-valuemin={0}
-            aria-valuemax={hasValidDuration ? duration : 0}
-            aria-valuenow={safeCurrentTime}
-            aria-valuetext={t("podcast:player.positionValue", {
-              current: formatTime(safeCurrentTime),
-              total: formatTime(duration),
-            })}
-            onMouseEnter={updateProgressPreview}
-            onMouseMove={updateProgressPreview}
-            onMouseLeave={() => setProgressPreview(null)}
-            onFocus={() =>
-              setProgressPreview({
-                percent: safeProgress,
-                seconds: safeCurrentTime,
-              })
-            }
-            onBlur={() => setProgressPreview(null)}
-            onKeyDown={handleProgressKeyDown}
-            onClick={seekFromProgressPointer}
-          >
-            <div
-              className="relative h-full bg-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)] transition-all duration-100 ease-linear"
-              style={{ width: `${safeProgress}%` }}
-            >
-              <div className="absolute bottom-0 end-0 top-0 w-4 bg-gradient-to-r from-transparent to-surface-card/80 rtl:bg-gradient-to-l" />
-            </div>
-
-            <div
-              className={`pointer-events-none absolute top-1/2 h-3 w-3 rounded-full bg-surface-card shadow-[0_0_15px_rgb(var(--color-action-primary-bg-rgb)/0.18)] transition-all duration-200 ${progressPreview ? "scale-100 opacity-100" : "scale-0 opacity-0"}`}
-              style={{
-                left: `${safeProgress}%`,
-                transform: "translate(-50%, -50%)",
+        <DesktopAudioPlayerBar
+          className="hidden lg:block"
+          currentTime={safeCurrentTime}
+          duration={duration}
+          formatTime={formatTime}
+          progressLabel={t("podcast:player.position")}
+          progressValueText={t("podcast:player.positionValue", {
+            current: formatTime(safeCurrentTime),
+            total: formatTime(duration),
+          })}
+          onSeek={seek}
+          leading={
+            <DesktopAudioPlayerIdentity
+              coverUrl={coverImage}
+              isPlaying={isPlaying}
+              title={episode.title}
+              titleLabel={t("podcast:player.episodeTitleA11y")}
+              testId="desktop-podcast-title"
+              subtitle={playbackStatusText || currentFeed?.title}
+              subtitleIsStatus={Boolean(playbackStatusText)}
+            />
+          }
+          playback={
+            <DesktopAudioPlaybackControls
+              isPlaying={isPlaying}
+              isLoading={isLoading}
+              toggleLabel={playbackToggleLabel}
+              backLabel={skipBackLabel}
+              forwardLabel={skipForwardLabel}
+              onBack={() => triggerPodcastSeek("backward")}
+              onForward={() => triggerPodcastSeek("forward")}
+              onToggle={() => {
+                setDesktopSpeedExpandedManually(false);
+                togglePlayPause();
               }}
             />
+          }
+          trailing={
+            <>
+              <button
+                type="button"
+                onClick={handleOpenCurrentList}
+                className={`shrink-0 rounded-full p-2 transition-colors ${
+                  isCurrentListOpen
+                    ? "bg-action-primary-bg/10 text-action-primary-bg"
+                    : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
+                }`}
+                title={t("podcast:currentList.title")}
+                aria-label={t("podcast:player.openList")}
+              >
+                <ListMusic className="w-5 h-5" />
+              </button>
 
-            {progressPreview ? (
-              <>
-                <div
-                  className="pointer-events-none absolute top-1/2 z-10 h-3 w-3 rounded-full border-2 border-surface-card bg-action-primary-bg shadow-lg"
-                  style={{
-                    left: `${progressPreview.percent}%`,
-                    transform: "translate(-50%, -50%)",
-                  }}
-                />
-                <div
-                  role="tooltip"
-                  className="pointer-events-none absolute bottom-full z-20 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md border border-border-default bg-surface-canvas px-2 py-1 font-mono text-xs font-semibold text-text-primary shadow-lg"
-                  style={{
-                    left: `clamp(2rem, ${progressPreview.percent}%, calc(100% - 2rem))`,
-                  }}
-                >
-                  {formatTime(progressPreview.seconds)}
-                </div>
-              </>
-            ) : null}
-          </div>
-
-          <DesktopAudioPlayerBarLayout
-            leading={
-              <>
-                <div className="relative flex-shrink-0">
-                  {coverImage ? (
-                    <CachedImage
-                      src={coverImage}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="h-12 w-12 rounded-md border border-border-default object-cover shadow-lg md:h-14 md:w-14"
-                    />
-                  ) : (
-                    <div className="flex h-12 w-12 items-center justify-center rounded-md border border-border-default bg-surface-raised md:h-14 md:w-14">
-                      <Play className="w-5 h-5 md:w-6 md:h-6 text-action-primary-bg" />
-                    </div>
-                  )}
-                  {isPlaying ? (
-                    <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-border-default bg-surface-canvas">
-                      <div className="w-3 h-3 bg-action-primary-bg rounded-full animate-pulse shadow-[0_0_8px_rgba(var(--color-action-primary-bg-rgb),0.8)]" />
-                    </div>
-                  ) : null}
-                </div>
-
-                <DesktopPodcastTitle
-                  episodeTitle={episode.title}
-                  subtitle={playbackStatusText || currentFeed?.title}
-                  subtitleIsStatus={Boolean(playbackStatusText)}
-                />
-              </>
-            }
-            playback={
-              <DesktopAudioPlaybackControls
-                isPlaying={isPlaying}
-                isLoading={isLoading}
-                toggleLabel={playbackToggleLabel}
-                backLabel={skipBackLabel}
-                forwardLabel={skipForwardLabel}
-                onBack={() => triggerPodcastSeek("backward")}
-                onForward={() => triggerPodcastSeek("forward")}
-                onToggle={() => {
-                  setDesktopSpeedExpandedManually(false);
-                  togglePlayPause();
-                }}
+              <DesktopAudioSpeedControl
+                expanded={isDesktopSpeedExpanded}
+                rateLabel={playbackRateLabel}
+                expandLabel={t("podcast:player.playbackSpeed", {
+                  rate: playbackRateLabel,
+                })}
+                collapseLabel={t("podcast:player.collapseSpeed")}
+                decreaseLabel={t("podcast:player.decreaseSpeed")}
+                increaseLabel={t("podcast:player.increaseSpeed")}
+                canDecrease={canDecreasePlaybackRate}
+                canIncrease={canIncreasePlaybackRate}
+                onExpand={() => setDesktopSpeedExpandedManually(true)}
+                onCollapse={() => setDesktopSpeedExpandedManually(false)}
+                onDecrease={() => stepPlaybackRate(-1)}
+                onIncrease={() => stepPlaybackRate(1)}
               />
-            }
-            trailing={
-              <>
-                <button
-                  type="button"
-                  onClick={handleOpenCurrentList}
-                  className={`shrink-0 rounded-full p-2 transition-colors ${
-                    isCurrentListOpen
-                      ? "bg-action-primary-bg/10 text-action-primary-bg"
-                      : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
-                  }`}
-                  title={t("podcast:currentList.title")}
-                  aria-label={t("podcast:player.openList")}
-                >
-                  <ListMusic className="w-5 h-5" />
-                </button>
 
-                <DesktopAudioSpeedControl
-                  expanded={isDesktopSpeedExpanded}
-                  rateLabel={playbackRateLabel}
-                  expandLabel={t("podcast:player.playbackSpeed", {
-                    rate: playbackRateLabel,
-                  })}
-                  collapseLabel={t("podcast:player.collapseSpeed")}
-                  decreaseLabel={t("podcast:player.decreaseSpeed")}
-                  increaseLabel={t("podcast:player.increaseSpeed")}
-                  canDecrease={canDecreasePlaybackRate}
-                  canIncrease={canIncreasePlaybackRate}
-                  onExpand={() => setDesktopSpeedExpandedManually(true)}
-                  onCollapse={() => setDesktopSpeedExpandedManually(false)}
-                  onDecrease={() => stepPlaybackRate(-1)}
-                  onIncrease={() => stepPlaybackRate(1)}
-                />
+              <button
+                type="button"
+                onClick={toggleLiveCaptions}
+                className={`shrink-0 rounded-full p-2 transition-colors ${
+                  liveCaptionsActive
+                    ? "bg-action-primary-bg/10 text-action-primary-bg"
+                    : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
+                }`}
+                title={liveCaptionButtonTitle}
+                aria-label={liveCaptionButtonLabel}
+                aria-pressed={liveCaptionsActive}
+              >
+                <Captions className="h-5 w-5" />
+              </button>
 
-                <button
-                  type="button"
-                  onClick={toggleLiveCaptions}
-                  className={`shrink-0 rounded-full p-2 transition-colors ${
-                    liveCaptionsActive
-                      ? "bg-action-primary-bg/10 text-action-primary-bg"
-                      : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
-                  }`}
-                  title={liveCaptionButtonTitle}
-                  aria-label={liveCaptionButtonLabel}
-                  aria-pressed={liveCaptionsActive}
-                >
-                  <Captions className="h-5 w-5" />
-                </button>
+              <div className="hidden w-28 shrink-0 text-right font-mono text-xs text-text-muted sm:block">
+                <span className="text-action-primary-bg">
+                  {formatTime(currentTime)}
+                </span>
+                <span className="mx-1">/</span>
+                <span>{formatTime(duration)}</span>
+              </div>
 
-                <div className="hidden w-28 shrink-0 text-right font-mono text-xs text-text-muted sm:block">
-                  <span className="text-action-primary-bg">
-                    {formatTime(currentTime)}
-                  </span>
-                  <span className="mx-1">/</span>
-                  <span>{formatTime(duration)}</span>
-                </div>
-
-                <button
-                  onClick={stop}
-                  className="shrink-0 rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-status-error-fg"
-                  title={t("podcast:player.close")}
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </>
-            }
-          />
-        </div>
+              <button
+                onClick={stop}
+                className="shrink-0 rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-status-error-fg"
+                title={t("podcast:player.close")}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </>
+          }
+        />
       ) : null}
 
       {isCurrentListOpen && episode ? (

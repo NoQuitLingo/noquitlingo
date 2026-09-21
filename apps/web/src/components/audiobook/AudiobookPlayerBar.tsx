@@ -31,8 +31,9 @@ import {
 } from "../../api/audiobook";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import {
+  DesktopAudioPlayerBar,
+  DesktopAudioPlayerIdentity,
   DesktopAudioPlaybackControls,
-  DesktopAudioPlayerBarLayout,
   DesktopAudioSpeedControl,
 } from "../podcast/DesktopAudioPlayerControls";
 import {
@@ -42,7 +43,8 @@ import {
   removeAudiobookDownload,
   subscribeAudiobookDownloads,
 } from "../../utils/audiobookDownloads";
-import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
+import { resolveLargeCoverImageUrl } from "../../utils/coverResource";
+import { resolveCoverImageUrl } from "../../utils/mediaUrl";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import {
   reconcileAudiobookTranscriptionTasks,
@@ -234,11 +236,10 @@ export default function AudiobookPlayerBar() {
     return null;
   }
 
-  const coverUrl = book.cover_image_url
-    ? resolveBackendResourceUrl(book.cover_image_url, {
-        accessTokenFallback: "auto",
-      })
-    : null;
+  const coverUrl =
+    resolveLargeCoverImageUrl(book) ??
+    resolveCoverImageUrl(book.cover_image_url) ??
+    null;
   const errorMessage =
     playback.errorCode === "next_chapter_offline"
       ? t("content:audiobook.nextChapterOffline")
@@ -248,110 +249,94 @@ export default function AudiobookPlayerBar() {
 
   return (
     <>
-      <div className="fixed inset-x-0 bottom-0 z-[70] border-t border-border-default bg-surface-card pb-safe shadow-float">
-        <div className="px-4 pt-2">
-          <input
-            aria-label={t("content:audiobook.seek")}
-            type="range"
-            min={0}
-            max={Math.max(1, playback.durationSeconds)}
-            step={0.1}
-            value={Math.min(
-              playback.positionSeconds,
-              Math.max(1, playback.durationSeconds),
-            )}
-            disabled={!playback.isReady}
-            onChange={(event) => playback.seek(Number(event.target.value))}
-            className="w-full accent-action-primary-bg"
+      <DesktopAudioPlayerBar
+        className="pb-safe"
+        currentTime={playback.positionSeconds}
+        duration={playback.durationSeconds}
+        formatTime={formatClock}
+        progressDisabled={!playback.isReady}
+        progressLabel={t("content:audiobook.seek")}
+        progressValueText={`${formatClock(playback.positionSeconds)} / ${formatClock(playback.durationSeconds)}`}
+        onSeek={playback.seek}
+        leading={
+          <DesktopAudioPlayerIdentity
+            coverFit="contain"
+            coverUrl={coverUrl}
+            isPlaying={playback.isPlaying}
+            title={chapter.title}
+            titleLabel={chapter.title}
+            testId="desktop-audiobook-title"
+            subtitle={errorMessage ?? book.title}
+            subtitleIsStatus={Boolean(errorMessage)}
           />
-        </div>
-        <DesktopAudioPlayerBarLayout
-          leading={
-            <div className="flex min-w-0 items-center gap-3">
-              {coverUrl ? (
-                <img
-                  src={coverUrl}
-                  alt=""
-                  className="hidden h-12 w-9 shrink-0 rounded object-cover sm:block"
-                />
-              ) : null}
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold">
-                  {chapter.title}
-                </p>
-                <p
-                  className={`truncate font-mono text-xs ${
-                    errorMessage ? "text-status-warning-fg" : "text-text-muted"
-                  }`}
-                  role={errorMessage ? "status" : undefined}
-                >
-                  {errorMessage ??
-                    `${formatClock(playback.positionSeconds)} / ${formatClock(playback.durationSeconds)}`}
-                </p>
-              </div>
-            </div>
-          }
-          playback={
-            <DesktopAudioPlaybackControls
-              isPlaying={playback.isPlaying}
-              isLoading={playback.isLoading}
-              disabled={!playback.isReady && !playback.errorCode}
-              toggleLabel={
-                playback.isPlaying
-                  ? t("content:audiobook.pauseAudiobook")
-                  : t("content:audiobook.playAudiobook")
+        }
+        playback={
+          <DesktopAudioPlaybackControls
+            isPlaying={playback.isPlaying}
+            isLoading={playback.isLoading}
+            disabled={!playback.isReady && !playback.errorCode}
+            toggleLabel={
+              playback.isPlaying
+                ? t("content:audiobook.pauseAudiobook")
+                : t("content:audiobook.playAudiobook")
+            }
+            backLabel={t("content:audiobook.skipBack")}
+            forwardLabel={t("content:audiobook.skipForward")}
+            onToggle={playback.errorCode ? playback.retry : playback.toggle}
+            onBack={() => playback.skip(-10)}
+            onForward={() => playback.skip(15)}
+          />
+        }
+        trailing={
+          <>
+            <button
+              type="button"
+              title={t("content:audiobook.chapters")}
+              aria-label={t("content:audiobook.chapters")}
+              onClick={() => setChaptersOpen(true)}
+              className="rounded-full p-2 text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
+            >
+              <ListMusic className="h-5 w-5" />
+            </button>
+            <DesktopAudioSpeedControl
+              expanded={speedExpanded}
+              rateLabel={`${playback.playbackRate.toFixed(2).replace(/0$/, "")}×`}
+              expandLabel={t("content:audiobook.playbackSpeed")}
+              collapseLabel={t("content:audiobook.playbackSpeed")}
+              decreaseLabel={t("content:audiobook.decreaseSpeed")}
+              increaseLabel={t("content:audiobook.increaseSpeed")}
+              canDecrease={speedIndex > 0}
+              canIncrease={speedIndex >= 0 && speedIndex < SPEEDS.length - 1}
+              onExpand={() => setSpeedExpanded(true)}
+              onCollapse={() => setSpeedExpanded(false)}
+              onDecrease={() =>
+                playback.setPlaybackRate(SPEEDS[Math.max(0, speedIndex - 1)])
               }
-              backLabel={t("content:audiobook.skipBack")}
-              forwardLabel={t("content:audiobook.skipForward")}
-              onToggle={playback.errorCode ? playback.retry : playback.toggle}
-              onBack={() => playback.skip(-10)}
-              onForward={() => playback.skip(15)}
+              onIncrease={() =>
+                playback.setPlaybackRate(
+                  SPEEDS[Math.min(SPEEDS.length - 1, speedIndex + 1)],
+                )
+              }
             />
-          }
-          trailing={
-            <>
-              <DesktopAudioSpeedControl
-                expanded={speedExpanded}
-                rateLabel={`${playback.playbackRate.toFixed(2).replace(/0$/, "")}×`}
-                expandLabel={t("content:audiobook.playbackSpeed")}
-                collapseLabel={t("content:audiobook.playbackSpeed")}
-                decreaseLabel={t("content:audiobook.decreaseSpeed")}
-                increaseLabel={t("content:audiobook.increaseSpeed")}
-                canDecrease={speedIndex > 0}
-                canIncrease={speedIndex >= 0 && speedIndex < SPEEDS.length - 1}
-                onExpand={() => setSpeedExpanded(true)}
-                onCollapse={() => setSpeedExpanded(false)}
-                onDecrease={() =>
-                  playback.setPlaybackRate(SPEEDS[Math.max(0, speedIndex - 1)])
-                }
-                onIncrease={() =>
-                  playback.setPlaybackRate(
-                    SPEEDS[Math.min(SPEEDS.length - 1, speedIndex + 1)],
-                  )
-                }
-              />
-              <button
-                type="button"
-                title={t("content:audiobook.chapters")}
-                aria-label={t("content:audiobook.chapters")}
-                onClick={() => setChaptersOpen(true)}
-                className="rounded-full p-2 text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
-              >
-                <ListMusic className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                title={t("podcast:player.closeMiniPlayer")}
-                aria-label={t("podcast:player.closeMiniPlayer")}
-                onClick={playback.stop}
-                className="rounded-full p-2 text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </>
-          }
-        />
-      </div>
+            <div className="hidden w-28 shrink-0 text-right font-mono text-xs text-text-muted sm:block">
+              <span className="text-text-primary">
+                {formatClock(playback.positionSeconds)}
+              </span>
+              <span className="mx-1">/</span>
+              <span>{formatClock(playback.durationSeconds)}</span>
+            </div>
+            <button
+              type="button"
+              title={t("podcast:player.closeMiniPlayer")}
+              aria-label={t("podcast:player.closeMiniPlayer")}
+              onClick={playback.stop}
+              className="rounded-full p-2 text-text-muted hover:bg-surface-raisedHover hover:text-status-error-fg"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </>
+        }
+      />
 
       {chaptersOpen ? (
         <div

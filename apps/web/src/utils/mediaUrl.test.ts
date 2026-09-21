@@ -140,6 +140,30 @@ describe("resolveBackendResourceUrl", () => {
     );
   });
 
+  it("appends token fallback to audiobook covers under a deployment path", () => {
+    localStorage.setItem("access_token", "demo-token");
+
+    expect(
+      resolveBackendResourceUrl(
+        "https://api.example.com/lumora/api/content/audiobook/books/rss-book/cover",
+      ),
+    ).toBe(
+      "https://api.example.com/lumora/api/content/audiobook/books/rss-book/cover?token=demo-token",
+    );
+  });
+
+  it("preserves audiobook cover capability tokens without adding a bearer token", () => {
+    localStorage.setItem("access_token", "demo-token");
+
+    expect(
+      resolveBackendResourceUrl(
+        "/api/content/audiobook/managed-book/cover?media_token=cover-capability",
+      ),
+    ).toBe(
+      "https://api.example.com/api/content/audiobook/managed-book/cover?media_token=cover-capability",
+    );
+  });
+
   it("does not append token fallback to non-asset API URLs in auto mode", () => {
     localStorage.setItem("access_token", "demo-token");
     const url = resolveBackendResourceUrl("/api/podcast/session/ingest-v2");
@@ -180,6 +204,16 @@ describe("buildContentAssetUrl", () => {
 });
 
 describe("resolveCoverImageUrl", () => {
+  it("resolves authenticated audiobook cover paths instead of treating them as base64", () => {
+    localStorage.setItem("access_token", "demo-token");
+
+    expect(
+      resolveCoverImageUrl("/api/content/audiobook/books/rss-book/cover"),
+    ).toBe(
+      "https://api.example.com/api/content/audiobook/books/rss-book/cover?token=demo-token",
+    );
+  });
+
   it("normalizes naked base64 payload into data URL", () => {
     const rawBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAUA";
     const url = resolveCoverImageUrl(rawBase64);

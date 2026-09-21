@@ -12,10 +12,13 @@ interface DialogProps {
   isOpen: boolean;
   onClose: () => void;
   title?: ReactNode;
+  description?: ReactNode;
+  headerLeading?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   maxWidth?: string;
   closeDisabled?: boolean;
+  presentation?: "dialog" | "responsive-sheet";
 }
 
 interface DialogButtonProps {
@@ -41,13 +44,18 @@ export const Dialog = ({
   isOpen,
   onClose,
   title,
+  description,
+  headerLeading,
   children,
   footer,
   maxWidth = "max-w-md",
   closeDisabled = false,
+  presentation = "dialog",
 }: DialogProps) => {
   const { t } = useI18n();
   const titleId = useId();
+  const descriptionId = useId();
+  const isResponsiveSheet = presentation === "responsive-sheet";
   const handleClose = useCallback(() => {
     if (!closeDisabled) onClose();
   }, [closeDisabled, onClose]);
@@ -62,61 +70,101 @@ export const Dialog = ({
   return createPortal(
     <div
       data-lumoralingo-dialog-root="true"
-      className={`fixed inset-0 ${DIALOG_ROOT_Z_CLASS} flex items-center justify-center p-4`}
+      className={`fixed inset-0 ${DIALOG_ROOT_Z_CLASS} flex justify-center ${
+        isResponsiveSheet
+          ? "items-end sm:items-center sm:p-4"
+          : "items-center p-4"
+      }`}
     >
-      {/* Backdrop with blur */}
       <div
-        className="absolute inset-0 bg-action-primary-bg/70 backdrop-blur-md transition-opacity"
+        className={`absolute inset-0 transition-opacity ${
+          isResponsiveSheet
+            ? "bg-text-primary/55 backdrop-blur-sm"
+            : "bg-action-primary-bg/70 backdrop-blur-md"
+        }`}
         onClick={handleClose}
         aria-hidden="true"
       />
 
-      {/* Dialog Content */}
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={title ? undefined : t("common:a11y.dialog")}
         aria-labelledby={title ? titleId : undefined}
+        aria-describedby={description ? descriptionId : undefined}
+        data-dialog-presentation={presentation}
         tabIndex={-1}
-        className={`
-                    relative w-full ${maxWidth}
-                    bg-surface-card border border-border rounded-2xl
-                    shadow-2xl shadow-text-primary/20
-                    flex flex-col max-h-[90vh]
-                    opacity-100 scale-100 animate-in fade-in zoom-in-95 duration-200
-                `}
+        className={`relative flex w-full ${maxWidth} flex-col shadow-2xl opacity-100 animate-in fade-in duration-200 ${
+          isResponsiveSheet
+            ? "max-h-[92dvh] overflow-hidden rounded-t-[28px] border border-border-subtle bg-surface-raised outline-none slide-in-from-bottom-4 sm:rounded-[28px] sm:zoom-in-95"
+            : "max-h-[90vh] scale-100 rounded-2xl border border-border bg-surface-card shadow-text-primary/20 zoom-in-95"
+        }`}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-border p-5">
-          <h2
-            id={titleId}
-            className="text-xl font-semibold text-text-primary tracking-tight"
-          >
-            {title}
-          </h2>
+        <div
+          className={`flex items-center justify-between gap-4 border-b ${
+            isResponsiveSheet
+              ? "border-border-subtle px-5 py-4 sm:px-6 sm:py-5"
+              : "border-border p-5"
+          }`}
+        >
+          {headerLeading}
+          <div className="min-w-0 flex-1">
+            <h2
+              id={titleId}
+              className={
+                isResponsiveSheet
+                  ? "font-serif text-[22px] font-bold leading-7 tracking-tight text-text-primary sm:text-2xl"
+                  : "text-xl font-semibold tracking-tight text-text-primary"
+              }
+            >
+              {title}
+            </h2>
+            {description ? (
+              <p
+                id={descriptionId}
+                className="mt-1 text-sm leading-5 text-text-secondary"
+              >
+                {description}
+              </p>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={handleClose}
             disabled={closeDisabled}
-            className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg disabled:cursor-not-allowed disabled:opacity-50"
+            className={`shrink-0 rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg disabled:cursor-not-allowed disabled:opacity-50 ${
+              isResponsiveSheet
+                ? "flex h-11 w-11 items-center justify-center bg-surface-subtle"
+                : "p-2"
+            }`}
             aria-label={t("common:a11y.closeDialog")}
           >
-            <X className="w-5 h-5" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Body */}
-        <div className="p-6 overflow-y-auto custom-scrollbar">
-          <div className="text-text-secondary leading-relaxed">{children}</div>
+        <div
+          className={`custom-scrollbar min-h-0 flex-1 overflow-y-auto ${
+            isResponsiveSheet
+              ? "px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:pb-6"
+              : "p-6"
+          }`}
+        >
+          <div className="leading-relaxed text-text-secondary">{children}</div>
         </div>
 
-        {/* Footer */}
-        {footer && (
-          <div className="flex justify-end gap-3 rounded-b-2xl border-t border-border bg-surface-raised/80 p-5">
+        {footer ? (
+          <div
+            className={`flex justify-end gap-3 border-t ${
+              isResponsiveSheet
+                ? "border-border-subtle bg-surface-card px-5 py-4 sm:px-6"
+                : "rounded-b-2xl border-border bg-surface-raised/80 p-5"
+            }`}
+          >
             {footer}
           </div>
-        )}
+        ) : null}
       </div>
     </div>,
     document.body,

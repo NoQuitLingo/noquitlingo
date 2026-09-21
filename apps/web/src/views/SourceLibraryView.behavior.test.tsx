@@ -487,6 +487,8 @@ describe("SourceLibraryView", () => {
       expect(screen.getAllByText("Audio Book").length).toBeGreaterThan(0),
     );
     expect(screen.queryByText("Comic One")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add audiobook" }));
+    expect(routerMocks.navigate).toHaveBeenCalledWith("/audiobook?add=1");
     await user.click(screen.getByRole("button", { name: "Organize with AI" }));
     expect(
       screen.getByRole("dialog", { name: "Audio: organize with AI" }),
