@@ -1,6 +1,11 @@
 import { View, ActivityIndicator, Text, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter, Stack } from "expo-router";
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+  Stack,
+} from "expo-router";
 import { usePodcastPreview } from "@lumoralingo/shared";
 import type { PodcastEpisodeProgressFilter } from "@lumoralingo/api";
 import {
@@ -8,7 +13,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { ChevronLeft } from "lucide-react-native";
 import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
@@ -53,6 +58,39 @@ export default function PodcastPreviewScreen() {
     rss_url as string,
     podcastQueryOptions,
   );
+  const previewIdentity =
+    podcastScopeKey && rss_url
+      ? JSON.stringify([podcastScopeKey, rss_url])
+      : null;
+  const lastFocusedPreviewRef = useRef<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!previewIdentity) {
+        lastFocusedPreviewRef.current = null;
+        return;
+      }
+      if (lastFocusedPreviewRef.current !== previewIdentity) {
+        lastFocusedPreviewRef.current = previewIdentity;
+        return;
+      }
+      void refetch();
+    }, [previewIdentity, refetch]),
+  );
+
+  const filteredData = useMemo(() => {
+    if (!data || progressFilter === "all") return data;
+    const showFinished = progressFilter === "finished";
+    const episodes = data.episodes.filter(
+      (episode) => Boolean(episode.is_finished) === showFinished,
+    );
+    return {
+      ...data,
+      episodes,
+      total_episodes: episodes.length,
+    };
+  }, [data, progressFilter]);
+
   useEffect(() => {
     if (!failure) return;
     reportMobileActionFailure(failure, {
@@ -60,7 +98,7 @@ export default function PodcastPreviewScreen() {
     });
   }, [failure]);
 
-  if (hasError) {
+  if (hasError && !data) {
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
@@ -221,7 +259,7 @@ export default function PodcastPreviewScreen() {
       </View>
 
       <PodcastDetailView
-        data={data}
+        data={filteredData}
         progressFilter={progressFilter}
         onProgressFilterChange={setProgressFilter}
         onPlayEpisode={(episode) => {
