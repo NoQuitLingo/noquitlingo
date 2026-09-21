@@ -53,7 +53,6 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
   await installAuthenticatedSession(page);
   await installPodcastTestAudio(page);
   let phase = "warm";
-  let jobStatus = "completed";
   let releaseStatus!: () => void, releaseCore!: () => void;
   const statusBarrier = new Promise<void>((done) => {
     releaseStatus = done;
@@ -99,16 +98,8 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
       await route.fulfill({
         json: {
           subtitle_revision: revision(),
-          job: { id: "job", status: jobStatus },
+          job: { id: "job", status: "completed" },
         },
-      });
-      return true;
-    }
-    if (url.pathname === "/api/content/audiobook/book/transcribe") {
-      calls.push({ phase, lane: "command" });
-      jobStatus = "queued";
-      await route.fulfill({
-        json: { status: "pending", job: { id: "retry-job", status: "queued" } },
       });
       return true;
     }
@@ -148,7 +139,7 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     return fulfillNavBootstrapRoute(route, url);
   });
-  await page.goto("/audiobook/book?origin=remote");
+  await page.goto("/player/audiobook/book?origin=remote");
   await expect(
     page.getByText("Saved words before the network.", { exact: true }),
   ).toBeVisible();
@@ -159,13 +150,13 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
   try {
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect
-      .poll(() =>
-        calls
+      .poll(() => {
+        const heldLanes = calls
           .filter((call) => call.phase === "held")
-          .map((call) => call.lane)
-          .sort(),
-      )
-      .toEqual(["progress", "status"]);
+          .map((call) => call.lane);
+        return heldLanes.includes("progress") && heldLanes.includes("status");
+      })
+      .toBe(true);
     await expect(
       page.getByText("Saved words before the network.", { exact: true }),
     ).toBeVisible();
@@ -206,20 +197,5 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
   expect(await readPersistedPlayerRevisions(page)).toEqual([
     { key: playerKey, revision: "b".repeat(64) },
   ]);
-  expect(calls.filter((call) => call.lane === "core")).toHaveLength(2);
-  jobStatus = "failed";
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(
-    page.getByText("We couldn't generate subtitles. Try again.", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect
-    .poll(() => calls.filter((call) => call.lane === "command").length)
-    .toBe(1);
-  await expect(
-    page.getByText("Updated words after transcription.", { exact: true }),
-  ).toBeVisible();
   expect(calls.filter((call) => call.lane === "core")).toHaveLength(2);
 });

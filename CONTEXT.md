@@ -84,6 +84,28 @@ _Avoid_: DOM node, transient component instance
 
 **Legacy Learning Context** refers only to the removed pre-migration package/API and historical documents. Do not restore it or introduce Current Context, Context Event, Derived Behavior Signal, `recentBehaviors`, or generalized Activity Behavior as separate Consumer products.
 
+## Library Language
+
+**Library**:
+The single user-facing entry point for learning content the learner owns, imports, follows, or can resume. It is navigation and presentation, not one cross-domain storage model.
+_Avoid_: Sources page, generic all-media repository, backend source directory
+
+**Library Category**:
+One domain-owned section of Library: Books, Audiobooks, Podcasts, or Comics. A Category routes to that domain's complete hub and authority.
+_Avoid_: Source type, user collection, partial Home subview
+
+**Library Item**:
+A domain-owned book, audiobook edition, podcast, or comic shown in its Library Category. Its identity and behavior remain defined by the owning domain.
+_Avoid_: Universal cross-media entity, source origin
+
+**Source**:
+The origin or acquisition channel for a Library Item, such as an uploaded file, server folder, operator catalog, or RSS feed. Source belongs in add/manage flows and provenance metadata; it is not a top-level product destination or a synonym for content.
+_Avoid_: Library, Library Category, Library Item
+
+**Collection**:
+A user- or system-defined grouping within one Library Category, such as a book collection. The four top-level Library sections are Categories, not Collections.
+_Avoid_: Library Category, backend source directory
+
 ## Audio Learning Language
 
 **Audiobook Edition**:

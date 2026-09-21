@@ -92,56 +92,12 @@ const sourceSummaryWithAudiobook = () => ({
   },
 });
 
-const readingShelfItem = (
-  itemId: string,
-  title: string,
-  overrides: Record<string, unknown> = {},
-) => ({
-  item_db_id: Array.from(itemId).reduce(
-    (total, character) => total + character.charCodeAt(0),
-    0,
-  ),
-  item_id: itemId,
-  title,
-  item_type: "book",
-  mode_capabilities: { reading: "native", sentence_study: "derivable" },
-  source_format: "epub",
-  index_status: "indexed",
-  ...overrides,
-});
-
-const localReadingLibrary = (
-  items: ReturnType<typeof readingShelfItem>[] = [],
-) => ({
-  schema_version: "1.0",
-  sources: [
-    {
-      source_db_id: 1,
-      source_id: "builtin:reading:local",
-      source_type: "reading",
-      title: "Local Reading Library",
-      items,
-      item_count: items.length,
-      items_limit: 36,
-      items_offset: 0,
-      has_more_items: false,
-    },
-  ],
-});
-
 const navMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   subscribeToPodcast: vi.fn(),
   subscribeContentProgressChanged: vi.fn(),
-  getDownloads: vi.fn(),
-  getEpubCatalog: vi.fn(),
-  getComicCatalog: vi.fn(),
   getContinueItems: vi.fn(),
-  getPracticeToday: vi.fn(),
   getSourceSummary: vi.fn(),
-  getLocalSourceLibrary: vi.fn(),
-  getPodcastFeeds: vi.fn(),
-  getEpubUnitsWithStatus: vi.fn(),
   preloadPodcastRoute: vi.fn(),
 }));
 
@@ -164,17 +120,6 @@ vi.mock("../context/DesktopRuntimeContext", () => ({
   useOptionalDesktopRuntime: () => desktopRuntimeMocks.runtime,
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@lumoralingo/api")>();
-  return {
-    ...actual,
-    sourcesApi: {
-      ...actual.sourcesApi,
-      getLocalSourceLibrary: navMocks.getLocalSourceLibrary,
-    },
-  };
-});
-
 vi.mock("@lumoralingo/shared", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
   return {
@@ -186,14 +131,8 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
 });
 
 vi.mock("../api/navDashboard", () => ({
-  getDownloads: navMocks.getDownloads,
-  getEpubCatalog: navMocks.getEpubCatalog,
-  getComicCatalog: navMocks.getComicCatalog,
   getContinueItems: navMocks.getContinueItems,
-  getPracticeToday: navMocks.getPracticeToday,
   getSourceSummary: navMocks.getSourceSummary,
-  getPodcastFeeds: navMocks.getPodcastFeeds,
-  getEpubUnitsWithStatus: navMocks.getEpubUnitsWithStatus,
 }));
 
 vi.mock("../api/podcast", () => ({
@@ -219,24 +158,13 @@ describe("NavDashboard behavior", () => {
     navMocks.navigate.mockReset();
     navMocks.subscribeToPodcast.mockReset();
     navMocks.subscribeContentProgressChanged.mockReset();
-    navMocks.getDownloads.mockReset();
-    navMocks.getEpubCatalog.mockReset();
-    navMocks.getComicCatalog.mockReset();
     navMocks.getContinueItems.mockReset();
-    navMocks.getPracticeToday.mockReset();
     navMocks.getSourceSummary.mockReset();
-    navMocks.getLocalSourceLibrary.mockReset();
-    navMocks.getPodcastFeeds.mockReset();
-    navMocks.getEpubUnitsWithStatus.mockReset();
     navMocks.preloadPodcastRoute.mockReset();
     desktopRuntimeMocks.runtime = null;
 
     navMocks.subscribeContentProgressChanged.mockReturnValue(() => undefined);
     navMocks.preloadPodcastRoute.mockResolvedValue(undefined);
-    navMocks.getDownloads.mockResolvedValue({ items: [] });
-    navMocks.getEpubCatalog.mockResolvedValue({ items: [] });
-    navMocks.getComicCatalog.mockResolvedValue({ items: [] });
-    navMocks.getPodcastFeeds.mockResolvedValue({ items: [] });
     navMocks.getSourceSummary.mockResolvedValue({
       schema_version: "1.0",
       collections: {
@@ -246,8 +174,6 @@ describe("NavDashboard behavior", () => {
         "visual-reading": { count: 0, previews: [] },
       },
     });
-    navMocks.getLocalSourceLibrary.mockResolvedValue(localReadingLibrary());
-    navMocks.getEpubUnitsWithStatus.mockResolvedValue({ units: [] });
     navMocks.getContinueItems.mockResolvedValue({
       items: [
         {
@@ -265,25 +191,6 @@ describe("NavDashboard behavior", () => {
         },
       ],
     });
-    navMocks.getPracticeToday.mockResolvedValue({
-      day: {
-        id: 1,
-        local_date: "2026-05-11",
-        timezone: "UTC",
-        status: "active",
-        session_count: 0,
-        total_minutes: 0,
-        sessions: [],
-      },
-      settings: {
-        user_id: "u1",
-        feedback_mode: "bilingual",
-        difficulty_preference: "auto",
-        reflection_prompt_enabled: true,
-        skeleton_hints_enabled: true,
-      },
-      active_session: null,
-    });
   });
 
   it("opens the unified audiobook hub from the Home collection", async () => {
@@ -297,13 +204,13 @@ describe("NavDashboard behavior", () => {
     );
 
     await user.click(
-      await screen.findByRole("button", { name: "Open Audiobook Sources" }),
+      await screen.findByRole("button", { name: "Open Audiobooks" }),
     );
 
     expect(navMocks.navigate).toHaveBeenCalledWith("/audiobook");
   });
 
-  it("refreshes only Reading Sources when an upload batch completes", async () => {
+  it("refreshes only Books when an upload batch completes", async () => {
     navMocks.getSourceSummary
       .mockResolvedValueOnce(emptySourceSummary())
       .mockResolvedValueOnce(sourceSummaryWithReadingPreviews());
@@ -314,7 +221,7 @@ describe("NavDashboard behavior", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Reading Sources");
+    await screen.findByText("Books");
     await waitFor(() =>
       expect(navMocks.getSourceSummary).toHaveBeenCalledTimes(1),
     );
@@ -506,7 +413,6 @@ describe("NavDashboard behavior", () => {
       expect(navMocks.getContinueItems).toHaveBeenCalled();
     });
     expect(screen.queryByText("Today Practice")).not.toBeInTheDocument();
-    expect(navMocks.getPracticeToday).not.toHaveBeenCalled();
   });
 
   it("prioritizes the first continue cover that actually has artwork", async () => {
@@ -555,9 +461,6 @@ describe("NavDashboard behavior", () => {
         ),
       ).not.toBeNull();
     });
-    expect(navMocks.getComicCatalog).not.toHaveBeenCalled();
-    expect(navMocks.getPodcastFeeds).not.toHaveBeenCalled();
-
     const cover = container.querySelector<HTMLImageElement>(
       'img[src*="065eafb32f935ab9"]',
     );
@@ -602,10 +505,8 @@ describe("NavDashboard behavior", () => {
       container.querySelector<HTMLImageElement>('img[src*="stale-cover"]'),
     ).not.toBeNull();
 
-    await user.click(screen.getByRole("button", { name: /Reading Sources/i }));
-    expect(
-      await screen.findByRole("heading", { name: "Reading Sources" }),
-    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Open Books/i }));
+    expect(navMocks.navigate).toHaveBeenCalledWith("/library");
 
     await user.click(screen.getByRole("button", { name: "Home" }));
 
@@ -625,367 +526,29 @@ describe("NavDashboard behavior", () => {
     windowScrollTo.mockRestore();
   });
 
-  it("prioritizes the first reading collection cover on direct collection load", async () => {
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getLocalSourceLibrary.mockResolvedValue(
-      localReadingLibrary([
-        readingShelfItem("065eafb32f935ab9", "Atlantic March 2026", {
-          cover: {
-            thumbnail_url:
-              "/api/content/asset?source_id=epub%3A065eafb32f935ab9%3A0&path=cover.jpg",
-          },
-        }),
-      ]),
-    );
-
-    const { container } = render(
-      <MemoryRouter initialEntries={["/nav?collection=reading"]}>
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    await screen.findByText("Reading Sources");
-    await waitFor(() => {
-      expect(navMocks.getLocalSourceLibrary).toHaveBeenCalledWith(
-        {
-          sourceId: "builtin:reading:local",
-          itemsLimit: 36,
-          itemsOffset: 0,
-          includeCollections: false,
-        },
-        expect.any(AbortSignal),
-      );
-    });
-    await waitFor(() => {
-      expect(
-        container.querySelector<HTMLImageElement>(
-          'img[src*="065eafb32f935ab9"]',
-        ),
-      ).not.toBeNull();
-    });
-    const cover = container.querySelector<HTMLImageElement>(
-      'img[src*="065eafb32f935ab9"]',
-    );
-    expect(cover).not.toBeNull();
-    expect(cover).toHaveAttribute("loading", "eager");
-    expect(cover).toHaveAttribute("fetchpriority", "high");
-  });
-
-  it("requests one bounded local shelf page for reading collection details", async () => {
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getLocalSourceLibrary.mockResolvedValue(
-      localReadingLibrary([readingShelfItem("local-book", "Local Book")]),
-    );
-
-    render(
-      <MemoryRouter initialEntries={["/nav?collection=reading"]}>
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    const collectionHeading = await screen.findByRole("heading", {
-      name: "Reading Sources",
-    });
-    expect(collectionHeading).toHaveTextContent(/^Reading Sources$/);
-    await waitFor(() => {
-      expect(screen.getAllByText("Local Book").length).toBeGreaterThan(0);
-    });
-    expect(navMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
-    expect(navMocks.getLocalSourceLibrary).toHaveBeenCalledWith(
-      {
-        sourceId: "builtin:reading:local",
-        itemsLimit: 36,
-        itemsOffset: 0,
-        includeCollections: false,
-      },
-      expect.any(AbortSignal),
-    );
-    expect(navMocks.getEpubCatalog).not.toHaveBeenCalled();
-    expect(navMocks.getSourceSummary).not.toHaveBeenCalledWith({
-      collection: "reading",
-      previewLimit: 5000,
-    });
-  });
-
-  it("restores the Reading Sources scroll position after returning from a book", async () => {
-    const user = userEvent.setup();
-    const windowScrollTo = vi
-      .spyOn(window, "scrollTo")
-      .mockImplementation(() => undefined);
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getSourceSummary.mockResolvedValue(
-      sourceSummaryWithReadingPreviews(),
-    );
-    navMocks.getLocalSourceLibrary.mockResolvedValue(
-      localReadingLibrary([
-        readingShelfItem("book-one", "Book One"),
-        readingShelfItem("book-two", "Book Two"),
-      ]),
-    );
-
-    const { container } = render(
-      <MemoryRouter initialEntries={["/nav?collection=reading"]}>
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    await waitFor(() => {
-      expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
-    });
-    const scrollRoot = container.querySelector<HTMLDivElement>(
-      '[data-testid="nav-dashboard-scroll-root"]',
-    );
-    expect(scrollRoot).not.toBeNull();
-    if (!scrollRoot) return;
-
-    Object.defineProperty(scrollRoot, "scrollTop", {
-      configurable: true,
-      value: 640,
-      writable: true,
-    });
-    const scrollTo = vi.fn((options?: ScrollToOptions) => {
-      scrollRoot.scrollTop = options?.top ?? 0;
-    });
-    Object.defineProperty(scrollRoot, "scrollTo", {
-      configurable: true,
-      value: scrollTo,
-    });
-
-    await user.click(screen.getByRole("button", { name: /Book One/i }));
-    expect(
-      await screen.findByRole("button", { name: /Back to Sources/i }),
-    ).toBeVisible();
-    expect(scrollRoot.scrollTop).toBe(0);
-
-    await user.click(screen.getByRole("button", { name: /Back to Sources/i }));
-    expect(
-      await screen.findByRole("heading", { name: "Reading Sources" }),
-    ).toBeVisible();
-    windowScrollTo.mockRestore();
-
-    expect(scrollRoot.scrollTop).toBe(640);
-  });
-
-  it("keeps collection loading visible while collection details are still loading", async () => {
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    const detailPage = createDeferred<ReturnType<typeof localReadingLibrary>>();
-    navMocks.getLocalSourceLibrary.mockReturnValue(detailPage.promise);
-
-    render(
-      <MemoryRouter initialEntries={["/nav?collection=reading"]}>
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    await waitFor(() => {
-      expect(navMocks.getLocalSourceLibrary).toHaveBeenCalled();
-    });
-    expect(
-      screen.getByRole("status", { name: /loading reading sources/i }),
-    ).toBeVisible();
-
-    detailPage.resolve(
-      localReadingLibrary([
-        readingShelfItem("065eafb32f935ab9", "Atlantic March 2026"),
-      ]),
-    );
-    await waitFor(() => {
-      expect(screen.getAllByText("Atlantic March 2026").length).toBeGreaterThan(
-        0,
-      );
-    });
-  });
-
-  it("shows collection loading instead of the home skeleton when Reading Sources opens before home critical data finishes", async () => {
-    const critical = createDeferred<{ items: unknown[] }>();
-    navMocks.getContinueItems.mockReturnValue(critical.promise);
-    const detailPage = createDeferred<ReturnType<typeof localReadingLibrary>>();
-    navMocks.getLocalSourceLibrary.mockReturnValue(detailPage.promise);
-
-    render(
-      <MemoryRouter initialEntries={["/nav?collection=reading"]}>
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    expect(await screen.findByText("Reading Sources")).toBeVisible();
-    expect(
-      screen.getByRole("status", { name: /loading reading sources/i }),
-    ).toBeVisible();
-    expect(
-      screen.queryByRole("status", { name: /loading home dashboard/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("status", { name: /loading source collections/i }),
-    ).not.toBeInTheDocument();
-  });
-
   it.each([
-    {
-      route: "/nav?collection=reading",
-      title: "Reading Sources",
-      label: /loading reading sources/i,
-      setup: () => {
-        const detailPage =
-          createDeferred<ReturnType<typeof localReadingLibrary>>();
-        navMocks.getLocalSourceLibrary.mockReturnValue(detailPage.promise);
-      },
-    },
-    {
-      route: "/nav?collection=audiobook",
-      title: "Audiobook Sources",
-      label: /loading audiobook sources/i,
-      setup: () => {
-        const detailSummary =
-          createDeferred<ReturnType<typeof emptySourceSummary>>();
-        navMocks.getSourceSummary.mockImplementation(
-          async (options?: { collection?: string; previewLimit?: number }) => {
-            if (options?.collection === "audiobook") {
-              return detailSummary.promise;
-            }
-            return emptySourceSummary();
-          },
-        );
-      },
-    },
-    {
-      route: "/nav?collection=visual-reading",
-      title: "Visual Reading",
-      label: /loading visual reading sources/i,
-      setup: () => {
-        const detailSummary =
-          createDeferred<ReturnType<typeof emptySourceSummary>>();
-        navMocks.getSourceSummary.mockImplementation(
-          async (options?: { collection?: string; previewLimit?: number }) => {
-            if (options?.collection === "visual-reading") {
-              return detailSummary.promise;
-            }
-            return emptySourceSummary();
-          },
-        );
-      },
-    },
+    ["Books", "/library"],
+    ["Audiobooks", "/audiobook"],
+    ["Podcasts", "/podcast"],
+    ["Comics", "/comic"],
   ])(
-    "shows collection-specific loading for $title direct loads",
-    async ({ route, title, label, setup }) => {
-      navMocks.getContinueItems.mockResolvedValue({ items: [] });
-      setup();
+    "opens the %s domain hub from its Home category header",
+    async (title, path) => {
+      const user = userEvent.setup();
 
       render(
-        <MemoryRouter initialEntries={[route]}>
+        <MemoryRouter initialEntries={["/nav"]}>
           <NavDashboard />
         </MemoryRouter>,
       );
 
-      expect(await screen.findByText(title)).toBeVisible();
-      expect(screen.getByRole("status", { name: label })).toBeVisible();
-      expect(
-        screen.queryByRole("status", { name: /loading source collections/i }),
-      ).not.toBeInTheDocument();
+      await user.click(
+        (await screen.findAllByRole("button", { name: `Open ${title}` }))[0]!,
+      );
+
+      expect(navMocks.navigate).toHaveBeenCalledWith(path);
     },
   );
-
-  it("uses podcast hub opening instead of book-source skeletons for Podcast Sources", async () => {
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-
-    render(
-      <MemoryRouter initialEntries={["/nav?collection=podcast"]}>
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    expect(await screen.findByText("Opening Podcast Sources")).toBeVisible();
-    expect(
-      screen.queryByRole("status", { name: /loading reading sources/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("status", { name: /loading audiobook sources/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("status", { name: /loading visual reading sources/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("status", { name: /loading sources/i }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("links empty Reading Sources to the source library", async () => {
-    const user = userEvent.setup();
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
-
-    render(
-      <MemoryRouter initialEntries={["/nav?collection=reading"]}>
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    expect(await screen.findByText("No sources found")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /Open Sources/i }));
-
-    expect(navMocks.navigate).toHaveBeenCalledWith("/sources");
-  });
-
-  it("switches from the home Reading Sources card to source-card loading", async () => {
-    const user = userEvent.setup();
-    const windowScrollTo = vi
-      .spyOn(window, "scrollTo")
-      .mockImplementation(() => undefined);
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    const detailPage = createDeferred<ReturnType<typeof localReadingLibrary>>();
-    navMocks.getSourceSummary.mockResolvedValue(
-      sourceSummaryWithCountsButNoPreviews(),
-    );
-    navMocks.getLocalSourceLibrary.mockReturnValue(detailPage.promise);
-
-    render(
-      <MemoryRouter>
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    await user.click(
-      await screen.findByRole("button", { name: /open reading sources/i }),
-    );
-
-    expect(
-      await screen.findByRole("heading", { name: "Reading Sources" }),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("status", { name: /loading reading sources/i }),
-    ).toBeVisible();
-    expect(
-      screen.queryByRole("status", { name: /loading source collections/i }),
-    ).not.toBeInTheDocument();
-    windowScrollTo.mockRestore();
-  });
-
-  it("opens a collection from the home collection strip header", async () => {
-    const user = userEvent.setup();
-    const windowScrollTo = vi
-      .spyOn(window, "scrollTo")
-      .mockImplementation(() => undefined);
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getSourceSummary.mockResolvedValue(
-      sourceSummaryWithReadingPreviews(),
-    );
-
-    render(
-      <MemoryRouter>
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    expect((await screen.findAllByText("Book One")).length).toBeGreaterThan(0);
-    await user.click(
-      screen.getByRole("button", { name: /open reading sources/i }),
-    );
-
-    expect(
-      await screen.findByRole("heading", { name: "Reading Sources" }),
-    ).toBeVisible();
-    windowScrollTo.mockRestore();
-  });
 
   it("omits the Explore Collections heading above home source strips", async () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
@@ -999,7 +562,7 @@ describe("NavDashboard behavior", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByRole("button", { name: /open reading sources/i });
+    await screen.findByRole("button", { name: /open books/i });
     expect(screen.queryByText("Explore Collections")).not.toBeInTheDocument();
   });
 
@@ -1023,7 +586,7 @@ describe("NavDashboard behavior", () => {
       screen.queryByText("Pick up where you left off."),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Open Reading Sources/i }),
+      screen.queryByRole("button", { name: /Open Books/i }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/Add an audiobook/i)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Find a podcast" }));
@@ -1052,7 +615,7 @@ describe("NavDashboard behavior", () => {
         reads,
       ),
     );
-    expect(navMocks.navigate).not.toHaveBeenCalledWith("/sources");
+    expect(navMocks.navigate).not.toHaveBeenCalledWith("/library");
     expect(screen.getByRole("progressbar")).toHaveAttribute(
       "aria-valuenow",
       "0",
@@ -1076,12 +639,10 @@ describe("NavDashboard behavior", () => {
     );
     expect(screen.getByRole("button", { name: "Book One" })).toBeVisible();
     expect(
-      screen.queryByRole("button", { name: /Open Podcast Sources/i }),
+      screen.queryByRole("button", { name: /Open Podcasts/i }),
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Open your library" }));
-    expect(
-      await screen.findByRole("heading", { name: "Reading Sources" }),
-    ).toBeVisible();
+    expect(navMocks.navigate).toHaveBeenCalledWith("/library");
   });
 
   it("never shows new-user setup while source inventory is unresolved or failed", async () => {
@@ -1106,7 +667,7 @@ describe("NavDashboard behavior", () => {
         <NavDashboard />
       </MemoryRouter>,
     );
-    expect(await screen.findByText("Sources unavailable")).toBeVisible();
+    expect(await screen.findByText("Library unavailable")).toBeVisible();
     expect(
       screen.queryByRole("heading", { name: "Setup guide" }),
     ).not.toBeInTheDocument();
@@ -1132,21 +693,19 @@ describe("NavDashboard behavior", () => {
     );
 
     const browseReading = await screen.findByRole("button", {
-      name: /Browse all Reading Sources/i,
+      name: /Browse all Books/i,
     });
-    expect(screen.getByText(/1 source available/i)).toBeVisible();
+    expect(screen.getByText(/1 item available/i)).toBeVisible();
     expect(
       screen.queryByText(/Add an EPUB for reading and sentence study/i),
     ).not.toBeInTheDocument();
 
     await user.click(browseReading);
-    expect(
-      await screen.findByRole("heading", { name: "Reading Sources" }),
-    ).toBeVisible();
+    expect(navMocks.navigate).toHaveBeenCalledWith("/library");
     windowScrollTo.mockRestore();
   });
 
-  it("shows icon-only hub hints for Podcast Sources on the home strips", async () => {
+  it("shows icon-only hub hints for Podcasts on the home strips", async () => {
     navMocks.getSourceSummary.mockResolvedValue(
       sourceSummaryWithReadingPreviews(),
     );
@@ -1157,7 +716,7 @@ describe("NavDashboard behavior", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByRole("button", { name: /open podcast sources/i });
+    await screen.findByRole("button", { name: /open podcasts/i });
     expect(screen.getByTestId("collection-hub-hints-podcast")).toBeVisible();
     expect(screen.queryByTestId("collection-hub-hints-reading")).toBeNull();
   });
@@ -1178,16 +737,14 @@ describe("NavDashboard behavior", () => {
     );
 
     const openButton = await screen.findByRole("button", {
-      name: /open reading sources/i,
+      name: /open books/i,
     });
     const chevron = openButton.querySelector("svg");
 
     expect(chevron).not.toBeNull();
     fireEvent.click(chevron as SVGElement);
 
-    expect(
-      await screen.findByRole("heading", { name: "Reading Sources" }),
-    ).toBeVisible();
+    expect(navMocks.navigate).toHaveBeenCalledWith("/library");
     windowScrollTo.mockRestore();
   });
 
@@ -1203,7 +760,7 @@ describe("NavDashboard behavior", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByRole("button", { name: /open reading sources/i });
+    await screen.findByRole("button", { name: /open books/i });
     expect(navMocks.getSourceSummary).toHaveBeenCalledWith(
       { previewLimit: 12 },
       expect.objectContaining({
@@ -1456,9 +1013,7 @@ describe("NavDashboard behavior", () => {
     fireEvent.touchMove(rail, { touches: [{ clientX: 0, clientY: 20 }] });
     fireEvent.touchEnd(rail);
 
-    expect(
-      await screen.findByRole("heading", { name: "Reading Sources" }),
-    ).toBeVisible();
+    expect(navMocks.navigate).toHaveBeenCalledWith("/library");
     windowScrollTo.mockRestore();
   });
 
@@ -1557,7 +1112,7 @@ describe("NavDashboard behavior", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByRole("button", { name: /open reading sources/i });
+    await screen.findByRole("button", { name: /open books/i });
     const rail = screen.getByTestId("collection-strip-rail-reading");
     const scrollTo = vi.fn();
     Object.defineProperty(rail, "scrollLeft", {
@@ -1579,7 +1134,7 @@ describe("NavDashboard behavior", () => {
 
     fireEvent.scroll(rail);
     const rightButton = screen.getByRole("button", {
-      name: /scroll reading sources right/i,
+      name: /scroll books right/i,
     });
     expect(rightButton.className).toContain("h-[156px]");
     expect(rightButton.className).toContain("sm:h-[192px]");
@@ -1604,7 +1159,7 @@ describe("NavDashboard behavior", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByRole("button", { name: /open reading sources/i });
+    await screen.findByRole("button", { name: /open books/i });
     const rail = screen.getByTestId("collection-strip-rail-reading");
     const scrollTo = vi.fn();
     Object.defineProperty(rail, "scrollLeft", {
@@ -1626,7 +1181,7 @@ describe("NavDashboard behavior", () => {
 
     fireEvent.scroll(rail);
     await user.click(
-      screen.getByRole("button", { name: /scroll reading sources right/i }),
+      screen.getByRole("button", { name: /scroll books right/i }),
     );
 
     expect(scrollTo).toHaveBeenCalledWith({
@@ -1648,7 +1203,7 @@ describe("NavDashboard behavior", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByRole("button", { name: /open reading sources/i });
+    await screen.findByRole("button", { name: /open books/i });
     const rail = screen.getByTestId("collection-strip-rail-reading");
     const scrollTo = vi.fn();
     Object.defineProperty(rail, "scrollLeft", {
@@ -1670,14 +1225,12 @@ describe("NavDashboard behavior", () => {
 
     fireEvent.scroll(rail);
     await user.click(
-      screen.getByRole("button", { name: /scroll reading sources right/i }),
+      screen.getByRole("button", { name: /scroll books right/i }),
     );
 
+    expect(screen.queryByRole("button", { name: /enter books/i })).toBeNull();
     expect(
-      screen.queryByRole("button", { name: /enter reading sources/i }),
-    ).toBeNull();
-    expect(
-      screen.getByRole("button", { name: /scroll reading sources right/i }),
+      screen.getByRole("button", { name: /scroll books right/i }),
     ).toBeVisible();
 
     Object.defineProperty(rail, "scrollLeft", {
@@ -1686,9 +1239,7 @@ describe("NavDashboard behavior", () => {
     });
     fireEvent.scroll(rail);
 
-    expect(
-      screen.getByRole("button", { name: /enter reading sources/i }),
-    ).toBeVisible();
+    expect(screen.getByRole("button", { name: /enter books/i })).toBeVisible();
   });
 
   it("shows an enter collection control when a desktop strip reaches the end", async () => {
@@ -1707,7 +1258,7 @@ describe("NavDashboard behavior", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByRole("button", { name: /open reading sources/i });
+    await screen.findByRole("button", { name: /open books/i });
     const rail = screen.getByTestId("collection-strip-rail-reading");
     Object.defineProperty(rail, "scrollLeft", {
       configurable: true,
@@ -1724,7 +1275,7 @@ describe("NavDashboard behavior", () => {
 
     fireEvent.scroll(rail);
     const enterButton = screen.getByRole("button", {
-      name: /enter reading sources/i,
+      name: /enter books/i,
     });
     expect(enterButton.className).toContain("bg-[linear-gradient(90deg");
     expect(enterButton.className).not.toContain("surface-canvas");
@@ -1736,9 +1287,7 @@ describe("NavDashboard behavior", () => {
     expect(enterButton.className).toContain("translate-x-0");
     await user.click(enterButton);
 
-    expect(
-      await screen.findByRole("heading", { name: "Reading Sources" }),
-    ).toBeVisible();
+    expect(navMocks.navigate).toHaveBeenCalledWith("/library");
     windowScrollTo.mockRestore();
   });
 
@@ -1754,139 +1303,10 @@ describe("NavDashboard behavior", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByRole("button", { name: /open reading sources/i });
+    await screen.findByRole("button", { name: /open books/i });
     const rail = screen.getByTestId("collection-strip-rail-reading");
 
     expect(rail.className).toContain("touch-auto");
     expect(rail.className).not.toContain("touch-pan-x");
-  });
-
-  it("shows source loading state for direct source links until the exact shelf item is available", async () => {
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    const detailPage = createDeferred<ReturnType<typeof localReadingLibrary>>();
-    navMocks.getLocalSourceLibrary.mockReturnValue(detailPage.promise);
-
-    render(
-      <MemoryRouter
-        initialEntries={[
-          "/nav?collection=reading&source=epub:902:065eafb32f935ab9",
-        ]}
-      >
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    await waitFor(() => {
-      expect(navMocks.getLocalSourceLibrary).toHaveBeenCalledWith(
-        expect.objectContaining({ itemId: "065eafb32f935ab9" }),
-        expect.any(AbortSignal),
-      );
-    });
-    expect(
-      screen.getByRole("status", { name: /loading reading sources/i }),
-    ).toBeVisible();
-
-    detailPage.resolve(
-      localReadingLibrary([
-        readingShelfItem("065eafb32f935ab9", "Atlantic March 2026"),
-      ]),
-    );
-    expect(await screen.findByText("Study Modes")).toBeVisible();
-  });
-
-  it("shows a source problem instead of study modes when EPUB detail loading fails", async () => {
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getLocalSourceLibrary.mockResolvedValue(
-      localReadingLibrary([readingShelfItem("local-book-drm", "DRM Book")]),
-    );
-    navMocks.getEpubUnitsWithStatus.mockRejectedValue(
-      new Error("Local book conversion failed"),
-    );
-
-    render(
-      <MemoryRouter
-        initialEntries={[
-          "/nav?collection=reading&source=epub:902:local-book-drm",
-        ]}
-      >
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    expect(await screen.findByText("Source unavailable")).toBeVisible();
-    expect(
-      screen.getAllByText("We couldn't load this book's details. Try again.")
-        .length,
-    ).toBeGreaterThan(0);
-    expect(screen.queryByText("Local book conversion failed")).toBeNull();
-    expect(screen.queryByText("Immersive Reading")).not.toBeInTheDocument();
-  });
-
-  it("does not request EPUB unit status for a known problem source", async () => {
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getLocalSourceLibrary.mockResolvedValue(
-      localReadingLibrary([
-        readingShelfItem("local-book-drm", "DRM Book", {
-          mode_capabilities: {
-            reading: "derivable",
-            sentence_study: "derivable",
-          },
-          source_format: "azw3",
-          index_status: "failed",
-          index_error: "AZW3 DRM blocked. Import a DRM-free EPUB instead.",
-        }),
-      ]),
-    );
-
-    render(
-      <MemoryRouter
-        initialEntries={[
-          "/nav?collection=reading&source=epub:902:local-book-drm",
-        ]}
-      >
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    expect(await screen.findByText("Source unavailable")).toBeVisible();
-    expect(navMocks.getEpubUnitsWithStatus).not.toHaveBeenCalled();
-  });
-
-  it("prioritizes the active source cover on direct source load", async () => {
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getLocalSourceLibrary.mockResolvedValue(
-      localReadingLibrary([
-        readingShelfItem("065eafb32f935ab9", "Atlantic March 2026", {
-          cover: {
-            thumbnail_url:
-              "/api/content/asset?source_id=epub%3A065eafb32f935ab9%3A0&path=cover.jpg",
-          },
-        }),
-      ]),
-    );
-
-    const { container } = render(
-      <MemoryRouter
-        initialEntries={[
-          "/nav?collection=reading&source=epub:903:065eafb32f935ab9",
-        ]}
-      >
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-
-    await screen.findByText("Study Modes");
-    await waitFor(() => {
-      expect(
-        container.querySelector<HTMLImageElement>(
-          'img[src*="065eafb32f935ab9"]',
-        ),
-      ).not.toBeNull();
-    });
-    const cover = container.querySelector<HTMLImageElement>(
-      'img[src*="065eafb32f935ab9"]',
-    );
-    expect(cover).toHaveAttribute("loading", "eager");
-    expect(cover).toHaveAttribute("fetchpriority", "high");
   });
 });

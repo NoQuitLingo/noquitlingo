@@ -225,7 +225,7 @@ for (const validation of [
         window as typeof window & { coverPaintProbe: typeof state }
       ).coverPaintProbe = state;
       const sample = () => {
-        if (["/nav", "/sources"].includes(location.pathname)) {
+        if (["/nav", "/library"].includes(location.pathname)) {
           for (const image of document.querySelectorAll<HTMLImageElement>(
             "img.object-cover",
           )) {
@@ -250,7 +250,7 @@ for (const validation of [
       };
       state.frame = requestAnimationFrame(sample);
     });
-    for (const destination of ["Home", "Sources", "Home"] as const) {
+    for (const destination of ["Home", "Library", "Home"] as const) {
       await page.getByRole("button", { name: "Settings", exact: true }).click();
       await expect(page).toHaveURL(/\/settings/);
       await expect(local).toHaveCount(0);
@@ -258,7 +258,7 @@ for (const validation of [
         .getByRole("button", { name: destination, exact: true })
         .click();
       await expect(page).toHaveURL(
-        destination === "Home" ? /\/nav/ : /\/sources/,
+        destination === "Home" ? /\/nav/ : /\/library/,
       );
       await expect(local).toHaveAttribute("src", warmUri!);
       await expect(local).toBeVisible();

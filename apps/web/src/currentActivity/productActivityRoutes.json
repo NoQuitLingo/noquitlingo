@@ -30,12 +30,12 @@
       "detailSourceId": "web:nav-dashboard"
     },
     {
-      "id": "library.sources",
-      "path": "/sources",
+      "id": "library.books",
+      "path": "/library",
       "domain": "library",
       "activity": "browsing",
-      "journey": "browse_and_open_sources",
-      "title": "Source library",
+      "journey": "browse_and_open_books",
+      "title": "Books library",
       "priority": 25,
       "detailSourceId": "web:source-library"
     },

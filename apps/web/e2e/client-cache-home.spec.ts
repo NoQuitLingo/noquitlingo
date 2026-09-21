@@ -180,7 +180,7 @@ test("home JSON survives a page restart, paints before delayed validation, and r
   ).toHaveCount(0);
 });
 
-test("an eight-hour-old Home restores sources without collapsing pending Continue", async ({
+test("an eight-hour-old Home restores sources while Continue validation remains pending", async ({
   page,
 }, testInfo) => {
   // Measure layout, not the intentional navigation entrance's transient transform.
@@ -293,7 +293,7 @@ test("an eight-hour-old Home restores sources without collapsing pending Continu
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/settings/);
   await page.clock.setFixedTime(
-    (await readResumeValidatedAt(page)) + 8 * 60 * 60_000,
+    (await readResumeValidatedAt(page)) + 8 * 60 * 60_000 + 60_000,
   );
   refreshing = true;
   try {
@@ -309,14 +309,18 @@ test("an eight-hour-old Home restores sources without collapsing pending Continu
     await expect(
       page.getByRole("heading", { name: "Home", exact: true }),
     ).toHaveCount(0);
+    // Depending on hydration timing, stale-while-revalidate may retain the
+    // previous Continue rail or replace it with its skeleton. Both preserve
+    // the section while the independent source shelf stays interactive.
     await expect(
-      page.getByRole("status", { name: "Loading home dashboard" }),
+      page
+        .locator(
+          '[data-testid="continue-items-rail"], [data-skeleton-section="continue"]',
+        )
+        .first(),
     ).toBeVisible();
-    await expect(
-      page.getByText("Cached Resume Chapter", { exact: true }),
-    ).toHaveCount(0);
     const sourceHeading = page.getByRole("button", {
-      name: "Open Reading Sources",
+      name: "Open Books",
       exact: true,
     });
     const top = (await sourceHeading.boundingBox())!.y;

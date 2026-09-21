@@ -1,8 +1,8 @@
 {
   "library": {
-    "title": "本地资料库",
-    "subtitle": "浏览本地内容。",
-    "activityTitle": "资源库",
+    "title": "书籍",
+    "subtitle": "阅读和整理你的书籍。",
+    "activityTitle": "书籍资料库",
     "generatedCover": {
       "accessibility": "{{title}} 的生成封面，类型为{{kind}}",
       "kinds": {
@@ -127,8 +127,8 @@
     },
     "empty": {
       "shelf": "这个资源书架中还没有项目。",
-      "sourcesTitle": "没有本地资料库资源",
-      "sourcesMessage": "导入本地文本，或将内容添加到已配置的本地资料库文件夹，然后刷新书架。"
+      "sourcesTitle": "还没有书籍",
+      "sourcesMessage": "添加 EPUB 或 PDF，然后刷新书架。"
     },
     "a11y": {
       "sourceShelves": "资源书架",
@@ -139,8 +139,8 @@
       "shelfItems": "{{title}}书架中的项目"
     },
     "errors": {
-      "sourcesTitle": "资源暂不可用",
-      "sourcesMessage": "无法加载你的资源，请重试。",
+      "sourcesTitle": "书籍暂不可用",
+      "sourcesMessage": "无法加载你的书籍，请重试。",
       "itemsTitle": "书架项目暂不可用",
       "itemsMessage": "无法加载更多书架项目，请重试。",
       "searchTitle": "搜索暂不可用",

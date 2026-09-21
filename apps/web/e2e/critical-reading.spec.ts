@@ -610,11 +610,9 @@ test("source library opens a local book into reading and performs lookup", async
   const { activityRequests, lookupTerms, openedModes } =
     await mockSourceToReadingApis(page);
 
-  await page.goto("/sources");
+  await page.goto("/library");
 
-  await expect(
-    page.getByRole("heading", { name: "Local Library" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Books" })).toBeVisible();
   await page
     .getByRole("button", { name: /Open Critical Reading Book details/ })
     .click();
@@ -1203,11 +1201,9 @@ test("source library blocks failed indexed books and refreshes the reading shelf
   const { openRequests, refreshRequests } =
     await mockBlockedSourceLibraryApis(page);
 
-  await page.goto("/sources");
+  await page.goto("/library");
 
-  await expect(
-    page.getByRole("heading", { name: "Local Library" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Books" })).toBeVisible();
   await expect(
     page.getByRole("button", { name: /Open Blocked Reading Book/ }),
   ).toBeVisible();

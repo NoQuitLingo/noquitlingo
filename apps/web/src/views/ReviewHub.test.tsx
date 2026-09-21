@@ -355,7 +355,7 @@ describe("ReviewHub", () => {
     expect(html).not.toContain(">Status</p>");
     expect(html).not.toContain(">Focus</p>");
     expect(html).toContain("Open library");
-    expect(html).toContain('href="/sources"');
+    expect(html).toContain('href="/library"');
     expect(html).not.toContain("Keep learning");
     expect(html).not.toContain("Continue reading");
     expect(html).not.toContain("Browse podcasts");

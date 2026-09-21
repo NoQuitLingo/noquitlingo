@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -9,7 +8,7 @@ import {
   type ComponentType,
   type TouchEvent,
 } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -61,10 +60,6 @@ import {
 } from "./navDashboard/dashboardRequestState";
 import { loadDashboardHomeBootstrap } from "./navDashboard/loadDashboardBootstrap";
 import { preloadPodcastRoute } from "./navDashboard/podcastRoutePreload";
-import { AudiobookCollectionPanel } from "./navDashboard/AudiobookCollectionPanel";
-import { PodcastCollectionPanel } from "./navDashboard/PodcastCollectionPanel";
-import { ReadingCollectionPanel } from "./navDashboard/ReadingCollectionPanel";
-import { VisualReadingCollectionPanel } from "./navDashboard/VisualReadingCollectionPanel";
 import { elevatedCardClass } from "./navDashboard/coverCard";
 import { StackedContinueCard } from "./navDashboard/stackedContinueCard";
 import {
@@ -126,8 +121,8 @@ const continueItemSlotClass = (item: ContinueItem) => {
 
 const COLLECTION_IDS: CollectionId[] = [
   "reading",
-  "podcast",
   "audiobook",
+  "podcast",
   "visual-reading",
 ];
 
@@ -142,14 +137,11 @@ const COLLECTION_ICONS: Record<
 };
 
 const COLLECTION_SETUP_PATHS: Record<CollectionId, string> = {
-  reading: "/sources",
+  reading: "/library",
   podcast: "/podcast/search",
   audiobook: "/audiobook?add=1",
   "visual-reading": "/comic",
 };
-
-const getValidCollectionId = (value: string | null): CollectionId | null =>
-  COLLECTION_IDS.find((id) => id === value) || null;
 
 function PodcastHubHints({ testId }: { testId: string }) {
   const iconClass = "h-3.5 w-3.5 text-text-muted";
@@ -281,16 +273,7 @@ export default function NavDashboard() {
       formattedCount: formatter.formatNumber(count),
     });
   }
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeCollectionId = getValidCollectionId(
-    searchParams.get("collection"),
-  );
-  const activeSourceId = activeCollectionId ? searchParams.get("source") : null;
-  const view = activeCollectionId
-    ? activeSourceId
-      ? "source"
-      : "collection"
-    : "home";
+  const view = "home" as const;
 
   const [activeTab, setActiveTab] =
     useState<(typeof APP_TOP_NAV_TABS)[number]["id"]>("home");
@@ -331,10 +314,6 @@ export default function NavDashboard() {
     >
   >({});
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
-  const collectionScrollOffsetsRef = useRef<
-    Partial<Record<CollectionId, number>>
-  >({});
-  const pendingCollectionScrollRestoreRef = useRef<CollectionId | null>(null);
   const dashboardRequestVersionRef = useRef(0);
   const dashboardAbortRef = useRef<AbortController | null>(null);
   const cacheDeniedRef = useRef(false);
@@ -723,13 +702,6 @@ export default function NavDashboard() {
     };
   }, [sourcePreviewSeed, sourceSummaryPreviewSources]);
 
-  const activeCollection =
-    activeCollectionId === null
-      ? null
-      : collections.find(
-          (collection) => collection.id === activeCollectionId,
-        ) || null;
-
   const continueItems = useMemo<ContinueItem[]>(() => {
     return groupContinueItems(continueRecords, {
       formatNumber: formatter.formatNumber,
@@ -739,34 +711,16 @@ export default function NavDashboard() {
   const priorityContinueCoverIndex = continueItems
     .slice(0, 5)
     .findIndex((item) => Boolean(item.coverImage));
-  const activeSourceCard = useMemo(() => {
-    if (!activeSourceId) return null;
-    const sources = activeCollectionId
-      ? sourceSummaryPreviewSources[activeCollectionId] || []
-      : Object.values(sourceSummaryPreviewSources).flat();
-    return sources.find((source) => source.id === activeSourceId) || null;
-  }, [activeCollectionId, activeSourceId, sourceSummaryPreviewSources]);
-  const activitySourcePreviews = useMemo(() => {
-    if (view === "source" && activeSourceCard) {
-      return [activeSourceCard];
-    }
-    if (activeCollectionId) {
-      return sourceSummaryPreviewSources[activeCollectionId] || [];
-    }
-    return Object.values(homePreviewSources).flat();
-  }, [
-    activeCollectionId,
-    activeSourceCard,
-    homePreviewSources,
-    sourceSummaryPreviewSources,
-    view,
-  ]);
+  const activitySourcePreviews = useMemo(
+    () => Object.values(homePreviewSources).flat(),
+    [homePreviewSources],
+  );
   const navActivityContribution = useMemo(
     () =>
       buildNavActivityContribution({
         view,
-        activeCollection,
-        activeSource: activeSourceCard,
+        activeCollection: null,
+        activeSource: null,
         collections: visibleCollections,
         continueItems,
         sourcePreviews: activitySourcePreviews,
@@ -774,8 +728,6 @@ export default function NavDashboard() {
         error: errorMessage || sourcesErrorMessage,
       }),
     [
-      activeCollection,
-      activeSourceCard,
       continueItems,
       errorMessage,
       activitySourcePreviews,
@@ -797,8 +749,6 @@ export default function NavDashboard() {
       .join("|");
     return [
       view,
-      activeCollectionId || "",
-      activeSourceId || "",
       continueSignature,
       previewSignature,
       loading ? "loading" : "ready",
@@ -806,8 +756,6 @@ export default function NavDashboard() {
       errorMessage || sourcesErrorMessage || "",
     ].join(";");
   }, [
-    activeCollectionId,
-    activeSourceId,
     continueItems,
     errorMessage,
     activitySourcePreviews,
@@ -834,35 +782,6 @@ export default function NavDashboard() {
     });
   const isNoHistoryHomeState =
     !loading && !error && hasSourceData && continueItems.length === 0;
-
-  const scrollToTop = useCallback(() => {
-    const scrollContainer = contentScrollRef.current;
-    if (typeof scrollContainer?.scrollTo === "function") {
-      scrollContainer.scrollTo({ top: 0, left: 0, behavior: "smooth" });
-    }
-    window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
-  }, []);
-
-  useLayoutEffect(() => {
-    if (
-      view !== "collection" ||
-      !activeCollectionId ||
-      pendingCollectionScrollRestoreRef.current !== activeCollectionId
-    ) {
-      return;
-    }
-
-    const scrollContainer = contentScrollRef.current;
-    if (!scrollContainer) return;
-
-    const top = collectionScrollOffsetsRef.current[activeCollectionId] ?? 0;
-    pendingCollectionScrollRestoreRef.current = null;
-    if (typeof scrollContainer.scrollTo === "function") {
-      scrollContainer.scrollTo({ top, left: 0, behavior: "auto" });
-    } else {
-      scrollContainer.scrollTop = top;
-    }
-  }, [activeCollectionId, view]);
 
   const setCollectionPull = useCallback((state: typeof collectionPullState) => {
     collectionPullStateRef.current = state;
@@ -932,14 +851,12 @@ export default function NavDashboard() {
       openPodcastHub();
       return;
     }
-    if (collectionId === "audiobook") {
-      navigate("/audiobook");
-      return;
-    }
-    collectionScrollOffsetsRef.current[collectionId] = 0;
-    pendingCollectionScrollRestoreRef.current = null;
-    setSearchParams({ collection: collectionId });
-    scrollToTop();
+    const pathByCollection: Record<Exclude<CollectionId, "podcast">, string> = {
+      reading: "/library",
+      audiobook: "/audiobook",
+      "visual-reading": "/comic",
+    };
+    navigate(pathByCollection[collectionId]);
   };
 
   const handleCollectionRailTouchStart = (
@@ -1003,51 +920,39 @@ export default function NavDashboard() {
   };
 
   const openSource = (source: SourceCard) => {
-    if (source.isProblem) {
+    if (source.isProblem) return;
+    if (source.sourceType === "podcast") {
+      navigate(`/podcast/feed/${encodeURIComponent(source.itemId)}`);
       return;
     }
-    if (source.sourceType === "podcast") {
-      openPodcastHub();
+    if (source.sourceType === "audiobook") {
+      const origin = source.audiobookOrigin ?? "remote";
+      navigate(
+        `/audiobook/${encodeURIComponent(source.itemId)}?origin=${origin}`,
+      );
       return;
     }
     if (source.sourceType === "comic") {
       navigate(`/comic/${encodeURIComponent(source.itemId)}`);
       return;
     }
-
-    const collectionTop =
-      view === "collection" && activeCollectionId === source.collectionId
-        ? (contentScrollRef.current?.scrollTop ?? 0)
-        : 0;
-    collectionScrollOffsetsRef.current[source.collectionId] = collectionTop;
-    pendingCollectionScrollRestoreRef.current = source.collectionId;
-    setSearchParams({ collection: source.collectionId, source: source.id });
-    scrollToTop();
+    if (source.sourceType === "pdf") {
+      navigate(`/pdf/${encodeURIComponent(source.itemId)}`);
+      return;
+    }
+    navigate("/library");
   };
 
   const goHome = () => {
-    pendingCollectionScrollRestoreRef.current = null;
-    // Entering Home already rotates in the view effect; don't rotate twice.
-    if (view === "home") refreshSourcePreviews();
+    refreshSourcePreviews();
     void loadDashboard();
-    setSearchParams({});
-    scrollToTop();
-  };
-
-  const goBack = () => {
-    if (view === "source") {
-      if (activeCollectionId) {
-        if (pendingCollectionScrollRestoreRef.current !== activeCollectionId) {
-          collectionScrollOffsetsRef.current[activeCollectionId] = 0;
-          pendingCollectionScrollRestoreRef.current = activeCollectionId;
-        }
-        setSearchParams({ collection: activeCollectionId });
-      } else {
-        setSearchParams({});
-      }
-      return;
+    navigate("/nav", { replace: true });
+    const scrollContainer = contentScrollRef.current;
+    if (typeof scrollContainer?.scrollTo === "function") {
+      scrollContainer.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (scrollContainer) {
+      scrollContainer.scrollTop = 0;
     }
-    goHome();
   };
 
   const handleTabClick = (
@@ -1062,46 +967,6 @@ export default function NavDashboard() {
     navigate(path);
   };
 
-  let activeCollectionPanel = null;
-  if (
-    activeCollectionId &&
-    activeCollection &&
-    (view === "collection" || view === "source")
-  ) {
-    const commonProps = {
-      collectionDescription: activeCollection.description,
-      collectionTitle: activeCollection.title,
-      onBack: goBack,
-      onNavigateMode: (path: string) => navigate(path),
-      onOpenSource: openSource,
-      sourceId: view === "source" ? activeSourceId : null,
-    };
-
-    switch (activeCollectionId) {
-      case "reading":
-        activeCollectionPanel = <ReadingCollectionPanel {...commonProps} />;
-        break;
-      case "audiobook":
-        activeCollectionPanel = <AudiobookCollectionPanel {...commonProps} />;
-        break;
-      case "visual-reading":
-        activeCollectionPanel = (
-          <VisualReadingCollectionPanel {...commonProps} />
-        );
-        break;
-      case "podcast":
-        activeCollectionPanel = (
-          <PodcastCollectionPanel
-            collectionDescription={activeCollection.description}
-            collectionTitle={activeCollection.title}
-            onBack={goBack}
-            onOpenPodcastHub={openPodcastHub}
-            onOpenSource={openSource}
-          />
-        );
-        break;
-    }
-  }
   const hasAnyHomeData = continueRecords.length > 0 || hasSourceData;
   const showHomeLoadingSkeleton = loading && !hasAnyHomeData && view === "home";
   const showHomeError = Boolean(error) && !hasAnyHomeData && view === "home";
@@ -1575,8 +1440,6 @@ export default function NavDashboard() {
               </>
             </main>
           )}
-
-        {view !== "home" && activeCollectionPanel}
       </div>
     </div>
   );

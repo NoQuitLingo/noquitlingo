@@ -90,7 +90,7 @@ test("a narrow library stays stable through an outage and only a manual refresh 
     },
   );
 
-  await page.goto("/sources");
+  await page.goto("/library");
   const book = page.getByRole("button", {
     name: "Open Saved book 1 details",
     exact: true,

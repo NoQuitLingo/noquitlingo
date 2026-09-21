@@ -171,10 +171,10 @@ function LibraryBackdrop({ children }: { children?: ReactNode }) {
         <header className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
-              Sources
+              Library
             </p>
             <h1 className="mt-2 font-serif text-3xl font-bold text-text-primary">
-              Local Library
+              Books
             </h1>
             <p className="mt-2 max-w-xl text-sm leading-6 text-text-secondary">
               Add learning files, then keep working while they are checked and

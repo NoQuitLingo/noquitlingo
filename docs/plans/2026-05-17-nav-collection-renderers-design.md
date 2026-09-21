@@ -1,5 +1,7 @@
 # Web And Mobile Nav Collection Renderer Design
 
+> **Superseded for Home collection/detail routing:** `2026-09-21-library-information-architecture.md` removes these nested Home products in favor of domain-owned Library category hubs. Renderer separation below remains historical guidance for code that has not yet been removed.
+
 ## Problem
 
 The web and mobile nav collection views currently share too much presentation code. `Reading Sources`, `Audiobook Sources`, `Visual Reading`, and `Podcast Sources` each have different content models, but they all flow through shared grid, card, detail, and loading skeleton components. This lets one collection's UI semantics leak into another, such as audiobook, podcast, or visual reading showing a reading/book-style loading skeleton.

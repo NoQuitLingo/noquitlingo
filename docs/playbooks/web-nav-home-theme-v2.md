@@ -9,8 +9,8 @@ description: Use when changing /nav information architecture, no-history onboard
 
 ## Home IA
 
-- `/nav` is implemented as `Continue Learning -> Collections -> Source Grid -> Study Modes` in `apps/web/src/views/NavDashboard.tsx`.
-- Source-grid data comes from `/api/content/source-summary` plus collection-specific local catalogs and podcast feed APIs.
+- `/nav` is a preview-and-resume surface implemented in `apps/web/src/views/NavDashboard.tsx`; it does not own nested category or item-detail products.
+- Home preview data comes from `/api/content/source-summary`. Category headers open the domain-owned Library hubs: Books `/library`, Audiobooks `/audiobook`, Podcasts `/podcast`, and Comics `/comic`.
 - Continue cards use mode-aware resume payload from `/api/content/continue`.
 - Web Home's Continue and collection sections use a short opacity/vertical entrance on mount, respecting system reduced motion. Mobile Home instead renders both sections at their resting position and full opacity on initial entry and tab return: focus-triggered fade/translate resets cause a visible flash and upward jump. Keep cached rails and images mounted across tab switches; data refreshes and app foreground restoration must not introduce section entrance motion. Other Mobile surfaces that use entrance wrappers must retain a visible native initial/resting style and settle on app lifecycle changes and focus cleanup. Never park retained content at opacity zero on blur: Android resume can expose that stale native style without another navigation-focus event.
 - Home preview rails keep rotating batches, but sampling uses a stable per-visit seed and canonical source-ID order. Cache restoration, equivalent validation results, locale/metadata updates, and Desktop audiobook overlay publications must not reshuffle unchanged collections. Foreground refresh may replace a genuinely changed backend batch, not randomly reorder the existing batch first. Each navigation back to Home has one rotation owner. Each stable visual slot stages its next card behind the current one until the replacement cover loads (Web) or displays (Mobile). Crossfade the whole card over 240 ms only after readiness, respecting system reduced motion. Keep the loaded keyed image mounted when promoting it, and switch title/action together. Pending layers are inaccessible and non-interactive; pause activation during the brief fade. Finish an in-progress fade before staging the latest requested batch (at most two mounted layers); failed replacements keep the old usable card. Scope changes retire previous-account cards immediately. `useStagedPreview` owns the small cross-platform handoff state; cache/auth ownership stays unchanged.
@@ -43,15 +43,14 @@ description: Use when changing /nav information architecture, no-history onboard
 
 - Resolved no-history Home uses `NavSetupGuide`: optional inline checklist, actual inventory completes the first step, actual Continue activity retires the guide. Never infer setup from failed/unavailable data. Dismissal is a local preference scoped by backend and account; removing content must not reset it.
 - Hide empty collection rails for no-history users. A fully empty Home shows only the guide (or compact add-content actions after dismissal), with no empty library placeholder.
-- Book setup explains the existing managed `library/books` workflow and offers refresh; podcast setup opens `/podcast/search`. Do not send setup actions to the legacy `/sources` redirect or simulate imports.
+- Book setup explains the existing managed `library/books` workflow and offers refresh; podcast setup opens `/podcast/search`. There is no `/sources` compatibility route.
 - Mobile hero should avoid nested card stacks and extra chips; keep direct start actions primary.
 - `/nav` no-history desktop formulas that use `100dvh` (for example `min-h` guards) must subtract `var(--lumoralingo-titlebar-height, 0px)` to avoid frameless desktop ghost scrolling.
 
-## Podcast Collection Entry from Nav
+## Podcast Entry from Home
 
-- `/nav?collection=podcast` should show dedicated `Podcast Hub` source card.
-- Entering podcast collection/source-detail should auto-route directly to `/podcast`.
-- Podcast workspace navigation should rely on the global `AppTopNav`; do not add a local return-to-source action or preserve nav-origin query parameters across podcast tabs.
+- The Podcasts Home category header opens `/podcast` directly; Home does not render a podcast collection or source-detail route.
+- Podcast workspace navigation should rely on the global `AppTopNav` and shared Library category navigation; do not preserve Home-origin query parameters across podcast tabs.
 - `/nav` podcast counts should use `/api/podcast/feeds` (real subscribed channels), not `/api/subscriptions` source entries.
 - Mobile Home keeps Downloads inside its unavailable-sources recovery state,
   including known device disconnection before pending requests finish. Ordinary
@@ -70,19 +69,19 @@ description: Use when changing /nav information architecture, no-history onboard
 ## Navigation and Session Lifecycle
 
 - Secondary pages should use `navigateBackOr` from `apps/web/src/utils/navigation.ts` (history back with `/nav` fallback), not hardcoded `navigate("/nav")`.
-- Nav collection/recovery views use `BackIconButton` in the nearest heading composition. Cover-led source and local-shelf details place the icon at the page content's top-left before the cover/detail grid, so artwork never appears above navigation.
-- Preserve a destination-specific accessible name and do not add a standalone text-style `Back to ...` pill row. This compact rule is scoped to these nested source surfaces; it does not override route-specific contracts such as `ReviewQueue` or full-screen reader controls.
+- Domain detail and recovery views use `BackIconButton` in the nearest heading composition. Cover-led details place the icon at the page content's top-left before the cover/detail grid, so artwork never appears above navigation.
+- Preserve a destination-specific accessible name and do not add a standalone text-style `Back to ...` pill row. This compact rule does not override route-specific contracts such as `ReviewQueue` or full-screen reader controls.
 - Reading/Sentence Study async flows must use per-session stale guards and explicit cleanup on unmount/back-navigation (tracker end, abort controllers, interval teardown).
 
 ## Top Navigation Contracts
 
 - Global top nav is centralized in `apps/web/src/components/layout/AppTopNav.tsx`.
 - Desktop tabs use the same background for hover and press so releasing a navigation click does not flash a second gray. Transition only text color: route-owned headers remount under a stationary pointer, so animating their backgrounds also replays a transparent-to-gray fade. Keep keyboard focus intact; other shared buttons retain distinct pressed feedback.
-- `/nav`, `/podcast`, `/review-queue`, `/performance`, `/settings` should reuse `AppTopNav`; old `/sources` routes redirect to `/nav`.
+- `/nav`, `/library`, `/audiobook`, `/podcast`, `/comic`, `/review-queue`, `/performance`, and `/settings` should reuse `AppTopNav`. `/sources` is absent and must not redirect.
 - `AppTopNav` must include `Review` tab to `/review-queue`.
 - `ReviewQueue` should keep `AppTopNav` primary and use subtle secondary back action (not prominent icon-only back).
 - Account area should be dropdown menu with direct `Log out`, loading/disabled state, outside-click dismiss, and `Escape` close.
-- Global top nav uses a single Sources entry that points to `/nav`.
+- Global top nav uses one Library entry that points to `/library`. Books, Audiobooks, Podcasts, and Comics share `LibraryCategoryNav` while keeping domain-owned routes and data models.
 
 ## Theme and Performance Contracts
 

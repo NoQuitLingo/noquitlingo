@@ -445,7 +445,7 @@ function ActiveModePanel({
             formattedCount: formatter.formatNumber(dueCount),
           })
         : t("learning:reviewHub.clear");
-  const fallbackHref = activeMode === "reading" ? "/sources" : "/podcast";
+  const fallbackHref = activeMode === "reading" ? "/library" : "/podcast";
 
   const hasPodcastBackgroundWork =
     activeMode === "podcast" &&

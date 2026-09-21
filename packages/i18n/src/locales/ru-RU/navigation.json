@@ -1,6 +1,7 @@
 {
   "tabs": {
     "home": "Главная",
+    "library": "Библиотека",
     "sources": "Источники",
     "review": "Повторение",
     "stats": "Статистика",
@@ -40,22 +41,22 @@
     },
     "collections": {
       "reading": {
-        "title": "Источники для чтения",
+        "title": "Книги",
         "subtitle": "Книги EPUB и PDF",
         "description": "Выберите EPUB или PDF, затем откройте режим чтения."
       },
       "podcast": {
-        "title": "Источники подкастов",
+        "title": "Подкасты",
         "subtitle": "Каналы с подпиской",
         "description": "Открывайте ленты каналов и переходите к интенсивным сеансам с транскрипцией."
       },
       "audiobook": {
-        "title": "Источники аудиокниг",
+        "title": "Аудиокниги",
         "subtitle": "Озвученные книги",
-        "description": "Используйте один источник для обычного прослушивания и изучения по временной шкале."
+        "description": "Используйте одну аудиокнигу для обычного прослушивания и изучения по временной шкале."
       },
       "visualReading": {
-        "title": "Визуальное чтение",
+        "title": "Комиксы",
         "subtitle": "Комиксы и истории в изображениях",
         "description": "Истории в изображениях и комиксы с сохранением прогресса по страницам."
       }
@@ -63,9 +64,9 @@
     "empty": {
       "reading": {
         "description": "Добавьте EPUB для чтения и изучения предложений или PDF для чтения с фиксированным макетом.",
-        "setup": "Открыть источники",
-        "browse": "Просмотреть все источники для чтения",
-        "hero": "Выбрать источник для чтения"
+        "setup": "Открыть библиотеку",
+        "browse": "Просмотреть все книги",
+        "hero": "Выбрать книгу"
       },
       "podcast": {
         "description": "Найдите канал подкаста для обычного или интенсивного прослушивания.",
@@ -75,38 +76,38 @@
       },
       "audiobook": {
         "description": "Добавьте аудиокнигу для обычного прослушивания или изучения с субтитрами.",
-        "setup": "Открыть источники",
+        "setup": "Добавить аудиокнигу",
         "browse": "Просмотреть все аудиокниги",
         "hero": "Выбрать аудиокнигу"
       },
       "visualReading": {
         "description": "Добавьте комиксы или EPUB со страницами-изображениями для визуального чтения.",
-        "setup": "Открыть визуальное чтение",
-        "browse": "Открыть визуальное чтение",
-        "hero": "Открыть визуальное чтение"
+        "setup": "Открыть комиксы",
+        "browse": "Открыть комиксы",
+        "hero": "Открыть комиксы"
       }
     },
     "home": {
       "continueTitle": "Продолжите с того места, где остановились.",
-      "allEmptyTitle": "Добавьте источник, чтобы начать обучение",
-      "allEmptyDescription": "Выберите источник для чтения, подкаст, аудиокнигу или комикс. После начала сеансы появятся здесь.",
+      "allEmptyTitle": "Добавьте материалы, чтобы начать обучение",
+      "allEmptyDescription": "Выберите книгу, подкаст, аудиокнигу или комикс. После начала сеансы появятся здесь.",
       "firstSessionTitle": "Начните первый пятиминутный сеанс",
-      "firstSessionDescription": "Выберите источник, и LumoraLingo запомнит ваш прогресс здесь.",
+      "firstSessionDescription": "Выберите элемент, и LumoraLingo запомнит ваш прогресс здесь.",
       "oneTapDescription": "Одно нажатие открывает учебное пространство.",
       "quickActions": "Быстрые действия"
     },
     "actions": {
       "findPodcasts": "Найти подкасты",
-      "openSources": "Открыть источники",
-      "openVisualReading": "Открыть визуальное чтение",
+      "openSources": "Открыть библиотеку",
+      "openVisualReading": "Открыть комиксы",
       "browse": "Просмотреть",
       "startSetup": "Начать настройку",
       "startReading": "Начать чтение",
       "startPodcast": "Запустить подкаст",
       "startAudiobook": "Запустить аудиокнигу",
-      "retrySources": "Повторить загрузку источников",
-      "loadMoreSources": "Загрузить ещё источники",
-      "retryLoadingSources": "Повторить загрузку источников"
+      "retrySources": "Повторить загрузку библиотеки",
+      "loadMoreSources": "Загрузить ещё элементы",
+      "retryLoadingSources": "Повторить загрузку элементов"
     },
     "a11y": {
       "openCollection": "Открыть {{title}}",
@@ -116,14 +117,14 @@
       "enterCollection": "Перейти в {{title}}",
       "showFailureReason": "Показать причину ошибки для {{title}}"
     },
-    "sourceCount_one": "{{formattedCount}} источник",
-    "sourceCount_few": "{{formattedCount}} источника",
-    "sourceCount_many": "{{formattedCount}} источников",
-    "sourceCount_other": "{{formattedCount}} источника",
-    "sourceAvailable_one": "Доступен {{formattedCount}} источник.",
-    "sourceAvailable_few": "Доступно {{formattedCount}} источника.",
-    "sourceAvailable_many": "Доступно {{formattedCount}} источников.",
-    "sourceAvailable_other": "Доступно {{formattedCount}} источника.",
+    "sourceCount_one": "{{formattedCount}} элемент",
+    "sourceCount_few": "{{formattedCount}} элемента",
+    "sourceCount_many": "{{formattedCount}} элементов",
+    "sourceCount_other": "{{formattedCount}} элемента",
+    "sourceAvailable_one": "Доступен {{formattedCount}} элемент.",
+    "sourceAvailable_few": "Доступно {{formattedCount}} элемента.",
+    "sourceAvailable_many": "Доступно {{formattedCount}} элементов.",
+    "sourceAvailable_other": "Доступно {{formattedCount}} элемента.",
     "modeCount_one": "{{formattedCount}} режим",
     "modeCount_few": "{{formattedCount}} режима",
     "modeCount_many": "{{formattedCount}} режимов",
@@ -134,7 +135,7 @@
     "episodeCount_other": "{{formattedCount}} выпуска",
     "activityProgress": "активно: {{studied}}/{{total}}",
     "openingPodcast": {
-      "title": "Открытие источников подкастов",
+      "title": "Открытие подкастов",
       "message": "Подготовка пространства подкастов…"
     },
     "errors": {
@@ -142,8 +143,8 @@
       "homeMessage": "Не удалось загрузить главный экран. Повторите попытку.",
       "dashboardTitle": "Панель недоступна",
       "dashboardMessage": "Не удалось загрузить панель. Повторите попытку.",
-      "sourcesTitle": "Источники недоступны",
-      "sourcesMessage": "Не удалось загрузить источники. Повторите попытку.",
+      "sourcesTitle": "Библиотека недоступна",
+      "sourcesMessage": "Не удалось загрузить библиотеку. Повторите попытку.",
       "sourceNotFoundTitle": "Источник не найден",
       "sourceNotFoundMessage": "Возможно, этот источник удалён или недоступен в текущей подборке.",
       "sourceUnavailable": "Источник недоступен",

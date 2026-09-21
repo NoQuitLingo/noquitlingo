@@ -368,7 +368,7 @@ describe("SourceLibraryView", () => {
   it("opens the learning-content picker from the library header", async () => {
     const user = userEvent.setup();
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -382,76 +382,71 @@ describe("SourceLibraryView", () => {
     const user = userEvent.setup();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     sourcesApiMocks.getLocalSourceLibrary.mockRejectedValueOnce(
-      new Error("GET https://private.example/sources?token=secret failed"),
+      new Error("GET https://private.example/library?token=secret failed"),
     );
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn't load your sources. Try again.",
+      "We couldn't load your books. Try again.",
     );
     expect(screen.queryByText(/private\.example|token=secret/i)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect(
-      await screen.findByRole("heading", { name: "Local Library" }),
-    ).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Books" })).toBeVisible();
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2);
   });
 
-  it("shows a builtin source selector and switches between builtin item shelves", async () => {
+  it("shows only Books and requests the fixed local reading shelf", async () => {
     const user = userEvent.setup();
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
 
-    expect(
-      await screen.findByRole("heading", { name: "Local Library" }),
-    ).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Books" })).toBeVisible();
     expect((await screen.findAllByText("Local Book")).length).toBeGreaterThan(
       0,
     );
 
-    const sourceSwitcher = screen.getByRole("group", {
-      name: /source shelves/i,
-    });
-    expect(sourceSwitcher).toBeVisible();
-    expect(sourceSwitcher.className).not.toContain("grid-cols-3");
+    const categoryNav = screen.getByRole("navigation", { name: "Library" });
     expect(
-      screen.queryByRole("tablist", { name: /source shelves/i }),
+      within(categoryNav)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Books", "Audiobooks", "Podcasts", "Comics"]);
+    expect(
+      within(categoryNav).getByRole("link", { name: "Books" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      screen.queryByRole("group", { name: /source shelves/i }),
     ).not.toBeInTheDocument();
-
-    const booksButton = screen.getByRole("button", { name: /books/i });
-    expect(booksButton).toBeVisible();
-    expect(booksButton).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: /comics/i })).toBeVisible();
-    expect(screen.getByRole("button", { name: /audio/i })).toBeVisible();
-    expect(screen.queryByText(/ready/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Remote Reading")).not.toBeInTheDocument();
+    expect(screen.queryByText("Comic One")).not.toBeInTheDocument();
+    expect(screen.queryByText("Audio Book")).not.toBeInTheDocument();
+    const requestedShelfSourceIds = cacheFixture.request.mock.calls
+      .map(([requestPath]) => new URL(requestPath, "https://fixture.test"))
+      .filter(
+        (url) =>
+          url.pathname === "/api/content/local-source-library" &&
+          url.searchParams.has("source_id"),
+      )
+      .map((url) => url.searchParams.get("source_id"));
+    expect(requestedShelfSourceIds).toEqual(["builtin:reading:local"]);
+
     await user.click(screen.getByRole("button", { name: "Organize with AI" }));
     expect(
       screen.getByRole("dialog", { name: "Books: organize with AI" }),
     ).toBeVisible();
     await user.keyboard("{Escape}");
 
-    await user.click(screen.getByRole("button", { name: /comics/i }));
-    await waitFor(() =>
-      expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0),
-    );
-    expect(screen.queryByText("Local Book")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Organize with AI" }));
-    expect(
-      screen.getByRole("dialog", { name: "Comics: organize with AI" }),
-    ).toBeVisible();
-    await user.keyboard("{Escape}");
     await waitFor(() => {
       expect(activityProbe.getContext().ongoing.primary).toMatchObject({
         activity: "browsing",
@@ -460,47 +455,23 @@ describe("SourceLibraryView", () => {
           type: "generic",
           kind: "browsing",
           data: {
-            sourceId: "builtin:visual-reading:local",
-            sourceTitle: "Local Comic Library",
-            sourceType: "visual-reading",
+            sourceId: "builtin:reading:local",
+            sourceTitle: "Local EPUB Library",
+            sourceType: "reading",
             visibleItems: [
-              { id: "comic-one", title: "Comic One", type: "comic_book" },
+              { id: "local-book", title: "Local Book", type: "book" },
             ],
           },
         },
       });
     });
-
-    await user.click(screen.getAllByText("Comic One")[0]!);
-    expect(
-      activityProbe
-        .getContext()
-        .recent.some(
-          (item) =>
-            item.type === "library.item_opened.v1" &&
-            item.resource?.id === "comic-one",
-        ),
-    ).toBe(true);
-
-    await user.click(screen.getByRole("button", { name: /audio/i }));
-    await waitFor(() =>
-      expect(screen.getAllByText("Audio Book").length).toBeGreaterThan(0),
-    );
-    expect(screen.queryByText("Comic One")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add audiobook" }));
-    expect(routerMocks.navigate).toHaveBeenCalledWith("/audiobook?add=1");
-    await user.click(screen.getByRole("button", { name: "Organize with AI" }));
-    expect(
-      screen.getByRole("dialog", { name: "Audio: organize with AI" }),
-    ).toBeVisible();
-    await user.keyboard("{Escape}");
   });
 
   it("opens a collection-style detail page from a library item", async () => {
     const user = userEvent.setup();
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -554,34 +525,7 @@ describe("SourceLibraryView", () => {
 
     await user.click(backButton);
 
-    expect(
-      screen.getByRole("heading", { name: "Local Library" }),
-    ).toBeVisible();
-  });
-
-  it("opens local comic items directly in the visual reader", async () => {
-    const user = userEvent.setup();
-
-    render(
-      <MemoryRouter initialEntries={["/sources"]}>
-        <SourceLibraryView />
-      </MemoryRouter>,
-    );
-
-    await screen.findByRole("heading", { name: "Local Library" });
-    await user.click(await screen.findByRole("button", { name: /comics/i }));
-    await user.click(
-      await screen.findByRole("button", { name: "Open Comic One" }),
-    );
-
-    expect(sourcesApiMocks.openItem).not.toHaveBeenCalledWith(
-      13,
-      expect.anything(),
-    );
-    expect(routerMocks.navigate).toHaveBeenCalledWith("/comic/comic-one");
-    expect(
-      screen.queryByRole("heading", { name: "Study Modes" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Books" })).toBeVisible();
   });
 
   it("filters local shelf items by library collection", async () => {
@@ -657,7 +601,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -735,7 +679,7 @@ describe("SourceLibraryView", () => {
       });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -875,7 +819,7 @@ describe("SourceLibraryView", () => {
       });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -886,9 +830,7 @@ describe("SourceLibraryView", () => {
     expect((await screen.findAllByText("Pending Book")).length).toBeGreaterThan(
       0,
     );
-    expect(
-      screen.getByRole("button", { name: "Books shelf, 236 items" }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("236 items")).toBeInTheDocument();
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(1, {
       itemsLimit: 0,
     });
@@ -1013,7 +955,7 @@ describe("SourceLibraryView", () => {
       });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -1044,7 +986,7 @@ describe("SourceLibraryView", () => {
     );
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <LocationProbe />
         <SourceLibraryView />
       </MemoryRouter>,
@@ -1057,11 +999,11 @@ describe("SourceLibraryView", () => {
     await user.click(screen.getByRole("button", { name: "英语" }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("current-location").textContent).toContain(
-        "source_id=builtin%3Areading%3Alocal",
+      expect(screen.getByTestId("current-location")).toHaveTextContent(
+        "/library?collection=manual%3Aenglish",
       );
-      expect(screen.getByTestId("current-location").textContent).toContain(
-        "collection=manual%3Aenglish",
+      expect(screen.getByTestId("current-location").textContent).not.toContain(
+        "source_id=",
       );
     });
   });
@@ -1072,11 +1014,7 @@ describe("SourceLibraryView", () => {
     );
 
     render(
-      <MemoryRouter
-        initialEntries={[
-          "/sources?source_id=builtin%3Areading%3Alocal&collection=manual%3Aenglish",
-        ]}
-      >
+      <MemoryRouter initialEntries={["/library?collection=manual%3Aenglish"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -1144,7 +1082,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -1267,7 +1205,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -1362,7 +1300,7 @@ describe("SourceLibraryView", () => {
         ],
       });
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -1434,7 +1372,7 @@ describe("SourceLibraryView", () => {
         ],
       });
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -1530,7 +1468,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -1614,7 +1552,7 @@ describe("SourceLibraryView", () => {
       });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -1671,7 +1609,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -1733,7 +1671,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -1799,7 +1737,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -1874,7 +1812,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -1965,7 +1903,7 @@ describe("SourceLibraryView", () => {
       });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -2026,7 +1964,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -2090,7 +2028,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -2171,7 +2109,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -2241,7 +2179,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -2288,7 +2226,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -2365,7 +2303,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
@@ -2394,13 +2332,13 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );
 
     expect(
-      await screen.findByRole("heading", { name: "No local library sources" }),
+      await screen.findByRole("heading", { name: "No books yet" }),
     ).toBeVisible();
 
     expect(
@@ -2438,7 +2376,7 @@ describe("SourceLibraryView", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/sources"]}>
+      <MemoryRouter initialEntries={["/library"]}>
         <SourceLibraryView />
       </MemoryRouter>,
     );

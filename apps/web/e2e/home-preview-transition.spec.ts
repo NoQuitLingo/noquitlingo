@@ -127,6 +127,25 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
           await route.fulfill({ body: png, contentType: "image/png" });
           return true;
         }
+        if (url.pathname === "/api/content/local-source-library") {
+          await route.fulfill({
+            json: { schema_version: "1.0", sources: [] },
+          });
+          return true;
+        }
+        if (url.pathname === "/api/content/index/status") {
+          await route.fulfill({
+            json: {
+              schema_version: "1.0",
+              scope: "reading",
+              status: "idle",
+              rerun_requested: false,
+              generation: 1,
+              stats: {},
+            },
+          });
+          return true;
+        }
         if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
         return fulfillNavBootstrapRoute(route, url);
       },
@@ -222,7 +241,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       expect(await image!.evaluate((img) => img.isConnected)).toBe(true);
       await expect(incoming).toHaveCSS("opacity", "1");
       await incoming.click();
-      await expect(page).toHaveURL(/source=epub%3ANew/);
+      await expect(page).toHaveURL(/\/library$/);
       expect(runtimeErrors).toEqual([]);
     } finally {
       releaseSummary();

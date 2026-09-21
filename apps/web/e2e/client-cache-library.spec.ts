@@ -96,7 +96,7 @@ test("the actual shelf restores before remote validation, replaces old tails and
       return fulfillNavBootstrapRoute(route, url);
     },
   );
-  await page.goto("/sources");
+  await page.goto("/library");
   await expect(
     page.getByText("Cached book 0", { exact: true }).first(),
   ).toBeVisible();
@@ -307,13 +307,13 @@ test("a multi-cover shelf never paints broken placeholders and restores every co
     expect(evidence.frames).toBeGreaterThan(0);
     expect(evidence.broken).toBe(0);
   };
-  await page.goto("/sources");
+  await page.goto("/library");
   await ready();
   expect(assetRequests).toBe(13);
   await page.getByRole("button", { name: "Home", exact: true }).first().click();
   await expect(covers).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Sources", exact: true })
+    .getByRole("button", { name: "Library", exact: true })
     .first()
     .click();
   await ready();

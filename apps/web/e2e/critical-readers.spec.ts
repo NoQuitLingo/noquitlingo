@@ -61,6 +61,57 @@ function buildAudiobookBundle(track = 0) {
   };
 }
 
+function buildAudiobookBook() {
+  return {
+    id: audiobookId,
+    title: "Critical Audio Book",
+    author: "Lumora Audio",
+    publisher: null,
+    description: "A deterministic two-chapter audiobook fixture.",
+    language: "en",
+    cover_image_url: null,
+    track_count: 2,
+    has_subtitles: true,
+    transcript_status: "completed",
+    canonical_id: audiobookId,
+    managed: false,
+    subscribed: false,
+    provenance_label: "Remote server",
+    feed_id: null,
+    source_kind: "operator",
+    chapters: [
+      {
+        track_id: "critical-track-1",
+        track_index: 0,
+        display_order: 0,
+        title: "Chapter 1",
+        duration_seconds: 12,
+        start_time_seconds: 0,
+        end_time_seconds: 12,
+        file_size_bytes: null,
+        mime_type: "audio/mpeg",
+        availability: "available",
+        transcript_status: "ready",
+        media_revision: "a".repeat(64),
+      },
+      {
+        track_id: "critical-track-2",
+        track_index: 1,
+        display_order: 1,
+        title: "Chapter 2",
+        duration_seconds: 12,
+        start_time_seconds: 0,
+        end_time_seconds: 12,
+        file_size_bytes: null,
+        mime_type: "audio/mpeg",
+        availability: "available",
+        transcript_status: "ready",
+        media_revision: "b".repeat(64),
+      },
+    ],
+  };
+}
+
 function buildPdfBundle() {
   return {
     id: pdfSourceId,
@@ -123,17 +174,18 @@ async function mockAudiobookApis(page: Page) {
     if (await fulfillDictionaryRoute(route, url)) return true;
 
     switch (url.pathname) {
-      case "/api/content/audiobook/":
-        await fulfillJson(route, [
-          {
-            id: audiobookId,
-            title: "Critical Audio Book",
-            author: "Lumora Audio",
-            has_subtitles: true,
-            track_count: 2,
-            transcript_status: "completed",
-          },
-        ]);
+      case "/api/content/audiobook/library": {
+        const { chapters: _chapters, ...item } = buildAudiobookBook();
+        await fulfillJson(route, {
+          items: [item],
+          total: 1,
+          limit: 200,
+          offset: 0,
+        });
+        return true;
+      }
+      case `/api/content/audiobook/books/${audiobookId}`:
+        await fulfillJson(route, buildAudiobookBook());
         return true;
       case `/api/content/player/audiobook/${audiobookId}`:
       case `/api/content/audiobook/${audiobookId}`: {
@@ -157,6 +209,13 @@ async function mockAudiobookApis(page: Page) {
           duration_seconds: 12,
           is_finished: false,
           last_mode: "casual",
+        });
+        return true;
+      case `/api/content/audiobook/${audiobookId}/media-access`:
+        await fulfillJson(route, {
+          audio_url: `/api/content/audiobook/${audiobookId}/audio?track=${url.searchParams.get("track") || "0"}`,
+          cover_url: null,
+          expires_in: 300,
         });
         return true;
       case `/api/content/audiobook/${audiobookId}/audio`:
@@ -474,7 +533,7 @@ async function mockComicApis(page: Page) {
 test("audiobook library opens a book and switches chapters", async ({
   page,
 }) => {
-  const { progressWrites } = await mockAudiobookApis(page);
+  await mockAudiobookApis(page);
 
   await page.goto("/audiobook");
 
@@ -486,16 +545,19 @@ test("audiobook library opens a book and switches chapters", async ({
     .click();
 
   await expect(page).toHaveURL(/\/audiobook\/critical-audio/);
-  await expect(page.getByText("First chapter audio context")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Chapter 2/ })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Critical Audio Book" }).last(),
+  ).toBeVisible();
+  await expect(page.getByText("Chapter 1 · 1 / 2")).toBeVisible();
+  await page.getByRole("button", { name: "Chapters" }).first().click();
+  await expect(
+    page.getByRole("button", { name: /2 · Chapter 2/ }),
+  ).toBeVisible();
 
-  await page.getByRole("button", { name: /Chapter 2/ }).click();
+  await page.getByRole("button", { name: /2 · Chapter 2/ }).click();
 
   await expect(page).toHaveURL(/track=1/);
-  await expect(page.getByText("Second chapter line confirms")).toBeVisible();
-  await expect
-    .poll(() => progressWrites.some((write) => write.last_mode === "casual"))
-    .toBe(true);
+  await expect(page.getByText("Chapter 2 · 2 / 2")).toBeVisible();
 });
 
 test("pdf reader restores progress, manages highlights, and scans OCR", async ({

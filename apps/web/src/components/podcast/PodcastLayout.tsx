@@ -17,6 +17,7 @@ import {
   ListMusic,
 } from "lucide-react";
 import AppTopNav from "../layout/AppTopNav";
+import { LibraryCategoryNav } from "../library/LibraryCategoryNav";
 import PodcastBackgroundAmbience from "./PodcastBackgroundAmbience";
 import { usePodcast } from "../../context/PodcastContext";
 import { getStorageEstimate } from "../../utils/offline";
@@ -154,7 +155,8 @@ export default function PodcastLayout({
 
   return (
     <div className="relative h-safe-viewport-titlebar overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
-      <AppTopNav activeTab="sources" />
+      <AppTopNav activeTab="library" />
+      <LibraryCategoryNav activeCategory="podcasts" />
       <div
         data-testid="podcast-layout-scroller"
         className={`relative flex-1 min-h-0 overscroll-y-contain ${

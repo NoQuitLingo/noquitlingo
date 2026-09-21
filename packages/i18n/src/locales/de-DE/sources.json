@@ -1,8 +1,8 @@
 {
   "library": {
-    "title": "Lokale Bibliothek",
-    "subtitle": "Lokale Inhalte durchsuchen.",
-    "activityTitle": "Quellenbibliothek",
+    "title": "Bücher",
+    "subtitle": "Lies und organisiere deine Bücher.",
+    "activityTitle": "Bücherbibliothek",
     "generatedCover": {
       "accessibility": "Erstelltes Cover für {{title}}, {{kind}}",
       "kinds": {
@@ -131,8 +131,8 @@
     },
     "empty": {
       "shelf": "Noch keine Elemente in diesem Quellenregal.",
-      "sourcesTitle": "Keine lokalen Bibliotheksquellen",
-      "sourcesMessage": "Importieren Sie lokalen Text oder fügen Sie Inhalte in den eingerichteten lokalen Bibliotheksordnern hinzu und aktualisieren Sie anschließend das Regal."
+      "sourcesTitle": "Noch keine Bücher",
+      "sourcesMessage": "Fügen Sie eine EPUB- oder PDF-Datei hinzu und aktualisieren Sie dann das Regal."
     },
     "a11y": {
       "sourceShelves": "Quellenregale",
@@ -143,8 +143,8 @@
       "shelfItems": "Elemente im Regal {{title}}"
     },
     "errors": {
-      "sourcesTitle": "Quellen nicht verfügbar",
-      "sourcesMessage": "Ihre Quellen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "sourcesTitle": "Bücher nicht verfügbar",
+      "sourcesMessage": "Ihre Bücher konnten nicht geladen werden. Versuchen Sie es erneut.",
       "itemsTitle": "Regalelemente nicht verfügbar",
       "itemsMessage": "Weitere Regalelemente konnten nicht geladen werden. Versuchen Sie es erneut.",
       "searchTitle": "Suche nicht verfügbar",

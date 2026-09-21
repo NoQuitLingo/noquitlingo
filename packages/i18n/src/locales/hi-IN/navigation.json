@@ -1,6 +1,7 @@
 {
   "tabs": {
     "home": "मुख्य पेज",
+    "library": "लाइब्रेरी",
     "sources": "स्रोत",
     "review": "समीक्षा",
     "stats": "आँकड़े",
@@ -40,22 +41,22 @@
     },
     "collections": {
       "reading": {
-        "title": "पढ़ने के स्रोत",
+        "title": "पुस्तकें",
         "subtitle": "EPUB और PDF पुस्तकें",
         "description": "EPUB या PDF चुनें, फिर उसका पढ़ने का वर्कफ़्लो खोलें।"
       },
       "podcast": {
-        "title": "पॉडकास्ट स्रोत",
+        "title": "पॉडकास्ट",
         "subtitle": "सदस्यता लिए चैनल",
         "description": "चैनल फ़ीड खोलें और गहन ट्रांसक्रिप्ट सत्र शुरू करें।"
       },
       "audiobook": {
-        "title": "ऑडियोबुक स्रोत",
+        "title": "ऑडियोबुक",
         "subtitle": "सुनाई गई पुस्तकें",
-        "description": "सामान्य सुनने और टाइमलाइन अध्ययन के लिए एक ही स्रोत इस्तेमाल करें।"
+        "description": "सामान्य सुनने और टाइमलाइन अध्ययन के लिए एक ऑडियोबुक का उपयोग करें।"
       },
       "visualReading": {
-        "title": "दृश्य पठन",
+        "title": "कॉमिक्स",
         "subtitle": "कॉमिक और चित्र-कहानियाँ",
         "description": "सहेजी गई पेज प्रगति वाली चित्र-आधारित कहानियाँ और कॉमिक।"
       }
@@ -63,9 +64,9 @@
     "empty": {
       "reading": {
         "description": "पढ़ने और वाक्य अध्ययन के लिए EPUB या निश्चित लेआउट में पढ़ने के लिए PDF जोड़ें।",
-        "setup": "स्रोत खोलें",
-        "browse": "पढ़ने के सभी स्रोत देखें",
-        "hero": "पढ़ने का स्रोत चुनें"
+        "setup": "लाइब्रेरी खोलें",
+        "browse": "सभी किताबें देखें",
+        "hero": "किताब चुनें"
       },
       "podcast": {
         "description": "सामान्य या गहन सुनने के लिए पॉडकास्ट चैनल खोजें।",
@@ -75,38 +76,38 @@
       },
       "audiobook": {
         "description": "सामान्य रूप से सुनने या सबटाइटल के साथ पढ़ने के लिए ऑडियोबुक जोड़ें।",
-        "setup": "स्रोत खोलें",
+        "setup": "ऑडियोबुक जोड़ें",
         "browse": "सभी ऑडियोबुक देखें",
         "hero": "ऑडियोबुक चुनें"
       },
       "visualReading": {
         "description": "दृश्य पठन के लिए कॉमिक या चित्र-पेज वाले EPUB जोड़ें।",
-        "setup": "दृश्य पठन खोलें",
-        "browse": "दृश्य पठन खोलें",
-        "hero": "दृश्य पठन खोलें"
+        "setup": "कॉमिक्स खोलें",
+        "browse": "कॉमिक्स खोलें",
+        "hero": "कॉमिक्स खोलें"
       }
     },
     "home": {
       "continueTitle": "जहाँ छोड़ा था वहीं से जारी रखें।",
-      "allEmptyTitle": "सीखना शुरू करने के लिए स्रोत जोड़ें",
-      "allEmptyDescription": "पढ़ने का स्रोत, पॉडकास्ट, ऑडियोबुक या कॉमिक चुनें। शुरू करने के बाद आपके सत्र यहाँ दिखाई देंगे।",
+      "allEmptyTitle": "सीखना शुरू करने के लिए सामग्री जोड़ें",
+      "allEmptyDescription": "किताब, पॉडकास्ट, ऑडियोबुक या कॉमिक चुनें। शुरू करने के बाद आपके सत्र यहाँ दिखाई देंगे।",
       "firstSessionTitle": "अपना पहला 5 मिनट का सत्र शुरू करें",
-      "firstSessionDescription": "स्रोत चुनें और LumoraLingo यहाँ आपकी प्रगति याद रखेगा।",
+      "firstSessionDescription": "कोई आइटम चुनें और LumoraLingo यहाँ आपकी प्रगति याद रखेगा।",
       "oneTapDescription": "एक टैप से सीखने का वर्कस्पेस खुलता है।",
       "quickActions": "त्वरित कार्रवाइयाँ"
     },
     "actions": {
       "findPodcasts": "पॉडकास्ट खोजें",
-      "openSources": "स्रोत खोलें",
-      "openVisualReading": "दृश्य पठन खोलें",
+      "openSources": "लाइब्रेरी खोलें",
+      "openVisualReading": "कॉमिक्स खोलें",
       "browse": "देखें",
       "startSetup": "सेटअप शुरू करें",
       "startReading": "पढ़ना शुरू करें",
       "startPodcast": "पॉडकास्ट शुरू करें",
       "startAudiobook": "ऑडियोबुक शुरू करें",
-      "retrySources": "स्रोत फिर लोड करें",
-      "loadMoreSources": "और स्रोत लोड करें",
-      "retryLoadingSources": "स्रोत लोड करने की फिर कोशिश करें"
+      "retrySources": "लाइब्रेरी फिर लोड करें",
+      "loadMoreSources": "और आइटम लोड करें",
+      "retryLoadingSources": "आइटम लोड करने की फिर कोशिश करें"
     },
     "a11y": {
       "openCollection": "{{title}} खोलें",
@@ -116,17 +117,17 @@
       "enterCollection": "{{title}} में जाएँ",
       "showFailureReason": "{{title}} के विफल होने का कारण दिखाएँ"
     },
-    "sourceCount_one": "{{formattedCount}} स्रोत",
-    "sourceCount_other": "{{formattedCount}} स्रोत",
-    "sourceAvailable_one": "{{formattedCount}} स्रोत उपलब्ध है।",
-    "sourceAvailable_other": "{{formattedCount}} स्रोत उपलब्ध हैं।",
+    "sourceCount_one": "{{formattedCount}} आइटम",
+    "sourceCount_other": "{{formattedCount}} आइटम",
+    "sourceAvailable_one": "{{formattedCount}} आइटम उपलब्ध है।",
+    "sourceAvailable_other": "{{formattedCount}} आइटम उपलब्ध हैं।",
     "modeCount_one": "{{formattedCount}} मोड",
     "modeCount_other": "{{formattedCount}} मोड",
     "episodeCount_one": "{{formattedCount}} एपिसोड",
     "episodeCount_other": "{{formattedCount}} एपिसोड",
     "activityProgress": "{{studied}}/{{total}} सक्रिय",
     "openingPodcast": {
-      "title": "पॉडकास्ट स्रोत खुल रहे हैं",
+      "title": "पॉडकास्ट खुल रहे हैं",
       "message": "पॉडकास्ट वर्कस्पेस तैयार हो रहा है..."
     },
     "errors": {
@@ -134,8 +135,8 @@
       "homeMessage": "आपका मुख्य पेज लोड नहीं हो सका। फिर कोशिश करें।",
       "dashboardTitle": "डैशबोर्ड उपलब्ध नहीं है",
       "dashboardMessage": "डैशबोर्ड लोड नहीं हो सका। फिर कोशिश करें।",
-      "sourcesTitle": "स्रोत उपलब्ध नहीं हैं",
-      "sourcesMessage": "आपके स्रोत लोड नहीं हो सके। फिर कोशिश करें।",
+      "sourcesTitle": "लाइब्रेरी उपलब्ध नहीं है",
+      "sourcesMessage": "आपकी लाइब्रेरी लोड नहीं हो सकी। फिर कोशिश करें।",
       "sourceNotFoundTitle": "स्रोत नहीं मिला",
       "sourceNotFoundMessage": "यह स्रोत हटाया गया हो सकता है या मौजूदा संग्रह में उपलब्ध नहीं है।",
       "sourceUnavailable": "स्रोत उपलब्ध नहीं है",

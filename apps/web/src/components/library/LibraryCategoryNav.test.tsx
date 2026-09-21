@@ -1,0 +1,71 @@
+/** @vitest-environment jsdom */
+
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+
+import { LibraryCategoryNav } from "./LibraryCategoryNav";
+
+function LocationProbe() {
+  return <output data-testid="location">{useLocation().pathname}</output>;
+}
+
+describe("LibraryCategoryNav", () => {
+  it("exposes the four canonical domain hubs and marks the active category", async () => {
+    const runtime = await createI18nRuntime({ locale: "en-US" });
+    const user = userEvent.setup();
+
+    render(
+      <I18nProvider runtime={runtime}>
+        <MemoryRouter initialEntries={["/podcast"]}>
+          <LibraryCategoryNav activeCategory="podcasts" />
+          <LocationProbe />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+
+    const nav = screen.getByRole("navigation", { name: "Library" });
+    const links = within(nav).getAllByRole("link");
+    expect(
+      links.map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["Books", "/library"],
+      ["Audiobooks", "/audiobook"],
+      ["Podcasts", "/podcast"],
+      ["Comics", "/comic"],
+    ]);
+    expect(
+      within(nav)
+        .getByRole("link", { name: "Podcasts" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+
+    await user.click(within(nav).getByRole("link", { name: "Audiobooks" }));
+    expect(screen.getByTestId("location").textContent).toBe("/audiobook");
+  });
+
+  it("keeps the category rail horizontally scrollable in RTL locales", async () => {
+    const runtime = await createI18nRuntime({ locale: "ar-SA" });
+
+    render(
+      <I18nProvider runtime={runtime}>
+        <MemoryRouter initialEntries={["/library"]}>
+          <LibraryCategoryNav activeCategory="books" />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+
+    const nav = screen.getByRole("navigation", { name: "المكتبة" });
+    const rail = nav.firstElementChild;
+    expect(rail?.classList.contains("overflow-x-auto")).toBe(true);
+    expect(within(nav).getAllByRole("link")).toHaveLength(4);
+    expect(
+      within(nav)
+        .getByRole("link", { name: "الكتب" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+  });
+});

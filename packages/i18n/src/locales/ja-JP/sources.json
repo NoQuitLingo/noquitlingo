@@ -1,8 +1,8 @@
 {
   "library": {
-    "title": "ローカルライブラリ",
-    "subtitle": "ローカルコンテンツを閲覧します。",
-    "activityTitle": "ソースライブラリ",
+    "title": "書籍",
+    "subtitle": "本を読んで整理できます。",
+    "activityTitle": "本のライブラリ",
     "generatedCover": {
       "accessibility": "{{title}}の生成カバー、{{kind}}",
       "kinds": {
@@ -131,8 +131,8 @@
     },
     "empty": {
       "shelf": "このソースの本棚にはまだ項目がありません。",
-      "sourcesTitle": "ローカルライブラリのソースがありません",
-      "sourcesMessage": "ローカルテキストをインポートするか、設定済みのローカルライブラリフォルダーにコンテンツを追加して、本棚を更新してください。"
+      "sourcesTitle": "本はまだありません",
+      "sourcesMessage": "EPUB または PDF を追加して、本棚を更新してください。"
     },
     "a11y": {
       "sourceShelves": "ソースの本棚",
@@ -143,8 +143,8 @@
       "shelfItems": "{{title}}の本棚項目"
     },
     "errors": {
-      "sourcesTitle": "ソースを利用できません",
-      "sourcesMessage": "ソースを読み込めませんでした。もう一度お試しください。",
+      "sourcesTitle": "本を利用できません",
+      "sourcesMessage": "本を読み込めませんでした。もう一度お試しください。",
       "itemsTitle": "本棚の項目を利用できません",
       "itemsMessage": "本棚の追加項目を読み込めませんでした。もう一度お試しください。",
       "searchTitle": "検索を利用できません",

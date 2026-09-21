@@ -1,8 +1,8 @@
 {
   "library": {
-    "title": "로컬 라이브러리",
-    "subtitle": "로컬 콘텐츠를 둘러보세요.",
-    "activityTitle": "소스 라이브러리",
+    "title": "도서",
+    "subtitle": "책을 읽고 정리하세요.",
+    "activityTitle": "책 라이브러리",
     "generatedCover": {
       "accessibility": "{{title}}의 생성된 표지, {{kind}}",
       "kinds": {
@@ -131,8 +131,8 @@
     },
     "empty": {
       "shelf": "이 소스 서가에 항목이 아직 없습니다.",
-      "sourcesTitle": "로컬 라이브러리 소스 없음",
-      "sourcesMessage": "로컬 텍스트를 가져오거나 구성된 로컬 라이브러리 폴더에 콘텐츠를 추가한 뒤 서가를 새로 고치세요."
+      "sourcesTitle": "아직 책이 없습니다",
+      "sourcesMessage": "EPUB 또는 PDF를 추가한 뒤 서가를 새로 고치세요."
     },
     "a11y": {
       "sourceShelves": "소스 서가",
@@ -143,8 +143,8 @@
       "shelfItems": "{{title}} 서가 항목"
     },
     "errors": {
-      "sourcesTitle": "소스를 사용할 수 없음",
-      "sourcesMessage": "소스를 불러오지 못했습니다. 다시 시도하세요.",
+      "sourcesTitle": "책을 사용할 수 없음",
+      "sourcesMessage": "책을 불러오지 못했습니다. 다시 시도하세요.",
       "itemsTitle": "서가 항목을 사용할 수 없음",
       "itemsMessage": "서가 항목을 더 불러오지 못했습니다. 다시 시도하세요.",
       "searchTitle": "검색을 사용할 수 없음",

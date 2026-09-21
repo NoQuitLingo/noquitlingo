@@ -16,7 +16,7 @@ type Destination =
   | "sample"
   | "podcasts"
   | "content"
-  | "sources"
+  | "library"
   | "review"
   | "stats"
   | "settings"
@@ -36,7 +36,7 @@ export function NewUserHomeMobilePrototype() {
     scroll.current?.scrollTo({ top: 0 });
   };
   const activeTab =
-    destination === "sources" ||
+    destination === "library" ||
     destination === "review" ||
     destination === "stats" ||
     destination === "settings"
@@ -47,7 +47,7 @@ export function NewUserHomeMobilePrototype() {
     sample: "Your first read",
     podcasts: "Find a podcast",
     content: "Add your own content",
-    sources: "Your library",
+    library: "Your library",
     review: "Your saved learning",
     stats: "Your learning story",
     settings: "Settings",
@@ -323,7 +323,7 @@ export function NewUserHomeMobilePrototype() {
                   Local design preview. Your account stays unchanged.
                 </p>
               </>
-            ) : destination === "sources" ? (
+            ) : destination === "library" ? (
               <div className="space-y-3">
                 <p className="mb-5 text-sm text-text-secondary">
                   Your books and podcasts will live here.

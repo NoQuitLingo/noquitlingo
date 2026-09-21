@@ -222,7 +222,7 @@ describe("AudiobookLibraryView card actions", () => {
     async ({ locale, label, home }) => {
       vi.spyOn(window.history, "state", "get").mockReturnValue({ idx: 2 });
       const runtime = await createI18nRuntime({ locale });
-      const shelf = "/sources?collection=audiobook";
+      const shelf = "/library";
       render(
         <I18nProvider runtime={runtime}>
           <MemoryRouter initialEntries={["/nav", shelf, "/audiobook"]}>

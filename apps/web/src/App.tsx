@@ -36,7 +36,7 @@ const AUIStreamingDemo = lazy(() => import("./views/AUIStreamingDemo"));
 const VoiceMode = lazy(() => import("./views/VoiceMode"));
 const ReadingMode = lazy(() => import("./views/ReadingMode"));
 const NavDashboard = lazy(() => import("./views/NavDashboard"));
-const SourceLibraryView = lazy(() => import("./views/SourceLibraryView"));
+const BookLibraryView = lazy(() => import("./views/SourceLibraryView"));
 import { SourceLibraryLoading } from "./views/sourceLibrary/SourceLibraryLoading";
 const PdfReaderView = lazy(() => import("./views/pdf/PdfReaderView"));
 const MobilePdfReaderView = lazy(
@@ -197,11 +197,11 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/sources"
+          path="/library"
           element={
             <ProtectedRoute>
               <Suspense fallback={<SourceLibraryLoading />}>
-                <SourceLibraryView />
+                <BookLibraryView />
               </Suspense>
             </ProtectedRoute>
           }

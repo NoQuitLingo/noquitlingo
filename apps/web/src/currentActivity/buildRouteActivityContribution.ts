@@ -26,7 +26,7 @@ function getRouteName(pathname: string): string {
     podcast: "Podcast",
     audiobook: "Audiobook",
     review: "Review",
-    comic: "Visual Reading",
+    comic: "Comics",
     pdf: "PDF",
     voice: "Voice",
   };

@@ -1,8 +1,8 @@
 {
   "library": {
-    "title": "المكتبة المحلية",
-    "subtitle": "تصفّح المحتوى المحلي.",
-    "activityTitle": "مكتبة المصادر",
+    "title": "الكتب",
+    "subtitle": "اقرأ كتبك ونظّمها.",
+    "activityTitle": "مكتبة الكتب",
     "generatedCover": {
       "accessibility": "غلاف مُنشأ لـ {{title}}، النوع {{kind}}",
       "kinds": {
@@ -147,8 +147,8 @@
     },
     "empty": {
       "shelf": "لا توجد عناصر في رف المصدر هذا بعد.",
-      "sourcesTitle": "لا توجد مصادر مكتبة محلية",
-      "sourcesMessage": "استورد نصًا محليًا أو أضف محتوى إلى مجلدات المكتبة المحلية المعدّة، ثم حدّث الرف."
+      "sourcesTitle": "لا توجد كتب بعد",
+      "sourcesMessage": "أضف ملف EPUB أو PDF، ثم حدّث الرف."
     },
     "a11y": {
       "sourceShelves": "رفوف المصادر",
@@ -159,8 +159,8 @@
       "shelfItems": "عناصر رف {{title}}"
     },
     "errors": {
-      "sourcesTitle": "المصادر غير متاحة",
-      "sourcesMessage": "تعذّر تحميل مصادرك. حاول مرة أخرى.",
+      "sourcesTitle": "الكتب غير متاحة",
+      "sourcesMessage": "تعذّر تحميل كتبك. حاول مرة أخرى.",
       "itemsTitle": "عناصر الرف غير متاحة",
       "itemsMessage": "تعذّر تحميل مزيد من عناصر الرف. حاول مرة أخرى.",
       "searchTitle": "البحث غير متاح",

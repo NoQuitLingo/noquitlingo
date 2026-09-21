@@ -1,8 +1,8 @@
 {
   "library": {
-    "title": "本機資料庫",
-    "subtitle": "瀏覽本機內容。",
-    "activityTitle": "資源庫",
+    "title": "書籍",
+    "subtitle": "閱讀和整理你的書籍。",
+    "activityTitle": "書籍資料庫",
     "generatedCover": {
       "accessibility": "{{title}} 的生成封面，類型為{{kind}}",
       "kinds": {
@@ -127,8 +127,8 @@
     },
     "empty": {
       "shelf": "這個資源書架中還沒有項目。",
-      "sourcesTitle": "沒有本機資料庫資源",
-      "sourcesMessage": "匯入本機文字，或將內容新增到已設定的本機資料庫資料夾，然後重新整理書架。"
+      "sourcesTitle": "還沒有書籍",
+      "sourcesMessage": "新增 EPUB 或 PDF，然後重新整理書架。"
     },
     "a11y": {
       "sourceShelves": "資源書架",
@@ -139,8 +139,8 @@
       "shelfItems": "{{title}}書架中的項目"
     },
     "errors": {
-      "sourcesTitle": "資源暫不可用",
-      "sourcesMessage": "無法載入你的資源，請重試。",
+      "sourcesTitle": "書籍暫不可用",
+      "sourcesMessage": "無法載入你的書籍，請重試。",
       "itemsTitle": "書架項目暫不可用",
       "itemsMessage": "無法載入更多書架項目，請重試。",
       "searchTitle": "搜尋暫不可用",

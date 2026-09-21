@@ -50,9 +50,7 @@ test("new-user Home keeps setup optional and refreshes real inventory", async ({
     "aria-valuenow",
     "0",
   );
-  await expect(
-    page.getByRole("button", { name: /Open Reading Sources/ }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Open Books/ })).toHaveCount(0);
   await page.screenshot({
     path: testInfo.outputPath("empty-home.png"),
     fullPage: true,

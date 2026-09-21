@@ -238,7 +238,7 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
   },
   {
     featureId: "source_library",
-    match: isExact("/sources"),
+    match: isExact("/library"),
     capability: localAvailable({
       descriptionDescriptor: describeMessage(
         "desktop:offline.routes.sourceLibrary",

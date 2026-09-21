@@ -1,6 +1,7 @@
 {
   "tabs": {
     "home": "หน้าหลัก",
+    "library": "คลัง",
     "sources": "แหล่งเนื้อหา",
     "review": "ทบทวน",
     "stats": "สถิติ",
@@ -40,22 +41,22 @@
     },
     "collections": {
       "reading": {
-        "title": "แหล่งเนื้อหาการอ่าน",
+        "title": "หนังสือ",
         "subtitle": "หนังสือ EPUB และ PDF",
         "description": "เลือก EPUB หรือ PDF แล้วเปิดขั้นตอนการอ่าน"
       },
       "podcast": {
-        "title": "แหล่งพอดแคสต์",
+        "title": "พอดแคสต์",
         "subtitle": "ช่องที่ติดตาม",
         "description": "เปิดฟีดของช่องและเข้าสู่เซสชันข้อความถอดเสียงแบบเข้มข้น"
       },
       "audiobook": {
-        "title": "แหล่งหนังสือเสียง",
+        "title": "หนังสือเสียง",
         "subtitle": "หนังสือบรรยายเสียง",
-        "description": "ใช้แหล่งเดียวกันสำหรับการฟังทั่วไปและการเรียนตามเส้นเวลา"
+        "description": "ใช้หนังสือเสียงหนึ่งเล่มสำหรับการฟังทั่วไปและการเรียนตามไทม์ไลน์"
       },
       "visualReading": {
-        "title": "การอ่านจากภาพ",
+        "title": "การ์ตูน",
         "subtitle": "การ์ตูนและเรื่องจากภาพ",
         "description": "เรื่องจากภาพและการ์ตูนที่บันทึกความคืบหน้าของหน้า"
       }
@@ -63,9 +64,9 @@
     "empty": {
       "reading": {
         "description": "เพิ่ม EPUB สำหรับการอ่านและเรียนประโยค หรือ PDF สำหรับการอ่านแบบเลย์เอาต์คงที่",
-        "setup": "เปิดแหล่งเนื้อหา",
-        "browse": "เรียกดูแหล่งเนื้อหาการอ่านทั้งหมด",
-        "hero": "เลือกแหล่งเนื้อหาการอ่าน"
+        "setup": "เปิดคลัง",
+        "browse": "เรียกดูหนังสือทั้งหมด",
+        "hero": "เลือกหนังสือ"
       },
       "podcast": {
         "description": "ค้นหาช่องพอดแคสต์สำหรับการฟังทั่วไปหรือแบบเข้มข้น",
@@ -75,38 +76,38 @@
       },
       "audiobook": {
         "description": "เพิ่มหนังสือเสียงเพื่อฟังทั่วไปหรือเรียนพร้อมคำบรรยาย",
-        "setup": "เปิดแหล่งเนื้อหา",
+        "setup": "เพิ่มหนังสือเสียง",
         "browse": "เรียกดูหนังสือเสียงทั้งหมด",
         "hero": "เลือกหนังสือเสียง"
       },
       "visualReading": {
         "description": "เพิ่มการ์ตูนหรือ EPUB แบบหน้าภาพสำหรับการอ่านจากภาพ",
-        "setup": "เปิดการอ่านจากภาพ",
-        "browse": "เปิดการอ่านจากภาพ",
-        "hero": "เปิดการอ่านจากภาพ"
+        "setup": "เปิดการ์ตูน",
+        "browse": "เปิดการ์ตูน",
+        "hero": "เปิดการ์ตูน"
       }
     },
     "home": {
       "continueTitle": "เรียนต่อจากจุดที่ค้างไว้",
-      "allEmptyTitle": "เพิ่มแหล่งเนื้อหาเพื่อเริ่มเรียน",
-      "allEmptyDescription": "เลือกแหล่งเนื้อหาการอ่าน พอดแคสต์ หนังสือเสียง หรือการ์ตูน เซสชันของคุณจะแสดงที่นี่หลังจากเริ่มเรียน",
+      "allEmptyTitle": "เพิ่มเนื้อหาเพื่อเริ่มเรียน",
+      "allEmptyDescription": "เลือกหนังสือ พอดแคสต์ หนังสือเสียง หรือการ์ตูน เซสชันของคุณจะแสดงที่นี่หลังจากเริ่มเรียน",
       "firstSessionTitle": "เริ่มเซสชันแรก 5 นาที",
-      "firstSessionDescription": "เลือกแหล่งเนื้อหา แล้ว LumoraLingo จะจำความคืบหน้าของคุณไว้ที่นี่",
+      "firstSessionDescription": "เลือกรายการ แล้ว LumoraLingo จะจำความคืบหน้าของคุณไว้ที่นี่",
       "oneTapDescription": "แตะครั้งเดียวเพื่อเปิดพื้นที่เรียนรู้",
       "quickActions": "การดำเนินการด่วน"
     },
     "actions": {
       "findPodcasts": "ค้นหาพอดแคสต์",
-      "openSources": "เปิดแหล่งเนื้อหา",
-      "openVisualReading": "เปิดการอ่านจากภาพ",
+      "openSources": "เปิดคลัง",
+      "openVisualReading": "เปิดการ์ตูน",
       "browse": "เรียกดู",
       "startSetup": "เริ่มตั้งค่า",
       "startReading": "เริ่มอ่าน",
       "startPodcast": "เริ่มพอดแคสต์",
       "startAudiobook": "เริ่มหนังสือเสียง",
-      "retrySources": "ลองโหลดแหล่งเนื้อหาอีกครั้ง",
-      "loadMoreSources": "โหลดแหล่งเนื้อหาเพิ่มเติม",
-      "retryLoadingSources": "ลองโหลดแหล่งเนื้อหาอีกครั้ง"
+      "retrySources": "ลองโหลดคลังอีกครั้ง",
+      "loadMoreSources": "โหลดรายการเพิ่มเติม",
+      "retryLoadingSources": "ลองโหลดรายการอีกครั้ง"
     },
     "a11y": {
       "openCollection": "เปิด {{title}}",
@@ -116,13 +117,13 @@
       "enterCollection": "เข้าสู่ {{title}}",
       "showFailureReason": "แสดงสาเหตุที่ {{title}} ล้มเหลว"
     },
-    "sourceCount_other": "{{formattedCount}} แหล่ง",
-    "sourceAvailable_other": "มี {{formattedCount}} แหล่งพร้อมใช้งาน",
+    "sourceCount_other": "{{formattedCount}} รายการ",
+    "sourceAvailable_other": "มี {{formattedCount}} รายการพร้อมใช้งาน",
     "modeCount_other": "{{formattedCount}} โหมด",
     "episodeCount_other": "{{formattedCount}} ตอน",
     "activityProgress": "กำลังใช้งาน {{studied}}/{{total}}",
     "openingPodcast": {
-      "title": "กำลังเปิดแหล่งพอดแคสต์",
+      "title": "กำลังเปิดพอดแคสต์",
       "message": "กำลังเตรียมพื้นที่พอดแคสต์..."
     },
     "errors": {
@@ -130,8 +131,8 @@
       "homeMessage": "โหลดหน้าหลักของคุณไม่ได้ โปรดลองอีกครั้ง",
       "dashboardTitle": "แดชบอร์ดไม่พร้อมใช้งาน",
       "dashboardMessage": "โหลดแดชบอร์ดไม่ได้ โปรดลองอีกครั้ง",
-      "sourcesTitle": "แหล่งเนื้อหาไม่พร้อมใช้งาน",
-      "sourcesMessage": "โหลดแหล่งเนื้อหาของคุณไม่ได้ โปรดลองอีกครั้ง",
+      "sourcesTitle": "คลังไม่พร้อมใช้งาน",
+      "sourcesMessage": "โหลดคลังของคุณไม่ได้ โปรดลองอีกครั้ง",
       "sourceNotFoundTitle": "ไม่พบแหล่งเนื้อหา",
       "sourceNotFoundMessage": "แหล่งเนื้อหานี้อาจถูกนำออกหรือไม่มีอยู่ในคอลเลกชันปัจจุบัน",
       "sourceUnavailable": "แหล่งเนื้อหาไม่พร้อมใช้งาน",

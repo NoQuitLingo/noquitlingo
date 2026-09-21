@@ -1,6 +1,7 @@
 {
   "tabs": {
     "home": "홈",
+    "library": "라이브러리",
     "sources": "소스",
     "review": "복습",
     "stats": "통계",
@@ -15,7 +16,9 @@
     "openAccountMenu": "계정 메뉴 열기",
     "openAccountMenuFor": "{{name}}의 계정 메뉴 열기"
   },
-  "account": { "learnerFallback": "학습자" },
+  "account": {
+    "learnerFallback": "학습자"
+  },
   "dashboard": {
     "setup": {
       "title": "설정 가이드",
@@ -38,22 +41,22 @@
     },
     "collections": {
       "reading": {
-        "title": "읽기 소스",
+        "title": "도서",
         "subtitle": "EPUB 및 PDF 도서",
         "description": "EPUB 또는 PDF를 선택한 다음 읽기 학습 흐름을 여세요."
       },
       "podcast": {
-        "title": "팟캐스트 소스",
+        "title": "팟캐스트",
         "subtitle": "구독한 채널",
         "description": "채널 피드를 열고 집중 받아쓰기 세션으로 들어가세요."
       },
       "audiobook": {
-        "title": "오디오북 소스",
+        "title": "오디오북",
         "subtitle": "낭독 도서",
-        "description": "하나의 소스를 자유 듣기와 타임라인 학습에 사용하세요."
+        "description": "하나의 오디오북으로 편하게 듣고 타임라인 학습을 진행하세요."
       },
       "visualReading": {
-        "title": "시각 읽기",
+        "title": "만화",
         "subtitle": "만화와 이미지 이야기",
         "description": "페이지 진행률이 저장되는 이미지 기반 이야기와 만화입니다."
       }
@@ -61,9 +64,9 @@
     "empty": {
       "reading": {
         "description": "읽기와 문장 학습용 EPUB 또는 고정 레이아웃 읽기용 PDF를 추가하세요.",
-        "setup": "소스 열기",
-        "browse": "모든 읽기 소스 둘러보기",
-        "hero": "읽기 소스 선택"
+        "setup": "라이브러리 열기",
+        "browse": "모든 책 둘러보기",
+        "hero": "책 선택"
       },
       "podcast": {
         "description": "일반 또는 집중 듣기를 위한 팟캐스트 채널을 찾아보세요.",
@@ -73,38 +76,38 @@
       },
       "audiobook": {
         "description": "편하게 듣거나 자막으로 학습할 오디오북을 추가하세요.",
-        "setup": "소스 열기",
+        "setup": "오디오북 추가",
         "browse": "모든 오디오북 둘러보기",
         "hero": "오디오북 선택"
       },
       "visualReading": {
         "description": "시각 읽기용 만화 또는 이미지 페이지 EPUB을 추가하세요.",
-        "setup": "시각 읽기 열기",
-        "browse": "시각 읽기 열기",
-        "hero": "시각 읽기 열기"
+        "setup": "만화 열기",
+        "browse": "만화 열기",
+        "hero": "만화 열기"
       }
     },
     "home": {
       "continueTitle": "이어서 학습하세요.",
-      "allEmptyTitle": "소스를 추가하여 학습 시작",
-      "allEmptyDescription": "읽기 소스, 팟캐스트, 오디오북 또는 만화를 선택하세요. 세션을 시작하면 여기에 표시됩니다.",
+      "allEmptyTitle": "학습을 시작할 콘텐츠 추가",
+      "allEmptyDescription": "책, 팟캐스트, 오디오북 또는 만화를 선택하세요. 세션을 시작하면 여기에 표시됩니다.",
       "firstSessionTitle": "첫 5분 세션 시작",
-      "firstSessionDescription": "소스를 선택하면 LumoraLingo가 진행 상황을 여기에 기억합니다.",
+      "firstSessionDescription": "항목을 선택하면 LumoraLingo가 진행 상황을 여기에 기억합니다.",
       "oneTapDescription": "한 번 탭하면 학습 작업 공간이 열립니다.",
       "quickActions": "빠른 작업"
     },
     "actions": {
       "findPodcasts": "팟캐스트 찾기",
-      "openSources": "소스 열기",
-      "openVisualReading": "시각 읽기 열기",
+      "openSources": "라이브러리 열기",
+      "openVisualReading": "만화 열기",
       "browse": "둘러보기",
       "startSetup": "설정 시작",
       "startReading": "읽기 시작",
       "startPodcast": "팟캐스트 시작",
       "startAudiobook": "오디오북 시작",
-      "retrySources": "소스 다시 시도",
-      "loadMoreSources": "소스 더 불러오기",
-      "retryLoadingSources": "소스 불러오기 다시 시도"
+      "retrySources": "라이브러리 다시 시도",
+      "loadMoreSources": "항목 더 불러오기",
+      "retryLoadingSources": "항목 불러오기 다시 시도"
     },
     "a11y": {
       "openCollection": "{{title}} 열기",
@@ -114,17 +117,17 @@
       "enterCollection": "{{title}}에 들어가기",
       "showFailureReason": "{{title}}의 실패 이유 표시"
     },
-    "sourceCount_one": "소스 {{formattedCount}}개",
-    "sourceCount_other": "소스 {{formattedCount}}개",
-    "sourceAvailable_one": "소스 {{formattedCount}}개를 사용할 수 있습니다.",
-    "sourceAvailable_other": "소스 {{formattedCount}}개를 사용할 수 있습니다.",
+    "sourceCount_one": "항목 {{formattedCount}}개",
+    "sourceCount_other": "항목 {{formattedCount}}개",
+    "sourceAvailable_one": "항목 {{formattedCount}}개를 사용할 수 있습니다.",
+    "sourceAvailable_other": "항목 {{formattedCount}}개를 사용할 수 있습니다.",
     "modeCount_one": "모드 {{formattedCount}}개",
     "modeCount_other": "모드 {{formattedCount}}개",
     "episodeCount_one": "에피소드 {{formattedCount}}개",
     "episodeCount_other": "에피소드 {{formattedCount}}개",
     "activityProgress": "{{studied}}/{{total}}개 진행 중",
     "openingPodcast": {
-      "title": "팟캐스트 소스 여는 중",
+      "title": "팟캐스트 여는 중",
       "message": "팟캐스트 작업 공간을 준비하고 있습니다..."
     },
     "errors": {
@@ -132,8 +135,8 @@
       "homeMessage": "홈 화면을 불러오지 못했습니다. 다시 시도하세요.",
       "dashboardTitle": "대시보드를 사용할 수 없음",
       "dashboardMessage": "대시보드를 불러오지 못했습니다. 다시 시도하세요.",
-      "sourcesTitle": "소스를 사용할 수 없음",
-      "sourcesMessage": "소스를 불러오지 못했습니다. 다시 시도하세요.",
+      "sourcesTitle": "라이브러리를 사용할 수 없음",
+      "sourcesMessage": "라이브러리를 불러오지 못했습니다. 다시 시도하세요.",
       "sourceNotFoundTitle": "소스를 찾을 수 없음",
       "sourceNotFoundMessage": "이 소스는 삭제되었거나 현재 컬렉션에서 사용할 수 없을 수 있습니다.",
       "sourceUnavailable": "소스를 사용할 수 없음",

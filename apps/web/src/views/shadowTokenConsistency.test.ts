@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const readSource = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
+const readSource = (path: string) =>
+  readFileSync(join(process.cwd(), path), "utf8");
 
 const expectNoLegacyShadows = (path: string) => {
   const source = readSource(path);
@@ -11,7 +12,6 @@ const expectNoLegacyShadows = (path: string) => {
 
 describe("web shadow token consistency", () => {
   it("uses token shadows on source-adjacent card surfaces", () => {
-    expectNoLegacyShadows("src/components/nav/NavNoHistoryTaskHero.tsx");
     expectNoLegacyShadows("src/components/performance/cards/Card.tsx");
     expectNoLegacyShadows("src/views/comic/ComicLibraryView.tsx");
     expectNoLegacyShadows("src/views/shared/coverActionStyles.ts");

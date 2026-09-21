@@ -1,8 +1,8 @@
 {
   "library": {
-    "title": "Local Library",
-    "subtitle": "Browse local content.",
-    "activityTitle": "Source library",
+    "title": "Books",
+    "subtitle": "Read and organize your books.",
+    "activityTitle": "Books library",
     "generatedCover": {
       "accessibility": "Generated cover for {{title}}, {{kind}}",
       "kinds": {
@@ -131,8 +131,8 @@
     },
     "empty": {
       "shelf": "No items in this source shelf yet.",
-      "sourcesTitle": "No local library sources",
-      "sourcesMessage": "Import local text or add content under the configured local library folders, then refresh the shelf."
+      "sourcesTitle": "No books yet",
+      "sourcesMessage": "Add an EPUB or PDF, then refresh the shelf."
     },
     "a11y": {
       "sourceShelves": "Source shelves",
@@ -143,8 +143,8 @@
       "shelfItems": "{{title}} shelf items"
     },
     "errors": {
-      "sourcesTitle": "Sources unavailable",
-      "sourcesMessage": "We couldn't load your sources. Try again.",
+      "sourcesTitle": "Books unavailable",
+      "sourcesMessage": "We couldn't load your books. Try again.",
       "itemsTitle": "Shelf items unavailable",
       "itemsMessage": "We couldn't load more shelf items. Try again.",
       "searchTitle": "Search unavailable",

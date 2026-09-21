@@ -1,6 +1,7 @@
 {
   "tabs": {
     "home": "الرئيسية",
+    "library": "المكتبة",
     "sources": "المصادر",
     "review": "المراجعة",
     "stats": "الإحصاءات",
@@ -40,22 +41,22 @@
     },
     "collections": {
       "reading": {
-        "title": "مصادر القراءة",
+        "title": "الكتب",
         "subtitle": "كتب EPUB وPDF",
         "description": "اختر ملف EPUB أو PDF، ثم افتح مسار القراءة الخاص به."
       },
       "podcast": {
-        "title": "مصادر البودكاست",
+        "title": "البودكاست",
         "subtitle": "القنوات المشترك فيها",
         "description": "افتح خلاصات القنوات وابدأ جلسات مكثفة مع النص."
       },
       "audiobook": {
-        "title": "مصادر الكتب الصوتية",
+        "title": "الكتب الصوتية",
         "subtitle": "كتب مسموعة",
-        "description": "استخدم المصدر نفسه للاستماع العادي والدراسة عبر الخط الزمني."
+        "description": "استخدم كتابًا صوتيًا واحدًا للاستماع العادي والدراسة عبر الخط الزمني."
       },
       "visualReading": {
-        "title": "القراءة المرئية",
+        "title": "القصص المصورة",
         "subtitle": "قصص مصوّرة وقصص بالصور",
         "description": "قصص قائمة على الصور وقصص مصوّرة مع حفظ تقدم الصفحات."
       }
@@ -63,9 +64,9 @@
     "empty": {
       "reading": {
         "description": "أضف ملف EPUB للقراءة ودراسة الجمل، أو ملف PDF للقراءة ذات التخطيط الثابت.",
-        "setup": "فتح المصادر",
-        "browse": "تصفّح جميع مصادر القراءة",
-        "hero": "اختيار مصدر قراءة"
+        "setup": "فتح المكتبة",
+        "browse": "تصفّح جميع الكتب",
+        "hero": "اختيار كتاب"
       },
       "podcast": {
         "description": "ابحث عن قناة بودكاست للاستماع العادي أو المكثف.",
@@ -75,38 +76,38 @@
       },
       "audiobook": {
         "description": "أضف كتابًا صوتيًا للاستماع العادي أو الدراسة باستخدام الترجمة النصية.",
-        "setup": "فتح المصادر",
+        "setup": "إضافة كتاب صوتي",
         "browse": "تصفّح جميع الكتب الصوتية",
         "hero": "اختيار كتاب صوتي"
       },
       "visualReading": {
         "description": "أضف قصصًا مصوّرة أو ملفات EPUB بصفحات صور للقراءة المرئية.",
-        "setup": "فتح القراءة المرئية",
-        "browse": "فتح القراءة المرئية",
-        "hero": "فتح القراءة المرئية"
+        "setup": "فتح القصص المصورة",
+        "browse": "فتح القصص المصورة",
+        "hero": "فتح القصص المصورة"
       }
     },
     "home": {
       "continueTitle": "تابع من حيث توقفت.",
-      "allEmptyTitle": "أضف مصدرًا لبدء التعلّم",
-      "allEmptyDescription": "اختر مصدر قراءة أو بودكاست أو كتابًا صوتيًا أو قصة مصوّرة. ستظهر جلساتك هنا بعد البدء.",
+      "allEmptyTitle": "أضف محتوى لبدء التعلّم",
+      "allEmptyDescription": "اختر كتابًا أو بودكاست أو كتابًا صوتيًا أو قصة مصوّرة. ستظهر جلساتك هنا بعد البدء.",
       "firstSessionTitle": "ابدأ جلستك الأولى لمدة 5 دقائق",
-      "firstSessionDescription": "اختر مصدرًا وسيتذكر LumoraLingo تقدمك هنا.",
+      "firstSessionDescription": "اختر عنصرًا وسيتذكر LumoraLingo تقدمك هنا.",
       "oneTapDescription": "نقرة واحدة تفتح مساحة عمل التعلّم.",
       "quickActions": "إجراءات سريعة"
     },
     "actions": {
       "findPodcasts": "البحث عن بودكاست",
-      "openSources": "فتح المصادر",
-      "openVisualReading": "فتح القراءة المرئية",
+      "openSources": "فتح المكتبة",
+      "openVisualReading": "فتح القصص المصورة",
       "browse": "تصفّح",
       "startSetup": "بدء الإعداد",
       "startReading": "بدء القراءة",
       "startPodcast": "بدء البودكاست",
       "startAudiobook": "بدء الكتاب الصوتي",
-      "retrySources": "إعادة محاولة تحميل المصادر",
-      "loadMoreSources": "تحميل مزيد من المصادر",
-      "retryLoadingSources": "إعادة محاولة تحميل المصادر"
+      "retrySources": "إعادة محاولة تحميل المكتبة",
+      "loadMoreSources": "تحميل مزيد من العناصر",
+      "retryLoadingSources": "إعادة محاولة تحميل العناصر"
     },
     "a11y": {
       "openCollection": "فتح {{title}}",
@@ -116,18 +117,18 @@
       "enterCollection": "الدخول إلى {{title}}",
       "showFailureReason": "إظهار سبب فشل {{title}}"
     },
-    "sourceCount_zero": "{{formattedCount}} مصدر",
-    "sourceCount_one": "{{formattedCount}} مصدر",
-    "sourceCount_two": "{{formattedCount}} مصدران",
-    "sourceCount_few": "{{formattedCount}} مصادر",
-    "sourceCount_many": "{{formattedCount}} مصدرًا",
-    "sourceCount_other": "{{formattedCount}} مصدر",
-    "sourceAvailable_zero": "يتوفر {{formattedCount}} مصدر.",
-    "sourceAvailable_one": "يتوفر {{formattedCount}} مصدر.",
-    "sourceAvailable_two": "يتوفر {{formattedCount}} مصدران.",
-    "sourceAvailable_few": "تتوفر {{formattedCount}} مصادر.",
-    "sourceAvailable_many": "يتوفر {{formattedCount}} مصدرًا.",
-    "sourceAvailable_other": "يتوفر {{formattedCount}} مصدر.",
+    "sourceCount_zero": "{{formattedCount}} عنصر",
+    "sourceCount_one": "{{formattedCount}} عنصر",
+    "sourceCount_two": "{{formattedCount}} عنصران",
+    "sourceCount_few": "{{formattedCount}} عناصر",
+    "sourceCount_many": "{{formattedCount}} عنصرًا",
+    "sourceCount_other": "{{formattedCount}} عنصر",
+    "sourceAvailable_zero": "يتوفر {{formattedCount}} عنصر.",
+    "sourceAvailable_one": "يتوفر {{formattedCount}} عنصر.",
+    "sourceAvailable_two": "يتوفر {{formattedCount}} عنصران.",
+    "sourceAvailable_few": "تتوفر {{formattedCount}} عناصر.",
+    "sourceAvailable_many": "يتوفر {{formattedCount}} عنصرًا.",
+    "sourceAvailable_other": "يتوفر {{formattedCount}} عنصر.",
     "modeCount_zero": "{{formattedCount}} وضع",
     "modeCount_one": "{{formattedCount}} وضع",
     "modeCount_two": "{{formattedCount}} وضعان",
@@ -142,7 +143,7 @@
     "episodeCount_other": "{{formattedCount}} حلقة",
     "activityProgress": "النشط: {{studied}}/{{total}}",
     "openingPodcast": {
-      "title": "فتح مصادر البودكاست",
+      "title": "فتح البودكاست",
       "message": "جارٍ تجهيز مساحة عمل البودكاست..."
     },
     "errors": {
@@ -150,8 +151,8 @@
       "homeMessage": "تعذّر تحميل الصفحة الرئيسية. حاول مرة أخرى.",
       "dashboardTitle": "لوحة المعلومات غير متاحة",
       "dashboardMessage": "تعذّر تحميل لوحة المعلومات. حاول مرة أخرى.",
-      "sourcesTitle": "المصادر غير متاحة",
-      "sourcesMessage": "تعذّر تحميل مصادرك. حاول مرة أخرى.",
+      "sourcesTitle": "المكتبة غير متاحة",
+      "sourcesMessage": "تعذّر تحميل مكتبتك. حاول مرة أخرى.",
       "sourceNotFoundTitle": "لم يُعثر على المصدر",
       "sourceNotFoundMessage": "ربما أزيل هذا المصدر أو لم يعد متاحًا في المجموعة الحالية.",
       "sourceUnavailable": "المصدر غير متاح",

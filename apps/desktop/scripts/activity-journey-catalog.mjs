@@ -574,9 +574,9 @@ const activityJourneyScenarios = [
     title: "Reading sentence assistance",
     domain: "reading",
     module: "./activity-journeys/reading-assistance.mjs",
-    routes: ["library.sources", "reading.article"],
+    routes: ["library.books", "reading.article"],
     states: [
-      state("library.sources", "library.sources", "open-source-library"),
+      state("library.books", "library.books", "open-books-library"),
       state(
         "reading.assistance-ready",
         "reading.article",

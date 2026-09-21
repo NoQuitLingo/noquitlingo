@@ -2,7 +2,7 @@ import type { MessageKey } from "@lumoralingo/i18n";
 import type { LucideIcon } from "lucide-react";
 import { BarChart2, BookOpen, Home, ListChecks, Settings } from "lucide-react";
 
-export type TopNavTabId = "home" | "sources" | "review" | "stats" | "settings";
+export type TopNavTabId = "home" | "library" | "review" | "stats" | "settings";
 
 export interface TopNavTab {
   id: TopNavTabId;
@@ -19,10 +19,10 @@ export const APP_TOP_NAV_TABS: TopNavTab[] = [
     path: null,
   },
   {
-    id: "sources",
-    messageId: "navigation:tabs.sources",
+    id: "library",
+    messageId: "navigation:tabs.library",
     icon: BookOpen,
-    path: "/sources",
+    path: "/library",
   },
   {
     id: "review",

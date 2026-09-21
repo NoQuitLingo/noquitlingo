@@ -2113,7 +2113,7 @@ describe("SourcesScreen local library", () => {
     await renderSourcesScreen();
     expect(screen.queryByText("Book One")).toBeNull();
     expect(screen.queryByText("Audio One")).toBeNull();
-    expect(screen.getByText("Local Library")).toBeTruthy();
+    expect(screen.getAllByText("Books").length).toBeGreaterThan(0);
     expect(
       screen.getAllByRole("progressbar", { name: "Loading shelf items…" }),
     ).toHaveLength(2);

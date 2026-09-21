@@ -260,6 +260,17 @@ pnpm --filter @lumoralingo/desktop diagnose:podcast-downloads
 
 The scenario measures cold direct loading plus Library to Downloads navigation and waits for the expected offline episode count. Export a current `desktop_exported_audio_map_v2_<sha256>.json` envelope (`version`, full `scope`, `records`), not a retired bare map. `LL_PERF_ACCOUNT_ID` must be the saved client profile ID from that scope, not the JWT user ID; the probe uses it for the isolated account registry, checks the account/backend scope, and seeds that same v2 envelope. Every audio-map path must stay under `LL_PERF_CONTENT_ROOT`. It is diagnostic by default. Set `LL_PERF_ENFORCE_BUDGET=true` only with a controlled backend and calibrated `LL_PERF_BUDGET_MS`. Reports default to the system temporary directory; set `LL_PERF_OUTPUT` when a stable path is needed.
 
+The Library IA has an opt-in real-backend Electron journey. It starts the current Web renderer behind a local Vite proxy, launches the real Electron shell with an isolated profile, verifies all four Home category destinations, and requires a subscribed RSS audiobook to appear in the Audiobooks hub:
+
+```powershell
+$env:LUMORALINGO_LIBRARY_E2E_BACKEND_URL = "https://backend.example.com"
+$env:LUMORALINGO_LIBRARY_E2E_EMAIL = "diagnostic-user@example.com"
+$env:LUMORALINGO_LIBRARY_E2E_PASSWORD = "<password>"
+pnpm test:desktop:library-live
+```
+
+This journey is read-oriented and on-demand; do not add it to the credential-free PR gate.
+
 Never commit credentials, tokens, exported offline indexes, or remote diagnostic reports. Reports redact URL credentials and sensitive query parameters, but scenario metadata must also avoid account-specific values.
 
 ## Command Pattern

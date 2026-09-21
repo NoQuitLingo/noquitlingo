@@ -2089,6 +2089,7 @@ export const MESSAGE_KEYS = [
   "navigation:tabs.audiobook",
   "navigation:tabs.dictionary",
   "navigation:tabs.home",
+  "navigation:tabs.library",
   "navigation:tabs.podcast",
   "navigation:tabs.review",
   "navigation:tabs.settings",

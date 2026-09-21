@@ -1,8 +1,8 @@
 {
   "library": {
-    "title": "Pustaka Lokal",
-    "subtitle": "Jelajahi konten lokal.",
-    "activityTitle": "Pustaka sumber",
+    "title": "Buku",
+    "subtitle": "Baca dan atur buku Anda.",
+    "activityTitle": "Perpustakaan buku",
     "generatedCover": {
       "accessibility": "Sampul yang dibuat untuk {{title}}, {{kind}}",
       "kinds": {
@@ -127,8 +127,8 @@
     },
     "empty": {
       "shelf": "Belum ada item di rak sumber ini.",
-      "sourcesTitle": "Tidak ada sumber pustaka lokal",
-      "sourcesMessage": "Impor teks lokal atau tambahkan konten ke folder pustaka lokal yang dikonfigurasi, lalu segarkan rak."
+      "sourcesTitle": "Belum ada buku",
+      "sourcesMessage": "Tambahkan EPUB atau PDF, lalu segarkan rak."
     },
     "a11y": {
       "sourceShelves": "Rak sumber",
@@ -139,8 +139,8 @@
       "shelfItems": "Item rak {{title}}"
     },
     "errors": {
-      "sourcesTitle": "Sumber tidak tersedia",
-      "sourcesMessage": "Kami tidak dapat memuat sumber Anda. Coba lagi.",
+      "sourcesTitle": "Buku tidak tersedia",
+      "sourcesMessage": "Kami tidak dapat memuat buku Anda. Coba lagi.",
       "itemsTitle": "Item rak tidak tersedia",
       "itemsMessage": "Kami tidak dapat memuat item rak lainnya. Coba lagi.",
       "searchTitle": "Pencarian tidak tersedia",

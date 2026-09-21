@@ -1,6 +1,7 @@
 {
   "tabs": {
     "home": "Start",
+    "library": "Bibliothek",
     "sources": "Quellen",
     "review": "Wiederholen",
     "stats": "Statistiken",
@@ -40,22 +41,22 @@
     },
     "collections": {
       "reading": {
-        "title": "Lesequellen",
+        "title": "Bücher",
         "subtitle": "EPUB- und PDF-Bücher",
         "description": "Wählen Sie eine EPUB- oder PDF-Datei aus und öffnen Sie dann den Leseablauf."
       },
       "podcast": {
-        "title": "Podcast-Quellen",
+        "title": "Podcast-Sendungen",
         "subtitle": "Abonnierte Kanäle",
         "description": "Öffnen Sie Kanal-Feeds und starten Sie intensive Sitzungen mit Transkript."
       },
       "audiobook": {
-        "title": "Hörbuchquellen",
+        "title": "Hörbücher",
         "subtitle": "Vorgelesene Bücher",
-        "description": "Verwenden Sie eine Quelle zum entspannten Hören und zum Lernen mit Zeitleiste."
+        "description": "Verwenden Sie ein Hörbuch für entspanntes Hören und Zeitleisten-Lernen."
       },
       "visualReading": {
-        "title": "Visuelles Lesen",
+        "title": "Comics & Manga",
         "subtitle": "Comics und Bildergeschichten",
         "description": "Bildergeschichten und Comics mit gespeichertem Seitenfortschritt."
       }
@@ -63,9 +64,9 @@
     "empty": {
       "reading": {
         "description": "Fügen Sie eine EPUB-Datei zum Lesen und für Satzübungen oder eine PDF-Datei für ein festes Seitenlayout hinzu.",
-        "setup": "Quellen öffnen",
-        "browse": "Alle Lesequellen durchsuchen",
-        "hero": "Lesequelle auswählen"
+        "setup": "Bibliothek öffnen",
+        "browse": "Alle Bücher durchsuchen",
+        "hero": "Buch auswählen"
       },
       "podcast": {
         "description": "Finden Sie einen Podcast-Kanal für normales oder intensives Hören.",
@@ -75,38 +76,38 @@
       },
       "audiobook": {
         "description": "Fügen Sie ein Hörbuch hinzu, um es entspannt anzuhören oder mit Untertiteln zu lernen.",
-        "setup": "Quellen öffnen",
+        "setup": "Hörbuch hinzufügen",
         "browse": "Alle Hörbücher durchsuchen",
         "hero": "Hörbuch auswählen"
       },
       "visualReading": {
         "description": "Fügen Sie Comics oder EPUB-Dateien mit Bildseiten für visuelles Lesen hinzu.",
-        "setup": "Visuelles Lesen öffnen",
-        "browse": "Visuelles Lesen öffnen",
-        "hero": "Visuelles Lesen öffnen"
+        "setup": "Comics öffnen",
+        "browse": "Comics öffnen",
+        "hero": "Comics öffnen"
       }
     },
     "home": {
       "continueTitle": "Machen Sie dort weiter, wo Sie aufgehört haben.",
-      "allEmptyTitle": "Fügen Sie eine Quelle hinzu, um mit dem Lernen zu beginnen",
-      "allEmptyDescription": "Wählen Sie eine Lesequelle, einen Podcast, ein Hörbuch oder einen Comic aus. Ihre Sitzungen werden hier angezeigt, sobald Sie beginnen.",
+      "allEmptyTitle": "Fügen Sie Inhalte hinzu, um mit dem Lernen zu beginnen",
+      "allEmptyDescription": "Wählen Sie ein Buch, einen Podcast, ein Hörbuch oder einen Comic aus. Ihre Sitzungen werden hier angezeigt, sobald Sie beginnen.",
       "firstSessionTitle": "Starten Sie Ihre erste 5-Minuten-Sitzung",
-      "firstSessionDescription": "Wählen Sie eine Quelle aus und LumoraLingo merkt sich hier Ihren Fortschritt.",
+      "firstSessionDescription": "Wählen Sie einen Eintrag aus und LumoraLingo merkt sich hier Ihren Fortschritt.",
       "oneTapDescription": "Ein Tippen öffnet den Lernarbeitsbereich.",
       "quickActions": "Schnellaktionen"
     },
     "actions": {
       "findPodcasts": "Podcasts finden",
-      "openSources": "Quellen öffnen",
-      "openVisualReading": "Visuelles Lesen öffnen",
+      "openSources": "Bibliothek öffnen",
+      "openVisualReading": "Comics öffnen",
       "browse": "Durchsuchen",
       "startSetup": "Einrichtung starten",
       "startReading": "Lesen starten",
       "startPodcast": "Podcast starten",
       "startAudiobook": "Hörbuch starten",
-      "retrySources": "Quellen erneut laden",
-      "loadMoreSources": "Weitere Quellen laden",
-      "retryLoadingSources": "Laden der Quellen erneut versuchen"
+      "retrySources": "Bibliothek erneut laden",
+      "loadMoreSources": "Weitere Elemente laden",
+      "retryLoadingSources": "Laden der Elemente erneut versuchen"
     },
     "a11y": {
       "openCollection": "{{title}} öffnen",
@@ -116,17 +117,17 @@
       "enterCollection": "{{title}} aufrufen",
       "showFailureReason": "Fehlergrund für {{title}} anzeigen"
     },
-    "sourceCount_one": "{{formattedCount}} Quelle",
-    "sourceCount_other": "{{formattedCount}} Quellen",
-    "sourceAvailable_one": "{{formattedCount}} Quelle verfügbar.",
-    "sourceAvailable_other": "{{formattedCount}} Quellen verfügbar.",
+    "sourceCount_one": "{{formattedCount}} Element",
+    "sourceCount_other": "{{formattedCount}} Elemente",
+    "sourceAvailable_one": "{{formattedCount}} Element verfügbar.",
+    "sourceAvailable_other": "{{formattedCount}} Elemente verfügbar.",
     "modeCount_one": "{{formattedCount}} Modus",
     "modeCount_other": "{{formattedCount}} Modi",
     "episodeCount_one": "{{formattedCount}} Folge",
     "episodeCount_other": "{{formattedCount}} Folgen",
     "activityProgress": "{{studied}}/{{total}} aktiv",
     "openingPodcast": {
-      "title": "Podcast-Quellen werden geöffnet",
+      "title": "Podcasts werden geöffnet",
       "message": "Podcast-Arbeitsbereich wird vorbereitet…"
     },
     "errors": {
@@ -134,8 +135,8 @@
       "homeMessage": "Ihre Startseite konnte nicht geladen werden. Versuchen Sie es erneut.",
       "dashboardTitle": "Dashboard nicht verfügbar",
       "dashboardMessage": "Das Dashboard konnte nicht geladen werden. Versuchen Sie es erneut.",
-      "sourcesTitle": "Quellen nicht verfügbar",
-      "sourcesMessage": "Ihre Quellen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "sourcesTitle": "Bibliothek nicht verfügbar",
+      "sourcesMessage": "Ihre Bibliothek konnte nicht geladen werden. Versuchen Sie es erneut.",
       "sourceNotFoundTitle": "Quelle nicht gefunden",
       "sourceNotFoundMessage": "Diese Quelle wurde möglicherweise entfernt oder ist in der aktuellen Sammlung nicht verfügbar.",
       "sourceUnavailable": "Quelle nicht verfügbar",

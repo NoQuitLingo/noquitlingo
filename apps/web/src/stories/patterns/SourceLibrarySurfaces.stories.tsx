@@ -1,16 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import type {
-  LocalSourceLibrarySource,
-  SourceShelfItem,
-} from "@lumoralingo/api";
+import type { SourceShelfItem } from "@lumoralingo/api";
 
 import {
   LibraryCollectionFilter,
   LocalShelfDetail,
   LocalShelfGrid,
   SourceLibraryMessageBanner,
-  SourceSwitcher,
 } from "../../views/SourceLibraryView";
 import { StorySection } from "../storybook-layout";
 
@@ -97,30 +93,6 @@ const shelfItems = [
   },
 ] as unknown as SourceShelfItem[];
 
-const sources = [
-  {
-    source_id: "builtin:reading:local",
-    source_type: "reading",
-    title: "Local Books",
-    item_count: 1280,
-    items: shelfItems,
-  },
-  {
-    source_id: "builtin:visual-reading:local",
-    source_type: "visual-reading",
-    title: "Comics",
-    item_count: 42,
-    items: [],
-  },
-  {
-    source_id: "builtin:audiobook:local",
-    source_type: "audiobook",
-    title: "Audiobooks",
-    item_count: 7,
-    items: [],
-  },
-] as unknown as LocalSourceLibrarySource[];
-
 const collections = [
   {
     key: "graded",
@@ -177,11 +149,6 @@ export const LibraryChromeAndShelf: Story = {
         description="Extracted source-library child surfaces without router or API state."
       >
         <div className="space-y-5">
-          <SourceSwitcher
-            activeSourceId="builtin:reading:local"
-            sources={sources}
-            onSelect={noop}
-          />
           <LibraryCollectionFilter
             activeCollectionKey="graded"
             itemCount={shelfItems.length}

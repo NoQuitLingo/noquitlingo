@@ -20,12 +20,12 @@ names. The field names below are illustrative; adapt them to the runner.
 
 ```json
 {
-  "target": "web-story",
-  "id": "patterns-web-nav-dashboard--source-grid-states",
+  "target": "web-route",
+  "id": "/library",
   "viewport": "390x844",
-  "required": ["button:Back to Collections", "Reading Sources"],
-  "forbidden": ["Choose a source before entering reading"],
-  "output": "web/narrow/source-grid-states.png"
+  "required": ["navigation:Library", "heading:Books", "link:Audiobooks"],
+  "forbidden": ["Sources", "Audio shelf"],
+  "output": "web/narrow/books-library.png"
 }
 ```
 

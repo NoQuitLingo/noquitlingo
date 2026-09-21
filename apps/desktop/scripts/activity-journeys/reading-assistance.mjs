@@ -15,10 +15,9 @@ export default createFixtureActivityScenario({
   name: "reading-assistance",
   async run(journey) {
     await journey.step({
-      id: "open-source-library",
-      label: "Open Source library",
-      intent:
-        "Verify the source catalog route publishes bounded library state.",
+      id: "open-books-library",
+      label: "Open Books library",
+      intent: "Verify the Books route publishes bounded library state.",
       expect: {
         capture: "required",
         primary: {
@@ -29,10 +28,10 @@ export default createFixtureActivityScenario({
         coverageGapActive: false,
       },
       async action({ page }) {
-        await navigateFixture(page, "/sources");
+        await navigateFixture(page, "/library");
       },
       async waitUntil({ page, waitForPrimary }) {
-        await page.waitForURL((url) => url.pathname === "/sources");
+        await page.waitForURL((url) => url.pathname === "/library");
         const expected = {
           sourceId: "web:source-library",
           domain: "library",

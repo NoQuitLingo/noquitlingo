@@ -27,6 +27,7 @@
     "test:ci": "node scripts/run-test-ci.mjs",
     "test:desktop:smoke": "pnpm --filter @lumoralingo/desktop test:smoke",
     "test:desktop:e2e": "pnpm --filter @lumoralingo/desktop test:e2e",
+    "test:desktop:library-live": "pnpm --filter @lumoralingo/desktop test:e2e:library-live",
     "test:desktop:podcast-intensive": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-intensive",
     "test:desktop:podcast-intensive:full": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-intensive:full",
     "test:desktop:podcast-clip": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-clip",

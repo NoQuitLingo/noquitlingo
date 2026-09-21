@@ -957,7 +957,7 @@ export function NewUserHomePrototype({
         : destination === "settings"
           ? "settings"
           : destination === "library"
-            ? "sources"
+            ? "library"
             : "home";
   const destinationTitles: Record<Action, string> = {
     sample: "Your first short read",
@@ -988,7 +988,7 @@ export function NewUserHomePrototype({
               onTabClick={(id) =>
                 id === "home"
                   ? setDestination(null)
-                  : open(id === "sources" ? "library" : id)
+                  : open(id === "library" ? "library" : id)
               }
             />
           </nav>
@@ -1009,7 +1009,7 @@ export function NewUserHomePrototype({
             onTabClick={(id) =>
               id === "home"
                 ? setDestination(null)
-                : open(id === "sources" ? "library" : id)
+                : open(id === "library" ? "library" : id)
             }
           />
         </div>

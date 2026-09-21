@@ -1,8 +1,8 @@
 {
   "library": {
-    "title": "Thư viện Cục bộ",
-    "subtitle": "Duyệt nội dung cục bộ.",
-    "activityTitle": "Thư viện nguồn",
+    "title": "Sách",
+    "subtitle": "Đọc và sắp xếp sách của bạn.",
+    "activityTitle": "Thư viện sách",
     "generatedCover": {
       "accessibility": "Bìa được tạo cho {{title}}, {{kind}}",
       "kinds": {
@@ -127,8 +127,8 @@
     },
     "empty": {
       "shelf": "Kệ nguồn này chưa có mục nào.",
-      "sourcesTitle": "Không có nguồn thư viện cục bộ",
-      "sourcesMessage": "Nhập văn bản cục bộ hoặc thêm nội dung vào các thư mục thư viện cục bộ đã cấu hình, rồi làm mới kệ."
+      "sourcesTitle": "Chưa có sách",
+      "sourcesMessage": "Thêm EPUB hoặc PDF, rồi làm mới kệ."
     },
     "a11y": {
       "sourceShelves": "Kệ nguồn",
@@ -139,8 +139,8 @@
       "shelfItems": "Các mục trên kệ {{title}}"
     },
     "errors": {
-      "sourcesTitle": "Nguồn không khả dụng",
-      "sourcesMessage": "Chúng tôi không thể tải các nguồn của bạn. Hãy thử lại.",
+      "sourcesTitle": "Sách không khả dụng",
+      "sourcesMessage": "Chúng tôi không thể tải sách của bạn. Hãy thử lại.",
       "itemsTitle": "Các mục trên kệ không khả dụng",
       "itemsMessage": "Chúng tôi không thể tải thêm mục trên kệ. Hãy thử lại.",
       "searchTitle": "Tìm kiếm không khả dụng",

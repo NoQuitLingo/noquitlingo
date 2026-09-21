@@ -31,17 +31,18 @@ description: Use when changing source-summary, local source library, shelf-item 
   does not restore generic source subscriptions or attest device downloads.
 - Shelf mode capability tri-state is `native|derivable|unsupported`.
 - Upload lifecycle, deduplication, claims, filesystem publication, recovery, and removal belong to `app/services/content/upload/`; routers must not reproduce that orchestration.
-- Old `/sources` web/mobile routes redirect to `/nav`.
+- `/sources` and `/(tabs)/sources` are absent; there are no redirects or aliases.
 
-## Sources Navigation Entrance
+## Books Library Entrance
 
-- Sources uses short, reduced-motion-aware transitions without remounting the shelf for navigation or image readiness. Web coordinates the initial shelf entrance; Mobile reveals covers independently so slow media never hides the page.
-- Web keeps `AppTopNav` and the Sources skeleton through the route-module and initial JSON waits. `SourceShelfEntrance` then retains a neutral skeleton while the mounted visible cover cohort loads/decodes, and only starts shared `navigationEntrance.css` after those image updates have committed. Offscreen images never gate entry; failure settles a cover, and a two-second ceiling prevents a stalled image from blocking the shelf. Keep the same keyed images mounted and retain existing lazy/cache admission. Known images use neutral loading surfaces, not generated colourful cover gradients; late images fade in after the ceiling.
-- Mobile keeps one visible `SourceShelfGrid` mounted through directory/page loading, empty results, and loaded rows. Keep the page title and controls in that list. Books / Comics / Audio are static built-in navigation, visible and selectable before directory data arrives, including on failure; only counts and collection metadata depend on that data. Never replace navigation or search with loading skeletons or fabricate zero counts. Loading uses two-column skeleton rows in the same virtualized data layer, not a separate full-screen loader or a tall `ListEmptyComponent` replaced by rows. Never hide the list behind focus, viewability, image-cohort readiness, or a timer. Preserve virtualization and scroll restoration; only actual account scope changes remount the shelf.
+- Library category navigation exposes Books, Audiobooks, Podcasts, and Comics, but each category keeps its domain-owned route and read model. The Books shelf alone consumes `builtin:reading:local`; the local-source Audio and Comics shelves are not user-facing category libraries.
+- Books uses short, reduced-motion-aware transitions without remounting the shelf for navigation or image readiness. Web coordinates the initial shelf entrance; Mobile reveals covers independently so slow media never hides the page.
+- Web keeps `AppTopNav`, `LibraryCategoryNav`, and the Books skeleton through the route-module and initial JSON waits. `SourceShelfEntrance` then retains a neutral skeleton while the mounted visible cover cohort loads/decodes, and only starts shared `navigationEntrance.css` after those image updates have committed. Offscreen images never gate entry; failure settles a cover, and a two-second ceiling prevents a stalled image from blocking the shelf. Keep the same keyed images mounted and retain existing lazy/cache admission. Known images use neutral loading surfaces, not generated colourful cover gradients; late images fade in after the ceiling.
+- Mobile keeps one visible Books `SourceShelfGrid` mounted through directory/page loading, empty results, and loaded rows. Keep the page title and controls in that list; category navigation is separate from source data and remains visible on failure. Never replace navigation or search with loading skeletons or fabricate zero counts. Loading uses two-column skeleton rows in the same virtualized data layer, not a separate full-screen loader or a tall `ListEmptyComponent` replaced by rows. Never hide the list behind focus, viewability, image-cohort readiness, or a timer. Preserve virtualization and scroll restoration; only actual account scope changes remount the shelf.
 - Each mobile `SourceShelfItemCard` retains a full-card skeleton over its mounted cover, title, and status until native `onDisplay`, then fades the skeleton away with the standard-duration, reduced-motion-aware reveal. Covers stay in place: no directional slide, translation, scale, or pop-out, regardless of swipe direction. Metadata arrival or a screen timer must not consume the image-ready fade. Locally generated covers use the same fade. Use the same `SourceShelfSkeletonCard` during metadata and image loading, reserve two title lines, and do not expose the intermediate title-with-unloaded-cover state on a cold collection switch. A slow image affects only its own card; the shelf and controls remain usable. Terminal unavailability settles to a local generated cover, never a provider-URL fallback. Key local display state by item/cover identity so recycled rows cannot reveal a different book's image; do not rely only on the list row key because LegendList may reuse the outer card component across source shelves.
-- A source or collection switch must not project React Query placeholder or mismatched-source pages from the previous infinite-query identity into the newly selected shelf. Keep the mounted list and controls, but show the new page family's skeleton until its own admitted head is available. Stamp each row's source/collection identity into its data, and derive LegendList keys from that immutable row identity, not a closure over the currently selected source. `extraData` and new keys alone are not an atomic withdrawal: LegendList can commit the new header before publishing recycled row data in a layout effect. A selected-shelf React context must reach already-mounted rows directly; mismatched rows render skeletons (no old images or actions) in the same commit as the header. Keep the list/header mounted. Test this with the real LegendList and inspect the header commit before settling recycler updates, in both directions and for warm as well as delayed pages. Do not layer a separate metadata-driven row entrance over image-ready card motion.
+- A Books collection switch must not project React Query placeholder pages from the previous infinite-query identity into the newly selected collection. Keep the mounted list and controls, but show the new page family's skeleton until its own admitted head is available. Stamp each row's source/collection identity into its data, and derive LegendList keys from that immutable row identity. `extraData` and new keys alone are not an atomic withdrawal: LegendList can commit the new header before publishing recycled row data in a layout effect. A selected-collection React context must reach already-mounted rows directly; mismatched rows render skeletons (no old images or actions) in the same commit as the header. Keep the list/header mounted. Test this with the real LegendList and inspect the header commit before settling recycler updates, in both directions and for warm as well as delayed pages. Do not layer a separate metadata-driven row entrance over image-ready card motion.
 - Size the native image and card overlay with `StyleSheet.absoluteFill`: the pinned React Native no longer exports `absoluteFillObject`, and an unsized image never displays even when its cached file is ready. Do not add a second Expo image fade beneath the card reveal.
-- Mobile Sources shelf covers mount with stable token-free URLs even while the separate token lookup is pending. `CachedCoverImage` owns authenticated cache reads; optional fresh headers may support direct fallback but must not gate a local-file restoration or change the image identity with token query parameters. Terminal denial settles the local placeholder without invoking provider-URL fallback callbacks.
+- Mobile Books shelf covers mount with stable token-free URLs even while the separate token lookup is pending. `CachedCoverImage` owns authenticated cache reads; optional fresh headers may support direct fallback but must not gate a local-file restoration or change the image identity with token query parameters. Terminal denial settles the local placeholder without invoking provider-URL fallback callbacks.
 
 ## Known Source Contracts
 
@@ -80,7 +81,7 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Local-source-library pending-classification reconciliation compares active item IDs with persisted collection membership. It may write when books are added or removed, but an unchanged GET must not rebuild AI metadata fingerprints or commit a no-op update.
 - Automatic folder-collection initialization claims the unique generation-state row
   with a dialect-aware insert-or-ignore before locking it and rechecking the scheme.
-  Concurrent Home/Sources first visits must converge on one committed account/source
+  Concurrent Home/Books first visits must converge on one committed account/source
   result. Lock the generation state before collection rows; keep this transaction
   provider-free. SQLite uses the business engine's single-writer transaction fence.
   Do not recover this race by swallowing arbitrary integrity errors at commit.
@@ -146,11 +147,12 @@ description: Use when changing source-summary, local source library, shelf-item 
   - `builtin:reading:local`
   - `builtin:visual-reading:local`
   - `builtin:audiobook:local`
-- Nav collection ownership is format-specific:
-  - local EPUB and PDF books belong to `reading` / Reading Sources;
-  - ZIP/CBZ/CBR/RAR comics and image-page EPUBs belong to `visual-reading`;
+- Domain ownership is format-specific:
+  - local EPUB and PDF books belong to the Books library;
+  - ZIP/CBZ/CBR/RAR comics and image-page EPUBs belong to the Comic library;
+  - local and subscribed RSS audiobooks belong to the unified Audiobook library;
   - PDF Continue items keep their `/pdf/{item_id}` route and page progress, but use `source_collection_id="reading"`.
-- Web and Mobile Reading collection detail pages paginate `builtin:reading:local` through `/api/content/local-source-library` with bounded `items_limit`/`items_offset`; callers that do not render AI collection metadata should pass `include_collections=false` so inventory reconciliation and collection construction are skipped.
+- Web and Mobile Books pages paginate `builtin:reading:local` through `/api/content/local-source-library` with bounded `items_limit`/`items_offset`. The audiobook and comic hubs use their own domain read models instead of selecting those built-in sources from this endpoint. Callers that do not render AI collection metadata should pass `include_collections=false` so inventory reconciliation and collection construction are skipped.
 - Storage split:
   - remote Reading downloads stay under `CONTENT_ROOT/downloads/reading`
   - podcast offline audio/cache stays under `CONTENT_ROOT/downloads/podcasts`
@@ -165,13 +167,13 @@ description: Use when changing source-summary, local source library, shelf-item 
   - Default production Docker images include `ebook-convert` plus the QtGui runtime libraries required by Calibre's MOBI reader (`libxkbcommon0` and `libgl1` on Debian). The image build must import `calibre.ebooks.mobi.reader.mobi6.MobiReader` after Calibre pruning; `ebook-convert --version` alone is not a sufficient smoke test.
   - Custom slim/manual runtimes must provide a working converter on `PATH` or configure `EBOOK_CONVERT_BINARY`. Missing or broken conversion tooling should leave convertible local books unsupported; do not count those items as directly usable Reading/Sentence Study content.
   - Failed local materializations are fingerprinted to avoid retrying a DRM/corrupt source every scan. The fingerprint includes `LOCAL_BOOK_MATERIALIZATION_VERSION`; bump that version whenever converter runtime or materialization behavior changes so source-identical infrastructure failures retry once after rollout.
-  - PDF is visible in Reading Sources and opens the dedicated fixed-layout PDF reader; it does not gain EPUB Reading or Sentence Study modes.
+  - PDF is visible in Books and opens the dedicated fixed-layout PDF reader; it does not gain EPUB Reading or Sentence Study modes.
   - Converted EPUBs use the `local-cache/` EPUB provider prefix and must not be written into user/Calibre source folders.
   - Successful local-book materialization prepares cover variants and updates `SourceItem` cover metadata in the same scan; a second source refresh must not be required. Cover preparation failure may leave a fallback card but must not make an otherwise readable EPUB materialization fail.
 
 ## Local-First Source Library Migration
 
-- `/nav` source collections are local-first and should show built-in local sources, not arbitrary remote subscriptions.
+- Home previews remain lightweight and domain hubs remain authoritative; do not turn `/api/content/local-source-library` into a cross-media Library aggregate.
 - Completed remote Reading downloads can be imported into `CONTENT_ROOT/library/books` with:
   ```powershell
   uv run python scripts/migrate_remote_downloads_to_local_library.py --dry-run

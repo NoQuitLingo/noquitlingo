@@ -1762,9 +1762,7 @@ function ComicReaderContent({
         studyWordSet={studyWordSet}
         onRequestOcrScan={handleRequestOcrScan}
         onOcrTokenLookup={handleOcrTokenLookup}
-        onBack={() =>
-          navigateBackOr(navigate, "/nav?collection=visual-reading")
-        }
+        onBack={() => navigateBackOr(navigate, "/comic")}
         onBackToLibrary={() => navigate("/comic")}
         onRetryLoad={() => void model.actions.retry()}
         readerNotice={

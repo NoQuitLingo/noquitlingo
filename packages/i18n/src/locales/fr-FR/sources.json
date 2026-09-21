@@ -1,8 +1,8 @@
 {
   "library": {
-    "title": "Bibliothèque locale",
-    "subtitle": "Parcourez le contenu local.",
-    "activityTitle": "Bibliothèque de sources",
+    "title": "Livres",
+    "subtitle": "Lisez et organisez vos livres.",
+    "activityTitle": "Bibliothèque de livres",
     "generatedCover": {
       "accessibility": "Couverture générée pour {{title}}, {{kind}}",
       "kinds": {
@@ -135,8 +135,8 @@
     },
     "empty": {
       "shelf": "Aucun élément sur cette étagère de sources pour le moment.",
-      "sourcesTitle": "Aucune source dans la bibliothèque locale",
-      "sourcesMessage": "Importez du texte local ou ajoutez du contenu dans les dossiers configurés de la bibliothèque locale, puis actualisez l’étagère."
+      "sourcesTitle": "Aucun livre pour le moment",
+      "sourcesMessage": "Ajoutez un EPUB ou un PDF, puis actualisez l’étagère."
     },
     "a11y": {
       "sourceShelves": "Étagères de sources",
@@ -147,8 +147,8 @@
       "shelfItems": "Éléments de l’étagère {{title}}"
     },
     "errors": {
-      "sourcesTitle": "Sources indisponibles",
-      "sourcesMessage": "Impossible de charger vos sources. Réessayez.",
+      "sourcesTitle": "Livres indisponibles",
+      "sourcesMessage": "Impossible de charger vos livres. Réessayez.",
       "itemsTitle": "Éléments de l’étagère indisponibles",
       "itemsMessage": "Impossible de charger plus d’éléments de l’étagère. Réessayez.",
       "searchTitle": "Recherche indisponible",

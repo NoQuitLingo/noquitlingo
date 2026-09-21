@@ -603,7 +603,7 @@ describe("mobile nav collection renderers", () => {
       ]),
     );
     expect(loadingFrame.props.style.at(-1).minHeight).toBeGreaterThan(250);
-    expect(screen.getByText("Reading Sources")).toBeTruthy();
+    expect(screen.getByText("Books")).toBeTruthy();
 
     // A real settled failure still needs visible recovery, not an endless spinner.
     navScreenMocks.continueFetching = false;
@@ -672,7 +672,7 @@ describe("mobile nav collection renderers", () => {
 
   it.each([
     [
-      "Reading Sources",
+      "Books",
       "Loading reading sources",
       [
         "EPUB and PDF books",
@@ -680,19 +680,19 @@ describe("mobile nav collection renderers", () => {
       ],
     ],
     [
-      "Audiobook Sources",
+      "Audiobooks",
       "Loading audiobook sources",
       [
         "Narrated books",
-        "Use one source for casual listening and timeline study.",
+        "Use one audiobook for casual listening and timeline study.",
       ],
     ],
     [
-      "Visual Reading",
+      "Comics",
       "Loading visual reading sources",
       [
         "Comics and image stories",
-        "Image-based stories with saved page progress.",
+        "Image-based stories and comics with saved page progress.",
       ],
     ],
   ])(
@@ -724,7 +724,7 @@ describe("mobile nav collection renderers", () => {
     },
   );
 
-  it("opens the Reading Sources collection from the route parameter", async () => {
+  it("opens the Books collection from the route parameter", async () => {
     navScreenMocks.searchParams = { collection: "reading" };
 
     await renderNavScreen();
@@ -733,7 +733,7 @@ describe("mobile nav collection renderers", () => {
     expect(screen.queryByLabelText("Loading source collections")).toBeNull();
   });
 
-  it("restores the Reading Sources scroll position after returning from a book", async () => {
+  it("restores the Books scroll position after returning from a book", async () => {
     navScreenMocks.readingCollectionDataEnabled = true;
     navScreenMocks.searchParams = { collection: "reading" };
 
@@ -762,7 +762,7 @@ describe("mobile nav collection renderers", () => {
     });
   });
 
-  it("loads the next Reading Sources page when the grid reaches the end", async () => {
+  it("loads the next Books page when the grid reaches the end", async () => {
     navScreenMocks.readingCollectionDataEnabled = true;
     navScreenMocks.readingHasNextPage = true;
     navScreenMocks.searchParams = { collection: "reading" };
@@ -840,10 +840,10 @@ describe("mobile nav collection renderers", () => {
     expect(navScreenMocks.fetchNextReadingPage).not.toHaveBeenCalled();
   });
 
-  it("routes Podcast Sources to the podcast hub without source skeletons", async () => {
+  it("routes Podcasts to the podcast hub without source skeletons", async () => {
     await renderNavScreen();
 
-    const podcastCard = await screen.findByText("Podcast Sources");
+    const podcastCard = await screen.findByText("Podcasts");
     await act(async () => {
       fireEvent.press(podcastCard);
       await flushNavScreenMount();
@@ -930,8 +930,8 @@ describe("mobile nav collection renderers", () => {
     await renderNavScreen();
 
     expect(screen.queryByText("Explore Collections")).toBeNull();
-    expect(screen.getByText("Reading Sources")).toBeTruthy();
-    expect(screen.getByText("2 sources")).toBeTruthy();
+    expect(screen.getByText("Books")).toBeTruthy();
+    expect(screen.getByText("2 items")).toBeTruthy();
     expect(
       screen.getByTestId("mobile-home-collections").props.className,
     ).toContain("mt-4");
@@ -983,13 +983,13 @@ describe("mobile nav collection renderers", () => {
 
     await renderNavScreen();
 
-    expect(screen.getByText("Add a source to start learning")).toBeTruthy();
-    expect(screen.getByText(/Choose a reading source/)).toBeTruthy();
+    expect(screen.getByText("Add something to start learning")).toBeTruthy();
+    expect(
+      screen.getByText(/Choose a book, podcast, audiobook, or comic/),
+    ).toBeTruthy();
     expect(screen.getAllByText("Find Podcasts").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Open Sources").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Open Visual Reading").length).toBeGreaterThan(
-      0,
-    );
+    expect(screen.getAllByText("Open Library").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Open Comics").length).toBeGreaterThan(0);
 
     await act(async () => {
       fireEvent.press(screen.getAllByText("Find Podcasts")[0]);
@@ -1033,9 +1033,9 @@ describe("mobile nav collection renderers", () => {
 
     await renderNavScreen();
 
-    expect(screen.getByText("Choose Reading Source")).toBeTruthy();
-    expect(screen.getByText("Browse all Reading Sources")).toBeTruthy();
-    expect(screen.getByText("1 source available.")).toBeTruthy();
+    expect(screen.getByText("Choose a Book")).toBeTruthy();
+    expect(screen.getByText("Browse all Books")).toBeTruthy();
+    expect(screen.getByText("1 item available.")).toBeTruthy();
     expect(
       screen.queryByText("Open this collection to browse sources."),
     ).toBeNull();
@@ -1230,11 +1230,11 @@ describe("mobile nav collection renderers", () => {
     expect(screen.queryByText("Explore Collections")).toBeNull();
   });
 
-  it("starts a comic OCR batch scan from the Visual Reading collection card action", async () => {
+  it("starts a comic OCR batch scan from the Comics collection card action", async () => {
     navScreenMocks.visualReadingDataEnabled = true;
     await renderNavScreen();
 
-    const visualReadingCard = await screen.findByText("Visual Reading");
+    const visualReadingCard = await screen.findByText("Comics");
     await act(async () => {
       fireEvent.press(visualReadingCard);
       await flushNavScreenMount();
@@ -1271,7 +1271,7 @@ describe("mobile nav collection renderers", () => {
     });
   });
 
-  it("shows live comic OCR progress on Visual Reading collection covers", async () => {
+  it("shows live comic OCR progress on Comics collection covers", async () => {
     navScreenMocks.visualReadingDataEnabled = true;
     navScreenMocks.getComicOcrItemJob.mockResolvedValue({
       job: {
@@ -1291,7 +1291,7 @@ describe("mobile nav collection renderers", () => {
     });
     await renderNavScreen();
 
-    const visualReadingCard = await screen.findByText("Visual Reading");
+    const visualReadingCard = await screen.findByText("Comics");
     await act(async () => {
       fireEvent.press(visualReadingCard);
       await flushNavScreenMount();
@@ -1331,7 +1331,7 @@ describe("mobile nav collection renderers", () => {
     });
     await renderNavScreen();
 
-    const visualReadingCard = await screen.findByText("Visual Reading");
+    const visualReadingCard = await screen.findByText("Comics");
     await act(async () => {
       fireEvent.press(visualReadingCard);
       await flushNavScreenMount();

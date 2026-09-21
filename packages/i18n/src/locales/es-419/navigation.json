@@ -1,6 +1,7 @@
 {
   "tabs": {
     "home": "Inicio",
+    "library": "Biblioteca",
     "sources": "Fuentes",
     "review": "Repaso",
     "stats": "Estadísticas",
@@ -15,7 +16,9 @@
     "openAccountMenu": "Abrir menú de cuenta",
     "openAccountMenuFor": "Abrir menú de cuenta de {{name}}"
   },
-  "account": { "learnerFallback": "Estudiante" },
+  "account": {
+    "learnerFallback": "Estudiante"
+  },
   "dashboard": {
     "setup": {
       "title": "Guía de configuración",
@@ -38,22 +41,22 @@
     },
     "collections": {
       "reading": {
-        "title": "Fuentes de lectura",
+        "title": "Libros",
         "subtitle": "Libros EPUB y PDF",
         "description": "Elige un EPUB o PDF y abre su flujo de lectura."
       },
       "podcast": {
-        "title": "Fuentes de podcasts",
+        "title": "Pódcasts",
         "subtitle": "Canales suscritos",
         "description": "Abre canales y entra a sesiones intensivas con transcripción."
       },
       "audiobook": {
-        "title": "Fuentes de audiolibros",
+        "title": "Audiolibros",
         "subtitle": "Libros narrados",
-        "description": "Usa una misma fuente para escuchar libremente y estudiar con la línea de tiempo."
+        "description": "Usa un audiolibro para escuchar libremente y estudiar con la línea de tiempo."
       },
       "visualReading": {
-        "title": "Lectura visual",
+        "title": "Cómics",
         "subtitle": "Cómics e historias con imágenes",
         "description": "Historias y cómics basados en imágenes con progreso guardado."
       }
@@ -61,9 +64,9 @@
     "empty": {
       "reading": {
         "description": "Agrega un EPUB para lectura y estudio de oraciones, o un PDF para lectura de diseño fijo.",
-        "setup": "Abrir Fuentes",
-        "browse": "Explorar todas las fuentes de lectura",
-        "hero": "Elegir fuente de lectura"
+        "setup": "Abrir Biblioteca",
+        "browse": "Explorar todos los libros",
+        "hero": "Elegir un libro"
       },
       "podcast": {
         "description": "Encuentra un canal para escucha normal o intensiva.",
@@ -73,38 +76,38 @@
       },
       "audiobook": {
         "description": "Agrega un audiolibro para escucharlo libremente o estudiarlo con subtítulos.",
-        "setup": "Abrir Fuentes",
+        "setup": "Agregar audiolibro",
         "browse": "Explorar todos los audiolibros",
-        "hero": "Elegir audiolibro"
+        "hero": "Elegir un audiolibro"
       },
       "visualReading": {
         "description": "Agrega cómics o EPUB de páginas de imagen para lectura visual.",
-        "setup": "Abrir Lectura visual",
-        "browse": "Abrir Lectura visual",
-        "hero": "Abrir Lectura visual"
+        "setup": "Abrir Cómics",
+        "browse": "Abrir Cómics",
+        "hero": "Abrir Cómics"
       }
     },
     "home": {
       "continueTitle": "Continúa donde lo dejaste.",
-      "allEmptyTitle": "Agrega una fuente para comenzar a aprender",
-      "allEmptyDescription": "Elige una fuente de lectura, podcast, audiolibro o cómic. Tus sesiones aparecerán aquí cuando comiences.",
+      "allEmptyTitle": "Agrega contenido para comenzar a aprender",
+      "allEmptyDescription": "Elige un libro, podcast, audiolibro o cómic. Tus sesiones aparecerán aquí cuando comiences.",
       "firstSessionTitle": "Inicia tu primera sesión de 5 minutos",
-      "firstSessionDescription": "Elige una fuente y LumoraLingo recordará aquí tu progreso.",
+      "firstSessionDescription": "Elige un elemento y LumoraLingo recordará aquí tu progreso.",
       "oneTapDescription": "Un toque abre el espacio de aprendizaje.",
       "quickActions": "Acciones rápidas"
     },
     "actions": {
       "findPodcasts": "Buscar podcasts",
-      "openSources": "Abrir Fuentes",
-      "openVisualReading": "Abrir Lectura visual",
+      "openSources": "Abrir Biblioteca",
+      "openVisualReading": "Abrir Cómics",
       "browse": "Explorar",
       "startSetup": "Comenzar configuración",
       "startReading": "Comenzar lectura",
       "startPodcast": "Iniciar podcast",
       "startAudiobook": "Iniciar audiolibro",
-      "retrySources": "Volver a intentar las fuentes",
-      "loadMoreSources": "Cargar más fuentes",
-      "retryLoadingSources": "Volver a cargar fuentes"
+      "retrySources": "Volver a intentar la biblioteca",
+      "loadMoreSources": "Cargar más elementos",
+      "retryLoadingSources": "Volver a cargar elementos"
     },
     "a11y": {
       "openCollection": "Abrir {{title}}",
@@ -114,12 +117,12 @@
       "enterCollection": "Entrar a {{title}}",
       "showFailureReason": "Mostrar motivo del error de {{title}}"
     },
-    "sourceCount_one": "{{formattedCount}} fuente",
-    "sourceCount_many": "{{formattedCount}} fuentes",
-    "sourceCount_other": "{{formattedCount}} fuentes",
-    "sourceAvailable_one": "{{formattedCount}} fuente disponible.",
-    "sourceAvailable_many": "{{formattedCount}} fuentes disponibles.",
-    "sourceAvailable_other": "{{formattedCount}} fuentes disponibles.",
+    "sourceCount_one": "{{formattedCount}} elemento",
+    "sourceCount_many": "{{formattedCount}} elementos",
+    "sourceCount_other": "{{formattedCount}} elementos",
+    "sourceAvailable_one": "{{formattedCount}} elemento disponible.",
+    "sourceAvailable_many": "{{formattedCount}} elementos disponibles.",
+    "sourceAvailable_other": "{{formattedCount}} elementos disponibles.",
     "modeCount_one": "{{formattedCount}} modo",
     "modeCount_many": "{{formattedCount}} modos",
     "modeCount_other": "{{formattedCount}} modos",
@@ -128,7 +131,7 @@
     "episodeCount_other": "{{formattedCount}} episodios",
     "activityProgress": "{{studied}}/{{total}} activos",
     "openingPodcast": {
-      "title": "Abriendo fuentes de podcasts",
+      "title": "Abriendo podcasts",
       "message": "Preparando el espacio de podcasts..."
     },
     "errors": {
@@ -136,8 +139,8 @@
       "homeMessage": "No pudimos cargar la pantalla de inicio. Inténtalo de nuevo.",
       "dashboardTitle": "Panel no disponible",
       "dashboardMessage": "No se pudo cargar el panel. Inténtalo de nuevo.",
-      "sourcesTitle": "Fuentes no disponibles",
-      "sourcesMessage": "No pudimos cargar tus fuentes. Inténtalo de nuevo.",
+      "sourcesTitle": "Biblioteca no disponible",
+      "sourcesMessage": "No pudimos cargar tu biblioteca. Inténtalo de nuevo.",
       "sourceNotFoundTitle": "No se encontró la fuente",
       "sourceNotFoundMessage": "Esta fuente puede haberse eliminado o no estar disponible en la colección actual.",
       "sourceUnavailable": "Fuente no disponible",

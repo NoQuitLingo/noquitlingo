@@ -1,6 +1,7 @@
 {
   "tabs": {
     "home": "Trang chủ",
+    "library": "Thư viện",
     "sources": "Nguồn",
     "review": "Ôn tập",
     "stats": "Thống kê",
@@ -40,22 +41,22 @@
     },
     "collections": {
       "reading": {
-        "title": "Nguồn Đọc",
+        "title": "Sách",
         "subtitle": "Sách EPUB và PDF",
         "description": "Chọn một tệp EPUB hoặc PDF, rồi mở quy trình đọc."
       },
       "podcast": {
-        "title": "Nguồn Podcast",
+        "title": "Podcast",
         "subtitle": "Các kênh đã đăng ký",
         "description": "Mở nguồn cấp kênh và vào các buổi học chuyên sâu với bản chép lời."
       },
       "audiobook": {
-        "title": "Nguồn Sách nói",
+        "title": "Sách nói",
         "subtitle": "Sách có thuyết minh",
-        "description": "Dùng một nguồn để nghe thông thường và học theo dòng thời gian."
+        "description": "Dùng một sách nói để nghe thông thường và học theo dòng thời gian."
       },
       "visualReading": {
-        "title": "Đọc Hình ảnh",
+        "title": "Truyện tranh",
         "subtitle": "Truyện tranh và truyện bằng hình",
         "description": "Truyện bằng hình và truyện tranh có lưu tiến độ trang."
       }
@@ -63,9 +64,9 @@
     "empty": {
       "reading": {
         "description": "Thêm EPUB để đọc và học câu, hoặc PDF để đọc theo bố cục cố định.",
-        "setup": "Mở Nguồn",
-        "browse": "Duyệt tất cả Nguồn Đọc",
-        "hero": "Chọn Nguồn Đọc"
+        "setup": "Mở Thư viện",
+        "browse": "Duyệt tất cả Sách",
+        "hero": "Chọn Sách"
       },
       "podcast": {
         "description": "Tìm một kênh podcast để nghe thông thường hoặc chuyên sâu.",
@@ -75,38 +76,38 @@
       },
       "audiobook": {
         "description": "Thêm sách nói để nghe thông thường hoặc học với phụ đề.",
-        "setup": "Mở Nguồn",
+        "setup": "Thêm Sách nói",
         "browse": "Duyệt tất cả Sách nói",
         "hero": "Chọn Sách nói"
       },
       "visualReading": {
         "description": "Thêm truyện tranh hoặc EPUB dạng trang ảnh để đọc hình ảnh.",
-        "setup": "Mở Đọc Hình ảnh",
-        "browse": "Mở Đọc Hình ảnh",
-        "hero": "Mở Đọc Hình ảnh"
+        "setup": "Mở Truyện tranh",
+        "browse": "Mở Truyện tranh",
+        "hero": "Mở Truyện tranh"
       }
     },
     "home": {
       "continueTitle": "Tiếp tục từ chỗ bạn dừng lại.",
-      "allEmptyTitle": "Thêm một nguồn để bắt đầu học",
-      "allEmptyDescription": "Chọn nguồn đọc, podcast, sách nói hoặc truyện tranh. Các buổi học sẽ xuất hiện ở đây sau khi bạn bắt đầu.",
+      "allEmptyTitle": "Thêm nội dung để bắt đầu học",
+      "allEmptyDescription": "Chọn sách, podcast, sách nói hoặc truyện tranh. Các buổi học sẽ xuất hiện ở đây sau khi bạn bắt đầu.",
       "firstSessionTitle": "Bắt đầu buổi học 5 phút đầu tiên",
-      "firstSessionDescription": "Chọn một nguồn và LumoraLingo sẽ ghi nhớ tiến độ của bạn tại đây.",
+      "firstSessionDescription": "Chọn một mục và LumoraLingo sẽ ghi nhớ tiến độ của bạn tại đây.",
       "oneTapDescription": "Một lần chạm sẽ mở không gian học tập.",
       "quickActions": "Thao tác nhanh"
     },
     "actions": {
       "findPodcasts": "Tìm Podcast",
-      "openSources": "Mở Nguồn",
-      "openVisualReading": "Mở Đọc Hình ảnh",
+      "openSources": "Mở Thư viện",
+      "openVisualReading": "Mở Truyện tranh",
       "browse": "Duyệt",
       "startSetup": "Bắt đầu thiết lập",
       "startReading": "Bắt đầu Đọc",
       "startPodcast": "Bắt đầu Podcast",
       "startAudiobook": "Bắt đầu Sách nói",
-      "retrySources": "Thử lại Nguồn",
-      "loadMoreSources": "Tải thêm nguồn",
-      "retryLoadingSources": "Thử tải lại nguồn"
+      "retrySources": "Thử lại Thư viện",
+      "loadMoreSources": "Tải thêm mục",
+      "retryLoadingSources": "Thử tải lại mục"
     },
     "a11y": {
       "openCollection": "Mở {{title}}",
@@ -116,13 +117,13 @@
       "enterCollection": "Vào {{title}}",
       "showFailureReason": "Hiện lý do {{title}} thất bại"
     },
-    "sourceCount_other": "{{formattedCount}} nguồn",
-    "sourceAvailable_other": "Có {{formattedCount}} nguồn.",
+    "sourceCount_other": "{{formattedCount}} mục",
+    "sourceAvailable_other": "Có {{formattedCount}} mục.",
     "modeCount_other": "{{formattedCount}} chế độ",
     "episodeCount_other": "{{formattedCount}} tập",
     "activityProgress": "{{studied}}/{{total}} đang hoạt động",
     "openingPodcast": {
-      "title": "Đang mở Nguồn Podcast",
+      "title": "Đang mở Podcast",
       "message": "Đang chuẩn bị không gian podcast..."
     },
     "errors": {
@@ -130,8 +131,8 @@
       "homeMessage": "Chúng tôi không thể tải màn hình chính của bạn. Hãy thử lại.",
       "dashboardTitle": "Bảng điều khiển không khả dụng",
       "dashboardMessage": "Không thể tải bảng điều khiển. Vui lòng thử lại.",
-      "sourcesTitle": "Nguồn không khả dụng",
-      "sourcesMessage": "Chúng tôi không thể tải các nguồn của bạn. Hãy thử lại.",
+      "sourcesTitle": "Thư viện không khả dụng",
+      "sourcesMessage": "Chúng tôi không thể tải thư viện của bạn. Hãy thử lại.",
       "sourceNotFoundTitle": "Không tìm thấy nguồn",
       "sourceNotFoundMessage": "Nguồn này có thể đã bị xóa hoặc không có trong bộ sưu tập hiện tại.",
       "sourceUnavailable": "Nguồn không khả dụng",

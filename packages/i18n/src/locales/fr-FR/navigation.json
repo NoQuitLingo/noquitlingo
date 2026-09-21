@@ -1,6 +1,7 @@
 {
   "tabs": {
     "home": "Accueil",
+    "library": "Bibliothèque",
     "sources": "Sources",
     "review": "Révision",
     "stats": "Statistiques",
@@ -40,22 +41,22 @@
     },
     "collections": {
       "reading": {
-        "title": "Sources de lecture",
+        "title": "Livres",
         "subtitle": "Livres EPUB et PDF",
         "description": "Choisissez un EPUB ou un PDF, puis ouvrez son parcours de lecture."
       },
       "podcast": {
-        "title": "Sources de podcasts",
+        "title": "Émissions podcast",
         "subtitle": "Chaînes suivies",
         "description": "Ouvrez les flux des chaînes et accédez aux sessions intensives avec transcription."
       },
       "audiobook": {
-        "title": "Sources de livres audio",
+        "title": "Livres audio",
         "subtitle": "Livres racontés",
-        "description": "Utilisez une même source pour l’écoute libre et l’étude chronologique."
+        "description": "Utilisez un livre audio pour l’écoute libre et l’étude chronologique."
       },
       "visualReading": {
-        "title": "Lecture visuelle",
+        "title": "Bandes dessinées",
         "subtitle": "Bandes dessinées et récits illustrés",
         "description": "Récits en images et bandes dessinées avec progression de page enregistrée."
       }
@@ -63,9 +64,9 @@
     "empty": {
       "reading": {
         "description": "Ajoutez un EPUB pour la lecture et l’étude de phrases, ou un PDF pour la lecture à mise en page fixe.",
-        "setup": "Ouvrir Sources",
-        "browse": "Parcourir toutes les sources de lecture",
-        "hero": "Choisir une source de lecture"
+        "setup": "Ouvrir la bibliothèque",
+        "browse": "Parcourir tous les livres",
+        "hero": "Choisir un livre"
       },
       "podcast": {
         "description": "Trouvez une chaîne de podcast pour une écoute normale ou intensive.",
@@ -75,38 +76,38 @@
       },
       "audiobook": {
         "description": "Ajoutez un livre audio pour l’écouter librement ou l’étudier avec des sous-titres.",
-        "setup": "Ouvrir Sources",
+        "setup": "Ajouter un livre audio",
         "browse": "Parcourir tous les livres audio",
         "hero": "Choisir un livre audio"
       },
       "visualReading": {
         "description": "Ajoutez des bandes dessinées ou des EPUB composés d’images pour la lecture visuelle.",
-        "setup": "Ouvrir Lecture visuelle",
-        "browse": "Ouvrir Lecture visuelle",
-        "hero": "Ouvrir Lecture visuelle"
+        "setup": "Ouvrir les bandes dessinées",
+        "browse": "Ouvrir les bandes dessinées",
+        "hero": "Ouvrir les bandes dessinées"
       }
     },
     "home": {
       "continueTitle": "Reprenez là où vous vous êtes arrêté.",
-      "allEmptyTitle": "Ajoutez une source pour commencer à apprendre",
-      "allEmptyDescription": "Choisissez une source de lecture, un podcast, un livre audio ou une bande dessinée. Vos sessions apparaîtront ici après leur démarrage.",
+      "allEmptyTitle": "Ajoutez du contenu pour commencer à apprendre",
+      "allEmptyDescription": "Choisissez un livre, un podcast, un livre audio ou une bande dessinée. Vos sessions apparaîtront ici après leur démarrage.",
       "firstSessionTitle": "Commencez votre première session de 5 minutes",
-      "firstSessionDescription": "Choisissez une source et LumoraLingo mémorisera votre progression ici.",
+      "firstSessionDescription": "Choisissez un élément et LumoraLingo mémorisera votre progression ici.",
       "oneTapDescription": "Un toucher ouvre l’espace d’apprentissage.",
       "quickActions": "Actions rapides"
     },
     "actions": {
       "findPodcasts": "Trouver des podcasts",
-      "openSources": "Ouvrir Sources",
-      "openVisualReading": "Ouvrir Lecture visuelle",
+      "openSources": "Ouvrir la bibliothèque",
+      "openVisualReading": "Ouvrir les bandes dessinées",
       "browse": "Parcourir",
       "startSetup": "Commencer la configuration",
       "startReading": "Commencer la lecture",
       "startPodcast": "Démarrer un podcast",
       "startAudiobook": "Démarrer un livre audio",
-      "retrySources": "Réessayer les sources",
-      "loadMoreSources": "Charger plus de sources",
-      "retryLoadingSources": "Réessayer de charger les sources"
+      "retrySources": "Réessayer la bibliothèque",
+      "loadMoreSources": "Charger plus d’éléments",
+      "retryLoadingSources": "Réessayer de charger les éléments"
     },
     "a11y": {
       "openCollection": "Ouvrir {{title}}",
@@ -116,12 +117,12 @@
       "enterCollection": "Accéder à {{title}}",
       "showFailureReason": "Afficher la raison de l’échec de {{title}}"
     },
-    "sourceCount_one": "{{formattedCount}} source",
-    "sourceCount_many": "{{formattedCount}} sources",
-    "sourceCount_other": "{{formattedCount}} sources",
-    "sourceAvailable_one": "{{formattedCount}} source disponible.",
-    "sourceAvailable_many": "{{formattedCount}} sources disponibles.",
-    "sourceAvailable_other": "{{formattedCount}} sources disponibles.",
+    "sourceCount_one": "{{formattedCount}} élément",
+    "sourceCount_many": "{{formattedCount}} éléments",
+    "sourceCount_other": "{{formattedCount}} éléments",
+    "sourceAvailable_one": "{{formattedCount}} élément disponible.",
+    "sourceAvailable_many": "{{formattedCount}} éléments disponibles.",
+    "sourceAvailable_other": "{{formattedCount}} éléments disponibles.",
     "modeCount_one": "{{formattedCount}} mode",
     "modeCount_many": "{{formattedCount}} modes",
     "modeCount_other": "{{formattedCount}} modes",
@@ -130,7 +131,7 @@
     "episodeCount_other": "{{formattedCount}} épisodes",
     "activityProgress": "{{studied}}/{{total}} actifs",
     "openingPodcast": {
-      "title": "Ouverture des sources de podcasts",
+      "title": "Ouverture des podcasts",
       "message": "Préparation de l’espace des podcasts…"
     },
     "errors": {
@@ -138,8 +139,8 @@
       "homeMessage": "Impossible de charger votre écran d’accueil. Réessayez.",
       "dashboardTitle": "Tableau de bord indisponible",
       "dashboardMessage": "Impossible de charger le tableau de bord. Réessayez.",
-      "sourcesTitle": "Sources indisponibles",
-      "sourcesMessage": "Impossible de charger vos sources. Réessayez.",
+      "sourcesTitle": "Bibliothèque indisponible",
+      "sourcesMessage": "Impossible de charger votre bibliothèque. Réessayez.",
       "sourceNotFoundTitle": "Source introuvable",
       "sourceNotFoundMessage": "Cette source a peut-être été supprimée ou n’est pas disponible dans la collection actuelle.",
       "sourceUnavailable": "Source indisponible",

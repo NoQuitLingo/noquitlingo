@@ -840,7 +840,7 @@ export default function PdfReaderView() {
         }}
       />
       <CollapsibleReaderChrome hidden={chrome.hidden}>
-        <AppTopNav activeTab="sources" />
+        <AppTopNav activeTab="library" />
         <header
           aria-label={t("content:pdf.readerHeader")}
           className="relative grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-border-default bg-surface-card px-2 py-2 shadow-soft sm:gap-3 sm:px-5 sm:py-3"

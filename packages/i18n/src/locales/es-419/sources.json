@@ -1,8 +1,8 @@
 {
   "library": {
-    "title": "Biblioteca local",
-    "subtitle": "Explora contenido local.",
-    "activityTitle": "Biblioteca de fuentes",
+    "title": "Libros",
+    "subtitle": "Lee y organiza tus libros.",
+    "activityTitle": "Biblioteca de libros",
     "generatedCover": {
       "accessibility": "Portada generada para {{title}}, {{kind}}",
       "kinds": {
@@ -135,8 +135,8 @@
     },
     "empty": {
       "shelf": "Aún no hay elementos en esta estantería.",
-      "sourcesTitle": "No hay fuentes en la biblioteca local",
-      "sourcesMessage": "Importa texto local o agrega contenido en las carpetas configuradas y actualiza la estantería."
+      "sourcesTitle": "Aún no hay libros",
+      "sourcesMessage": "Agrega un EPUB o PDF y actualiza la estantería."
     },
     "a11y": {
       "sourceShelves": "Estanterías de fuentes",
@@ -147,8 +147,8 @@
       "shelfItems": "Elementos de la estantería {{title}}"
     },
     "errors": {
-      "sourcesTitle": "Fuentes no disponibles",
-      "sourcesMessage": "No pudimos cargar tus fuentes. Inténtalo de nuevo.",
+      "sourcesTitle": "Libros no disponibles",
+      "sourcesMessage": "No pudimos cargar tus libros. Inténtalo de nuevo.",
       "itemsTitle": "Elementos no disponibles",
       "itemsMessage": "No pudimos cargar más elementos. Inténtalo de nuevo.",
       "searchTitle": "Búsqueda no disponible",

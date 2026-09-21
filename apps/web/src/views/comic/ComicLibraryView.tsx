@@ -22,6 +22,7 @@ import {
 
 import { refreshVisualReadingIndex } from "../../api/comic";
 import AppTopNav from "../../components/layout/AppTopNav";
+import { LibraryCategoryNav } from "../../components/library/LibraryCategoryNav";
 import { trackEvent } from "../../utils/analyticsTracker";
 import { navigateBackOr } from "../../utils/navigation";
 import { resolveCoverImageUrl } from "../../utils/mediaUrl";
@@ -263,16 +264,15 @@ export default function ComicLibraryView() {
 
   return (
     <div className="h-safe-viewport overflow-hidden bg-surface-canvas text-text-primary flex flex-col">
-      <AppTopNav activeTab="home" onHomeClick={() => navigate("/nav")} />
+      <AppTopNav activeTab="library" />
+      <LibraryCategoryNav activeCategory="comics" />
       <main className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
         <div className="relative z-10 mx-auto w-full max-w-6xl px-5 py-8 lg:px-10">
           <div className="mb-6 flex items-center justify-between gap-3">
             <button
               type="button"
-              onClick={() =>
-                navigateBackOr(navigate, "/nav?collection=visual-reading")
-              }
+              onClick={() => navigateBackOr(navigate, "/nav")}
               className={backButtonClass}
             >
               <BackChevronIcon className="h-4 w-4" />

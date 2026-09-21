@@ -47,9 +47,9 @@ test("uploads a dropped learning file through the real backend", async ({
   await page.locator('input[type="password"]').fill(password);
   await page.getByRole("button", { name: /sign in/i }).click();
   await page.waitForURL("**/nav");
-  await page.goto("/sources");
+  await page.goto("/library");
   await expect(
-    page.getByRole("heading", { name: "Local Library", exact: true }),
+    page.getByRole("heading", { name: "Books", exact: true }),
   ).toBeVisible();
 
   const absoluteFixturePath = path.isAbsolute(fixturePath!)

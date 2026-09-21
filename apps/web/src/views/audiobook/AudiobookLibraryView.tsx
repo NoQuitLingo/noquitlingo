@@ -25,6 +25,7 @@ import {
   type AudiobookLibraryItem,
 } from "../../api/audiobook";
 import AppTopNav from "../../components/layout/AppTopNav";
+import { LibraryCategoryNav } from "../../components/library/LibraryCategoryNav";
 import { BackIconButton, ConfirmDialog } from "../../components/ui";
 import { useToast } from "../../components/ui/Toast";
 import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
@@ -229,7 +230,8 @@ function AudiobookLibraryContent({
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
-      <AppTopNav activeTab="sources" />
+      <AppTopNav activeTab="library" />
+      <LibraryCategoryNav activeCategory="audiobooks" />
 
       <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-24 lg:pb-0">
         <main className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-32 pt-8 lg:px-10">
