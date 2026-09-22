@@ -10,6 +10,7 @@
     "statistics": "No pudimos actualizar tus estadísticas."
   },
   "actions": {
+    "add": "Agregar",
     "back": "Atrás",
     "cancel": "Cancelar",
     "clear": "Borrar",

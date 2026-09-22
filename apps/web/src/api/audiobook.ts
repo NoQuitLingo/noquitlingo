@@ -24,6 +24,7 @@ export interface AudiobookLibraryItem {
   id: string;
   title: string;
   author?: string;
+  narrator?: string;
   description?: string;
   has_subtitles?: boolean;
   track_count?: number;

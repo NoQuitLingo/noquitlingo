@@ -1,8 +1,8 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { BookOpen, Headphones, Images, Radio } from "lucide-react";
+import { BookOpen, Headphones, Images } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
-export type LibraryCategoryId = "books" | "audiobooks" | "podcasts" | "comics";
+export type LibraryCategoryId = "books" | "audiobooks" | "comics";
 
 const LIBRARY_CATEGORIES = [
   {
@@ -16,12 +16,6 @@ const LIBRARY_CATEGORIES = [
     icon: Headphones,
     messageId: "navigation:dashboard.collections.audiobook.title",
     path: "/audiobook",
-  },
-  {
-    id: "podcasts",
-    icon: Radio,
-    messageId: "navigation:dashboard.collections.podcast.title",
-    path: "/podcast",
   },
   {
     id: "comics",
@@ -42,9 +36,9 @@ export function LibraryCategoryNav({
     <nav
       aria-label={t("navigation:tabs.library")}
       data-testid="library-category-nav"
-      className="relative z-40 shrink-0 border-b border-border-default bg-surface-canvas/95 px-3 backdrop-blur-xl sm:px-5 lg:px-10"
+      className="relative z-40 shrink-0 border-b border-border-default bg-surface-canvas/95 px-4 backdrop-blur-xl sm:px-6 lg:px-8"
     >
-      <div className="no-scrollbar mx-auto flex w-full max-w-6xl gap-1 overflow-x-auto py-2">
+      <div className="no-scrollbar mx-auto flex w-full max-w-7xl gap-1 overflow-x-auto py-2">
         {LIBRARY_CATEGORIES.map((category) => {
           const Icon = category.icon;
           const active = category.id === activeCategory;

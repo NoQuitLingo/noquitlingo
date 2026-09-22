@@ -108,6 +108,10 @@ describe("PodcastLibraryView cover actions", () => {
     const optionsButton = await screen.findByLabelText(
       "Podcast options for Library Podcast",
     );
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Podcasts" }),
+    ).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
 
     for (const className of coverOverlayActionMenuButtonClass.split(" ")) {
       expect(optionsButton.className).toContain(className);

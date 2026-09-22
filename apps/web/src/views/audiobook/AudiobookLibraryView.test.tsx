@@ -15,11 +15,10 @@ import {
   createMemoryCacheStorage,
 } from "@lumoralingo/shared/client-cache";
 import { QueryClient } from "@tanstack/react-query";
-import { createI18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider } from "@lumoralingo/i18n/react";
 
 const mocks = vi.hoisted(() => ({
   listAudiobooks: vi.fn(),
+  collectionSource: null as Record<string, unknown> | null,
   localCatalog: vi.fn(),
   cache: null as unknown as ClientReadCache,
   client: null as unknown as QueryClient,
@@ -63,7 +62,12 @@ vi.mock("../../components/CachedImage", () => ({
 }));
 vi.mock("../../api/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/auth")>()),
-  authFetch: async () => {
+  authFetch: async (path: string) => {
+    if (path.startsWith("/api/content/local-source-library")) {
+      return Response.json({
+        sources: mocks.collectionSource ? [mocks.collectionSource] : [],
+      });
+    }
     const items = await mocks.listAudiobooks();
     return Response.json({ items, total: items.length, limit: 200, offset: 0 });
   },
@@ -106,6 +110,7 @@ vi.mock("../../api/audiobook", async (importOriginal) => {
 });
 
 import AudiobookLibraryPage from "./AudiobookLibraryView";
+import { libraryHubPrimaryActionClass } from "../../components/library/libraryHubStyles";
 import { ToastProvider } from "../../components/ui/Toast";
 const AudiobookLibraryView = () => (
   <ToastProvider>
@@ -136,6 +141,16 @@ describe("AudiobookLibraryView card actions", () => {
     mocks.client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
+    mocks.collectionSource = {
+      source_db_id: 101,
+      source_id: "builtin:audiobook:local",
+      source_type: "audiobook",
+      title: "Audiobook Library",
+      item_count: 0,
+      items: [],
+      library_collections: [],
+      classification_status: null,
+    };
     mocks.localCatalog.mockResolvedValue(null);
     mocks.previewAudiobookFeed.mockResolvedValue({
       preview_revision: "preview-1",
@@ -214,43 +229,118 @@ describe("AudiobookLibraryView card actions", () => {
     ]);
   });
 
-  it.each([
-    { locale: "en-US", label: "Back", home: "Home" },
-    { locale: "zh-CN", label: "返回", home: "首页" },
-  ] as const)(
-    "labels history navigation as $label in $locale and returns to the previous shelf",
-    async ({ locale, label, home }) => {
-      vi.spyOn(window.history, "state", "get").mockReturnValue({ idx: 2 });
-      const runtime = await createI18nRuntime({ locale });
-      const shelf = "/library";
-      render(
-        <I18nProvider runtime={runtime}>
-          <MemoryRouter initialEntries={["/nav", shelf, "/audiobook"]}>
-            <AudiobookLibraryView />
-            <LocationProbe />
-          </MemoryRouter>
-        </I18nProvider>,
-      );
-
-      const backButton = await screen.findByRole("button", { name: label });
-      expect(screen.queryByRole("button", { name: home })).toBeNull();
-      fireEvent.click(backButton);
-      expect(screen.getByLabelText("current location").textContent).toBe(shelf);
-    },
-  );
-
-  it("keeps the Home fallback when Back has no previous history entry", async () => {
-    vi.spyOn(window.history, "state", "get").mockReturnValue({ idx: 0 });
-    vi.spyOn(window.history, "length", "get").mockReturnValue(1);
+  it("treats Audiobooks as a Library category root without a local Back action", async () => {
     render(
-      <MemoryRouter initialEntries={["/audiobook"]}>
+      <MemoryRouter initialEntries={["/library", "/audiobook"]}>
         <AudiobookLibraryView />
         <LocationProbe />
       </MemoryRouter>,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Back" }));
-    expect(screen.getByLabelText("current location").textContent).toBe("/nav");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Audiobooks" }),
+    ).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    expect(screen.getByLabelText("current location").textContent).toBe(
+      "/audiobook",
+    );
+  });
+
+  it("filters local audiobooks by collection while keeping RSS books in All and search", async () => {
+    mocks.collectionSource = {
+      source_db_id: 101,
+      source_id: "builtin:audiobook:local",
+      source_type: "audiobook",
+      title: "Audiobook Library",
+      item_count: 1,
+      items: [],
+      library_collections: [
+        {
+          collection_db_id: 501,
+          collection_key: "intent:mysteries",
+          title: "Mysteries",
+          summary: "Mystery audiobooks",
+          item_count: 1,
+          origin: "ai",
+          pinned_home: false,
+          match_rules: { item_ids: ["local-mystery"] },
+        },
+      ],
+      classification_status: {
+        status: "completed",
+        pending_item_count: 0,
+      },
+    };
+    mocks.listAudiobooks.mockResolvedValue([
+      {
+        id: "local-mystery",
+        title: "Local Mystery",
+        author: "A. Sleuth",
+        source_kind: "managed",
+        catalog_key: "remote:local-mystery",
+        availability: ["remote"],
+        origin: "remote",
+      },
+      {
+        id: "rss-history",
+        title: "RSS History",
+        author: "A. Historian",
+        source_kind: "rss",
+        subscribed: true,
+        feed_id: 77,
+        catalog_key: "remote:rss-history",
+        availability: ["remote"],
+        origin: "remote",
+      },
+    ]);
+
+    render(
+      <MemoryRouter
+        initialEntries={["/audiobook?collection=intent%3Amysteries"]}
+      >
+        <AudiobookLibraryView />
+      </MemoryRouter>,
+    );
+
+    const mysteries = await screen.findByRole("button", {
+      name: "Mysteries",
+    });
+    await waitFor(() =>
+      expect(mysteries.getAttribute("aria-pressed")).toBe("true"),
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Open Remote server audiobook Local Mystery",
+      }),
+    ).not.toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: "Open Remote server audiobook RSS History",
+      }),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "All collections" }));
+    expect(
+      await screen.findByRole("button", {
+        name: "Open Remote server audiobook RSS History",
+      }),
+    ).not.toBeNull();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search audio" }), {
+      target: { value: "rss historian" },
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", {
+          name: "Open Remote server audiobook RSS History",
+        }),
+      ).not.toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: "Open Remote server audiobook Local Mystery",
+        }),
+      ).toBeNull();
+    });
   });
 
   it("offers RSS, file, and folder methods from one Add audiobook action", async () => {
@@ -260,9 +350,12 @@ describe("AudiobookLibraryView card actions", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Add audiobook" }),
-    );
+    const addAudiobookButton = await screen.findByRole("button", {
+      name: "Add audiobook",
+    });
+    expect(addAudiobookButton.className).toBe(libraryHubPrimaryActionClass);
+    expect(addAudiobookButton.textContent).toBe("Add");
+    fireEvent.click(addAudiobookButton);
     expect(
       screen
         .getByRole("dialog", { name: "Add audiobook" })

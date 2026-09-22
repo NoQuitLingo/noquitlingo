@@ -140,9 +140,9 @@ afterEach(() => {
 });
 
 describe.each([
-  ["audiobook", AudiobookLibraryView, "Cached audiobook"],
-  ["comic", ComicLibraryView, "Cached comic"],
-] as const)("Web %s library", (_kind, Screen, title) => {
+  ["audiobook", AudiobookLibraryView, "Cached audiobook", "Audiobooks"],
+  ["comic", ComicLibraryView, "Cached comic", "Comics"],
+] as const)("Web %s library", (_kind, Screen, title, categoryTitle) => {
   it("restores cached cards before held network/local discovery, keeps them after failure and retries", async () => {
     const storage = createMemoryCacheStorage();
     mocks.cache.dispose();
@@ -150,6 +150,10 @@ describe.each([
     runtime(storage);
     const view = mount(Screen);
     await screen.findByText(title);
+    expect(
+      screen.getByRole("heading", { level: 1, name: categoryTitle }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
     await waitFor(() =>
       expect(mocks.local.mock.calls.length > 0 || _kind === "comic").toBe(true),
     );
@@ -211,6 +215,107 @@ describe.each([
       );
     });
     expect(screen.queryByText(title)).toBeNull();
+  });
+});
+
+it("uses one searchable comic grid, filters collections, and keeps problems on covers", async () => {
+  const comicCatalog = {
+    items: [
+      {
+        id: "recent",
+        source_id: "comic:recent:0",
+        title: "Recent comic",
+        page_count: 12,
+        metadata: {},
+        progress: {
+          source_type: "comic",
+          source_id: "comic:recent:0",
+          anchor: { kind: "page", index: 3 },
+          is_completed: false,
+          updated_at: "2026-09-21T10:00:00Z",
+          completed_at: null,
+        },
+      },
+      {
+        id: "new",
+        source_id: "comic:new:0",
+        title: "New comic",
+        page_count: 8,
+        metadata: {},
+        progress: null,
+      },
+      {
+        id: "problem",
+        source_id: "comic:problem:0",
+        title: "Problem comic",
+        page_count: 0,
+        metadata: { problem_reason: "unsupported_format" },
+        progress: null,
+      },
+    ],
+  };
+  const collectionDirectory = {
+    sources: [
+      {
+        source_db_id: 202,
+        source_id: "builtin:visual-reading:local",
+        source_type: "visual-reading",
+        title: "Local Comic Library",
+        item_count: 3,
+        items: [],
+        library_collections: [
+          {
+            collection_db_id: 601,
+            collection_key: "intent:reading-now",
+            title: "Reading now",
+            summary: "Comics already in progress",
+            item_count: 1,
+            origin: "ai",
+            pinned_home: false,
+            match_rules: { item_ids: ["recent"] },
+          },
+        ],
+        classification_status: {
+          status: "completed",
+          pending_item_count: 0,
+        },
+      },
+    ],
+  };
+  mocks.request.mockImplementation(async (path: string) =>
+    Response.json(
+      path.includes("local-source-library")
+        ? collectionDirectory
+        : comicCatalog,
+    ),
+  );
+
+  mount(ComicLibraryView);
+  await screen.findByText("Recent comic");
+
+  expect(screen.queryByRole("heading", { name: "Recently read" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "New" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Problem files" })).toBeNull();
+  expect(screen.getByText("3 items")).toBeTruthy();
+  expect(screen.getByTitle("Unsupported format")).toHaveTextContent(
+    "Unsupported format",
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Reading now" }));
+  await waitFor(() => {
+    expect(screen.getByText("Recent comic")).toBeTruthy();
+    expect(screen.queryByText("New comic")).toBeNull();
+    expect(screen.queryByText("Problem comic")).toBeNull();
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "All collections" }));
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search comics" }), {
+    target: { value: "problem" },
+  });
+  await waitFor(() => {
+    expect(screen.getByText("Problem comic")).toBeTruthy();
+    expect(screen.queryByText("Recent comic")).toBeNull();
+    expect(screen.queryByText("New comic")).toBeNull();
   });
 });
 

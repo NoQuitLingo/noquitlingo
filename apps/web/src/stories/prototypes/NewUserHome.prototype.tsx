@@ -92,6 +92,7 @@ type Action =
   | "discover"
   | "import"
   | "library"
+  | "podcast"
   | "review"
   | "stats"
   | "settings"
@@ -958,12 +959,15 @@ export function NewUserHomePrototype({
           ? "settings"
           : destination === "library"
             ? "library"
-            : "home";
+            : destination === "podcast"
+              ? "podcast"
+              : "home";
   const destinationTitles: Record<Action, string> = {
     sample: "Your first short read",
     discover: "Find your first podcast",
     import: "Add your first piece of content",
     library: "A place for every kind of story",
+    podcast: "Find a podcast",
     review: "Keep the English you discover",
     stats: "Your learning story starts here",
     settings: "Make LumoraLingo feel like yours",
@@ -986,9 +990,7 @@ export function NewUserHomePrototype({
               activeTab={activeTab}
               variant="desktop"
               onTabClick={(id) =>
-                id === "home"
-                  ? setDestination(null)
-                  : open(id === "library" ? "library" : id)
+                id === "home" ? setDestination(null) : open(id)
               }
             />
           </nav>
@@ -1007,9 +1009,7 @@ export function NewUserHomePrototype({
             activeTab={activeTab}
             variant="mobile"
             onTabClick={(id) =>
-              id === "home"
-                ? setDestination(null)
-                : open(id === "library" ? "library" : id)
+              id === "home" ? setDestination(null) : open(id)
             }
           />
         </div>
@@ -1033,7 +1033,7 @@ export function NewUserHomePrototype({
               <div className="max-w-2xl">
                 <SampleDestination index={sampleIndex} />
               </div>
-            ) : destination === "discover" ? (
+            ) : destination === "discover" || destination === "podcast" ? (
               <PodcastDiscovery />
             ) : destination === "import" ? (
               <ContentWorkbench open={open} nested />
@@ -1044,12 +1044,6 @@ export function NewUserHomePrototype({
                   title="Reading"
                   detail="Add a book or paste some text."
                   onClick={() => open("import")}
-                />
-                <SmallRoute
-                  icon={Headphones}
-                  title="Podcasts"
-                  detail="Find a show to follow."
-                  onClick={() => open("discover")}
                 />
                 <SmallRoute
                   icon={Library}

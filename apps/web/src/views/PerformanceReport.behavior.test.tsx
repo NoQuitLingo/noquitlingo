@@ -56,7 +56,7 @@ it("keeps navigation and a Stats skeleton usable while cold chart modules are pe
     "aria-current",
     "page",
   );
-  expect(tabs().getAllByRole("button")).toHaveLength(5);
+  expect(tabs().getAllByRole("button")).toHaveLength(6);
   expect(screen.queryByText("Whole app loading")).not.toBeInTheDocument();
 
   // A pending chunk must not trap the user on an empty/unresponsive route.

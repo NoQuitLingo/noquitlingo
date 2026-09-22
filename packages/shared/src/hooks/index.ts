@@ -20,6 +20,7 @@ export * from "./useClientReadInfiniteQuery";
 export * from "./clientReadQueryLifecycle";
 export * from "./useSourceLibraryReadModel";
 export * from "./useLibraryCatalogReadModels";
+export * from "./useLibraryCollectionsReadModel";
 export * from "./useSentenceStudyReadModel";
 export * from "./useSentenceStudyCompletion";
 export * from "./usePodcastFeedReadModel";

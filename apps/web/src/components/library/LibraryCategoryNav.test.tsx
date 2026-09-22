@@ -14,14 +14,14 @@ function LocationProbe() {
 }
 
 describe("LibraryCategoryNav", () => {
-  it("exposes the four canonical domain hubs and marks the active category", async () => {
+  it("exposes the three Library domain hubs and marks the active category", async () => {
     const runtime = await createI18nRuntime({ locale: "en-US" });
     const user = userEvent.setup();
 
     render(
       <I18nProvider runtime={runtime}>
-        <MemoryRouter initialEntries={["/podcast"]}>
-          <LibraryCategoryNav activeCategory="podcasts" />
+        <MemoryRouter initialEntries={["/comic"]}>
+          <LibraryCategoryNav activeCategory="comics" />
           <LocationProbe />
         </MemoryRouter>
       </I18nProvider>,
@@ -34,14 +34,14 @@ describe("LibraryCategoryNav", () => {
     ).toEqual([
       ["Books", "/library"],
       ["Audiobooks", "/audiobook"],
-      ["Podcasts", "/podcast"],
       ["Comics", "/comic"],
     ]);
     expect(
       within(nav)
-        .getByRole("link", { name: "Podcasts" })
+        .getByRole("link", { name: "Comics" })
         .getAttribute("aria-current"),
     ).toBe("page");
+    expect(within(nav).queryByRole("link", { name: "Podcasts" })).toBeNull();
 
     await user.click(within(nav).getByRole("link", { name: "Audiobooks" }));
     expect(screen.getByTestId("location").textContent).toBe("/audiobook");
@@ -61,7 +61,7 @@ describe("LibraryCategoryNav", () => {
     const nav = screen.getByRole("navigation", { name: "المكتبة" });
     const rail = nav.firstElementChild;
     expect(rail?.classList.contains("overflow-x-auto")).toBe(true);
-    expect(within(nav).getAllByRole("link")).toHaveLength(4);
+    expect(within(nav).getAllByRole("link")).toHaveLength(3);
     expect(
       within(nav)
         .getByRole("link", { name: "الكتب" })

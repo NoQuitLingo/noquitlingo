@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import type { SourceShelfItem } from "@lumoralingo/api";
 
+import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 import {
-  LibraryCollectionFilter,
   LocalShelfDetail,
   LocalShelfGrid,
   SourceLibraryMessageBanner,

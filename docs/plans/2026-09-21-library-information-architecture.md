@@ -12,14 +12,13 @@ The product is not released, so this migration is a clean cut. There are no redi
 
 Use **Library** as the single user-facing entry point for owned, imported, or followed learning content.
 
-Library has four **categories**:
+On Web/Desktop, Library has three **categories**:
 
 - **Books**
 - **Audiobooks**
-- **Podcasts**
 - **Comics**
 
-Each category opens its domain-owned hub. The shared Library navigation owns only category switching and visual consistency; it does not aggregate domain data or behavior into a generic library service.
+**Podcasts** is a separate top-level destination immediately after Library. Each destination opens its domain-owned hub. Shared navigation owns only switching and visual consistency; it does not aggregate domain data or behavior into a generic library service.
 
 Use **source** only for an item's origin or acquisition channel, such as an uploaded file, a server folder, or an RSS feed. Source management belongs inside the relevant domain hub's add/manage flow and may appear as provenance metadata. `Source` is not a top-level destination or a synonym for content.
 
@@ -33,18 +32,20 @@ Use **collection** only for user- or system-defined groupings within a category,
 | ---------------- | --------------- | --------------------- |
 | Library / Books  | `/library`      | local reading library |
 | Audiobooks       | `/audiobook`    | audiobook library     |
-| Podcasts         | `/podcast`      | podcast hub           |
 | Comics           | `/comic`        | comic library         |
+| Podcasts         | `/podcast`      | podcast hub           |
 
-The route hierarchy stays domain-oriented internally. A shared Library category control makes these routes one product area without forcing one route tree or one data model.
+The route hierarchy stays domain-oriented internally. A shared Library category control groups Books, Audiobooks, and Comics without forcing one route tree or one data model. Podcasts remains domain-oriented and uses its own top-level entry.
 
-The global top navigation uses `Library`, points to `/library`, and is active in all four category hubs and their learning descendants where the global navigation is shown.
+The global top navigation places `Podcasts` immediately after `Library`. Library points to `/library` and is active in the three Library category hubs where global navigation is shown; Podcasts points to `/podcast` and is active throughout the Podcast shell.
+
+On Web/Desktop, Books, Audiobooks, and Comics are peer Library roots. Their shared category navigation is the visible orientation, so category roots do not render a local Back action or repeat the category name as a visible hero title. Podcasts is a separate peer of Library, keeps its domain subnavigation, and likewise does not add a root Back action. Each root retains one screen-reader heading and begins with a compact summary/action toolbar or domain subnavigation. Back controls remain reserved for item/detail or immersive descendant states. Shared chrome owns viewport, content rail, gutters, and action hierarchy, while domain modules continue to own their data and body layouts.
 
 Remove the `/sources` route. Do not redirect it.
 
 ### Mobile shell
 
-The bottom tab is `Library`, implemented by `/(tabs)/library`, and opens Books. The other categories remain domain-owned stack routes (`/audiobook`, `/podcast`, and `/comic`) and expose the same Library category control.
+The bottom tab is `Library`, implemented by `/(tabs)/library`, and opens Books. Audiobooks, Podcasts, and Comics remain domain-owned stack routes and currently expose the mobile Library category control. Promoting Podcasts in this change is Web/Desktop-only; Mobile parity requires a separate navigation decision rather than silently adding a bottom tab.
 
 Remove `/(tabs)/sources`, `/sources`, `tabSources`, and related route aliases. Callers use `tabLibrary` or the relevant domain route directly.
 
@@ -84,7 +85,7 @@ The Comic library remains authoritative for the indexed comic catalog, progress,
 
 ## Architecture Rules
 
-- Share category navigation chrome, route metadata, and terminology only.
+- Share Library category chrome among Books, Audiobooks, and Comics; Podcasts owns top-level chrome plus its domain subtabs.
 - Keep queries, caches, mutations, empty states, and source management domain-owned.
 - Do not create a generic all-media item schema or client-side union library.
 - Do not make `/api/content/local-source-library` authoritative for Audiobooks, Podcasts, or Comics.
@@ -119,8 +120,9 @@ Learning-mode copy may still use `visual reading`, and technical error copy may 
 
 Add or update behavior coverage for:
 
-- Web and Mobile Library navigation exposes exactly Books, Audiobooks, Podcasts, and Comics.
-- The Library tab opens Books.
+- Web Library navigation exposes exactly Books, Audiobooks, and Comics; the Web top navigation exposes Podcasts immediately after Library.
+- Mobile Library navigation remains unchanged until a separate parity decision.
+- The Library tab opens Books and the Podcasts tab opens `/podcast`.
 - Home category headers route to `/library`, `/audiobook`, `/podcast`, and `/comic` rather than nested Home views.
 - The Audiobook hub shows RSS subscriptions and local entries from its unified read model.
 - The Books library requests only `builtin:reading:local` and has no Audio or Comics shelf selector.

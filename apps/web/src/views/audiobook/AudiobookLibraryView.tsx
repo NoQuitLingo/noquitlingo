@@ -1,9 +1,16 @@
 /**
  * AudiobookLibraryView - List all available audiobooks
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authService } from "@lumoralingo/api";
-import { assertReadRefreshSucceeded } from "@lumoralingo/shared";
+import {
+  assertReadRefreshSucceeded,
+  buildLibraryCatalogCollectionOptions,
+  libraryCatalogItemMatchesCollection,
+  matchesLibraryCatalogSearch,
+  supportsLibraryCollectionOrganizer,
+  useLibraryCollectionsReadModel,
+} from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Book,
@@ -18,27 +25,43 @@ import {
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
+import { authFetch } from "../../api/auth";
 import {
   buildAudiobookPlaybackPath,
   getAudiobookBookDetails,
   unsubscribeAudiobookFeed,
   type AudiobookLibraryItem,
 } from "../../api/audiobook";
-import AppTopNav from "../../components/layout/AppTopNav";
-import { LibraryCategoryNav } from "../../components/library/LibraryCategoryNav";
-import { BackIconButton, ConfirmDialog } from "../../components/ui";
+import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
+import {
+  LibraryHubContent,
+  LibraryHubSearchInput,
+  LibraryHubShell,
+  LibraryHubToolbar,
+} from "../../components/library/LibraryHubShell";
+import {
+  libraryHubPrimaryActionClass,
+  libraryPortraitGridClass,
+} from "../../components/library/libraryHubStyles";
+import { ConfirmDialog } from "../../components/ui";
 import { useToast } from "../../components/ui/Toast";
 import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { useOptionalWebContentUploads } from "../../features/content-upload/ContentUploadExperience";
+import {
+  getWebClientCache,
+  getWebClientReadQueryClient,
+} from "../../lib/webClientCache";
 import { loadAudiobookProgress } from "../../utils/audiobookProgressPersistence";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
-import { navigateBackOr } from "../../utils/navigation";
 import { CoverCard, titleGlyph, withTone } from "../navDashboard/coverCard";
 import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
+import { LibraryCollectionOrganizer } from "../sourceLibrary/LibraryCollectionOrganizer";
 import AudiobookAddDialog from "./AudiobookAddDialog";
 import { useAudiobookLibraryReadModel } from "./useAudiobookLibraryReadModel";
+
+const AUDIOBOOK_COLLECTION_SOURCE_ID = "builtin:audiobook:local";
 
 export default function AudiobookLibraryView() {
   const model = useAudiobookLibraryReadModel();
@@ -50,15 +73,24 @@ function AudiobookLibraryContent({
 }: {
   model: ReturnType<typeof useAudiobookLibraryReadModel>;
 }) {
-  const { formatter, t } = useI18n();
+  const { formatter, locale, t } = useI18n();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { data, actions } = model;
   const { books: audiobooks, isLoading, failure: error } = data;
+  const collections = useLibraryCollectionsReadModel({
+    cache: getWebClientCache(),
+    request: authFetch,
+    locale,
+    sourceId: AUDIOBOOK_COLLECTION_SOURCE_ID,
+    queryClient: getWebClientReadQueryClient(),
+  });
   const { addToast } = useToast();
   const uploads = useOptionalWebContentUploads();
   const playback = useAudiobookPlayback();
   const addRequested = searchParams.get("add") === "1";
+  const activeCollectionKey = searchParams.get("collection")?.trim() || null;
+  const [librarySearchQuery, setLibrarySearchQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [addDialogOpen, setAddDialogOpen] = useState(addRequested);
   const [resolvingBookKey, setResolvingBookKey] = useState<string | null>(null);
@@ -71,6 +103,63 @@ function AudiobookLibraryContent({
   const [unsubscribing, setUnsubscribing] = useState(false);
   const refreshFlight = useRef<object | null>(null);
   const playIntent = useRef(0);
+  const collectionSource = collections.data.source;
+  const refreshCollections = collections.actions.refresh;
+  const collectionOptions = useMemo(
+    () => buildLibraryCatalogCollectionOptions(collectionSource),
+    [collectionSource],
+  );
+  const activeCollection = activeCollectionKey
+    ? (collectionOptions.find(
+        (collection) => collection.key === activeCollectionKey,
+      ) ?? null)
+    : null;
+  const collectionFilteredAudiobooks = useMemo(
+    () =>
+      activeCollection
+        ? audiobooks.filter(
+            (book) =>
+              book.source_kind !== "rss" &&
+              libraryCatalogItemMatchesCollection(book.id, activeCollection),
+          )
+        : audiobooks,
+    [activeCollection, audiobooks],
+  );
+  const visibleAudiobooks = useMemo(
+    () =>
+      collectionFilteredAudiobooks.filter((book) =>
+        matchesLibraryCatalogSearch({
+          fields: [
+            book.title,
+            book.author,
+            book.description,
+            book.publisher,
+            book.provenance_label,
+            typeof book.narrator === "string" ? book.narrator : undefined,
+          ],
+          locale,
+          query: librarySearchQuery,
+        }),
+      ),
+    [collectionFilteredAudiobooks, librarySearchQuery, locale],
+  );
+  const searchNoun = t("sources:library.searchNouns.audiobook");
+  const activeItemCount = activeCollection?.count ?? audiobooks.length;
+  const organizerSource =
+    collectionSource &&
+    supportsLibraryCollectionOrganizer(collectionSource) &&
+    (collectionSource.item_count ?? collectionSource.items.length) > 0
+      ? collectionSource
+      : null;
+  const setActiveCollection = useCallback(
+    (collectionKey: string | null) => {
+      const next = new URLSearchParams(searchParams);
+      if (collectionKey) next.set("collection", collectionKey);
+      else next.delete("collection");
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
 
   useEffect(
     () => () => {
@@ -84,6 +173,31 @@ function AudiobookLibraryContent({
     if (addRequested) setAddDialogOpen(true);
   }, [addRequested]);
 
+  useEffect(() => {
+    if (!activeCollectionKey || !collections.data.hasDirectory) return;
+    if (
+      !collectionOptions.some(
+        (collection) => collection.key === activeCollectionKey,
+      )
+    )
+      setActiveCollection(null);
+  }, [
+    activeCollectionKey,
+    collectionOptions,
+    collections.data.hasDirectory,
+    setActiveCollection,
+  ]);
+
+  const handleCollectionsApplied = useCallback(
+    async (message: string) => {
+      setLibrarySearchQuery("");
+      setActiveCollection(null);
+      await refreshCollections();
+      addToast(message, "success");
+    },
+    [addToast, refreshCollections, setActiveCollection],
+  );
+
   const refresh = async () => {
     if (refreshFlight.current) return;
     const flight = {};
@@ -91,7 +205,9 @@ function AudiobookLibraryContent({
     const isCurrent = authService.captureRuntimeGuard();
     setRefreshing(true);
     try {
-      assertReadRefreshSucceeded(await actions.refresh());
+      assertReadRefreshSucceeded(
+        await Promise.all([actions.refresh(), refreshCollections()]),
+      );
     } catch {
       if (refreshFlight.current === flight && isCurrent()) {
         addToast(t("common:refreshFailures.library"), "info", 4500);
@@ -215,9 +331,13 @@ function AudiobookLibraryContent({
       loading: isLoading,
       error: Boolean(error),
       bookCount: audiobooks.length,
+      visibleBookCount: visibleAudiobooks.length,
+      collectionKey: activeCollection?.key,
+      collectionTitle: activeCollection?.label,
+      query: librarySearchQuery.trim() || undefined,
       favoriteCount: favoriteBookIds.size,
       selectedBookId: playback.book?.id,
-      books: audiobooks.slice(0, 12).map((book) => ({
+      books: visibleAudiobooks.slice(0, 12).map((book) => ({
         id: book.id,
         title: book.title,
         author: book.author,
@@ -229,51 +349,95 @@ function AudiobookLibraryContent({
   });
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
-      <AppTopNav activeTab="library" />
-      <LibraryCategoryNav activeCategory="audiobooks" />
-
-      <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-24 lg:pb-0">
-        <main className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-32 pt-8 lg:px-10">
-          <header className="mb-8 flex items-start justify-between gap-4">
-            <div className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-3 sm:gap-4">
-              <BackIconButton
-                label={t("common:actions.back")}
-                onClick={() => navigateBackOr(navigate)}
-              />
-              <h1 className="min-w-0 text-3xl font-bold tracking-tight text-text-primary lg:text-5xl">
-                {t("content:audiobook.title")}
-              </h1>
-            </div>
-            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => setAddDialogOpen(true)}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-action-primary-bg px-4 text-xs font-semibold text-action-primary-fg transition-colors hover:bg-action-primary-bgHover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 sm:text-sm"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                {t("content:audiobook.addAudiobook")}
-              </button>
-              <button
-                type="button"
-                aria-label={t("common:actions.refresh")}
-                disabled={refreshing}
-                onClick={() => void refresh()}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+    <LibraryHubShell activeCategory="audiobooks">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain pb-24 lg:pb-0">
+        <LibraryHubContent
+          title={t("content:audiobook.title")}
+          className="pb-32"
+        >
+          <LibraryHubToolbar
+            summary={
+              isLoading ? (
+                <span
                   aria-hidden="true"
+                  className="block h-4 w-28 rounded-full bg-surface-raised motion-safe:animate-pulse"
                 />
-              </button>
-            </div>
-          </header>
+              ) : (
+                <p className="text-sm font-semibold text-text-secondary">
+                  {t("sources:library.itemCount", {
+                    count: activeItemCount,
+                    formattedCount: formatter.formatNumber(activeItemCount),
+                  })}
+                </p>
+              )
+            }
+            search={
+              audiobooks.length > 0 || isLoading ? (
+                <LibraryHubSearchInput
+                  ariaLabel={t("sources:library.search.label", {
+                    noun: searchNoun,
+                  })}
+                  clearLabel={t("sources:library.actions.clearSearch")}
+                  clearTitle={t("sources:library.actions.clearSearchTitle")}
+                  onChange={setLibrarySearchQuery}
+                  placeholder={t("sources:library.search.placeholder", {
+                    noun: searchNoun,
+                  })}
+                  value={librarySearchQuery}
+                />
+              ) : undefined
+            }
+            actions={
+              <>
+                <button
+                  type="button"
+                  aria-label={t("content:audiobook.addAudiobook")}
+                  title={t("content:audiobook.addAudiobook")}
+                  onClick={() => setAddDialogOpen(true)}
+                  className={libraryHubPrimaryActionClass}
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden sm:block">
+                    {t("common:actions.add")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("common:actions.refresh")}
+                  title={t("common:actions.refresh")}
+                  disabled={refreshing}
+                  onClick={() => void refresh()}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </>
+            }
+          />
+
+          <LibraryCollectionFilter
+            action={
+              organizerSource ? (
+                <LibraryCollectionOrganizer
+                  source={organizerSource}
+                  onApplied={handleCollectionsApplied}
+                />
+              ) : undefined
+            }
+            activeCollectionKey={activeCollectionKey}
+            itemCount={audiobooks.length}
+            onSelect={setActiveCollection}
+            options={collectionOptions}
+          />
 
           {isLoading ? (
             <div
               role="status"
               aria-label={t("common:status.loading")}
-              className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5"
+              className={libraryPortraitGridClass}
             >
               {Array.from({ length: 10 }, (_, index) => (
                 <div key={index} className="animate-pulse">
@@ -317,9 +481,29 @@ function AudiobookLibraryContent({
                 {t("content:audiobook.addAudiobook")}
               </button>
             </div>
+          ) : visibleAudiobooks.length === 0 ? (
+            <div className="max-w-xl rounded-[2rem] border border-border-default bg-surface-card/95 p-6 shadow-card backdrop-blur-xl">
+              <Book className="mb-4 h-10 w-10 text-text-muted" />
+              <h2 className="text-base font-bold text-text-primary">
+                {t("sources:library.search.noneTitle", { noun: searchNoun })}
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-text-muted">
+                {t("sources:library.search.noneMessage")}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLibrarySearchQuery("");
+                  setActiveCollection(null);
+                }}
+                className="mt-4 inline-flex min-h-10 items-center rounded-full border border-border-default bg-surface-card px-4 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-raisedHover"
+              >
+                {t("sources:library.actions.showAll")}
+              </button>
+            </div>
           ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-              {audiobooks.map((book, index) => {
+            <div className={libraryPortraitGridClass}>
+              {visibleAudiobooks.map((book, index) => {
                 const isTranscribed = book.transcript_status === "completed";
                 const isLocal = book.availability.includes("local");
                 const isRemote = book.availability.includes("remote");
@@ -555,7 +739,7 @@ function AudiobookLibraryContent({
               })}
             </div>
           )}
-        </main>
+        </LibraryHubContent>
       </div>
 
       <ConfirmDialog
@@ -590,6 +774,6 @@ function AudiobookLibraryContent({
           }}
         />
       ) : null}
-    </div>
+    </LibraryHubShell>
   );
 }

@@ -10,6 +10,7 @@
     "statistics": "Không thể cập nhật số liệu thống kê của bạn."
   },
   "actions": {
+    "add": "Thêm",
     "back": "Quay lại",
     "cancel": "Hủy",
     "clear": "Xóa",

@@ -19,7 +19,6 @@ import {
   Headphones,
   Images,
   Loader2,
-  Search,
   Target,
   RefreshCw,
   X,
@@ -27,14 +26,15 @@ import {
 import {
   authService,
   subscribeContentUploadBatchCompletions,
-  type LocalSourceLibraryCollection,
   type LocalSourceLibrarySource,
   type SourceShelfItem,
 } from "@lumoralingo/api";
 import {
   assertReadRefreshSucceeded,
+  buildLibraryCatalogCollectionOptions,
   supportsLibraryCollectionOrganizer,
   getActionFailureFeedback,
+  type LibraryCatalogCollectionOption,
   useSourceLibraryReadModel,
   useSourceShelfSearch,
 } from "@lumoralingo/shared";
@@ -44,8 +44,14 @@ import {
   getWebClientReadQueryClient,
 } from "../lib/webClientCache";
 
-import AppTopNav from "../components/layout/AppTopNav";
-import { LibraryCategoryNav } from "../components/library/LibraryCategoryNav";
+import { LibraryCollectionFilter } from "../components/library/LibraryCollectionFilter";
+import {
+  LibraryHubContent,
+  LibraryHubSearchInput,
+  LibraryHubShell,
+  LibraryHubToolbar,
+} from "../components/library/LibraryHubShell";
+import { libraryPortraitGridClass } from "../components/library/libraryHubStyles";
 import "../components/ui/navigationEntrance.css";
 import { BackIconButton } from "../components/ui";
 import { useToast } from "../components/ui/Toast";
@@ -58,7 +64,6 @@ import { SourceShelfEntrance } from "./sourceLibrary/SourceShelfEntrance";
 import {
   SourceLibraryLoadingPanel,
   SourceShelfSkeleton,
-  sourceShelfGridClass,
 } from "./sourceLibrary/SourceShelfSkeleton";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 import { libraryActivity } from "@lumoralingo/shared/current-activity";
@@ -80,12 +85,6 @@ const formatItemCount = (
   t("sources:library.itemCount", {
     count,
     formattedCount: formatter.formatNumber(count),
-  });
-
-const formatCompactCount = (count: number, formatter: LocaleFormatter) =>
-  formatter.formatNumber(count, {
-    maximumFractionDigits: 1,
-    notation: "compact",
   });
 
 const getSearchParamValue = (params: URLSearchParams, key: string) => {
@@ -128,17 +127,9 @@ const formatShelfSearchNoun = (
 const BOOKS_LIBRARY_SOURCE_ID = "builtin:reading:local";
 const LOCAL_LIBRARY_PAGE_SIZE = 36;
 
-type LibraryCollectionOption = {
-  count: number;
-  key: string;
-  label: string;
-  matchRules: LocalSourceLibraryCollection["match_rules"];
-  summary?: string | null;
-};
-
 const libraryCollectionMatchesItem = (
   item: SourceShelfItem,
-  option: LibraryCollectionOption,
+  option: LibraryCatalogCollectionOption,
 ) => {
   const itemIds = option.matchRules?.item_ids ?? [];
   if (itemIds.includes(item.item_id)) return true;
@@ -522,66 +513,6 @@ export function SourceLibraryMessageBanner({
   );
 }
 
-export function LibraryCollectionFilter({
-  action,
-  activeCollectionKey,
-  itemCount,
-  onSelect,
-  options,
-}: {
-  action?: ReactNode;
-  activeCollectionKey: string | null;
-  itemCount: number;
-  onSelect: (collectionKey: string | null) => void;
-  options: LibraryCollectionOption[];
-}) {
-  const { formatter, t } = useI18n();
-  if (options.length === 0 && !action) return null;
-
-  const buttonClass = (active: boolean) =>
-    `inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
-      active
-        ? "border-action-primary-border bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bgHover active:bg-action-primary-bgPressed"
-        : "border-border-default bg-surface-card text-text-secondary hover:border-border-hover hover:bg-surface-cardHover hover:text-text-primary active:bg-action-secondary-bgHover"
-    }`;
-
-  return (
-    <div
-      className="mb-4 flex flex-wrap gap-2 sm:mb-5"
-      role="group"
-      aria-label={t("sources:library.collections.groupLabel")}
-    >
-      <button
-        type="button"
-        aria-pressed={activeCollectionKey == null}
-        onClick={() => onSelect(null)}
-        className={buttonClass(activeCollectionKey == null)}
-      >
-        <span>{t("sources:library.collections.all")}</span>
-        <span aria-hidden="true" className="text-[10px] opacity-70">
-          {formatCompactCount(itemCount, formatter)}
-        </span>
-      </button>
-      {options.map((option) => (
-        <button
-          key={option.key}
-          type="button"
-          aria-pressed={activeCollectionKey === option.key}
-          onClick={() => onSelect(option.key)}
-          className={buttonClass(activeCollectionKey === option.key)}
-          title={option.summary ?? option.label}
-        >
-          <span>{option.label}</span>
-          <span aria-hidden="true" className="text-[10px] opacity-70">
-            {formatCompactCount(option.count, formatter)}
-          </span>
-        </button>
-      ))}
-      {action}
-    </div>
-  );
-}
-
 function buildLocalShelfSourceCard({
   activeSourceType,
   item,
@@ -753,7 +684,7 @@ export function LocalShelfGrid({
   const localization = { formatter, t };
   return (
     <SourceShelfEntrance count={items.length}>
-      <div className={sourceShelfGridClass}>
+      <div className={libraryPortraitGridClass}>
         {items.map((item, index) => {
           const coverImageUrl = resolveListCoverImageUrl(item);
           const indexState = getShelfIndexPresentation(item, localization);
@@ -964,22 +895,10 @@ export default function SourceLibraryView() {
     () => sources.find((source) => source.source_id === activeSourceId) ?? null,
     [activeSourceId, sources],
   );
-  const libraryCollectionOptions = useMemo<LibraryCollectionOption[]>(() => {
-    return (activeSource?.library_collections ?? [])
-      .filter((collection) => collection.item_count > 0)
-      .sort(
-        (left, right) =>
-          Number(left.collection_key === "system:unclassified") -
-          Number(right.collection_key === "system:unclassified"),
-      )
-      .map((collection) => ({
-        count: collection.item_count,
-        key: collection.collection_key,
-        label: collection.title,
-        matchRules: collection.match_rules,
-        summary: collection.summary,
-      }));
-  }, [activeSource]);
+  const libraryCollectionOptions = useMemo(
+    () => buildLibraryCatalogCollectionOptions(activeSource),
+    [activeSource],
+  );
   const activeCollection = activeLibraryCollectionKey
     ? (libraryCollectionOptions.find(
         (option) => option.key === activeLibraryCollectionKey,
@@ -1415,12 +1334,10 @@ export default function SourceLibraryView() {
     : loadingMoreShelf;
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
-      <AppTopNav activeTab="library" />
-      <LibraryCategoryNav activeCategory="books" />
+    <LibraryHubShell activeCategory="books">
       <div
         data-source-library-scroll
-        className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain"
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
       >
         <div className="fixed inset-x-0 top-0 h-56 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-transparent lg:hidden" />
         <div
@@ -1440,44 +1357,97 @@ export default function SourceLibraryView() {
             onOpen={handleOpen}
           />
         ) : (
-          <main className="relative z-10 mx-auto w-full max-w-7xl px-3 py-4 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:px-4 md:px-8 md:py-7 md:pb-12">
-            <header className="mb-3 flex items-start justify-between gap-3 sm:mb-4 lg:mb-5 lg:items-end">
-              <div className="min-w-0">
-                <h1 className="text-[1.8rem] font-serif font-bold leading-none text-text-primary sm:text-3xl md:text-4xl">
-                  {t("sources:library.title")}
-                </h1>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <WebContentUploadPickerButton onClick={openFilePicker} />
-                <button
-                  type="button"
-                  aria-label={shelfActionAriaLabel}
-                  onClick={() => void handleRefreshShelf()}
-                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-action-primary-bg/40 bg-action-primary-bg text-text-inverse shadow-accent transition-colors hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-70 sm:h-10 sm:w-auto sm:max-w-[18rem] sm:gap-2 sm:px-4 sm:text-sm sm:font-semibold"
-                  disabled={shelfActionBusy}
-                >
+          <LibraryHubContent
+            title={t("sources:library.title")}
+            className="pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-12"
+          >
+            <LibraryHubToolbar
+              summary={
+                loading ? (
                   <span
-                    className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center"
                     aria-hidden="true"
+                    className="block h-4 w-36 rounded-full bg-surface-raised motion-safe:animate-pulse"
+                  />
+                ) : (
+                  <p className="flex min-w-0 items-center gap-2 text-sm text-text-muted">
+                    <span className="shrink-0 font-semibold text-text-secondary">
+                      {formatItemCount(activeItemCount, { formatter, t })}
+                    </span>
+                    {activeSource ? (
+                      <>
+                        <span
+                          className="h-1 w-1 shrink-0 rounded-full bg-border-default"
+                          aria-hidden="true"
+                        />
+                        <span className="shrink-0">
+                          {t("sources:library.modeCount", {
+                            count: activeModeCount,
+                            formattedCount:
+                              formatter.formatNumber(activeModeCount),
+                          })}
+                        </span>
+                      </>
+                    ) : null}
+                  </p>
+                )
+              }
+              search={
+                activeSource ? (
+                  <LibraryHubSearchInput
+                    ariaLabel={t("sources:library.search.label", {
+                      noun: shelfSearchNoun,
+                    })}
+                    clearLabel={t("sources:library.actions.clearSearch")}
+                    clearTitle={t("sources:library.actions.clearSearchTitle")}
+                    onChange={setShelfSearchQuery}
+                    placeholder={t("sources:library.search.placeholder", {
+                      noun: shelfSearchNoun,
+                    })}
+                    value={shelfSearchQuery}
+                  />
+                ) : undefined
+              }
+              actions={
+                <>
+                  <WebContentUploadPickerButton
+                    onClick={openFilePicker}
+                    variant="primary"
+                  />
+                  <button
+                    type="button"
+                    aria-label={shelfActionAriaLabel}
+                    title={shelfActionLabel}
+                    onClick={() => void handleRefreshShelf()}
+                    className={`inline-flex h-10 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:cursor-not-allowed disabled:opacity-50 ${
+                      shelfActionBusy ? "w-auto gap-2 px-4" : "w-10"
+                    }`}
+                    disabled={shelfActionBusy}
                   >
-                    <RefreshCw
-                      className={`absolute inset-0 h-4 w-4 transition-opacity ${
-                        shelfActionBusy ? "opacity-0" : "opacity-100"
-                      }`}
-                    />
-                    <RefreshCw
-                      data-testid="shelf-refresh-spinner"
-                      className={`absolute inset-0 h-4 w-4 animate-spin transition-opacity ${
-                        shelfActionBusy ? "opacity-100" : "opacity-0"
-                      }`}
-                    />
-                  </span>
-                  <span className="hidden min-w-0 truncate sm:block">
-                    {shelfActionLabel}
-                  </span>
-                </button>
-              </div>
-            </header>
+                    <span
+                      className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center"
+                      aria-hidden="true"
+                    >
+                      <RefreshCw
+                        className={`absolute inset-0 h-4 w-4 transition-opacity ${
+                          shelfActionBusy ? "opacity-0" : "opacity-100"
+                        }`}
+                      />
+                      <RefreshCw
+                        data-testid="shelf-refresh-spinner"
+                        className={`absolute inset-0 h-4 w-4 animate-spin transition-opacity ${
+                          shelfActionBusy ? "opacity-100" : "opacity-0"
+                        }`}
+                      />
+                    </span>
+                    {shelfActionBusy ? (
+                      <span className="max-w-[18rem] truncate text-sm font-semibold">
+                        {shelfActionLabel}
+                      </span>
+                    ) : null}
+                  </button>
+                </>
+              }
+            />
 
             <SourceLibraryMessageBanner
               message={message ?? cacheFailureMessage ?? collectionConfirmation}
@@ -1510,71 +1480,6 @@ export default function SourceLibraryView() {
               <SourceLibraryLoadingPanel />
             ) : activeSource ? (
               <div>
-                <section
-                  className="mb-4 sm:mb-5"
-                  aria-labelledby="source-shelf-heading"
-                >
-                  <h2 id="source-shelf-heading" className="sr-only">
-                    {t("sources:library.shelves")}
-                  </h2>
-                  <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="flex min-w-0 items-center gap-2 text-xs text-text-muted">
-                      <span className="truncate font-semibold text-text-secondary">
-                        {activeSource.title}
-                      </span>
-                      <span
-                        className="h-1 w-1 shrink-0 rounded-full bg-border-default"
-                        aria-hidden="true"
-                      />
-                      <span className="shrink-0">
-                        {formatItemCount(activeItemCount, { formatter, t })}
-                      </span>
-                      <span
-                        className="h-1 w-1 shrink-0 rounded-full bg-border-default"
-                        aria-hidden="true"
-                      />
-                      <span className="shrink-0">
-                        {t("sources:library.modeCount", {
-                          count: activeModeCount,
-                          formattedCount:
-                            formatter.formatNumber(activeModeCount),
-                        })}
-                      </span>
-                    </p>
-                    <label className="group flex h-10 w-full items-center gap-2.5 rounded-full border border-border-default bg-surface-card px-3 transition-colors focus-within:border-action-primary-bg/45 focus-within:ring-2 focus-within:ring-action-primary-bg/10 sm:h-9 sm:w-72 sm:shrink-0 lg:w-80">
-                      <Search
-                        className="h-4 w-4 shrink-0 text-text-muted transition-colors group-focus-within:text-action-primary-bg"
-                        aria-hidden="true"
-                      />
-                      <input
-                        type="search"
-                        aria-label={t("sources:library.search.label", {
-                          noun: shelfSearchNoun,
-                        })}
-                        value={shelfSearchQuery}
-                        onChange={(event) =>
-                          setShelfSearchQuery(event.target.value)
-                        }
-                        placeholder={t("sources:library.search.placeholder", {
-                          noun: shelfSearchNoun,
-                        })}
-                        className="no-native-search-cancel h-full min-w-0 flex-1 appearance-none bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
-                      />
-                      {hasShelfSearchQuery ? (
-                        <button
-                          type="button"
-                          aria-label={t("sources:library.actions.clearSearch")}
-                          title={t("sources:library.actions.clearSearchTitle")}
-                          onClick={() => setShelfSearchQuery("")}
-                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
-                        >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      ) : null}
-                    </label>
-                  </div>
-                </section>
-
                 <LibraryCollectionFilter
                   action={
                     aiOrganizerSource ? (
@@ -1704,9 +1609,9 @@ export default function SourceLibraryView() {
                 </p>
               </div>
             )}
-          </main>
+          </LibraryHubContent>
         )}
       </div>
-    </div>
+    </LibraryHubShell>
   );
 }

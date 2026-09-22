@@ -10,6 +10,7 @@
     "statistics": "無法更新學習統計。"
   },
   "actions": {
+    "add": "新增",
     "back": "返回",
     "cancel": "取消",
     "clear": "清除",

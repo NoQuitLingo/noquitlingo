@@ -152,7 +152,7 @@ description: Use when changing source-summary, local source library, shelf-item 
   - ZIP/CBZ/CBR/RAR comics and image-page EPUBs belong to the Comic library;
   - local and subscribed RSS audiobooks belong to the unified Audiobook library;
   - PDF Continue items keep their `/pdf/{item_id}` route and page progress, but use `source_collection_id="reading"`.
-- Web and Mobile Books pages paginate `builtin:reading:local` through `/api/content/local-source-library` with bounded `items_limit`/`items_offset`. The audiobook and comic hubs use their own domain read models instead of selecting those built-in sources from this endpoint. Callers that do not render AI collection metadata should pass `include_collections=false` so inventory reconciliation and collection construction are skipped.
+- Web and Mobile Books pages paginate `builtin:reading:local` through `/api/content/local-source-library` with bounded `items_limit`/`items_offset`. The audiobook and comic hubs retain their own domain catalog read models, but Web may request the metadata-only local-source directory (`items_limit=0&include_collections=true`) to project account-scoped collection chips over those catalogs. It must not replace the domain catalog with source-library items. RSS audiobooks stay in the unified All/search view and outside `builtin:audiobook:local` collection membership. Callers that do not render AI collection metadata should pass `include_collections=false` so inventory reconciliation and collection construction are skipped.
 - Storage split:
   - remote Reading downloads stay under `CONTENT_ROOT/downloads/reading`
   - podcast offline audio/cache stays under `CONTENT_ROOT/downloads/podcasts`

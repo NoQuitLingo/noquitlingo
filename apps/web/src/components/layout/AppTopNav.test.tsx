@@ -74,6 +74,7 @@ describe("AppTopNav localization", () => {
 
     expect(screen.getAllByText("首页")).toHaveLength(2);
     expect(screen.getAllByText("资料库")).toHaveLength(2);
+    expect(screen.getAllByText("播客")).toHaveLength(2);
     expect(screen.getAllByText("复习")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "返回首页" })).not.toBeNull();
   });
@@ -149,7 +150,7 @@ describe("AppTopNav desktop contrast styling", () => {
     );
   });
 
-  it("renders the five desktop tabs without group container chrome", () => {
+  it("renders the six desktop tabs without group container chrome", () => {
     renderNav();
 
     const tabRegion = document.querySelector("[data-lumoralingo-top-nav-tabs]");
@@ -157,7 +158,7 @@ describe("AppTopNav desktop contrast styling", () => {
     const tabList = navButtons[0]?.parentElement;
     const tabListClasses = tabList?.className.split(" ") ?? [];
 
-    expect(navButtons).toHaveLength(5);
+    expect(navButtons).toHaveLength(6);
     expect(tabListClasses).not.toContain("rounded-full");
     expect(tabListClasses).not.toContain("border");
     expect(tabListClasses).not.toContain("bg-surface-card");

@@ -36,12 +36,14 @@ export function NewUserHomeMobilePrototype() {
     scroll.current?.scrollTo({ top: 0 });
   };
   const activeTab =
-    destination === "library" ||
-    destination === "review" ||
-    destination === "stats" ||
-    destination === "settings"
-      ? destination
-      : "home";
+    destination === "podcasts"
+      ? "podcast"
+      : destination === "library" ||
+          destination === "review" ||
+          destination === "stats" ||
+          destination === "settings"
+        ? destination
+        : "home";
   const titles: Record<Destination, string> = {
     home: "Home",
     sample: "Your first read",
@@ -326,16 +328,8 @@ export function NewUserHomeMobilePrototype() {
             ) : destination === "library" ? (
               <div className="space-y-3">
                 <p className="mb-5 text-sm text-text-secondary">
-                  Your books and podcasts will live here.
+                  Your books, audiobooks, and comics will live here.
                 </p>
-                <Button
-                  type="button"
-                  fullWidth
-                  className="min-h-12"
-                  onClick={() => open("podcasts")}
-                >
-                  Find a podcast
-                </Button>
                 <Button
                   type="button"
                   fullWidth
@@ -374,7 +368,7 @@ export function NewUserHomeMobilePrototype() {
         <AppTopNavTabList
           activeTab={activeTab}
           variant="mobile"
-          onTabClick={(id) => open(id)}
+          onTabClick={(id) => open(id === "podcast" ? "podcasts" : id)}
         />
       </nav>
     </div>

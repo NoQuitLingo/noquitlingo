@@ -508,6 +508,7 @@ export const MESSAGE_KEYS = [
   "common:a11y.dialog",
   "common:a11y.dismissNotification",
   "common:a11y.notifications",
+  "common:actions.add",
   "common:actions.back",
   "common:actions.cancel",
   "common:actions.clear",

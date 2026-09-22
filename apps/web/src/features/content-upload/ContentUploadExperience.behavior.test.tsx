@@ -34,7 +34,10 @@ vi.mock("../../api/contentUploads", async (importOriginal) => {
 });
 
 import type { WebContentUploadSource } from "../../api/contentUploads";
-import { WebContentUploadProvider } from "./ContentUploadExperience";
+import {
+  WebContentUploadPickerButton,
+  WebContentUploadProvider,
+} from "./ContentUploadExperience";
 
 type Deferred<T> = {
   promise: Promise<T>;
@@ -105,6 +108,19 @@ describe("Web content upload experience", () => {
     contentUploadAdapterMocks.listSessions.mockResolvedValue({ items: [] });
     contentUploadAdapterMocks.notifyBatchCompleted.mockReset();
     contentUploadAdapterMocks.uploadAndWait.mockReset();
+  });
+
+  it("uses a plus icon and compact Add label for the primary Library action", () => {
+    const onClick = vi.fn();
+    render(
+      <WebContentUploadPickerButton onClick={onClick} variant="primary" />,
+    );
+
+    const button = screen.getByRole("button", { name: "Add files" });
+    expect(button.textContent).toBe("Add");
+    expect(button.querySelector(".lucide-plus")).not.toBeNull();
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledOnce();
   });
 
   it("defers library refresh until every file in a batch settles", async () => {

@@ -10,6 +10,7 @@
     "statistics": "学習統計を更新できませんでした。"
   },
   "actions": {
+    "add": "追加",
     "back": "戻る",
     "cancel": "キャンセル",
     "clear": "クリア",

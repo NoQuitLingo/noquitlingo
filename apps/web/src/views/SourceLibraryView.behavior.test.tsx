@@ -412,6 +412,9 @@ describe("SourceLibraryView", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "Books" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Back" }),
+    ).not.toBeInTheDocument();
     expect((await screen.findAllByText("Local Book")).length).toBeGreaterThan(
       0,
     );
@@ -421,7 +424,7 @@ describe("SourceLibraryView", () => {
       within(categoryNav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Books", "Audiobooks", "Podcasts", "Comics"]);
+    ).toEqual(["Books", "Audiobooks", "Comics"]);
     expect(
       within(categoryNav).getByRole("link", { name: "Books" }),
     ).toHaveAttribute("aria-current", "page");

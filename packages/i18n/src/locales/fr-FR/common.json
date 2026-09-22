@@ -10,6 +10,7 @@
     "statistics": "Impossible de mettre à jour vos statistiques."
   },
   "actions": {
+    "add": "Ajouter",
     "back": "Retour",
     "cancel": "Annuler",
     "clear": "Effacer",

@@ -10,6 +10,7 @@
     "statistics": "Couldn't update your stats."
   },
   "actions": {
+    "add": "Add",
     "back": "Back",
     "cancel": "Cancel",
     "clear": "Clear",

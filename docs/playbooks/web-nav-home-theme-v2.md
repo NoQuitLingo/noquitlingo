@@ -81,7 +81,17 @@ description: Use when changing /nav information architecture, no-history onboard
 - `AppTopNav` must include `Review` tab to `/review-queue`.
 - `ReviewQueue` should keep `AppTopNav` primary and use subtle secondary back action (not prominent icon-only back).
 - Account area should be dropdown menu with direct `Log out`, loading/disabled state, outside-click dismiss, and `Escape` close.
-- Global top nav uses one Library entry that points to `/library`. Books, Audiobooks, Podcasts, and Comics share `LibraryCategoryNav` while keeping domain-owned routes and data models.
+- Global top nav places `Podcasts` immediately after `Library`. Library points to `/library`; Podcasts points to `/podcast`. `LibraryCategoryNav` contains only Books, Audiobooks, and Comics, while every domain keeps its own routes and data models.
+
+## Library Hub Chrome
+
+- `/library`, `/audiobook`, and `/comic` are peer Library category roots. They do not render a local Back action; history-dependent Back belongs only to item/detail, recovery, or immersive descendant states. `/podcast` is a separate top-level root and follows the same no-Back rule.
+- The active `LibraryCategoryNav` entry is the visible category title. Root hubs retain exactly one screen-reader `h1` and start their visible content with a compact summary/action toolbar or a domain-owned secondary navigation. Do not repeat `Books`, `Audiobooks`, or `Comics` as a hero heading, and do not restore the `Visual Reading` / `Local comics` hero on the Comics root.
+- `LibraryHubShell` owns shared App/Library chrome and the Web/Desktop viewport. `LibraryHubContent` owns the `max-w-7xl` rail and responsive gutters; `LibraryHubToolbar` owns summary, optional search, and action placement. Domain queries, caches, mutations, cards, and empty-state copy stay in their owning views.
+- Content acquisition is primary and uses `libraryHubPrimaryActionClass` so category actions keep identical responsive dimensions and focus treatment. Books and Audiobooks show a plus icon with the localized visible label `Add`, while retaining a domain-specific accessible name/title (`Add files` or `Add audiobook`). Refresh/import/export maintenance actions use compact secondary controls. Comics omit Add because the managed upload pipeline supports only Reading and Audiobook content; a domain must omit unsupported toolbar slots instead of adding fake feature parity.
+- Category roots default to one uninterrupted collection grid. In particular, Comics must not split the catalog into Recently read, New, Completed, or Problem files sections. Keep progress as concise card metadata (`Page x/y` is sufficient; do not duplicate it with a progress bar or Start/Resume label), reserve consistent title/position/last-read rows so wrapped titles do not shift metadata baselines, and place translated, known file problems on the affected cover; never expose raw provider or backend errors.
+- Books, Audiobooks, and Comics reuse `LibraryHubSearchInput` and `LibraryCollectionFilter` for the same search/collection hierarchy. Audiobook and Comic views keep their domain-owned catalog read models and consume only account-scoped collection metadata; subscribed RSS audiobooks remain discoverable in All/search and do not appear in local collection chips.
+- Podcasts owns a top-level shell with `AppTopNav activeTab="podcast"` and no `LibraryCategoryNav`. It keeps its Library/Search/Downloads/Favorites/Playlists subnavigation because those are real domain subareas. Subtab labels use localized title/sentence case with normal tracking, not forced uppercase display. Its rail and gutters still align with the Library hubs.
 
 ## Theme and Performance Contracts
 

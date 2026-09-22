@@ -19,6 +19,7 @@ import {
   FileUp,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   UploadCloud,
   X,
@@ -48,6 +49,7 @@ import {
   type WebContentUploadSource,
 } from "../../api/contentUploads";
 import { getAuthSessionScope, subscribeAuthSessionScope } from "../../api/auth";
+import { libraryHubPrimaryActionClass } from "../../components/library/libraryHubStyles";
 import { useAuth } from "../../context/AuthContext";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
@@ -515,11 +517,15 @@ export function ContentUploadUnsupportedNotice({
 
 export function WebContentUploadPickerButton({
   onClick,
+  variant = "secondary",
 }: {
   onClick: () => void;
+  variant?: "primary" | "secondary";
 }) {
   const { t } = useI18n();
   const label = t("sources:uploads.actions.chooseFiles");
+  const visibleLabel = variant === "primary" ? t("common:actions.add") : label;
+  const Icon = variant === "primary" ? Plus : FileUp;
 
   return (
     <button
@@ -527,10 +533,14 @@ export function WebContentUploadPickerButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-primary shadow-soft transition-colors hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/60 sm:h-10 sm:w-auto sm:gap-2 sm:px-4 sm:text-sm sm:font-semibold"
+      className={
+        variant === "primary"
+          ? libraryHubPrimaryActionClass
+          : "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-card text-sm font-semibold text-text-primary shadow-soft transition-colors hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/60 sm:h-10 sm:w-auto sm:gap-2 sm:px-4"
+      }
     >
-      <FileUp aria-hidden="true" className="h-4 w-4" />
-      <span className="hidden sm:block">{label}</span>
+      <Icon aria-hidden="true" className="h-4 w-4" />
+      <span className="hidden sm:block">{visibleLabel}</span>
     </button>
   );
 }

@@ -10,6 +10,7 @@
     "statistics": "Não foi possível atualizar suas estatísticas."
   },
   "actions": {
+    "add": "Adicionar",
     "back": "Voltar",
     "cancel": "Cancelar",
     "clear": "Limpar",

@@ -20,7 +20,9 @@ const podcastMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../layout/AppTopNav", () => ({
-  default: () => <div data-testid="app-top-nav" />,
+  default: ({ activeTab }: { activeTab: string }) => (
+    <div data-active-tab={activeTab} data-testid="app-top-nav" />
+  ),
 }));
 
 vi.mock("../../context/PodcastContext", () => ({
@@ -74,6 +76,34 @@ describe("PodcastLayout", () => {
     expect(
       getByTestId("podcast-background-ambience").style.backgroundImage,
     ).toContain("radial-gradient");
+  });
+
+  it("uses title-case typography for every podcast subtab", () => {
+    const { getByRole } = renderLayout(<div data-testid="content" />);
+
+    for (const name of [
+      "Library",
+      "Search",
+      "Downloads",
+      "Favorites",
+      "Playlists",
+    ]) {
+      const tab = getByRole("button", { name });
+      expect(tab.className.split(/\s+/)).not.toContain("uppercase");
+      expect(tab.className).toContain("text-sm");
+      expect(tab.className).toContain("font-semibold");
+    }
+  });
+
+  it("marks Podcasts in the top navigation without a Library category rail", () => {
+    const { getByTestId, queryByTestId } = renderLayout(
+      <div data-testid="content" />,
+    );
+
+    expect(getByTestId("app-top-nav").getAttribute("data-active-tab")).toBe(
+      "podcast",
+    );
+    expect(queryByTestId("library-category-nav")).toBeNull();
   });
 
   it("does not add a local return action for nav podcast entry", () => {

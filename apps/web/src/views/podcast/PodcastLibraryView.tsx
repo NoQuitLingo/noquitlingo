@@ -27,6 +27,7 @@ import {
   MoreHorizontal,
   Trash2,
 } from "lucide-react";
+import { LibraryHubToolbar } from "../../components/library/LibraryHubShell";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
 import RecentlyPlayed, {
@@ -383,6 +384,10 @@ export default function PodcastLibraryView() {
 
   return (
     <PodcastLayout showBackButton={false} showHeaderDetails={false}>
+      <h1 className="sr-only">
+        {t("navigation:dashboard.collections.podcast.title")}
+      </h1>
+
       {/* Import Progress Overlay */}
       {importing && (
         <div
@@ -526,66 +531,69 @@ export default function PodcastLibraryView() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Action bar */}
-          <div className="flex items-center justify-between">
-            <p className="text-text-muted text-sm">
-              {t("podcast:counts.subscription", {
-                count: feeds.length,
-                formattedCount: formatter.formatNumber(feeds.length),
-              })}
-            </p>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void loadFeeds()}
-                aria-label={t("podcast:actions.refreshLibrary")}
-                className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
-                title={t("podcast:actions.refreshLibrary")}
-              >
-                <RefreshCw aria-hidden="true" className="w-4 h-4" />
-              </button>
-
-              {desktopRuntime ? (
+          <LibraryHubToolbar
+            className="!mb-0"
+            summary={
+              <p className="text-sm font-semibold text-text-secondary">
+                {t("podcast:counts.subscription", {
+                  count: feeds.length,
+                  formattedCount: formatter.formatNumber(feeds.length),
+                })}
+              </p>
+            }
+            actions={
+              <>
                 <button
                   type="button"
-                  onClick={() => void handleDesktopImportOPML()}
-                  aria-label={t("podcast:actions.importSubscriptions")}
-                  className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
-                  title={t("podcast:actions.importSubscriptionsShort")}
+                  onClick={() => void loadFeeds()}
+                  aria-label={t("podcast:actions.refreshLibrary")}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+                  title={t("podcast:actions.refreshLibrary")}
                 >
-                  <Upload aria-hidden="true" className="w-4 h-4" />
+                  <RefreshCw aria-hidden="true" className="h-4 w-4" />
                 </button>
-              ) : (
-                <label
-                  className="p-2 text-text-muted hover:text-action-primary-bg transition-colors cursor-pointer"
-                  title={t("podcast:actions.importSubscriptionsShort")}
-                >
-                  <span className="sr-only">
-                    {t("podcast:actions.importSubscriptions")}
-                  </span>
-                  <Upload aria-hidden="true" className="w-4 h-4" />
-                  <input
-                    type="file"
-                    accept=".opml,.xml"
-                    onChange={handleImportOPML}
-                    className="sr-only"
-                    aria-label={t("podcast:import.chooseFile")}
-                  />
-                </label>
-              )}
 
-              <button
-                type="button"
-                onClick={() => void handleExportOPML()}
-                aria-label={t("podcast:actions.exportSubscriptions")}
-                className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
-                title={t("podcast:actions.exportSubscriptionsShort")}
-              >
-                <Download aria-hidden="true" className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+                {desktopRuntime ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleDesktopImportOPML()}
+                    aria-label={t("podcast:actions.importSubscriptions")}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+                    title={t("podcast:actions.importSubscriptionsShort")}
+                  >
+                    <Upload aria-hidden="true" className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <label
+                    className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-within:ring-[3px] focus-within:ring-focus-ring/50"
+                    title={t("podcast:actions.importSubscriptionsShort")}
+                  >
+                    <span className="sr-only">
+                      {t("podcast:actions.importSubscriptions")}
+                    </span>
+                    <Upload aria-hidden="true" className="h-4 w-4" />
+                    <input
+                      type="file"
+                      accept=".opml,.xml"
+                      onChange={handleImportOPML}
+                      className="sr-only"
+                      aria-label={t("podcast:import.chooseFile")}
+                    />
+                  </label>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => void handleExportOPML()}
+                  aria-label={t("podcast:actions.exportSubscriptions")}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+                  title={t("podcast:actions.exportSubscriptionsShort")}
+                >
+                  <Download aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </>
+            }
+          />
 
           {error && !subscriptions.data.value && (
             <div

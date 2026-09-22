@@ -1,11 +1,10 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 
-export const sourceShelfGridClass =
-  "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:gap-4";
+import { libraryPortraitGridClass } from "../../components/library/libraryHubStyles";
 
 export function SourceShelfSkeleton({ count = 12 }: { count?: number }) {
   return (
-    <div aria-hidden="true" className={sourceShelfGridClass}>
+    <div aria-hidden="true" className={libraryPortraitGridClass}>
       {Array.from({ length: count }, (_, index) => (
         <div key={index} className="motion-safe:animate-pulse">
           <div className="aspect-[2/3] rounded-xl border border-border-default bg-surface-raised" />

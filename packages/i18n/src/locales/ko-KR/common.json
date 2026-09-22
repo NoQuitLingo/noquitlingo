@@ -10,6 +10,7 @@
     "statistics": "학습 통계를 업데이트하지 못했습니다."
   },
   "actions": {
+    "add": "추가",
     "back": "뒤로",
     "cancel": "취소",
     "clear": "지우기",
