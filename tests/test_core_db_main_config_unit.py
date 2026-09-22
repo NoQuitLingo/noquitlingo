@@ -244,6 +244,7 @@ def test_content_upload_settings_reject_invalid_admission_values():
 
 def test_background_work_cap_settings_defaults(monkeypatch):
     for name in (
+        "TRANSCRIPTION_COHERE_BATCH_SIZE",
         "TRANSCRIPTION_MAX_CONCURRENT_JOBS",
         "TRANSCRIPTION_MAX_QUEUED_JOBS",
         "CONTENT_OCR_MAX_CONCURRENT_JOBS",
@@ -259,6 +260,7 @@ def test_background_work_cap_settings_defaults(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     settings = Settings(_env_file=None)
 
+    assert settings.TRANSCRIPTION_COHERE_BATCH_SIZE == 1
     assert settings.TRANSCRIPTION_MAX_CONCURRENT_JOBS == 1
     assert settings.TRANSCRIPTION_MAX_QUEUED_JOBS == 2
     assert settings.CONTENT_OCR_MAX_CONCURRENT_JOBS == 1
@@ -284,6 +286,12 @@ def test_background_work_cap_settings_defaults(monkeypatch):
 def test_pdf_and_ocr_admission_settings_reject_invalid_values(name, value):
     with pytest.raises(ValueError):
         Settings(_env_file=None, **{name: value})
+
+
+@pytest.mark.parametrize("value", [0, 9])
+def test_cohere_batch_size_rejects_values_outside_processor_row_limit(value):
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, TRANSCRIPTION_COHERE_BATCH_SIZE=value)
 
 
 def test_llm_request_body_logging_defaults_off(monkeypatch):

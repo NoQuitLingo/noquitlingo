@@ -230,7 +230,17 @@ def test_punctuation_restoration_rejects_missing_lexical_content(transcript):
         aligned._decorate_words_from_transcript(words, transcript)
 
 
-def test_cohere_processor_expanded_rows_run_at_batch_one(monkeypatch):
+@pytest.mark.parametrize(
+    ("batch_size", "cold_calls", "warm_calls"),
+    [
+        (1, [[1], [2], [3]], [[1], [2], [3]]),
+        (2, [[1], [2, 3]], [[1, 2], [3]]),
+        (8, [[1], [2, 3]], [[1, 2, 3]]),
+    ],
+)
+def test_cohere_processor_expanded_rows_use_configured_micro_batches(
+    monkeypatch, batch_size, cold_calls, warm_calls
+):
     class Tensor:
         def __init__(self, rows, dtype="float32"):
             self.rows = rows
@@ -276,10 +286,9 @@ def test_cohere_processor_expanded_rows_run_at_batch_one(monkeypatch):
 
     def generate(**batch):
         assert "audio_chunk_index" not in batch
-        assert batch["input_features"].shape[0] == 1
-        row = batch["input_features"].rows[0][0]
-        calls.append(row)
-        return Tensor([[row, 9]], "int64")
+        rows = [row[0] for row in batch["input_features"].rows]
+        calls.append(rows)
+        return Tensor([[row, 9] for row in rows], "int64")
 
     recognizer = aligned._CohereRecognizer.__new__(aligned._CohereRecognizer)
     recognizer._torch = SimpleNamespace(inference_mode=nullcontext)
@@ -287,9 +296,14 @@ def test_cohere_processor_expanded_rows_run_at_batch_one(monkeypatch):
         device="cuda", dtype="float16", generate=generate
     )
     recognizer._processor = Processor()
+    recognizer._batch_size = batch_size
+    recognizer._generation_warmed = False
     monkeypatch.setattr(aligned, "_load_chunk_audio", lambda _path: "audio")
     assert recognizer.transcribe(Path("audio.wav")) == "First. Second. Third."
-    assert calls == [1, 2, 3]
+    assert calls == cold_calls
+    calls.clear()
+    assert recognizer.transcribe(Path("audio.wav")) == "First. Second. Third."
+    assert calls == warm_calls
 
 
 @pytest.mark.parametrize("overhang", [0.08, 0.64, 1.0])

@@ -27,6 +27,7 @@ The main backend then either runs ASR locally or delegates to a worker/provider.
 | Variable                                | Meaning                                                                                                                                                  |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TRANSCRIPTION_LOCAL_ENGINE`            | Local ASR engine for the process that actually transcribes. Use `faster_whisper`, `sensevoice`, `qwen3_asr`, or `cohere_transcribe`.                     |
+| `TRANSCRIPTION_COHERE_BATCH_SIZE`       | Cohere-only processor-row micro-batch size, `1..8`; default `1`. It does not change file/job concurrency or the engine chunk size.                       |
 | `TRANSCRIPTION_FFMPEG_PATH`             | Optional explicit FFmpeg executable. Aligned ASR requires it for bounded canonical chunks; faster-whisper uses it to recover malformed compressed audio. |
 | `HF_TOKEN`                              | Worker-only Hugging Face token required by `cohere_transcribe` after accepting the official gated repository terms.                                      |
 | `HF_HOME`                               | Optional standard Hugging Face cache root.                                                                                                               |
@@ -54,6 +55,7 @@ TRANSCRIPTION_SERVICE_API_KEYS=<shared-worker-api-key>
 TRANSCRIPTION_LOCAL_ENGINE=qwen3_asr
 # Use cohere_transcribe only after accepting its official model terms:
 # HF_TOKEN=<worker-only-token>
+# TRANSCRIPTION_COHERE_BATCH_SIZE=8
 TRANSCRIPTION_FFMPEG_PATH=
 HF_HOME=
 TRANSCRIPTION_MAX_CONCURRENT_JOBS=1
@@ -64,8 +66,9 @@ Worker invariants:
 
 - Run one application process per GPU. Do not start multiple Uvicorn workers.
 - CUDA and FFmpeg are mandatory. There is no CPU or alternate-model fallback.
-- The engine selects BF16 only with native hardware support and FP16 otherwise; operators do not
-  configure dtype, device, batch size, chunk length, quantization, or revision.
+- The engine selects BF16 only with native hardware support and FP16 otherwise. Operators do not
+  configure dtype, device, chunk length, quantization, or model revision. Cohere alone exposes a
+  bounded `1..8` processor-row micro-batch; Qwen and file/job batching remain fixed.
 - Input is streamed into non-overlapping, mono 16 kHz chunks no longer than 240
   seconds. Recognition completes and unloads before the Qwen aligner loads.
 - `local-asr-aligned` cannot share one uv environment with SenseVoice's extra
@@ -82,6 +85,19 @@ A measured native-BF16 corpus run peaked at 6.7 GB for Qwen and 4.6 GB for Coher
 so a 24 GB GPU is comfortably sufficient and 48 GB adds no batch-1 benefit. Do
 not infer support for a different host from capacity alone; require a short real
 request and resource check for its exact GPU, driver, CUDA, and dtype path.
+
+For Cohere tuning, keep `TRANSCRIPTION_MAX_CONCURRENT_JOBS=1` and change only
+`TRANSCRIPTION_COHERE_BATCH_SIZE`, then restart the worker. `1` is the safest
+portable value, `2` or `4` trades less speed for lower peak memory, and `8` is the
+maximum and the recommended value on the validated RTX 2080 Ti 22 GB host. On a
+real 240-second multipart job, batch 8 reduced recognition from 10.68 s to 4.68 s
+and total engine time from 48.09 s to 41.29 s, while increasing peak reserved
+PyTorch memory from 4,142 MiB to 4,842 MiB. Full text, all 73 segments, and every
+timestamp were byte-for-byte identical. Across ten episode-tail chunks, generation
+was 3.35 times faster with identical text. Model loading dominates a short cold
+job, so longer episodes benefit more. If a different host OOMs or fails its smoke
+request, reduce `8` to `4`, `2`, or `1`; do not compensate by increasing concurrent
+jobs.
 
 ## Mode A: All-Local Single Backend
 

@@ -58,9 +58,11 @@ Real tests exposed and fixed three gaps:
   failed and silently published punctuation-free tokens for an entire chunk.
   Original-character span mapping now preserves text and punctuation exactly
   apart from whitespace, including quotes and Unicode casefold expansion.
-- Cohere expands one four-minute input into eight model rows. Generating the
-  whole batch produced repeated periods on this FP16 host; generating each row
-  separately produced normal text. Batch 1 now applies inside that expansion.
+- Cohere expands one four-minute input into as many as eight model rows. The
+  initial whole-batch path cast masks and decoder IDs to FP16 and produced repeated
+  periods; preserving integer/bool dtypes fixed that corruption. Turing FP16 also
+  needs its first generation call to contain one real row. After that bounded cold
+  path, processor rows can be safely micro-batched without changing reconstruction.
 - A word cut by a hard audio boundary can end slightly beyond that boundary.
   Only a final word starting inside the chunk may overhang by at most one second;
   its published end is clipped. Larger errors and words starting outside fail.
@@ -70,6 +72,16 @@ Both full-file outputs preserve every recognized punctuation mark (1,395 Qwen;
 regression also covers aligned text through transcript publication and the player
 response. Private requests, responses, model-boundary captures, and scripts stay
 under `.local/benchmarks/`.
+
+A later FP16 tuning pass on the same RTX 2080 Ti validated bounded Cohere
+processor-row micro-batches. On the same real 240-second multipart HTTP job,
+batch 8 reduced recognition from 10.68 seconds to 4.68 seconds and total engine
+time from 48.09 seconds to 41.29 seconds. Peak reserved PyTorch memory rose from
+4,142 MiB to 4,842 MiB; full text and all 73 aligned segments, including every
+timestamp, were exactly identical. Ten episode-tail chunks also produced exact
+text at batch 1 and 8, with aggregate generation falling from 59.78 seconds to
+17.87 seconds (3.35x). The safe Turing cold path generates the first real row
+alone, then batches remaining rows without duplicate work.
 
 The short smoke, 240-second chunk, longest selected episode, complete corpus,
 independent pseudo-reference comparison, FP16 path, BF16 path, resource headroom,
@@ -82,7 +94,7 @@ assertion in `tests/test_mobile_maestro_package_scripts.py`; it is not skipped.
 Add one deep local module, `AlignedAsrEngine`, behind the existing
 `BaseTranscriptionEngine` contract.
 
-The only operator-facing model choice is:
+The operator-facing model choice is:
 
 ```env
 TRANSCRIPTION_LOCAL_ENGINE=qwen3_asr
@@ -92,6 +104,8 @@ or:
 
 ```env
 TRANSCRIPTION_LOCAL_ENGINE=cohere_transcribe
+# Optional Cohere processor-row throughput tuning; default 1, range 1..8.
+TRANSCRIPTION_COHERE_BATCH_SIZE=8
 ```
 
 The module owns all hardware-sensitive behavior:
@@ -104,9 +118,11 @@ The module owns all hardware-sensitive behavior:
 - never keep the recognizer and aligner resident together;
 - return the existing `TranscriptionResult` with sentence-level timestamps.
 
-Start with fixed batch size 1. Do not add VRAM heuristics, quantization, dynamic
-batch tuning, CPU fallback, multiple-GPU scheduling, or automatic fallback to a
-different ASR model.
+Keep one file/chunk and one job in flight. Qwen generation stays at batch 1;
+Cohere may use the explicit bounded `TRANSCRIPTION_COHERE_BATCH_SIZE=1..8` for
+processor-expanded rows after the measured FP16 validation above. Do not add VRAM
+heuristics, automatic batch tuning, quantization, CPU fallback, multiple-GPU
+scheduling, or automatic fallback to a different ASR model.
 
 Use the existing `/api/transcribe` worker protocol and existing Podcast job
 orchestration. No new public API, database schema, or user-facing model selector
@@ -162,10 +178,11 @@ pseudo-reference, not human ground truth.
 | Cohere Transcribe 03-2026 + Qwen aligner | 2.73% | 1.87% |  0.0037 | 45.8 GB at ASR batch 48 |
 
 The forced-aligner stress run reached about 48.2 GB at batch 32. These peaks
-came from intentionally aggressive batching on a 48 GB rented GPU; they are not
-minimum-memory requirements. Product integration will use batch 1 and
-sequential model residency. A real FP16 run on the 22 GB RTX 2080 Ti remains a
-release gate rather than an assumption.
+came from intentionally aggressive selection-benchmark batching on a 48 GB rented
+GPU; they are not minimum-memory requirements. Product integration uses sequential
+model residency and keeps forced alignment and Qwen generation at batch 1. The
+real FP16 release run on the 22 GB RTX 2080 Ti passed; subsequent Cohere-only
+processor-row tuning also stayed below 4.9 GiB reserved at its maximum batch 8.
 
 Aggregate benchmark results may inform this design, but private audio,
 transcripts, account metadata, harness code, and run artifacts remain ignored
@@ -200,8 +217,8 @@ The missing behavior is therefore:
 
 1. Support both benchmarked aligned ASR systems through the current engine
    interface.
-2. Keep model, device, dtype, chunking, and memory policy out of product UI and
-   ordinary operator configuration.
+2. Keep model, device, dtype, chunking, and memory policy out of product UI;
+   expose only a bounded Cohere processor-row batch override for measured operators.
 3. Make a CUDA GPU without BF16 support, including the RTX 2080 Ti, use FP16
    automatically.
 4. Bound memory independently of Podcast duration.
@@ -315,10 +332,11 @@ qwen3_asr
 cohere_transcribe
 ```
 
-For the aligned engines, do not introduce settings for device, dtype, batch
-size, chunk length, recognizer repository, aligner repository, or quantization.
-Existing `FASTER_WHISPER_*` variables remain specific to faster-whisper and are
-ignored by the aligned engines.
+For the aligned engines, do not introduce settings for device, dtype, chunk
+length, recognizer repository, aligner repository, or quantization. Cohere alone
+accepts `TRANSCRIPTION_COHERE_BATCH_SIZE=1..8` for processor-expanded rows; it does
+not alter job/file concurrency, chunking, or Qwen. Existing `FASTER_WHISPER_*`
+variables remain specific to faster-whisper and are ignored by the aligned engines.
 
 Qwen worker example:
 
@@ -332,6 +350,7 @@ Cohere worker example:
 
 ```env
 TRANSCRIPTION_LOCAL_ENGINE=cohere_transcribe
+TRANSCRIPTION_COHERE_BATCH_SIZE=8
 TRANSCRIPTION_MAX_CONCURRENT_JOBS=1
 TRANSCRIPTION_MAX_QUEUED_JOBS=2
 HF_TOKEN=<worker-only token with accepted model access>

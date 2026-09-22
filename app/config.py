@@ -195,6 +195,9 @@ class Settings(BaseSettings):
     # Supported: sensevoice, faster_whisper, qwen3_asr, cohere_transcribe.
     # The aligned engines require CUDA and choose BF16/FP16 automatically.
     TRANSCRIPTION_LOCAL_ENGINE: str = "sensevoice"
+    # Number of Cohere processor-expanded audio-window rows generated together.
+    # This does not change job concurrency or the 240-second engine chunk size.
+    TRANSCRIPTION_COHERE_BATCH_SIZE: int = Field(default=1, ge=1, le=8)
     # Worker-only access token for the gated official Cohere model repository.
     HF_TOKEN: str = ""
 

@@ -332,6 +332,8 @@ class _CohereRecognizer:
             device_map="cuda",
             low_cpu_mem_usage=True,
         ).eval()
+        self._batch_size = settings.TRANSCRIPTION_COHERE_BATCH_SIZE
+        self._generation_warmed = False
 
     def transcribe(self, path: Path) -> str:
         audio = _load_chunk_audio(path)
@@ -344,13 +346,28 @@ class _CohereRecognizer:
         audio_chunk_index = inputs.get("audio_chunk_index")
         if hasattr(audio_chunk_index, "detach"):
             audio_chunk_index = audio_chunk_index.detach().cpu()
-        # The processor expands long audio into multiple model rows. Keep those
-        # on CPU and generate one at a time: one input file is not GPU batch 1.
+        # The processor expands one 240-second engine chunk into at most eight
+        # audio-window rows. Batch only those rows; file/job concurrency remains
+        # separately bounded. Non-floating inputs must retain their dtype: casting
+        # masks and decoder ids to FP16 caused punctuation-only generation.
         output_ids: list[list[int]] = []
+        row_count = inputs["input_features"].shape[0]
+        ranges: list[tuple[int, int]] = []
+        start = 0
+        if self._batch_size > 1 and not self._generation_warmed and row_count:
+            # Turing FP16 can produce punctuation-only output when its first ever
+            # generation call is batched. Use that real first row as the warm-up
+            # (and its output), then batch the remaining rows without duplicate work.
+            ranges.append((0, 1))
+            start = 1
+        ranges.extend(
+            (index, min(index + self._batch_size, row_count))
+            for index in range(start, row_count, self._batch_size)
+        )
         with self._torch.inference_mode():
-            for index in range(inputs["input_features"].shape[0]):
+            for start, end in ranges:
                 batch = {
-                    key: value[index : index + 1].to(
+                    key: value[start:end].to(
                         device=self._model.device,
                         dtype=(
                             self._model.dtype
@@ -367,7 +384,8 @@ class _CohereRecognizer:
                     do_sample=False,
                     num_beams=1,
                 )
-                output_ids.append(generated.detach().cpu().tolist()[0])
+                output_ids.extend(generated.detach().cpu().tolist())
+                self._generation_warmed = True
                 del batch, generated
         decoded = self._processor.decode(
             output_ids,
