@@ -1,8 +1,7 @@
 import { useEffect, useState, type ComponentType } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
+  Keyboard,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,7 +22,7 @@ import {
 import { audiobookApi, type AudiobookFeedPreview } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
-import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
+import { AudiobookAddSheetFrame } from "./AudiobookAddSheetFrame";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import {
   BackChevronIcon,
@@ -96,8 +95,7 @@ export function AudiobookAddSheet({
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const bottomPadding = Math.max(insets.bottom, 20);
-  // Explicit height keeps Android's hosted RN content measurable. Bound the
-  // chooser, not its text: methods can scroll while Cancel stays reachable.
+  // Bound the chooser, not its text: methods scroll while Cancel stays reachable.
   const chooserHeight = Math.min(
     (onAddFile ? 340 : 244) + bottomPadding,
     windowHeight * 0.65,
@@ -120,12 +118,15 @@ export function AudiobookAddSheet({
   }, [visible]);
 
   const close = () => {
-    if (!operation) onClose();
+    if (operation) return;
+    Keyboard.dismiss();
+    onClose();
   };
 
   const loadPreview = async () => {
     const candidate = feedUrl.trim();
     if (!candidate || operation) return;
+    Keyboard.dismiss();
     setOperation("preview");
     setFailure(null);
     try {
@@ -143,6 +144,7 @@ export function AudiobookAddSheet({
 
   const subscribe = async () => {
     if (!preview || operation) return;
+    Keyboard.dismiss();
     setOperation("subscribe");
     setFailure(null);
     try {
@@ -172,18 +174,19 @@ export function AudiobookAddSheet({
   );
 
   return (
-    <NativeBottomSheet
+    <AudiobookAddSheetFrame
       visible={visible}
       onDismiss={close}
       dismissible={!operation}
-      showDragIndicator
-      snapPoints={step === "methods" ? [chooserHeight] : ["85%"]}
-      testID="audiobook-add-sheet"
+      height={
+        step === "methods"
+          ? chooserHeight
+          : preview
+            ? Math.min(640 + bottomPadding, windowHeight * 0.8)
+            : 320 + bottomPadding
+      }
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.fill}
-      >
+      <View style={styles.fill}>
         <View
           style={[
             styles.header,
@@ -196,6 +199,7 @@ export function AudiobookAddSheet({
               accessibilityRole="button"
               disabled={Boolean(operation)}
               onPress={() => {
+                Keyboard.dismiss();
                 setFailure(null);
                 setStep("methods");
               }}
@@ -275,6 +279,9 @@ export function AudiobookAddSheet({
           </>
         ) : (
           <ScrollView
+            style={styles.rssScroll}
+            testID="audiobook-rss-scroll"
+            keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               styles.rssContent,
@@ -290,6 +297,7 @@ export function AudiobookAddSheet({
               autoCorrect={false}
               editable={!operation}
               keyboardType="url"
+              returnKeyType="go"
               placeholder={t("content:audiobook.rss.urlPlaceholder")}
               placeholderTextColor={colors.text.muted}
               value={feedUrl}
@@ -417,8 +425,8 @@ export function AudiobookAddSheet({
             ) : null}
           </ScrollView>
         )}
-      </KeyboardAvoidingView>
-    </NativeBottomSheet>
+      </View>
+    </AudiobookAddSheetFrame>
   );
 }
 
@@ -549,6 +557,7 @@ const addSheetStyles = createThemedStyles(({ colors }) => ({
     color: colors.text.primary,
     fontSize: 14,
     minHeight: 50,
+    marginTop: 8,
     paddingHorizontal: 14,
   },
   label: {
@@ -636,6 +645,7 @@ const addSheetStyles = createThemedStyles(({ colors }) => ({
     fontWeight: "700",
   },
   primaryPressed: { backgroundColor: colors.action.primaryBgPressed },
+  rssScroll: { flex: 1, minHeight: 0 },
   rssContent: { paddingHorizontal: 20, paddingTop: 22 },
   scopeCopy: {
     color: colors.text.muted,

@@ -8,6 +8,7 @@ import { authService } from "@lumoralingo/api";
 import {
   listDesktopLocalAudiobooks,
   mergeAudiobookCatalogs,
+  normalizeSharedActiveBackendCatalog,
   type AudiobookLibraryItem,
 } from "../../api/audiobook";
 import { desktopLocalAudiobookSharesActiveBackend } from "../../api/audiobookLocalContent";
@@ -96,11 +97,12 @@ export function useAudiobookLibraryReadModel() {
   const books = useMemo(() => {
     if (sharesBackend) {
       if (denied) return [];
-      const payload = localData?.catalog?.items ?? core.data;
-      return mergeAudiobookCatalogs(payload, []).map((book) => ({
-        ...book,
-        origin: "auto" as const,
-      }));
+      // The loopback operator catalog omits private uploads and RSS feeds.
+      // Once admitted, the composed authenticated library owns membership,
+      // including an authoritative empty library after removal.
+      return normalizeSharedActiveBackendCatalog(
+        core.data ?? localData?.catalog?.items,
+      );
     }
     return mergeAudiobookCatalogs(localData?.catalog?.items, core.data);
   }, [core.data, denied, localData, sharesBackend]);
@@ -165,7 +167,7 @@ export function useAudiobookLibraryReadModel() {
   const hasContent = Boolean(
     mergedBooks.length > 0 ||
     core.data ||
-    (localData?.catalog && (!sharesBackend || !denied)),
+    (localData?.catalog && !sharesBackend),
   );
   return {
     data: {

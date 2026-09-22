@@ -190,6 +190,13 @@ playback; leaving Intensive may restore owner visibility but never implicitly
 restarts audio. Only the current ownership generation installs Media Session
 handlers and metadata; inactive providers cannot erase successor controls.
 
+When Desktop's local content plane shares the active backend, the authenticated
+composed `/audiobook/library` response is authoritative for shelf membership. The
+unauthenticated operator-folder catalog may be a loading fallback, but even an
+empty result must never replace the composed library and hide managed uploads or
+RSS subscriptions. Keep managed/RSS entries on authenticated `origin=remote`;
+operator folders may retain `origin=auto` without duplicating the same backend.
+
 Metadata and media resolution honor explicit Desktop `origin=local`. The local
 adapter must not fall back to a same-ID remote book. API shapes come from the
 shared API package; Web/Desktop retain their transport adapters.
@@ -202,6 +209,10 @@ backend audiobook cover routes, strips bearer-token query fallbacks from cache
 identity, and fetches with fresh authenticated headers; direct query-token loading
 is only a compatibility fallback. RSS cover variants reuse the bounded Podcast
 artwork disk cache, while temporary feed-preview capabilities remain uncached.
+Web/Desktop Library cards must show their generated audiobook cover for both absent
+artwork URLs and failed artwork loads (including cache-level denial without a DOM
+image error). Keep the image owner mounted so a later successful load can recover;
+a failed nonempty URL must not leave only the card's background gradient.
 Desktop keeps Subscribed, Play, Download all, and Remove downloads in one stable
 toolbar. Browser Web keeps subscription and playback but has no audiobook download
 controls or retained-media worker. General PWA and Podcast offline support remain
@@ -244,8 +255,13 @@ the neutral cover overlay, and subscribed RSS covers own the unsubscribe action.
 Durable covers resolve through the same source-cover helpers and render with
 `CachedCoverImage`; temporary feed-preview capabilities remain uncached. The Add
 audiobook sheet starts with a compact RSS/file/Cancel chooser over the visible
-Library. Expand the same sheet for RSS entry and preview, and shrink it again on
-Back; do not open the chooser at full-screen height. Choices remain scrollable
+Library. Keep RSS URL entry compact and expand only for a loaded feed preview;
+Back dismisses the keyboard and returns to the chooser. This form uses a
+transparent, keyboard-aware RN Modal instead of Expo UI's hosted-input sheet.
+Its height is capped against the available modal viewport, with one padding-based
+keyboard avoider on both platforms. The modal explicitly draws edge-to-edge so
+screen-coordinate keyboard events match its layout; Android native resize alone
+is insufficient. Choices and RSS content remain scrollable
 on short screens or large text, with Cancel reachable. Subscription returns to
 the refreshed shelf instead of implicitly opening or playing the book.
 

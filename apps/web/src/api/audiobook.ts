@@ -95,13 +95,18 @@ function normalizeCatalog(
   });
 }
 
-function normalizeSharedActiveBackendCatalog(
+export function normalizeSharedActiveBackendCatalog(
   payload: unknown,
 ): AudiobookLibraryItem[] {
   return normalizeCatalog(payload, "local").map((item) => {
-    if (item.managed !== true) return { ...item, origin: "auto" };
-    // Managed uploads share this backend but still require authenticated bundle
-    // and signed media access. Operator folders retain the direct local plane.
+    if (
+      item.managed !== true &&
+      item.source_kind !== "managed" &&
+      item.source_kind !== "rss"
+    )
+      return { ...item, origin: "auto" };
+    // Managed uploads and RSS subscriptions require authenticated chapter/media
+    // access even when the active backend is the local sidecar.
     return {
       ...item,
       catalog_key: catalogKey("remote", item.id),
@@ -331,7 +336,9 @@ export const listAudiobooks = async (): Promise<AudiobookLibraryItem[]> => {
   ]);
 
   if (localCatalog?.sharesActiveBackend) {
-    return localCatalog.items;
+    return remoteResult.ok
+      ? normalizeSharedActiveBackendCatalog(remoteResult.payload)
+      : localCatalog.items;
   }
 
   if (!remoteResult.ok) {

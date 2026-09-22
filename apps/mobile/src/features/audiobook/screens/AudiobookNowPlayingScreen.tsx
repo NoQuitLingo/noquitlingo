@@ -331,7 +331,7 @@ export default function AudiobookNowPlayingScreen() {
       />
       {chaptersOpen && activeBook && activeBook.id === bookId ? (
         <AudiobookChaptersSheet
-          chapters={activeBook.chapters}
+          book={activeBook}
           currentTrackId={playback.currentTrackId}
           selectingTrackId={selectingTrackId}
           onDismiss={() => setChaptersOpen(false)}

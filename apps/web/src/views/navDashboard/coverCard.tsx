@@ -1,5 +1,5 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useEffect, type SyntheticEvent } from "react";
+import { useEffect, useState, type SyntheticEvent } from "react";
 
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
 import CachedImage from "../../components/CachedImage";
@@ -82,6 +82,7 @@ export const CoverArtwork = ({
   fetchPriority,
   queued = false,
   onReady,
+  onUnavailable,
 }: {
   src: string;
   alt?: string;
@@ -90,6 +91,7 @@ export const CoverArtwork = ({
   fetchPriority?: "auto" | "high" | "low";
   queued?: boolean;
   onReady?: () => void;
+  onUnavailable?: () => void;
 }) => {
   const imageProps = {
     src: sanitizeCoverUrl(src),
@@ -100,6 +102,7 @@ export const CoverArtwork = ({
     referrerPolicy: "no-referrer" as const,
     draggable: false,
     className,
+    onUnavailable,
     onLoad: onReady
       ? (event: SyntheticEvent<HTMLImageElement>) => {
           const image = event.currentTarget;
@@ -142,11 +145,15 @@ export const CoverCard = ({
     item.sourceType?.toUpperCase() ||
     t("navigation:dashboard.source.generic");
   const coverImage = item.coverImage;
+  const coverIdentity = JSON.stringify([item.id, item.itemId, coverImage]);
+  const [unavailableCover, setUnavailableCover] = useState<string | null>(null);
+  const coverUnavailable = unavailableCover === coverIdentity;
   useEffect(() => {
-    if (!coverImage) onCoverReady?.();
-  }, [coverImage, onCoverReady]);
+    if (!coverImage || coverUnavailable) onCoverReady?.();
+  }, [coverImage, coverUnavailable, onCoverReady]);
   const isAudiobook = isAudiobookItem(item);
-  const useAudiobookMockCover = !coverImage && isAudiobook;
+  const useAudiobookMockCover =
+    (!coverImage || coverUnavailable) && isAudiobook;
   const itemTitle = safeTitle(
     item.title,
     t("navigation:dashboard.source.untitled"),
@@ -171,7 +178,7 @@ export const CoverCard = ({
     <div
       className={`${showLoadingSkeleton ? "cover-loading-boundary" : ""} relative w-full ${aspectClass} overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${item.coverTone} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
     >
-      {showLoadingSkeleton && coverImage ? (
+      {showLoadingSkeleton && coverImage && !coverUnavailable ? (
         <div
           data-cover-loading-skeleton="true"
           aria-hidden="true"
@@ -186,14 +193,20 @@ export const CoverCard = ({
       ) : null}
       {coverImage ? (
         <CoverArtwork
+          key={coverIdentity}
           src={coverImage}
           className="absolute inset-0 h-full w-full object-cover"
           loading={imagePriority === "high" ? "eager" : "lazy"}
           fetchPriority={imagePriority}
           queued={isPodcast}
-          onReady={onCoverReady}
+          onReady={() => {
+            setUnavailableCover(null);
+            onCoverReady?.();
+          }}
+          onUnavailable={() => setUnavailableCover(coverIdentity)}
         />
-      ) : useAudiobookMockCover ? (
+      ) : null}
+      {useAudiobookMockCover ? (
         <>
           <div className="absolute inset-0 bg-[linear-gradient(145deg,rgb(var(--color-status-warning-fg-rgb)/0.26)_0%,rgb(var(--color-surface-card-rgb)/0.94)_42%,rgb(var(--color-action-primary-bg-rgb)/0.22)_100%)]" />
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_24%_16%,rgb(var(--color-surface-card-rgb)/0.34),transparent_44%),linear-gradient(180deg,rgb(var(--color-status-warning-fg-rgb)/0.15)_0%,rgb(var(--color-surface-card-rgb)/0.01)_46%,rgb(var(--color-action-primary-bg-rgb)/0.13)_100%)]" />
@@ -208,7 +221,7 @@ export const CoverCard = ({
             </div>
           </div>
         </>
-      ) : (
+      ) : !coverImage ? (
         <>
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.32),transparent_42%)]" />
           <div className="absolute inset-x-2 top-8 rounded-lg border border-border-default/55 bg-surface-card/82 p-2.5 backdrop-blur-sm">
@@ -220,7 +233,7 @@ export const CoverCard = ({
             </p>
           </div>
         </>
-      )}
+      ) : null}
       <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/35" />
       <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
         <div className={normalCoverBadgeClass}>{label}</div>

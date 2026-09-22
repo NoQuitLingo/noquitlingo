@@ -11,6 +11,7 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> & {
   src: string;
   version?: string | number;
   onSettled?: () => void;
+  onUnavailable?: () => void;
 };
 
 /** Visibility admission stays with the DOM, while cache/auth/expiry stay in the
@@ -22,6 +23,7 @@ export default function CachedImage({
   onLoad,
   onError,
   onSettled,
+  onUnavailable,
   style,
   ...props
 }: Props) {
@@ -56,12 +58,16 @@ export default function CachedImage({
     );
   }, [imageUri]);
   const settled = useRef(onSettled);
+  const unavailable = useRef(onUnavailable);
   useEffect(() => {
     settled.current = onSettled;
-  }, [onSettled]);
+    unavailable.current = onUnavailable;
+  }, [onSettled, onUnavailable]);
   useEffect(() => {
-    if (model.data.status === "denied" || model.data.status === "unavailable")
+    if (model.data.status === "denied" || model.data.status === "unavailable") {
       settled.current?.();
+      unavailable.current?.();
+    }
   }, [model.data.status]);
   return (
     <img
@@ -101,6 +107,7 @@ export default function CachedImage({
         setLoadedUri(null);
         if (!model.actions.failed()) {
           settled.current?.();
+          unavailable.current?.();
           onError?.(event);
         }
       }}

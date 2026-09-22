@@ -377,6 +377,80 @@ it("discards a late Desktop union after an account ABA transition", async () => 
   expect(screen.queryByText("Old private device book")).toBeNull();
 });
 
+it.each([[], books])(
+  "keeps the authenticated shelf when the shared-sidecar catalog is %j",
+  async (localBooks) => {
+    mocks.shared = true;
+    mocks.local.mockResolvedValue({
+      sharesActiveBackend: true,
+      items: localBooks,
+    });
+    const operatorBooks = Array.from({ length: 5 }, (_, index) => ({
+      id: `operator-${index}`,
+      title: `Operator book ${index + 1}`,
+      source_kind: "operator",
+      track_count: 2,
+    }));
+    const rss = {
+      id: "rss-new",
+      title: "Subscribed audiobook",
+      source_kind: "rss",
+      subscribed: true,
+      feed_id: 42,
+      track_count: 3,
+    };
+    mocks.request.mockImplementation(async (path: string) =>
+      Response.json(
+        path.includes("local-source-library")
+          ? {
+              sources: [
+                {
+                  source_db_id: 101,
+                  source_id: "builtin:audiobook:local",
+                  source_type: "audiobook",
+                  title: "Audiobook Library",
+                  item_count: 5,
+                  items: [],
+                  library_collections: [
+                    {
+                      collection_db_id: 501,
+                      collection_key: "system:unclassified",
+                      title: "Unclassified",
+                      summary: "",
+                      item_count: 5,
+                      origin: "system",
+                      pinned_home: false,
+                      match_rules: {
+                        item_ids: operatorBooks.map((book) => book.id),
+                      },
+                    },
+                  ],
+                },
+              ],
+            }
+          : { items: [...operatorBooks, rss], total: 6, limit: 200, offset: 0 },
+      ),
+    );
+    mount(AudiobookLibraryView);
+    expect(
+      await screen.findByRole("button", {
+        name: "Open Remote server audiobook Subscribed audiobook",
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText("6 items")).toBeTruthy();
+    expect(screen.queryByText("Cached audiobook")).toBeNull();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Unclassified" }),
+    );
+    for (const book of operatorBooks)
+      expect(screen.getByText(book.title)).toBeTruthy();
+    expect(screen.queryByText(rss.title)).toBeNull();
+    expect(screen.getByText("5 items")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "All collections" }));
+    expect(screen.getByText(rss.title)).toBeTruthy();
+  },
+);
+
 it("keeps shared-sidecar audiobook origin auto but never resurrects it after an active-backend denial", async () => {
   mocks.shared = true;
   mocks.local.mockResolvedValue({ sharesActiveBackend: true, items: books });

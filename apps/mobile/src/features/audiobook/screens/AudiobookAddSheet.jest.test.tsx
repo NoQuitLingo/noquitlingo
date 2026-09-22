@@ -1,5 +1,11 @@
 import React from "react";
-import { Dimensions } from "react-native";
+import {
+  Dimensions,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  StyleSheet,
+} from "react-native";
 import {
   act,
   fireEvent,
@@ -8,7 +14,6 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
 
 const mockPreviewFeed = jest.fn();
 const mockSubscribeFeed = jest.fn();
@@ -42,22 +47,6 @@ jest.mock("lucide-react-native", () => {
     FileUp: Icon,
     Rss: Icon,
     X: Icon,
-  };
-});
-
-jest.mock("../../../components/ui/NativeBottomSheet", () => {
-  const ReactRuntime = jest.requireActual<typeof import("react")>("react");
-  const ReactNative =
-    jest.requireActual<typeof import("react-native")>("react-native");
-  return {
-    NativeBottomSheet: ({
-      children,
-      visible,
-      ...props
-    }: NativeBottomSheetProps) =>
-      visible
-        ? ReactRuntime.createElement(ReactNative.View, props, children)
-        : null,
   };
 });
 
@@ -104,6 +93,8 @@ const feedPreview = {
 };
 
 describe("AudiobookAddSheet", () => {
+  afterEach(() => jest.restoreAllMocks());
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockPreviewFeed.mockResolvedValue(feedPreview);
@@ -127,13 +118,15 @@ describe("AudiobookAddSheet", () => {
     );
 
     const sheet = screen.getByTestId("audiobook-add-sheet");
-    expect(sheet.props.showDragIndicator).toBe(true);
-    expect(sheet.props.snapPoints).toHaveLength(1);
-    expect(typeof sheet.props.snapPoints[0]).toBe("number");
-    expect(sheet.props.snapPoints[0]).toBeLessThanOrEqual(
+    expect(StyleSheet.flatten(sheet.props.style).height).toBeLessThanOrEqual(
       Dimensions.get("window").height * 0.65,
     );
-    expect(sheet.props.dismissible).toBe(true);
+    expect(sheet).toHaveStyle({ maxHeight: "85%" });
+    expect(
+      screen.getByTestId("audiobook-add-backdrop", {
+        includeHiddenElements: true,
+      }),
+    ).not.toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Add RSS audiobook" }),
@@ -143,7 +136,7 @@ describe("AudiobookAddSheet", () => {
     expect(onAddFile).toHaveBeenCalledTimes(1);
   });
 
-  it("expands the same sheet for RSS and returns to compact choices on Back", () => {
+  it("keeps URL entry compact and returns to choices on Back", () => {
     render(
       <AudiobookAddSheet
         visible
@@ -154,9 +147,21 @@ describe("AudiobookAddSheet", () => {
     );
 
     const sheet = screen.getByTestId("audiobook-add-sheet");
-    const chooserSnapPoints = sheet.props.snapPoints;
+    const chooserHeight = StyleSheet.flatten(sheet.props.style).height;
     fireEvent.press(screen.getByRole("button", { name: "Add RSS audiobook" }));
-    expect(sheet.props.snapPoints).toEqual(["85%"]);
+    expect(sheet).toHaveStyle({ height: 344, maxHeight: "85%" });
+    expect(screen.getByTestId("audiobook-rss-scroll")).toHaveStyle({
+      flex: 1,
+      minHeight: 0,
+    });
+    expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.behavior).toBe(
+      "padding",
+    );
+    expect(screen.UNSAFE_getByType(Modal).props).toMatchObject({
+      navigationBarTranslucent: true,
+      statusBarTranslucent: true,
+      presentationStyle: "overFullScreen",
+    });
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
     expect(
       screen.getByRole("header", {
@@ -166,7 +171,7 @@ describe("AudiobookAddSheet", () => {
     fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("header", { name: "Add audiobook" })).toBeTruthy();
     expect(screen.getByTestId("audiobook-add-sheet")).toBe(sheet);
-    expect(sheet.props.snapPoints).toEqual(chooserSnapPoints);
+    expect(sheet).toHaveStyle({ height: chooserHeight });
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
   });
 
@@ -211,7 +216,9 @@ describe("AudiobookAddSheet", () => {
         }),
       );
       const sheet = screen.getByTestId("audiobook-add-sheet");
-      expect(sheet.props.snapPoints[0]).toBeLessThanOrEqual(320 * 0.65);
+      expect(StyleSheet.flatten(sheet.props.style).height).toBeLessThanOrEqual(
+        320 * 0.65,
+      );
       expect(screen.getByTestId("audiobook-add-methods")).toHaveStyle({
         flex: 1,
         minHeight: 0,
@@ -256,17 +263,22 @@ describe("AudiobookAddSheet", () => {
       "https://example.com/book.xml",
     );
     fireEvent.press(screen.getByRole("button", { name: "Preview feed" }));
-    const sheet = screen.getByTestId("audiobook-add-sheet");
-    expect(sheet.props.dismissible).toBe(false);
+    const backdrop = screen.getByTestId("audiobook-add-backdrop", {
+      includeHiddenElements: true,
+    });
+    expect(backdrop).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
-    fireEvent(sheet, "dismiss");
+    fireEvent.press(backdrop);
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => finishPreview(feedPreview));
-    expect(sheet.props.dismissible).toBe(true);
+    expect(backdrop).not.toBeDisabled();
   });
 
   it("previews and subscribes without auto-opening the returned book", async () => {
+    const dismissKeyboard = jest
+      .spyOn(Keyboard, "dismiss")
+      .mockImplementation(() => undefined);
     const onClose = jest.fn();
     const onSubscribed = jest.fn();
     render(
@@ -286,6 +298,11 @@ describe("AudiobookAddSheet", () => {
     fireEvent.press(screen.getByRole("button", { name: "Preview feed" }));
 
     expect(await screen.findByText("The RSS Book")).toBeTruthy();
+    expect(dismissKeyboard).toHaveBeenCalled();
+    expect(
+      StyleSheet.flatten(screen.getByTestId("audiobook-add-sheet").props.style)
+        .height,
+    ).toBe(Math.min(664, Dimensions.get("window").height * 0.8));
     expect(screen.getByText("2 chapters")).toBeTruthy();
     expect(screen.getByText("Chapter One")).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Subscribe" }));

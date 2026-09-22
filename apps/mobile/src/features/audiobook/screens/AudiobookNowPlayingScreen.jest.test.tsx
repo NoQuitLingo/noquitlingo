@@ -34,6 +34,17 @@ const mockBook: AudiobookBook = {
   ),
 };
 const mockGetActiveBook = jest.fn((): AudiobookBook | null => mockBook);
+const mockChapterDownload = jest.fn();
+const mockChapterCancel = jest.fn();
+const mockDownloads = {
+  supported: true,
+  downloaded: new Set<string>(),
+  active: new Map<string, { stage: string; progress?: number }>(),
+  pending: new Set<string>(),
+  failed: new Set<string>(),
+  ready: true,
+  readFailed: false,
+};
 const mockCheckpoint = jest.fn();
 const mockPlayBook = jest.fn();
 const mockPause = jest.fn();
@@ -63,6 +74,9 @@ jest.mock("lucide-react-native", () => {
   const Icon = (props: Record<string, unknown>) =>
     ReactRuntime.createElement("Icon", props);
   return {
+    Check: Icon,
+    Download: Icon,
+    RefreshCw: Icon,
     ChevronDown: Icon,
     Gauge: Icon,
     Headphones: Icon,
@@ -86,6 +100,17 @@ jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => ({ bookId: "book-1" }),
   useRouter: () => mockRouter,
+}));
+
+jest.mock("../useAudiobookChapterDownloads", () => ({
+  useAudiobookChapterDownloads: () => ({
+    data: mockDownloads,
+    actions: {
+      download: mockChapterDownload,
+      cancel: mockChapterCancel,
+      retryRead: jest.fn(),
+    },
+  }),
 }));
 
 jest.mock("../useAudiobookPlayback", () => ({
@@ -140,6 +165,10 @@ describe("AudiobookNowPlayingScreen", () => {
     jest.clearAllMocks();
     mockRouter.canGoBack.mockReturnValue(true);
     mockGetActiveBook.mockReturnValue(mockBook);
+    mockDownloads.downloaded = new Set();
+    mockDownloads.active = new Map();
+    mockDownloads.pending = new Set();
+    mockDownloads.failed = new Set();
     mockCheckpoint.mockResolvedValue(undefined);
     mockPlayBook.mockResolvedValue(undefined);
     mockPlayback.activeBookId = "book-1";
@@ -226,6 +255,39 @@ describe("AudiobookNowPlayingScreen", () => {
     fireEvent.press(screen.getByRole("button", { name: /1 · Chapter One/ }));
     await waitFor(() => expect(mockCheckpoint).toHaveBeenCalledTimes(1));
     expect(mockPlayBook).not.toHaveBeenCalled();
+  });
+
+  it("downloads a chapter without selecting it or leaving the player", () => {
+    render(<AudiobookNowPlayingScreen />);
+    fireEvent.press(screen.getByRole("button", { name: "Chapters" }));
+    fireEvent.press(
+      screen.getByRole("button", { name: "Download Chapter One" }),
+    );
+    expect(mockChapterDownload).toHaveBeenCalledWith(mockBook.chapters[0]);
+    expect(mockPlayBook).not.toHaveBeenCalled();
+    expect(screen.getByTestId("audiobook-player-chapters-sheet")).toBeTruthy();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("shows completed downloads, cancellation and retry per chapter", () => {
+    mockDownloads.downloaded.add("chapter-1");
+    mockDownloads.active.set("chapter-2", {
+      stage: "downloading",
+      progress: 0.5,
+    });
+    mockDownloads.failed.add("chapter-3");
+    render(<AudiobookNowPlayingScreen />);
+    fireEvent.press(screen.getByRole("button", { name: "Chapters" }));
+    expect(
+      screen.getByRole("button", { name: "Downloaded", disabled: true }),
+    ).toBeDisabled();
+    expect(screen.getByText("Downloading… 50%")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    expect(mockChapterCancel).toHaveBeenCalledWith(mockBook.chapters[1]);
+    fireEvent.press(
+      screen.getByRole("button", { name: "Retry download for Chapter Three" }),
+    );
+    expect(mockChapterDownload).toHaveBeenCalledWith(mockBook.chapters[2]);
   });
 
   it("controls the app-lived audiobook owner", () => {

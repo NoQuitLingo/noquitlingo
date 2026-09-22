@@ -1,10 +1,11 @@
 import { useMemo } from "react";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Play, X } from "lucide-react-native";
-import type { AudiobookChapter } from "@lumoralingo/api";
+import { Check, Download, Play, RefreshCw, X } from "lucide-react-native";
+import type { AudiobookBook, AudiobookChapter } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
+import { useAudiobookChapterDownloads } from "../useAudiobookChapterDownloads";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { createThemedStyles } from "../../../theme/mobileTheme";
@@ -14,13 +15,13 @@ import {
 } from "../../../theme/mobileThemeContext";
 
 export function AudiobookChaptersSheet({
-  chapters,
+  book,
   currentTrackId,
   onDismiss,
   onSelect,
   selectingTrackId,
 }: {
-  chapters: readonly AudiobookChapter[];
+  book: AudiobookBook;
   currentTrackId: string | null;
   onDismiss: () => void;
   onSelect: (chapter: AudiobookChapter) => void;
@@ -30,6 +31,9 @@ export function AudiobookChaptersSheet({
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(chapterStyles);
   const insets = useSafeAreaInsets();
+  const { data: downloads, actions: downloadActions } =
+    useAudiobookChapterDownloads(book);
+  const chapters = book.chapters;
   const orderedChapters = useMemo(
     () =>
       [...chapters].sort(
@@ -42,6 +46,7 @@ export function AudiobookChaptersSheet({
     <NativeBottomSheet
       visible
       onDismiss={onDismiss}
+      snapPoints={["75%"]}
       testID="audiobook-player-chapters-sheet"
     >
       <View style={styles.header}>
@@ -57,10 +62,27 @@ export function AudiobookChaptersSheet({
           <X color={colors.text.secondary} size={22} />
         </StyledPressable>
       </View>
+      {downloads.supported && downloads.readFailed ? (
+        <View style={styles.readFailure}>
+          <Text style={styles.downloadStatus}>
+            {t("content:audiobook.loadFailed")}
+          </Text>
+          <StyledPressable
+            accessibilityRole="button"
+            onPress={() => void downloadActions.retryRead()}
+            style={styles.downloadButton}
+          >
+            <Text style={styles.downloadStatus}>
+              {t("common:actions.retry")}
+            </Text>
+          </StyledPressable>
+        </View>
+      ) : null}
       <FlatList
+        style={styles.list}
         data={orderedChapters}
         keyExtractor={(chapter) => chapter.track_id}
-        extraData={{ currentTrackId, selectingTrackId }}
+        extraData={{ currentTrackId, selectingTrackId, downloads }}
         initialNumToRender={12}
         maxToRenderPerBatch={8}
         windowSize={5}
@@ -70,34 +92,111 @@ export function AudiobookChaptersSheet({
           const busy = item.track_id === selectingTrackId;
           const disabled =
             item.availability !== "available" || selectingTrackId !== null;
+          const downloaded = downloads.downloaded.has(item.track_id);
+          const task = downloads.active.get(item.track_id);
+          const downloading =
+            Boolean(task) || downloads.pending.has(item.track_id);
+          const failed = downloads.failed.has(item.track_id);
+          const downloadStatus = downloaded
+            ? t("content:audiobook.downloaded")
+            : failed
+              ? t("content:audiobook.downloadFailed")
+              : downloading
+                ? t(
+                    task?.stage === "preparing" || !task
+                      ? "content:audiobook.preparingDownload"
+                      : "content:audiobook.downloading",
+                  )
+                : t("content:audiobook.notDownloaded");
           return (
-            <StyledPressable
-              accessibilityRole="button"
-              accessibilityState={{ selected, disabled, busy }}
-              disabled={disabled}
-              onPress={() => onSelect(item)}
-              style={({ pressed }) => [
-                styles.row,
-                selected ? styles.selectedRow : null,
-                pressed ? styles.pressedRow : null,
-                disabled && !busy ? styles.disabledRow : null,
-              ]}
-            >
-              {busy ? (
-                <ActivityIndicator color={colors.text.primary} size="small" />
-              ) : (
-                <Play
-                  color={selected ? colors.text.primary : colors.text.muted}
-                  size={18}
-                />
-              )}
-              <Text
-                numberOfLines={2}
-                style={[styles.title, selected ? styles.selectedTitle : null]}
+            <View style={[styles.row, selected ? styles.selectedRow : null]}>
+              <StyledPressable
+                accessibilityRole="button"
+                accessibilityState={{ selected, disabled, busy }}
+                disabled={disabled}
+                onPress={() => onSelect(item)}
+                style={({ pressed }) => [
+                  styles.chapterButton,
+                  pressed ? styles.pressedRow : null,
+                  disabled && !busy ? styles.disabledRow : null,
+                ]}
               >
-                {formatter.formatNumber(item.display_order + 1)} · {item.title}
-              </Text>
-            </StyledPressable>
+                {busy ? (
+                  <ActivityIndicator color={colors.text.primary} size="small" />
+                ) : (
+                  <Play
+                    color={selected ? colors.text.primary : colors.text.muted}
+                    size={18}
+                  />
+                )}
+                <View style={styles.chapterCopy}>
+                  <Text
+                    numberOfLines={2}
+                    style={[
+                      styles.title,
+                      selected ? styles.selectedTitle : null,
+                    ]}
+                  >
+                    {formatter.formatNumber(item.display_order + 1)} ·{" "}
+                    {item.title}
+                  </Text>
+                  {downloads.supported ? (
+                    <Text style={styles.downloadStatus}>
+                      {downloadStatus}
+                      {!downloaded && task?.progress != null
+                        ? ` ${formatter.formatNumber(task.progress, { style: "percent", maximumFractionDigits: 0 })}`
+                        : ""}
+                    </Text>
+                  ) : null}
+                </View>
+              </StyledPressable>
+              {downloads.supported ? (
+                <StyledPressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    downloaded
+                      ? t("content:audiobook.downloaded")
+                      : task
+                        ? t("common:actions.cancel")
+                        : t(
+                            failed
+                              ? "content:audiobook.retryChapterDownload"
+                              : "content:audiobook.downloadChapter",
+                            { title: item.title },
+                          )
+                  }
+                  accessibilityHint={item.title}
+                  disabled={
+                    downloaded ||
+                    (!task &&
+                      (downloading ||
+                        !downloads.ready ||
+                        item.availability !== "available"))
+                  }
+                  onPress={() =>
+                    void (task
+                      ? downloadActions.cancel(item)
+                      : downloadActions.download(item))
+                  }
+                  style={({ pressed }) => [
+                    styles.downloadButton,
+                    pressed ? styles.pressedRow : null,
+                  ]}
+                >
+                  {downloaded ? (
+                    <Check color={colors.status.successFg} size={20} />
+                  ) : task ? (
+                    <X color={colors.text.secondary} size={20} />
+                  ) : downloading ? (
+                    <ActivityIndicator color={colors.text.muted} size="small" />
+                  ) : failed ? (
+                    <RefreshCw color={colors.text.secondary} size={20} />
+                  ) : (
+                    <Download color={colors.text.secondary} size={20} />
+                  )}
+                </StyledPressable>
+              ) : null}
+            </View>
           );
         }}
       />
@@ -126,6 +225,31 @@ const chapterStyles = createThemedStyles(({ colors }) => ({
     height: 44,
     width: 44,
   },
+  list: { flex: 1, minHeight: 0 },
+  chapterCopy: { flex: 1, gap: 4 },
+  chapterButton: {
+    alignItems: "center",
+    flex: 1,
+    flexDirection: "row",
+    gap: 12,
+    minHeight: 64,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+  },
+  downloadButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 8,
+  },
+  downloadStatus: { color: colors.text.muted, fontSize: 11 },
+  readFailure: {
+    paddingHorizontal: 16,
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+  },
   row: {
     alignItems: "center",
     borderBottomColor: colors.border.default,
@@ -133,15 +257,13 @@ const chapterStyles = createThemedStyles(({ colors }) => ({
     flexDirection: "row",
     gap: 12,
     minHeight: 64,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingHorizontal: 8,
   },
   selectedRow: { backgroundColor: colors.surface.subtle },
   pressedRow: { backgroundColor: colors.surface.cardHover },
   disabledRow: { opacity: 0.5 },
   title: {
     color: colors.text.secondary,
-    flex: 1,
     fontSize: 14,
     lineHeight: 20,
   },

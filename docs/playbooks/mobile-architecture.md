@@ -278,18 +278,28 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   so late callbacks cannot reveal a replacement cover. Temporary RSS previews
   remain direct, short-lived capabilities. Add opens a compact bottom-sheet
   chooser with RSS, Add file (when supported), and Cancel, leaving Library
-  visible. Expand the same sheet only for RSS entry/preview; Back returns to the
-  compact chooser. Keep choices scrollable on small screens or large text, the
+  visible. RSS URL entry stays compact; expand the same sheet only after a feed
+  preview is available. This input-heavy flow uses a transparent RN Modal with
+  one keyboard-avoidance owner (`KeyboardAvoidingView` padding on both platforms),
+  rather than hosting RN TextInput inside Expo UI's native sheet. Use an explicit
+  edge-to-edge modal so keyboard screen coordinates and the avoidance root agree;
+  do not rely on Android `adjustResize` alone to lift this transparent modal.
+  Cap the sheet against the modal's available height so the keyboard shrinks the scroll region instead of
+  pushing a fixed-height form above the viewport. Back dismisses the keyboard
+  and returns to the compact chooser. Keep choices scrollable on small screens or large text, the
   Cancel action reachable, and dismissal blocked during preview/subscription.
   Successful subscription refreshes the shelf without auto-opening or
   auto-playing the new book.
 - Mobile Book Details stays cover-first. Subscribed, Play, Download all, and
   Remove downloads share one stable toolbar; its Chapters sheet owns per-item/bulk
   status, cancellation, retry, and removal. The normal player's Chapters button
-  opens a playback-only chapter picker over the player, never a Book Details
-  navigation detour. It uses the admitted active book (not the bounded native
-  lookahead queue), checkpoints before switching, and keeps playback on the same
-  screen. Unsubscribe remains available from the Library cover menu.
+  opens the chapter picker over the player, never a Book Details navigation
+  detour. It uses the admitted active book (not the bounded native lookahead
+  queue), checkpoints before switching, and keeps playback on the same screen.
+  RSS chapter rows expose Download, scoped progress/cancellation, Retry, and a
+  Downloaded checkmark. Use the existing download service and its published task
+  snapshot, so closing/reopening the picker neither cancels nor duplicates work.
+  Unsubscribe remains available from the Library cover menu.
   Details does not create a second persistent
   playback bar: normal listening uses the Podcast-derived now-playing surface,
   and Podcast/Audiobook share `PlayerBarView` as the one collapsed global bar.

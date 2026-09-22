@@ -67,6 +67,7 @@ type PodcastArtworkImageProps = Omit<
   "src"
 > & {
   src: string;
+  onUnavailable?: () => void;
 };
 
 export default function PodcastArtworkImage({
