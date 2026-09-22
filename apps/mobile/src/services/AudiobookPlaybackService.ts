@@ -122,6 +122,15 @@ class AudiobookPlaybackService {
 
   getSnapshot = () => this.state;
 
+  // The player chapter picker uses the admitted book, not the bounded native
+  // lookahead queue or a second network request (including offline playback).
+  getActiveBook = () =>
+    this.runtimeCurrent?.() &&
+    this.ownershipLease?.isCurrent() &&
+    this.book?.id === this.state.activeBookId
+      ? this.book
+      : null;
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

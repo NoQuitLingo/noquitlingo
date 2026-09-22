@@ -343,6 +343,7 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
   const styles = useThemedStyles(audiobookLibraryStyles);
   const coverUrl = resolveSourceListCoverUrl(item);
   const trackCount = Math.max(0, item.track_count ?? 0);
+  const author = item.author?.trim();
   const canUnsubscribe =
     item.source_kind === "rss" &&
     item.subscribed !== false &&
@@ -462,12 +463,16 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
         <Text numberOfLines={2} style={styles.bookTitle}>
           {item.title}
         </Text>
-        <Text numberOfLines={1} style={styles.author}>
-          {item.author || " "}
-        </Text>
-        <Text numberOfLines={1} style={styles.metadata}>
-          {metadata || " "}
-        </Text>
+        {author ? (
+          <Text numberOfLines={1} style={styles.author}>
+            {author}
+          </Text>
+        ) : null}
+        {metadata ? (
+          <Text numberOfLines={1} style={styles.metadata}>
+            {metadata}
+          </Text>
+        ) : null}
       </StyledPressable>
     </View>
   );
@@ -559,7 +564,6 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
   author: {
     color: colors.text.secondary,
     fontSize: 12,
-    height: 17,
     lineHeight: 17,
     marginTop: 3,
   },
@@ -567,7 +571,6 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
     color: colors.text.primary,
     fontSize: 14,
     fontWeight: "700",
-    height: 38,
     lineHeight: 19,
   },
   coverButton: {
@@ -672,13 +675,12 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
   metadata: {
     color: colors.text.muted,
     fontSize: 11,
-    height: 16,
     lineHeight: 16,
     marginTop: 5,
   },
   metadataButton: {
     borderRadius: 9,
-    height: 86,
+    minHeight: 44,
     marginTop: 10,
     overflow: "hidden",
     padding: 2,

@@ -73,12 +73,29 @@ describe("MobileLibraryToolbar", () => {
           <MobileLibraryToolbar
             addAction={{ accessibilityLabel: "Add files", onPress: jest.fn() }}
             onRefresh={jest.fn()}
+            search={{ noun: "books", onChange: jest.fn(), query: "" }}
           />
         </MobileThemeScope>,
       );
       const reference = StyleSheet.flatten(
         screen.getByRole("button", { name: "Podcast reference" }).props.style,
       );
+      const search = screen.getByTestId("mobile-library-search");
+      expect(search).toHaveStyle({
+        height: 36,
+        borderRadius: reference.borderRadius,
+        borderWidth: reference.borderWidth,
+        borderColor: reference.borderColor,
+        backgroundColor: reference.backgroundColor,
+      });
+      const searchStyle = StyleSheet.flatten(search.props.style);
+      expect(searchStyle.shadowOpacity ?? 0).toBe(0);
+      expect(searchStyle.elevation ?? 0).toBe(0);
+      const inputStyle = StyleSheet.flatten(
+        screen.getByLabelText("Search books").props.style,
+      );
+      expect(inputStyle.minHeight ?? 0).toBeLessThanOrEqual(34);
+      expect(inputStyle.paddingVertical).toBe(0);
       for (const name of ["Add files", "Refresh"]) {
         const button = screen.getByRole("button", { name });
         expect(button).toHaveStyle({
@@ -101,7 +118,7 @@ describe("MobileLibraryToolbar", () => {
         fontWeight: "500",
       });
       const icons = screen.getAllByTestId("toolbar-icon");
-      expect(icons.map((icon) => icon.props.size)).toEqual([14, 14]);
+      expect(icons.map((icon) => icon.props.size)).toEqual([14, 14, 14]);
     },
   );
 

@@ -123,7 +123,13 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   replace it with a category-specific placeholder. Books and Audiobooks use the
   same icon-plus-`Add` action. Toolbar actions match Podcast's neutral, shadow-free
   36-point controls with 14-point icons and 4-point hit slop (44-point touch
-  targets); do not enlarge them into prominent primary-action pills. Comics has
+  targets). Search uses the same 36-point height, neutral fill, pill border, and
+  shadow-free shell. Collection rails use Gesture Handler's horizontal ScrollView
+  with interruption blocking so horizontal drags within the rail, including its
+  edges, cannot become Library page swipes. Do not activate the native handler
+  on touch-down: that cancels the RN chip presses before a drag starts. Do not replace it
+  with a plain nested RN ScrollView; `nestedScrollEnabled` alone does not establish
+  gesture ownership. Comics has
   no Add action until comic upload is supported. Comic cards put safe status/problem copy on the cover and show page
   position as text without a redundant progress bar or Start/Resume action.
 
@@ -258,7 +264,11 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Mobile Audiobook Library uses the Books cover-shelf pattern. A cover
   press starts normal listening, metadata opens Book Details, neutral cover
   overlays own track count/play state, and subscribed RSS covers expose
-  unsubscribe with an explicit confirmation. Durable list/detail/player covers
+  unsubscribe with an explicit confirmation. Shelf metadata flows directly below
+  the title: omit absent/blank author and metadata rows, and do not reserve fixed
+  title or metadata heights. Keep the details action at least 44 points tall;
+  the two-column list aligns rows without empty text placeholders.
+  Durable list/detail/player covers
   use the shared source-cover resolvers and `CachedCoverImage`. Known artwork
   keeps a neutral shared cover skeleton until native display or terminal
   settlement, then fades in place with reduced-motion support; never show a
@@ -274,8 +284,13 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   Successful subscription refreshes the shelf without auto-opening or
   auto-playing the new book.
 - Mobile Book Details stays cover-first. Subscribed, Play, Download all, and
-  Remove downloads share one stable toolbar; Chapters owns per-item/bulk status,
-  cancellation, retry, and removal. Details does not create a second persistent
+  Remove downloads share one stable toolbar; its Chapters sheet owns per-item/bulk
+  status, cancellation, retry, and removal. The normal player's Chapters button
+  opens a playback-only chapter picker over the player, never a Book Details
+  navigation detour. It uses the admitted active book (not the bounded native
+  lookahead queue), checkpoints before switching, and keeps playback on the same
+  screen. Unsubscribe remains available from the Library cover menu.
+  Details does not create a second persistent
   playback bar: normal listening uses the Podcast-derived now-playing surface,
   and Podcast/Audiobook share `PlayerBarView` as the one collapsed global bar.
   There is no separate audiobook Downloads route. Intensive remains

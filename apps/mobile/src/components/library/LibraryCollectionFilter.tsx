@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { ScrollView } from "react-native-gesture-handler";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -89,6 +90,11 @@ export function LibraryCollectionFilter({
       <ScrollView
         key={resetVersion}
         horizontal
+        // Native horizontal drags win over the tab pager, including at edges.
+        // Do not activate on DOWN: the RN chips must still receive taps.
+        shouldActivateOnStart={false}
+        disallowInterruption
+        nestedScrollEnabled
         removeClippedSubviews={false}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.content}

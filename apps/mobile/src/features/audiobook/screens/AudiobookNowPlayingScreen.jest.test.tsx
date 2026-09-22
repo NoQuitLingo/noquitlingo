@@ -1,12 +1,41 @@
 import React from "react";
 import { StyleSheet } from "react-native";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
+import type { AudiobookBook } from "@lumoralingo/api";
+import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
 
 const mockRouter = {
   back: jest.fn(),
   canGoBack: jest.fn(() => true),
   replace: jest.fn(),
 };
+const mockBook: AudiobookBook = {
+  id: "book-1",
+  title: "Listening Practice",
+  source_kind: "rss",
+  chapters: ["Chapter One", "Chapter Two", "Chapter Three"].map(
+    (title, index) => ({
+      track_id: `chapter-${index + 1}`,
+      track_index: index,
+      display_order: index,
+      title,
+      availability: "available",
+      transcript_status: "missing",
+      duration_seconds: 600,
+      file_size_bytes: null,
+      mime_type: "audio/mpeg",
+      media_revision: null,
+    }),
+  ),
+};
+const mockGetActiveBook = jest.fn((): AudiobookBook | null => mockBook);
+const mockCheckpoint = jest.fn();
+const mockPlayBook = jest.fn();
 const mockPause = jest.fn();
 const mockResume = jest.fn();
 const mockSeek = jest.fn();
@@ -44,8 +73,14 @@ jest.mock("lucide-react-native", () => {
     Plus: Icon,
     SkipBack: Icon,
     SkipForward: Icon,
+    X: Icon,
   };
 });
+
+jest.mock(
+  "react-native-safe-area-context",
+  () => require("react-native-safe-area-context/jest/mock").default,
+);
 
 jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
@@ -59,12 +94,31 @@ jest.mock("../useAudiobookPlayback", () => ({
 
 jest.mock("../../../services/AudiobookPlaybackService", () => ({
   audiobookPlaybackService: {
+    getActiveBook: () => mockGetActiveBook(),
+    checkpoint: () => mockCheckpoint(),
+    playBook: (...args: unknown[]) => mockPlayBook(...args),
     pause: (...args: unknown[]) => mockPause(...args),
     resume: (...args: unknown[]) => mockResume(...args),
     seek: (...args: unknown[]) => mockSeek(...args),
     setPlaybackRate: (...args: unknown[]) => mockSetPlaybackRate(...args),
   },
 }));
+
+jest.mock("../../../components/ui/NativeBottomSheet", () => {
+  const ReactRuntime = jest.requireActual<typeof import("react")>("react");
+  const ReactNative =
+    jest.requireActual<typeof import("react-native")>("react-native");
+  return {
+    NativeBottomSheet: ({
+      children,
+      visible,
+      ...props
+    }: NativeBottomSheetProps) =>
+      visible
+        ? ReactRuntime.createElement(ReactNative.View, props, children)
+        : null,
+  };
+});
 
 jest.mock("../../../components/CachedCoverImage", () => {
   const ReactRuntime = jest.requireActual<typeof import("react")>("react");
@@ -85,6 +139,9 @@ describe("AudiobookNowPlayingScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRouter.canGoBack.mockReturnValue(true);
+    mockGetActiveBook.mockReturnValue(mockBook);
+    mockCheckpoint.mockResolvedValue(undefined);
+    mockPlayBook.mockResolvedValue(undefined);
     mockPlayback.activeBookId = "book-1";
     mockPlayback.errorCode = null;
     mockPlayback.isAudioBuffering = false;
@@ -112,13 +169,63 @@ describe("AudiobookNowPlayingScreen", () => {
     expect(screen.getByRole("button", { name: "Chapters" })).toBeTruthy();
   });
 
-  it("opens Chapters on Book Details without leaving a player loop", () => {
+  it("opens and dismisses the chapter list without leaving the player", () => {
     render(<AudiobookNowPlayingScreen />);
 
     fireEvent.press(screen.getByRole("button", { name: "Chapters" }));
-    expect(mockRouter.replace).toHaveBeenCalledWith(
-      "/audiobook/book-1?track=2&chapters=1",
+    expect(screen.getByTestId("audiobook-player-chapters-sheet")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /3 · Chapter Three/ }),
+    ).toBeSelected();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole("button", { name: "Close chapter list" }));
+    expect(screen.queryByTestId("audiobook-player-chapters-sheet")).toBeNull();
+    expect(mockPause).not.toHaveBeenCalled();
+  });
+
+  it("checkpoints and plays the selected chapter without navigating", async () => {
+    render(<AudiobookNowPlayingScreen />);
+    fireEvent.press(screen.getByRole("button", { name: "Chapters" }));
+    fireEvent.press(screen.getByRole("button", { name: /1 · Chapter One/ }));
+    await waitFor(() =>
+      expect(mockPlayBook).toHaveBeenCalledWith({
+        book: mockBook,
+        currentTrackId: "chapter-1",
+        playbackRate: 1,
+        startPositionSeconds: 0,
+      }),
     );
+    expect(mockCheckpoint).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("audiobook-player-chapters-sheet"),
+      ).toBeNull(),
+    );
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("does not restart the current chapter when selected", async () => {
+    render(<AudiobookNowPlayingScreen />);
+    fireEvent.press(screen.getByRole("button", { name: "Chapters" }));
+    fireEvent.press(screen.getByRole("button", { name: /3 · Chapter Three/ }));
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("audiobook-player-chapters-sheet"),
+      ).toBeNull(),
+    );
+    expect(mockPlayBook).not.toHaveBeenCalled();
+    expect(mockSeek).not.toHaveBeenCalled();
+  });
+
+  it("does not revive a retired book after checkpointing", async () => {
+    mockCheckpoint.mockImplementation(async () => {
+      mockGetActiveBook.mockReturnValue(null);
+    });
+    render(<AudiobookNowPlayingScreen />);
+    fireEvent.press(screen.getByRole("button", { name: "Chapters" }));
+    fireEvent.press(screen.getByRole("button", { name: /1 · Chapter One/ }));
+    await waitFor(() => expect(mockCheckpoint).toHaveBeenCalledTimes(1));
+    expect(mockPlayBook).not.toHaveBeenCalled();
   });
 
   it("controls the app-lived audiobook owner", () => {

@@ -1,4 +1,5 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AudiobookChapter } from "@lumoralingo/api";
 import { Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -26,6 +27,8 @@ import {
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import { useAudiobookPlayback } from "../useAudiobookPlayback";
+import { AudiobookChaptersSheet } from "./AudiobookChaptersSheet";
+import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 
 const SPEED_MIN = 0.5;
 const SPEED_MAX = 2;
@@ -41,6 +44,10 @@ export default function AudiobookNowPlayingScreen() {
   const bookId = Array.isArray(rawBookId) ? rawBookId[0] : rawBookId;
   const router = useRouter();
   const playback = useAudiobookPlayback();
+  const activeBook = audiobookPlaybackService.getActiveBook();
+  const [chaptersOpen, setChaptersOpen] = useState(false);
+  const [selectingTrackId, setSelectingTrackId] = useState<string | null>(null);
+  const chapterSelectionPending = useRef(false);
   const { formatter, t } = useI18n();
   const { colors, surfaces } = useMobileTheme();
   const styles = useThemedStyles(nowPlayingStyles);
@@ -68,21 +75,61 @@ export default function AudiobookNowPlayingScreen() {
     });
   }, [playback.errorCode, t]);
 
-  const openDetails = useCallback(
-    (openChapters = false) => {
-      if (!bookId) return;
-      const params = new URLSearchParams();
-      if (playback.currentTrackIndex != null) {
-        params.set("track", String(playback.currentTrackIndex));
+  const openDetails = useCallback(() => {
+    if (!bookId) return;
+    const params = new URLSearchParams();
+    if (playback.currentTrackIndex != null) {
+      params.set("track", String(playback.currentTrackIndex));
+    }
+    const query = params.toString();
+    router.replace(
+      `${mobileRoutes.audiobookDetail(bookId)}${query ? `?${query}` : ""}` as never,
+    );
+  }, [bookId, playback.currentTrackIndex, router]);
+
+  const openChapters = () => {
+    collapseAdjustmentControl();
+    setChaptersOpen(true);
+  };
+
+  const selectChapter = async (chapter: AudiobookChapter) => {
+    if (
+      !activeBook ||
+      activeBook.id !== bookId ||
+      chapterSelectionPending.current
+    )
+      return;
+    chapterSelectionPending.current = true;
+    setSelectingTrackId(chapter.track_id);
+    try {
+      if (chapter.track_id === playback.currentTrackId) {
+        if (!playback.isAudioPlaying) await audiobookPlaybackService.resume();
+      } else {
+        await audiobookPlaybackService.checkpoint();
+        // Do not revive a book retired by an account or playback-owner switch.
+        if (audiobookPlaybackService.getActiveBook() !== activeBook) return;
+        await audiobookPlaybackService.playBook({
+          book: activeBook,
+          currentTrackId: chapter.track_id,
+          playbackRate: playback.playbackRate,
+          startPositionSeconds: 0,
+        });
       }
-      if (openChapters) params.set("chapters", "1");
-      const query = params.toString();
-      router.replace(
-        `${mobileRoutes.audiobookDetail(bookId)}${query ? `?${query}` : ""}` as never,
-      );
-    },
-    [bookId, playback.currentTrackIndex, router],
-  );
+      setChaptersOpen(false);
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "audiobook.playback.start",
+      });
+      showNativeNotice({
+        message: t("content:audiobook.playFailed"),
+        tone: "warning",
+        dedupeKey: "audiobook-playback-unavailable",
+      });
+    } finally {
+      chapterSelectionPending.current = false;
+      setSelectingTrackId(null);
+    }
+  };
 
   const collapse = useCallback(() => {
     collapseAdjustmentControl();
@@ -208,7 +255,7 @@ export default function AudiobookNowPlayingScreen() {
             <TouchableOpacity
               accessibilityLabel={t("content:audiobook.chapters")}
               accessibilityRole="button"
-              onPress={() => openDetails(true)}
+              onPress={openChapters}
               style={[styles.actionButton, STYLE_PLAYER_SPEED_OPTION]}
             >
               <ListMusic color={colors.text.muted} size={17} />
@@ -282,6 +329,15 @@ export default function AudiobookNowPlayingScreen() {
           </>
         }
       />
+      {chaptersOpen && activeBook && activeBook.id === bookId ? (
+        <AudiobookChaptersSheet
+          chapters={activeBook.chapters}
+          currentTrackId={playback.currentTrackId}
+          selectingTrackId={selectingTrackId}
+          onDismiss={() => setChaptersOpen(false)}
+          onSelect={(chapter) => void selectChapter(chapter)}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

@@ -1,14 +1,7 @@
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Text, TextInput, View } from "react-native";
 import { Plus, RefreshCw, Search, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
-import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
   useMobileTheme,
@@ -47,7 +40,7 @@ export function MobileLibraryToolbar({
     <View style={styles.toolbar} testID="mobile-library-toolbar">
       {search ? (
         <View style={styles.searchShell} testID="mobile-library-search">
-          <Search color={colors.text.muted} size={17} />
+          <Search color={colors.text.muted} size={14} />
           <TextInput
             accessibilityLabel={t("sources:library.search.label", {
               noun: search.noun,
@@ -134,7 +127,7 @@ export function MobileLibraryToolbar({
   );
 }
 
-const toolbarStyles = createThemedStyles(({ colors, shadows }) => ({
+const toolbarStyles = createThemedStyles(({ colors }) => ({
   actions: {
     alignItems: "center",
     flexDirection: "row",
@@ -185,23 +178,22 @@ const toolbarStyles = createThemedStyles(({ colors, shadows }) => ({
     color: colors.text.primary,
     flex: 1,
     fontSize: 14,
-    minHeight: 42,
+    height: 34,
     minWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 0,
   },
   searchShell: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
+    backgroundColor: colors.surface.raised,
     borderColor: colors.border.default,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
+    borderWidth: 1,
     flex: 1,
     flexDirection: "row",
-    minHeight: 44,
+    height: 36,
     minWidth: 0,
-    paddingHorizontal: 13,
-    ...shadows.soft,
+    paddingHorizontal: 10,
   },
   toolbar: {
     alignItems: "center",

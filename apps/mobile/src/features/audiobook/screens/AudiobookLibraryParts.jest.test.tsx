@@ -1,6 +1,12 @@
 import React from "react";
 import { StyleSheet, Text } from "react-native";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native";
 import { ReduceMotion, withTiming } from "react-native-reanimated";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
 import { motionTokens } from "../../../styles/tokens";
@@ -323,16 +329,52 @@ describe("AudiobookLibraryContent", () => {
     },
   );
 
-  it("reserves a fixed metadata height for aligned shelf rows", () => {
-    renderLibrary();
+  it.each([null, "", "   "])(
+    "does not reserve blank title/author rows when author is %p",
+    (author) => {
+      render(
+        card({
+          ...book,
+          author,
+          source_kind: "operator",
+          transcript_status: null,
+          provenance_label: "Built-in audiobook",
+        }),
+      );
+      const metadataButton = screen.getByRole("button", {
+        name: "Open audiobook Listening Practice",
+      });
+      expect(
+        within(metadataButton).queryAllByText(/^\s+$/, {
+          normalizer: (text) => text,
+        }),
+      ).toHaveLength(0);
+      expect(
+        within(metadataButton).getByText("Built-in audiobook"),
+      ).toBeTruthy();
+      expect(
+        StyleSheet.flatten(
+          within(metadataButton).getByText(book.title).props.style,
+        ).height,
+      ).toBeUndefined();
+      expect(
+        StyleSheet.flatten(metadataButton.props.style).height,
+      ).toBeUndefined();
+    },
+  );
 
+  it("keeps available authors and omits empty metadata", () => {
+    render(card({ ...book, source_kind: "operator", transcript_status: null }));
     const metadataButton = screen.getByRole("button", {
       name: "Open audiobook Listening Practice",
     });
-    expect(StyleSheet.flatten(metadataButton.props.style)).toMatchObject({
-      height: 86,
-      overflow: "hidden",
-    });
+    expect(within(metadataButton).getByText("Lumora Studio")).toBeTruthy();
+    expect(
+      within(metadataButton).queryAllByText(/^\s+$/, {
+        normalizer: (text) => text,
+      }),
+    ).toHaveLength(0);
+    expect(metadataButton).toHaveStyle({ minHeight: 44 });
   });
 
   it("uses a neutral border for the active audiobook cover", () => {
