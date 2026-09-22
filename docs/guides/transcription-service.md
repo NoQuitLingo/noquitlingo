@@ -57,13 +57,14 @@ TRANSCRIPTION_FFMPEG_PATH=
 HF_HOME=
 ```
 
-Install a tested CUDA-enabled PyTorch build for the worker using the official
-PyTorch installation matrix. Then verify that `torch.cuda.is_available()` is
-true. The module deliberately has no device, dtype, batch, chunk, quantization,
-or model-revision settings:
+The aligned extra resolves the pinned CUDA 13.0 PyTorch wheel on Windows instead
+of PyPI's CPU-only Windows wheel. Linux uses the locked PyTorch CUDA dependency
+set. After syncing, verify that `torch.cuda.is_available()` is true. The module
+deliberately has no device, dtype, batch, chunk, quantization, or model-revision
+settings:
 
 - CUDA is required; it never falls back to CPU.
-- BF16 is selected when the GPU reports support, otherwise FP16 is selected.
+- BF16 is selected only when the GPU reports native support; emulated BF16 is ignored and otherwise FP16 is selected.
 - FFmpeg decodes the input once into non-overlapping mono 16 kHz chunks of at
   most 240 seconds.
 - Recognition runs at batch 1. The recognizer is unloaded before the pinned

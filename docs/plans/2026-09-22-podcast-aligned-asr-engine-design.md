@@ -13,8 +13,12 @@ Desktop environment propagation, unit tests, and operator documentation are now
 implemented. Python 3.13 resolves the aligned dependency set, both pinned Qwen
 processors load from the standard Hugging Face cache, and authenticated access
 to the pinned official Cohere processor and weight artifact has been verified.
-Real recognition/alignment, peak VRAM, and corpus validation remain the explicit
-CUDA release gate; no 22 GB support claim is made before that passes.
+A 20-second Qwen recognition-plus-alignment request has passed through the real
+FastAPI job API on the Windows RTX 2080 Ti 22 GB host in native FP16, producing
+two validated segments in 55.4 seconds including both model loads. A full
+240-second sample, peak VRAM measurement, longest episode, and corpus validation
+remain the explicit CUDA release gate; Cohere also still needs real inference on
+this host.
 
 ## Decision Summary
 
@@ -36,7 +40,7 @@ TRANSCRIPTION_LOCAL_ENGINE=cohere_transcribe
 The module owns all hardware-sensitive behavior:
 
 - require CUDA for these two engines;
-- choose BF16 when `torch.cuda.is_bf16_supported()` is true, otherwise FP16;
+- choose BF16 only when `torch.cuda.is_bf16_supported(including_emulation=False)` reports native support, otherwise FP16;
 - use one 240-second-or-shorter audio chunk at a time;
 - load the recognizer, transcribe every chunk, then fully unload it;
 - load the forced aligner, align every chunk, then fully unload it;
@@ -297,7 +301,7 @@ load time. Those failures are caught and normalized by `transcribe()`.
 The module chooses precision once per model load:
 
 ```python
-if torch.cuda.is_bf16_supported():
+if torch.cuda.is_bf16_supported(including_emulation=False):
     dtype = torch.bfloat16
 else:
     dtype = torch.float16
@@ -405,7 +409,7 @@ previous completed transcript remains available until that save succeeds.
 
 ### Operator Setup
 
-1. Install the aligned-ASR optional dependencies and a tested CUDA PyTorch build.
+1. Install the aligned-ASR optional dependencies; on Windows the extra resolves the pinned CUDA 13.0 PyTorch wheel rather than PyPI's CPU-only wheel.
 2. Install FFmpeg or set `TRANSCRIPTION_FFMPEG_PATH`.
 3. For Cohere, accept the official repository terms and provide `HF_TOKEN` only
    to the worker process.
@@ -474,10 +478,10 @@ Direct all-local execution remains supported for a developer or a user-managed
 backend with the same dependencies installed. It uses the same engine and
 configuration, not a second code path.
 
-For the current RTX 2080 Ti 22 GB machine, use WSL/Linux, the tested CUDA PyTorch
-build, FP16 selected automatically, batch 1, and one worker process. Support is
-not declared until the GPU verification gate below passes for both official
-model sources.
+For the current RTX 2080 Ti 22 GB machine, use the pinned Windows CUDA PyTorch
+build (or the locked Linux CUDA build), FP16 selected automatically, batch 1,
+and one worker process. Support is not declared until the GPU verification gate
+below passes for both official model sources.
 
 ## Dependency Isolation
 
@@ -487,10 +491,12 @@ Add one optional extra for the shared Qwen/Cohere implementation, for example:
 local-asr-aligned
 ```
 
-It should pin the compatible Transformers, Accelerate, Hugging Face Hub,
+It pins compatible PyTorch, Transformers, Accelerate, Hugging Face Hub,
 SentencePiece, and audio-loading dependencies required by the implementation.
-CUDA PyTorch remains installed through the repository's documented
-platform-specific command rather than silently selecting a CPU wheel.
+PyTorch is a direct extra dependency so uv can route Windows to the explicit
+CUDA 13.0 index; without that direct source rule, the same backend silently
+receives PyPI's CPU-only Windows wheel. Non-Windows platforms retain the normal
+locked PyTorch source.
 
 Do not add these packages to base dependencies or to the legacy combined
 `local-asr` extra. `local-asr-sensevoice` currently pins Transformers 5.5, while

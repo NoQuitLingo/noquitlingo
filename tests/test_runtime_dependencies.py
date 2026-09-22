@@ -50,6 +50,7 @@ def test_aligned_asr_dependencies_are_isolated_from_sensevoice():
         "librosa>=0.11,<1",
         "protobuf>=6,<7",
         "sentencepiece>=0.2,<1",
+        "torch>=2.10",
         "transformers>=5.13,<6",
     ]
     assert not any(
@@ -63,6 +64,38 @@ def test_aligned_asr_dependencies_are_isolated_from_sensevoice():
     }
     assert frozenset({"local-asr-aligned", "local-asr-sensevoice"}) in conflict_pairs
     assert frozenset({"local-asr-aligned", "local-asr"}) in conflict_pairs
+
+
+def test_aligned_asr_uses_cuda_torch_on_windows():
+    repo_root = Path(__file__).resolve().parents[1]
+    project_data = tomllib.loads(
+        (repo_root / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    torch_sources = project_data["tool"]["uv"]["sources"]["torch"]
+    assert torch_sources == [
+        {
+            "index": "pytorch-cu130",
+            "marker": "sys_platform == 'win32'",
+        }
+    ]
+    assert {
+        "name": "pytorch-cu130",
+        "url": "https://download.pytorch.org/whl/cu130",
+        "explicit": True,
+    } in project_data["tool"]["uv"]["index"]
+
+    lock_data = tomllib.loads((repo_root / "uv.lock").read_text(encoding="utf-8"))
+    cuda_torch = [
+        package
+        for package in lock_data["package"]
+        if package["name"] == "torch"
+        and package["source"]["registry"].endswith("/whl/cu130")
+    ]
+    assert len(cuda_torch) == 1
+    assert cuda_torch[0]["version"].endswith("+cu130")
+    windows_markers = cuda_torch[0]["resolution-markers"]
+    assert windows_markers
+    assert all("sys_platform == 'win32'" in marker for marker in windows_markers)
 
 
 def test_mdict_import_dependencies_are_offline_only():

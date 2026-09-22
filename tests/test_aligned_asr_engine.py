@@ -13,15 +13,22 @@ from app.services.transcription.schemas import AudioInput
 
 
 def _install_fake_torch(monkeypatch, *, cuda: bool = True, bf16: bool = True):
+    bf16_checks: list[bool] = []
+
+    def is_bf16_supported(*, including_emulation: bool = True):
+        bf16_checks.append(including_emulation)
+        return bf16
+
     fake_torch = SimpleNamespace(
         bfloat16=object(),
         float16=object(),
         cuda=SimpleNamespace(
             is_available=lambda: cuda,
-            is_bf16_supported=lambda: bf16,
+            is_bf16_supported=is_bf16_supported,
             empty_cache=lambda: None,
             synchronize=lambda: None,
         ),
+        bf16_checks=bf16_checks,
     )
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
     return fake_torch
@@ -33,8 +40,9 @@ def test_precision_is_selected_from_cuda_capability(monkeypatch):
     dtype, name = aligned.AlignedAsrEngine._select_dtype()
     assert dtype is fake_torch.bfloat16
     assert name == "bfloat16"
+    assert fake_torch.bf16_checks == [False]
 
-    fake_torch.cuda.is_bf16_supported = lambda: False
+    fake_torch.cuda.is_bf16_supported = lambda *, including_emulation: False
     dtype, name = aligned.AlignedAsrEngine._select_dtype()
     assert dtype is fake_torch.float16
     assert name == "float16"

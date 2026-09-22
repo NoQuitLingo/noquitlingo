@@ -74,13 +74,14 @@ local-asr-sensevoice = [
     "tiktoken>=0.12.0",
 ]
 # Qwen3 ASR or Cohere Transcribe followed by Qwen3 Forced Aligner.
-# Ensure the worker uses a tested CUDA PyTorch build; CPU fallback is unsupported.
+# Windows resolves torch from the pinned CUDA index below; CPU fallback is unsupported.
 local-asr-aligned = [
     "accelerate>=1.10,<2",
     "huggingface-hub>=1.3,<2",
     "librosa>=0.11,<1",
     "protobuf>=6,<7",
     "sentencepiece>=0.2,<1",
+    "torch>=2.10",
     "transformers>=5.13,<6",
 ]
 # Legacy combined extra for hosts that intentionally install both engines.
@@ -128,6 +129,14 @@ conflicts = [
 
 [tool.uv.sources]
 lumoralingo-dictionary = { path = "packages/python/lumoralingo_dictionary", editable = true }
+torch = [
+    { index = "pytorch-cu130", marker = "sys_platform == 'win32'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
 
 [tool.ruff.lint]
 # Keep the established lint gate explicit across Ruff default changes.

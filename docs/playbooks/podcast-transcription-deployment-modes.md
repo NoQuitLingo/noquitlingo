@@ -64,7 +64,7 @@ Worker invariants:
 
 - Run one application process per GPU. Do not start multiple Uvicorn workers.
 - CUDA and FFmpeg are mandatory. There is no CPU or alternate-model fallback.
-- The engine selects BF16 when supported and FP16 otherwise; operators do not
+- The engine selects BF16 only with native hardware support and FP16 otherwise; operators do not
   configure dtype, device, batch size, chunk length, quantization, or revision.
 - Input is streamed into non-overlapping, mono 16 kHz chunks no longer than 240
   seconds. Recognition completes and unloads before the Qwen aligner loads.
@@ -309,7 +309,7 @@ Expected behavior for a valid token is `200`. Expected behavior after cleanup or
 - Desktop clients show this as a missing local transcription runtime instead of a generic audio failure.
 - Run the local ASR verification command on the worker host/container.
 - Install the engine-specific worker extra (`local-asr-faster-whisper`, `local-asr-sensevoice`, or `local-asr-aligned`), or configure a reachable remote transcription worker.
-- For aligned ASR, verify CUDA, FFmpeg, one-process deployment, and the CUDA PyTorch build. For Cohere, also verify accepted repository access and a worker-only `HF_TOKEN`.
+- For aligned ASR, verify CUDA, FFmpeg, one-process deployment, and the CUDA PyTorch build. On Windows, `local-asr-aligned` resolves the pinned CUDA 13.0 wheel instead of PyPI's CPU-only wheel. For Cohere, also verify accepted repository access and a worker-only `HF_TOKEN`.
 - Restart the worker after installing `faster-whisper`, `funasr`, GPU libraries, or model dependencies.
 
 ### Desktop/worker requires FFmpeg audio repair

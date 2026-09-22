@@ -359,7 +359,7 @@ pnpm --filter @lumoralingo/mobile typecheck
   - `sensevoice.py` (local SenseVoice GPU)
   - `faster_whisper_engine.py` (local faster-whisper; `TRANSCRIPTION_LOCAL_ENGINE=faster_whisper` or per-request `remote_provider=faster_whisper`)
   - `aligned_asr_engine.py` (CUDA-only Qwen3 ASR or Cohere Transcribe, then the pinned Qwen3 Forced Aligner; `TRANSCRIPTION_LOCAL_ENGINE=qwen3_asr|cohere_transcribe`)
-- Aligned ASR owns automatic BF16/FP16 selection, non-overlapping 240-second canonical chunks, batch size 1, strict recognizer-before-aligner GPU residency, and fail-closed result validation. Routers and Podcast persistence continue to consume only `TranscriptionResult`.
+- Aligned ASR owns native-BF16-or-FP16 selection (never emulated BF16), non-overlapping 240-second canonical chunks, batch size 1, strict recognizer-before-aligner GPU residency, and fail-closed result validation. Routers and Podcast persistence continue to consume only `TranscriptionResult`.
 
 ### Transcription APIs
 
