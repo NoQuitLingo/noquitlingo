@@ -36,9 +36,9 @@ export function LibraryCategoryNav({
     <nav
       aria-label={t("navigation:tabs.library")}
       data-testid="library-category-nav"
-      className="relative z-40 shrink-0 border-b border-border-default bg-surface-canvas/95 px-4 backdrop-blur-xl sm:px-6 lg:px-8"
+      className="relative z-40 shrink-0 border-b border-border-default bg-surface-canvas/95 backdrop-blur-xl"
     >
-      <div className="no-scrollbar mx-auto flex w-full max-w-7xl gap-1 overflow-x-auto py-2">
+      <div className="no-scrollbar mx-auto flex w-full max-w-7xl items-center gap-0.5 overflow-x-auto px-4 pt-3 sm:gap-1 sm:px-6 sm:pt-4 lg:px-8">
         {LIBRARY_CATEGORIES.map((category) => {
           const Icon = category.icon;
           const active = category.id === activeCategory;
@@ -47,13 +47,13 @@ export function LibraryCategoryNav({
               key={category.id}
               to={category.path}
               aria-current={active ? "page" : undefined}
-              className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 sm:px-4 ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-focus-ring/50 sm:gap-2 sm:px-4 sm:py-3 ${
                 active
-                  ? "bg-action-primary-bg text-action-primary-fg shadow-accent"
-                  : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
+                  ? "border-action-primary-bg text-action-primary-bg"
+                  : "rounded-t-lg border-transparent text-text-muted hover:text-text-primary hover:bg-surface-cardHover"
               }`}
             >
-              <Icon className="h-4 w-4" aria-hidden="true" />
+              <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
               <span>{t(category.messageId)}</span>
             </NavLink>
           );
