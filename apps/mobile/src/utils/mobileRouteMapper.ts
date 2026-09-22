@@ -40,6 +40,15 @@ const encodePathSegment = (value: string) => {
   }
 };
 
+const withLibraryCategory = (
+  category: "audiobooks" | "comics",
+  query: URLSearchParams,
+) => {
+  const next = new URLSearchParams(query);
+  next.set("category", category);
+  return withQuery(tabNavigatorRoutes.library, next);
+};
+
 export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
   const normalizedPath = (path || "").trim();
   if (!normalizedPath) return mobileRoutes.tabHome();
@@ -95,7 +104,7 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
   }
 
   if (pathname === "/comic") {
-    return withQuery(mobileRoutes.visualReadingLibrary(), params);
+    return withLibraryCategory("comics", params);
   }
 
   if (pathname === "/pdf") {
@@ -107,7 +116,7 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
     if (itemId) {
       return withQuery(`/comic/${encodePathSegment(itemId)}`, params);
     }
-    return withQuery(mobileRoutes.visualReadingLibrary(), params);
+    return withLibraryCategory("comics", params);
   }
 
   if (pathname.startsWith("/pdf/")) {
@@ -207,6 +216,10 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
       return `/player/podcast/${encodeURIComponent(episodeId)}`;
     }
     return "/podcast";
+  }
+
+  if (pathname === "/audiobook") {
+    return withLibraryCategory("audiobooks", params);
   }
 
   if (pathname.startsWith("/audiobook/")) {

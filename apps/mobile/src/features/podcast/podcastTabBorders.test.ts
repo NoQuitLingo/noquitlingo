@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const sourcePaths = [
-  "app/podcast/index.tsx",
+  "app/(tabs)/podcast.tsx",
   "app/podcast/[id].tsx",
   "app/podcast/preview.tsx",
   "app/podcast/player.tsx",

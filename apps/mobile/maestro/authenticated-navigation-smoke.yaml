@@ -20,6 +20,8 @@ appId: com.lumoralingo.practice
 - assertVisible:
     id: "mobile-tab-library"
 - assertVisible:
+    id: "mobile-tab-podcast"
+- assertVisible:
     id: "mobile-tab-review"
 - assertVisible:
     id: "mobile-tab-stats"
@@ -31,6 +33,13 @@ appId: com.lumoralingo.practice
 - extendedWaitUntil:
     visible:
       id: "source-shelf-pager"
+    timeout: 30000
+
+- tapOn:
+    id: "mobile-tab-podcast"
+- extendedWaitUntil:
+    visible:
+      id: "podcast-tab-pager"
     timeout: 30000
 
 - tapOn:

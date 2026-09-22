@@ -1,12 +1,12 @@
 import { View } from "react-native";
 import type { SourceShelfItem } from "@lumoralingo/api";
 
+import { MobileLibraryToolbar } from "../../components/library/MobileLibraryToolbar";
 import { SourceShelfGrid } from "../../features/sources/screens/SourceShelfGrid";
 import {
   EmptySourcesPrompt,
   LoadingSourcesCard,
   SourcesMessageBanner,
-  SourcesPageTitle,
 } from "../../features/sources/screens/SourcesScreenParts";
 
 const meta = {
@@ -88,10 +88,10 @@ function BooksShelf({
         shelfIdentity="builtin:reading:local"
         ListHeaderComponent={
           <View className="px-4 pt-4">
-            <SourcesPageTitle
-              isRefreshPending={false}
+            <MobileLibraryToolbar
+              addAction={{ accessibilityLabel: "Add files", onPress: noop }}
+              itemCount={isLoading ? null : shelfItems.length}
               onRefresh={noop}
-              onUpload={noop}
             />
             {message ? <SourcesMessageBanner message={message} /> : null}
           </View>
@@ -152,10 +152,11 @@ export const RetainedShelfRefreshing = {
         shelfIdentity="storybook:refreshing"
         ListHeaderComponent={
           <View className="px-4 pt-4">
-            <SourcesPageTitle
+            <MobileLibraryToolbar
+              addAction={{ accessibilityLabel: "Add files", onPress: noop }}
+              itemCount={shelfItems.length}
               isRefreshPending
               onRefresh={noop}
-              onUpload={noop}
             />
           </View>
         }

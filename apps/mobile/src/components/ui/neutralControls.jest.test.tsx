@@ -16,7 +16,7 @@ import {
   SettingsTextField,
 } from "../../features/settings/ExpoSettingsControls";
 import { HeaderBackButton } from "./HeaderBackButton";
-import { LibraryCollectionFilter } from "../../features/sources/screens/LibraryCollectionFilter";
+import { LibraryCollectionFilter } from "../library/LibraryCollectionFilter";
 import { ReadingReviewHighlightNavigation } from "../../features/reading/native/ReadingReviewHighlightNavigation";
 import { MobileTabBarButton } from "../../navigation/MobileTabBarButton";
 import { MobileThemeScope } from "../../theme/MobileThemeScope";

@@ -1,7 +1,9 @@
 import React from "react";
-import { StyleSheet } from "react-native";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet, Text } from "react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { ReduceMotion, withTiming } from "react-native-reanimated";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
+import { motionTokens } from "../../../styles/tokens";
 
 jest.mock("lucide-react-native", () => {
   const ReactRuntime = jest.requireActual<typeof import("react")>("react");
@@ -9,6 +11,7 @@ jest.mock("lucide-react-native", () => {
     ReactRuntime.createElement("Icon", props);
   return {
     BookOpen: Icon,
+    FileText: Icon,
     Headphones: Icon,
     Images: Icon,
     MoreHorizontal: Icon,
@@ -17,7 +20,9 @@ jest.mock("lucide-react-native", () => {
     Plus: Icon,
     Radio: Icon,
     RefreshCw: Icon,
+    Search: Icon,
     Trash2: Icon,
+    X: Icon,
   };
 });
 
@@ -26,15 +31,26 @@ jest.mock("../../../components/CachedCoverImage", () => {
   const ReactNative =
     jest.requireActual<typeof import("react-native")>("react-native");
   return {
-    CachedCoverImage: ({ source }: { source: { uri?: string } }) =>
+    CachedCoverImage: ({ source, ...props }: { source: { uri?: string } }) =>
       ReactRuntime.createElement(ReactNative.View, {
+        ...props,
         testID: "cached-audiobook-cover",
         accessibilityHint: source.uri,
       }),
   };
 });
 
-import { AudiobookLibraryContent } from "./AudiobookLibraryParts";
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  useSharedValue: (value: number) => require("react").useRef({ value }).current,
+  withTiming: jest.fn((value) => value),
+}));
+
+import {
+  AudiobookLibraryCard,
+  AudiobookLibraryContent,
+  AudiobookLibraryLoadingState,
+} from "./AudiobookLibraryParts";
 
 const book: AudiobookLibraryItem = {
   id: "book-1",
@@ -76,7 +92,35 @@ const renderLibrary = (
   };
 };
 
+beforeEach(() => jest.clearAllMocks());
+
+const coverPlaceholder = () =>
+  screen.getByTestId("audiobook-cover-placeholder", {
+    includeHiddenElements: true,
+  });
+
+const card = (item: AudiobookLibraryItem) => (
+  <AudiobookLibraryCard
+    item={item}
+    isMenuOpen={false}
+    isPlaying={false}
+    isResolving={false}
+    onOpen={jest.fn()}
+    onPlay={jest.fn()}
+  />
+);
+
+const generatedCoverLabel = "Generated cover for Listening Practice, Audio";
+
 describe("AudiobookLibraryContent", () => {
+  it("uses the shared Library cover-grid skeleton while loading", () => {
+    render(<AudiobookLibraryLoadingState embeddedInLibraryPager />);
+
+    expect(screen.getAllByTestId("mobile-library-skeleton-row")).toHaveLength(
+      2,
+    );
+  });
+
   it("offers one Add audiobook journey from the header and empty state", () => {
     const addAudiobook = jest.fn();
     render(
@@ -93,7 +137,44 @@ describe("AudiobookLibraryContent", () => {
     fireEvent.press(actions[0]!);
     fireEvent.press(actions[1]!);
     expect(addAudiobook).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Add")).toBeTruthy();
     expect(screen.getByText(/MP3, M4A, M4B, WAV, or ZIP/)).toBeTruthy();
+  });
+
+  it("supports search and collection controls in the shared header", () => {
+    const onSearchQueryChange = jest.fn();
+    renderLibrary({
+      collectionFilter: <Text>Collection filters</Text>,
+      onSearchQueryChange,
+      searchQuery: "listen",
+      unfilteredBookCount: 1,
+    });
+
+    expect(screen.getByText("Collection filters")).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText("Search audio"), "practice");
+    fireEvent.press(screen.getByLabelText("Clear library search"));
+
+    expect(onSearchQueryChange.mock.calls).toEqual([["practice"], [""]]);
+  });
+
+  it("offers one action to clear an empty filtered shelf", () => {
+    const onClearFilters = jest.fn();
+    render(
+      <AudiobookLibraryContent
+        books={[]}
+        itemCount={1}
+        onClearFilters={onClearFilters}
+        onOpenBook={() => undefined}
+        onPlayBook={() => undefined}
+        onSearchQueryChange={() => undefined}
+        searchQuery="missing"
+        unfilteredBookCount={2}
+      />,
+    );
+
+    expect(screen.getByText("No matching audio")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Show all items" }));
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
   it("keeps cover playback and book details as separate actions", () => {
@@ -123,6 +204,115 @@ describe("AudiobookLibraryContent", () => {
     ).toContain("/api/content/audiobook/books/book-1/cover");
     expect(screen.getByText("13 tracks")).toBeTruthy();
     expect(screen.getByText("Transcribed · RSS audiobook")).toBeTruthy();
+  });
+
+  it("keeps a neutral cover skeleton until native display instead of flashing a fallback", () => {
+    const { rerender } = render(card(book));
+    const image = screen.getByTestId("cached-audiobook-cover");
+    expect(coverPlaceholder()).toHaveStyle({ opacity: 1 });
+    expect(screen.queryByLabelText(generatedCoverLabel)).toBeNull();
+    expect(screen.getAllByText(book.title)).toHaveLength(1);
+    expect(withTiming).not.toHaveBeenCalled();
+    expect(image.props.transition).toBe(0);
+    expect(image).toHaveStyle(StyleSheet.absoluteFill);
+
+    fireEvent(image, "load");
+    rerender(card({ ...book, track_count: 14 }));
+    expect(withTiming).not.toHaveBeenCalled();
+    expect(coverPlaceholder()).toHaveStyle({ opacity: 1 });
+
+    fireEvent(image, "display");
+    expect(withTiming).toHaveBeenCalledWith(
+      0,
+      expect.objectContaining({
+        duration: motionTokens.duration.standard,
+        reduceMotion: ReduceMotion.System,
+      }),
+    );
+    // CachedCoverImage also publishes settlement after display; that must not
+    // replace the displayed cover or restart its fade.
+    fireEvent(image, "settled");
+    rerender(card({ ...book, track_count: 15 }));
+    expect(withTiming).toHaveBeenCalledTimes(1);
+    expect(coverPlaceholder()).toHaveStyle({ opacity: 0 });
+    expect(screen.queryByLabelText(generatedCoverLabel)).toBeNull();
+    expect(screen.getByTestId("cached-audiobook-cover")).toBe(image);
+  });
+
+  it("uses the original shared book-style audio cover when artwork is absent", () => {
+    render(card({ ...book, cover_image_url: null }));
+    expect(screen.getByLabelText(generatedCoverLabel)).toBeTruthy();
+    expect(screen.queryByTestId("cached-audiobook-cover")).toBeNull();
+    expect(withTiming).toHaveBeenCalledWith(
+      0,
+      expect.objectContaining({ reduceMotion: ReduceMotion.System }),
+    );
+  });
+
+  it("settles unavailable artwork to the shared generated cover without hiding metadata or actions", () => {
+    const { onPlayBook } = renderLibrary();
+    fireEvent(screen.getByTestId("cached-audiobook-cover"), "settled");
+    expect(screen.getByLabelText(generatedCoverLabel)).toBeTruthy();
+    expect(withTiming).toHaveBeenCalledWith(0, expect.any(Object));
+    expect(screen.getByText("13 tracks")).toBeTruthy();
+    fireEvent.press(
+      screen.getByRole("button", {
+        name: "Play Remote server audiobook Listening Practice",
+      }),
+    );
+    expect(onPlayBook).toHaveBeenCalledWith(book);
+  });
+
+  it("falls back if previously displayed artwork becomes unavailable", () => {
+    render(card(book));
+    const image = screen.getByTestId("cached-audiobook-cover");
+    fireEvent(image, "display");
+    fireEvent(image, "error");
+    fireEvent(image, "settled");
+    expect(screen.getByLabelText(generatedCoverLabel)).toBeTruthy();
+    expect(withTiming).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["item", "artwork"])(
+    "resets the skeleton and ignores late callbacks when %s changes",
+    (identity) => {
+      const { rerender } = render(card(book));
+      const oldImage = screen.getByTestId("cached-audiobook-cover");
+      const oldDisplay = oldImage.props.onDisplay;
+      const oldSettled = oldImage.props.onSettled;
+      fireEvent(oldImage, "display");
+      expect(withTiming).toHaveBeenCalledTimes(1);
+      jest.mocked(withTiming).mockClear();
+      const nextBook =
+        identity === "item"
+          ? { ...book, id: "book-2", title: "Another book" }
+          : {
+              ...book,
+              cover_image_url: "/api/content/audiobook/books/book-1/cover?v=2",
+            };
+      rerender(card(nextBook));
+      expect(coverPlaceholder()).toHaveStyle({ opacity: 1 });
+      act(() => {
+        oldDisplay();
+        oldSettled();
+      });
+      expect(withTiming).not.toHaveBeenCalled();
+      expect(coverPlaceholder()).toHaveStyle({ opacity: 1 });
+      fireEvent(screen.getByTestId("cached-audiobook-cover"), "display");
+      expect(withTiming).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("reserves a fixed metadata height for aligned shelf rows", () => {
+    renderLibrary();
+
+    const metadataButton = screen.getByRole("button", {
+      name: "Open audiobook Listening Practice",
+    });
+    expect(StyleSheet.flatten(metadataButton.props.style)).toMatchObject({
+      height: 86,
+      overflow: "hidden",
+    });
   });
 
   it("uses a neutral border for the active audiobook cover", () => {

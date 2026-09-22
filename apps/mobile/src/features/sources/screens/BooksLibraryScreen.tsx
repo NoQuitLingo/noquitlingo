@@ -6,14 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
@@ -43,14 +36,7 @@ import {
 } from "@lumoralingo/shared/current-activity";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { CachedCoverImage as Image } from "../../../components/CachedCoverImage";
-import {
-  BookOpen,
-  Headphones,
-  Images,
-  Search,
-  Target,
-  X,
-} from "lucide-react-native";
+import { BookOpen, Headphones, Images, Target } from "lucide-react-native";
 
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
@@ -62,6 +48,7 @@ import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
 import { NavigationContentEntrance } from "../../../components/ui/NavigationContentEntrance";
 import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
+import { MobileLibraryToolbar } from "../../../components/library/MobileLibraryToolbar";
 import { showRefreshNotice } from "../../../components/ui/nativeNotice";
 import {
   GeneratedCover,
@@ -74,7 +61,7 @@ import { useProtectedImageAuthToken } from "../../../hooks/useProtectedImageAuth
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
-import { LibraryCollectionFilter } from "./LibraryCollectionFilter";
+import { LibraryCollectionFilter } from "../../../components/library/LibraryCollectionFilter";
 import { SourceShelfGrid } from "./SourceShelfGrid";
 import { styles } from "./SourcesScreen.styles";
 import {
@@ -95,7 +82,6 @@ import {
   EmptySourcesPrompt,
   SourcesBackButton,
   SourcesMessageBanner,
-  SourcesPageTitle,
 } from "./SourcesScreenParts";
 import { useMobileContentUploadActions } from "../../content-upload/MobileContentUploadProvider";
 import {
@@ -172,52 +158,6 @@ const getGeneratedCoverKindForShelfItem = (
   if (sourceFormat?.trim().toLowerCase() === "pdf") return "pdf";
   return getGeneratedCoverKind(sourceType);
 };
-
-function LibraryShelfSearch({
-  onChange,
-  query,
-  sourceType,
-}: {
-  onChange: (query: string) => void;
-  query: string;
-  sourceType?: SourceType;
-}) {
-  const themedStyles = useThemedStyles(styles);
-  const { colors } = useMobileTheme();
-  const { t } = useI18n();
-  const noun = formatShelfSearchNoun(sourceType, t);
-
-  return (
-    <View style={themedStyles.librarySearchSection}>
-      <View style={themedStyles.librarySearchShell}>
-        <Search color={colors.text.muted} size={17} />
-        <TextInput
-          accessibilityLabel={t("sources:library.search.label", { noun })}
-          autoCapitalize="none"
-          autoCorrect={false}
-          onChangeText={onChange}
-          placeholder={t("sources:library.search.placeholder", { noun })}
-          placeholderTextColor={colors.text.muted}
-          returnKeyType="search"
-          selectionColor={colors.action.primaryBg}
-          style={themedStyles.librarySearchInput}
-          value={query}
-        />
-        {query.trim() ? (
-          <Pressable
-            accessibilityLabel={t("sources:library.actions.clearSearch")}
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={() => onChange("")}
-            style={themedStyles.librarySearchClearButton}
-          >
-            <X color={colors.text.muted} size={14} />
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
-  );
-}
 
 function SourceShelfDetail({
   activeSourceType,
@@ -536,8 +476,12 @@ const sourceDetailStyles = createThemedStyles(({ colors }) => ({
 }));
 
 export function BooksLibraryScreen({
+  activeInLibraryPager = true,
+  embeddedInLibraryPager = false,
   hideBack = false,
 }: {
+  activeInLibraryPager?: boolean;
+  embeddedInLibraryPager?: boolean;
   hideBack?: boolean;
 } = {}) {
   const themedStyles = useThemedStyles(styles);
@@ -606,17 +550,21 @@ export function BooksLibraryScreen({
     initialShelfSessionRef.current?.scrollOffset ?? 0,
   );
   useEffect(() => {
-    trackScreenView("library_books");
-  }, []);
+    if (activeInLibraryPager) trackScreenView("library_books");
+  }, [activeInLibraryPager]);
 
   useFocusEffect(
     useCallback(() => {
+      if (!activeInLibraryPager) {
+        setIsSourceScreenFocused(false);
+        return;
+      }
       setIsSourceScreenFocused(true);
       void syncImageAuthToken();
       return () => {
         setIsSourceScreenFocused(false);
       };
-    }, [syncImageAuthToken]),
+    }, [activeInLibraryPager, syncImageAuthToken]),
   );
 
   const loadData = useCallback(
@@ -1115,17 +1063,28 @@ export function BooksLibraryScreen({
   const header = (
     <>
       {hideBack ? null : <SourcesBackButton onPress={() => router.back()} />}
-      <SourcesPageTitle
+      <MobileLibraryToolbar
+        addAction={{
+          accessibilityLabel: t("sources:uploads.actions.chooseFiles"),
+          onPress: () => void chooseContentUploadFiles(),
+        }}
+        itemCount={
+          loading && !activeSource
+            ? null
+            : (activeCollection?.count ??
+              activeSource?.item_count ??
+              activeSource?.items.length ??
+              0)
+        }
         isRefreshPending={refreshing}
         onRefresh={() => void handleRefreshShelf()}
-        onUpload={() => void chooseContentUploadFiles()}
+        search={{
+          noun: formatShelfSearchNoun("reading", t),
+          onChange: setShelfSearchQuery,
+          query: shelfSearchQuery,
+        }}
       />
       {feedbackBanner}
-      <LibraryShelfSearch
-        onChange={setShelfSearchQuery}
-        query={shelfSearchQuery}
-        sourceType="reading"
-      />
       <LibraryCollectionFilter
         action={
           aiOrganizerSource ? (
@@ -1145,6 +1104,82 @@ export function BooksLibraryScreen({
     </>
   );
 
+  const content = (
+    <View style={themedStyles.pageShell}>
+      <View style={themedStyles.foregroundLayer}>
+        <View
+          testID="source-shelf-pager"
+          style={themedStyles.sourcePagerViewport}
+        >
+          <SourceShelfGrid
+            key={accountScopeKey ?? "unbound"}
+            activeSourceType={activeSource?.source_type}
+            contentContainerStyle={pageContentContainerStyle}
+            emptyContent={!activeSource ? <EmptySourcesPrompt /> : undefined}
+            emptyMessage={
+              shelfSearchQuery.trim()
+                ? `${t("sources:library.search.noneTitle", {
+                    noun: formatShelfSearchNoun(activeSource?.source_type, t),
+                  })}. ${t("sources:library.search.noneMessage")}`
+                : undefined
+            }
+            imageAuthToken={imageAuthToken}
+            initialScrollOffset={shelfScrollOffsetRef.current}
+            isLoading={
+              loading ||
+              refreshing ||
+              (shelfSearch.data.isActive
+                ? shelfSearch.data.isInitialLoading
+                : loadingMoreShelf)
+            }
+            items={filteredItems}
+            ListHeaderComponent={header}
+            ListFooterComponent={
+              library.data.isLoadMoreError ? (
+                <SourcesMessageBanner
+                  message={describeMessage(
+                    "sources:library.errors.itemsMessage",
+                  )}
+                  onRetry={() => void library.actions.retryPages()}
+                />
+              ) : null
+            }
+            loadingMessage={
+              shelfSearch.data.isActive
+                ? t("sources:library.search.loading")
+                : undefined
+            }
+            shelfIdentity={JSON.stringify([
+              BOOKS_LIBRARY_SOURCE_ID,
+              activeLibraryCollectionKey,
+            ])}
+            onEndReached={handleLoadMoreShelfItems}
+            onScrollOffsetChange={handleShelfScrollOffsetChange}
+            onSelectItem={handleSelectItem}
+          />
+        </View>
+        {selectedItem ? (
+          <View style={themedStyles.detailOverlay}>
+            <NavigationContentEntrance
+              active={isSourceScreenFocused}
+              style={themedStyles.foregroundLayer}
+            >
+              <SourceShelfDetail
+                activeSourceType={activeSource?.source_type}
+                imageAuthToken={imageAuthToken}
+                item={selectedItem}
+                onBack={handleBackFromDetail}
+                onOpenItem={(item, mode) => void openItem(item, mode)}
+              />
+            </NavigationContentEntrance>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+
+  if (embeddedInLibraryPager) return content;
+
   return (
     <SafeAreaView
       edges={hideBack ? ["top", "left", "right"] : undefined}
@@ -1153,77 +1188,7 @@ export function BooksLibraryScreen({
     >
       <MobileNavBackdrop />
       <LibraryCategoryNav activeCategory="books" />
-      <View style={themedStyles.pageShell}>
-        <View style={themedStyles.foregroundLayer}>
-          <View
-            testID="source-shelf-pager"
-            style={themedStyles.sourcePagerViewport}
-          >
-            <SourceShelfGrid
-              key={accountScopeKey ?? "unbound"}
-              activeSourceType={activeSource?.source_type}
-              contentContainerStyle={pageContentContainerStyle}
-              emptyContent={!activeSource ? <EmptySourcesPrompt /> : undefined}
-              emptyMessage={
-                shelfSearchQuery.trim()
-                  ? `${t("sources:library.search.noneTitle", {
-                      noun: formatShelfSearchNoun(activeSource?.source_type, t),
-                    })}. ${t("sources:library.search.noneMessage")}`
-                  : undefined
-              }
-              imageAuthToken={imageAuthToken}
-              initialScrollOffset={shelfScrollOffsetRef.current}
-              isLoading={
-                loading ||
-                refreshing ||
-                (shelfSearch.data.isActive
-                  ? shelfSearch.data.isInitialLoading
-                  : loadingMoreShelf)
-              }
-              items={filteredItems}
-              ListHeaderComponent={header}
-              ListFooterComponent={
-                library.data.isLoadMoreError ? (
-                  <SourcesMessageBanner
-                    message={describeMessage(
-                      "sources:library.errors.itemsMessage",
-                    )}
-                    onRetry={() => void library.actions.retryPages()}
-                  />
-                ) : null
-              }
-              loadingMessage={
-                shelfSearch.data.isActive
-                  ? t("sources:library.search.loading")
-                  : undefined
-              }
-              shelfIdentity={JSON.stringify([
-                BOOKS_LIBRARY_SOURCE_ID,
-                activeLibraryCollectionKey,
-              ])}
-              onEndReached={handleLoadMoreShelfItems}
-              onScrollOffsetChange={handleShelfScrollOffsetChange}
-              onSelectItem={handleSelectItem}
-            />
-          </View>
-          {selectedItem ? (
-            <View style={themedStyles.detailOverlay}>
-              <NavigationContentEntrance
-                active={isSourceScreenFocused}
-                style={themedStyles.foregroundLayer}
-              >
-                <SourceShelfDetail
-                  activeSourceType={activeSource?.source_type}
-                  imageAuthToken={imageAuthToken}
-                  item={selectedItem}
-                  onBack={handleBackFromDetail}
-                  onOpenItem={(item, mode) => void openItem(item, mode)}
-                />
-              </NavigationContentEntrance>
-            </View>
-          ) : null}
-        </View>
-      </View>
+      {content}
     </SafeAreaView>
   );
 }

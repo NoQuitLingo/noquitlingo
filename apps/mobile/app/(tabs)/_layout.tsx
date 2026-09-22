@@ -1,7 +1,13 @@
 import { Tabs } from "expo-router";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Home, ListChecks, BarChart2, Settings } from "lucide-react-native";
+import {
+  Home,
+  ListChecks,
+  BarChart2,
+  Radio,
+  Settings,
+} from "lucide-react-native";
 import {
   FLOATING_TAB_ICON_SIZE,
   createFloatingTabBarOptions,
@@ -51,6 +57,16 @@ export default function TabsLayout() {
               size={FLOATING_TAB_ICON_SIZE}
               color={color}
             />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="podcast"
+        options={{
+          title: t("navigation:tabs.podcast"),
+          tabBarButtonTestID: "mobile-tab-podcast",
+          tabBarIcon: ({ color }) => (
+            <Radio size={FLOATING_TAB_ICON_SIZE} color={color} />
           ),
         }}
       />

@@ -506,6 +506,9 @@ describe("PodcastHomeScreen FlatList layout", () => {
     render(<PodcastHomeScreen />);
     const list = screen.getByTestId("podcast-downloads-list");
     expect(list.findAllByType(PodcastDownloadTaskRow)).toHaveLength(12);
+    expect(StyleSheet.flatten(list.props.contentContainerStyle)).toMatchObject({
+      paddingBottom: 142,
+    });
     expect(list.props.ListHeaderComponent).toBeTruthy();
     expect(list.props.data).toHaveLength(1);
     expect(screen.getByText("Retained downloaded episode")).toBeTruthy();
@@ -636,12 +639,11 @@ describe("PodcastHomeScreen FlatList layout", () => {
     });
   });
 
-  it("renders Podcasts as the active Library category without a legacy Home back action", () => {
+  it("renders Podcast subtabs without Library category or legacy back chrome", () => {
     render(<PodcastHomeScreen />);
 
-    expect(
-      screen.getByLabelText("Podcasts").props.accessibilityState.selected,
-    ).toBe(true);
+    expect(screen.queryByTestId("mobile-library-category-nav")).toBeNull();
+    expect(screen.getByTestId("podcast-tab-library")).toBeTruthy();
     expect(screen.queryByLabelText("Back to Home")).toBeNull();
     expect(screen.queryByText("Back to Podcast Source")).toBeNull();
   });

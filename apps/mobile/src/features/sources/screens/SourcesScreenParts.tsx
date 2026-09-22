@@ -1,5 +1,4 @@
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { FileUp, RefreshCw } from "lucide-react-native";
 import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -51,54 +50,6 @@ export function SourcesBackButton({ onPress }: { onPress: () => void }) {
         {t("common:actions.back")}
       </Text>
     </Pressable>
-  );
-}
-
-export function SourcesPageTitle({
-  isRefreshPending,
-  onRefresh,
-  onUpload,
-}: {
-  isRefreshPending: boolean;
-  onRefresh: () => void;
-  onUpload: () => void;
-}) {
-  const themedStyles = useThemedStyles(styles);
-  const { colors } = useMobileTheme();
-  const { t } = useI18n();
-  return (
-    <View className="mb-4 flex-row items-start justify-between gap-3">
-      <View className="flex-1">
-        <Text className="text-3xl font-serif font-bold text-text-primary">
-          {t("sources:library.title")}
-        </Text>
-        <Text className="mt-2 text-sm leading-5 text-text-muted">
-          {t("sources:library.subtitle")}
-        </Text>
-      </View>
-      <View style={themedStyles.titleActions}>
-        <Pressable
-          accessibilityLabel={t("sources:uploads.actions.chooseFiles")}
-          accessibilityRole="button"
-          onPress={onUpload}
-          style={themedStyles.uploadIconButton}
-        >
-          <FileUp color={colors.text.primary} size={18} />
-        </Pressable>
-        <Pressable
-          accessibilityLabel={t("sources:library.actions.refresh")}
-          accessibilityRole="button"
-          disabled={isRefreshPending}
-          onPress={onRefresh}
-          style={[
-            themedStyles.refreshIconButton,
-            isRefreshPending ? themedStyles.disabledControl : undefined,
-          ]}
-        >
-          <RefreshCw color={colors.text.inverse} size={18} />
-        </Pressable>
-      </View>
-    </View>
   );
 }
 

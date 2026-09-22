@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSegments } from "expo-router";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useRouter } from "expo-router";
 import {
   authFetch,
   audiobookApi,
@@ -7,8 +14,13 @@ import {
   type AudiobookLibraryItem,
 } from "@lumoralingo/api";
 import {
+  buildLibraryCatalogCollectionOptions,
   createOfflineAudiobookBook,
+  libraryCatalogItemMatchesCollection,
+  matchesLibraryCatalogSearch,
+  supportsLibraryCollectionOrganizer,
   useAudiobookLibraryReadModel,
+  useLibraryCollectionsReadModel,
 } from "@lumoralingo/shared";
 import { useCurrentUser } from "@lumoralingo/store";
 import { useQuery } from "@tanstack/react-query";
@@ -24,7 +36,9 @@ import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useManualRefresh } from "../../../hooks/useManualRefresh";
 import { mobileRoutes } from "../../../navigation/routes";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
+import { LibraryCollectionFilter } from "../../../components/library/LibraryCollectionFilter";
 import { useMobileContentUploadActions } from "../../content-upload/MobileContentUploadProvider";
+import { LibraryCollectionOrganizer } from "../../sources/screens/LibraryCollectionOrganizer";
 import {
   AudiobookLibraryContent,
   AudiobookLibraryErrorState,
@@ -37,23 +51,47 @@ import { audiobookProgressService } from "../../../services/AudiobookProgressSer
 import { useAudiobookPlayback } from "../useAudiobookPlayback";
 import { audiobookDownloadsQueryOptions } from "../audiobookOfflineQueries";
 
-export default function AudiobookTabScreen() {
+const AUDIOBOOK_COLLECTION_SOURCE_ID = "builtin:audiobook:local";
+
+export default function AudiobookTabScreen({
+  embeddedInLibraryPager = false,
+}: {
+  embeddedInLibraryPager?: boolean;
+} = {}) {
   const router = useRouter();
-  const segments = useSegments();
   const { locale } = useI18n();
   const { chooseFiles } = useMobileContentUploadActions();
   const user = useCurrentUser();
   const playback = useAudiobookPlayback();
+  const cache = getMobileClientCache();
+  const accountScopeKey = useSyncExternalStore(
+    useCallback((listener) => cache.subscribe(listener), [cache]),
+    useCallback(() => cache.getScope(), [cache]),
+    useCallback(() => cache.getScope(), [cache]),
+  );
+  const accountScopeKeyRef = useRef(accountScopeKey);
+  const [activeCollectionKey, setActiveCollectionKey] = useState<string | null>(
+    null,
+  );
   const [addVisible, setAddVisible] = useState(false);
+  const [collectionFilterResetVersion, setCollectionFilterResetVersion] =
+    useState(0);
   const [downloadGeneration, setDownloadGeneration] = useState(0);
+  const [librarySearchQuery, setLibrarySearchQuery] = useState("");
   const [menuBookId, setMenuBookId] = useState<string | null>(null);
   const [resolvingBookId, setResolvingBookId] = useState<string | null>(null);
   const playIntentRef = useRef(0);
   const unsubscribeFlightRef = useRef<object | null>(null);
   const { data, actions } = useAudiobookLibraryReadModel({
-    cache: getMobileClientCache(),
+    cache,
     request: authFetch,
     locale,
+  });
+  const collections = useLibraryCollectionsReadModel({
+    cache,
+    request: authFetch,
+    locale,
+    sourceId: AUDIOBOOK_COLLECTION_SOURCE_ID,
   });
   const downloads = useQuery(
     audiobookDownloadsQueryOptions(undefined, downloadGeneration),
@@ -74,6 +112,19 @@ export default function AudiobookTabScreen() {
     },
     [],
   );
+
+  useEffect(() => {
+    if (accountScopeKeyRef.current === accountScopeKey) return;
+    accountScopeKeyRef.current = accountScopeKey;
+    playIntentRef.current += 1;
+    unsubscribeFlightRef.current = null;
+    setActiveCollectionKey(null);
+    setAddVisible(false);
+    setCollectionFilterResetVersion((version) => version + 1);
+    setLibrarySearchQuery("");
+    setMenuBookId(null);
+    setResolvingBookId(null);
+  }, [accountScopeKey]);
 
   const books = useMemo(() => {
     const byId = new Map(data.books.map((book) => [book.id, book]));
@@ -119,12 +170,84 @@ export default function AudiobookTabScreen() {
     return [...byId.values()];
   }, [data.books, downloads.data]);
 
-  const error = data.failure;
-  const manualRefresh = useManualRefresh(
-    actions.refresh,
-    getMobileClientCache().getScope(),
-    () => showRefreshNotice(message("common:refreshFailures.library")),
+  const collectionSource = collections.data.source;
+  const collectionOptions = useMemo(
+    () => buildLibraryCatalogCollectionOptions(collectionSource),
+    [collectionSource],
   );
+  const activeCollection = activeCollectionKey
+    ? (collectionOptions.find(
+        (collection) => collection.key === activeCollectionKey,
+      ) ?? null)
+    : null;
+  const collectionFilteredBooks = useMemo(
+    () =>
+      activeCollection
+        ? books.filter(
+            (book) =>
+              book.source_kind !== "rss" &&
+              libraryCatalogItemMatchesCollection(book.id, activeCollection),
+          )
+        : books,
+    [activeCollection, books],
+  );
+  const visibleBooks = useMemo(
+    () =>
+      collectionFilteredBooks.filter((book) =>
+        matchesLibraryCatalogSearch({
+          fields: [
+            book.title,
+            book.author,
+            book.description,
+            book.publisher,
+            book.provenance_label,
+          ],
+          locale,
+          query: librarySearchQuery,
+        }),
+      ),
+    [collectionFilteredBooks, librarySearchQuery, locale],
+  );
+  const organizerSource =
+    collectionSource &&
+    supportsLibraryCollectionOrganizer(collectionSource) &&
+    (collectionSource.item_count ?? collectionSource.items.length) > 0
+      ? collectionSource
+      : null;
+
+  useEffect(() => {
+    if (!activeCollectionKey || !collections.data.hasDirectory) return;
+    if (
+      !collectionOptions.some(
+        (collection) => collection.key === activeCollectionKey,
+      )
+    ) {
+      setActiveCollectionKey(null);
+    }
+  }, [activeCollectionKey, collectionOptions, collections.data.hasDirectory]);
+
+  const refreshLibrary = actions.refresh;
+  const refreshCollections = collections.actions.refresh;
+  const refreshAll = useCallback(
+    () => Promise.all([refreshLibrary(), refreshCollections()]),
+    [refreshCollections, refreshLibrary],
+  );
+  const error = data.failure;
+  const manualRefresh = useManualRefresh(refreshAll, cache.getScope(), () =>
+    showRefreshNotice(message("common:refreshFailures.library")),
+  );
+
+  const handleCollectionsApplied = useCallback(async () => {
+    setActiveCollectionKey(null);
+    setLibrarySearchQuery("");
+    setCollectionFilterResetVersion((version) => version + 1);
+    await refreshCollections();
+  }, [refreshCollections]);
+
+  const clearFilters = useCallback(() => {
+    setActiveCollectionKey(null);
+    setLibrarySearchQuery("");
+  }, []);
 
   useEffect(() => {
     if (!error) return;
@@ -132,14 +255,6 @@ export default function AudiobookTabScreen() {
       operation: "audiobook.library.load",
     });
   }, [error]);
-
-  const handleBack = useCallback(() => {
-    if (router.canGoBack()) {
-      router.back();
-      return;
-    }
-    router.replace(mobileRoutes.tabLibrary() as never);
-  }, [router]);
 
   const openBook = useCallback(
     (book: AudiobookLibraryItem) => {
@@ -271,17 +386,19 @@ export default function AudiobookTabScreen() {
     [actions],
   );
 
-  const showBack = segments[0] !== "(tabs)";
-
   if (data.isLoading && !data.hasContent && downloads.isLoading) {
-    return <AudiobookLibraryLoadingState />;
+    return (
+      <AudiobookLibraryLoadingState
+        embeddedInLibraryPager={embeddedInLibraryPager}
+      />
+    );
   }
 
   if (error && books.length === 0) {
     return (
       <AudiobookLibraryErrorState
-        onBack={showBack ? handleBack : undefined}
-        onRetry={() => void actions.refresh()}
+        embeddedInLibraryPager={embeddedInLibraryPager}
+        onRetry={() => void refreshAll()}
       />
     );
   }
@@ -289,18 +406,41 @@ export default function AudiobookTabScreen() {
   return (
     <>
       <AudiobookLibraryContent
-        books={books}
+        books={visibleBooks}
+        embeddedInLibraryPager={embeddedInLibraryPager}
+        collectionFilter={
+          <LibraryCollectionFilter
+            action={
+              organizerSource ? (
+                <LibraryCollectionOrganizer
+                  key={organizerSource.source_id}
+                  onApplied={handleCollectionsApplied}
+                  source={organizerSource}
+                />
+              ) : undefined
+            }
+            activeCollectionKey={activeCollectionKey}
+            itemCount={books.length}
+            onSelect={setActiveCollectionKey}
+            options={collectionOptions}
+            resetVersion={collectionFilterResetVersion}
+          />
+        }
+        itemCount={activeCollection?.count ?? books.length}
         menuBookId={menuBookId}
         onAddAudiobook={user ? () => setAddVisible(true) : undefined}
-        onBack={showBack ? handleBack : undefined}
+        onClearFilters={clearFilters}
         onOpenBook={openBook}
         onPlayBook={(book) => void playBook(book)}
         onRefresh={() => void manualRefresh.refresh()}
         onRequestUnsubscribe={(book) => void requestUnsubscribe(book)}
+        onSearchQueryChange={setLibrarySearchQuery}
         onToggleMenu={setMenuBookId}
         playingBookId={playback.isAudioPlaying ? playback.activeBookId : null}
         refreshing={manualRefresh.refreshing}
         resolvingBookId={resolvingBookId}
+        searchQuery={librarySearchQuery}
+        unfilteredBookCount={books.length}
       />
       <AudiobookAddSheet
         visible={addVisible}

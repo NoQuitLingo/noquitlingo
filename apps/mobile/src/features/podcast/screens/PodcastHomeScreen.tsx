@@ -111,7 +111,6 @@ import {
   SearchInput,
   SurfaceCard,
 } from "../../../components/ui";
-import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
 import {
   confirmNativeDialog,
   showNativeAlert,
@@ -190,7 +189,7 @@ const styles = createThemedStyles(({ colors, themeId }) => ({
     justifyContent: "space-between",
   },
   libraryListContent: {
-    paddingBottom: 24,
+    paddingBottom: 142,
   },
   libraryToolbarButton: {
     borderRadius: 999,
@@ -1867,7 +1866,7 @@ export function PodcastHomeScreen() {
             windowSize={5}
             data={sortedDownloads}
             keyExtractor={(item) => item.episode.id.toString()}
-            contentContainerStyle={{ paddingBottom: 24 }}
+            contentContainerStyle={themedStyles.libraryListContent}
             ListHeaderComponent={
               activeDownloads.length > 0 ? (
                 <View className="mb-4">
@@ -2206,7 +2205,7 @@ export function PodcastHomeScreen() {
               maxToRenderPerBatch={2}
               windowSize={5}
               keyExtractor={(item) => item.episode.id.toString()}
-              contentContainerStyle={{ paddingBottom: 24 }}
+              contentContainerStyle={themedStyles.libraryListContent}
               ListEmptyComponent={
                 <View className="mt-10 items-center">
                   <Text className="text-text-muted text-sm">
@@ -2223,7 +2222,7 @@ export function PodcastHomeScreen() {
               maxToRenderPerBatch={2}
               windowSize={5}
               keyExtractor={(item) => item.episode.id.toString()}
-              contentContainerStyle={{ paddingBottom: 24 }}
+              contentContainerStyle={themedStyles.libraryListContent}
               renderSectionHeader={({ section }) => (
                 <TouchableOpacity
                   className="mb-1 mt-2 flex-row items-center justify-between px-1 py-1"
@@ -2297,11 +2296,12 @@ export function PodcastHomeScreen() {
 
           <PodcastPlaylistList
             playlists={playlists}
+            contentContainerStyle={themedStyles.libraryListContent}
             onDeletePlaylist={handleDeletePlaylist}
           />
         </View>
       ),
-      [formatter, handleDeletePlaylist, playlists, t],
+      [formatter, handleDeletePlaylist, playlists, t, themedStyles],
     ),
   };
 
@@ -2311,22 +2311,6 @@ export function PodcastHomeScreen() {
       edges={["top", "left", "right"]}
       style={surfaces.page}
     >
-      <LibraryCategoryNav activeCategory="podcasts" />
-      <View
-        className="border-b bg-surface-canvas px-4 pb-2"
-        style={surfaces.headerBorder}
-      >
-        <View className="mb-2 flex-row items-start">
-          <View className="flex-1">
-            <Text className="text-text-primary text-2xl font-bold font-serif">
-              {t("podcast:title")}
-            </Text>
-            <Text className="mt-0.5 text-text-muted text-xs uppercase">
-              {t("podcast:subtitle")}
-            </Text>
-          </View>
-        </View>
-      </View>
       <PodcastTabPager
         key={downloadScopeKey ?? "pending"}
         tabs={tabs}

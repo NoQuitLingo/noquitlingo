@@ -20,7 +20,7 @@ import { ComicLibraryCard } from "./ComicLibraryParts";
 afterEach(async () => {
   await cleanupAsync();
 });
-it("uses the scoped cover owner and withholds a New badge when preview progress is unknown", async () => {
+it("uses the scoped cover owner without state labels or actions below the cover", async () => {
   await renderAsync(
     <ComicLibraryCard
       item={{
@@ -43,5 +43,35 @@ it("uses the scoped cover owner and withholds a New badge when preview progress 
   expect(cover.props.source.uri).not.toContain("runtime-token");
   expect(screen.queryByText("New")).toBeNull();
   expect(screen.queryByText("Start reader")).toBeNull();
-  expect(screen.getByText("Continue")).toBeTruthy();
+  expect(screen.queryByText("Continue")).toBeNull();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(screen.getByText("8 pages")).toBeTruthy();
+  expect(screen.getByText("ZIP comic")).toBeTruthy();
+  expect(screen.getByLabelText("Comic")).toBeTruthy();
+  expect(screen.getByLabelText("Start OCR for Comic")).toBeTruthy();
+});
+
+it("places safe comic problem copy on the cover and disables opening", async () => {
+  await renderAsync(
+    <ComicLibraryCard
+      item={{
+        id: "broken",
+        title: "Broken Comic",
+        format: "rar",
+        page_count: 0,
+        metadata: { problem_reason: "unsupported_format" },
+      }}
+      imageAuthToken={null}
+      onOpen={vi.fn()}
+      onStartOcrJob={vi.fn()}
+    />,
+  );
+
+  expect(screen.getByText("Unsupported format")).toBeTruthy();
+  expect(
+    screen.getByLabelText("Broken Comic. Unsupported format").props
+      .accessibilityState,
+  ).toEqual({ disabled: true });
+  expect(screen.queryByLabelText("Start OCR for Broken Comic")).toBeNull();
+  expect(screen.queryByRole("progressbar")).toBeNull();
 });

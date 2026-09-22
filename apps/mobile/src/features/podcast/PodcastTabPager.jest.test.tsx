@@ -114,6 +114,14 @@ function swipeTo(index: number, timeStamp = 10) {
 const selected = (tab: string) =>
   expect(screen.getByRole("tab", { name: tab })).toBeSelected();
 
+it("keeps translated tab labels in their natural casing", () => {
+  render(<Hub />);
+
+  const label = screen.getByTestId("podcast-tab-library-label");
+  expect(StyleSheet.flatten(label.props.style).textTransform).toBeUndefined();
+  expect(label).toHaveTextContent("library");
+});
+
 it("publishes native swipe selection without issuing a second scroll command", () => {
   render(<Hub />);
   layoutPager();

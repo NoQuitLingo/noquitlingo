@@ -2,11 +2,12 @@ import React from "react";
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
 } from "@testing-library/react-native/pure";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComicOcrJobEvent, ContentOcrJobResponse } from "./comicApi";
 
 const mocks = vi.hoisted(() => {
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => {
   return {
     listeners,
     library: vi.fn(),
+    collections: vi.fn(),
     getJob: vi.fn(),
     startJob: vi.fn(),
     syncToken: vi.fn(),
@@ -33,9 +35,13 @@ vi.mock("./comicApi", () => ({
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
   useComicLibraryReadModel: mocks.library,
+  useLibraryCollectionsReadModel: mocks.collections,
 }));
 vi.mock("../../lib/mobileClientCache", () => ({
-  getMobileClientCache: () => ({ getScope: () => "alice" }),
+  getMobileClientCache: () => ({
+    getScope: () => "alice",
+    subscribe: () => () => undefined,
+  }),
 }));
 vi.mock("./useComicImageAuthToken", () => ({
   useComicImageAuthToken: () => ({
@@ -67,12 +73,152 @@ vi.mock("expo-router", async () => {
 
 import ComicLibraryScreen from "./ComicLibraryScreen";
 
+beforeEach(() => {
+  mocks.collections.mockReset();
+  mocks.getJob.mockReset();
+  mocks.library.mockReset();
+  mocks.startJob.mockReset();
+  mocks.syncToken.mockReset();
+  mocks.listeners.clear();
+});
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
 
 describe("ComicLibraryScreen OCR ownership", () => {
+  it("uses the shared Library cover-grid skeleton while loading", () => {
+    mocks.collections.mockReturnValue({
+      data: {
+        source: null,
+        hasDirectory: false,
+        isLoading: true,
+        isRefreshing: false,
+        failure: null,
+      },
+      actions: { refresh: vi.fn(async () => undefined) },
+    });
+    mocks.library.mockReturnValue({
+      data: {
+        items: [],
+        hasContent: false,
+        hasState: false,
+        isLoading: true,
+        isRefreshing: false,
+        failure: null,
+      },
+      actions: { refresh: vi.fn(async () => undefined) },
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <ComicLibraryScreen embeddedInLibraryPager />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getAllByTestId("mobile-library-skeleton-row")).toHaveLength(
+      2,
+    );
+
+    view.unmount();
+    client.clear();
+  });
+
+  it("filters the unified comic grid by search and collection", async () => {
+    const items = [
+      {
+        id: "one",
+        source_id: "comic:one:0",
+        title: "First Comic",
+        format: "cbz",
+        page_count: 4,
+      },
+      {
+        id: "two",
+        source_id: "comic:two:0",
+        title: "Second Comic",
+        format: "zip",
+        page_count: 8,
+      },
+    ];
+    mocks.collections.mockReturnValue({
+      data: {
+        source: {
+          source_db_id: 1,
+          source_id: "builtin:visual-reading:local",
+          source_type: "visual-reading",
+          title: "Comics",
+          items: [],
+          item_count: 0,
+          library_collections: [
+            {
+              collection_db_id: 1,
+              collection_key: "intent:first",
+              title: "First picks",
+              item_count: 1,
+              origin: "intent_llm",
+              pinned_home: false,
+              match_rules: { item_ids: ["one"] },
+            },
+          ],
+        },
+        hasDirectory: true,
+        isLoading: false,
+        isRefreshing: false,
+        failure: null,
+      },
+      actions: { refresh: vi.fn(async () => undefined) },
+    });
+    mocks.library.mockReturnValue({
+      data: {
+        items,
+        hasContent: true,
+        hasState: true,
+        isLoading: false,
+        isRefreshing: false,
+        failure: null,
+      },
+      actions: { refresh: vi.fn(async () => undefined) },
+    });
+    mocks.getJob.mockResolvedValue({ job: null });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <ComicLibraryScreen />
+      </QueryClientProvider>,
+    );
+
+    expect(
+      screen.UNSAFE_getAllByType("ComicLibraryCard" as never),
+    ).toHaveLength(2);
+    fireEvent.changeText(screen.getByLabelText("Search comics"), "second");
+    expect(
+      screen.UNSAFE_getAllByType("ComicLibraryCard" as never),
+    ).toHaveLength(1);
+    expect(
+      screen.UNSAFE_getByType("ComicLibraryCard" as never).props.item.id,
+    ).toBe("two");
+
+    fireEvent.press(screen.getByLabelText("Clear library search"));
+    fireEvent.press(screen.getByLabelText("First picks, 1 item"));
+    expect(
+      screen.UNSAFE_getAllByType("ComicLibraryCard" as never),
+    ).toHaveLength(1);
+    expect(
+      screen.UNSAFE_getByType("ComicLibraryCard" as never).props.item.id,
+    ).toBe("one");
+    expect(screen.queryByText("Recently read")).toBeNull();
+    expect(screen.queryByText("Problem files")).toBeNull();
+
+    view.unmount();
+    client.clear();
+  });
+
   it("discovers each source once and receives background updates without rescanning the catalog", async () => {
     vi.useFakeTimers();
     const job: ContentOcrJobResponse = {
@@ -91,6 +237,16 @@ describe("ComicLibraryScreen OCR ownership", () => {
       created_at: "2026-09-05T00:00:00Z",
       updated_at: "2026-09-05T00:00:00Z",
     };
+    mocks.collections.mockReturnValue({
+      data: {
+        source: null,
+        hasDirectory: true,
+        isLoading: false,
+        isRefreshing: false,
+        failure: null,
+      },
+      actions: { refresh: vi.fn(async () => undefined) },
+    });
     mocks.library.mockReturnValue({
       data: {
         items: [
@@ -113,7 +269,20 @@ describe("ComicLibraryScreen OCR ownership", () => {
     });
     const view = render(
       <QueryClientProvider client={client}>
-        <ComicLibraryScreen />
+        <ComicLibraryScreen
+          activeInLibraryPager={false}
+          embeddedInLibraryPager
+        />
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(mocks.getJob).not.toHaveBeenCalled();
+
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <ComicLibraryScreen activeInLibraryPager embeddedInLibraryPager />
       </QueryClientProvider>,
     );
     await act(async () => {

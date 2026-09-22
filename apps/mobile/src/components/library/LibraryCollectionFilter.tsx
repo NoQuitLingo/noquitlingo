@@ -1,10 +1,16 @@
 import type { ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useThemedStyles } from "../../../theme/mobileThemeContext";
-import { styles } from "./SourcesScreen.styles";
-import type { LibraryCollectionOption } from "./SourcesScreen.helpers";
+
+import { createThemedStyles } from "../../theme/mobileTheme";
+import { useThemedStyles } from "../../theme/mobileThemeContext";
+import { StyledPressable } from "../ui/StyledPressable";
+
+export type MobileLibraryCollectionOption = {
+  count: number;
+  key: string;
+  label: string;
+};
 
 export function LibraryCollectionFilter({
   action,
@@ -12,16 +18,16 @@ export function LibraryCollectionFilter({
   itemCount,
   onSelect,
   options,
-  resetVersion,
+  resetVersion = 0,
 }: {
   action?: ReactNode;
   activeCollectionKey: string | null;
   itemCount: number;
   onSelect: (collectionKey: string | null) => void;
-  options: Pick<LibraryCollectionOption, "count" | "key" | "label">[];
-  resetVersion: number;
+  options: readonly MobileLibraryCollectionOption[];
+  resetVersion?: number;
 }) {
-  const themedStyles = useThemedStyles(styles);
+  const styles = useThemedStyles(collectionFilterStyles);
   const { formatter, t } = useI18n();
   if (options.length === 0 && !action) return null;
 
@@ -50,31 +56,23 @@ export function LibraryCollectionFilter({
         accessibilityState={{ selected: active }}
         onPress={() => onSelect(key)}
         style={({ pressed }) => [
-          themedStyles.collectionFilterChip,
-          active
-            ? themedStyles.collectionFilterChipActive
-            : themedStyles.collectionFilterChipInactive,
+          styles.chip,
+          active ? styles.chipActive : styles.chipInactive,
           pressed
             ? active
-              ? themedStyles.collectionFilterChipActivePressed
-              : themedStyles.collectionFilterChipPressed
+              ? styles.chipActivePressed
+              : styles.chipPressed
             : null,
         ]}
       >
         <Text
-          style={[
-            themedStyles.collectionFilterLabel,
-            active ? themedStyles.collectionFilterLabelActive : null,
-          ]}
+          style={[styles.label, active ? styles.labelActive : null]}
           numberOfLines={1}
         >
           {label}
         </Text>
         <Text
-          style={[
-            themedStyles.collectionFilterCount,
-            active ? themedStyles.collectionFilterLabelActive : null,
-          ]}
+          style={[styles.count, active ? styles.labelActive : null]}
           numberOfLines={1}
         >
           {formatter.formatNumber(count, {
@@ -87,13 +85,13 @@ export function LibraryCollectionFilter({
   };
 
   return (
-    <View style={themedStyles.collectionFilterSection}>
+    <View style={styles.section}>
       <ScrollView
         key={resetVersion}
         horizontal
         removeClippedSubviews={false}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={themedStyles.collectionFilterContent}
+        contentContainerStyle={styles.content}
         testID={`library-collection-filter-scroll-${resetVersion}`}
       >
         {renderChip({
@@ -101,15 +99,56 @@ export function LibraryCollectionFilter({
           key: null,
           label: t("sources:library.collections.all"),
         })}
-        {options.map((option) =>
-          renderChip({
-            count: option.count,
-            key: option.key,
-            label: option.label,
-          }),
-        )}
+        {options.map((option) => renderChip(option))}
         {action}
       </ScrollView>
     </View>
   );
 }
+
+const collectionFilterStyles = createThemedStyles(({ colors }) => ({
+  chip: {
+    alignItems: "center",
+    borderColor: colors.border.default,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  chipActive: {
+    backgroundColor: colors.action.primaryBg,
+    borderColor: colors.action.primaryBg,
+  },
+  chipActivePressed: {
+    backgroundColor: colors.action.primaryBgPressed,
+  },
+  chipInactive: {
+    backgroundColor: colors.surface.card,
+  },
+  chipPressed: {
+    backgroundColor: colors.surface.cardHover,
+    borderColor: colors.border.hover,
+  },
+  content: {
+    alignItems: "center",
+    gap: 8,
+    paddingEnd: 16,
+  },
+  count: {
+    color: colors.text.muted,
+    fontSize: 12,
+  },
+  label: {
+    color: colors.text.secondary,
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  labelActive: {
+    color: colors.action.primaryFg,
+  },
+  section: {
+    marginBottom: 14,
+  },
+}));

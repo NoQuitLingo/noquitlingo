@@ -32,80 +32,6 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
   sourceSelectorSection: {
     marginBottom: 14,
   },
-  collectionFilterSection: {
-    marginBottom: 14,
-  },
-  collectionFilterContent: {
-    alignItems: "center",
-    gap: 8,
-    paddingEnd: 16,
-  },
-  collectionFilterChip: {
-    alignItems: "center",
-    borderColor: colors.border.default,
-    borderRadius: 999,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 12,
-  },
-  collectionFilterLabel: {
-    color: colors.text.secondary,
-    fontSize: 12,
-    fontWeight: "500",
-  },
-  collectionFilterCount: {
-    color: colors.text.muted,
-    fontSize: 12,
-  },
-  collectionFilterLabelActive: {
-    color: colors.action.primaryFg,
-  },
-  collectionFilterChipPressed: {
-    backgroundColor: colors.surface.cardHover,
-    borderColor: colors.border.hover,
-  },
-  collectionFilterChipActivePressed: {
-    backgroundColor: colors.action.primaryBgPressed,
-  },
-  collectionFilterChipActive: {
-    backgroundColor: colors.action.primaryBg,
-    borderColor: colors.action.primaryBg,
-  },
-  collectionFilterChipInactive: {
-    backgroundColor: colors.surface.card,
-  },
-  librarySearchSection: {
-    marginBottom: 14,
-  },
-  librarySearchShell: {
-    alignItems: "center",
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
-    borderColor: colors.border.default,
-    borderRadius: 16,
-    borderWidth: 1,
-    flexDirection: "row",
-    minHeight: 44,
-    paddingHorizontal: 13,
-    ...shadows.soft,
-  },
-  librarySearchInput: {
-    color: colors.text.primary,
-    flex: 1,
-    fontSize: 14,
-    minHeight: 42,
-    paddingHorizontal: 10,
-    paddingVertical: 0,
-  },
-  librarySearchClearButton: {
-    alignItems: "center",
-    backgroundColor: colors.surface.raised,
-    borderRadius: 999,
-    height: 28,
-    justifyContent: "center",
-    width: 28,
-  },
   sourceSegmentedControl: {
     flexDirection: "row",
     gap: 4,
@@ -150,36 +76,6 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
     paddingHorizontal: 6,
     paddingVertical: 2,
     backgroundColor: colors.surface.canvas,
-  },
-  titleActions: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 8,
-  },
-  uploadIconButton: {
-    alignItems: "center",
-    backgroundColor: colors.surface.card,
-    borderColor: colors.border.default,
-    borderRadius: 999,
-    borderWidth: 1,
-    height: 44,
-    justifyContent: "center",
-    width: 44,
-    ...shadows.soft,
-  },
-  refreshIconButton: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.35),
-    backgroundColor: colors.text.primary,
-    ...shadows.accent,
-  },
-  disabledControl: {
-    opacity: 0.5,
   },
   libraryListContent: {
     paddingBottom: 140,

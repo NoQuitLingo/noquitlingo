@@ -1,32 +1,43 @@
-import { memo, useEffect, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import {
   BookOpen,
-  Headphones,
   MoreHorizontal,
   Pause,
   Play,
   Plus,
-  RefreshCw,
   Trash2,
 } from "lucide-react-native";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
+import { GeneratedCover } from "../../../components/GeneratedCover";
 import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
+import {
+  MobileLibraryCoverSkeleton,
+  MobileLibraryGridSkeleton,
+} from "../../../components/library/MobileLibraryGridSkeleton";
+import { MobileLibraryToolbar } from "../../../components/library/MobileLibraryToolbar";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
-import { SourcesBackButton } from "../../sources/screens/SourcesScreenParts";
 import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
-import { rgbaToken } from "../../../styles/tokens";
+import { motionTokens, rgbaToken } from "../../../styles/tokens";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -35,67 +46,80 @@ import { createThemedStyles } from "../../../theme/mobileTheme";
 
 type AudiobookLibraryContentProps = {
   books: AudiobookLibraryItem[];
+  embeddedInLibraryPager?: boolean;
+  collectionFilter?: ReactNode;
+  itemCount?: number;
   menuBookId?: string | null;
   onAddAudiobook?: () => void;
-  onBack?: () => void;
+  onClearFilters?: () => void;
   onOpenBook: (book: AudiobookLibraryItem) => void;
   onPlayBook: (book: AudiobookLibraryItem) => void;
   onRefresh?: () => void;
   onRequestUnsubscribe?: (book: AudiobookLibraryItem) => void;
+  onSearchQueryChange?: (query: string) => void;
   onToggleMenu?: (bookId: string | null) => void;
   playingBookId?: string | null;
   refreshing?: boolean;
   resolvingBookId?: string | null;
+  searchQuery?: string;
+  unfilteredBookCount?: number;
 };
 
-export function AudiobookLibraryLoadingState() {
-  const { surfaces, colors } = useMobileTheme();
+function AudiobookLibraryShell({
+  children,
+  embeddedInLibraryPager = false,
+}: {
+  children: ReactNode;
+  embeddedInLibraryPager?: boolean;
+}) {
+  const { surfaces } = useMobileTheme();
   const styles = useThemedStyles(audiobookLibraryStyles);
-  const { t } = useI18n();
+
+  if (embeddedInLibraryPager) {
+    return <View style={[surfaces.page, styles.page]}>{children}</View>;
+  }
+
   return (
     <SafeAreaView style={[surfaces.page, styles.page]}>
       <LibraryCategoryNav activeCategory="audiobooks" />
-      <View style={styles.loadingHeader}>
-        <View style={[styles.loadingLine, styles.loadingTitle]} />
-        <View style={[styles.loadingLine, styles.loadingAction]} />
-      </View>
-      <View
-        accessibilityRole="progressbar"
-        accessibilityLabel={t("common:status.loading")}
-        style={styles.loadingGrid}
-      >
-        {Array.from({ length: 4 }, (_, index) => (
-          <View key={index} style={styles.loadingCell}>
-            <View style={styles.loadingCover} />
-            <View style={styles.loadingLine} />
-            <View style={[styles.loadingLine, styles.loadingMetadata]} />
-          </View>
-        ))}
-        <ActivityIndicator
-          color={colors.text.primary}
-          size="small"
-          style={styles.loadingIndicator}
-        />
-      </View>
+      {children}
     </SafeAreaView>
   );
 }
 
+export function AudiobookLibraryLoadingState({
+  embeddedInLibraryPager = false,
+}: {
+  embeddedInLibraryPager?: boolean;
+}) {
+  const styles = useThemedStyles(audiobookLibraryStyles);
+  const { t } = useI18n();
+  return (
+    <AudiobookLibraryShell embeddedInLibraryPager={embeddedInLibraryPager}>
+      <View style={styles.loadingToolbar}>
+        <MobileLibraryToolbar itemCount={null} />
+      </View>
+      <MobileLibraryGridSkeleton
+        label={t("common:status.loading")}
+        style={styles.loadingGrid}
+      />
+    </AudiobookLibraryShell>
+  );
+}
+
 export function AudiobookLibraryErrorState({
-  onBack,
+  embeddedInLibraryPager = false,
   onRetry,
 }: {
-  onBack?: () => void;
+  embeddedInLibraryPager?: boolean;
   onRetry?: () => void;
 }) {
   const { t } = useI18n();
-  const { surfaces } = useMobileTheme();
   const styles = useThemedStyles(audiobookLibraryStyles);
   return (
-    <SafeAreaView style={[surfaces.page, styles.page]}>
-      <LibraryCategoryNav activeCategory="audiobooks" />
+    <AudiobookLibraryShell embeddedInLibraryPager={embeddedInLibraryPager}>
       <View style={styles.pagePadding}>
-        {onBack ? <SourcesBackButton onPress={onBack} /> : null}
+        <MobileLibraryToolbar itemCount={0} />
         <View style={styles.errorState}>
           <Text accessibilityRole="header" style={styles.errorTitle}>
             {t("content:audiobook.unavailable")}
@@ -104,43 +128,50 @@ export function AudiobookLibraryErrorState({
             {t("content:audiobook.loadFailed")}
           </Text>
           {onRetry ? (
-            <TouchableOpacity
+            <StyledPressable
               accessibilityRole="button"
-              style={styles.retryButton}
+              style={({ pressed }) => [
+                styles.retryButton,
+                pressed ? styles.addButtonPressed : null,
+              ]}
               onPress={onRetry}
             >
               <Text style={styles.retryButtonText}>
                 {t("common:actions.retry")}
               </Text>
-            </TouchableOpacity>
+            </StyledPressable>
           ) : null}
         </View>
       </View>
-    </SafeAreaView>
+    </AudiobookLibraryShell>
   );
 }
 
 export function AudiobookLibraryContent({
   books,
+  embeddedInLibraryPager = false,
+  collectionFilter,
+  itemCount = books.length,
   menuBookId = null,
   onAddAudiobook,
-  onBack,
+  onClearFilters,
   onOpenBook,
   onPlayBook,
   onRefresh,
   onRequestUnsubscribe,
+  onSearchQueryChange,
   onToggleMenu,
   playingBookId = null,
   refreshing = false,
   resolvingBookId = null,
+  searchQuery = "",
+  unfilteredBookCount = books.length,
 }: AudiobookLibraryContentProps) {
   const { t } = useI18n();
-  const { surfaces, colors } = useMobileTheme();
   const styles = useThemedStyles(audiobookLibraryStyles);
 
   return (
-    <SafeAreaView style={[surfaces.page, styles.page]}>
-      <LibraryCategoryNav activeCategory="audiobooks" />
+    <AudiobookLibraryShell embeddedInLibraryPager={embeddedInLibraryPager}>
       <FlatList
         data={books}
         numColumns={2}
@@ -153,56 +184,29 @@ export function AudiobookLibraryContent({
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
           <View>
-            {onBack ? <SourcesBackButton onPress={onBack} /> : null}
-            <View style={styles.header}>
-              <View style={styles.headerCopy}>
-                <Text accessibilityRole="header" style={styles.heading}>
-                  {t("content:audiobook.title")}
-                </Text>
-                <Text style={styles.headerDescription}>
-                  {t("content:audiobook.emptyHint")}
-                </Text>
-              </View>
-              <View style={styles.headerActions}>
-                {onAddAudiobook ? (
-                  <StyledPressable
-                    accessibilityRole="button"
-                    onPress={onAddAudiobook}
-                    style={({ pressed }) => [
-                      styles.addButton,
-                      pressed ? styles.addButtonPressed : null,
-                    ]}
-                  >
-                    <Plus color={colors.action.primaryFg} size={17} />
-                    <Text style={styles.addButtonText}>
-                      {t("content:audiobook.addAudiobook")}
-                    </Text>
-                  </StyledPressable>
-                ) : null}
-                {onRefresh ? (
-                  <StyledPressable
-                    accessibilityLabel={t("common:actions.refresh")}
-                    accessibilityRole="button"
-                    disabled={refreshing}
-                    onPress={onRefresh}
-                    style={({ pressed }) => [
-                      styles.refreshButton,
-                      refreshing ? styles.disabled : null,
-                      pressed ? styles.refreshButtonPressed : null,
-                    ]}
-                  >
-                    {refreshing ? (
-                      <ActivityIndicator
-                        color={colors.text.primary}
-                        size="small"
-                      />
-                    ) : (
-                      <RefreshCw color={colors.text.primary} size={18} />
-                    )}
-                  </StyledPressable>
-                ) : null}
-              </View>
-            </View>
+            <MobileLibraryToolbar
+              addAction={
+                onAddAudiobook
+                  ? {
+                      accessibilityLabel: t("content:audiobook.addAudiobook"),
+                      onPress: onAddAudiobook,
+                    }
+                  : undefined
+              }
+              itemCount={itemCount}
+              isRefreshPending={refreshing}
+              onRefresh={onRefresh}
+              search={
+                onSearchQueryChange && unfilteredBookCount > 0
+                  ? {
+                      noun: t("sources:library.searchNouns.audiobook"),
+                      onChange: onSearchQueryChange,
+                      query: searchQuery,
+                    }
+                  : undefined
+              }
+            />
+            {collectionFilter}
           </View>
         }
         renderItem={({ item, index }) => (
@@ -227,10 +231,96 @@ export function AudiobookLibraryContent({
           />
         )}
         ListEmptyComponent={
-          <AudiobookLibraryEmptyState onAddAudiobook={onAddAudiobook} />
+          unfilteredBookCount > 0 ? (
+            <AudiobookLibraryFilteredEmptyState onShowAll={onClearFilters} />
+          ) : (
+            <AudiobookLibraryEmptyState onAddAudiobook={onAddAudiobook} />
+          )
         }
       />
-    </SafeAreaView>
+    </AudiobookLibraryShell>
+  );
+}
+
+/** Keyed by item/artwork identity by the card; a recycled row must not inherit
+ * display readiness or late callbacks from its previous native image. */
+function AudiobookLibraryCover({
+  coverUrl,
+  imagePriority,
+  title,
+}: {
+  coverUrl?: string;
+  imagePriority?: "high";
+  title: string;
+}) {
+  const [displayState, setDisplayState] = useState<
+    "loading" | "displayed" | "unavailable"
+  >(coverUrl ? "loading" : "unavailable");
+  const loading = displayState === "loading";
+  const placeholderOpacity = useSharedValue(1);
+  const placeholderStyle = useAnimatedStyle(() => ({
+    opacity: placeholderOpacity.value,
+  }));
+  const handleDisplay = useCallback(() => setDisplayState("displayed"), []);
+  const handleUnavailable = useCallback(
+    () => setDisplayState("unavailable"),
+    [],
+  );
+  const handleSettled = useCallback(
+    () =>
+      setDisplayState((current) =>
+        current === "loading" ? "unavailable" : current,
+      ),
+    [],
+  );
+
+  useEffect(() => {
+    if (loading) return;
+    placeholderOpacity.value = withTiming(0, {
+      duration: motionTokens.duration.standard,
+      easing: Easing.out(Easing.cubic),
+      reduceMotion: ReduceMotion.System,
+    });
+    const subscription = AppState.addEventListener("change", () => {
+      // Keep a settled cover revealed after Fabric restores retained views.
+      cancelAnimation(placeholderOpacity);
+      placeholderOpacity.value = 0;
+    });
+    return () => {
+      subscription.remove();
+      cancelAnimation(placeholderOpacity);
+    };
+  }, [loading, placeholderOpacity]);
+
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {displayState === "unavailable" ? (
+        <GeneratedCover glyph={title.charAt(0)} kind="audio" title={title} />
+      ) : null}
+      {coverUrl ? (
+        <CachedCoverImage
+          accessibilityIgnoresInvertColors
+          contentFit="cover"
+          onDisplay={handleDisplay}
+          onError={handleUnavailable}
+          onSettled={handleSettled}
+          priority={imagePriority}
+          recyclingKey={coverUrl}
+          source={{ uri: coverUrl }}
+          style={StyleSheet.absoluteFill}
+          transition={0}
+        />
+      ) : null}
+      <Animated.View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, placeholderStyle]}
+        testID="audiobook-cover-placeholder"
+      >
+        <MobileLibraryCoverSkeleton />
+      </Animated.View>
+    </View>
   );
 }
 
@@ -259,7 +349,6 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(audiobookLibraryStyles);
   const coverUrl = resolveSourceListCoverUrl(item);
-  const [coverFailed, setCoverFailed] = useState(false);
   const trackCount = Math.max(0, item.track_count ?? 0);
   const canUnsubscribe =
     item.source_kind === "rss" &&
@@ -276,8 +365,6 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
   ]
     .filter(Boolean)
     .join(" · ");
-
-  useEffect(() => setCoverFailed(false), [coverUrl]);
 
   return (
     <View style={styles.gridCell}>
@@ -301,24 +388,12 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
             pressed ? styles.coverPressed : null,
           ]}
         >
-          <View style={styles.generatedCover}>
-            <Headphones color={colors.text.muted} size={34} />
-            <Text numberOfLines={3} style={styles.generatedCoverTitle}>
-              {item.title}
-            </Text>
-          </View>
-          {coverUrl && !coverFailed ? (
-            <CachedCoverImage
-              accessibilityIgnoresInvertColors
-              contentFit="cover"
-              onError={() => setCoverFailed(true)}
-              priority={imagePriority}
-              recyclingKey={coverUrl}
-              source={{ uri: coverUrl }}
-              style={StyleSheet.absoluteFill}
-              transition={0}
-            />
-          ) : null}
+          <AudiobookLibraryCover
+            key={JSON.stringify([item.id, coverUrl])}
+            coverUrl={coverUrl}
+            imagePriority={imagePriority}
+            title={item.title}
+          />
 
           {trackCount > 0 ? (
             <View style={styles.trackBadge}>
@@ -394,20 +469,52 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
         <Text numberOfLines={2} style={styles.bookTitle}>
           {item.title}
         </Text>
-        {item.author ? (
-          <Text numberOfLines={1} style={styles.author}>
-            {item.author}
-          </Text>
-        ) : null}
-        {metadata ? (
-          <Text numberOfLines={2} style={styles.metadata}>
-            {metadata}
-          </Text>
-        ) : null}
+        <Text numberOfLines={1} style={styles.author}>
+          {item.author || " "}
+        </Text>
+        <Text numberOfLines={1} style={styles.metadata}>
+          {metadata || " "}
+        </Text>
       </StyledPressable>
     </View>
   );
 });
+
+export function AudiobookLibraryFilteredEmptyState({
+  onShowAll,
+}: {
+  onShowAll?: () => void;
+}) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  const styles = useThemedStyles(audiobookLibraryStyles);
+  const noun = t("sources:library.searchNouns.audiobook");
+  return (
+    <View style={styles.emptyState}>
+      <BookOpen color={colors.text.muted} size={42} />
+      <Text accessibilityRole="header" style={styles.emptyTitle}>
+        {t("sources:library.search.noneTitle", { noun })}
+      </Text>
+      <Text style={styles.emptyMessage}>
+        {t("sources:library.search.noneMessage")}
+      </Text>
+      {onShowAll ? (
+        <StyledPressable
+          accessibilityRole="button"
+          onPress={onShowAll}
+          style={({ pressed }) => [
+            styles.showAllButton,
+            pressed ? styles.refreshButtonPressed : null,
+          ]}
+        >
+          <Text style={styles.showAllButtonText}>
+            {t("sources:library.actions.showAll")}
+          </Text>
+        </StyledPressable>
+      ) : null}
+    </View>
+  );
+}
 
 export function AudiobookLibraryEmptyState({
   onAddAudiobook,
@@ -450,16 +557,6 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
     borderColor: colors.border.strong,
     borderWidth: 1,
   },
-  addButton: {
-    alignItems: "center",
-    backgroundColor: colors.action.primaryBg,
-    borderRadius: 999,
-    flexDirection: "row",
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 13,
-    ...shadows.accent,
-  },
   addButtonPressed: { backgroundColor: colors.action.primaryBgPressed },
   addButtonText: {
     color: colors.action.primaryFg,
@@ -469,6 +566,7 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
   author: {
     color: colors.text.secondary,
     fontSize: 12,
+    height: 17,
     lineHeight: 17,
     marginTop: 3,
   },
@@ -476,8 +574,8 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
     color: colors.text.primary,
     fontSize: 14,
     fontWeight: "700",
+    height: 38,
     lineHeight: 19,
-    minHeight: 38,
   },
   coverButton: {
     aspectRatio: 2 / 3,
@@ -511,7 +609,6 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
   coverMenuButtonPressed: { backgroundColor: colors.surface.cardHover },
   coverPressed: { opacity: 0.84 },
   coverShell: { position: "relative" },
-  disabled: { opacity: 0.5 },
   emptyAddButton: {
     alignItems: "center",
     backgroundColor: colors.action.primaryBg,
@@ -567,107 +664,38 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
     fontWeight: "700",
     textAlign: "center",
   },
-  generatedCover: {
-    ...StyleSheet.absoluteFill,
-    alignItems: "center",
-    backgroundColor: colors.surface.subtle,
-    justifyContent: "center",
-    padding: 18,
-  },
-  generatedCoverTitle: {
-    color: colors.text.secondary,
-    fontSize: 12,
-    fontWeight: "700",
-    lineHeight: 17,
-    marginTop: 12,
-    textAlign: "center",
-  },
   gridCell: { flex: 1, maxWidth: "48%", minWidth: 0 },
   gridRow: { gap: 13, marginBottom: 18 },
-  header: {
-    alignItems: "flex-start",
-    flexDirection: "row",
-    gap: 12,
-    justifyContent: "space-between",
-    marginBottom: 24,
-  },
-  headerActions: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 8,
-  },
-  headerCopy: { flex: 1, minWidth: 0 },
-  headerDescription: {
-    color: colors.text.muted,
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 6,
-  },
-  heading: {
-    color: colors.text.primary,
-    fontFamily: "Merriweather-Bold",
-    fontSize: 29,
-    fontWeight: "700",
-    lineHeight: 36,
-  },
   listContent: {
     flexGrow: 1,
     paddingBottom: 142,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingTop: 16,
   },
-  loadingAction: { height: 42, width: 100 },
-  loadingCell: {
-    flexBasis: "47%",
-    flexGrow: 1,
-    gap: 9,
-    maxWidth: "48%",
-  },
-  loadingCover: {
-    aspectRatio: 2 / 3,
-    backgroundColor: colors.surface.raised,
-    borderRadius: 14,
-  },
   loadingGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 14,
-    paddingHorizontal: 18,
-    position: "relative",
+    paddingHorizontal: 16,
   },
-  loadingHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    padding: 18,
+  loadingToolbar: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
   },
-  loadingIndicator: {
-    left: "50%",
-    position: "absolute",
-    top: 80,
-  },
-  loadingLine: {
-    backgroundColor: colors.surface.raised,
-    borderRadius: 8,
-    height: 14,
-  },
-  loadingMetadata: { height: 11, width: "64%" },
-  loadingTitle: { height: 32, width: 152 },
   metadata: {
     color: colors.text.muted,
     fontSize: 11,
+    height: 16,
     lineHeight: 16,
     marginTop: 5,
   },
   metadataButton: {
     borderRadius: 9,
+    height: 86,
     marginTop: 10,
-    minHeight: 72,
+    overflow: "hidden",
     padding: 2,
   },
   metadataPressed: { backgroundColor: colors.surface.subtle },
   page: { backgroundColor: colors.surface.canvas, flex: 1 },
-  pagePadding: { flex: 1, paddingHorizontal: 18, paddingTop: 16 },
+  pagePadding: { flex: 1, paddingHorizontal: 16, paddingTop: 16 },
   playBadge: {
     alignItems: "center",
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.92),
@@ -681,17 +709,6 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
     right: 9,
     width: 38,
   },
-  refreshButton: {
-    alignItems: "center",
-    backgroundColor: colors.surface.card,
-    borderColor: colors.border.default,
-    borderRadius: 999,
-    borderWidth: 1,
-    height: 44,
-    justifyContent: "center",
-    width: 44,
-    ...shadows.soft,
-  },
   refreshButtonPressed: { backgroundColor: colors.surface.cardHover },
   retryButton: {
     backgroundColor: colors.action.primaryBg,
@@ -704,6 +721,21 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
   retryButtonText: {
     color: colors.action.primaryFg,
     fontSize: 14,
+    fontWeight: "700",
+  },
+  showAllButton: {
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
+    borderRadius: 999,
+    borderWidth: 1,
+    justifyContent: "center",
+    marginTop: 18,
+    minHeight: 44,
+    paddingHorizontal: 18,
+  },
+  showAllButtonText: {
+    color: colors.text.primary,
+    fontSize: 13,
     fontWeight: "700",
   },
   trackBadge: {

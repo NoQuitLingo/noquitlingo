@@ -276,6 +276,7 @@ vi.mock("lucide-react-native", () => {
     Images: Icon,
     Info: Icon,
     MoreHorizontal: Icon,
+    Plus: Icon,
     Radio: Icon,
     RefreshCw: Icon,
     Search: Icon,
@@ -589,7 +590,7 @@ describe("BooksLibraryScreen", () => {
     });
   };
 
-  it("keeps the four Library categories available before the first directory response", async () => {
+  it("keeps the three Library categories available before the first directory response", async () => {
     let resolveDirectory!: (value: typeof localLibrary) => void;
     sourcesScreenMocks.getLocalSourceLibrary.mockImplementationOnce(
       () =>
@@ -604,16 +605,14 @@ describe("BooksLibraryScreen", () => {
       screen.getByLabelText("Books").props.accessibilityState.selected,
     ).toBe(true);
     expect(screen.getByLabelText("Audiobooks")).toBeTruthy();
-    expect(screen.getByLabelText("Podcasts")).toBeTruthy();
     expect(screen.getByLabelText("Comics")).toBeTruthy();
+    expect(screen.queryByLabelText("Podcasts")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Audiobooks"));
-    fireEvent.press(screen.getByLabelText("Podcasts"));
     fireEvent.press(screen.getByLabelText("Comics"));
     expect(sourcesScreenMocks.replace.mock.calls).toEqual([
-      ["/audiobook"],
-      ["/podcast"],
-      ["/comic"],
+      ["/(tabs)/library?category=audiobooks"],
+      ["/(tabs)/library?category=comics"],
     ]);
 
     await act(async () => resolveDirectory(localLibrary));
@@ -636,6 +635,7 @@ describe("BooksLibraryScreen", () => {
   it("opens the global upload picker from the Books header", async () => {
     await renderSourcesScreen();
 
+    expect(screen.getByText("Add")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Add files"));
 
     expect(sourcesScreenMocks.chooseContentUploadFiles).toHaveBeenCalledOnce();
@@ -1234,7 +1234,7 @@ describe("BooksLibraryScreen", () => {
   it("refreshes the reading shelf scope when PDF items are present", async () => {
     await renderSourcesScreen();
 
-    fireEvent.press(screen.getByLabelText("Refresh Shelf"));
+    fireEvent.press(screen.getByLabelText("Refresh"));
 
     await act(async () => {
       await Promise.resolve();
@@ -1902,7 +1902,7 @@ describe("BooksLibraryScreen", () => {
     });
     expect(cacheFixture.request).toHaveBeenCalledTimes(3);
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Refresh Shelf"));
+      fireEvent.press(screen.getByLabelText("Refresh"));
     });
     expect(getActiveNativeNotice()?.message).toEqual(
       message("common:refreshFailures.library"),

@@ -45,7 +45,9 @@ Remove the `/sources` route. Do not redirect it.
 
 ### Mobile shell
 
-The bottom tab is `Library`, implemented by `/(tabs)/library`, and opens Books. Audiobooks, Podcasts, and Comics remain domain-owned stack routes and currently expose the mobile Library category control. Promoting Podcasts in this change is Web/Desktop-only; Mobile parity requires a separate navigation decision rather than silently adding a bottom tab.
+The bottom navigation places `Podcasts` immediately after `Library`. `Library`, implemented by `/(tabs)/library`, opens Books and retains the Books, Audiobooks, and Comics roots in one native horizontal pager without leaving the selected bottom tab. A press or left/right swipe changes category without remounting a shelf; inactive panes remain mounted but non-interactive and hidden from accessibility. The `category` route parameter is an entry/deep-link command rather than in-hub selection state or a choice of which root is mounted. Presses and swipes stay local instead of round-tripping through route params. The `/podcast` root is hosted by the Podcast tab. Audiobook and Comic data, actions, and descendant routes remain domain-owned.
+
+Books, Audiobooks, and Comics use the same compact root pattern: the same shared pager/tab treatment as Podcast and a 16-point content rail, no root Back action or repeated visible hero title, then item summary, search, actions, collection filters, and a two-column cover shelf where applicable. Their cold-loading cover cards share one skeleton geometry so changing category does not visually substitute a different placeholder. Books and Audiobooks use the shared icon-plus-`Add` action. Comics does not expose Add until a supported comic upload flow exists. Comic progress is expressed as page position text, not a second progress bar, and start/resume actions are not repeated below the cover; safe domain status or problem copy belongs on the cover.
 
 Remove `/(tabs)/sources`, `/sources`, `tabSources`, and related route aliases. Callers use `tabLibrary` or the relevant domain route directly.
 
@@ -71,9 +73,9 @@ It keeps book search, pagination, indexing state, Reading and Sentence Study ent
 
 ### Audiobooks
 
-The unified audiobook library remains authoritative. It includes local/operator entries, RSS subscriptions, retained downloads where supported, add-file and add-RSS flows, playback, and unsubscribe behavior.
+The unified audiobook library remains authoritative. It includes local/operator entries, RSS subscriptions, retained downloads where supported, add-file and add-RSS flows, playback, unsubscribe behavior, client-side metadata search, and account-scoped collection filtering for local indexed audiobooks.
 
-The local-source audiobook shelf is not a user-facing audiobook library.
+The local-source audiobook shelf is not a user-facing audiobook library. RSS entries remain in All/search and outside local indexed collection membership.
 
 ### Podcasts
 
@@ -81,7 +83,7 @@ The Podcast hub remains authoritative for subscriptions, discovery, imports, dow
 
 ### Comics
 
-The Comic library remains authoritative for the indexed comic catalog, progress, OCR, and refresh behavior. Scanner or import provenance is secondary metadata rather than a separate Comics Sources product.
+The Comic library remains authoritative for the indexed comic catalog, progress, OCR, and refresh behavior. It projects account-scoped local collection metadata over the domain catalog and supports client-side title/format search without replacing that catalog. Scanner or import provenance is secondary metadata rather than a separate Comics Sources product.
 
 ## Architecture Rules
 
@@ -120,10 +122,12 @@ Learning-mode copy may still use `visual reading`, and technical error copy may 
 
 Add or update behavior coverage for:
 
-- Web Library navigation exposes exactly Books, Audiobooks, and Comics; the Web top navigation exposes Podcasts immediately after Library.
-- Mobile Library navigation remains unchanged until a separate parity decision.
-- The Library tab opens Books and the Podcasts tab opens `/podcast`.
-- Home category headers route to `/library`, `/audiobook`, `/podcast`, and `/comic` rather than nested Home views.
+- Web and Mobile Library category navigation exposes exactly Books, Audiobooks, and Comics; each global navigation places Podcasts immediately after Library.
+- The Mobile Library tab opens Books, retains all three category roots, supports tab presses and horizontal swipes without remounting them, and uses one shared cover-grid loading skeleton; the Podcasts tab hosts `/podcast`.
+- Mobile Books and Audiobooks share the icon-plus-`Add` action; Comics has no Add action until comic upload is supported.
+- Mobile Audiobooks and Comics expose search and account-scoped collection filtering over their domain-owned catalogs.
+- Mobile comic cards use one aligned cover grid, place safe status/problem copy on the cover, and omit redundant progress bars and start/resume actions.
+- Home category headers route to the Books/Audiobooks/Comics states of `/(tabs)/library` or to the top-level `/podcast` tab rather than nested Home views.
 - The Audiobook hub shows RSS subscriptions and local entries from its unified read model.
 - The Books library requests only `builtin:reading:local` and has no Audio or Comics shelf selector.
 - Former `/sources` routes and route helpers are absent.

@@ -1,12 +1,11 @@
 import { useCallback } from "react";
-import { I18nManager, ScrollView, StyleSheet, Text, View } from "react-native";
+import { I18nManager, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   BookOpen,
   Headphones,
   Images,
-  Radio,
   type LucideIcon,
 } from "lucide-react-native";
 
@@ -18,7 +17,7 @@ import {
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
 
-export type LibraryCategoryId = "books" | "audiobooks" | "podcasts" | "comics";
+export type LibraryCategoryId = "books" | "audiobooks" | "comics";
 
 type LibraryCategory = {
   id: LibraryCategoryId;
@@ -26,7 +25,6 @@ type LibraryCategory = {
   messageId:
     | "navigation:dashboard.collections.reading.title"
     | "navigation:dashboard.collections.audiobook.title"
-    | "navigation:dashboard.collections.podcast.title"
     | "navigation:dashboard.collections.visualReading.title";
   path: string;
 };
@@ -43,12 +41,6 @@ export const MOBILE_LIBRARY_CATEGORIES: readonly LibraryCategory[] = [
     Icon: Headphones,
     messageId: "navigation:dashboard.collections.audiobook.title",
     path: mobileRoutes.audiobookLibrary(),
-  },
-  {
-    id: "podcasts",
-    Icon: Radio,
-    messageId: "navigation:dashboard.collections.podcast.title",
-    path: mobileRoutes.podcastRoot(),
   },
   {
     id: "comics",
@@ -83,6 +75,7 @@ export function LibraryCategoryNav({
     >
       <ScrollView
         horizontal
+        style={styles.tabBar}
         contentContainerStyle={[
           styles.content,
           I18nManager.isRTL ? styles.contentRtl : null,
@@ -103,14 +96,14 @@ export function LibraryCategoryNav({
               onPress={() => openCategory(category)}
               style={({ pressed }) => [
                 styles.category,
-                active ? styles.categoryActive : styles.categoryInactive,
+                I18nManager.isRTL ? styles.categoryRtl : null,
                 pressed ? styles.categoryPressed : null,
               ]}
               testID={`mobile-library-category-${category.id}`}
             >
               <category.Icon
-                color={active ? colors.action.primaryFg : colors.text.secondary}
-                size={16}
+                color={active ? colors.text.primary : colors.text.muted}
+                size={14}
               />
               <Text
                 numberOfLines={1}
@@ -118,6 +111,13 @@ export function LibraryCategoryNav({
               >
                 {label}
               </Text>
+              {active ? (
+                <View
+                  pointerEvents="none"
+                  style={styles.indicator}
+                  testID={`mobile-library-category-${category.id}-indicator`}
+                />
+              ) : null}
             </StyledPressable>
           );
         })}
@@ -129,47 +129,49 @@ export function LibraryCategoryNav({
 const categoryNavStyles = createThemedStyles(({ colors }) => ({
   category: {
     alignItems: "center",
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
-    gap: 7,
+    flexShrink: 0,
+    gap: 6,
     minHeight: 44,
-    paddingHorizontal: 14,
-  },
-  categoryActive: {
-    backgroundColor: colors.action.primaryBg,
-    borderColor: colors.action.primaryBg,
-  },
-  categoryInactive: {
-    backgroundColor: colors.surface.card,
-    borderColor: colors.border.default,
+    paddingHorizontal: 12,
   },
   categoryPressed: {
-    backgroundColor: colors.surface.cardHover,
+    opacity: 0.65,
+  },
+  categoryRtl: {
+    flexDirection: "row-reverse",
   },
   content: {
+    direction: "ltr",
     flexDirection: "row",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
   },
   contentRtl: {
     flexDirection: "row-reverse",
   },
+  indicator: {
+    backgroundColor: colors.action.primaryBg,
+    bottom: 0,
+    height: 2,
+    left: 0,
+    position: "absolute",
+    right: 0,
+  },
   labelActive: {
-    color: colors.action.primaryFg,
-    fontSize: 13,
+    color: colors.text.primary,
+    fontSize: 12,
     fontWeight: "700",
   },
   labelInactive: {
-    color: colors.text.secondary,
-    fontSize: 13,
+    color: colors.text.muted,
+    fontSize: 12,
     fontWeight: "700",
   },
   shell: {
-    backgroundColor: colors.surface.canvas,
-    borderBottomColor: colors.border.default,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     flexShrink: 0,
+  },
+  tabBar: {
+    direction: "ltr",
+    flexGrow: 0,
+    marginHorizontal: 16,
   },
 }));

@@ -54,7 +54,8 @@ export const mobileRoutes = Object.freeze({
   performanceAnalyticsDebug: () => "/performance/analytics-debug",
   designSystem: () => "/debug/design-system",
   tabHome: () => tabNavigatorRoutes.home,
-  tabLibrary: () => tabNavigatorRoutes.library,
+  tabLibrary: (query?: Record<string, RouteQueryValue>) =>
+    withQuery(tabNavigatorRoutes.library, query),
   tabReview: (query?: Record<string, RouteQueryValue>) =>
     withQuery(tabNavigatorRoutes.review, query),
   tabSettings: () => tabNavigatorRoutes.settings,
@@ -83,13 +84,15 @@ export const mobileRoutes = Object.freeze({
       ...(returnTo ? { returnTo } : {}),
     },
   }),
-  audiobookLibrary: () => "/audiobook",
+  audiobookLibrary: () =>
+    withQuery(tabNavigatorRoutes.library, { category: "audiobooks" }),
   audiobookDetail: (bookId: string) => `/audiobook/${toPathSegment(bookId)}`,
   audiobookNowPlaying: (bookId: string) =>
     `/audiobook/listen/${toPathSegment(bookId)}`,
   audiobookPlayer: (bookId: string) =>
     `/player/audiobook/${toPathSegment(bookId)}`,
-  visualReadingLibrary: () => "/comic",
+  visualReadingLibrary: () =>
+    withQuery(tabNavigatorRoutes.library, { category: "comics" }),
   comicReader: (itemId: string) => `/comic/${toPathSegment(itemId)}`,
   pdfReader: (itemId: string) => `/pdf/${toPathSegment(itemId)}`,
   visualPdfReader: (itemId: string) => `/pdf-visual/${toPathSegment(itemId)}`,
@@ -113,6 +116,7 @@ const tabNavigatorPublicPaths = new Set<string>([
   "/",
   "/nav",
   "/library",
+  "/podcast",
   "/stats",
   "/settings",
 ]);

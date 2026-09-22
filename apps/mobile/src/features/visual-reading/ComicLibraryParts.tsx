@@ -1,23 +1,22 @@
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import { CachedCoverImage } from "../../components/CachedCoverImage";
-import { ScanText } from "lucide-react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { AlertTriangle, Images, ScanText } from "lucide-react-native";
 import { type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   deriveVisualReadingCardState,
   getVisualReadingProblemReason,
   getVisualReadingProgressInfo,
-  type VisualReadingCardState,
   type VisualReadingProblemReason,
 } from "@lumoralingo/shared";
 
+import { CachedCoverImage } from "../../components/CachedCoverImage";
+import { StyledPressable } from "../../components/ui/StyledPressable";
 import { rgbaToken } from "../../styles/tokens";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
 import { isProtectedAssetUrl, resolveAssetUrl } from "../../utils/navHelpers";
 import type {
   ComicCatalogItemWithProgress,
@@ -28,27 +27,6 @@ import {
   isActiveOcrJob,
   type ComicOcrJobLabelState,
 } from "./comicOcrJobState";
-import {
-  useMobileTheme,
-  useThemedStyles,
-} from "../../theme/mobileThemeContext";
-import { createThemedStyles } from "../../theme/mobileTheme";
-
-const styles = createThemedStyles(({ colors }) => ({
-  coverFallback: {
-    backgroundColor: rgbaToken(colors.action.secondaryBgRgb, 0.16),
-  },
-  problemBadge: {
-    backgroundColor: rgbaToken(colors.status.warningRgb, 0.1),
-    borderColor: rgbaToken(colors.status.warningRgb, 0.35),
-  },
-  progressTrack: {
-    backgroundColor: colors.surface.raised,
-  },
-  progressFill: {
-    backgroundColor: colors.action.primaryBg,
-  },
-}));
 
 const getComicItemId = (item: ComicCatalogItemWithProgress) =>
   String(item.id || item.filename || "").trim();
@@ -57,13 +35,6 @@ const getComicFormatLabel = (item: ComicCatalogItemWithProgress) =>
   String(item.format || "zip")
     .trim()
     .toUpperCase();
-
-const STATE_MESSAGE_KEYS: Record<VisualReadingCardState, MessageKey> = {
-  continue: "content:comic.states.continue",
-  new: "content:comic.states.new",
-  completed: "content:comic.states.completed",
-  unreadable: "content:comic.states.unreadable",
-};
 
 const PROBLEM_MESSAGE_KEYS: Record<VisualReadingProblemReason, MessageKey> = {
   missing_file: "content:comic.problems.missingFile",
@@ -100,13 +71,13 @@ export function ComicLibraryCard({
   onStartOcrJob: (item: ComicCatalogItemWithProgress) => void;
 }) {
   const { formatter, t } = useI18n();
-  const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
-  const themedStyles = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
+  const styles = useThemedStyles(comicCardStyles);
   const title = String(
     item.title || item.filename || t("content:comic.untitled"),
   ).trim();
   const itemId = getComicItemId(item);
-  const pageCount = Number(item.page_count || 0);
+  const pageCount = Math.max(0, Number(item.page_count || 0));
   const state = deriveVisualReadingCardState(item);
   const problemReason = getVisualReadingProblemReason(item);
   const problemText = problemReason
@@ -119,10 +90,15 @@ export function ComicLibraryCard({
         total: formatter.formatNumber(progress.pageCount),
       })
     : null;
+  const lastRead = item.progress?.updated_at
+    ? formatter.formatInstant(item.progress.updated_at, {
+        month: "short",
+        day: "numeric",
+      })
+    : null;
   const coverUrl = resolveAssetUrl(item.thumbnail_url);
-  // Durable identity must stay credential-free. The scoped cover transport
-  // resolves current auth itself; headers are only a direct-network fallback.
-  // A token refresh must not prevent an already cached cover from displaying.
+  // Durable identity stays credential-free; the scoped cover owner handles its
+  // retained file first and these headers only support a live network fallback.
   const imageSource = coverUrl
     ? {
         uri: coverUrl,
@@ -133,10 +109,6 @@ export function ComicLibraryCard({
     : undefined;
   const canOpen = Boolean(itemId) && state !== "unreadable";
   const isOcrBusy = Boolean(isStartingOcrJob) || isActiveOcrJob(ocrJob);
-  const ocrProgressPercent = Math.max(
-    0,
-    Math.min(100, Math.round(ocrJob?.progress_percent || 0)),
-  );
   const ocrLabelState = getOcrJobLabelState(ocrJob);
   const ocrLabel = ocrLabelState
     ? t(OCR_JOB_MESSAGE_KEYS[ocrLabelState.kind], {
@@ -148,168 +120,230 @@ export function ComicLibraryCard({
             : undefined,
       })
     : null;
+  const visibleOcrStatus = ocrJob || isStartingOcrJob ? ocrLabel : null;
+  const formatLabel = getComicFormatLabel(item);
 
   return (
-    <TouchableOpacity
-      activeOpacity={canOpen ? 0.82 : 1}
-      className="mb-3 rounded-3xl border bg-surface-card p-3"
-      style={[surfaces.card, nativeWindFallbacks.borderDefault]}
-      onPress={() => {
-        if (canOpen) onOpen(item);
-      }}
-    >
-      <View className="flex-row gap-3">
-        <View
-          className="h-32 w-24 overflow-hidden rounded-2xl"
-          style={themedStyles.coverFallback}
-        >
-          {imageSource ? (
-            <CachedCoverImage
-              source={imageSource}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-            />
-          ) : null}
-        </View>
-
-        <View className="min-w-0 flex-1 py-1">
-          <View className="flex-row items-start justify-between gap-2">
-            <View className="min-w-0 flex-1">
-              <Text
-                className="text-text-primary text-base font-bold"
-                numberOfLines={2}
-              >
-                {title}
-              </Text>
-              <Text className="text-text-muted mt-1 text-xs" numberOfLines={1}>
-                {problemText
-                  ? t("content:comic.unreadableArchive")
-                  : state === "completed"
-                    ? t("content:comic.states.completed")
-                    : t("content:comic.pageCount", {
-                        count: pageCount,
-                        formattedCount: formatter.formatNumber(pageCount),
-                      })}
-              </Text>
-            </View>
-            {item.progressKnown !== false || state === "unreadable" ? (
-              <View
-                className="rounded-full border px-2 py-1"
-                style={
-                  problemText
-                    ? themedStyles.problemBadge
-                    : nativeWindFallbacks.borderDefault
-                }
-              >
-                <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                  {t(STATE_MESSAGE_KEYS[state])}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          <Text
-            className="text-text-muted mt-3 text-xs leading-5"
-            numberOfLines={2}
-          >
-            {problemText ||
-              progressLabel ||
-              t("content:comic.formatDescription", {
-                format: getComicFormatLabel(item),
-              })}
+    <View style={styles.card}>
+      <StyledPressable
+        accessibilityLabel={problemText ? `${title}. ${problemText}` : title}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !canOpen }}
+        disabled={!canOpen}
+        onPress={() => onOpen(item)}
+        style={({ pressed }) => [
+          styles.cover,
+          !canOpen ? styles.coverDisabled : null,
+          pressed ? styles.coverPressed : null,
+        ]}
+      >
+        <View style={styles.coverFallback}>
+          <Images color={colors.text.muted} size={34} />
+          <Text numberOfLines={3} style={styles.coverFallbackTitle}>
+            {title}
           </Text>
-
-          {progress && state === "continue" ? (
-            <View className="mt-3">
-              <View className="flex-row items-center justify-between">
-                <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                  {progressLabel}
-                </Text>
-                <Text className="text-text-muted text-[11px] font-semibold">
-                  {formatter.formatNumber(progress.percent / 100, {
-                    style: "percent",
-                  })}
-                </Text>
-              </View>
-              <View
-                className="mt-1 h-1.5 overflow-hidden rounded-full"
-                style={themedStyles.progressTrack}
-              >
-                <View
-                  className="h-full rounded-full"
-                  style={[
-                    themedStyles.progressFill,
-                    { width: `${Math.max(progress.percent, 4)}%` },
-                  ]}
-                />
-              </View>
-            </View>
-          ) : null}
-
-          {canOpen ? (
-            <View className="mt-auto pt-3">
-              <Text className="text-text-primary text-xs font-bold uppercase">
-                {t(
-                  item.progressKnown === false
-                    ? "common:actions.continue"
-                    : state === "completed"
-                      ? "content:comic.actions.reread"
-                      : state === "continue"
-                        ? "content:comic.actions.resume"
-                        : "content:comic.actions.startReader",
-                )}
-              </Text>
-              <TouchableOpacity
-                accessibilityLabel={t("content:comic.startOcr", { title })}
-                className="mt-2 flex-row items-center self-start rounded-full border border-border-default bg-surface-raised px-3 py-2"
-                style={nativeWindFallbacks.borderDefault}
-                disabled={isOcrBusy}
-                onPress={(event) => {
-                  event.stopPropagation();
-                  onStartOcrJob(item);
-                }}
-              >
-                {isOcrBusy ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={colors.text.secondary}
-                  />
-                ) : (
-                  <ScanText size={13} color={colors.text.secondary} />
-                )}
-                <Text className="text-text-secondary ml-1.5 text-[10px] font-bold uppercase">
-                  {ocrLabel}
-                </Text>
-              </TouchableOpacity>
-              {ocrJob ? (
-                <View className="mt-2">
-                  <View
-                    className="h-1.5 overflow-hidden rounded-full"
-                    style={themedStyles.progressTrack}
-                  >
-                    <View
-                      className="h-full rounded-full"
-                      style={[
-                        themedStyles.progressFill,
-                        {
-                          width: `${Math.max(ocrProgressPercent, isOcrBusy ? 4 : 0)}%`,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <Text className="text-text-muted mt-1 text-[10px]">
-                    {t("content:comic.ocrJobSummary", {
-                      ready: formatter.formatNumber(ocrJob.ready_targets),
-                      noText: formatter.formatNumber(ocrJob.no_text_targets),
-                      failed: formatter.formatNumber(ocrJob.failed_targets),
-                    })}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
         </View>
+        {imageSource ? (
+          <CachedCoverImage
+            contentFit="cover"
+            recyclingKey={coverUrl}
+            source={imageSource}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
+
+        <View
+          style={[styles.topBadge, problemText ? styles.problemBadge : null]}
+        >
+          {problemText ? (
+            <AlertTriangle color={colors.status.warning} size={11} />
+          ) : null}
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.topBadgeText,
+              problemText ? styles.problemBadgeText : null,
+            ]}
+          >
+            {problemText || visibleOcrStatus || formatLabel}
+          </Text>
+        </View>
+
+        {canOpen ? (
+          <StyledPressable
+            accessibilityLabel={t("content:comic.startOcr", { title })}
+            accessibilityRole="button"
+            accessibilityState={{ busy: isOcrBusy, disabled: isOcrBusy }}
+            disabled={isOcrBusy}
+            onPress={(event) => {
+              event.stopPropagation();
+              onStartOcrJob(item);
+            }}
+            style={({ pressed }) => [
+              styles.ocrButton,
+              pressed ? styles.overlayPressed : null,
+            ]}
+          >
+            {isOcrBusy ? (
+              <ActivityIndicator color={colors.text.primary} size="small" />
+            ) : (
+              <ScanText color={colors.text.primary} size={16} />
+            )}
+          </StyledPressable>
+        ) : null}
+
+        {pageCount > 0 ? (
+          <View style={styles.pageBadge}>
+            <Text numberOfLines={1} style={styles.pageBadgeText}>
+              {t("content:comic.pageCount", {
+                count: pageCount,
+                formattedCount: formatter.formatNumber(pageCount),
+              })}
+            </Text>
+          </View>
+        ) : null}
+      </StyledPressable>
+
+      <View style={styles.metadata}>
+        <Text numberOfLines={2} style={styles.title}>
+          {title}
+        </Text>
+        <Text numberOfLines={1} style={styles.detail}>
+          {progressLabel ||
+            t("content:comic.formatDescription", { format: formatLabel })}
+        </Text>
+        <Text numberOfLines={1} style={styles.lastRead}>
+          {lastRead ? t("content:comic.lastReadAt", { date: lastRead }) : " "}
+        </Text>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
+
+const comicCardStyles = createThemedStyles(({ colors, shadows }) => ({
+  card: {
+    flex: 1,
+    maxWidth: "48%",
+    minWidth: 0,
+  },
+  cover: {
+    aspectRatio: 2 / 3,
+    backgroundColor: colors.surface.subtle,
+    borderColor: colors.border.default,
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: "hidden",
+    position: "relative",
+    width: "100%",
+    ...shadows.soft,
+  },
+  coverDisabled: {
+    opacity: 0.88,
+  },
+  coverFallback: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    backgroundColor: rgbaToken(colors.action.secondaryBgRgb, 0.16),
+    justifyContent: "center",
+    padding: 18,
+  },
+  coverFallbackTitle: {
+    color: colors.text.secondary,
+    fontSize: 12,
+    fontWeight: "700",
+    lineHeight: 17,
+    marginTop: 12,
+    textAlign: "center",
+  },
+  coverPressed: {
+    opacity: 0.84,
+  },
+  detail: {
+    color: colors.text.muted,
+    fontSize: 11,
+    height: 16,
+    lineHeight: 16,
+    marginTop: 4,
+  },
+  lastRead: {
+    color: colors.text.muted,
+    fontSize: 10,
+    height: 14,
+    lineHeight: 14,
+    marginTop: 3,
+  },
+  metadata: {
+    height: 82,
+    marginTop: 10,
+    overflow: "hidden",
+    paddingHorizontal: 2,
+  },
+  ocrButton: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
+    borderColor: colors.border.default,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 36,
+    justifyContent: "center",
+    position: "absolute",
+    right: 8,
+    top: 8,
+    width: 36,
+    zIndex: 20,
+  },
+  overlayPressed: {
+    backgroundColor: colors.surface.cardHover,
+  },
+  pageBadge: {
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
+    borderColor: colors.border.default,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    bottom: 9,
+    left: 8,
+    maxWidth: "62%",
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    position: "absolute",
+  },
+  pageBadgeText: {
+    color: colors.text.secondary,
+    fontSize: 9,
+    fontWeight: "700",
+  },
+  problemBadge: {
+    borderColor: rgbaToken(colors.status.warningRgb, 0.55),
+  },
+  problemBadgeText: {
+    color: colors.status.warning,
+  },
+  title: {
+    color: colors.text.primary,
+    fontSize: 14,
+    fontWeight: "700",
+    height: 38,
+    lineHeight: 19,
+  },
+  topBadge: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
+    borderColor: colors.border.default,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    gap: 4,
+    left: 8,
+    maxWidth: "62%",
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    position: "absolute",
+    top: 8,
+    zIndex: 20,
+  },
+  topBadgeText: {
+    color: colors.text.secondary,
+    fontSize: 9,
+    fontWeight: "700",
+  },
+}));

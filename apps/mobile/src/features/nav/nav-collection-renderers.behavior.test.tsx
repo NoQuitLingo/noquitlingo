@@ -216,9 +216,9 @@ describe("mobile Home Library routing", () => {
 
   it.each([
     ["reading", "/(tabs)/library"],
-    ["audiobook", "/audiobook"],
+    ["audiobook", "/(tabs)/library?category=audiobooks"],
     ["podcast", "/podcast"],
-    ["visual-reading", "/comic"],
+    ["visual-reading", "/(tabs)/library?category=comics"],
   ] as const)("opens the %s header in its domain hub", async (id, path) => {
     await renderHome();
     fireEvent.press(screen.getByTestId(`mobile-home-collection-header-${id}`));

@@ -6,10 +6,10 @@ import type {
   ContentUploadQueueSnapshot,
 } from "@lumoralingo/shared";
 
+import { MobileLibraryToolbar } from "../../components/library/MobileLibraryToolbar";
 import { NativeNoticeCard, SurfaceCard } from "../../components/ui";
 import { MobileContentUploadProgressCard } from "../../features/content-upload/MobileContentUploadProgressBubble";
 import { MobileLibraryUploadTabIconView } from "../../features/content-upload/MobileLibraryUploadTabIcon";
-import { SourcesPageTitle as LibraryPageTitle } from "../../features/sources/screens/SourcesScreenParts";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 const meta = {
@@ -156,10 +156,10 @@ function UploadScreenPreview({
 }) {
   return (
     <View className="gap-3">
-      <LibraryPageTitle
-        isRefreshPending={false}
+      <MobileLibraryToolbar
+        addAction={{ accessibilityLabel: "Add files", onPress: noop }}
+        itemCount={4}
         onRefresh={noop}
-        onUpload={noop}
       />
       <SurfaceCard variant="subtle" className="gap-2">
         <Text className="text-text-primary text-base font-bold">

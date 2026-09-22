@@ -1,7 +1,10 @@
 import { View } from "react-native";
 
 import { ComicLibraryCard } from "../../features/visual-reading/ComicLibraryParts";
-import type { ComicCatalogItemWithProgress, ContentOcrJobResponse } from "../../features/visual-reading/comicApi";
+import type {
+  ComicCatalogItemWithProgress,
+  ContentOcrJobResponse,
+} from "../../features/visual-reading/comicApi";
 
 const meta = {
   title: "Patterns/Mobile/Visual Reading Library",
@@ -79,7 +82,7 @@ const failedOcrJob = {
 
 export const CardStates = {
   render: () => (
-    <View className="gap-3">
+    <View className="flex-row flex-wrap gap-3">
       <ComicLibraryCard
         item={items[0]}
         imageAuthToken={null}
@@ -112,12 +115,14 @@ export const CardStates = {
 
 export const OcrStartingState = {
   render: () => (
-    <ComicLibraryCard
-      item={items[0]}
-      imageAuthToken={null}
-      isStartingOcrJob
-      onOpen={noop}
-      onStartOcrJob={noop}
-    />
+    <View className="flex-row">
+      <ComicLibraryCard
+        item={items[0]}
+        imageAuthToken={null}
+        isStartingOcrJob
+        onOpen={noop}
+        onStartOcrJob={noop}
+      />
+    </View>
   ),
 };

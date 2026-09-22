@@ -12,7 +12,9 @@ import {
 
 describe("mobile podcast routes under Jest", () => {
   it("builds native visual reading routes", () => {
-    expect(mobileRoutes.visualReadingLibrary()).toBe("/comic");
+    expect(mobileRoutes.visualReadingLibrary()).toBe(
+      "/(tabs)/library?category=comics",
+    );
     expect(mobileRoutes.comicReader("comic id")).toBe("/comic/comic%20id");
     expect(mobileRoutes.pdfReader("pdf id")).toBe("/pdf/pdf%20id");
     expect(mobileRoutes.visualPdfReader("pdf id")).toBe("/pdf-visual/pdf%20id");
@@ -42,9 +44,19 @@ describe("mobile podcast routes under Jest", () => {
 
   it("builds canonical Library category routes without Sources aliases", () => {
     expect(mobileRoutes.tabLibrary()).toBe("/(tabs)/library");
-    expect(mobileRoutes.audiobookLibrary()).toBe("/audiobook");
+    expect(mobileRoutes.tabLibrary({ category: "audiobooks" })).toBe(
+      "/(tabs)/library?category=audiobooks",
+    );
+    expect(mobileRoutes.tabLibrary({ category: "comics" })).toBe(
+      "/(tabs)/library?category=comics",
+    );
+    expect(mobileRoutes.audiobookLibrary()).toBe(
+      "/(tabs)/library?category=audiobooks",
+    );
     expect(mobileRoutes.podcastRoot()).toBe("/podcast");
-    expect(mobileRoutes.visualReadingLibrary()).toBe("/comic");
+    expect(mobileRoutes.visualReadingLibrary()).toBe(
+      "/(tabs)/library?category=comics",
+    );
     expect("tabSources" in mobileRoutes).toBe(false);
     expect("sources" in mobileRoutes).toBe(false);
   });
@@ -83,9 +95,10 @@ describe("mobile podcast routes under Jest", () => {
     expect(shouldHideGlobalPlayerBar("/debug/design-system")).toBe(true);
   });
 
-  it("does not lift the global mini player for stack podcast sources", () => {
-    expect(isTabNavigatorPath("/podcast", ["podcast"])).toBe(false);
+  it("treats only the Podcast hub as a top-level tab route", () => {
+    expect(isTabNavigatorPath("/podcast", ["podcast"])).toBe(true);
     expect(isTabNavigatorPath("/podcast", ["(tabs)", "podcast"])).toBe(true);
+    expect(isTabNavigatorPath("/podcast/7", ["podcast", "[id]"])).toBe(false);
   });
 
   it("falls back to the podcast root when collapse has no reliable history", () => {

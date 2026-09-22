@@ -13,8 +13,13 @@ describe("mapBackendRouteToMobile under Jest", () => {
     ).toBe("/(tabs)/library");
   });
 
-  it("maps backend comic routes to native mobile comic routes", () => {
-    expect(mapBackendRouteToMobile("/comic")).toBe("/comic");
+  it("maps category hubs into the Library tab and keeps reader routes native", () => {
+    expect(mapBackendRouteToMobile("/audiobook?from=home")).toBe(
+      "/(tabs)/library?from=home&category=audiobooks",
+    );
+    expect(mapBackendRouteToMobile("/comic?from=home")).toBe(
+      "/(tabs)/library?from=home&category=comics",
+    );
     expect(mapBackendRouteToMobile("/comic/comic%20id?from=continue")).toBe(
       "/comic/comic%20id?from=continue",
     );

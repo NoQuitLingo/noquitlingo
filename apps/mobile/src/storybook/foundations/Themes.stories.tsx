@@ -11,7 +11,7 @@ import {
 } from "../../components/ui";
 import { useMobileTheme } from "../../theme";
 import { SettingsActionButton } from "../../features/settings/ExpoSettingsControls";
-import { LibraryCollectionFilter } from "../../features/sources/screens/LibraryCollectionFilter";
+import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 
 const meta = {
   title: "Foundations/Themes",

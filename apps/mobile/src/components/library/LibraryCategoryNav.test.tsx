@@ -29,7 +29,6 @@ vi.mock("lucide-react-native", () => ({
   BookOpen: () => null,
   Headphones: () => null,
   Images: () => null,
-  Radio: () => null,
 }));
 
 describe("LibraryCategoryNav", () => {
@@ -44,14 +43,13 @@ describe("LibraryCategoryNav", () => {
     I18nManager.isRTL = originalRtl;
   });
 
-  it("exposes exactly Books, Audiobooks, Podcasts, and Comics in order", async () => {
+  it("exposes exactly Books, Audiobooks, and Comics in order", async () => {
     renderWithProviders(<LibraryCategoryNav activeCategory="books" />);
     await act(async () => {});
 
     expect(MOBILE_LIBRARY_CATEGORIES.map(({ id }) => id)).toEqual([
       "books",
       "audiobooks",
-      "podcasts",
       "comics",
     ]);
     expect(
@@ -60,7 +58,7 @@ describe("LibraryCategoryNav", () => {
           screen.getByTestId(`mobile-library-category-${id}`).props
             .accessibilityLabel,
       ),
-    ).toEqual(["Books", "Audiobooks", "Podcasts", "Comics"]);
+    ).toEqual(["Books", "Audiobooks", "Comics"]);
     expect(
       screen.getByTestId("mobile-library-category-books").props
         .accessibilityState,
@@ -71,26 +69,69 @@ describe("LibraryCategoryNav", () => {
     ).toEqual({ selected: false });
   });
 
-  it("replaces the route with the selected domain hub", async () => {
+  it("matches the Podcast top-tab spacing and selected indicator", async () => {
+    renderWithProviders(<LibraryCategoryNav activeCategory="books" />);
+    await act(async () => {});
+
+    const scroll = screen.UNSAFE_getByType(ScrollView);
+    expect(StyleSheet.flatten(scroll.props.style)).toMatchObject({
+      flexGrow: 0,
+      marginHorizontal: 16,
+    });
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("mobile-library-category-books").props.style,
+      ),
+    ).toMatchObject({
+      flexShrink: 0,
+      gap: 6,
+      minHeight: 44,
+      paddingHorizontal: 12,
+    });
+    expect(
+      StyleSheet.flatten(screen.getByText("Books").props.style),
+    ).toMatchObject({
+      fontSize: 12,
+      fontWeight: "700",
+    });
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("mobile-library-category-books-indicator").props
+          .style,
+      ),
+    ).toMatchObject({ bottom: 0, height: 2 });
+    expect(
+      screen.queryByTestId("mobile-library-category-comics-indicator"),
+    ).toBeNull();
+  });
+
+  it("switches categories inside the Library tab", async () => {
     renderWithProviders(<LibraryCategoryNav activeCategory="books" />);
     await act(async () => {});
 
     fireEvent.press(screen.getByTestId("mobile-library-category-audiobooks"));
-    fireEvent.press(screen.getByTestId("mobile-library-category-podcasts"));
     fireEvent.press(screen.getByTestId("mobile-library-category-comics"));
 
     expect(mocks.replace.mock.calls).toEqual([
-      ["/audiobook"],
-      ["/podcast"],
-      ["/comic"],
+      ["/(tabs)/library?category=audiobooks"],
+      ["/(tabs)/library?category=comics"],
     ]);
     fireEvent.press(screen.getByTestId("mobile-library-category-books"));
-    expect(mocks.replace).toHaveBeenCalledTimes(3);
+    expect(mocks.replace).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns from another category to Books inside the Library tab", async () => {
+    renderWithProviders(<LibraryCategoryNav activeCategory="audiobooks" />);
+    await act(async () => {});
+
+    fireEvent.press(screen.getByTestId("mobile-library-category-books"));
+
+    expect(mocks.replace).toHaveBeenCalledWith("/(tabs)/library");
   });
 
   it("stays horizontally scrollable and reverses logical order in RTL", async () => {
     I18nManager.isRTL = true;
-    renderWithProviders(<LibraryCategoryNav activeCategory="podcasts" />);
+    renderWithProviders(<LibraryCategoryNav activeCategory="audiobooks" />);
     await act(async () => {});
 
     const scroll = screen.UNSAFE_getByType(ScrollView);
