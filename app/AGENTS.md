@@ -232,7 +232,9 @@ app/
 |   |   `-- word_list_service.py
 |   |-- transcription/
 |   |   |-- __init__.py
+|   |   |-- aligned_asr_engine.py
 |   |   |-- base.py
+|   |   |-- faster_whisper_engine.py
 |   |   |-- playback_audio_repair.py
 |   |   |-- remote.py
 |   |   |-- schemas.py
@@ -498,7 +500,9 @@ app/
 - `app/services/learning/vocabulary_service.py`: 实现词汇学习与上下文聚合。
 - `app/services/learning/word_list_service.py`: 实现词单管理逻辑。
 - `app/services/transcription/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/transcription/aligned_asr_engine.py`: 以单一深模块封装 Qwen3/Cohere 识别、自动 CUDA 精度、FFmpeg 有界分块、顺序卸载、Qwen 强制对齐与结果校验。
 - `app/services/transcription/base.py`: 定义该子域基础抽象。
+- `app/services/transcription/faster_whisper_engine.py`: 实现本地 faster-whisper 转写与损坏压缩音频恢复。
 - `app/services/transcription/playback_audio_repair.py`: 为 Desktop 本地转写以 FFmpeg/PyAV 探测异常媒体时间轴；无 FFmpeg 时阻止保存已确认错位的字幕，并在可修复且 ASR 成功后提交持久化播放资源。
 - `app/services/transcription/remote.py`: 对接远程转写服务。
 - `app/services/transcription/schemas.py`: 定义该子域数据模型。

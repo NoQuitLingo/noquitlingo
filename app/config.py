@@ -192,8 +192,11 @@ class Settings(BaseSettings):
     SENSEVOICE_PRELOAD: bool = False
 
     # Local Transcription Engine Selection
-    # Supported: "sensevoice", "faster_whisper"
+    # Supported: sensevoice, faster_whisper, qwen3_asr, cohere_transcribe.
+    # The aligned engines require CUDA and choose BF16/FP16 automatically.
     TRANSCRIPTION_LOCAL_ENGINE: str = "sensevoice"
+    # Worker-only access token for the gated official Cohere model repository.
+    HF_TOKEN: str = ""
 
     # faster-whisper Settings
     FASTER_WHISPER_MODEL: str = "large-v3"
@@ -202,6 +205,7 @@ class Settings(BaseSettings):
     FASTER_WHISPER_BEAM_SIZE: int = 5
     FASTER_WHISPER_VAD_FILTER: bool = True
     # Optional explicit executable. Falls back to ffmpeg on PATH when empty.
+    # Aligned ASR requires FFmpeg; faster-whisper uses it for audio recovery.
     TRANSCRIPTION_FFMPEG_PATH: str = ""
 
     # Transcription Service Settings (For acting as a Remote Server)

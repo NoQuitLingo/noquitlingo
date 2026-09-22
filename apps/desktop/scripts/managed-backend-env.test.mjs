@@ -147,6 +147,21 @@ assert.equal(providerEnv.REALTIME_CAPTION_PROVIDER, "fun_asr");
 assert.equal(providerEnv.REALTIME_CAPTION_ENABLED_PROVIDERS, "fun_asr");
 assert.equal(providerEnv.REALTIME_CAPTION_DEFAULT_WS_URL, undefined);
 
+for (const alignedProvider of ["qwen3_asr", "cohere_transcribe"]) {
+  const alignedProviderEnv = buildManagedBackendContentEnv({}, root, "", {
+    desktopRuntimeMode: "local-only",
+    localDatabasePath,
+    providerSettings: {
+      transcription: {
+        mode: "local",
+        provider: alignedProvider,
+        configured: true,
+      },
+    },
+  });
+  assert.equal(alignedProviderEnv.TRANSCRIPTION_LOCAL_ENGINE, alignedProvider);
+}
+
 const captionOnlyEnv = buildManagedBackendContentEnv(
   { DASHSCOPE_API_KEY: "caption-only-key" },
   root,

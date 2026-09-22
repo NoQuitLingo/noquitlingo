@@ -1,0 +1,851 @@
+"""CUDA-only ASR followed by Qwen forced alignment.
+
+The module intentionally hides model APIs, precision selection, audio chunking,
+GPU residency, alignment, and validation behind ``BaseTranscriptionEngine``.
+Qwen/Cohere recognizers and the aligner are never resident at the same time.
+"""
+
+from __future__ import annotations
+
+import gc
+import importlib.util
+import logging
+import math
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import wave
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any, BinaryIO, Final
+
+from app.config import settings
+
+from .base import BaseTranscriptionEngine, TranscriptionError
+from .schemas import AudioInput, TranscriptionResult, TranscriptionSegment
+
+logger = logging.getLogger(__name__)
+
+_RUNTIME_UNAVAILABLE_CODE = "transcription_runtime_unavailable"
+_TRANSCRIPTION_FAILED_CODE = "transcription_failed"
+_SAMPLE_RATE: Final = 16_000
+_SAMPLE_WIDTH_BYTES: Final = 2
+_CHUNK_SECONDS: Final = 240.0
+_CHUNK_BYTES: Final = int(_SAMPLE_RATE * _SAMPLE_WIDTH_BYTES * _CHUNK_SECONDS)
+_READ_BYTES: Final = 1024 * 1024
+_MAX_SEGMENT_SECONDS: Final = 12.0
+_TIMESTAMP_TOLERANCE_SECONDS: Final = 0.25
+_MONOTONIC_TOLERANCE_SECONDS: Final = 0.05
+_SENTENCE_END_RE = re.compile(r"[.!?][\"')\]]?$")
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,.;:!?%])")
+_SPACE_AFTER_OPEN_RE = re.compile(r"([([{])\s+")
+_TRANSCRIBE_LOCK = threading.Lock()
+_REQUIRED_MODULES = (
+    "torch",
+    "transformers",
+    "accelerate",
+    "soundfile",
+    "sentencepiece",
+)
+_COHERE_REQUIRED_MODULES = ("librosa", "google.protobuf")
+
+
+@dataclass(frozen=True)
+class _RecognizerSpec:
+    engine_id: str
+    repository: str
+    revision: str
+    kind: str
+    requires_token: bool = False
+
+
+_RECOGNIZER_SPECS: Final[dict[str, _RecognizerSpec]] = {
+    "qwen3_asr": _RecognizerSpec(
+        engine_id="qwen3_asr",
+        repository="Qwen/Qwen3-ASR-1.7B-hf",
+        revision="bcd2b5b7f32b480ab5790554cfa8347f246a14f3",
+        kind="qwen",
+    ),
+    "cohere_transcribe": _RecognizerSpec(
+        engine_id="cohere_transcribe",
+        repository="CohereLabs/cohere-transcribe-03-2026",
+        revision="b1eacc2686a3d08ceaae5f24a88b1d519620bc09",
+        kind="cohere",
+        requires_token=True,
+    ),
+}
+_ALIGNER_REPOSITORY: Final = "Qwen/Qwen3-ForcedAligner-0.6B-hf"
+_ALIGNER_REVISION: Final = "c07281df297b9905d24a508279258cccf987a064"
+
+
+@dataclass(frozen=True)
+class _PreparedChunk:
+    path: Path
+    start_time: float
+    duration: float
+
+
+@dataclass(frozen=True)
+class _AlignedWord:
+    text: str
+    start_time: float
+    end_time: float
+
+
+class _AudioPreparationError(Exception):
+    """The input could not be decoded into canonical chunks."""
+
+
+class _InvalidAlignedOutput(Exception):
+    """Recognition or alignment output violated the engine contract."""
+
+
+def _module_exists(module_name: str) -> bool:
+    try:
+        return importlib.util.find_spec(module_name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _resolve_ffmpeg_executable() -> str | None:
+    configured = settings.TRANSCRIPTION_FFMPEG_PATH.strip().strip('"')
+    if configured:
+        expanded = str(Path(configured).expanduser())
+        resolved = shutil.which(expanded)
+        if resolved:
+            return resolved
+        if Path(expanded).is_file():
+            return expanded
+    return shutil.which("ffmpeg")
+
+
+def _write_wav_chunk(path: Path, pcm: bytes) -> _PreparedChunk:
+    if not pcm or len(pcm) % _SAMPLE_WIDTH_BYTES:
+        raise _AudioPreparationError("Decoded audio had an invalid PCM frame count.")
+    with wave.open(str(path), "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(_SAMPLE_WIDTH_BYTES)
+        wav_file.setframerate(_SAMPLE_RATE)
+        wav_file.writeframes(pcm)
+    frame_count = len(pcm) // _SAMPLE_WIDTH_BYTES
+    return _PreparedChunk(
+        path=path,
+        start_time=0.0,
+        duration=frame_count / _SAMPLE_RATE,
+    )
+
+
+def _write_pcm_chunks(stream: BinaryIO, output_dir: Path) -> list[_PreparedChunk]:
+    """Bound a decoded PCM stream into exact, non-overlapping WAV chunks."""
+
+    chunks: list[_PreparedChunk] = []
+    pending = bytearray()
+    cumulative_duration = 0.0
+
+    def append_chunk(payload: bytes) -> None:
+        nonlocal cumulative_duration
+        chunk = _write_wav_chunk(
+            output_dir / f"chunk-{len(chunks):04d}.wav",
+            payload,
+        )
+        chunk = replace(chunk, start_time=cumulative_duration)
+        chunks.append(chunk)
+        cumulative_duration += chunk.duration
+
+    while True:
+        block = stream.read(_READ_BYTES)
+        if not block:
+            break
+        pending.extend(block)
+        while len(pending) >= _CHUNK_BYTES:
+            append_chunk(bytes(pending[:_CHUNK_BYTES]))
+            del pending[:_CHUNK_BYTES]
+
+    if len(pending) % _SAMPLE_WIDTH_BYTES:
+        raise _AudioPreparationError(
+            "Decoded audio ended with an incomplete PCM frame."
+        )
+    if pending:
+        append_chunk(bytes(pending))
+    if not chunks:
+        raise _AudioPreparationError(
+            "The audio did not contain a decodable audio stream."
+        )
+    return chunks
+
+
+def _prepare_audio_chunks(
+    audio_path: Path,
+    output_dir: Path,
+    ffmpeg: str,
+) -> list[_PreparedChunk]:
+    command = [
+        ffmpeg,
+        "-hide_banner",
+        "-nostdin",
+        "-v",
+        "error",
+        "-i",
+        str(audio_path),
+        "-map",
+        "0:a:0",
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        str(_SAMPLE_RATE),
+        "-c:a",
+        "pcm_s16le",
+        "-f",
+        "s16le",
+        "pipe:1",
+    ]
+    try:
+        process = subprocess.Popen(  # noqa: S603 - executable is operator-controlled
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError as exc:
+        raise TranscriptionError(
+            "The aligned transcription runtime is unavailable. Verify CUDA, "
+            "FFmpeg, model access, and optional dependencies, then retry.",
+            engine="aligned-asr",
+            cause=exc,
+            code=_RUNTIME_UNAVAILABLE_CODE,
+        ) from exc
+
+    try:
+        if process.stdout is None:
+            raise _AudioPreparationError("FFmpeg did not expose decoded audio.")
+        chunks = _write_pcm_chunks(process.stdout, output_dir)
+        return_code = process.wait()
+        if return_code != 0:
+            raise _AudioPreparationError("FFmpeg could not decode the input audio.")
+        return chunks
+    except Exception:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+        raise
+    finally:
+        if process.stdout is not None:
+            process.stdout.close()
+
+
+def _load_chunk_audio(path: Path) -> Any:
+    import soundfile as sound_file
+
+    audio, sample_rate = sound_file.read(
+        str(path),
+        dtype="float32",
+        always_2d=False,
+    )
+    if int(sample_rate) != _SAMPLE_RATE or getattr(audio, "ndim", 0) != 1:
+        raise _AudioPreparationError("Prepared audio was not mono 16 kHz PCM.")
+    return audio
+
+
+def _first_decoded_text(value: Any) -> str:
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        if len(value) != 1:
+            raise _InvalidAlignedOutput(
+                "The recognizer returned an unexpected result count."
+            )
+        return str(value[0] or "").strip()
+    raise _InvalidAlignedOutput("The recognizer returned an invalid transcript.")
+
+
+class _QwenRecognizer:
+    def __init__(self, spec: _RecognizerSpec, dtype: Any) -> None:
+        import torch
+        from transformers import AutoModelForMultimodalLM, AutoProcessor
+
+        self._torch = torch
+        self._processor = AutoProcessor.from_pretrained(
+            spec.repository,
+            revision=spec.revision,
+        )
+        self._model = AutoModelForMultimodalLM.from_pretrained(
+            spec.repository,
+            revision=spec.revision,
+            dtype=dtype,
+            device_map="cuda",
+            low_cpu_mem_usage=True,
+        ).eval()
+
+    def transcribe(self, path: Path) -> str:
+        audio = _load_chunk_audio(path)
+        inputs = self._processor.apply_transcription_request(
+            audio=audio,
+            language="English",
+        ).to(self._model.device, self._model.dtype)
+        with self._torch.inference_mode():
+            output_ids = self._model.generate(
+                **inputs,
+                max_new_tokens=2048,
+                do_sample=False,
+            )
+        generated_ids = output_ids[:, inputs["input_ids"].shape[1] :]
+        return _first_decoded_text(
+            self._processor.decode(
+                generated_ids,
+                return_format="transcription_only",
+            )
+        )
+
+    def close(self) -> None:
+        del self._model
+        del self._processor
+
+
+class _CohereRecognizer:
+    def __init__(self, spec: _RecognizerSpec, dtype: Any) -> None:
+        import torch
+        from transformers import AutoProcessor, CohereAsrForConditionalGeneration
+
+        token = settings.HF_TOKEN.strip()
+        self._torch = torch
+        self._processor = AutoProcessor.from_pretrained(
+            spec.repository,
+            revision=spec.revision,
+            token=token,
+        )
+        self._model = CohereAsrForConditionalGeneration.from_pretrained(
+            spec.repository,
+            revision=spec.revision,
+            token=token,
+            dtype=dtype,
+            device_map="cuda",
+            low_cpu_mem_usage=True,
+        ).eval()
+
+    def transcribe(self, path: Path) -> str:
+        audio = _load_chunk_audio(path)
+        inputs = self._processor(
+            audio=audio,
+            sampling_rate=_SAMPLE_RATE,
+            return_tensors="pt",
+            language="en",
+        )
+        audio_chunk_index = inputs.get("audio_chunk_index")
+        if hasattr(audio_chunk_index, "detach"):
+            audio_chunk_index = audio_chunk_index.detach().cpu()
+        inputs = inputs.to(self._model.device, dtype=self._model.dtype)
+        with self._torch.inference_mode():
+            output_ids = self._model.generate(
+                **inputs,
+                max_new_tokens=256,
+                do_sample=False,
+                num_beams=1,
+            )
+        decoded = self._processor.decode(
+            output_ids.detach().cpu(),
+            skip_special_tokens=True,
+            audio_chunk_index=audio_chunk_index,
+            language="en",
+        )
+        return _first_decoded_text(decoded)
+
+    def close(self) -> None:
+        del self._model
+        del self._processor
+
+
+class _QwenForcedAligner:
+    def __init__(self, dtype: Any) -> None:
+        import torch
+        from transformers import AutoModelForTokenClassification, AutoProcessor
+
+        self._torch = torch
+        self._processor = AutoProcessor.from_pretrained(
+            _ALIGNER_REPOSITORY,
+            revision=_ALIGNER_REVISION,
+        )
+        self._model = AutoModelForTokenClassification.from_pretrained(
+            _ALIGNER_REPOSITORY,
+            revision=_ALIGNER_REVISION,
+            dtype=dtype,
+            device_map="cuda",
+            low_cpu_mem_usage=True,
+        ).eval()
+
+    def align(self, path: Path, transcript: str) -> list[_AlignedWord]:
+        audio = _load_chunk_audio(path)
+        inputs, word_lists = self._processor.prepare_forced_aligner_inputs(
+            audio=audio,
+            transcript=transcript,
+            language="English",
+        )
+        inputs = inputs.to(self._model.device, self._model.dtype)
+        with self._torch.inference_mode():
+            outputs = self._model(**inputs)
+        timestamp_batches = self._processor.decode_forced_alignment(
+            logits=outputs.logits,
+            input_ids=inputs["input_ids"],
+            word_lists=word_lists,
+            timestamp_token_id=self._model.config.timestamp_token_id,
+        )
+        if not isinstance(timestamp_batches, Sequence) or len(timestamp_batches) != 1:
+            raise _InvalidAlignedOutput(
+                "The forced aligner returned an unexpected result count."
+            )
+        return _normalize_aligned_words(timestamp_batches[0])
+
+    def close(self) -> None:
+        del self._model
+        del self._processor
+
+
+def _create_recognizer(spec: _RecognizerSpec, dtype: Any) -> Any:
+    if spec.kind == "qwen":
+        return _QwenRecognizer(spec, dtype)
+    if spec.kind == "cohere":
+        return _CohereRecognizer(spec, dtype)
+    raise ValueError(f"Unsupported aligned recognizer kind: {spec.kind}")
+
+
+def _create_aligner(dtype: Any) -> Any:
+    return _QwenForcedAligner(dtype)
+
+
+def _normalize_aligned_words(raw_items: Any) -> list[_AlignedWord]:
+    if not isinstance(raw_items, Sequence) or isinstance(raw_items, (str, bytes)):
+        raise _InvalidAlignedOutput("The forced aligner returned invalid timestamps.")
+
+    words: list[_AlignedWord] = []
+    for raw_item in raw_items:
+        if isinstance(raw_item, Mapping):
+            text = raw_item.get("text", raw_item.get("word"))
+            start = raw_item.get("start_time", raw_item.get("start"))
+            end = raw_item.get("end_time", raw_item.get("end"))
+        else:
+            text = getattr(raw_item, "text", getattr(raw_item, "word", None))
+            start = getattr(
+                raw_item,
+                "start_time",
+                getattr(raw_item, "start", None),
+            )
+            end = getattr(raw_item, "end_time", getattr(raw_item, "end", None))
+
+        normalized_text = str(text or "").strip()
+        try:
+            normalized_start = float(start)
+            normalized_end = float(end)
+        except (TypeError, ValueError) as exc:
+            raise _InvalidAlignedOutput(
+                "The forced aligner returned invalid timestamps."
+            ) from exc
+        if not normalized_text:
+            raise _InvalidAlignedOutput("The forced aligner returned an empty word.")
+        words.append(
+            _AlignedWord(
+                text=normalized_text,
+                start_time=normalized_start,
+                end_time=normalized_end,
+            )
+        )
+    return words
+
+
+def _decorate_words_from_transcript(
+    words: list[_AlignedWord], transcript: str
+) -> list[_AlignedWord]:
+    """Restore punctuation omitted by the aligner's word tokenizer when possible."""
+
+    folded_transcript = transcript.casefold()
+    positions: list[tuple[int, int]] = []
+    cursor = 0
+    for word in words:
+        folded_word = word.text.casefold()
+        start = folded_transcript.find(folded_word, cursor)
+        if start < 0:
+            return words
+        end = start + len(folded_word)
+        positions.append((start, end))
+        cursor = end
+
+    decorated: list[_AlignedWord] = []
+    for index, word in enumerate(words):
+        start, _ = positions[index]
+        text_end = (
+            positions[index + 1][0] if index + 1 < len(words) else len(transcript)
+        )
+        decorated_text = transcript[start:text_end].strip()
+        if not decorated_text:
+            return words
+        decorated.append(replace(word, text=decorated_text))
+    return decorated
+
+
+def _normalize_segment_text(text: str) -> str:
+    text = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", text.strip())
+    return _SPACE_AFTER_OPEN_RE.sub(r"\1", text)
+
+
+def _offset_and_validate_words(
+    words: list[_AlignedWord],
+    chunk: _PreparedChunk,
+) -> list[_AlignedWord]:
+    normalized: list[_AlignedWord] = []
+    previous_end = 0.0
+    for word in words:
+        start = word.start_time
+        end = word.end_time
+        if not math.isfinite(start) or not math.isfinite(end):
+            raise _InvalidAlignedOutput("Alignment timestamps must be finite.")
+        if start < -_TIMESTAMP_TOLERANCE_SECONDS or end < start:
+            raise _InvalidAlignedOutput("Alignment timestamps were invalid.")
+        if start < previous_end - _MONOTONIC_TOLERANCE_SECONDS:
+            raise _InvalidAlignedOutput("Alignment timestamps were not monotonic.")
+        if end > chunk.duration + _TIMESTAMP_TOLERANCE_SECONDS:
+            raise _InvalidAlignedOutput(
+                "Alignment exceeded the decoded chunk duration."
+            )
+
+        start = min(chunk.duration, max(0.0, start, previous_end))
+        end = min(chunk.duration, max(start, end))
+        normalized.append(
+            replace(
+                word,
+                start_time=chunk.start_time + start,
+                end_time=chunk.start_time + end,
+            )
+        )
+        previous_end = end
+    return normalized
+
+
+def _words_to_segments(words: list[_AlignedWord]) -> list[TranscriptionSegment]:
+    segments: list[TranscriptionSegment] = []
+    current: list[_AlignedWord] = []
+
+    def flush() -> None:
+        if not current:
+            return
+        text = _normalize_segment_text(" ".join(word.text for word in current))
+        if not text:
+            raise _InvalidAlignedOutput("Alignment produced an empty segment.")
+        segments.append(
+            TranscriptionSegment(
+                start_time=current[0].start_time,
+                end_time=current[-1].end_time,
+                text=text,
+                language="en",
+            )
+        )
+        current.clear()
+
+    for word in words:
+        current.append(word)
+        duration = word.end_time - current[0].start_time
+        if _SENTENCE_END_RE.search(word.text) or duration >= _MAX_SEGMENT_SECONDS:
+            flush()
+    flush()
+    return segments
+
+
+def _validate_result(result: TranscriptionResult) -> None:
+    if not result.full_text.strip() or not result.segments or result.duration <= 0:
+        raise _InvalidAlignedOutput("Transcription output was empty.")
+    if not math.isfinite(result.duration):
+        raise _InvalidAlignedOutput("Decoded audio duration was invalid.")
+
+    previous_end = 0.0
+    for segment in result.segments:
+        if not segment.text.strip():
+            raise _InvalidAlignedOutput("Transcription contained an empty segment.")
+        if not math.isfinite(segment.start_time) or not math.isfinite(segment.end_time):
+            raise _InvalidAlignedOutput("Transcription timestamps must be finite.")
+        if segment.start_time < 0 or segment.end_time < segment.start_time:
+            raise _InvalidAlignedOutput("Transcription timestamps were invalid.")
+        if segment.start_time < previous_end - _MONOTONIC_TOLERANCE_SECONDS:
+            raise _InvalidAlignedOutput("Transcription segments were not monotonic.")
+        if segment.end_time > result.duration + _TIMESTAMP_TOLERANCE_SECONDS:
+            raise _InvalidAlignedOutput(
+                "Transcription exceeded decoded audio duration."
+            )
+        previous_end = segment.end_time
+
+
+def _release_cuda_memory() -> None:
+    gc.collect()
+    try:
+        import torch
+    except (ImportError, OSError):
+        return
+    try:
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            torch.cuda.synchronize()
+    except Exception as exc:
+        logger.warning(
+            "Aligned ASR CUDA cleanup failed failure_type=%s",
+            type(exc).__name__,
+        )
+
+
+def _close_component(component: Any) -> bool:
+    if component is None:
+        _release_cuda_memory()
+        return True
+    try:
+        component.close()
+        return True
+    except Exception as exc:
+        logger.error(
+            "Aligned ASR model teardown failed failure_type=%s",
+            type(exc).__name__,
+        )
+        return False
+    finally:
+        _release_cuda_memory()
+
+
+def _is_out_of_memory(exc: Exception) -> bool:
+    if isinstance(exc, MemoryError) or "outofmemory" in type(exc).__name__.casefold():
+        return True
+    return "out of memory" in str(exc).casefold()
+
+
+class AlignedAsrEngine(BaseTranscriptionEngine):
+    """One recognizer followed by a sequentially loaded Qwen forced aligner."""
+
+    def __init__(self, engine_id: str) -> None:
+        normalized = engine_id.strip().lower()
+        if normalized not in _RECOGNIZER_SPECS:
+            raise ValueError(f"Unsupported aligned ASR engine: {engine_id}")
+        self._spec = _RECOGNIZER_SPECS[normalized]
+
+    @property
+    def name(self) -> str:
+        return self._spec.engine_id
+
+    def get_supported_languages(self) -> list[str]:
+        return ["en"]
+
+    def is_available(self) -> bool:
+        required_modules = _REQUIRED_MODULES
+        if self._spec.kind == "cohere":
+            required_modules += _COHERE_REQUIRED_MODULES
+        if not all(_module_exists(module_name) for module_name in required_modules):
+            return False
+        if _resolve_ffmpeg_executable() is None:
+            return False
+        if self._spec.requires_token and not settings.HF_TOKEN.strip():
+            return False
+        try:
+            import torch
+
+            return bool(torch.cuda.is_available())
+        except (ImportError, OSError, RuntimeError):
+            return False
+
+    def _runtime_unavailable(
+        self, cause: Exception | None = None
+    ) -> TranscriptionError:
+        return TranscriptionError(
+            "The aligned transcription runtime is unavailable. Verify CUDA, "
+            "FFmpeg, model access, and optional dependencies, then retry.",
+            engine=self.name,
+            cause=cause,
+            code=_RUNTIME_UNAVAILABLE_CODE,
+        )
+
+    def _transcription_failed(
+        self, cause: Exception | None = None
+    ) -> TranscriptionError:
+        return TranscriptionError(
+            "Transcription could not be completed. Check the audio and retry.",
+            engine=self.name,
+            cause=cause,
+            code=_TRANSCRIPTION_FAILED_CODE,
+        )
+
+    def _log_failure(self, stage: str, exc: Exception) -> None:
+        logger.error(
+            "Aligned ASR failed engine=%s stage=%s recognizer_revision=%s "
+            "aligner_revision=%s failure_type=%s",
+            self.name,
+            stage,
+            self._spec.revision,
+            _ALIGNER_REVISION,
+            type(exc).__name__,
+        )
+
+    def _raise_stage_failure(
+        self,
+        stage: str,
+        exc: Exception,
+        *,
+        loading: bool = False,
+    ) -> None:
+        self._log_failure(stage, exc)
+        if loading or _is_out_of_memory(exc):
+            raise self._runtime_unavailable(exc) from exc
+        raise self._transcription_failed(exc) from exc
+
+    @staticmethod
+    def _select_dtype() -> tuple[Any, str]:
+        import torch
+
+        if not torch.cuda.is_available():
+            raise RuntimeError("CUDA is unavailable")
+        if torch.cuda.is_bf16_supported():
+            return torch.bfloat16, "bfloat16"
+        return torch.float16, "float16"
+
+    def _recognize_chunks(self, chunks: list[_PreparedChunk], dtype: Any) -> list[str]:
+        recognizer: Any = None
+        failure: Exception | None = None
+        transcripts: list[str] = []
+        stage = "recognizer_load"
+        try:
+            recognizer = _create_recognizer(self._spec, dtype)
+            stage = "recognition"
+            for chunk in chunks:
+                transcripts.append(str(recognizer.transcribe(chunk.path) or "").strip())
+        except Exception as exc:
+            failure = exc
+        teardown_succeeded = _close_component(recognizer)
+        recognizer = None
+
+        if failure is not None:
+            self._raise_stage_failure(
+                stage,
+                failure,
+                loading=stage == "recognizer_load",
+            )
+        if not teardown_succeeded:
+            raise self._runtime_unavailable()
+        return transcripts
+
+    def _align_chunks(
+        self,
+        chunks: list[_PreparedChunk],
+        transcripts: list[str],
+        dtype: Any,
+    ) -> list[TranscriptionSegment]:
+        aligner: Any = None
+        failure: Exception | None = None
+        segments: list[TranscriptionSegment] = []
+        stage = "aligner_load"
+        try:
+            aligner = _create_aligner(dtype)
+            stage = "alignment"
+            for chunk, transcript in zip(chunks, transcripts, strict=True):
+                if transcript:
+                    local_words = aligner.align(chunk.path, transcript)
+                    if not local_words:
+                        raise _InvalidAlignedOutput(
+                            "Recognized text did not produce aligned words."
+                        )
+                    local_words = _decorate_words_from_transcript(
+                        local_words,
+                        transcript,
+                    )
+                    offset_words = _offset_and_validate_words(local_words, chunk)
+                    segments.extend(_words_to_segments(offset_words))
+                chunk.path.unlink(missing_ok=True)
+        except Exception as exc:
+            failure = exc
+        teardown_succeeded = _close_component(aligner)
+        aligner = None
+
+        if failure is not None:
+            self._raise_stage_failure(
+                stage,
+                failure,
+                loading=stage == "aligner_load",
+            )
+        if not teardown_succeeded:
+            raise self._runtime_unavailable()
+        return segments
+
+    def transcribe(self, audio: AudioInput) -> TranscriptionResult:
+        with _TRANSCRIBE_LOCK:
+            if not self.is_available():
+                raise self._runtime_unavailable()
+
+            try:
+                dtype, dtype_name = self._select_dtype()
+            except Exception as exc:
+                self._raise_stage_failure("runtime", exc, loading=True)
+                raise AssertionError("unreachable")
+
+            ffmpeg = _resolve_ffmpeg_executable()
+            if ffmpeg is None:
+                raise self._runtime_unavailable()
+
+            started = time.perf_counter()
+            try:
+                audio_path = audio.to_local_path()
+                with tempfile.TemporaryDirectory(
+                    prefix="lumoralingo-aligned-asr-"
+                ) as temp_directory:
+                    try:
+                        chunks = _prepare_audio_chunks(
+                            audio_path,
+                            Path(temp_directory),
+                            ffmpeg,
+                        )
+                    except TranscriptionError:
+                        raise
+                    except Exception as exc:
+                        self._raise_stage_failure("audio_preparation", exc)
+                        raise AssertionError("unreachable")
+
+                    duration = sum(chunk.duration for chunk in chunks)
+                    logger.info(
+                        "Aligned ASR started engine=%s recognizer_revision=%s "
+                        "aligner_revision=%s dtype=%s chunks=%d duration_seconds=%.3f",
+                        self.name,
+                        self._spec.revision,
+                        _ALIGNER_REVISION,
+                        dtype_name,
+                        len(chunks),
+                        duration,
+                    )
+
+                    transcripts = self._recognize_chunks(chunks, dtype)
+                    if not any(transcript.strip() for transcript in transcripts):
+                        raise self._transcription_failed()
+                    segments = self._align_chunks(chunks, transcripts, dtype)
+                    result = TranscriptionResult(
+                        segments=segments,
+                        full_text=" ".join(
+                            transcript for transcript in transcripts if transcript
+                        ).strip(),
+                        duration=duration,
+                        language="en",
+                    )
+                    try:
+                        _validate_result(result)
+                    except Exception as exc:
+                        self._raise_stage_failure("validation", exc)
+                        raise AssertionError("unreachable")
+            except TranscriptionError:
+                raise
+            except Exception as exc:
+                self._raise_stage_failure("pipeline", exc)
+                raise AssertionError("unreachable")
+
+            logger.info(
+                "Aligned ASR completed engine=%s chunks=%d duration_seconds=%.3f "
+                "wall_seconds=%.3f",
+                self.name,
+                len(chunks),
+                result.duration,
+                time.perf_counter() - started,
+            )
+            return result

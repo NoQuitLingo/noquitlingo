@@ -1,0 +1,292 @@
+from __future__ import annotations
+
+import io
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from app.services.transcription import aligned_asr_engine as aligned
+from app.services.transcription.base import TranscriptionError
+from app.services.transcription.schemas import AudioInput
+
+
+def _install_fake_torch(monkeypatch, *, cuda: bool = True, bf16: bool = True):
+    fake_torch = SimpleNamespace(
+        bfloat16=object(),
+        float16=object(),
+        cuda=SimpleNamespace(
+            is_available=lambda: cuda,
+            is_bf16_supported=lambda: bf16,
+            empty_cache=lambda: None,
+            synchronize=lambda: None,
+        ),
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    return fake_torch
+
+
+def test_precision_is_selected_from_cuda_capability(monkeypatch):
+    fake_torch = _install_fake_torch(monkeypatch, bf16=True)
+
+    dtype, name = aligned.AlignedAsrEngine._select_dtype()
+    assert dtype is fake_torch.bfloat16
+    assert name == "bfloat16"
+
+    fake_torch.cuda.is_bf16_supported = lambda: False
+    dtype, name = aligned.AlignedAsrEngine._select_dtype()
+    assert dtype is fake_torch.float16
+    assert name == "float16"
+
+    fake_torch.cuda.is_available = lambda: False
+    with pytest.raises(RuntimeError, match="CUDA"):
+        aligned.AlignedAsrEngine._select_dtype()
+
+
+def test_availability_requires_dependencies_cuda_ffmpeg_and_cohere_token(
+    monkeypatch,
+):
+    _install_fake_torch(monkeypatch)
+    monkeypatch.setattr(aligned, "_module_exists", lambda _name: True)
+    monkeypatch.setattr(aligned, "_resolve_ffmpeg_executable", lambda: "ffmpeg")
+    monkeypatch.setattr(aligned.settings, "HF_TOKEN", "")
+
+    assert aligned.AlignedAsrEngine("qwen3_asr").is_available() is True
+    assert aligned.AlignedAsrEngine("cohere_transcribe").is_available() is False
+
+    monkeypatch.setattr(
+        aligned.settings,
+        "HF_TOKEN",
+        "configured-but-never-logged",
+    )
+    assert aligned.AlignedAsrEngine("cohere_transcribe").is_available() is True
+
+    monkeypatch.setattr(aligned, "_resolve_ffmpeg_executable", lambda: None)
+    assert aligned.AlignedAsrEngine("qwen3_asr").is_available() is False
+
+
+def test_pcm_stream_is_split_into_exact_non_overlapping_chunks(tmp_path: Path):
+    one_second = aligned._SAMPLE_RATE * aligned._SAMPLE_WIDTH_BYTES
+    pcm = b"\0" * (aligned._CHUNK_BYTES + one_second)
+
+    chunks = aligned._write_pcm_chunks(io.BytesIO(pcm), tmp_path)
+
+    assert len(chunks) == 2
+    assert chunks[0].start_time == 0.0
+    assert chunks[0].duration == aligned._CHUNK_SECONDS
+    assert chunks[1].start_time == aligned._CHUNK_SECONDS
+    assert chunks[1].duration == 1.0
+    assert all(chunk.duration <= aligned._CHUNK_SECONDS for chunk in chunks)
+    assert all(chunk.path.is_file() for chunk in chunks)
+
+
+def test_transcribe_unloads_recognizer_before_loading_aligner_and_offsets_chunks(
+    monkeypatch,
+    tmp_path: Path,
+):
+    events: list[str] = []
+    prepared_paths: list[Path] = []
+
+    def prepare(_audio_path: Path, output_dir: Path, _ffmpeg: str):
+        chunks = []
+        for index, (start, duration) in enumerate(((0.0, 10.0), (10.0, 5.0))):
+            path = output_dir / f"chunk-{index}.wav"
+            path.write_bytes(b"audio")
+            prepared_paths.append(path)
+            chunks.append(aligned._PreparedChunk(path, start, duration))
+        return chunks
+
+    transcripts = {
+        "chunk-0.wav": "Hello world.",
+        "chunk-1.wav": "Next sentence!",
+    }
+
+    class Recognizer:
+        def transcribe(self, path: Path):
+            events.append(f"recognize:{path.name}")
+            return transcripts[path.name]
+
+        def close(self):
+            events.append("recognizer:close")
+
+    class Aligner:
+        def align(self, path: Path, _transcript: str):
+            events.append(f"align:{path.name}")
+            if path.name == "chunk-0.wav":
+                return [
+                    aligned._AlignedWord("Hello", 0.5, 1.0),
+                    aligned._AlignedWord("world", 1.0, 1.5),
+                ]
+            return [
+                aligned._AlignedWord("Next", 0.25, 0.75),
+                aligned._AlignedWord("sentence", 0.75, 1.25),
+            ]
+
+        def close(self):
+            events.append("aligner:close")
+
+    def create_aligner(_dtype):
+        events.append("aligner:create")
+        assert "recognizer:close" in events
+        return Aligner()
+
+    source = tmp_path / "episode.mp3"
+    source.write_bytes(b"source")
+    engine = aligned.AlignedAsrEngine("qwen3_asr")
+    monkeypatch.setattr(engine, "is_available", lambda: True)
+    monkeypatch.setattr(engine, "_select_dtype", lambda: (object(), "float16"))
+    monkeypatch.setattr(aligned, "_resolve_ffmpeg_executable", lambda: "ffmpeg")
+    monkeypatch.setattr(aligned, "_prepare_audio_chunks", prepare)
+    monkeypatch.setattr(
+        aligned,
+        "_create_recognizer",
+        lambda _spec, _dtype: events.append("recognizer:create") or Recognizer(),
+    )
+    monkeypatch.setattr(aligned, "_create_aligner", create_aligner)
+    monkeypatch.setattr(
+        aligned,
+        "_release_cuda_memory",
+        lambda: events.append("cuda:release"),
+    )
+
+    result = engine.transcribe(AudioInput.from_file(source))
+
+    assert events == [
+        "recognizer:create",
+        "recognize:chunk-0.wav",
+        "recognize:chunk-1.wav",
+        "recognizer:close",
+        "cuda:release",
+        "aligner:create",
+        "align:chunk-0.wav",
+        "align:chunk-1.wav",
+        "aligner:close",
+        "cuda:release",
+    ]
+    assert result.full_text == "Hello world. Next sentence!"
+    assert result.duration == 15.0
+    assert [segment.text for segment in result.segments] == [
+        "Hello world.",
+        "Next sentence!",
+    ]
+    assert result.segments[0].start_time == 0.5
+    assert result.segments[0].end_time == 1.5
+    assert result.segments[1].start_time == 10.25
+    assert result.segments[1].end_time == 11.25
+    assert all(not path.exists() for path in prepared_paths)
+
+
+def test_silent_chunk_is_skipped_but_whole_episode_cannot_be_empty(
+    monkeypatch,
+    tmp_path: Path,
+):
+    source = tmp_path / "episode.wav"
+    source.write_bytes(b"source")
+    align_calls: list[str] = []
+
+    def prepare(_audio_path: Path, output_dir: Path, _ffmpeg: str):
+        chunks = []
+        for index in range(2):
+            path = output_dir / f"chunk-{index}.wav"
+            path.write_bytes(b"audio")
+            chunks.append(aligned._PreparedChunk(path, float(index), 1.0))
+        return chunks
+
+    class Recognizer:
+        def __init__(self, values):
+            self.values = iter(values)
+
+        def transcribe(self, _path):
+            return next(self.values)
+
+        def close(self):
+            pass
+
+    class Aligner:
+        def align(self, path, _transcript):
+            align_calls.append(path.name)
+            return [aligned._AlignedWord("Speech", 0.1, 0.5)]
+
+        def close(self):
+            pass
+
+    engine = aligned.AlignedAsrEngine("qwen3_asr")
+    monkeypatch.setattr(engine, "is_available", lambda: True)
+    monkeypatch.setattr(engine, "_select_dtype", lambda: (object(), "float16"))
+    monkeypatch.setattr(aligned, "_resolve_ffmpeg_executable", lambda: "ffmpeg")
+    monkeypatch.setattr(aligned, "_prepare_audio_chunks", prepare)
+    monkeypatch.setattr(aligned, "_release_cuda_memory", lambda: None)
+    monkeypatch.setattr(aligned, "_create_aligner", lambda _dtype: Aligner())
+    monkeypatch.setattr(
+        aligned,
+        "_create_recognizer",
+        lambda _spec, _dtype: Recognizer(["", "Speech."]),
+    )
+
+    result = engine.transcribe(AudioInput.from_file(source))
+    assert result.full_text == "Speech."
+    assert align_calls == ["chunk-1.wav"]
+    assert result.segments[0].start_time == 1.1
+
+    monkeypatch.setattr(
+        aligned,
+        "_create_recognizer",
+        lambda _spec, _dtype: Recognizer(["", ""]),
+    )
+    with pytest.raises(TranscriptionError) as exc_info:
+        engine.transcribe(AudioInput.from_file(source))
+    assert exc_info.value.code == "transcription_failed"
+
+
+def test_invalid_alignment_fails_closed_and_oom_is_runtime_unavailable(
+    monkeypatch,
+    tmp_path: Path,
+):
+    source = tmp_path / "episode.wav"
+    source.write_bytes(b"source")
+
+    def prepare(_audio_path: Path, output_dir: Path, _ffmpeg: str):
+        path = output_dir / "chunk.wav"
+        path.write_bytes(b"audio")
+        return [aligned._PreparedChunk(path, 0.0, 1.0)]
+
+    class Recognizer:
+        def transcribe(self, _path):
+            return "Recognized text."
+
+        def close(self):
+            pass
+
+    class InvalidAligner:
+        def align(self, _path, _transcript):
+            return []
+
+        def close(self):
+            pass
+
+    engine = aligned.AlignedAsrEngine("qwen3_asr")
+    monkeypatch.setattr(engine, "is_available", lambda: True)
+    monkeypatch.setattr(engine, "_select_dtype", lambda: (object(), "float16"))
+    monkeypatch.setattr(aligned, "_resolve_ffmpeg_executable", lambda: "ffmpeg")
+    monkeypatch.setattr(aligned, "_prepare_audio_chunks", prepare)
+    monkeypatch.setattr(aligned, "_release_cuda_memory", lambda: None)
+    monkeypatch.setattr(
+        aligned,
+        "_create_recognizer",
+        lambda _spec, _dtype: Recognizer(),
+    )
+    monkeypatch.setattr(aligned, "_create_aligner", lambda _dtype: InvalidAligner())
+
+    with pytest.raises(TranscriptionError) as exc_info:
+        engine.transcribe(AudioInput.from_file(source))
+    assert exc_info.value.code == "transcription_failed"
+
+    def raise_oom(_dtype):
+        raise MemoryError("secret path and native details")
+
+    monkeypatch.setattr(aligned, "_create_aligner", raise_oom)
+    with pytest.raises(TranscriptionError) as oom_info:
+        engine.transcribe(AudioInput.from_file(source))
+    assert oom_info.value.code == "transcription_runtime_unavailable"
+    assert "secret path" not in oom_info.value.message

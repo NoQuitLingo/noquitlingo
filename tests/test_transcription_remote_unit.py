@@ -101,6 +101,34 @@ def test_remote_transcription_headers_include_authorization_bearer():
     assert build_remote_transcription_headers("") == {}
 
 
+@pytest.mark.parametrize("engine_id", ["qwen3_asr", "cohere_transcribe"])
+def test_get_default_engine_constructs_aligned_local_engines(monkeypatch, engine_id):
+    monkeypatch.setattr(transcription_module, "_default_engine", None)
+    monkeypatch.setattr(
+        transcription_module.settings,
+        "TRANSCRIPTION_LOCAL_ENGINE",
+        engine_id,
+    )
+
+    engine = transcription_module.get_default_engine()
+
+    assert type(engine).__name__ == "AlignedAsrEngine"
+    assert engine.name == engine_id
+    assert transcription_module.get_default_engine() is engine
+
+
+def test_get_default_engine_rejects_unknown_local_engine(monkeypatch):
+    monkeypatch.setattr(transcription_module, "_default_engine", None)
+    monkeypatch.setattr(
+        transcription_module.settings,
+        "TRANSCRIPTION_LOCAL_ENGINE",
+        "unknown",
+    )
+
+    with pytest.raises(ValueError, match="qwen3_asr"):
+        transcription_module.get_default_engine()
+
+
 def test_get_default_engine_uses_env_key_for_remote_url(monkeypatch):
     monkeypatch.setattr(
         transcription_module.settings,

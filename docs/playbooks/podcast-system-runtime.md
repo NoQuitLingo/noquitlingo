@@ -358,6 +358,8 @@ pnpm --filter @lumoralingo/mobile typecheck
   - `remote.py` (remote GPU worker HTTP client)
   - `sensevoice.py` (local SenseVoice GPU)
   - `faster_whisper_engine.py` (local faster-whisper; `TRANSCRIPTION_LOCAL_ENGINE=faster_whisper` or per-request `remote_provider=faster_whisper`)
+  - `aligned_asr_engine.py` (CUDA-only Qwen3 ASR or Cohere Transcribe, then the pinned Qwen3 Forced Aligner; `TRANSCRIPTION_LOCAL_ENGINE=qwen3_asr|cohere_transcribe`)
+- Aligned ASR owns automatic BF16/FP16 selection, non-overlapping 240-second canonical chunks, batch size 1, strict recognizer-before-aligner GPU residency, and fail-closed result validation. Routers and Podcast persistence continue to consume only `TranscriptionResult`.
 
 ### Transcription APIs
 
@@ -401,7 +403,8 @@ pnpm --filter @lumoralingo/mobile typecheck
 
 - Native (soundfile): WAV, FLAC, OGG, AIFF.
 - faster-whisper uses PyAV for MP3, M4A, M4V, AAC, MP4, WebM, and Opus.
-- A system FFmpeg is optional for healthy compressed audio but required to repair malformed packets or an inconsistent playback timeline.
+- Aligned ASR requires system FFmpeg for every input and streams one decode into mono 16 kHz WAV chunks no longer than 240 seconds; it does not load a full Podcast into memory.
+- A system FFmpeg is optional for healthy faster-whisper compressed audio but required for aligned ASR and to repair malformed packets or an inconsistent playback timeline.
 - Resolution order is `TRANSCRIPTION_FFMPEG_PATH`, then `ffmpeg` on `PATH`; Desktop does not bundle or auto-download FFmpeg.
 - Desktop `local_file_path` transcription jobs request `repair_playback_audio=true`. The loopback runtime compares declared duration with fully decoded duration (0.5-second tolerance) in addition to detecting decoder errors.
 - When FFmpeg is unavailable, the playback-repair preflight fully decodes through PyAV without buffering. Healthy files continue unchanged; a decoder error or duration mismatch fails with `ffmpeg_required_for_playback_repair` before local or remote ASR runs. The separate faster-whisper truncation guard can return `ffmpeg_required_for_audio_recovery` for jobs that did not request persistent playback repair.

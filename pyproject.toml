@@ -73,6 +73,16 @@ local-asr-sensevoice = [
     "scipy>=1.14",
     "tiktoken>=0.12.0",
 ]
+# Qwen3 ASR or Cohere Transcribe followed by Qwen3 Forced Aligner.
+# Ensure the worker uses a tested CUDA PyTorch build; CPU fallback is unsupported.
+local-asr-aligned = [
+    "accelerate>=1.10,<2",
+    "huggingface-hub>=1.3,<2",
+    "librosa>=0.11,<1",
+    "protobuf>=6,<7",
+    "sentencepiece>=0.2,<1",
+    "transformers>=5.13,<6",
+]
 # Legacy combined extra for hosts that intentionally install both engines.
 local-asr = [
     "funasr>=1.3.14",
@@ -102,6 +112,18 @@ dev = [
     "pytest-xdist>=3.8.0,<4",
     "ruff>=0.14.11",
     "watchfiles>=1.2.0",
+]
+
+[tool.uv]
+conflicts = [
+    [
+        { extra = "local-asr-aligned" },
+        { extra = "local-asr-sensevoice" },
+    ],
+    [
+        { extra = "local-asr-aligned" },
+        { extra = "local-asr" },
+    ],
 ]
 
 [tool.uv.sources]

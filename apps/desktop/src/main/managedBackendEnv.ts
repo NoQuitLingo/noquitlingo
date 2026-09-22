@@ -77,7 +77,14 @@ function applyDesktopProviderEnv(
   if (isProviderConfigEnabled(transcription)) {
     const provider = normalizeProviderName(transcription?.provider);
     const endpointUrl = normalizeText(transcription?.endpointUrl);
-    if (["sensevoice", "faster_whisper"].includes(provider)) {
+    if (
+      [
+        "sensevoice",
+        "faster_whisper",
+        "qwen3_asr",
+        "cohere_transcribe",
+      ].includes(provider)
+    ) {
       env.TRANSCRIPTION_LOCAL_ENGINE = provider;
     }
     if (endpointUrl) {

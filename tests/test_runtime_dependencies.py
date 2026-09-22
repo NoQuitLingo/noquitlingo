@@ -39,6 +39,32 @@ def test_transcription_extras_can_be_installed_per_engine():
     )
 
 
+def test_aligned_asr_dependencies_are_isolated_from_sensevoice():
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    extras = data["project"]["optional-dependencies"]
+
+    assert extras["local-asr-aligned"] == [
+        "accelerate>=1.10,<2",
+        "huggingface-hub>=1.3,<2",
+        "librosa>=0.11,<1",
+        "protobuf>=6,<7",
+        "sentencepiece>=0.2,<1",
+        "transformers>=5.13,<6",
+    ]
+    assert not any(
+        dependency.lower().startswith(("accelerate", "transformers"))
+        for dependency in data["project"]["dependencies"]
+    )
+
+    conflict_pairs = {
+        frozenset(item["extra"] for item in conflict)
+        for conflict in data["tool"]["uv"]["conflicts"]
+    }
+    assert frozenset({"local-asr-aligned", "local-asr-sensevoice"}) in conflict_pairs
+    assert frozenset({"local-asr-aligned", "local-asr"}) in conflict_pairs
+
+
 def test_mdict_import_dependencies_are_offline_only():
     repo_root = Path(__file__).resolve().parents[1]
     root_data = tomllib.loads(

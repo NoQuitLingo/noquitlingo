@@ -12,7 +12,7 @@ description: Configure podcast transcription for all-local installs, production-
 Podcast transcription has two roles:
 
 - **Main backend**: owns users, podcast permissions, mobile upload, staged artifact URLs, queue state, and transcript persistence.
-- **Transcription worker**: runs ASR (`faster-whisper`, SenseVoice, or a cloud provider adapter) and returns `TranscriptionResult`.
+- **Transcription worker**: runs ASR (`faster-whisper`, SenseVoice, Qwen3/Cohere aligned ASR, or a cloud provider adapter) and returns `TranscriptionResult`.
 
 The mobile app never talks to a worker directly and never holds transcription provider keys. It only calls the main backend:
 
@@ -26,8 +26,10 @@ The main backend then either runs ASR locally or delegates to a worker/provider.
 
 | Variable                                | Meaning                                                                                                                                                  |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TRANSCRIPTION_LOCAL_ENGINE`            | Local ASR engine for the process that actually transcribes. Use `faster_whisper` or `sensevoice`.                                                        |
-| `TRANSCRIPTION_FFMPEG_PATH`             | Optional explicit system FFmpeg executable used by faster-whisper workers to recover malformed compressed audio; otherwise resolve `ffmpeg` from `PATH`. |
+| `TRANSCRIPTION_LOCAL_ENGINE`            | Local ASR engine for the process that actually transcribes. Use `faster_whisper`, `sensevoice`, `qwen3_asr`, or `cohere_transcribe`.                     |
+| `TRANSCRIPTION_FFMPEG_PATH`             | Optional explicit FFmpeg executable. Aligned ASR requires it for bounded canonical chunks; faster-whisper uses it to recover malformed compressed audio. |
+| `HF_TOKEN`                              | Worker-only Hugging Face token required by `cohere_transcribe` after accepting the official gated repository terms.                                      |
+| `HF_HOME`                               | Optional standard Hugging Face cache root.                                                                                                               |
 | `TRANSCRIPTION_REMOTE_URL`              | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`.                                        |
 | `TRANSCRIPTION_REMOTE_API_KEY`          | Secret used by the main backend when calling the self-hosted worker. Must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                    |
 | `TRANSCRIPTION_REMOTE_PROVIDER`         | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL.                                                 |
@@ -39,6 +41,43 @@ The main backend then either runs ASR locally or delegates to a worker/provider.
 Critical rule: when ASR runs in a remote worker/provider, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be reachable by that executor, not necessarily by the mobile app.
 
 Default rule: when no remote transcription worker/provider is configured, the local executor consumes the staged mobile upload by its owned local file path; it must not fetch the loopback artifact URL through the upstream-audio downloader. When `TRANSCRIPTION_REMOTE_URL` or a non-local provider such as `aliyun_official` is configured, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be set explicitly.
+
+## Aligned GPU Worker Profile
+
+Prefer Mode C for `qwen3_asr` and `cohere_transcribe` so CUDA/Transformers stay
+outside the ordinary main backend and Desktop sidecar. The existing authenticated
+`/api/transcribe` protocol is sufficient; do not create a model-specific worker
+API.
+
+```env
+TRANSCRIPTION_SERVICE_API_KEYS=<shared-worker-api-key>
+TRANSCRIPTION_LOCAL_ENGINE=qwen3_asr
+# Use cohere_transcribe only after accepting its official model terms:
+# HF_TOKEN=<worker-only-token>
+TRANSCRIPTION_FFMPEG_PATH=
+HF_HOME=
+TRANSCRIPTION_MAX_CONCURRENT_JOBS=1
+TRANSCRIPTION_MAX_QUEUED_JOBS=2
+```
+
+Worker invariants:
+
+- Run one application process per GPU. Do not start multiple Uvicorn workers.
+- CUDA and FFmpeg are mandatory. There is no CPU or alternate-model fallback.
+- The engine selects BF16 when supported and FP16 otherwise; operators do not
+  configure dtype, device, batch size, chunk length, quantization, or revision.
+- Input is streamed into non-overlapping, mono 16 kHz chunks no longer than 240
+  seconds. Recognition completes and unloads before the Qwen aligner loads.
+- `local-asr-aligned` cannot share one uv environment with SenseVoice's extra
+  because their Transformers requirements conflict.
+- Pre-download the pinned official snapshots through normal Hugging Face tools,
+  then run a short authenticated request. `is_available()` does not load weights
+  and therefore cannot prove model access, cache integrity, or free VRAM.
+
+Qwen is the first operational recommendation. Cohere is the explicit
+accuracy-first option only after its official gated snapshot passes the same
+GPU/Podcast corpus gate. A CUDA host, including an RTX 2080 Ti 22 GB host, is not
+supported by assumption; require a measured FP16 pass with headroom.
 
 ## Mode A: All-Local Single Backend
 
@@ -219,6 +258,9 @@ uv sync --extra local-asr-faster-whisper
 
 # SenseVoice/FunASR
 uv sync --extra local-asr-sensevoice
+
+# Qwen3 ASR or Cohere Transcribe plus Qwen3 Forced Aligner
+uv sync --extra local-asr-aligned
 ```
 
 Probe worker authentication from the main backend host/container:
@@ -266,7 +308,8 @@ Expected behavior for a valid token is `200`. Expected behavior after cleanup or
 - The worker accepted the request, but its configured local ASR engine is not available in that worker process.
 - Desktop clients show this as a missing local transcription runtime instead of a generic audio failure.
 - Run the local ASR verification command on the worker host/container.
-- Install the engine-specific worker extra (`local-asr-faster-whisper` or `local-asr-sensevoice`), or configure a reachable remote transcription worker.
+- Install the engine-specific worker extra (`local-asr-faster-whisper`, `local-asr-sensevoice`, or `local-asr-aligned`), or configure a reachable remote transcription worker.
+- For aligned ASR, verify CUDA, FFmpeg, one-process deployment, and the CUDA PyTorch build. For Cohere, also verify accepted repository access and a worker-only `HF_TOKEN`.
 - Restart the worker after installing `faster-whisper`, `funasr`, GPU libraries, or model dependencies.
 
 ### Desktop/worker requires FFmpeg audio repair
@@ -300,7 +343,7 @@ Structured error codes are `ffmpeg_required_for_playback_repair` and `ffmpeg_req
 
 ## Security Notes
 
-- Mobile clients never receive `TRANSCRIPTION_REMOTE_API_KEY` or provider API keys.
+- Mobile clients never receive `TRANSCRIPTION_REMOTE_API_KEY`, `HF_TOKEN`, or provider API keys.
 - Staged artifact URLs are bearer-style temporary URLs. They are intentionally unauthenticated so remote workers/providers can fetch them.
 - Artifact tokens must not be logged in full. `RemoteTranscriptionEngine` redacts `/transcription-artifacts/{token}` in its logs.
 - Do not expose a worker with the default `change-me-to-a-secure-random-key` in any shared network.
