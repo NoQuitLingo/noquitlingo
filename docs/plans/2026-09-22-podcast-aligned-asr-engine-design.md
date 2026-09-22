@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-22
 
-**Status:** Implemented; real-model GPU release validation pending
+**Status:** Implemented; both engines pass real FP16 backend tests; full-corpus release gate pending
 
 **Scope:** Add Qwen3 ASR 1.7B and Cohere Transcribe 03-2026, each followed by Qwen3 Forced Aligner 0.6B, behind the existing transcription interface.
 
@@ -13,12 +13,45 @@ Desktop environment propagation, unit tests, and operator documentation are now
 implemented. Python 3.13 resolves the aligned dependency set, both pinned Qwen
 processors load from the standard Hugging Face cache, and authenticated access
 to the pinned official Cohere processor and weight artifact has been verified.
-A 20-second Qwen recognition-plus-alignment request has passed through the real
-FastAPI job API on the Windows RTX 2080 Ti 22 GB host in native FP16, producing
-two validated segments in 55.4 seconds including both model loads. A full
-240-second sample, peak VRAM measurement, longest episode, and corpus validation
-remain the explicit CUDA release gate; Cohere also still needs real inference on
-this host.
+Both engines now pass actual multipart `POST /api/transcribe/jobs` requests and
+HTTP polling on Windows RTX 2080 Ti 22 GB in FP16, using the official pinned
+snapshots. Tests covered a 240-second sample and the same complete 3,445-second
+Podcast file whose production player response exhibited punctuation loss.
+Production access was read-only; no published transcript was replaced.
+
+| Engine            | 240-second HTTP job | 3,445-second HTTP job | Full-file segments | Peak PyTorch allocated / reserved |
+| ----------------- | ------------------: | --------------------: | -----------------: | --------------------------------: |
+| Qwen3 ASR         |              76.7 s |               666.3 s |                800 |                 5,677 / 6,228 MiB |
+| Cohere Transcribe |              46.5 s |               212.8 s |                813 |                 4,058 / 4,146 MiB |
+
+Times include model initialization from cached snapshots and alignment, but not
+backend process startup. Allocator peaks exclude other processes and CUDA driver
+memory. Runtime: Python 3.13.14, PyTorch 2.14.0+cu130, Transformers 5.17.0,
+driver 596.36. Native BF16 is unavailable on this host.
+
+Real tests exposed and fixed three gaps:
+
+- The aligner drops internal hyphens and curly apostrophes. Substring restoration
+  failed and silently published punctuation-free tokens for an entire chunk.
+  Original-character span mapping now preserves text and punctuation exactly
+  apart from whitespace, including quotes and Unicode casefold expansion.
+- Cohere expands one four-minute input into eight model rows. Generating the
+  whole batch produced repeated periods on this FP16 host; generating each row
+  separately produced normal text. Batch 1 now applies inside that expansion.
+- A word cut by a hard audio boundary can end slightly beyond that boundary.
+  Only a final word starting inside the chunk may overhang by at most one second;
+  its published end is clipped. Larger errors and words starting outside fail.
+
+Both full-file outputs preserve every recognized punctuation mark (1,395 Qwen;
+1,437 Cohere) with finite, bounded, monotonic timestamps. A fast ASGI/SQLite
+regression also covers aligned text through transcript publication and the player
+response. Private requests, responses, model-boundary captures, and scripts stay
+under `.local/benchmarks/`.
+
+The longest selected episode, full 10-episode corpus, independent quality
+comparison, BF16-host smoke, and regeneration-failure release probes remain open.
+The full backend fast gate currently has one unrelated stale mobile-selector
+assertion in `tests/test_mobile_maestro_package_scripts.py`; it is not skipped.
 
 ## Decision Summary
 
@@ -395,10 +428,12 @@ Return a result only if all of these invariants hold:
 - the complete transcript is non-empty;
 - every non-empty recognized chunk produced aligned words;
 - every segment has non-empty text;
+- segment text preserves the recognizer text, including punctuation, apart from whitespace;
+- punctuation-only corrupt recognition is rejected before alignment;
 - all timestamps are finite and non-negative;
 - `start_time <= end_time` for every segment;
 - segments are monotonic after chunk offsets are applied;
-- no timestamp exceeds the decoded duration beyond a small rounding tolerance;
+- all published timestamps are clipped to decoded bounds; only a final word starting inside a chunk gets a bounded one-second end-overhang allowance before clipping, while other words retain the 0.25-second rounding tolerance;
 - `full_text`, duration, language, and segments satisfy the existing schema.
 
 The engine returns only after the whole episode passes validation. Existing

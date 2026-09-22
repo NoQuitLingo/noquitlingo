@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import unicodedata
 import wave
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -39,8 +40,10 @@ _CHUNK_BYTES: Final = int(_SAMPLE_RATE * _SAMPLE_WIDTH_BYTES * _CHUNK_SECONDS)
 _READ_BYTES: Final = 1024 * 1024
 _MAX_SEGMENT_SECONDS: Final = 12.0
 _TIMESTAMP_TOLERANCE_SECONDS: Final = 0.25
+# A hard chunk boundary can cut a spoken word before its predicted end.
+_TAIL_WORD_TOLERANCE_SECONDS: Final = 1.0
 _MONOTONIC_TOLERANCE_SECONDS: Final = 0.05
-_SENTENCE_END_RE = re.compile(r"[.!?][\"')\]]?$")
+_SENTENCE_END_RE = re.compile(r"[.!?][\"'’”»）)\]]*$")
 _SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,.;:!?%])")
 _SPACE_AFTER_OPEN_RE = re.compile(r"([([{])\s+")
 _TRANSCRIBE_LOCK = threading.Lock()
@@ -341,16 +344,33 @@ class _CohereRecognizer:
         audio_chunk_index = inputs.get("audio_chunk_index")
         if hasattr(audio_chunk_index, "detach"):
             audio_chunk_index = audio_chunk_index.detach().cpu()
-        inputs = inputs.to(self._model.device, dtype=self._model.dtype)
+        # The processor expands long audio into multiple model rows. Keep those
+        # on CPU and generate one at a time: one input file is not GPU batch 1.
+        output_ids: list[list[int]] = []
         with self._torch.inference_mode():
-            output_ids = self._model.generate(
-                **inputs,
-                max_new_tokens=256,
-                do_sample=False,
-                num_beams=1,
-            )
+            for index in range(inputs["input_features"].shape[0]):
+                batch = {
+                    key: value[index : index + 1].to(
+                        device=self._model.device,
+                        dtype=(
+                            self._model.dtype
+                            if value.is_floating_point()
+                            else value.dtype
+                        ),
+                    )
+                    for key, value in inputs.items()
+                    if key != "audio_chunk_index"
+                }
+                generated = self._model.generate(
+                    **batch,
+                    max_new_tokens=256,
+                    do_sample=False,
+                    num_beams=1,
+                )
+                output_ids.append(generated.detach().cpu().tolist()[0])
+                del batch, generated
         decoded = self._processor.decode(
-            output_ids.detach().cpu(),
+            output_ids,
             skip_special_tokens=True,
             audio_chunk_index=audio_chunk_index,
             language="en",
@@ -461,30 +481,60 @@ def _normalize_aligned_words(raw_items: Any) -> list[_AlignedWord]:
 def _decorate_words_from_transcript(
     words: list[_AlignedWord], transcript: str
 ) -> list[_AlignedWord]:
-    """Restore punctuation omitted by the aligner's word tokenizer when possible."""
+    """Use alignment only for timing; display lossless spans of recognizer text.
 
-    folded_transcript = transcript.casefold()
+    The pinned Qwen tokenizer keeps letters, numbers and ASCII apostrophes,
+    but removes other punctuation even *inside* words. Track original character
+    offsets while applying that normalization; casefold can change string length.
+    Never silently fall back to the aligner's punctuation-free display text.
+    """
+
+    def kept(char: str) -> bool:
+        return char == "'" or unicodedata.category(char)[0] in {"L", "N"}
+
+    folded_chars: list[str] = []
+    source_offsets: list[int] = []
+    for index, char in enumerate(transcript):
+        if kept(char):
+            folded = char.casefold()
+            folded_chars.extend(folded)
+            source_offsets.extend([index] * len(folded))
+    folded_transcript = "".join(folded_chars)
     positions: list[tuple[int, int]] = []
     cursor = 0
     for word in words:
-        folded_word = word.text.casefold()
-        start = folded_transcript.find(folded_word, cursor)
-        if start < 0:
-            return words
-        end = start + len(folded_word)
-        positions.append((start, end))
+        folded_word = "".join(char.casefold() for char in word.text if kept(char))
+        if not folded_word or not folded_transcript.startswith(folded_word, cursor):
+            raise _InvalidAlignedOutput("Alignment did not preserve recognized words.")
+        end = cursor + len(folded_word)
+        positions.append((source_offsets[cursor], source_offsets[end - 1] + 1))
         cursor = end
+    if not positions or cursor != len(folded_transcript):
+        raise _InvalidAlignedOutput("Alignment did not cover the recognized text.")
 
     decorated: list[_AlignedWord] = []
+    text_start = 0
+    group_start = 0
     for index, word in enumerate(words):
-        start, _ = positions[index]
-        text_end = (
-            positions[index + 1][0] if index + 1 < len(words) else len(transcript)
+        text_end = len(transcript)
+        if index + 1 < len(words):
+            gap_start = positions[index][1]
+            gap_end = positions[index + 1][0]
+            whitespace = re.search(r"\s+", transcript[gap_start:gap_end])
+            if whitespace is None:
+                # Adjacent alignment tokens in one written word (e.g. CJK) must
+                # not acquire invented spaces or separate sentence boundaries.
+                continue
+            text_end = gap_start + whitespace.start()
+        decorated.append(
+            _AlignedWord(
+                text=transcript[text_start:text_end].strip(),
+                start_time=words[group_start].start_time,
+                end_time=word.end_time,
+            )
         )
-        decorated_text = transcript[start:text_end].strip()
-        if not decorated_text:
-            return words
-        decorated.append(replace(word, text=decorated_text))
+        text_start = text_end
+        group_start = index + 1
     return decorated
 
 
@@ -499,7 +549,7 @@ def _offset_and_validate_words(
 ) -> list[_AlignedWord]:
     normalized: list[_AlignedWord] = []
     previous_end = 0.0
-    for word in words:
+    for index, word in enumerate(words):
         start = word.start_time
         end = word.end_time
         if not math.isfinite(start) or not math.isfinite(end):
@@ -508,7 +558,14 @@ def _offset_and_validate_words(
             raise _InvalidAlignedOutput("Alignment timestamps were invalid.")
         if start < previous_end - _MONOTONIC_TOLERANCE_SECONDS:
             raise _InvalidAlignedOutput("Alignment timestamps were not monotonic.")
-        if end > chunk.duration + _TIMESTAMP_TOLERANCE_SECONDS:
+        if start > chunk.duration:
+            raise _InvalidAlignedOutput("Aligned word started outside the chunk.")
+        end_tolerance = (
+            _TAIL_WORD_TOLERANCE_SECONDS
+            if index == len(words) - 1 and start < chunk.duration
+            else _TIMESTAMP_TOLERANCE_SECONDS
+        )
+        if end > chunk.duration + end_tolerance:
             raise _InvalidAlignedOutput(
                 "Alignment exceeded the decoded chunk duration."
             )
@@ -560,6 +617,10 @@ def _validate_result(result: TranscriptionResult) -> None:
         raise _InvalidAlignedOutput("Transcription output was empty.")
     if not math.isfinite(result.duration):
         raise _InvalidAlignedOutput("Decoded audio duration was invalid.")
+
+    segment_text = " ".join(segment.text for segment in result.segments)
+    if re.sub(r"\s+", "", segment_text) != re.sub(r"\s+", "", result.full_text):
+        raise _InvalidAlignedOutput("Segments did not preserve the recognized text.")
 
     previous_end = 0.0
     for segment in result.segments:
@@ -714,7 +775,10 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
             recognizer = _create_recognizer(self._spec, dtype)
             stage = "recognition"
             for chunk in chunks:
-                transcripts.append(str(recognizer.transcribe(chunk.path) or "").strip())
+                transcript = str(recognizer.transcribe(chunk.path) or "").strip()
+                if transcript and not any(char.isalnum() for char in transcript):
+                    raise _InvalidAlignedOutput("Recognition contained no words.")
+                transcripts.append(transcript)
         except Exception as exc:
             failure = exc
         teardown_succeeded = _close_component(recognizer)
@@ -750,12 +814,12 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
                         raise _InvalidAlignedOutput(
                             "Recognized text did not produce aligned words."
                         )
-                    local_words = _decorate_words_from_transcript(
-                        local_words,
+                    offset_words = _offset_and_validate_words(local_words, chunk)
+                    decorated_words = _decorate_words_from_transcript(
+                        offset_words,
                         transcript,
                     )
-                    offset_words = _offset_and_validate_words(local_words, chunk)
-                    segments.extend(_words_to_segments(offset_words))
+                    segments.extend(_words_to_segments(decorated_words))
                 chunk.path.unlink(missing_ok=True)
         except Exception as exc:
             failure = exc

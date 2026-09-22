@@ -360,6 +360,10 @@ pnpm --filter @lumoralingo/mobile typecheck
   - `faster_whisper_engine.py` (local faster-whisper; `TRANSCRIPTION_LOCAL_ENGINE=faster_whisper` or per-request `remote_provider=faster_whisper`)
   - `aligned_asr_engine.py` (CUDA-only Qwen3 ASR or Cohere Transcribe, then the pinned Qwen3 Forced Aligner; `TRANSCRIPTION_LOCAL_ENGINE=qwen3_asr|cohere_transcribe`)
 - Aligned ASR owns native-BF16-or-FP16 selection (never emulated BF16), non-overlapping 240-second canonical chunks, batch size 1, strict recognizer-before-aligner GPU residency, and fail-closed result validation. Routers and Podcast persistence continue to consume only `TranscriptionResult`.
+- Batch size 1 also applies to Cohere's processor-expanded subchunks: one four-minute input can become eight model inputs. Generate those rows sequentially and retain the processor's reconstruction metadata; a one-file request is not necessarily a one-row GPU batch.
+- Forced-alignment tokens are timing anchors, not display text. Restore their original transcript spans, including hyphens, curly apostrophes, and quotes; fail on lexical mismatch rather than silently returning punctuation-free tokens. Validate that published segments retain the recognizer text (apart from whitespace).
+- Validate every raw word timestamp before grouping tokens. A final word that starts inside a hard-cut chunk may overhang its end by at most one second and is clipped to the decoded boundary; larger overhangs or words starting outside the chunk still fail closed.
+- Existing transcripts that lost punctuation require regeneration after restarting the worker with the fix. Do not try to invent punctuation from stored alignment tokens or silently rewrite published transcripts.
 
 ### Transcription APIs
 

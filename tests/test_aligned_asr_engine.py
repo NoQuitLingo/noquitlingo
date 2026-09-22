@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -185,6 +186,139 @@ def test_transcribe_unloads_recognizer_before_loading_aligner_and_offsets_chunks
     assert all(not path.exists() for path in prepared_paths)
 
 
+@pytest.mark.parametrize(
+    ("transcript", "tokens", "expected"),
+    [
+        (
+            "Hello, everyone! It’s a well-known fact. Ready?",
+            ["Hello", "everyone", "Its", "a", "wellknown", "fact", "Ready"],
+            ["Hello, everyone!", "It’s a well-known fact.", "Ready?"],
+        ),
+        (
+            '“Straße!” she said. "Next?" Yes.',
+            ["Straße", "she", "said", "Next", "Yes"],
+            ["“Straße!”", "she said.", '"Next?"', "Yes."],
+        ),
+        (
+            "Pay $3.50, not $350!",
+            ["Pay", "350", "not", "350"],
+            ["Pay $3.50, not $350!"],
+        ),
+    ],
+)
+def test_segments_preserve_original_spans_after_aligner_token_normalization(
+    transcript, tokens, expected
+):
+    words = [
+        aligned._AlignedWord(text, index * 0.1, (index + 1) * 0.1)
+        for index, text in enumerate(tokens)
+    ]
+    decorated = aligned._decorate_words_from_transcript(words, transcript)
+    segments = aligned._words_to_segments(decorated)
+    assert [segment.text for segment in segments] == expected
+    assert " ".join(segment.text for segment in segments) == transcript
+    assert decorated[0].start_time == words[0].start_time
+    assert decorated[-1].end_time == words[-1].end_time
+
+
+@pytest.mark.parametrize(
+    "transcript", ["Hello missing world.", "Hello world. Lost tail."]
+)
+def test_punctuation_restoration_rejects_missing_lexical_content(transcript):
+    words = [aligned._AlignedWord("Hello", 0, 1), aligned._AlignedWord("world", 1, 2)]
+    with pytest.raises(aligned._InvalidAlignedOutput):
+        aligned._decorate_words_from_transcript(words, transcript)
+
+
+def test_cohere_processor_expanded_rows_run_at_batch_one(monkeypatch):
+    class Tensor:
+        def __init__(self, rows, dtype="float32"):
+            self.rows = rows
+            self.dtype = dtype
+            self.shape = (len(rows), 1)
+
+        def __getitem__(self, key):
+            return Tensor(self.rows[key], self.dtype)
+
+        def is_floating_point(self):
+            return self.dtype.startswith("float")
+
+        def to(self, device, dtype):
+            assert device == "cuda"
+            assert dtype == ("float16" if self.is_floating_point() else self.dtype)
+            return self
+
+        def detach(self):
+            return self
+
+        def cpu(self):
+            return self
+
+        def tolist(self):
+            return self.rows
+
+    chunk_index = [(0, 0), (0, 1), (0, 2)]
+    calls = []
+
+    class Processor:
+        def __call__(self, **kwargs):
+            return {
+                "input_features": Tensor([[1], [2], [3]]),
+                "attention_mask": Tensor([[True]] * 3, "bool"),
+                "decoder_input_ids": Tensor([[7]] * 3, "int64"),
+                "audio_chunk_index": chunk_index,
+            }
+
+        def decode(self, ids, **kwargs):
+            assert ids == [[1, 9], [2, 9], [3, 9]]
+            assert kwargs["audio_chunk_index"] is chunk_index
+            return ["First. Second. Third."]
+
+    def generate(**batch):
+        assert "audio_chunk_index" not in batch
+        assert batch["input_features"].shape[0] == 1
+        row = batch["input_features"].rows[0][0]
+        calls.append(row)
+        return Tensor([[row, 9]], "int64")
+
+    recognizer = aligned._CohereRecognizer.__new__(aligned._CohereRecognizer)
+    recognizer._torch = SimpleNamespace(inference_mode=nullcontext)
+    recognizer._model = SimpleNamespace(
+        device="cuda", dtype="float16", generate=generate
+    )
+    recognizer._processor = Processor()
+    monkeypatch.setattr(aligned, "_load_chunk_audio", lambda _path: "audio")
+    assert recognizer.transcribe(Path("audio.wav")) == "First. Second. Third."
+    assert calls == [1, 2, 3]
+
+
+@pytest.mark.parametrize("overhang", [0.08, 0.64, 1.0])
+def test_final_word_straddling_hard_audio_cut_is_clipped(overhang):
+    chunk = aligned._PreparedChunk(Path("chunk.wav"), 240.0, 240.0)
+    words = [aligned._AlignedWord("definitely", 239.76, 240.0 + overhang)]
+    assert aligned._offset_and_validate_words(words, chunk) == [
+        aligned._AlignedWord("definitely", 479.76, 480.0)
+    ]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        [aligned._AlignedWord("bad", 239.76, 242.0)],
+        [aligned._AlignedWord("outside", 240.4, 240.6)],
+        [
+            aligned._AlignedWord("not final", 239.0, 240.64),
+            aligned._AlignedWord("tail", 240.64, 240.7),
+        ],
+    ],
+)
+def test_invalid_tail_alignment_still_fails_closed(words):
+    with pytest.raises(aligned._InvalidAlignedOutput):
+        aligned._offset_and_validate_words(
+            words, aligned._PreparedChunk(Path("chunk.wav"), 0.0, 240.0)
+        )
+
+
 def test_silent_chunk_is_skipped_but_whole_episode_cannot_be_empty(
     monkeypatch,
     tmp_path: Path,
@@ -245,6 +379,28 @@ def test_silent_chunk_is_skipped_but_whole_episode_cannot_be_empty(
     with pytest.raises(TranscriptionError) as exc_info:
         engine.transcribe(AudioInput.from_file(source))
     assert exc_info.value.code == "transcription_failed"
+
+    align_calls.clear()
+    monkeypatch.setattr(
+        aligned,
+        "_create_recognizer",
+        lambda _spec, _dtype: Recognizer(["... ...", ""]),
+    )
+    with pytest.raises(TranscriptionError) as corrupt_info:
+        engine.transcribe(AudioInput.from_file(source))
+    assert corrupt_info.value.code == "transcription_failed"
+    assert align_calls == []
+
+
+def test_result_validation_rejects_punctuation_loss():
+    result = aligned.TranscriptionResult(
+        segments=[aligned.TranscriptionSegment(0.0, 1.0, "Hello world")],
+        full_text="Hello, world!",
+        duration=1.0,
+        language="en",
+    )
+    with pytest.raises(aligned._InvalidAlignedOutput, match="preserve"):
+        aligned._validate_result(result)
 
 
 def test_invalid_alignment_fails_closed_and_oom_is_runtime_unavailable(
