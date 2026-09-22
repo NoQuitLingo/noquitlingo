@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-22
 
-**Status:** Implemented; both engines pass real FP16 backend tests; full-corpus release gate pending
+**Status:** Implemented; both engines pass real FP16 and BF16 backend corpus validation; regeneration-failure publication probe pending
 
 **Scope:** Add Qwen3 ASR 1.7B and Cohere Transcribe 03-2026, each followed by Qwen3 Forced Aligner 0.6B, behind the existing transcription interface.
 
@@ -29,6 +29,29 @@ backend process startup. Allocator peaks exclude other processes and CUDA driver
 memory. Runtime: Python 3.13.14, PyTorch 2.14.0+cu130, Transformers 5.17.0,
 driver 596.36. Native BF16 is unavailable on this host.
 
+A second real-backend run exercised native BF16 and production batch size 1 on
+an RTX 4090 reporting 49,140 MiB. It reused the frozen 10-episode corpus and its
+model-generated pseudo-reference: 200 chunks and 46,851.68 seconds (13.01 hours).
+The final ten short episode tails were submitted unpadded after the benchmark
+caught Cohere hallucinating on silence used only to optimize the first corpus
+submission. Both engines passed all text, punctuation, duration, and timestamp
+checks at the actual multipart async-job API boundary.
+
+| Engine            |   WER |   CER | Recognition RTF | Recognition | Alignment | Peak VRAM delta |
+| ----------------- | ----: | ----: | --------------: | ----------: | --------: | --------------: |
+| Qwen3 ASR         | 3.54% | 2.33% |          0.1084 |   84.65 min |   95.67 s |       6,702 MiB |
+| Cohere Transcribe | 2.72% | 1.86% |          0.0270 |   21.05 min |   91.50 s |       4,622 MiB |
+
+The harness verified 200 references, 200 reference alignments, and 200 results
+and candidate alignments per engine with no missing or invalid artifacts. Quality
+is effectively unchanged from the earlier aggressively batched selection run,
+while production batch 1 lowers peak VRAM from 27,380 to 6,702 MiB for Qwen and
+from 45,784 to 4,622 MiB for Cohere. A 24 GB GPU is therefore comfortably
+sufficient; 48 GB provides no batch-1 production benefit. These WER/CER values
+remain comparisons to a model-generated pseudo-reference, not human ground truth.
+Private evidence is under
+`.local/benchmarks/runs/podcast-asr/20260922-real-backend-4090-bf16-batch1-v1/`.
+
 Real tests exposed and fixed three gaps:
 
 - The aligner drops internal hyphens and curly apostrophes. Substring restoration
@@ -48,9 +71,10 @@ regression also covers aligned text through transcript publication and the playe
 response. Private requests, responses, model-boundary captures, and scripts stay
 under `.local/benchmarks/`.
 
-The longest selected episode, full 10-episode corpus, independent quality
-comparison, BF16-host smoke, and regeneration-failure release probes remain open.
-The full backend fast gate currently has one unrelated stale mobile-selector
+The short smoke, 240-second chunk, longest selected episode, complete corpus,
+independent pseudo-reference comparison, FP16 path, BF16 path, resource headroom,
+and result invariants now pass. The regeneration-failure publication probe remains
+open. The full backend fast gate currently has one unrelated stale mobile-selector
 assertion in `tests/test_mobile_maestro_package_scripts.py`; it is not skipped.
 
 ## Decision Summary

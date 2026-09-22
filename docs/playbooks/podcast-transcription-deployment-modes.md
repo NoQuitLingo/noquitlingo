@@ -74,10 +74,14 @@ Worker invariants:
   then run a short authenticated request. `is_available()` does not load weights
   and therefore cannot prove model access, cache integrity, or free VRAM.
 
-Qwen is the first operational recommendation. Cohere is the explicit
-accuracy-first option only after its official gated snapshot passes the same
-GPU/Podcast corpus gate. A CUDA host, including an RTX 2080 Ti 22 GB host, is not
-supported by assumption; require a measured FP16 pass with headroom.
+Cohere is the preferred production option when its official gated terms and
+worker-only token are acceptable: on the frozen 13.01-hour corpus it was more
+accurate (2.72% vs 3.54% pseudo-reference WER), approximately four times faster
+at batch 1, and used less peak VRAM than Qwen. Qwen remains the ungated option.
+A measured native-BF16 corpus run peaked at 6.7 GB for Qwen and 4.6 GB for Cohere,
+so a 24 GB GPU is comfortably sufficient and 48 GB adds no batch-1 benefit. Do
+not infer support for a different host from capacity alone; require a short real
+request and resource check for its exact GPU, driver, CUDA, and dtype path.
 
 ## Mode A: All-Local Single Backend
 
