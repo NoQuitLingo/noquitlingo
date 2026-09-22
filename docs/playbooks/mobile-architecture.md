@@ -114,9 +114,11 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   refresh failures but scope changes and denials withdraw it. Covers use
   `CachedCoverImage`; explicit refresh failures use a brief notice.
 - Mobile Books, Audiobooks, and Comics share compact root chrome: no root Back
-  action or repeated visible hero title, a summary/search/action toolbar aligned
-  to the same 16-point content rail as Podcast, optional collection chips, and
-  aligned two-column cover shelves. Cold Books, Audiobooks, and Comics loads use
+  action or repeated visible hero title, one row containing a flexible search
+  field followed by Add (where supported) and Refresh on the same 16-point
+  content rail as Podcast, optional collection chips, and aligned two-column
+  cover shelves. Item counts belong only in collection chips; do not add a
+  separate total/summary row or a loading placeholder for that removed label. Cold Books, Audiobooks, and Comics loads use
   the same cover-card skeleton geometry, and switching a retained pane must not
   replace it with a category-specific placeholder. Books and Audiobooks use the
   same icon-plus-`Add` action. Toolbar actions match Podcast's neutral, shadow-free
@@ -264,9 +266,13 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   artwork uses the shared book-style `GeneratedCover` with `kind="audio"`, not a
   separate headphones/title tile. Key cover readiness by item/artwork identity
   so late callbacks cannot reveal a replacement cover. Temporary RSS previews
-  remain direct, short-lived capabilities. Add file and RSS entry share
-  one fixed-size sheet, and successful subscription refreshes the shelf without
-  auto-opening or auto-playing the new book.
+  remain direct, short-lived capabilities. Add opens a compact bottom-sheet
+  chooser with RSS, Add file (when supported), and Cancel, leaving Library
+  visible. Expand the same sheet only for RSS entry/preview; Back returns to the
+  compact chooser. Keep choices scrollable on small screens or large text, the
+  Cancel action reachable, and dismissal blocked during preview/subscription.
+  Successful subscription refreshes the shelf without auto-opening or
+  auto-playing the new book.
 - Mobile Book Details stays cover-first. Subscribed, Play, Download all, and
   Remove downloads share one stable toolbar; Chapters owns per-item/bulk status,
   cancellation, retry, and removal. Details does not create a second persistent

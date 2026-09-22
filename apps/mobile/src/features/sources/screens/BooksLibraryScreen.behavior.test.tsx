@@ -784,6 +784,8 @@ describe("BooksLibraryScreen", () => {
     await renderSourcesScreen();
 
     expect(screen.queryByText("Library collections")).toBeNull();
+    expect(screen.queryByText("2 items")).toBeNull();
+    expect(screen.getByLabelText("Search books")).toBeTruthy();
     expect(screen.queryByText("AI")).toBeNull();
     expect(screen.queryByText("Auto")).toBeNull();
     const collectionActions = screen

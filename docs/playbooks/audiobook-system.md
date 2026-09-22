@@ -243,8 +243,11 @@ normal listening, title/metadata presses open Book Details, track count lives on
 the neutral cover overlay, and subscribed RSS covers own the unsubscribe action.
 Durable covers resolve through the same source-cover helpers and render with
 `CachedCoverImage`; temporary feed-preview capabilities remain uncached. The Add
-audiobook sheet keeps file and RSS entry in one fixed-size flow and subscription
-returns to the refreshed shelf instead of implicitly opening or playing the book.
+audiobook sheet starts with a compact RSS/file/Cancel chooser over the visible
+Library. Expand the same sheet for RSS entry and preview, and shrink it again on
+Back; do not open the chooser at full-screen height. Choices remain scrollable
+on short screens or large text, with Cancel reachable. Subscription returns to
+the refreshed shelf instead of implicitly opening or playing the book.
 
 The Mobile Book Details screen is cover-first with one stable toolbar and a
 Chapters bottom sheet. It does not own a second persistent playback bar. Normal

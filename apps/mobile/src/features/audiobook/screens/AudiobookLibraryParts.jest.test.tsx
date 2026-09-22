@@ -49,6 +49,7 @@ jest.mock("react-native-reanimated", () => ({
 import {
   AudiobookLibraryCard,
   AudiobookLibraryContent,
+  AudiobookLibraryErrorState,
   AudiobookLibraryLoadingState,
 } from "./AudiobookLibraryParts";
 
@@ -119,14 +120,29 @@ describe("AudiobookLibraryContent", () => {
     expect(screen.getAllByTestId("mobile-library-skeleton-row")).toHaveLength(
       2,
     );
+    expect(screen.queryByTestId("mobile-library-toolbar")).toBeNull();
+    expect(screen.queryByText(/\d+ items?$/)).toBeNull();
+  });
+
+  it("keeps error recovery without fabricating a zero-item summary", () => {
+    const onRetry = jest.fn();
+    render(
+      <AudiobookLibraryErrorState embeddedInLibraryPager onRetry={onRetry} />,
+    );
+    expect(screen.queryByTestId("mobile-library-toolbar")).toBeNull();
+    expect(screen.queryByText("0 items")).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
   it("offers one Add audiobook journey from the header and empty state", () => {
     const addAudiobook = jest.fn();
+    const onSearchQueryChange = jest.fn();
     render(
       <AudiobookLibraryContent
         books={[]}
         onAddAudiobook={addAudiobook}
+        onSearchQueryChange={onSearchQueryChange}
         onOpenBook={() => undefined}
         onPlayBook={() => undefined}
       />,
@@ -137,6 +153,10 @@ describe("AudiobookLibraryContent", () => {
     fireEvent.press(actions[0]!);
     fireEvent.press(actions[1]!);
     expect(addAudiobook).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Search audio")).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText("Search audio"), "new book");
+    expect(onSearchQueryChange).toHaveBeenCalledWith("new book");
+    expect(screen.queryByText("0 items")).toBeNull();
     expect(screen.getByText("Add")).toBeTruthy();
     expect(screen.getByText(/MP3, M4A, M4B, WAV, or ZIP/)).toBeTruthy();
   });
@@ -151,6 +171,7 @@ describe("AudiobookLibraryContent", () => {
     });
 
     expect(screen.getByText("Collection filters")).toBeTruthy();
+    expect(screen.queryByText("1 item")).toBeNull();
     fireEvent.changeText(screen.getByLabelText("Search audio"), "practice");
     fireEvent.press(screen.getByLabelText("Clear library search"));
 
@@ -162,7 +183,6 @@ describe("AudiobookLibraryContent", () => {
     render(
       <AudiobookLibraryContent
         books={[]}
-        itemCount={1}
         onClearFilters={onClearFilters}
         onOpenBook={() => undefined}
         onPlayBook={() => undefined}

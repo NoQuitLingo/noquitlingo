@@ -158,8 +158,8 @@ function UploadScreenPreview({
     <View className="gap-3">
       <MobileLibraryToolbar
         addAction={{ accessibilityLabel: "Add files", onPress: noop }}
-        itemCount={4}
         onRefresh={noop}
+        search={{ noun: "books", onChange: noop, query: "" }}
       />
       <SurfaceCard variant="subtle" className="gap-2">
         <Text className="text-text-primary text-base font-bold">

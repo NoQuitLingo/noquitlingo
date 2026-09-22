@@ -327,7 +327,6 @@ export default function ComicLibraryScreen({
           ),
         }).message
       : null;
-  const activeItemCount = activeCollection?.count ?? sortedItems.length;
 
   const content = (
     <FlatList
@@ -343,18 +342,13 @@ export default function ComicLibraryScreen({
       ListHeaderComponent={
         <View>
           <MobileLibraryToolbar
-            itemCount={initialLoading ? null : activeItemCount}
             isRefreshPending={indexRefreshing || manualRefresh.refreshing}
             onRefresh={refreshCatalogIndex}
-            search={
-              sortedItems.length > 0
-                ? {
-                    noun: t("sources:library.searchNouns.visualReading"),
-                    onChange: setLibrarySearchQuery,
-                    query: librarySearchQuery,
-                  }
-                : undefined
-            }
+            search={{
+              noun: t("sources:library.searchNouns.visualReading"),
+              onChange: setLibrarySearchQuery,
+              query: librarySearchQuery,
+            }}
           />
           <LibraryCollectionFilter
             action={

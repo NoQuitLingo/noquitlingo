@@ -1068,14 +1068,6 @@ export function BooksLibraryScreen({
           accessibilityLabel: t("sources:uploads.actions.chooseFiles"),
           onPress: () => void chooseContentUploadFiles(),
         }}
-        itemCount={
-          loading && !activeSource
-            ? null
-            : (activeCollection?.count ??
-              activeSource?.item_count ??
-              activeSource?.items.length ??
-              0)
-        }
         isRefreshPending={refreshing}
         onRefresh={() => void handleRefreshShelf()}
         search={{

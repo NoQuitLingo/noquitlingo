@@ -122,6 +122,9 @@ describe("ComicLibraryScreen OCR ownership", () => {
     expect(screen.getAllByTestId("mobile-library-skeleton-row")).toHaveLength(
       2,
     );
+    expect(screen.getByLabelText("Search comics")).toBeTruthy();
+    expect(screen.getByLabelText("Refresh")).toBeTruthy();
+    expect(screen.queryByText(/\d+ items?$/)).toBeNull();
 
     view.unmount();
     client.clear();
@@ -196,6 +199,8 @@ describe("ComicLibraryScreen OCR ownership", () => {
     expect(
       screen.UNSAFE_getAllByType("ComicLibraryCard" as never),
     ).toHaveLength(2);
+    expect(screen.getByLabelText("All collections, 2 items")).toBeTruthy();
+    expect(screen.queryByText("2 items")).toBeNull();
     fireEvent.changeText(screen.getByLabelText("Search comics"), "second");
     expect(
       screen.UNSAFE_getAllByType("ComicLibraryCard" as never),

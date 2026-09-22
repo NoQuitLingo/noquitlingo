@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { Image } from "expo-image";
@@ -62,6 +63,7 @@ function AddMethod({
   const styles = useThemedStyles(addSheetStyles);
   return (
     <StyledPressable
+      accessibilityLabel={title}
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [
@@ -92,6 +94,14 @@ export function AudiobookAddSheet({
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(addSheetStyles);
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const bottomPadding = Math.max(insets.bottom, 20);
+  // Explicit height keeps Android's hosted RN content measurable. Bound the
+  // chooser, not its text: methods can scroll while Cancel stays reachable.
+  const chooserHeight = Math.min(
+    (onAddFile ? 340 : 244) + bottomPadding,
+    windowHeight * 0.65,
+  );
   const [step, setStep] = useState<"methods" | "rss">("methods");
   const [feedUrl, setFeedUrl] = useState("");
   const [preview, setPreview] = useState<AudiobookFeedPreview | null>(null);
@@ -160,26 +170,26 @@ export function AudiobookAddSheet({
       ? "content:audiobook.addAudiobook"
       : "content:audiobook.rss.heading",
   );
-  const description = t(
-    step === "methods"
-      ? "content:audiobook.emptyHint"
-      : "content:audiobook.rss.description",
-  );
 
   return (
     <NativeBottomSheet
       visible={visible}
       onDismiss={close}
       dismissible={!operation}
-      showDragIndicator={false}
-      snapPoints={["100%"]}
+      showDragIndicator
+      snapPoints={step === "methods" ? [chooserHeight] : ["85%"]}
       testID="audiobook-add-sheet"
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.fill}
       >
-        <View style={styles.header}>
+        <View
+          style={[
+            styles.header,
+            step === "methods" ? styles.chooserHeader : null,
+          ]}
+        >
           {step === "rss" ? (
             <StyledPressable
               accessibilityLabel={t("common:actions.back")}
@@ -196,9 +206,7 @@ export function AudiobookAddSheet({
             >
               <BackChevronIcon color={colors.text.primary} size={21} />
             </StyledPressable>
-          ) : (
-            <View style={styles.headerButtonPlaceholder} />
-          )}
+          ) : null}
           <View style={styles.headerCopy}>
             <Text
               accessibilityRole="header"
@@ -207,47 +215,64 @@ export function AudiobookAddSheet({
             >
               {title}
             </Text>
-            <Text numberOfLines={2} style={styles.description}>
-              {description}
-            </Text>
+            {step === "rss" ? (
+              <Text numberOfLines={2} style={styles.description}>
+                {t("content:audiobook.rss.description")}
+              </Text>
+            ) : null}
           </View>
-          <StyledPressable
-            accessibilityLabel={t("common:actions.close")}
-            accessibilityRole="button"
-            disabled={Boolean(operation)}
-            onPress={close}
-            style={({ pressed }) => [
-              styles.headerButton,
-              pressed ? styles.pressed : null,
-            ]}
-          >
-            <X color={colors.text.primary} size={21} />
-          </StyledPressable>
+          {step === "rss" ? (
+            <StyledPressable
+              accessibilityLabel={t("common:actions.close")}
+              accessibilityRole="button"
+              disabled={Boolean(operation)}
+              onPress={close}
+              style={({ pressed }) => [
+                styles.headerButton,
+                pressed ? styles.pressed : null,
+              ]}
+            >
+              <X color={colors.text.primary} size={21} />
+            </StyledPressable>
+          ) : null}
         </View>
 
         {step === "methods" ? (
-          <ScrollView
-            contentContainerStyle={[
-              styles.methods,
-              { paddingBottom: Math.max(insets.bottom, 20) },
-            ]}
-          >
-            <AddMethod
-              icon={Rss}
-              title={t("content:audiobook.rss.subscribe")}
-              description={t("content:audiobook.rss.description")}
-              onPress={() => setStep("rss")}
-            />
-            {onAddFile ? (
+          <>
+            <ScrollView style={styles.methods} testID="audiobook-add-methods">
               <AddMethod
-                separated
-                icon={FileUp}
-                title={t("content:audiobook.addFile")}
-                description={t("sources:uploads.selection.audiobookFormats")}
-                onPress={openFilePicker}
+                icon={Rss}
+                title={t("content:audiobook.rss.subscribe")}
+                description={t("content:audiobook.rss.description")}
+                onPress={() => setStep("rss")}
               />
-            ) : null}
-          </ScrollView>
+              {onAddFile ? (
+                <AddMethod
+                  separated
+                  icon={FileUp}
+                  title={t("content:audiobook.addFile")}
+                  description={t("sources:uploads.selection.audiobookFormats")}
+                  onPress={openFilePicker}
+                />
+              ) : null}
+            </ScrollView>
+            <View
+              style={[styles.chooserFooter, { paddingBottom: bottomPadding }]}
+            >
+              <StyledPressable
+                accessibilityRole="button"
+                onPress={close}
+                style={({ pressed }) => [
+                  styles.cancelButton,
+                  pressed ? styles.cancelPressed : null,
+                ]}
+              >
+                <Text style={styles.cancelText}>
+                  {t("common:actions.cancel")}
+                </Text>
+              </StyledPressable>
+            </View>
+          </>
         ) : (
           <ScrollView
             keyboardShouldPersistTaps="handled"
@@ -398,6 +423,32 @@ export function AudiobookAddSheet({
 }
 
 const addSheetStyles = createThemedStyles(({ colors }) => ({
+  cancelButton: {
+    alignItems: "center",
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.default,
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 44,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  cancelPressed: { backgroundColor: colors.surface.raisedHover },
+  cancelText: {
+    color: colors.text.primary,
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  chooserFooter: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+  },
+  chooserHeader: {
+    borderBottomWidth: 0,
+    minHeight: 56,
+    paddingHorizontal: 20,
+  },
   chapterCount: {
     color: colors.text.muted,
     fontSize: 12,
@@ -489,7 +540,6 @@ const addSheetStyles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     width: 44,
   },
-  headerButtonPlaceholder: { height: 44, width: 44 },
   headerCopy: { flex: 1, minWidth: 0 },
   input: {
     backgroundColor: colors.surface.subtle,
@@ -511,35 +561,35 @@ const addSheetStyles = createThemedStyles(({ colors }) => ({
   method: {
     alignItems: "center",
     flexDirection: "row",
-    gap: 14,
-    minHeight: 112,
+    gap: 12,
+    minHeight: 96,
     paddingHorizontal: 20,
-    paddingVertical: 18,
+    paddingVertical: 14,
   },
   methodCopy: { flex: 1, minWidth: 0 },
   methodDescription: {
     color: colors.text.secondary,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 12,
+    lineHeight: 17,
     marginTop: 4,
   },
   methodIcon: {
     alignItems: "center",
     backgroundColor: colors.surface.subtle,
-    borderRadius: 14,
-    height: 48,
+    borderRadius: 12,
+    height: 40,
     justifyContent: "center",
-    width: 48,
+    width: 40,
   },
   methodSeparated: {
     borderTopColor: colors.border.subtle,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  methods: { flexGrow: 1 },
+  methods: { flex: 1, minHeight: 0 },
   methodTitle: {
     color: colors.text.primary,
-    fontSize: 16,
-    fontWeight: "700",
+    fontSize: 15,
+    fontWeight: "600",
   },
   pressed: { backgroundColor: colors.surface.cardHover },
   previewAuthor: {

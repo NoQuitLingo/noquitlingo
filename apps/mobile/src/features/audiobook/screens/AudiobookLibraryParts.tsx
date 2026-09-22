@@ -48,7 +48,6 @@ type AudiobookLibraryContentProps = {
   books: AudiobookLibraryItem[];
   embeddedInLibraryPager?: boolean;
   collectionFilter?: ReactNode;
-  itemCount?: number;
   menuBookId?: string | null;
   onAddAudiobook?: () => void;
   onClearFilters?: () => void;
@@ -96,9 +95,6 @@ export function AudiobookLibraryLoadingState({
   const { t } = useI18n();
   return (
     <AudiobookLibraryShell embeddedInLibraryPager={embeddedInLibraryPager}>
-      <View style={styles.loadingToolbar}>
-        <MobileLibraryToolbar itemCount={null} />
-      </View>
       <MobileLibraryGridSkeleton
         label={t("common:status.loading")}
         style={styles.loadingGrid}
@@ -119,7 +115,6 @@ export function AudiobookLibraryErrorState({
   return (
     <AudiobookLibraryShell embeddedInLibraryPager={embeddedInLibraryPager}>
       <View style={styles.pagePadding}>
-        <MobileLibraryToolbar itemCount={0} />
         <View style={styles.errorState}>
           <Text accessibilityRole="header" style={styles.errorTitle}>
             {t("content:audiobook.unavailable")}
@@ -151,7 +146,6 @@ export function AudiobookLibraryContent({
   books,
   embeddedInLibraryPager = false,
   collectionFilter,
-  itemCount = books.length,
   menuBookId = null,
   onAddAudiobook,
   onClearFilters,
@@ -193,11 +187,10 @@ export function AudiobookLibraryContent({
                     }
                   : undefined
               }
-              itemCount={itemCount}
               isRefreshPending={refreshing}
               onRefresh={onRefresh}
               search={
-                onSearchQueryChange && unfilteredBookCount > 0
+                onSearchQueryChange
                   ? {
                       noun: t("sources:library.searchNouns.audiobook"),
                       onChange: onSearchQueryChange,
@@ -673,9 +666,6 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
     paddingTop: 16,
   },
   loadingGrid: {
-    paddingHorizontal: 16,
-  },
-  loadingToolbar: {
     paddingHorizontal: 16,
     paddingTop: 16,
   },

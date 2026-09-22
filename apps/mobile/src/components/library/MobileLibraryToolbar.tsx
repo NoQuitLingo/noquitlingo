@@ -29,94 +29,24 @@ type MobileLibraryAddAction = {
 
 export function MobileLibraryToolbar({
   addAction,
-  itemCount,
   isRefreshPending = false,
   onRefresh,
   search,
 }: {
   addAction?: MobileLibraryAddAction;
-  itemCount: number | null;
   isRefreshPending?: boolean;
   onRefresh?: () => void;
   search?: MobileLibrarySearch;
 }) {
-  const { formatter, t } = useI18n();
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(toolbarStyles);
-  const itemCountLabel =
-    itemCount == null
-      ? null
-      : t("sources:library.itemCount", {
-          count: itemCount,
-          formattedCount: formatter.formatNumber(itemCount),
-        });
+  if (!search && !addAction && !onRefresh) return null;
 
   return (
     <View style={styles.toolbar} testID="mobile-library-toolbar">
-      <View style={styles.summaryRow}>
-        {itemCountLabel ? (
-          <Text style={styles.summary}>{itemCountLabel}</Text>
-        ) : (
-          <View
-            accessible
-            accessibilityLabel={t("common:status.loading")}
-            accessibilityRole="progressbar"
-            style={styles.loadingSummary}
-          />
-        )}
-
-        <View style={styles.actions}>
-          {addAction ? (
-            <StyledPressable
-              accessibilityLabel={addAction.accessibilityLabel}
-              accessibilityRole="button"
-              hitSlop={4}
-              onPress={addAction.onPress}
-              style={({ pressed }) => [
-                styles.actionButton,
-                styles.addButton,
-                pressed ? styles.actionButtonPressed : null,
-              ]}
-            >
-              <Plus color={colors.text.muted} size={14} />
-              <Text style={styles.addButtonText}>
-                {t("common:actions.add")}
-              </Text>
-            </StyledPressable>
-          ) : null}
-
-          {onRefresh ? (
-            <StyledPressable
-              accessibilityLabel={t("common:actions.refresh")}
-              accessibilityRole="button"
-              accessibilityState={{
-                busy: isRefreshPending,
-                disabled: isRefreshPending,
-              }}
-              disabled={isRefreshPending}
-              hitSlop={4}
-              onPress={onRefresh}
-              style={({ pressed }) => [
-                styles.actionButton,
-                styles.refreshButton,
-                isRefreshPending ? styles.disabled : null,
-                pressed && !isRefreshPending
-                  ? styles.actionButtonPressed
-                  : null,
-              ]}
-            >
-              {isRefreshPending ? (
-                <ActivityIndicator color={colors.text.muted} size="small" />
-              ) : (
-                <RefreshCw color={colors.text.muted} size={14} />
-              )}
-            </StyledPressable>
-          ) : null}
-        </View>
-      </View>
-
       {search ? (
-        <View style={styles.searchShell}>
+        <View style={styles.searchShell} testID="mobile-library-search">
           <Search color={colors.text.muted} size={17} />
           <TextInput
             accessibilityLabel={t("sources:library.search.label", {
@@ -150,6 +80,56 @@ export function MobileLibraryToolbar({
           ) : null}
         </View>
       ) : null}
+      {addAction || onRefresh ? (
+        <View style={styles.actions} testID="mobile-library-actions">
+          {addAction ? (
+            <StyledPressable
+              accessibilityLabel={addAction.accessibilityLabel}
+              accessibilityRole="button"
+              hitSlop={4}
+              onPress={addAction.onPress}
+              style={({ pressed }) => [
+                styles.actionButton,
+                styles.addButton,
+                pressed ? styles.actionButtonPressed : null,
+              ]}
+            >
+              <Plus color={colors.text.muted} size={14} />
+              <Text numberOfLines={1} style={styles.addButtonText}>
+                {t("common:actions.add")}
+              </Text>
+            </StyledPressable>
+          ) : null}
+
+          {onRefresh ? (
+            <StyledPressable
+              accessibilityLabel={t("common:actions.refresh")}
+              accessibilityRole="button"
+              accessibilityState={{
+                busy: isRefreshPending,
+                disabled: isRefreshPending,
+              }}
+              disabled={isRefreshPending}
+              hitSlop={4}
+              onPress={onRefresh}
+              style={({ pressed }) => [
+                styles.actionButton,
+                styles.refreshButton,
+                isRefreshPending ? styles.disabled : null,
+                pressed && !isRefreshPending
+                  ? styles.actionButtonPressed
+                  : null,
+              ]}
+            >
+              {isRefreshPending ? (
+                <ActivityIndicator color={colors.text.muted} size="small" />
+              ) : (
+                <RefreshCw color={colors.text.muted} size={14} />
+              )}
+            </StyledPressable>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -158,6 +138,7 @@ const toolbarStyles = createThemedStyles(({ colors, shadows }) => ({
   actions: {
     alignItems: "center",
     flexDirection: "row",
+    flexShrink: 0,
     gap: 8,
   },
   actionButton: {
@@ -186,12 +167,6 @@ const toolbarStyles = createThemedStyles(({ colors, shadows }) => ({
   disabled: {
     opacity: 0.5,
   },
-  loadingSummary: {
-    backgroundColor: colors.surface.raised,
-    borderRadius: 999,
-    height: 14,
-    width: 88,
-  },
   refreshButton: {
     width: 36,
   },
@@ -211,6 +186,7 @@ const toolbarStyles = createThemedStyles(({ colors, shadows }) => ({
     flex: 1,
     fontSize: 14,
     minHeight: 42,
+    minWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 0,
   },
@@ -220,24 +196,19 @@ const toolbarStyles = createThemedStyles(({ colors, shadows }) => ({
     borderColor: colors.border.default,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
+    flex: 1,
     flexDirection: "row",
     minHeight: 44,
+    minWidth: 0,
     paddingHorizontal: 13,
     ...shadows.soft,
   },
-  summary: {
-    color: colors.text.muted,
-    flexShrink: 1,
-    fontSize: 12,
-  },
-  summaryRow: {
+  toolbar: {
     alignItems: "center",
     flexDirection: "row",
-    gap: 12,
-    justifyContent: "space-between",
-  },
-  toolbar: {
-    gap: 12,
+    gap: 8,
+    justifyContent: "flex-end",
     marginBottom: 14,
+    minHeight: 44,
   },
 }));

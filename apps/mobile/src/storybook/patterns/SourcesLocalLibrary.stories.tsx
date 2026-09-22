@@ -90,7 +90,7 @@ function BooksShelf({
           <View className="px-4 pt-4">
             <MobileLibraryToolbar
               addAction={{ accessibilityLabel: "Add files", onPress: noop }}
-              itemCount={isLoading ? null : shelfItems.length}
+              search={{ noun: "books", onChange: noop, query: "" }}
               onRefresh={noop}
             />
             {message ? <SourcesMessageBanner message={message} /> : null}
@@ -154,7 +154,7 @@ export const RetainedShelfRefreshing = {
           <View className="px-4 pt-4">
             <MobileLibraryToolbar
               addAction={{ accessibilityLabel: "Add files", onPress: noop }}
-              itemCount={shelfItems.length}
+              search={{ noun: "books", onChange: noop, query: "" }}
               isRefreshPending
               onRefresh={noop}
             />

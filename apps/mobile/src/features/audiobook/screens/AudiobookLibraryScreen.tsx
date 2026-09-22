@@ -426,7 +426,6 @@ export default function AudiobookTabScreen({
             resetVersion={collectionFilterResetVersion}
           />
         }
-        itemCount={activeCollection?.count ?? books.length}
         menuBookId={menuBookId}
         onAddAudiobook={user ? () => setAddVisible(true) : undefined}
         onClearFilters={clearFilters}
