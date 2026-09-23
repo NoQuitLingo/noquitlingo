@@ -100,7 +100,7 @@
     "expo-system-ui": "~57.0.3",
     "fast-text-encoding": "^1.0.6",
     "lucide-react-native": "^1.45.0",
-    "nativewind": "^4.2.6",
+    "nativewind": "^4.2.7",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-native": "0.86.3",
