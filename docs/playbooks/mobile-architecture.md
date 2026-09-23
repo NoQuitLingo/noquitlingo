@@ -51,6 +51,15 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Voice setup and HTTPS/device troubleshooting live in [Mobile Voice Debugging](mobile-voice-debugging.md).
 - For performance changes, use [Mobile React Profiler](mobile-react-profiler.md) for evidence and [Performance Regression Contracts](frontend-mobile-testing.md#performance-regression-contracts) for deterministic work bounds. Keep scenario-specific numbers in reports, not architecture budgets.
 
+## Startup Handoff
+
+- Root bootstrap may wait for locale, fonts and authentication initialization, but
+  native splash dismissal belongs to the ready shell's `onLayout`, not the
+  bootstrap-ready effect or its spinner. Request dismissal once. Do not hold it
+  for Home sections, artwork, persistence, or optional services. Feature owners
+  continue publishing admitted content progressively. See the local startup
+  attribution workflow in [Application Performance Benchmarking](application-performance-benchmarking.md).
+
 ## Dashboard Rendering Boundaries
 
 - Home/Library token refreshes belong to `NavCoverAuthBoundary`, not dashboard

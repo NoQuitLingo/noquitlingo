@@ -80,6 +80,8 @@ Detailed reports, failed batches, native traces and recovery evidence stay untra
 
 ## Remaining limits
 
+Subsequent bounded scenario attempts and the measured splash-handoff fix are recorded in [the startup timeline](2026-09-23-startup-timeline.md). The bullets below retain this earlier checkpoint's qualification boundaries.
+
 - Development-client diagnostics still show queued-admission expiry. The fixes recover eligible already-started work and avoid false timeout repair; they do not make rejected queued operations execute. Further changes need measured native/JS contention evidence, not larger deadlines or blind retries.
 - Bounded storage unavailability can still prevent persistence. This is not a universal next-launch/offline guarantee, particularly with Continue's 15-minute display eligibility.
 - The newly scheduled stale-age and Android immediate-exit variants were not reached before sampling stopped. Existing prepared-cache tests and deterministic age/fence tests remain separate evidence, not substitutes for those unrun natural variants.

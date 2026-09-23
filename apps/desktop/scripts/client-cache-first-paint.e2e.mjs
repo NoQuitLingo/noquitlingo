@@ -345,6 +345,12 @@ try {
         errors,
         requests: fixture.requests,
         failure: failure ? String(failure) : null,
+        sqliteFailureCode: Number.isInteger(failure?.errcode)
+          ? failure.errcode
+          : null,
+        // This profile contains only synthetic fixture data. Retain failed
+        // database files for attribution instead of deleting the evidence.
+        failureProfile: failure ? profile : undefined,
       },
       null,
       2,
@@ -352,12 +358,13 @@ try {
   );
   await app?.close();
   await fixture.close();
-  await rm(profile, {
-    recursive: true,
-    force: true,
-    maxRetries: 5,
-    retryDelay: 200,
-  });
+  if (!failure)
+    await rm(profile, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 200,
+    });
 }
 if (failure) throw failure;
 console.log(`Desktop cache first-paint E2E passed: ${output}`);

@@ -89,6 +89,17 @@ Read recent development frontend entries:
 Get-Content logs/unified.log -Tail 50
 ```
 
+## Local mobile startup benchmark
+
+`src/features/diagnostics/startupTimeline.ts` is a narrowly allowed local console
+sink for builds explicitly setting `EXPO_PUBLIC_STARTUP_TIMELINE=true`. It emits
+at most 64 fixed phase/numeric timing records, with no content or identifiers,
+network uploads, database, or log-bridge integration. It must stay dependency-free
+to observe application JS entry before bootstrap imports. Its tests enforce opt-in,
+allowlisting and bounds; the operational console guard permits only this file, not
+the diagnostics directory. Ordinary operational failures still use
+`reportMobileActionFailure`. See [startup attribution](application-performance-benchmarking.md#local-android-startup-attribution).
+
 ## Frontend categories
 
 | Category    | Description                                       | Color |

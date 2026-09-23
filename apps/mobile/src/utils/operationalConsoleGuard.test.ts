@@ -13,7 +13,13 @@ const IGNORED_DIRECTORIES = new Set([
   "node_modules",
   "test",
 ]);
-const ALLOWED_CONSOLE_PATHS = new Set(["src/utils/mobileActionFailure.ts"]);
+const ALLOWED_CONSOLE_PATHS = new Set([
+  "src/utils/mobileActionFailure.ts",
+  // Dedicated opt-in local benchmark sink: fixed phases/numbers, 64 events,
+  // disabled by default. Its behavioral tests enforce these bounds; importing
+  // the operational reporter here would run app dependencies before JS entry.
+  "src/features/diagnostics/startupTimeline.ts",
+]);
 const ALLOWED_CONSOLE_PREFIXES = ["src/features/reading/benchmark/"];
 
 function collectProductionSources(directory: string): string[] {

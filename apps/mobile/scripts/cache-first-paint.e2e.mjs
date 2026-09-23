@@ -4,12 +4,19 @@ import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  observeNativeUi,
+  parseLaunchTiming,
+  parseStartupLog,
+  summarizeNativeUi,
+} from "./cache-journey-observation.mjs";
 
 // Opt-in real-device journey. Use a test-owned forwarding origin/account profile,
 // never clear app data or modify the real backend's content/learning records.
 const device = process.env.LL_CACHE_E2E_DEVICE;
 const debuggerDevice = process.env.LL_CACHE_E2E_DEBUGGER_DEVICE ?? device;
 const natural = process.env.LL_CACHE_E2E_POPULATION === "natural";
+const startup = process.env.LL_CACHE_E2E_STARTUP === "1";
 const releaseApk = process.env.LL_CACHE_E2E_RELEASE_APK;
 const restoreApk = process.env.LL_CACHE_E2E_RESTORE_APK;
 assert(
@@ -26,6 +33,7 @@ assert(
     opportunityMs <= 30_000,
   "Foreground opportunity must be predeclared between 0 and 30000 ms",
 );
+const immediateExit = natural && opportunityMs === 0;
 const email = process.env.LL_CACHE_E2E_EMAIL;
 const password = process.env.LL_CACHE_E2E_PASSWORD;
 const backend = new URL(
@@ -108,25 +116,19 @@ async function job(body) {
 }
 const describe = async () =>
   (await argent("describe", { udid: device })).description;
-async function waitFor(pattern) {
-  for (let i = 0; i < 15; i++) {
-    const tree = await describe();
-    if (pattern.test(tree)) return tree;
-    if (
-      /keeps stopping|Something went wrong|Unable to resolve module/.test(tree)
-    )
-      throw new Error("Native app blocker");
-    await delay(400);
-  }
-  throw new Error(`Native UI did not reach ${pattern}`);
-}
-async function waitForReadingSummary() {
+const waitFor = (pattern, required = true) =>
+  observeNativeUi(pattern, describe, delay, required);
+async function waitForReadingSummary(required = true) {
   // A static collection header exists while the projection is still loading.
   // Require its populated count AND an actual preview, not just the header.
-  return waitFor(
+  const tree = await waitFor(
     /id="mobile-home-collection-header-reading"[\s\S]*?StaticText "[1-9][0-9,]* ITEMS"[\s\S]*?id="mobile-home-collection-rail-reading"[\s\S]*?Button "Open /,
+    required,
   );
+  if (tree) markUi("home-usable-observed");
+  return tree;
 }
+let lastGesture;
 async function tap(pattern, tree) {
   tree ??= await describe();
   const line = tree
@@ -145,6 +147,18 @@ async function tap(pattern, tree) {
       y + height <= 1.001,
     "Refuse off-screen gesture",
   );
+  lastGesture = {
+    control: pattern.source.includes("mobile-tab-home")
+      ? "home-tab"
+      : pattern.source.includes("mobile-home-collection-header-reading")
+        ? "books-header"
+        : "other",
+    x,
+    y,
+    width,
+    height,
+    before: summarizeNativeUi(tree),
+  };
   await argent("gesture-tap", {
     udid: device,
     x: x + width / 2,
@@ -177,19 +191,78 @@ async function requireDurableRows(includeBooks) {
     `Native durable entities absent: ${JSON.stringify(persisted)}`,
   );
 }
+const startupTimeline = [];
+const uiObservations = [];
+let activeLaunch;
+const markUi = (phase) => {
+  if (startup && releaseInstalled && activeLaunch)
+    uiObservations.push({
+      launch: activeLaunch.launch,
+      phase,
+      hostWallMs: Date.now(),
+    });
+};
+async function captureStartup() {
+  if (!startup || !activeLaunch) return;
+  const { pid, ...launch } = activeLaunch;
+  launch.events = parseStartupLog(
+    await adb(
+      "logcat",
+      "-d",
+      "--pid",
+      pid,
+      "-v",
+      "epoch",
+      "ReactNativeJS:I",
+      "*:S",
+    ),
+  );
+  const currentPid = (
+    await adb("shell", "pidof", "com.lumoralingo.practice").catch(() => "")
+  ).trim();
+  if (currentPid && currentPid !== pid && /^\d+$/.test(currentPid)) {
+    launch.unexpectedProcessReplacement = true;
+    launch.replacementEvents = parseStartupLog(
+      await adb(
+        "logcat",
+        "-d",
+        "--pid",
+        currentPid,
+        "-v",
+        "epoch",
+        "ReactNativeJS:I",
+        "*:S",
+      ),
+    );
+  }
+  startupTimeline.push(launch);
+  activeLaunch = undefined;
+}
 async function restartApp() {
   await adb("shell", "am", "force-stop", "com.lumoralingo.practice");
   if (releaseInstalled) {
-    await adb(
+    const hostStartMs = Date.now();
+    const timing = await adb(
       "shell",
-      "am",
-      "start",
-      "-a",
-      "android.intent.action.VIEW",
-      "-d",
-      "lumoralingo://nav",
-      "com.lumoralingo.practice",
+      "date +%s%3N; am start -W -a android.intent.action.VIEW -d lumoralingo://nav com.lumoralingo.practice",
     );
+    const hostEndMs = Date.now();
+    if (startup) {
+      const pid = (
+        await adb("shell", "pidof", "com.lumoralingo.practice")
+      ).trim();
+      assert(
+        /^\d+$/.test(pid),
+        "Expected one app process for scoped startup logs",
+      );
+      activeLaunch = {
+        launch: startupTimeline.length + 1,
+        pid,
+        hostStartMs,
+        hostEndMs,
+        ...parseLaunchTiming(timing),
+      };
+    }
   } else {
     // Launch the native dev-client shell before handing it the Metro URL. A
     // cold deep-link launch can race Expo's activity/context creation, including
@@ -210,6 +283,7 @@ async function restartApp() {
   }
   // Semantic native readiness before attaching any JavaScript debugger.
   await waitFor(/mobile-tab-home/);
+  markUi("shell-observed");
   if (!releaseInstalled) {
     await argent("debugger-connect", { device_id: debuggerDevice });
     await argent("open-url", { udid: device, url: "lumoralingo://nav" });
@@ -323,7 +397,7 @@ try {
   );
   await writeFile(
     resolve(output, "account-restore.json"),
-    JSON.stringify({ ...restore, temporaryAccountId }),
+    JSON.stringify({ ...restore, temporaryAccountId, proxyPort: port }),
   );
   console.log(
     "Native fixture profile admitted; original account saved for restoration.",
@@ -364,6 +438,7 @@ try {
     held.add("directory");
     held.add("covers");
   }
+  markUi("books-navigation-request");
   await tap(/id="mobile-home-collection-header-reading"/);
   // Account admission can relayout the Home rail during the first gesture.
   // Retry only while the exact Home control is still visible, never a blind tap.
@@ -374,6 +449,7 @@ try {
       await tap(/id="mobile-home-collection-header-reading"/, current);
   }
   const shelf = await waitFor(/"Open .+ details"/);
+  markUi("books-metadata-observed");
   assert(
     counts.pages > 0 && counts.directory > 0,
     "Explicit page and directory must start independently",
@@ -386,6 +462,7 @@ try {
       : "native-books-metadata-and-details-with-directory-and-cover-held",
     delayedCoverRequests: counts.covers ?? 0,
   });
+  markUi("books-detail-action-verified");
   release("directory");
   release("covers");
   if (natural) {
@@ -405,6 +482,8 @@ try {
       observedWindowMs: Date.now() - windowStarted,
       diagnostics,
     });
+    // Read only process-scoped, sanitized timing logs AFTER termination.
+    await captureStartup();
   } else {
     await argent("open-url", { udid: device, url: "lumoralingo://nav" });
     await waitFor(/Pick up where you left off\./);
@@ -460,20 +539,55 @@ try {
   held.add("pages");
   held.add("covers");
   await restartApp();
-  await waitFor(/ViewGroup "(?:AUDIOBOOK|PODCAST|READING), .+\[clickable\]/);
-  await waitForReadingSummary();
+  const retainedHome = await waitForReadingSummary(!immediateExit);
+  const retainedContinue =
+    /ViewGroup "(?:AUDIOBOOK|PODCAST|READING), .+\[clickable\]/.test(
+      retainedHome ?? (await describe()),
+    );
+  if (!immediateExit)
+    await waitFor(/ViewGroup "(?:AUDIOBOOK|PODCAST|READING), .+\[clickable\]/);
   observations.push({
     scenario: "native-process-restart-home-from-sqlite-before-validation",
-    summaryCountAndPreview: true,
+    summaryCountAndPreview: Boolean(retainedHome),
+    continued: retainedContinue,
   });
-  console.log("Native process-restart Home restored before validation.");
+  if (!retainedHome || !retainedContinue) {
+    assert(immediateExit, "Retained Home metadata missing");
+    release("home");
+    await waitForReadingSummary();
+    await waitFor(/ViewGroup "(?:AUDIOBOOK|PODCAST|READING), .+\[clickable\]/);
+    observations.push({
+      scenario: "immediate-exit-home-network-fallback-usable",
+    });
+  }
+  markUi("books-navigation-request");
   await tap(/id="mobile-home-collection-header-reading"/);
-  await waitFor(/"Open .+ details"/);
+  const retainedBooks = await waitFor(/"Open .+ details"/, !immediateExit);
+  if (!retainedBooks) {
+    assert(immediateExit, "Retained Books metadata missing");
+    release("directory");
+    release("pages");
+    await waitFor(/"Open .+ details"/);
+    observations.push({
+      scenario: "immediate-exit-books-network-fallback-usable",
+    });
+  }
+  if (immediateExit)
+    observations.push({
+      scenario: "immediate-exit-retention",
+      home: Boolean(retainedHome),
+      continued: retainedContinue,
+      books: Boolean(retainedBooks),
+      commitAcknowledgements: "not-observed",
+      durabilityClaim: "none",
+    });
+  markUi("books-metadata-observed");
   await tap(/"Open .+ details"/);
   await waitFor(/Study Modes/);
+  markUi("books-detail-action-verified");
   observations.push({
-    scenario:
-      "native-process-restart-books-from-sqlite-before-json-and-artwork",
+    scenario: "native-process-restart-books-metadata-and-action",
+    restoredBeforeValidation: Boolean(retainedBooks),
   });
   for (const kind of [...held]) release(kind);
   await delay(3000);
@@ -486,8 +600,29 @@ try {
   observations.push({
     scenario: "native-background-resume-retains-actionable-details",
   });
+  if (startup) {
+    await tap(/id="source-detail-back-button"/);
+    await waitFor(/"Open .+ details"/);
+    markUi("same-process-home-request");
+    await tap(/id="mobile-tab-home"/);
+    await waitForReadingSummary();
+    markUi("same-process-books-request");
+    await tap(/id="mobile-home-collection-header-reading"/);
+    await waitFor(/"Open .+ details"/);
+    markUi("same-process-books-metadata-observed");
+    await tap(/"Open .+ details"/);
+    await waitFor(/Study Modes/);
+    markUi("same-process-books-detail-action-verified");
+  }
 } catch (error) {
   failure = error;
+  observations.push({
+    scenario: "failure-ui-state",
+    state: await describe()
+      .then(summarizeNativeUi)
+      .catch(() => null),
+    lastGesture,
+  });
   observations.push({
     scenario: "diagnostic",
     persistence: releaseInstalled
@@ -503,6 +638,10 @@ try {
   });
 } finally {
   for (const kind of [...held]) release(kind);
+  // Evidence collection must not prevent restoration of the user's APK/account.
+  await captureStartup().catch(() =>
+    observations.push({ scenario: "startup-log-collection-failed" }),
+  );
   if (restore) {
     try {
       if (releaseInstalled) {
@@ -566,6 +705,8 @@ try {
           : "prepared-retained-fixture",
         opportunityMs: natural ? opportunityMs : undefined,
         ageMs,
+        startupTimeline: startup ? startupTimeline : undefined,
+        uiObservations: startup ? uiObservations : undefined,
         passed: !failure && (!restore || restored),
         restored: !restore || restored,
         restorationFailureStage: restore && !restored ? restorationStage : null,

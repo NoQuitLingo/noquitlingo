@@ -48,6 +48,10 @@ import { getResolvedMobileUiLocale } from "../i18n/mobileI18n";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
 import { getMobileClientCache } from "./mobileClientCache";
 import { bindMedia3PlaybackCacheOwner } from "../features/podcast/media3Audio";
+import {
+  markStartupPhase,
+  STARTUP_TIMELINE_ENABLED,
+} from "../features/diagnostics/startupTimeline";
 import { mobileAudioOwnership } from "../services/MobileAudioOwnership";
 import { removeAudiobookBackgroundTasksForOwner } from "@lumoralingo/shared/current-activity";
 
@@ -559,6 +563,8 @@ export function initializePlatformAdapters() {
         ? state.sessionScope
         : null,
     );
+    if (STARTUP_TIMELINE_ENABLED && getMobileClientCache().getScope())
+      markStartupPhase("auth-admitted");
   });
   authService.subscribeAccessToken((token) => {
     if (token !== null) return;

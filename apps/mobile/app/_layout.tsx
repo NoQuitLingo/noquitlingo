@@ -79,17 +79,21 @@ import {
   useSemanticBackgroundActivitySources,
 } from "@lumoralingo/shared/current-activity";
 
+import { markStartupPhase } from "../src/features/diagnostics/startupTimeline";
+import { createReadyShellSplashHandoff } from "../src/utils/readyShellSplash";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   initializeMobileI18n,
   synchronizeMobileUiLocale,
 } from "../src/i18n/mobileI18n";
 
+markStartupPhase("root-module");
 // Create a client
 const queryClient = new QueryClient();
 
 // Initialize platform adapters and the first-paint locale before app content.
 initializePlatformAdapters();
+markStartupPhase("platform-ready");
 const mobileI18nBootstrap = initializeMobileI18n();
 // Default to localhost for now, user can change later or we can detect
 // setApiBaseUrl("http://localhost:8000");
@@ -160,6 +164,12 @@ function RootContent() {
   const { locale } = useI18n();
   const noticePathname = usePathname();
   const noticeSegments = useSegments();
+  useEffect(() => {
+    if (noticePathname === "/nav")
+      markStartupPhase("home-route-selected", false);
+    if (noticePathname === "/library")
+      markStartupPhase("books-route-selected", false);
+  }, [noticePathname]);
   const hasPlayerEpisode = usePodcastStore((state) =>
     Boolean(state.currentEpisode),
   );
@@ -250,12 +260,22 @@ function RootContent() {
     "Inter-Bold": Inter_700Bold,
   });
 
+  useEffect(() => {
+    markStartupPhase("root-content-mount");
+  }, []);
+  useEffect(() => {
+    if (fontsLoaded) markStartupPhase("fonts-ready");
+  }, [fontsLoaded]);
+
   // Init Auth & Services & AppState Listener
   useEffect(() => {
     const stopQueryLifecycle = startMobileQueryLifecycle();
     void (async () => {
+      markStartupPhase("auth-runtime-start");
       await initializeAuthRuntimeFromStorage();
+      markStartupPhase("auth-runtime-ready");
       await initializeAuth();
+      markStartupPhase("auth-initialize-ready");
       await audiobookPlaybackService.init().catch((error) => {
         reportMobileActionFailure(error, {
           operation: "audiobook.audio_service.initialize",
@@ -403,11 +423,18 @@ function RootContent() {
     effectiveOfflineAdmission,
   ]);
 
-  useEffect(() => {
-    if (fontsLoaded && isInitialized) {
-      SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded, isInitialized]);
+  const onReadyShellLayout = useMemo(
+    () =>
+      createReadyShellSplashHandoff(
+        () => SplashScreen.hideAsync(),
+        (error) =>
+          reportMobileActionFailure(error, {
+            operation: "app.splash_screen.hide",
+            severity: "warning",
+          }),
+      ),
+    [],
+  );
 
   if (!fontsLoaded || !isInitialized) {
     return (
@@ -422,7 +449,7 @@ function RootContent() {
 
   return (
     <MobileContentUploadProvider>
-      <View style={surfaces.appRoot}>
+      <View style={surfaces.appRoot} onLayout={onReadyShellLayout}>
         <Stack
           screenOptions={{ headerShown: false, contentStyle: surfaces.page }}
         >
@@ -509,6 +536,7 @@ export default function RootLayout() {
     let cancelled = false;
     void mobileI18nBootstrap
       .then(({ runtime }) => {
+        markStartupPhase("i18n-ready");
         if (!cancelled) setI18nRuntime(runtime);
       })
       .catch((error) => {

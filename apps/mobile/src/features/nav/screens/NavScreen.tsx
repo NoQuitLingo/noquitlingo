@@ -53,6 +53,7 @@ import {
   NavHomeLoadingSkeleton,
 } from "../components/NavHomeSkeleton";
 import { NavCoverAuthBoundary } from "../components/NavCoverAuthBoundary";
+import { markStartupPhase } from "../../diagnostics/startupTimeline";
 import {
   buildContinueItems,
   buildMobileCollectionCounts,
@@ -172,11 +173,13 @@ function NavDashboard() {
   const sourceCardWidth = Math.max(120, (contentWidth - 14) / 2);
 
   useEffect(() => {
+    markStartupPhase("home-route-mount");
     trackScreenView("nav_dashboard", { dashboard_view: "home" });
   }, []);
 
   useFocusEffect(
     useCallback(() => {
+      markStartupPhase("home-focus", false);
       setIsNavScreenFocused(true);
       return () => setIsNavScreenFocused(false);
     }, []),
@@ -367,6 +370,8 @@ function NavDashboard() {
 
   const openCollection = useCallback(
     (collectionId: CollectionId) => {
+      if (collectionId === "reading")
+        markStartupPhase("books-navigation-press", false);
       openPath(COLLECTION_HUB_PATHS[collectionId], "collection_card");
       deferNavSideEffect(() => {
         trackEvent({
@@ -514,6 +519,15 @@ function NavDashboard() {
   const loading =
     continueLoading && !sourceSummary && !sourceSummaryQuery.error;
   const error = !sourceSummary ? continueError : null;
+  const hasReadingMetadata =
+    collectionCounts.reading > 0 && homePreviewSources.reading.length > 0;
+  useEffect(() => {
+    if (hasReadingMetadata) markStartupPhase("home-metadata-admitted");
+  }, [hasReadingMetadata]);
+  useEffect(() => {
+    if (isNavScreenFocused && hasReadingMetadata && !loading && !error)
+      markStartupPhase("home-metadata-commit", false);
+  }, [isNavScreenFocused, hasReadingMetadata, loading, error]);
   const homeSourcesLoading = sourceSummaryQuery.isLoading && !sourceSummary;
   const homeSourcesError = !sourceSummary ? sourceSummaryQuery.error : null;
   const formatSourcesFailureMessage = useCallback(

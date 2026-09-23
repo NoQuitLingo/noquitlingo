@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Transform the large application dependency graph during discovery, not inside
+// a timed account mutation. Each test still gets fresh modules via resetModules.
+// Otherwise a cold transform can outlive its test and mutate the next fixture.
+import "./platform-init";
 vi.mock("expo-localization", () => ({
   getLocales: () => [{ languageTag: "en-US" }],
 }));

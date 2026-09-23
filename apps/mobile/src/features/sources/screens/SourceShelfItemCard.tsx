@@ -30,6 +30,10 @@ import {
 } from "./SourcesScreen.helpers";
 import { styles } from "./SourcesScreen.styles";
 import { SourceShelfSkeletonCover } from "./SourceShelfSkeleton";
+import {
+  markStartupPhase,
+  STARTUP_TIMELINE_ENABLED,
+} from "../../diagnostics/startupTimeline";
 
 type SourceShelfItemCardProps = {
   activeSourceType?: SourceType;
@@ -84,9 +88,11 @@ function SourceShelfItemCardContent({
     opacity: placeholderOpacity.value,
   }));
   const handleDisplay = useCallback(() => {
+    if (activeSourceType === "reading")
+      markStartupPhase("books-artwork-display");
     setDisplayed(true);
     setSettled(true);
-  }, []);
+  }, [activeSourceType]);
   const handleSettled = useCallback(() => setSettled(true), []);
 
   useEffect(() => {
@@ -121,7 +127,14 @@ function SourceShelfItemCardContent({
   const indexState = getShelfIndexPresentation(item, { formatter, t });
 
   return (
-    <View style={themedStyles.libraryGridCell}>
+    <View
+      style={themedStyles.libraryGridCell}
+      onLayout={
+        STARTUP_TIMELINE_ENABLED && activeSourceType === "reading"
+          ? () => markStartupPhase("books-card-layout")
+          : undefined
+      }
+    >
       <Pressable
         accessibilityLabel={t(
           activeSourceType === "visual-reading"

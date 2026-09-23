@@ -89,6 +89,7 @@ import {
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
+import { markStartupPhase } from "../../diagnostics/startupTimeline";
 
 const LOCAL_LIBRARY_PAGE_SIZE = 36;
 const BOOKS_LIBRARY_SOURCE_ID = "builtin:reading:local";
@@ -550,6 +551,9 @@ export function BooksLibraryScreen({
     initialShelfSessionRef.current?.scrollOffset ?? 0,
   );
   useEffect(() => {
+    markStartupPhase("books-route-mount");
+  }, []);
+  useEffect(() => {
     if (activeInLibraryPager) trackScreenView("library_books");
   }, [activeInLibraryPager]);
 
@@ -559,6 +563,7 @@ export function BooksLibraryScreen({
         setIsSourceScreenFocused(false);
         return;
       }
+      markStartupPhase("books-focus", false);
       setIsSourceScreenFocused(true);
       void syncImageAuthToken();
       return () => {
@@ -667,6 +672,15 @@ export function BooksLibraryScreen({
   const filteredItems = shelfSearch.data.isActive
     ? shelfSearch.data.items
     : collectionFilteredItems;
+
+  const hasShelfMetadata = filteredItems.length > 0;
+  useEffect(() => {
+    if (hasShelfMetadata) markStartupPhase("books-metadata-admitted");
+  }, [hasShelfMetadata]);
+  useEffect(() => {
+    if (hasShelfMetadata && isSourceScreenFocused)
+      markStartupPhase("books-metadata-commit", false);
+  }, [hasShelfMetadata, isSourceScreenFocused]);
 
   const aiOrganizerSource =
     activeSource &&

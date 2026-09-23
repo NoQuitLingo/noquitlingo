@@ -1,6 +1,10 @@
 import { createContext, useContext, type ComponentProps } from "react";
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
 import { buildSourceCoverImageSource } from "../../sources/sourceCoverImage";
+import {
+  markStartupPhase,
+  STARTUP_TIMELINE_ENABLED,
+} from "../../diagnostics/startupTimeline";
 
 // Reusable card/image modules must not import the router or its focus lifecycle.
 export const NavCoverAuthContext = createContext<string | null | undefined>(
@@ -16,6 +20,14 @@ export function NavCoverImage({ source, ...props }: Props) {
   return (
     <CachedCoverImage
       {...props}
+      onDisplay={
+        STARTUP_TIMELINE_ENABLED
+          ? () => {
+              markStartupPhase("home-artwork-display");
+              props.onDisplay?.();
+            }
+          : props.onDisplay
+      }
       source={
         token === undefined
           ? source

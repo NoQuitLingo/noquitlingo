@@ -150,6 +150,27 @@ A reusable benchmark report states:
 Restore temporary keep-awake settings, URL blocking, cache/debug flags, profiles,
 and agent-owned processes after collection.
 
+## Local Android Startup Attribution
+
+Use `EXPO_PUBLIC_STARTUP_TIMELINE=true` only for an explicitly instrumented release
+build. `startupTimeline.ts` emits at most 64 allowlisted, content-free local logcat
+markers; it does not upload or persist telemetry. Entry/bootstrap, auth admission,
+route focus/selection, metadata commits, shell layout and artwork keep their own
+observation points. Ordinary builds leave the flag unset.
+
+`LL_CACHE_E2E_STARTUP=1` adds `am start -W`, sanitized process-scoped markers and
+one same-process Home/Books return to the native cache journey. This diagnostic
+extension can fail separately after the cache assertions; preserve that distinction.
+Use a fresh output path. An immediate-exit case records observed retention and
+bounded network fallback, not a promise that unacknowledged writes survived.
+Never silently retry a measured journey.
+
+Use device timestamps for native/JS ordering; host UI observations include bridge
+and automation overhead and may use a different wall clock. Android initial-display
+time is not usable-content time. React commit/layout and splash API completion are
+not pixel paint or `reportFullyDrawn`; verify actual metadata and actions through
+native UI separately. No screenshot is needed unless visual evidence is requested.
+
 ## Related Playbooks
 
 ### Opt-In Web Home Client-Cache Diagnostic
