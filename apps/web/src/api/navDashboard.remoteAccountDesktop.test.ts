@@ -14,9 +14,13 @@ const desktopMock = vi.hoisted(() => ({
 vi.mock("./auth", () => authMock);
 vi.mock("../utils/desktopBridge", () => desktopMock);
 
-import { getSourceSummary } from "./navDashboard";
+import {
+  loadDesktopNavigationCatalog,
+  mergeDesktopAudiobooksIntoSourceSummary,
+} from "./navDashboard";
+import type { NavigationSummary } from "@lumoralingo/shared/client-cache";
 
-const remoteSummary = {
+const remoteSummary: NavigationSummary = {
   schema_version: "1.0",
   collections: {
     reading: { count: 0, previews: [] },
@@ -100,18 +104,18 @@ describe("Desktop source summary with a remote active account", () => {
   });
 
   it("keeps the remote catalog and adds the independent local catalog", async () => {
-    const result = await getSourceSummary({
-      collection: "audiobook",
-      previewLimit: 5000,
-    });
+    const catalog = await loadDesktopNavigationCatalog(() => true);
+    const result = mergeDesktopAudiobooksIntoSourceSummary(
+      remoteSummary,
+      catalog!.items,
+      { previewLimit: 5000 },
+    );
 
     expect(fetch).toHaveBeenCalledWith(
       "http://127.0.0.1:8000/api/content/audiobook/",
       expect.objectContaining({ credentials: "omit" }),
     );
-    expect(authMock.apiGet).toHaveBeenCalledWith(
-      "/api/content/source-summary?collection=audiobook&preview_limit=5000",
-    );
+    expect(authMock.apiGet).not.toHaveBeenCalled();
     expect(result.collections.audiobook.count).toBe(3);
     expect(result.collections.audiobook.previews).toMatchObject([
       {

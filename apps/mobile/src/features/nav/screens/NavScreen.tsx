@@ -17,10 +17,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { onlineManager, useQueryClient } from "@tanstack/react-query";
+import { onlineManager } from "@tanstack/react-query";
+import { authFetch } from "@lumoralingo/api";
 import {
   pickStablePreviewSources,
-  subscribeContentProgressChanged,
+  useNavigationReadModel,
 } from "@lumoralingo/shared";
 import { Download, ListMusic, Search } from "lucide-react-native";
 
@@ -30,7 +31,6 @@ import {
   type NoHistoryTaskHeroAction,
 } from "../../../components/nav/NavCards";
 import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
-import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { mobileRoutes } from "../../../navigation/routes";
 import { markReadingPreviewNavigationStart } from "../../reading/previewNavigationTiming";
@@ -57,7 +57,6 @@ import {
   buildContinueItems,
   buildMobileCollectionCounts,
   buildSourceSummaryPreviewSources,
-  shouldRefreshContinueForProgressSource,
 } from "../navDashboardBuilders";
 import type { CollectionId, ContinueItem, SourceCard } from "../navTypes";
 import {
@@ -65,11 +64,6 @@ import {
   getContinueCardSlotWidth,
   StackedContinueCardMobile,
 } from "../stackedContinueCard";
-import {
-  mobileNavQueryKeys,
-  useMobileNavContinueQuery,
-  useMobileNavSourceSummaryQuery,
-} from "../queries";
 import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
 
 const COLLECTION_IDS: CollectionId[] = [
@@ -164,10 +158,8 @@ export default function NavScreen() {
 function NavDashboard() {
   const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
   const styles = useThemedStyles(navScreenStyles);
-  const { formatMessage, formatter, t } = useI18n();
+  const { formatMessage, formatter, locale, t } = useI18n();
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const accountCacheScopeKey = useActiveMobilePersistenceScopeKey();
   const { width: viewportWidth } = useWindowDimensions();
   const [isNavScreenFocused, setIsNavScreenFocused] = useState(false);
   const [sourcePreviewSeed] = useState(() =>
@@ -190,40 +182,24 @@ function NavDashboard() {
     }, []),
   );
 
-  const continueQuery = useMobileNavContinueQuery(accountCacheScopeKey);
-  const sourceSummaryQuery =
-    useMobileNavSourceSummaryQuery(accountCacheScopeKey);
-  const { refetch: refetchContinue } = continueQuery;
-
-  const refetchDashboardData = useCallback(() => {
-    if (!accountCacheScopeKey) return;
-    void queryClient.refetchQueries(
-      {
-        queryKey: mobileNavQueryKeys.base(accountCacheScopeKey),
-        type: "active",
-        stale: true,
-      },
-      { cancelRefetch: false },
-    );
-  }, [accountCacheScopeKey, queryClient]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!accountCacheScopeKey) return undefined;
-      return subscribeContentProgressChanged((event) => {
-        if (shouldRefreshContinueForProgressSource(event.sourceType)) {
-          void refetchContinue();
-        }
-      });
-    }, [accountCacheScopeKey, refetchContinue]),
-  );
-
-  useRefreshDashboardOnFocus({
-    enabled: Boolean(accountCacheScopeKey),
-    refetch: refetchDashboardData,
+  const navigation = useNavigationReadModel({
+    cache: getMobileClientCache(),
+    request: authFetch,
+    locale,
   });
+  const { continued: continueQuery, summary: sourceSummaryQuery } =
+    navigation.data;
+  const {
+    refreshContinue: refetchContinue,
+    refreshSummary,
+    revalidate,
+  } = navigation.actions;
 
-  const sourceSummary = sourceSummaryQuery.data ?? null;
+  // Runtime mutation/progress invalidation already targets mounted Query owners.
+  // Focus is ordinary revalidation, never an explicit denial retry.
+  useRefreshDashboardOnFocus({ enabled: true, refetch: revalidate });
+
+  const sourceSummary = sourceSummaryQuery.value ?? null;
   const collectionCounts = useMemo(
     () => buildMobileCollectionCounts(sourceSummary),
     [sourceSummary],
@@ -343,11 +319,11 @@ function NavDashboard() {
     () =>
       buildContinueItems({
         assetUrlResolver: resolveAssetUrl,
-        continueRecords: continueQuery.data ?? [],
+        continueRecords: continueQuery.value?.items ?? [],
         formatNumber: formatter.formatNumber,
         t,
       }),
-    [continueQuery.data, formatter, t],
+    [continueQuery.value, formatter, t],
   );
   const continueCardLayoutStyles = useMemo(() => {
     const slots = new Map<string, { width: number }>();
@@ -531,18 +507,14 @@ function NavDashboard() {
     () => true,
   );
   const continueLoading =
-    !continueQuery.data &&
-    (continueQuery.isLoading || continueQuery.isFetching);
+    !continueQuery.value &&
+    (continueQuery.isLoading || continueQuery.isRefreshing);
   const continueError =
-    !continueQuery.data && !continueLoading ? continueQuery.error : null;
+    !continueQuery.value && !continueLoading ? continueQuery.error : null;
   const loading =
-    !accountCacheScopeKey ||
-    (continueLoading && !sourceSummary && !sourceSummaryQuery.error);
+    continueLoading && !sourceSummary && !sourceSummaryQuery.error;
   const error = !sourceSummary ? continueError : null;
-  const homeSourcesLoading =
-    Boolean(accountCacheScopeKey) &&
-    sourceSummaryQuery.isLoading &&
-    !sourceSummary;
+  const homeSourcesLoading = sourceSummaryQuery.isLoading && !sourceSummary;
   const homeSourcesError = !sourceSummary ? sourceSummaryQuery.error : null;
   const formatSourcesFailureMessage = useCallback(
     (failure: unknown) =>
@@ -604,7 +576,7 @@ function NavDashboard() {
         style={nativeWindFallbacks.borderDefault}
         onPress={() => {
           void refetchContinue();
-          void sourceSummaryQuery.refetch();
+          void refreshSummary();
         }}
       >
         <Text className="text-text-secondary text-[11px] font-bold uppercase">
@@ -753,7 +725,7 @@ function NavDashboard() {
                   <TouchableOpacity
                     className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
                     style={nativeWindFallbacks.borderDefault}
-                    onPress={() => void sourceSummaryQuery.refetch()}
+                    onPress={() => void refreshSummary()}
                   >
                     <Text className="text-text-secondary text-[11px] font-bold uppercase">
                       {t("navigation:dashboard.actions.retrySources")}

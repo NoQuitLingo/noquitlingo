@@ -62,33 +62,32 @@ export function createStorageDeadline(
         } catch (error) {
           result = Promise.reject(error);
         }
-        Promise.resolve(result)
-          .then(
-            (value) => {
-              if (settled) {
-                try {
-                  onLate?.(value);
-                } catch {
-                  /* Late cleanup is best effort. */
-                }
-              } else {
-                finish();
-                resolve(value);
-              }
-            },
-            (error: unknown) => {
-              if (!settled) {
-                finish();
-                reject(error);
-              }
-            },
-          )
-          .finally(() => {
-            // A timed-out native operation still occupies its slot until it
-            // actually settles. Never launch replacement work over a hung driver.
+        Promise.resolve(result).then(
+          (value) => {
+            // Release the native slot before publishing to callers. A caller's
+            // synchronous render must not strand the next already-queued read.
             pending--;
             drain();
-          });
+            if (settled) {
+              try {
+                onLate?.(value);
+              } catch {
+                /* Late cleanup is best effort. */
+              }
+            } else {
+              finish();
+              resolve(value);
+            }
+          },
+          (error: unknown) => {
+            pending--;
+            drain();
+            if (!settled) {
+              finish();
+              reject(error);
+            }
+          },
+        );
       };
       // Queuing and execution share one deadline. Expired/cancelled queued work
       // is removed, not detached to run (or write) after its caller falls back.

@@ -261,6 +261,11 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   audiobook while server auth is unavailable. It is not login. Explicit logout
   or account switch withdraws UI, Media3/cache, playback, and task admission
   synchronously before old-scope async cleanup completes.
+- Books metadata and safe detail actions render from admitted JSON immediately;
+  only the cover region waits for native artwork display/settlement. Keep the
+  identity-keyed cover child for reused virtualized cells. Directory/collection
+  controls may arrive after an explicitly selected page; pending directory state
+  must not reset a saved collection selection.
 - Mobile Audiobook Library uses the Books cover-shelf pattern. A cover
   press starts normal listening, metadata opens Book Details, neutral cover
   overlays own track count/play state, and subscribed RSS covers expose

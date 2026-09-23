@@ -923,6 +923,10 @@ describe("StatsScreen", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     render(<StatsScreen />);
     const retry = await screen.findByRole("button", { name: "Try again" });
+    // The shared banner can appear after only one of the two initial reads fails.
+    // This case retries both failed details, not an unrelated still-pending read.
+    await waitFor(() => expect(queryClients.at(-1)!.isFetching()).toBe(0));
+    expect(apiGet).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("private provider detail")).toBeNull();
     jest
       .mocked(apiGet)

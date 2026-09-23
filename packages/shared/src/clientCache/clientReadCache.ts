@@ -395,12 +395,12 @@ export class ClientReadCache {
           // A view callback cannot break another subscriber or the network read.
         }
       };
-      const cleanup = () => {
+      const cleanup = (cancelFlight = true) => {
         settled = true;
         flight.listeners.delete(onCached);
         options.signal?.removeEventListener("abort", abort);
         flight.controller.signal.removeEventListener("abort", abort);
-        if (--flight.consumers === 0) flight.controller.abort();
+        if (--flight.consumers === 0 && cancelFlight) flight.controller.abort();
       };
       const abort = () => {
         if (settled) return;
@@ -414,7 +414,11 @@ export class ClientReadCache {
       flight.promise.then(
         (value) => {
           if (settled) return;
-          cleanup();
+          // Successful publication is not cancellation. A fast network response
+          // can finish before a queued native read supplies the generation needed
+          // by optional persistence. Keep that bounded read alive; writes retain
+          // their own admission/clear cancellation fences.
+          cleanup(false);
           resolve(copyResult(value as CacheReadResult<T>));
         },
         (error: unknown) => {
@@ -472,6 +476,8 @@ export class ClientReadCache {
       let reservedPageRevision: number | undefined;
       const restored: { entry: CacheEntry | null } = { entry: null };
       let cached: T | undefined;
+      let acceptLateSnapshot:
+        ((snapshot: CacheStorageSnapshot) => void) | undefined;
       const snapshot = (
         persistPage
           ? this.restoreSnapshot(
@@ -480,6 +486,7 @@ export class ClientReadCache {
               page?.index === 0,
               flight.controller.signal,
               () => this.scope === scope && this.epoch === epoch,
+              (late) => acceptLateSnapshot?.(late),
             )
           : Promise.resolve(null)
       ).catch((error: unknown) => {
@@ -487,7 +494,7 @@ export class ClientReadCache {
           this.record(resource.domain, "storage-failure");
         return null;
       });
-      const restoration = snapshot.then((snapshot) => {
+      const restore = (snapshot: CacheStorageSnapshot | null) => {
         if (!snapshot || networkFinished || flight.controller.signal.aborted)
           return;
         try {
@@ -527,7 +534,9 @@ export class ClientReadCache {
           if (!(error instanceof CacheReadError))
             this.record(resource.domain, "storage-failure");
         }
-      });
+      };
+      acceptLateSnapshot = restore;
+      const restoration = snapshot.then(restore);
       const policy = this.limits.domains[resource.domain];
       const canDisplay = () =>
         restored.entry !== null &&
@@ -744,6 +753,7 @@ export class ClientReadCache {
     head: boolean,
     signal: AbortSignal,
     current: () => boolean,
+    onLate: (snapshot: CacheStorageSnapshot) => void,
   ): Promise<CacheStorageSnapshot | null> {
     let invalidation = this.invalidations.get(scope);
     if (invalidation) {
@@ -780,7 +790,13 @@ export class ClientReadCache {
             )
           : this.storage.read(scope, key, this.now(), undefined, signal);
       },
-      undefined,
+      (late) => {
+        // The wait budget is not an eligibility deadline. An already-started
+        // native read may finish while the network is still pending; the caller
+        // rechecks age/identity and never replaces a completed network result.
+        if (!signal.aborted && current() && this.canRestoreScope(scope))
+          onLate(late);
+      },
       signal,
     );
   }

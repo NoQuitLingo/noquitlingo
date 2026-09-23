@@ -83,7 +83,7 @@ jest.mock("@lumoralingo/shared", () => ({
   }),
   pickStablePreviewSources: (items: unknown[], count: number) =>
     items.slice(0, count),
-  subscribeContentProgressChanged: () => () => undefined,
+  useNavigationReadModel: () => mockNavigationReadModel(),
 }));
 jest.mock("../../utils/analyticsTracker", () => ({
   trackEvent: jest.fn(),
@@ -92,7 +92,7 @@ jest.mock("../../utils/analyticsTracker", () => ({
 jest.mock("../../utils/mobileActionFailure", () => ({
   getMobileActionFailureFeedback: jest.fn(),
 }));
-jest.mock("./queries", () => {
+function mockNavigationReadModel() {
   const continueData = [
     {
       id: "podcast:42",
@@ -111,22 +111,26 @@ jest.mock("./queries", () => {
       "visual-reading": { count: 0, previews: [] },
     },
   };
-  const query = (data?: unknown) => ({
-    data,
+  const section = (value?: unknown) => ({
+    value,
     error: null,
     isLoading: false,
-    isFetching: false,
-    refetch: mockRefetch,
+    isRefreshing: false,
   });
+  mockDashboardRead();
   return {
-    mobileNavQueryKeys: { base: () => ["mobile-nav", "test-account"] },
-    useMobileNavContinueQuery: () => {
-      mockDashboardRead();
-      return query(continueData);
+    data: {
+      continued: section({ items: continueData }),
+      summary: section(summary),
     },
-    useMobileNavSourceSummaryQuery: () => query(summary),
+    actions: {
+      refresh: mockRefetch,
+      revalidate: mockRefetch,
+      refreshContinue: mockRefetch,
+      refreshSummary: mockRefetch,
+    },
   };
-});
+}
 jest.mock("lucide-react-native", () => ({
   ArrowRight: () => null,
   BookOpen: () => null,

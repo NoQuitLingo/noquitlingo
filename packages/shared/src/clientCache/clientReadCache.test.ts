@@ -61,6 +61,51 @@ function harness(storage: ClientCacheStorage = createMemoryCacheStorage()) {
 }
 
 describe("client read cache", () => {
+  it.each(["persist", "clear", "retire"] as const)(
+    "keeps a queued storage snapshot alive after network success, respecting later %s",
+    async (afterSuccess) => {
+      const base = createMemoryCacheStorage();
+      const release = deferred<void>();
+      let storageSignal: AbortSignal | undefined;
+      const commit = vi.fn(base.commit);
+      const { cache } = harness({
+        ...base,
+        read: async (...args) => {
+          storageSignal = args[4];
+          await release.promise;
+          if (storageSignal?.aborted) throw new Error("cancelled native read");
+          return base.read(...args);
+        },
+        commit,
+      });
+      const value = resource();
+      try {
+        // Network wins the restore head start; optional native work is still queued.
+        expect((await cache.read(value)).source).toBe("network");
+        expect(storageSignal?.aborted).toBe(false);
+        expect(commit).not.toHaveBeenCalled();
+        if (afterSuccess === "clear") await cache.invalidate();
+        if (afterSuccess === "retire") cache.setScope(scopeB);
+        release.resolve();
+        if (afterSuccess === "persist") {
+          await vi.waitFor(() => expect(commit).toHaveBeenCalledOnce());
+          expect(
+            (await base.read(scopeA, createCacheKey(value), 1_000_000)).entry,
+          ).not.toBeNull();
+        } else {
+          await new Promise((done) => setTimeout(done, 0));
+          expect(commit).not.toHaveBeenCalled();
+          expect(
+            (await base.read(scopeA, createCacheKey(value), 1_000_000)).entry,
+          ).toBeNull();
+        }
+      } finally {
+        release.resolve();
+        cache.dispose();
+      }
+    },
+  );
+
   it.each(["denial", "cleanup"])(
     "keeps recovery quarantined when its %s step fails without widening the denial",
     async (failedStep) => {

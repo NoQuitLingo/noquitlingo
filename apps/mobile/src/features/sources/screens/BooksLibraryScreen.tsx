@@ -1077,22 +1077,26 @@ export function BooksLibraryScreen({
         }}
       />
       {feedbackBanner}
-      <LibraryCollectionFilter
-        action={
-          aiOrganizerSource ? (
-            <LibraryCollectionOrganizer
-              key={accountScopeKey}
-              onApplied={handleLibraryCollectionsApplied}
-              source={aiOrganizerSource}
-            />
-          ) : undefined
-        }
-        activeCollectionKey={activeLibraryCollectionKey}
-        itemCount={activeSource?.item_count ?? activeSource?.items.length ?? 0}
-        onSelect={handleSelectLibraryCollection}
-        options={libraryCollectionOptions}
-        resetVersion={libraryCollectionFilterResetVersion}
-      />
+      {library.data.hasDirectory ? (
+        <LibraryCollectionFilter
+          action={
+            aiOrganizerSource ? (
+              <LibraryCollectionOrganizer
+                key={accountScopeKey}
+                onApplied={handleLibraryCollectionsApplied}
+                source={aiOrganizerSource}
+              />
+            ) : undefined
+          }
+          activeCollectionKey={activeLibraryCollectionKey}
+          itemCount={
+            activeSource?.item_count ?? activeSource?.items.length ?? 0
+          }
+          onSelect={handleSelectLibraryCollection}
+          options={libraryCollectionOptions}
+          resetVersion={libraryCollectionFilterResetVersion}
+        />
+      ) : null}
     </>
   );
 

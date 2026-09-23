@@ -5,6 +5,7 @@ import {
 } from "./storageDeadline";
 import { ClientReadCache } from "./clientReadCache";
 import { createMemoryCacheStorage } from "./memoryStorage";
+import { CLIENT_CACHE_LIMITS } from "./policies";
 import type { CacheResource, CacheStorageSnapshot } from "./types";
 
 afterEach(() => vi.useRealTimers());
@@ -234,6 +235,102 @@ it("silently repairs a timed-out optional write and still fences late native com
   await expect(cache.read(resource)).resolves.toMatchObject({ source: "disk" });
   cache.dispose();
 });
+
+it("admits the next serialized operation before publishing the previous result", async () => {
+  const run = createStorageDeadline(undefined, { maxPending: 1 });
+  const release = deferred<void>();
+  const order: string[] = [];
+  const first = run(() => release.promise).then(() => order.push("publish"));
+  const second = run(async () => {
+    order.push("next-native");
+  });
+  release.resolve();
+  await Promise.all([first, second]);
+  expect(order).toEqual(["next-native", "publish"]);
+});
+
+it("accepts an eligible late native snapshot only while network validation is pending", async () => {
+  vi.useFakeTimers();
+  const storage = createMemoryCacheStorage();
+  const seed = new ClientReadCache(storage);
+  seed.setScope("account-a");
+  await seed.read(resource);
+  await vi.advanceTimersByTimeAsync(0);
+  seed.dispose();
+  const delayed = deferred<void>();
+  const network = deferred<Awaited<ReturnType<typeof resource.fetch>>>();
+  const cache = new ClientReadCache({
+    ...storage,
+    read: async (...args) => {
+      await delayed.promise;
+      return storage.read(...args);
+    },
+  });
+  cache.setScope("account-a");
+  const onCached = vi.fn();
+  const result = cache.read(
+    { ...resource, fetch: () => network.promise },
+    { onCached },
+  );
+  await vi.advanceTimersByTimeAsync(2_001);
+  expect(onCached).not.toHaveBeenCalled();
+  delayed.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(onCached).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ source: "disk", data: { title: "online" } }),
+  );
+  network.resolve({ status: "modified", data: { title: "new" } });
+  expect((await result).data.title).toBe("new");
+  cache.dispose();
+});
+
+it.each(["clear", "retire", "expire", "network"] as const)(
+  "rejects a late native snapshot after %s without reviving protected display",
+  async (reason) => {
+    vi.useFakeTimers();
+    const storage = createMemoryCacheStorage();
+    const seed = new ClientReadCache(storage);
+    seed.setScope("account-a");
+    await seed.read(resource);
+    await vi.advanceTimersByTimeAsync(0);
+    seed.dispose();
+    const delayed = deferred<void>();
+    const network = deferred<Awaited<ReturnType<typeof resource.fetch>>>();
+    const cache = new ClientReadCache({
+      ...storage,
+      read: async (...args) => {
+        const captured = await storage.read(...args);
+        await delayed.promise;
+        return captured;
+      },
+    });
+    cache.setScope("account-a");
+    const onCached = vi.fn();
+    const result = cache
+      .read({ ...resource, fetch: () => network.promise }, { onCached })
+      .catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(2_001);
+    if (reason === "clear") await cache.invalidate();
+    if (reason === "retire") {
+      cache.setScope("account-b");
+      cache.setScope("account-a");
+    }
+    if (reason === "expire")
+      await vi.advanceTimersByTimeAsync(
+        CLIENT_CACHE_LIMITS.domains.navigation.displayMs,
+      );
+    if (reason === "network") {
+      network.resolve({ status: "modified", data: { title: "new" } });
+      await result;
+    }
+    delayed.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onCached).not.toHaveBeenCalled();
+    network.resolve({ status: "modified", data: { title: "new" } });
+    await result;
+    cache.dispose();
+  },
+);
 
 it("reports hung clear/usage as failures and keeps protected disk reads disabled", async () => {
   vi.useFakeTimers();

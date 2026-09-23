@@ -45,7 +45,28 @@ vi.mock("@tanstack/react-query", async (original) => ({
 
 vi.mock("@lumoralingo/shared", async (original) => ({
   ...(await original<typeof import("@lumoralingo/shared")>()),
-  subscribeContentProgressChanged: () => () => undefined,
+  useNavigationReadModel: () => ({
+    data: {
+      continued: {
+        value: { items: [] },
+        error: null,
+        isLoading: false,
+        isRefreshing: false,
+      },
+      summary: {
+        value: sourceSummary,
+        error: null,
+        isLoading: false,
+        isRefreshing: false,
+      },
+    },
+    actions: {
+      refresh: mocks.refetch,
+      revalidate: mocks.refetch,
+      refreshContinue: mocks.refetch,
+      refreshSummary: mocks.refetch,
+    },
+  }),
 }));
 
 vi.mock("../../lib/mobileClientCache", () => ({
@@ -185,24 +206,6 @@ const sourceSummary = {
     },
   },
 };
-
-vi.mock("./queries", () => ({
-  mobileNavQueryKeys: { base: (scope: string) => ["mobile-nav", scope] },
-  useMobileNavContinueQuery: () => ({
-    data: [],
-    error: null,
-    isLoading: false,
-    isFetching: false,
-    refetch: mocks.refetch,
-  }),
-  useMobileNavSourceSummaryQuery: () => ({
-    data: sourceSummary,
-    error: null,
-    isLoading: false,
-    isFetching: false,
-    refetch: mocks.refetch,
-  }),
-}));
 
 describe("mobile Home Library routing", () => {
   beforeEach(() => {

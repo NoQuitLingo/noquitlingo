@@ -15,6 +15,7 @@
     "test:vitest": "node ../../scripts/run-vitest.mjs run",
     "maestro:prepare-device": "adb shell settings put secure stylus_handwriting_enabled 0 && adb shell ime set com.android.inputmethod.latin/.LatinIME",
     "test:e2e": "pnpm run -s maestro:prepare-device && adb reverse tcp:8081 tcp:8081 && maestro test maestro/smoke.yaml maestro/auth-smoke.yaml maestro/reading-smoke.yaml",
+    "test:e2e:cache": "node scripts/cache-first-paint.e2e.mjs",
     "test:e2e:smoke": "pnpm run -s maestro:prepare-device && adb reverse tcp:8081 tcp:8081 && maestro test maestro/smoke.yaml",
     "test:e2e:auth": "pnpm run -s maestro:prepare-device && adb reverse tcp:8081 tcp:8081 && maestro test maestro/auth-smoke.yaml",
     "test:e2e:register": "pnpm run -s maestro:prepare-device && adb reverse tcp:8081 tcp:8081 && maestro test maestro/register-smoke.yaml",

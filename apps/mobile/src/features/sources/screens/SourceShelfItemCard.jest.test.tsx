@@ -1,6 +1,12 @@
 import React from "react";
 import { I18nManager, StyleSheet, View } from "react-native";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native";
 import { ReduceMotion, withTiming } from "react-native-reanimated";
 import type { SourceShelfItem } from "@lumoralingo/api";
 import { motionTokens } from "../../../styles/tokens";
@@ -65,14 +71,22 @@ const recycledCard = (item: SourceShelfItem) => (
   </View>
 );
 const placeholder = () =>
-  screen.getByTestId("source-shelf-card-placeholder", {
+  screen.getByTestId("source-shelf-cover-placeholder", {
     includeHiddenElements: true,
   });
 
 beforeEach(() => jest.clearAllMocks());
 
-it("sizes the mounted image and full-card placeholder, then reveals once native display completes", () => {
-  render(card(book(1)));
+it("confines the placeholder to artwork and exposes metadata/actions before native display", () => {
+  const onSelectItem = jest.fn();
+  render(
+    <SourceShelfItemCard
+      activeSourceType="reading"
+      imageAuthToken={null}
+      item={book(1)}
+      onSelectItem={onSelectItem}
+    />,
+  );
   const image = screen.getByTestId("shelf-native-cover");
   expect(image).toHaveStyle({
     position: "absolute",
@@ -91,9 +105,20 @@ it("sizes the mounted image and full-card placeholder, then reveals once native 
   });
   expect(image.props.transition).toBe(0);
   expect(withTiming).not.toHaveBeenCalled();
-  // Layout and metadata exist under the same opaque card overlay, not in a
-  // separately revealed title layer while the native bitmap is still absent.
-  expect(screen.getByText("Book 1")).toHaveStyle({ minHeight: 40 });
+  expect(screen.getByText("Book 1")).toBeVisible();
+  // The absolute-fill placeholder shares only the image's cover parent, not
+  // the metadata parent. An indefinitely pending native image cannot cover text.
+  const cover = within(screen.getByTestId("source-shelf-card-cover"));
+  expect(
+    cover.getByTestId("source-shelf-cover-placeholder", {
+      includeHiddenElements: true,
+    }),
+  ).toBeTruthy();
+  expect(
+    cover.queryByText("Book 1", { includeHiddenElements: true }),
+  ).toBeNull();
+  fireEvent.press(screen.getByRole("button", { name: "Open Book 1 details" }));
+  expect(onSelectItem).toHaveBeenCalledWith(book(1));
 
   fireEvent(image, "display");
   expect(withTiming).toHaveBeenCalledTimes(1);

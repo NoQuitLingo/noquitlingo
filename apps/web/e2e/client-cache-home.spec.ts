@@ -166,6 +166,14 @@ test("home JSON survives a page restart, paints before delayed validation, and r
   } finally {
     release();
   }
+  // Query batches publication on a scheduled callback. The lease clock is
+  // intentionally paused above; advance its scheduler while awaiting validation.
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(50);
+      return page.getByText("Updated Shelf Book", { exact: true }).count();
+    })
+    .toBeGreaterThan(0);
   await expect(
     page.getByText("Updated Shelf Book", { exact: true }).first(),
   ).toBeVisible();

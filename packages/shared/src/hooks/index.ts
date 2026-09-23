@@ -19,6 +19,8 @@ export * from "./useClientReadQuery";
 export * from "./useClientReadInfiniteQuery";
 export * from "./clientReadQueryLifecycle";
 export * from "./useSourceLibraryReadModel";
+export * from "./useNavigationReadModel";
+export * from "./useCacheAdmission";
 export * from "./useLibraryCatalogReadModels";
 export * from "./useLibraryCollectionsReadModel";
 export * from "./useSentenceStudyReadModel";

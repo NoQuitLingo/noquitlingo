@@ -1,5 +1,6 @@
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -7,7 +8,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifyContentUploadBatchCompleted } from "@lumoralingo/api";
 
 import NavDashboard from "./NavDashboard";
@@ -19,9 +20,56 @@ import {
   CLIENT_CACHE_LIMITS,
   CacheReadError,
   projectNavigationSummary,
+  ClientReadCache,
+  createMemoryCacheStorage,
+  navigationContinueResource,
+  navigationSummaryResource,
   type NavigationSummary,
 } from "@lumoralingo/shared/client-cache";
-import type { NavigationReadOptions } from "../api/navDashboard";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { authFetch } from "../api/auth";
+
+const cacheFixture = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+  queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
+  request: vi.fn(),
+}));
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => cacheFixture.cache,
+  getWebClientReadQueryClient: () => cacheFixture.queries.client,
+}));
+vi.mock("../api/auth", () => ({ authFetch: cacheFixture.request }));
+vi.mock("../utils/desktopBridge", () => ({ isDesktopRuntime: () => false }));
+
+async function warmSummary(age: number) {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() - age);
+  try {
+    await cacheFixture.cache.read(
+      navigationSummaryResource(authFetch, {
+        locale: "en-US",
+        previewLimit: 12,
+      }),
+    );
+  } finally {
+    clock.mockRestore();
+  }
+}
+async function warmContinue(age: number) {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() - age);
+  try {
+    await cacheFixture.cache.read(
+      navigationContinueResource(authFetch, { locale: "en-US" }),
+    );
+  } finally {
+    clock.mockRestore();
+  }
+}
+
+afterEach(() => {
+  cleanup();
+  cacheFixture.queries.dispose();
+  cacheFixture.cache.dispose();
+});
 import type { ContinueApiItem } from "./navDashboard/types";
 
 function createDeferred<T>() {
@@ -130,11 +178,6 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
   };
 });
 
-vi.mock("../api/navDashboard", () => ({
-  getContinueItems: navMocks.getContinueItems,
-  getSourceSummary: navMocks.getSourceSummary,
-}));
-
 vi.mock("../api/podcast", () => ({
   subscribeToPodcast: navMocks.subscribeToPodcast,
 }));
@@ -155,6 +198,20 @@ vi.mock("./navDashboard/podcastRoutePreload", () => ({
 
 describe("NavDashboard behavior", () => {
   beforeEach(() => {
+    cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage(), {
+      now: () => Date.now(),
+    });
+    cacheFixture.cache.setScope("dashboard-upload-test");
+    cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
+    cacheFixture.request.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://fixture.test");
+      const value = url.pathname.endsWith("/continue")
+        ? await navMocks.getContinueItems()
+        : await navMocks.getSourceSummary({
+            previewLimit: Number(url.searchParams.get("preview_limit")),
+          });
+      return Response.json(value);
+    });
     navMocks.navigate.mockReset();
     navMocks.subscribeToPodcast.mockReset();
     navMocks.subscribeContentProgressChanged.mockReset();
@@ -232,11 +289,9 @@ describe("NavDashboard behavior", () => {
 
     expect((await screen.findAllByText("Book One")).length).toBeGreaterThan(0);
     expect(navMocks.getContinueItems).toHaveBeenCalledTimes(1);
-    expect(navMocks.getSourceSummary).toHaveBeenNthCalledWith(
-      2,
-      { collection: "reading", previewLimit: 12 },
-      { force: true },
-    );
+    expect(navMocks.getSourceSummary).toHaveBeenNthCalledWith(2, {
+      previewLimit: 12,
+    });
   });
 
   it("opens a loaded continue item from the authenticated nav shell", async () => {
@@ -281,12 +336,9 @@ describe("NavDashboard behavior", () => {
     await waitFor(() => {
       expect(navMocks.getContinueItems).toHaveBeenCalledTimes(1);
     });
-    const progressListener = navMocks.subscribeContentProgressChanged.mock
-      .calls[0]?.[0] as ((event: { sourceType: string }) => void) | undefined;
-    expect(progressListener).toBeTypeOf("function");
-
+    await screen.findByText("Pick up where you left off.");
     await act(async () => {
-      progressListener?.({ sourceType: "epub" });
+      await cacheFixture.cache.refresh(["user-state-preview", "statistics"]);
     });
 
     await waitFor(() => {
@@ -761,33 +813,20 @@ describe("NavDashboard behavior", () => {
     );
 
     await screen.findByRole("button", { name: /open books/i });
-    expect(navMocks.getSourceSummary).toHaveBeenCalledWith(
-      { previewLimit: 12 },
-      expect.objectContaining({
-        force: false,
-        onData: expect.any(Function),
-        signal: expect.any(AbortSignal),
-      }),
-    );
+    expect(navMocks.getSourceSummary).toHaveBeenCalledWith({
+      previewLimit: 12,
+    });
   });
 
   it("reserves Continue while only the eight-hour-old source summary can restore", async () => {
     // Continue expires for restoration after 15 minutes; source summaries do not.
     const pending = createDeferred<{ items: ContinueApiItem[] }>();
-    const cached = projectNavigationSummary(sourceSummaryWithReadingPreviews());
-    navMocks.getContinueItems.mockReturnValue(pending.promise);
-    navMocks.getSourceSummary.mockImplementation(
-      (_options: unknown, read: NavigationReadOptions<NavigationSummary>) => {
-        read.onData?.({
-          data: cached,
-          source: "disk",
-          stale: true,
-          refreshFailed: false,
-          updatedAt: Date.now() - 8 * 60 * 60_000,
-        });
-        return new Promise(() => undefined);
-      },
+    navMocks.getSourceSummary.mockResolvedValue(
+      sourceSummaryWithReadingPreviews(),
     );
+    await warmSummary(8 * 60 * 60_000);
+    navMocks.getContinueItems.mockReturnValue(pending.promise);
+    navMocks.getSourceSummary.mockReturnValue(new Promise(() => undefined));
     render(
       <MemoryRouter>
         <NavDashboard />
@@ -813,7 +852,9 @@ describe("NavDashboard behavior", () => {
         ],
       });
     });
-    expect(screen.getByText("Pick up where you left off.")).toBeVisible();
+    expect(
+      await screen.findByText("Pick up where you left off."),
+    ).toBeVisible();
     expect(
       screen.queryByRole("status", { name: /loading home dashboard/i }),
     ).toBeNull();
@@ -837,15 +878,15 @@ describe("NavDashboard behavior", () => {
     navMocks.getContinueItems.mockReturnValue(retry.promise);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(
-      screen.getByRole("status", { name: /loading home dashboard/i }),
+      await screen.findByRole("status", { name: /loading home dashboard/i }),
     ).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Home" })).toBeNull();
     expect(screen.getByRole("button", { name: "Book One" })).toBe(source);
     await act(async () => retry.resolve({ items: [] }));
+    expect(await screen.findByRole("heading", { name: "Home" })).toBeVisible();
     expect(
       screen.queryByRole("status", { name: /loading home dashboard/i }),
     ).toBeNull();
-    expect(screen.getByRole("heading", { name: "Home" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Book One" })).toBe(source);
   });
 
@@ -854,30 +895,9 @@ describe("NavDashboard behavior", () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
     const cached = projectNavigationSummary(sourceSummaryWithReadingPreviews());
     const pending = createDeferred<NavigationSummary>();
-    navMocks.getSourceSummary.mockImplementation(
-      (_options: unknown, read: NavigationReadOptions<NavigationSummary>) => {
-        read.onData?.({
-          data: cached,
-          source: "disk",
-          stale: true,
-          refreshFailed: false,
-          updatedAt:
-            Date.now() -
-            CLIENT_CACHE_LIMITS.domains.navigation.displayMs +
-            1000,
-        });
-        return pending.promise.then((data) => {
-          read.onData?.({
-            data,
-            source: "network",
-            stale: false,
-            refreshFailed: false,
-            updatedAt: Date.now(),
-          });
-          return data;
-        });
-      },
-    );
+    navMocks.getSourceSummary.mockResolvedValue(cached);
+    await warmSummary(CLIENT_CACHE_LIMITS.domains.navigation.displayMs - 1000);
+    navMocks.getSourceSummary.mockReturnValue(pending.promise);
     const view = render(
       <MemoryRouter>
         <NavDashboard />
@@ -885,7 +905,7 @@ describe("NavDashboard behavior", () => {
     );
     try {
       await act(async () => {
-        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(10);
       });
       expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
       await act(async () => {
@@ -916,21 +936,11 @@ describe("NavDashboard behavior", () => {
     };
     const pending = createDeferred<{ items: ContinueApiItem[] }>();
     navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
-    navMocks.getContinueItems.mockImplementation(
-      (read: NavigationReadOptions<{ items: ContinueApiItem[] }>) => {
-        read.onData?.({
-          data: { items: [item] },
-          source: "disk",
-          stale: true,
-          refreshFailed: false,
-          updatedAt:
-            Date.now() -
-            CLIENT_CACHE_LIMITS.domains["user-state-preview"].displayMs +
-            1000,
-        });
-        return pending.promise;
-      },
+    navMocks.getContinueItems.mockResolvedValue({ items: [item] });
+    await warmContinue(
+      CLIENT_CACHE_LIMITS.domains["user-state-preview"].displayMs - 1000,
     );
+    navMocks.getContinueItems.mockClear().mockReturnValue(pending.promise);
     const view = render(
       <MemoryRouter>
         <NavDashboard />

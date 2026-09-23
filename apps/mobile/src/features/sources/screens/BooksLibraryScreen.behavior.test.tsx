@@ -1266,11 +1266,11 @@ describe("BooksLibraryScreen", () => {
       await vi.advanceTimersByTimeAsync(9_000);
     });
     expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
-    let resolveShelf!: (value: { sources: [] }) => void;
+    const shelfWaiters: Array<(value: { sources: [] }) => void> = [];
     sourcesScreenMocks.getLocalSourceLibrary.mockImplementation(
       () =>
         new Promise((done) => {
-          resolveShelf = done;
+          shelfWaiters.push(done);
         }),
     );
     await act(async () => {
@@ -1286,7 +1286,12 @@ describe("BooksLibraryScreen", () => {
       shelfCalls,
     );
     await act(async () => {
-      resolveShelf({ sources: [] });
+      // Directory and explicit page refresh independently. Resolve every held
+      // request, including a page admitted after the directory finishes.
+      sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+        sources: [],
+      });
+      shelfWaiters.forEach((done) => done({ sources: [] }));
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_000);

@@ -16,7 +16,7 @@ import { useSourceLibraryReadModel } from "./useSourceLibraryReadModel";
 ).IS_REACT_ACT_ENVIRONMENT = true;
 const sourceId = "builtin:reading:local";
 const visualSourceId = "builtin:visual-reading:local";
-let selectedSourceId = sourceId;
+let selectedSourceId: string | null = sourceId;
 const library = (title = "Book", collection?: string | null) => ({
   sources: [
     {
@@ -133,6 +133,65 @@ afterEach(async () => {
 });
 
 describe("source library content and short-lived state model", () => {
+  it("publishes the explicit page before directory/state without inventing collections", async () => {
+    const waiting: ((response: Response) => void)[] = [];
+    request.mockImplementation(async (path) => {
+      const params = new URL(path, "https://backend.test").searchParams;
+      if (params.get("source_id")) return Response.json(library("Independent"));
+      return new Promise<Response>((done) => {
+        waiting.push(done);
+      });
+    });
+    await mount();
+    expect(model.data.sources[0].items[0].title).toBe("Independent");
+    expect(model.data.hasDirectory).toBe(false);
+    expect(model.data.sources[0].library_collections).toBeUndefined();
+    expect(model.data.isLoading).toBe(false);
+    waiting.forEach((done) => done(Response.json(library())));
+    await flush();
+    expect(model.data.hasDirectory).toBe(true);
+    expect(model.data.sources[0].library_collections?.[0].title).toBe("Manual");
+    expect(model.data.sources[0].items[0].title).toBe("Independent");
+  });
+
+  it("does not fall back to another directory source for an explicit unknown source", async () => {
+    selectedSourceId = "unknown";
+    request.mockImplementation(async (path) =>
+      Response.json(
+        new URL(path, "https://backend.test").searchParams.has("source_id")
+          ? { sources: [] }
+          : library(),
+      ),
+    );
+    await mount();
+    expect(model.data.sourceId).toBe("unknown");
+    expect(
+      model.data.sources.every((source) => source.items.length === 0),
+    ).toBe(true);
+  });
+
+  it("keeps directory discovery for callers without an explicit source", async () => {
+    selectedSourceId = null;
+    await mount();
+    expect(model.data.sourceId).toBe(sourceId);
+    expect(model.data.sources[0].items[0].title).toBe("Book");
+  });
+
+  it("withdraws the provisional source when the admitted directory removes it", async () => {
+    const waiting: ((response: Response) => void)[] = [];
+    request.mockImplementation(async (path) => {
+      const params = new URL(path, "https://backend.test").searchParams;
+      if (params.has("source_id")) return Response.json(library());
+      return new Promise<Response>((done) => {
+        waiting.push(done);
+      });
+    });
+    await mount();
+    expect(model.data.sources[0].items[0].title).toBe("Book");
+    waiting.forEach((done) => done(Response.json({ sources: [] })));
+    await flush();
+    expect(model.data.sources).toEqual([]);
+  });
   it("clears fresh directory and books when only state receives a denial", async () => {
     await warm();
     await mount();
@@ -354,7 +413,7 @@ describe("source library content and short-lived state model", () => {
     await act(async () => cache.setScope("b"));
     await flush();
     expect(model.data.sources).toEqual([]);
-    expect(model.data.sourceId).toBeNull();
+    expect(model.data.sourceId).toBe(sourceId);
     expect(
       runtime.client
         .getQueryCache()

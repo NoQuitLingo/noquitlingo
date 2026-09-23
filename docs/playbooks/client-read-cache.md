@@ -91,13 +91,25 @@ Read hooks subscribe to that snapshot, not only the scope string; the epoch belo
 to live ownership and must never enter persistent resource keys. Denial state is
 owned by that admission/resource identity, not inherited by a new runtime.
 
+## First-paint automation
+
+- Browser: `pnpm --filter @lumoralingo/web test:e2e e2e/client-cache-first-paint.spec.ts e2e/client-cache-home.spec.ts e2e/client-cache-library.spec.ts --workers=1 --retries=0`.
+- Electron + production Web + real main-process SQLite: `pnpm --filter @lumoralingo/desktop test:e2e:cache`.
+- Android dev-client + real local backend + Expo SQLite: set `LL_CACHE_E2E_DEVICE`, `LL_CACHE_E2E_EMAIL`, and `LL_CACHE_E2E_PASSWORD`, then run `pnpm --filter @lumoralingo/mobile test:e2e:cache`. Metro must already serve current code on 8081, with the device's port reverse configured. With multiple attached devices, set `LL_CACHE_E2E_DEBUGGER_DEVICE` to the exact logical target returned by Argent. Use an English local test account with Continue history and Books; never production credentials.
+- Native automation creates a test-owned loopback forwarding origin/profile, saves a non-token restoration record before switching, and restores the exact original account set in `finally`. It never clears app data or alters learning records. Artifacts default to `.local/cache-first-paint/`; keep them untracked.
+- Distinguish cold metadata/action assertions from retained-disk fixture preparation. Optional cold persistence can miss its budget on busy development clients. The retained fixture uses real authenticated resource reads through the cache owner, confirms exact SQLite entities, and respects the existing repair cooldown before an actual process restart. No direct SQL seeding, lease extension, fake native clock, or mocked backend payloads. These are behavior gates, not release-device startup benchmarks.
+
 ## Read Lifecycle
 
 `ClientReadCache.read` handles one explicitly declared `CacheResource`:
 
 1. Give scoped disk restoration a short head start, then allow network work in
-   parallel. The two-second storage deadline bounds optional work, not content
-   publication. A late disk result cannot replace newer admitted data.
+   parallel. The two-second storage deadline bounds waiting/admission, not entity
+   eligibility. Already-started native reads retain their bounded executor slots
+   until actual completion. If validation is still pending, a late snapshot may
+   publish after rechecking age, identity, runtime, and withdrawal fences; it must
+   never replace completed network data. Admit the next queued native operation
+   before publishing the previous result so synchronous rendering cannot strand it.
 2. Publish a fresh entry immediately and skip the network unless forced.
 3. Publish a display-eligible stale entry through `onCached`, then validate it.
 4. Send stored ETag/Last-Modified validators through the resource fetcher.
@@ -106,11 +118,18 @@ owned by that admission/resource identity, not inherited by a new runtime.
 7. Publish validated, current-runtime data without awaiting optional persistence.
    Commit in a bounded background task only while the captured storage generation
    and initiating runtime remain current. Never use a persistence ACK as permission
-   to keep a loaded screen visible.
+   to keep a loaded screen visible. Successful flight settlement is not cancellation:
+   do not abort a queued storage snapshot still needed to supply the commit's
+   generation. Real cancellation and subsequent clears/account retirement still
+   fence that write independently.
 
 Temporary network failure may return eligible cached data with
 `refreshFailed=true`. Retained disk data older than its restoration/display deadline
 may supply a validator but cannot initialize a new view without validation.
+React Query freshness also uses that entity's validation timestamp, not the time
+`onCached` or an offline fallback was published. Unmounting during validation and
+returning must revalidate a stale Query snapshot rather than grant it a new fresh
+window; mounted content remains visible throughout.
 Already admitted, mounted same-identity snapshots remain visible during ordinary
 refresh failures and after cache age expires; no cache timer fabricates an error
 or truncates a loaded list. Detached snapshots must pass restoration eligibility
@@ -133,6 +152,29 @@ Do not turn a denial into a focus/reconnect retry loop.
 At most 64 logical flights and four network fetches run in one cache owner. Equal
 scope/key reads share work. One consumer abort does not cancel remaining
 consumers; the last consumer releases the flight.
+
+## Screen Publication
+
+Admitted metadata is usable independently of artwork. Books titles and safe
+metadata/detail actions must not wait for a cover cohort, decoding, or native
+image display. Keep loading placeholders and reduced-motion fades inside cover
+geometry; only genuinely pending JSON needs whole-card skeletons. Preserve keyed
+image readiness and late-callback fences when virtualized cells are reused.
+
+Home's two sections use `useNavigationReadModel` and the existing platform
+QueryClient. Neither waits for the other or a second persistence-scope registry.
+Runtime progress/mutation invalidation refreshes these mounted owners; focus
+revalidates without explicitly retrying denials. Upload completion refreshes only
+the summary section (one complete preview entity), not Continue. Do not patch
+independently aged collection fragments into screen-owned copies. Desktop's local
+audiobook catalog and full remote mirror projection enrich the displayed summary
+without blocking it or persisting the merged device view; Query keys include the
+captured admission epoch and terminal remote withdrawal suppresses enrichment.
+
+An explicitly selected Books page restores alongside directory/state reads.
+Matching page metadata can render before the directory, but collection controls
+remain pending until the directory is known. Never silently substitute a different
+source or reset a selected collection because its directory has not arrived.
 
 ## JSON Policies
 

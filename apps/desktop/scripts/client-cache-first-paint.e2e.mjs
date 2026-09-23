@@ -1,0 +1,228 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, resolve, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron, expect } from "@playwright/test";
+import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
+import { startCacheFirstPaintFixture } from "../../../scripts/testing/cache-first-paint-fixture.mjs";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const fixture = await startCacheFirstPaintFixture({
+  webRoot: join(root, "apps/web/dist"),
+});
+const profile = await mkdtemp(join(tmpdir(), "lumora-cache-first-paint-"));
+const output = join(root, ".local/cache-first-paint/desktop-e2e.json");
+const errors = [];
+const observations = [];
+let app;
+let failure;
+const waitUrl = `${fixture.baseUrl}/__cache_fixture_wait__`;
+async function launch() {
+  app = await electron.launch({
+    args: [
+      ...getElectronTestSandboxArgs(),
+      `--user-data-dir=${profile}`,
+      join(root, "apps/desktop/out/main/index.js"),
+    ],
+    env: {
+      ...process.env,
+      LUMORALINGO_DESKTOP_WEB_URL: waitUrl,
+      LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
+      LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
+      LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+      LUMORALINGO_DESKTOP_TRAY: "false",
+      LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+      LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+      LUMORALINGO_DESKTOP_APP_DATA_DIR: profile,
+      LUMORALINGO_DESKTOP_USER_DATA_DIR: profile,
+    },
+  });
+  const page = await app.firstWindow();
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.locator("#fixture-ready").waitFor();
+  assert.equal(
+    await page.evaluate(
+      async () => (await window.lumoraDesktop.getRuntimeInfo()).appUrl,
+    ),
+    waitUrl,
+  );
+  await page.evaluate(async (token) => {
+    const settings = {
+      desktopRuntimeMode: "cloud",
+      backendBaseUrl: "",
+      backendOverrideEnabled: false,
+      cloudSyncEnabled: true,
+      localMergeRequired: false,
+    };
+    await window.lumoraDesktop.saveSettingsSnapshot(settings);
+    localStorage.setItem("user_settings", JSON.stringify(settings));
+    localStorage.setItem("access_token", token);
+    localStorage.setItem("token_expiry", String(Date.now() + 3600000));
+  }, fixture.token);
+  return page;
+}
+try {
+  fixture.hold("directory");
+  fixture.hold("covers");
+  let page = await launch();
+  const start = Date.now();
+  await page.goto(`${fixture.baseUrl}/library`);
+  const book = () =>
+    page.getByRole("button", {
+      name: "Open Cached Library Book details",
+      exact: true,
+    });
+  await expect(book()).toBeVisible();
+  await book().click();
+  await expect(
+    page.getByRole("heading", { name: "Study Modes" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Back to Library", exact: true })
+    .click();
+  await expect(book()).toBeVisible();
+  observations.push({
+    scenario: "cold-books-pending-directory-and-cover",
+    metadataAndActionMs: Date.now() - start,
+  });
+  fixture.release("directory");
+  await expect
+    .poll(async () =>
+      page.evaluate(
+        async () =>
+          (
+            await window.lumoraDesktop.clientCache.usage(undefined, [
+              "navigation",
+            ])
+          ).entries,
+      ),
+    )
+    .toBeGreaterThanOrEqual(2);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(
+    page.getByText("Cached Shelf Book", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Cached Resume Book", { exact: true }).first(),
+  ).toBeVisible();
+  await expect
+    .poll(async () =>
+      page.evaluate(
+        async () =>
+          (
+            await window.lumoraDesktop.clientCache.usage(undefined, [
+              "user-state-preview",
+            ])
+          ).entries,
+      ),
+    )
+    .toBeGreaterThanOrEqual(2);
+  observations.push({ scenario: "home-persisted-through-real-sqlite-ipc" });
+  // The test-owned wait document is outside the SPA. Do not let the production
+  // service worker replace it with its navigation fallback on the next launch.
+  // This touches only this isolated origin's shell registration, not SQLite.
+  await page.evaluate(async () => {
+    for (const registration of await navigator.serviceWorker.getRegistrations())
+      await registration.unregister();
+  });
+  await app.close();
+  app = undefined;
+  // Use real time on both sides of IPC, not renderer-only clock travel that
+  // violates the cache's main-process timestamp contract.
+  await new Promise((done) => setTimeout(done, 61_100));
+  fixture.hold("home");
+  fixture.hold("directory");
+  fixture.hold("pages");
+  page = await launch();
+  const restartStart = Date.now();
+  await page.goto(`${fixture.baseUrl}/nav`);
+  await expect(
+    page.getByText("Cached Shelf Book", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Cached Resume Book", { exact: true }).first(),
+  ).toBeVisible();
+  observations.push({
+    scenario: "process-restart-stale-sqlite-home-before-validation",
+    metadataMs: Date.now() - restartStart,
+  });
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await expect(book()).toBeVisible();
+  await book().click();
+  await expect(
+    page.getByRole("heading", { name: "Study Modes" }),
+  ).toBeVisible();
+  observations.push({
+    scenario: "process-restart-sqlite-books-before-json-and-artwork",
+  });
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  fixture.state.label = "Updated";
+  fixture.release("home");
+  await expect(
+    page.getByText("Updated Shelf Book", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Updated Resume Book", { exact: true }).first(),
+  ).toBeVisible();
+  fixture.state.denied = true;
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(
+    page.getByText("Updated Shelf Book", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("Updated Resume Book", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Try again", exact: true }),
+  ).toBeVisible();
+  const deniedReadCount = fixture.requests.length;
+  await new Promise((done) => setTimeout(done, 3000));
+  assert.equal(
+    fixture.requests.length,
+    deniedReadCount,
+    "no denial retry loop or hidden post-ready fan-out",
+  );
+  observations.push({
+    scenario: "terminal-denial-withdrawal-and-three-second-observation",
+  });
+  assert.deepEqual(fixture.unexpected, []);
+  assert.deepEqual(errors, []);
+} catch (error) {
+  failure = error;
+  try {
+    const page = app.windows()[0];
+    const runtime = await page.evaluate(() =>
+      window.lumoraDesktop.getRuntimeInfo(),
+    );
+    console.error(await readFile(runtime.logPath, "utf8"));
+  } catch {}
+} finally {
+  await mkdir(dirname(output), { recursive: true });
+  await writeFile(
+    output,
+    JSON.stringify(
+      {
+        runtime: "real Electron + production Web + main-process SQLite",
+        passed: !failure,
+        observations,
+        unexpectedRoutes: fixture.unexpected,
+        errors,
+        requests: fixture.requests,
+        failure: failure ? String(failure) : null,
+      },
+      null,
+      2,
+    ),
+  );
+  await app?.close();
+  await fixture.close();
+  await rm(profile, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 200,
+  });
+}
+if (failure) throw failure;
+console.log(`Desktop cache first-paint E2E passed: ${output}`);

@@ -29,7 +29,7 @@ import {
   getShelfIndexPresentation,
 } from "./SourcesScreen.helpers";
 import { styles } from "./SourcesScreen.styles";
-import { SourceShelfSkeletonCard } from "./SourceShelfSkeleton";
+import { SourceShelfSkeletonCover } from "./SourceShelfSkeleton";
 
 type SourceShelfItemCardProps = {
   activeSourceType?: SourceType;
@@ -91,8 +91,8 @@ function SourceShelfItemCardContent({
 
   useEffect(() => {
     if (!settled) return;
-    // Restore the original stationary cover reveal: fade only the full-card
-    // skeleton, never slide or scale the book in the swipe direction. Keep the
+    // Fade only the cover placeholder, never gate metadata or slide/scale
+    // the book in the swipe direction. Keep the
     // sized image mounted throughout, without a second Expo image transition.
     placeholderOpacity.value = withTiming(0, {
       duration: motionTokens.duration.standard,
@@ -135,6 +135,7 @@ function SourceShelfItemCardContent({
       >
         <View testID="source-shelf-card-content">
           <View
+            testID="source-shelf-card-cover"
             className="overflow-hidden rounded-[14px] border"
             style={[
               themedStyles.libraryItemCover,
@@ -160,6 +161,15 @@ function SourceShelfItemCardContent({
                 onSettled={handleSettled}
               />
             ) : null}
+            <Animated.View
+              testID="source-shelf-cover-placeholder"
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={[themedStyles.libraryItemPlaceholder, placeholderStyle]}
+            >
+              <SourceShelfSkeletonCover />
+            </Animated.View>
             {indexState ? (
               <View
                 accessibilityLabel={t("sources:library.index.statusA11y", {
@@ -205,15 +215,6 @@ function SourceShelfItemCardContent({
             ) : null}
           </View>
         </View>
-        <Animated.View
-          testID="source-shelf-card-placeholder"
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={[themedStyles.libraryItemPlaceholder, placeholderStyle]}
-        >
-          <SourceShelfSkeletonCard />
-        </Animated.View>
       </Pressable>
     </View>
   );

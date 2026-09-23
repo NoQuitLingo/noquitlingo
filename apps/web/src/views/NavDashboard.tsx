@@ -9,17 +9,13 @@ import {
   type TouchEvent,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  message as describeMessage,
-  type MessageDescriptor,
-} from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { subscribeContentUploadBatchCompletions } from "@lumoralingo/api";
 import { HomePreviewCard } from "./navDashboard/HomePreviewCard";
 import "../components/ui/navigationEntrance.css";
 import {
   pickStablePreviewSources,
-  subscribeContentProgressChanged,
+  useNavigationReadModel,
 } from "@lumoralingo/shared";
 import {
   BookOpen,
@@ -32,12 +28,14 @@ import {
   Search,
 } from "lucide-react";
 
-import { getContinueItems, getSourceSummary } from "../api/navDashboard";
+import { retainAudiobookContinueOrigin } from "../api/navDashboard";
+import { authFetch } from "../api/auth";
 import {
-  CacheReadError,
-  type CacheReadResult,
-} from "@lumoralingo/shared/client-cache";
-import { getWebClientCache } from "../lib/webClientCache";
+  getWebClientCache,
+  getWebClientReadQueryClient,
+} from "../lib/webClientCache";
+import { isDesktopRuntime } from "../utils/desktopBridge";
+import { useDesktopNavigationSummary } from "./navDashboard/useDesktopNavigationSummary";
 import AppTopNav from "../components/layout/AppTopNav";
 import { APP_TOP_NAV_TABS } from "../components/layout/appTopNavConfig";
 import {
@@ -53,12 +51,6 @@ import {
   getMaximumHorizontalScroll,
   getPhysicalHorizontalScrollOffset,
 } from "../utils/logicalHorizontalScroll";
-import {
-  applyDashboardRequestError,
-  finishDashboardRequestLoading,
-  isCurrentDashboardRequest,
-} from "./navDashboard/dashboardRequestState";
-import { loadDashboardHomeBootstrap } from "./navDashboard/loadDashboardBootstrap";
 import { preloadPodcastRoute } from "./navDashboard/podcastRoutePreload";
 import { elevatedCardClass } from "./navDashboard/coverCard";
 import { StackedContinueCard } from "./navDashboard/stackedContinueCard";
@@ -71,31 +63,11 @@ import { groupContinueItems } from "./navDashboard/continueItems";
 import { buildSourceSummaryPreviewSources } from "./navDashboard/sourceCards";
 import { buildNavActivityContribution } from "../currentActivity/buildNavActivityContribution";
 import { useActivitySource } from "../utils/currentActivity";
-import {
-  reportWebActionFailure,
-  resolveWebActionFailure,
-} from "../utils/actionFailureReporting";
 import type {
   CollectionId,
-  ContinueApiItem,
   ContinueItem,
   SourceCard,
-  SourceSummaryResponse,
 } from "./navDashboard/types";
-
-const isDashboardReadWithdrawal = (error: unknown) => {
-  const status = (error as { status?: unknown } | null)?.status;
-  return (
-    (error instanceof CacheReadError &&
-      ["unauthorized", "forbidden", "not-found", "revision-changed"].includes(
-        error.code,
-      )) ||
-    status === 401 ||
-    status === 403 ||
-    status === 404 ||
-    status === 410
-  );
-};
 
 const PODCAST_SOURCE_ENTRY_PATH = "/podcast";
 const HOME_COLLECTION_PREVIEW_LIMIT = 12;
@@ -166,7 +138,7 @@ function PodcastHubHints({ testId }: { testId: string }) {
 }
 
 export default function NavDashboard() {
-  const { t, formatMessage, formatter, locale, direction } = useI18n();
+  const { t, formatter, locale, direction } = useI18n();
   const navigate = useNavigate();
   const account = getActiveAccountProfile();
   const setupStorageKey = account
@@ -279,19 +251,34 @@ export default function NavDashboard() {
     useState<(typeof APP_TOP_NAV_TABS)[number]["id"]>("home");
   const [podcastRouteOpening, setPodcastRouteOpening] = useState(false);
 
-  const [loading, setLoading] = useState(true);
-  const [sourceSummaryLoading, setSourceSummaryLoading] = useState(true);
-  const [sourceSummaryLoaded, setSourceSummaryLoaded] = useState(false);
-  const [error, setError] = useState<MessageDescriptor | null>(null);
-  const [sourcesError, setSourcesError] = useState<MessageDescriptor | null>(
-    null,
+  const navigation = useNavigationReadModel({
+    cache: getWebClientCache(),
+    queryClient: getWebClientReadQueryClient(),
+    request: authFetch,
+    locale,
+    includeDeviceLocal: isDesktopRuntime(),
+    previewLimit: HOME_COLLECTION_PREVIEW_LIMIT,
+  });
+  const { continued, summary } = navigation.data;
+  const { refresh, revalidate, refreshSummary } = navigation.actions;
+  const desktopSummary = useDesktopNavigationSummary(summary, locale);
+  const sourceSummary = desktopSummary.value ?? null;
+  const continueRecords = useMemo(
+    () => continued.value?.items.map(retainAudiobookContinueOrigin) ?? [],
+    [continued.value],
   );
-  const errorMessage = error ? formatMessage(error) : null;
-  const sourcesErrorMessage = sourcesError ? formatMessage(sourcesError) : null;
-
-  const [sourceSummary, setSourceSummary] =
-    useState<SourceSummaryResponse | null>(null);
-  const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
+  const loading =
+    !continued.value && (continued.isLoading || continued.isRefreshing);
+  const sourceSummaryLoading =
+    !sourceSummary && (summary.isLoading || summary.isRefreshing);
+  const error = !continued.value && !loading ? continued.error : null;
+  const sourcesError = !sourceSummary ? summary.error : null;
+  const errorMessage = error
+    ? t("navigation:dashboard.errors.homeMessage")
+    : null;
+  const sourcesErrorMessage = sourcesError
+    ? t("navigation:dashboard.errors.sourcesMessage")
+    : null;
   const [sourcePreviewSeed, setSourcePreviewSeed] = useState(() =>
     Math.floor(Math.random() * 0x100000000),
   );
@@ -314,14 +301,6 @@ export default function NavDashboard() {
     >
   >({});
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
-  const dashboardRequestVersionRef = useRef(0);
-  const dashboardAbortRef = useRef<AbortController | null>(null);
-  const cacheDeniedRef = useRef(false);
-  // Valid empty results are admitted too. Maintenance cannot turn them into
-  // load failures; this marker owns no second content copy or cache lifetime.
-  const admittedDomainsRef = useRef(
-    new Set<"navigation" | "user-state-preview">(),
-  );
   const collectionPullStateRef = useRef<typeof collectionPullState>(null);
   const collectionRailRefs = useRef<
     Partial<Record<CollectionId, HTMLDivElement | null>>
@@ -332,204 +311,18 @@ export default function NavDashboard() {
   }, []);
 
   const loadDashboard = useCallback(
-    async (options?: { silent?: boolean; force?: boolean }) => {
-      const force = options?.force ?? true;
-      if (force) cacheDeniedRef.current = false;
-      dashboardAbortRef.current?.abort();
-      const controller = new AbortController();
-      dashboardAbortRef.current = controller;
-      // A background retry is still an initial read for an unadmitted section.
-      // In particular, an expired Continue preview is not a known empty result.
-      setLoading(!admittedDomainsRef.current.has("user-state-preview"));
-      setError(null);
-      setSourcesError(null);
-      setSourceSummaryLoading(!admittedDomainsRef.current.has("navigation"));
-      const requestVersion = ++dashboardRequestVersionRef.current;
-      const current = () =>
-        !controller.signal.aborted &&
-        requestVersion === dashboardRequestVersionRef.current;
-      const publishContinue = (
-        result: CacheReadResult<{ items: ContinueApiItem[] }>,
-      ) => {
-        if (!current()) return;
-        admittedDomainsRef.current.add("user-state-preview");
-        setContinueRecords(result.data.items);
-        setLoading(false);
-        setError(null);
-      };
-      const publishSummary = (
-        result: CacheReadResult<SourceSummaryResponse>,
-      ) => {
-        if (!current()) return;
-        admittedDomainsRef.current.add("navigation");
-        setSourceSummary(result.data);
-        setSourceSummaryLoaded(true);
-        setSourceSummaryLoading(false);
-        setSourcesError(null);
-      };
-      try {
-        const bootstrap = loadDashboardHomeBootstrap<
-          ContinueApiItem,
-          SourceSummaryResponse
-        >({
-          getContinueItems: () =>
-            getContinueItems({
-              signal: controller.signal,
-              force,
-              onData: publishContinue,
-            }),
-          getSourceSummary: () =>
-            getSourceSummary(
-              {
-                previewLimit: HOME_COLLECTION_PREVIEW_LIMIT,
-              },
-              { signal: controller.signal, force, onData: publishSummary },
-            ) as Promise<SourceSummaryResponse>,
-        });
-
-        void bootstrap.sourceSummary
-          .then((summary) => {
-            // A current desktop overlay may enrich the admitted summary even
-            // after the optional saved copy becomes ineligible for restoration.
-            if (!current()) return;
-            if (
-              !isCurrentDashboardRequest(
-                requestVersion,
-                dashboardRequestVersionRef.current,
-              )
-            ) {
-              return;
-            }
-
-            admittedDomainsRef.current.add("navigation");
-            setSourceSummary(summary);
-            setSourceSummaryLoaded(true);
-          })
-          .catch((e: unknown) => {
-            if (
-              !isCurrentDashboardRequest(
-                requestVersion,
-                dashboardRequestVersionRef.current,
-              )
-            ) {
-              return;
-            }
-
-            const withdrawal = isDashboardReadWithdrawal(e);
-            if (!withdrawal && admittedDomainsRef.current.has("navigation"))
-              return;
-            if (withdrawal) {
-              cacheDeniedRef.current = true;
-              admittedDomainsRef.current.delete("navigation");
-              setSourceSummary(null);
-              setSourceSummaryLoaded(false);
-            }
-            const feedback = resolveWebActionFailure(
-              e,
-              {
-                titleDescriptor: describeMessage(
-                  "navigation:dashboard.errors.sourcesTitle",
-                ),
-                messageDescriptor: describeMessage(
-                  "navigation:dashboard.errors.sourcesMessage",
-                ),
-              },
-              { operation: "home.sources.load" },
-            );
-            setSourcesError(feedback.messageDescriptor);
-          })
-          .finally(() => {
-            if (
-              isCurrentDashboardRequest(
-                requestVersion,
-                dashboardRequestVersionRef.current,
-              )
-            ) {
-              setSourceSummaryLoading(false);
-            }
-          });
-
-        const { continueItems } = await bootstrap.critical;
-
-        if (
-          !isCurrentDashboardRequest(
-            requestVersion,
-            dashboardRequestVersionRef.current,
-          )
-        ) {
-          return;
-        }
-
-        admittedDomainsRef.current.add("user-state-preview");
-        setContinueRecords(continueItems);
-      } catch (e: unknown) {
-        if (!current()) return;
-        const withdrawal = isDashboardReadWithdrawal(e);
-        if (!withdrawal && admittedDomainsRef.current.has("user-state-preview"))
-          return;
-        if (withdrawal) {
-          cacheDeniedRef.current = true;
-          admittedDomainsRef.current.delete("user-state-preview");
-          setContinueRecords([]);
-        }
-        reportWebActionFailure(e, { operation: "home.continue.load" });
-        applyDashboardRequestError({
-          requestVersion,
-          currentVersion: dashboardRequestVersionRef.current,
-          error: e,
-          setError,
-        });
-      } finally {
-        finishDashboardRequestLoading({
-          requestVersion,
-          currentVersion: dashboardRequestVersionRef.current,
-          silent: false,
-          setLoading,
-        });
-      }
-    },
-    [],
+    () => Promise.all([refresh(), desktopSummary.refresh()]),
+    [refresh, desktopSummary.refresh],
   );
-
   const refreshReadingSourceSummary = useCallback(
-    async (scope: string) => {
-      const cacheScope = getWebClientCache().getScope();
-      if (cacheScope && cacheScope !== scope) return;
-      try {
-        const summary = (await getSourceSummary(
-          {
-            collection: "reading",
-            previewLimit: HOME_COLLECTION_PREVIEW_LIMIT,
-          },
-          { force: true },
-        )) as SourceSummaryResponse;
-        const currentScope = getWebClientCache().getScope();
-        if (currentScope && currentScope !== scope) return;
-
-        setSourceSummary((current) =>
-          current
-            ? {
-                ...current,
-                schema_version:
-                  summary.schema_version ?? current.schema_version,
-                collections: {
-                  ...current.collections,
-                  reading: summary.collections.reading,
-                },
-              }
-            : summary,
-        );
-        admittedDomainsRef.current.add("navigation");
-        setSourceSummaryLoaded(true);
-        setSourcesError(null);
-        refreshSourcePreviews();
-      } catch (error) {
-        reportWebActionFailure(error, {
-          operation: "home.reading_sources.refresh_after_upload",
-        });
-      }
+    (scope: string) => {
+      if (getWebClientCache().getScope() !== scope) return;
+      // Refresh the summary section, not Continue. Replace its complete entity
+      // rather than maintaining independently aged fragments in screen state.
+      void refreshSummary();
+      refreshSourcePreviews();
     },
-    [refreshSourcePreviews],
+    [refreshSummary, refreshSourcePreviews],
   );
 
   useEffect(
@@ -555,83 +348,23 @@ export default function NavDashboard() {
   }, [warmPodcastRoute]);
 
   useEffect(() => {
-    void loadDashboard({ force: false });
-    const unsubscribe = getWebClientCache().subscribe((change) => {
-      if (
-        change.kind !== "scope" &&
-        change.scope !== getWebClientCache().getScope()
-      )
-        return;
-      if (change.mode === "repair" && change.kind !== "denied") return;
-      const domains = change.domains;
-      if (
-        domains &&
-        !domains.includes("navigation") &&
-        !domains.includes("user-state-preview")
-      )
-        return;
-      dashboardRequestVersionRef.current++;
-      dashboardAbortRef.current?.abort();
-      // Only authoritative withdrawal retires admitted snapshots. Cache age
-      // and physical repair are not an independent screen lifetime.
-      if (change.kind === "denied" || change.mode !== "refresh") {
-        if (!domains || domains.includes("navigation")) {
-          admittedDomainsRef.current.delete("navigation");
-          setSourceSummary(null);
-          setSourceSummaryLoaded(false);
-          setSourceSummaryLoading(false);
-        }
-        if (!domains || domains.includes("user-state-preview")) {
-          admittedDomainsRef.current.delete("user-state-preview");
-          setContinueRecords([]);
-          setLoading(false);
-        }
-      }
-      if (change.kind === "denied") {
-        cacheDeniedRef.current = true;
-        setError(describeMessage("navigation:dashboard.errors.homeMessage"));
-        setSourcesError(
-          describeMessage("navigation:dashboard.errors.sourcesMessage"),
-        );
-        return;
-      }
-      if (change.kind === "scope") cacheDeniedRef.current = false;
-      if (change.scope && !cacheDeniedRef.current)
-        void loadDashboard({ silent: true, force: false });
-    });
-    return () => {
-      unsubscribe();
-      dashboardRequestVersionRef.current++;
-      dashboardAbortRef.current?.abort();
-    };
-  }, [loadDashboard, locale]);
-
-  useEffect(() => {
-    return subscribeContentProgressChanged(() => {
-      // All continue-capable domains share this read model, but not their write authority.
-      if (!getWebClientCache().getScope()) void loadDashboard({ silent: true });
-    });
-  }, [loadDashboard]);
-
-  useEffect(() => {
     let lastAttempt = Date.now();
-    const refresh = () => {
+    const onForeground = () => {
       if (
         document.visibilityState !== "visible" ||
-        cacheDeniedRef.current ||
         Date.now() - lastAttempt < 30_000
       )
         return;
       lastAttempt = Date.now();
-      void loadDashboard({ silent: true, force: false });
+      void revalidate();
     };
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", onForeground);
+    window.addEventListener("online", onForeground);
     return () => {
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", onForeground);
+      window.removeEventListener("online", onForeground);
     };
-  }, [loadDashboard]);
+  }, [revalidate]);
 
   useEffect(() => {
     if (view === "home") {
@@ -772,7 +505,7 @@ export default function NavDashboard() {
     signature: navActivitySignature,
   });
 
-  const hasSourceData = sourceSummaryLoaded || Boolean(sourceSummary);
+  const hasSourceData = Boolean(sourceSummary);
   const homeSourcesInitialLoading = sourceSummaryLoading && !hasSourceData;
   const isNoHistoryAndAllSourcesEmpty =
     hasSourceData &&
@@ -1064,7 +797,7 @@ export default function NavDashboard() {
                     </p>
                     <button
                       type="button"
-                      onClick={() => void loadDashboard({ silent: true })}
+                      onClick={() => void loadDashboard()}
                       className="mt-3 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
                     >
                       {t("common:actions.retry")}
@@ -1150,10 +883,10 @@ export default function NavDashboard() {
                     storageKey={setupStorageKey}
                     hasContent={!isNoHistoryAndAllSourcesEmpty}
                     hasHistory={continueItems.length > 0}
-                    refreshing={sourceSummaryLoading}
+                    refreshing={summary.isRefreshing}
                     onFindPodcast={() => openSetupDestination("podcast")}
                     onOpenLibrary={openSetupLibrary}
-                    onRefresh={() => void loadDashboard({ silent: true })}
+                    onRefresh={() => void loadDashboard()}
                   />
                 )}
                 <section>
@@ -1170,7 +903,7 @@ export default function NavDashboard() {
                       </p>
                       <button
                         type="button"
-                        onClick={() => void loadDashboard({ silent: true })}
+                        onClick={() => void loadDashboard()}
                         className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-xs font-semibold text-text-inverse"
                       >
                         {t("common:actions.retry")}

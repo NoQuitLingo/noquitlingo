@@ -38,6 +38,7 @@
     "test:local-sqlite": "node scripts/local-sqlite-runtime.test.mjs",
     "test:local-recovery": "pnpm build && node scripts/owned-process.test.mjs && node scripts/deep-link-protocol.test.mjs && node scripts/local-recovery-command.test.mjs && node scripts/local-recovery-controller.test.mjs",
     "test:e2e:local-recovery": "node scripts/local-recovery.e2e.mjs",
+    "test:e2e:cache": "pnpm run desktop:runtime:ensure && pnpm --filter @lumoralingo/web build && pnpm build && node scripts/client-cache-first-paint.e2e.mjs",
     "verify:linux-package": "node scripts/verify-linux-package.mjs --runtime",
     "test:linux-package": "node scripts/linux-package-config.test.mjs && node scripts/linux-package-verifier.test.mjs",
     "test:sandbox-tools": "node scripts/electron-runtime.test.mjs && node scripts/linux-sandbox-tools.test.mjs",

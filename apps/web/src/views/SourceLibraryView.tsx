@@ -60,7 +60,7 @@ import { sourceLibraryAdapter } from "../utils/sourceLibraryAdapter";
 import { CoverCard } from "./navDashboard/coverCard";
 import type { LearningMode, SourceCard } from "./navDashboard/types";
 import { LibraryCollectionOrganizer } from "./sourceLibrary/LibraryCollectionOrganizer";
-import { SourceShelfEntrance } from "./sourceLibrary/SourceShelfEntrance";
+import "./sourceLibrary/sourceShelfEntrance.css";
 import {
   SourceLibraryLoadingPanel,
   SourceShelfSkeleton,
@@ -683,94 +683,92 @@ export function LocalShelfGrid({
   const { formatter, t } = useI18n();
   const localization = { formatter, t };
   return (
-    <SourceShelfEntrance count={items.length}>
-      <div className={libraryPortraitGridClass}>
-        {items.map((item, index) => {
-          const coverImageUrl = resolveListCoverImageUrl(item);
-          const indexState = getShelfIndexPresentation(item, localization);
-          const CoverFallbackIcon =
-            activeSourceType === "audiobook"
-              ? Headphones
-              : activeSourceType === "visual-reading"
-                ? Images
-                : BookOpen;
+    <div className={libraryPortraitGridClass}>
+      {items.map((item, index) => {
+        const coverImageUrl = resolveListCoverImageUrl(item);
+        const indexState = getShelfIndexPresentation(item, localization);
+        const CoverFallbackIcon =
+          activeSourceType === "audiobook"
+            ? Headphones
+            : activeSourceType === "visual-reading"
+              ? Images
+              : BookOpen;
 
-          return (
-            <button
-              key={item.item_db_id}
-              type="button"
-              aria-label={t(
-                activeSourceType === "visual-reading"
-                  ? "sources:library.a11y.openItem"
-                  : "sources:library.a11y.openItemDetails",
-                { title: item.title },
-              )}
-              onClick={() => onSelectItem(item)}
-              className="group flex h-full flex-col text-start transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
+        return (
+          <button
+            key={item.item_db_id}
+            type="button"
+            aria-label={t(
+              activeSourceType === "visual-reading"
+                ? "sources:library.a11y.openItem"
+                : "sources:library.a11y.openItemDetails",
+              { title: item.title },
+            )}
+            onClick={() => onSelectItem(item)}
+            className="group flex h-full flex-col text-start transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
+          >
+            <div
+              className={`source-shelf-cover relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-surface-raised shadow-soft transition-all group-hover:shadow-card ${
+                coverImageUrl
+                  ? ""
+                  : `bg-gradient-to-br ${getShelfBookAccent(item.title)}`
+              }`}
             >
-              <div
-                className={`source-shelf-cover relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-surface-raised shadow-soft transition-all group-hover:shadow-card ${
-                  coverImageUrl
-                    ? ""
-                    : `bg-gradient-to-br ${getShelfBookAccent(item.title)}`
-                }`}
-              >
-                {coverImageUrl ? (
-                  <CachedImage
-                    src={coverImageUrl}
-                    alt={item.title}
-                    loading={index === 0 ? "eager" : "lazy"}
-                    decoding="async"
-                    fetchPriority={index === 0 ? "high" : "auto"}
-                    data-shelf-cover="true"
-                    className="source-shelf-cover-image h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.3),transparent_42%)]">
-                    <div className="absolute inset-x-3 top-5 rounded-md border border-border-default/60 bg-surface-card/80 px-2.5 py-2 text-center backdrop-blur-sm">
-                      <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
-                      <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary [overflow-wrap:anywhere]">
-                        {item.title}
-                      </p>
-                    </div>
+              {coverImageUrl ? (
+                <CachedImage
+                  src={coverImageUrl}
+                  alt={item.title}
+                  loading={index === 0 ? "eager" : "lazy"}
+                  decoding="async"
+                  fetchPriority={index === 0 ? "high" : "auto"}
+                  data-shelf-cover="true"
+                  className="source-shelf-cover-image h-full w-full object-cover"
+                />
+              ) : (
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.3),transparent_42%)]">
+                  <div className="absolute inset-x-3 top-5 rounded-md border border-border-default/60 bg-surface-card/80 px-2.5 py-2 text-center backdrop-blur-sm">
+                    <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
+                    <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary [overflow-wrap:anywhere]">
+                      {item.title}
+                    </p>
                   </div>
-                )}
-                <div className="source-shelf-cover-decoration absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/25" />
-                <span className="source-shelf-cover-decoration absolute bottom-2 start-2 text-base font-bold text-text-inverse/95">
-                  {getShelfBookMonogram(item.title)}
+                </div>
+              )}
+              <div className="source-shelf-cover-decoration absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/25" />
+              <span className="source-shelf-cover-decoration absolute bottom-2 start-2 text-base font-bold text-text-inverse/95">
+                {getShelfBookMonogram(item.title)}
+              </span>
+              {indexState ? (
+                <span
+                  aria-label={t("sources:library.index.statusA11y", {
+                    status: indexState.label,
+                  })}
+                  className={`absolute end-2 top-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-tight ${indexBadgeClass(
+                    indexState.tone,
+                  )}`}
+                >
+                  <span>{indexState.label}</span>
+                  {indexState.progressLabel ? (
+                    <span className="text-[10px] font-semibold text-text-inverse/80">
+                      {indexState.progressLabel}
+                    </span>
+                  ) : null}
                 </span>
-                {indexState ? (
-                  <span
-                    aria-label={t("sources:library.index.statusA11y", {
-                      status: indexState.label,
-                    })}
-                    className={`absolute end-2 top-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-tight ${indexBadgeClass(
-                      indexState.tone,
-                    )}`}
-                  >
-                    <span>{indexState.label}</span>
-                    {indexState.progressLabel ? (
-                      <span className="text-[10px] font-semibold text-text-inverse/80">
-                        {indexState.progressLabel}
-                      </span>
-                    ) : null}
-                  </span>
-                ) : null}
-              </div>
+              ) : null}
+            </div>
 
-              <div className="mt-2 flex flex-1 flex-col gap-1 sm:mt-3">
-                <h3 className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-text-primary [overflow-wrap:anywhere]">
-                  {item.title}
-                </h3>
-                <p className="text-xs text-text-muted">
-                  {formatShelfItemTime(item, localization)}
-                </p>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </SourceShelfEntrance>
+            <div className="mt-2 flex flex-1 flex-col gap-1 sm:mt-3">
+              <h3 className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-text-primary [overflow-wrap:anywhere]">
+                {item.title}
+              </h3>
+              <p className="text-xs text-text-muted">
+                {formatShelfItemTime(item, localization)}
+              </p>
+            </div>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -991,7 +989,7 @@ export default function SourceLibraryView() {
     }
   }, [formatMessage, shelfSearch.data.error]);
   useEffect(() => {
-    if (!activeSource) return;
+    if (!activeSource || !shelf.data.hasDirectory) return;
     if (
       activeLibraryCollectionKey &&
       !libraryCollectionOptions.some(
@@ -1005,6 +1003,7 @@ export default function SourceLibraryView() {
     activeLibraryCollectionKey,
     activeSource,
     libraryCollectionOptions,
+    shelf.data.hasDirectory,
     updateLibrarySearchParams,
   ]);
 
@@ -1480,22 +1479,32 @@ export default function SourceLibraryView() {
               <SourceLibraryLoadingPanel />
             ) : activeSource ? (
               <div>
-                <LibraryCollectionFilter
-                  action={
-                    aiOrganizerSource ? (
-                      <LibraryCollectionOrganizer
-                        source={aiOrganizerSource}
-                        onApplied={handleLibraryCollectionsApplied}
-                      />
-                    ) : undefined
-                  }
-                  activeCollectionKey={activeLibraryCollectionKey}
-                  itemCount={
-                    activeSource?.item_count ?? activeSource?.items.length ?? 0
-                  }
-                  onSelect={handleSelectLibraryCollection}
-                  options={libraryCollectionOptions}
-                />
+                {shelf.data.hasDirectory ? (
+                  <LibraryCollectionFilter
+                    action={
+                      aiOrganizerSource ? (
+                        <LibraryCollectionOrganizer
+                          source={aiOrganizerSource}
+                          onApplied={handleLibraryCollectionsApplied}
+                        />
+                      ) : undefined
+                    }
+                    activeCollectionKey={activeLibraryCollectionKey}
+                    itemCount={
+                      activeSource?.item_count ??
+                      activeSource?.items.length ??
+                      0
+                    }
+                    onSelect={handleSelectLibraryCollection}
+                    options={libraryCollectionOptions}
+                  />
+                ) : (
+                  <div
+                    className="mb-4 h-10 rounded-xl bg-surface-raised"
+                    role="status"
+                    aria-label={t("sources:library.loading.shelfItems")}
+                  />
+                )}
 
                 {activeSource ? (
                   <section

@@ -47,10 +47,9 @@ export function useSourceLibraryReadModel({
     resource: sourceLibraryStateResource(request),
     queryKey: ["source-library", "state"],
   });
-  const selected =
-    directory.data?.sources.find((source) => source.source_id === sourceId) ??
-    directory.data?.sources[0];
-  const selectedId = selected?.source_id ?? null;
+  // An explicit route already identifies its page. Directory discovery is only
+  // needed when the caller has not selected a source; never relabel a fallback.
+  const selectedId = sourceId ?? directory.data?.sources[0]?.source_id ?? null;
   const pages = useClientReadInfiniteQuery({
     cache,
     queryClient,
@@ -85,13 +84,16 @@ export function useSourceLibraryReadModel({
       : undefined;
   }, [pages.data, selectedId]);
   const sources = useMemo<LocalSourceLibrarySource[]>(() => {
-    return (directory.data?.sources ?? []).map((source) => {
+    const first = selectedPages?.[0]?.source;
+    // A page carries safe source metadata, not collection-directory authority.
+    // Once the directory is admitted, its membership wins (including removal).
+    const availableSources = directory.data?.sources ?? (first ? [first] : []);
+    return availableSources.map((source) => {
       const classification_status =
         state.data?.sources.find((item) => item.source_id === source.source_id)
           ?.classification_status ?? null;
       if (source.source_id !== selectedId)
         return { ...source, classification_status };
-      const first = selectedPages?.[0]?.source;
       const last = selectedPages?.[selectedPages.length - 1]?.source;
       return {
         ...source,
@@ -161,7 +163,10 @@ export function useSourceLibraryReadModel({
       hasDirectory: Boolean(directory.data),
       hasPage: Boolean(selectedPages) || !selectedId,
       isLoadMoreError: pages.isFetchNextPageError,
-      isLoading: directory.isLoading && !directory.data,
+      isLoading:
+        !sources.length &&
+        !directory.data &&
+        (directory.isLoading || pages.isLoading),
       isLoadingMore:
         Boolean(selectedId) &&
         (pages.isLoading ||

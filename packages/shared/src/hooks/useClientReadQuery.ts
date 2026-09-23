@@ -64,7 +64,16 @@ export function useClientReadQuery<T>({
       // Only these explicitly cache-backed reads opt out of network pausing.
       networkMode: "always",
       retry: false,
-      staleTime: CLIENT_CACHE_LIMITS.domains[resource.domain].freshMs,
+      // Publishing/restoring a Query snapshot is not backend validation. Its
+      // freshness deadline belongs to the admitted entity, including after an
+      // observer unmount cancels validation and a later observer reuses it.
+      staleTime: (query) => {
+        const result = query.state.data?.result;
+        const freshMs = CLIENT_CACHE_LIMITS.domains[resource.domain].freshMs;
+        return result
+          ? Math.max(0, result.updatedAt + freshMs - query.state.dataUpdatedAt)
+          : freshMs;
+      },
       queryFn: async ({ signal }) => {
         const force = forceRef.current;
         forceRef.current = false;

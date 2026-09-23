@@ -114,6 +114,8 @@ export * from "./hooks/clientCacheSettingsMessages";
 export * from "./hooks/useClientReadInfiniteQuery";
 export * from "./hooks/clientReadQueryLifecycle";
 export * from "./hooks/useSourceLibraryReadModel";
+export * from "./hooks/useNavigationReadModel";
+export * from "./hooks/useCacheAdmission";
 export * from "./hooks/useLibraryCatalogReadModels";
 export * from "./hooks/useLibraryCollectionsReadModel";
 export * from "./hooks/usePodcastFeedReadModel";
