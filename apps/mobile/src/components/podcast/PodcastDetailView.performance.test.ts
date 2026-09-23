@@ -15,10 +15,9 @@ describe("PodcastDetailView list performance", () => {
     expect(source).not.toContain("renderItem={({ item }) =>");
   });
 
-  it("publishes row artwork while recycled cache owners resolve", () => {
-    expect(source).toContain(
-      "<PodcastArtworkImage\n        eagerCredentialFreeFallback",
-    );
+  it("lets the shared cover owner resolve artwork without a parallel native request", () => {
+    expect(source).toContain("<PodcastArtworkImage");
+    expect(source).not.toContain("eagerCredentialFreeFallback");
   });
 
   it("keeps repeated row controls out of native SVG subtrees", () => {

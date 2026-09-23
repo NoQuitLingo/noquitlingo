@@ -1,4 +1,5 @@
 import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
+import { createMobileTransientCover } from "./mobileTransientCover";
 import { authService, type FetchImplementation } from "@lumoralingo/api";
 import {
   createMediaDescriptor,
@@ -37,6 +38,9 @@ export async function createMobileImageResource(
   }
   return {
     key,
+    ...(kind === "covers"
+      ? { createTransientFile: createMobileTransientCover }
+      : {}),
     fetch: ({ signal, validators }) =>
       fetchConditionalImage({
         signal,

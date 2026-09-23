@@ -10,6 +10,7 @@ import type { CacheDenialReason, CacheValidators } from "../types";
 import type { ConditionalImage } from "./conditionalImage";
 import {
   MEDIA_CACHE_LIMITS,
+  type CachedImageMime,
   type MediaEntry,
   type MediaFile,
   type MediaStorage,
@@ -24,9 +25,17 @@ export interface MediaResource {
     signal: AbortSignal;
     validators: CacheValidators;
   }): Promise<ConditionalImage>;
+  /** Optional bounded, memory-only display of validated bytes. Never persists
+   * or caches the source; the last consumer owns release through its file lease. */
+  createTransientFile?(
+    bytes: Uint8Array,
+    mime: CachedImageMime,
+  ): MediaFile | null;
 }
 export interface MediaReadResult {
   file: MediaFile | null;
+  /** View-owned response bytes, ineligible for detached/warm/native caching. */
+  transient?: true;
   updatedAt: number;
   source: "disk" | "network" | "validated";
   refreshFailed: boolean;
@@ -499,6 +508,26 @@ export class MediaReadCache {
         return { ...cached, refreshFailed: true };
       throw failure;
     }
+    const transientResponse = (response: ConditionalImage): HeldResult => {
+      check();
+      let file: MediaFile | null = null;
+      if (response.status === "modified" && resource.createTransientFile) {
+        try {
+          file = resource.createTransientFile(response.bytes, response.mime);
+        } catch {
+          // A failed/budget-exhausted display adapter keeps the live fallback.
+        }
+      }
+      const held = hold(file);
+      check();
+      return {
+        file: held,
+        ...(held ? { transient: true } : {}),
+        updatedAt: this.now(),
+        source: "network",
+        refreshFailed: false,
+      };
+    };
     const publish = async (
       response: ConditionalImage,
       canRetry = true,
@@ -506,6 +535,7 @@ export class MediaReadCache {
       if (!response.cacheable) {
         // Withdraw the old entity through the shared clear owner without
         // cancelling this valid no-store response or refreshing it in a loop.
+        this.warm.clear(resource.key);
         void this.clearStorage(scope, undefined, resource.key);
         await this.afterClearing(
           scope,
@@ -514,12 +544,7 @@ export class MediaReadCache {
           () => undefined,
         );
         check();
-        return {
-          file: null,
-          updatedAt: this.now(),
-          source: "network",
-          refreshFailed: false,
-        };
+        return transientResponse(response);
       }
       check();
       const now = this.now();
@@ -647,14 +672,9 @@ export class MediaReadCache {
         }
       }
       check();
-      // Persistence/quota failure never turns a valid image response into a product
-      // error. The view uses its live remote source if no local URI can be published.
-      return {
-        file: null,
-        updatedAt: now,
-        source: "network",
-        refreshFailed: false,
-      };
+      // Reuse validated bytes when persistence/quota fails rather than downloading
+      // them again. Platforms without a transient adapter retain the live fallback.
+      return transientResponse(response);
     };
     return publish(response);
   }

@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { Image } from "expo-image";
+import { CachedCoverImage as Image } from "../../../components/CachedCoverImage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   BookOpen,

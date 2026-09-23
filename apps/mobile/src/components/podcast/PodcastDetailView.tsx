@@ -337,7 +337,6 @@ function EpisodeCoverPlayButton({
       testID={`${testID}-artwork-action`}
     >
       <PodcastArtworkImage
-        eagerCredentialFreeFallback
         fallbackIconSize={18}
         fallbackTestID={`${testID}-artwork`}
         style={themedStyles.episodeArtwork}

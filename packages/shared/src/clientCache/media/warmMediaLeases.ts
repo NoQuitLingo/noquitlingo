@@ -44,6 +44,10 @@ export class WarmMediaLeases {
     key: string,
     result: MediaReadResult,
   ): MediaReadResult {
+    if (result.transient) {
+      this.remove(descriptor);
+      return result;
+    }
     const existing = this.peek(descriptor);
     if (
       result.file &&

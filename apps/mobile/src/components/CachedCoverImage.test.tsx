@@ -97,38 +97,23 @@ const publicArtworkUri = "https://podcast-cdn.test/show/cover.jpg";
 const backendPodcastArtworkUri =
   "https://backend.test/api/podcast/episode/42/artwork?variant=thumb";
 
-it("paints credential-free external artwork during a recycled row cache lookup", () => {
+it("does not race a recycled row cache lookup with a native remote request", () => {
   fixture.read.mockImplementation(neverRead);
   const view = render(
-    <CachedCoverImage
-      eagerCredentialFreeFallback
-      testID="cover"
-      source={publicArtworkUri}
-    />,
+    <CachedCoverImage testID="cover" source={publicArtworkUri} />,
   );
-  expect(screen.getByTestId("cover").props.source?.uri).toBe(publicArtworkUri);
+  expect(screen.getByTestId("cover").props.source).toBeNull();
   const nextArtworkUri = "https://podcast-cdn.test/show/episode.jpg";
-  view.rerender(
-    <CachedCoverImage
-      eagerCredentialFreeFallback
-      testID="cover"
-      source={nextArtworkUri}
-    />,
-  );
-  expect(screen.getByTestId("cover").props.source?.uri).toBe(nextArtworkUri);
+  view.rerender(<CachedCoverImage testID="cover" source={nextArtworkUri} />);
+  expect(screen.getByTestId("cover").props.source).toBeNull();
 });
 
-it("eagerly paints the public backend podcast artwork route", () => {
-  fixture.read.mockImplementation(neverRead);
-  render(
-    <CachedCoverImage
-      eagerCredentialFreeFallback
-      testID="cover"
-      source={backendPodcastArtworkUri}
-    />,
-  );
-  expect(screen.getByTestId("cover").props.source?.uri).toBe(
-    backendPodcastArtworkUri,
+it("uses the scoped file for public backend podcast artwork", async () => {
+  fixture.read.mockResolvedValue(cached());
+  render(<CachedCoverImage testID="cover" source={backendPodcastArtworkUri} />);
+  expect(screen.getByTestId("cover").props.source).toBeNull();
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
   );
 });
 
@@ -148,37 +133,25 @@ it.each([
 ] as const)("does not eagerly publish %s", (_label, sourceUri, headers) => {
   fixture.read.mockImplementation(neverRead);
   render(
-    <CachedCoverImage
-      eagerCredentialFreeFallback
-      testID="cover"
-      source={{ uri: sourceUri, headers }}
-    />,
+    <CachedCoverImage testID="cover" source={{ uri: sourceUri, headers }} />,
   );
   expect(screen.getByTestId("cover").props.source).toBeNull();
 });
 
-it("withdraws eager artwork on denial or missing account scope", () => {
-  fixture.read.mockImplementation(neverRead);
+it("withdraws public artwork on denial or missing account scope", async () => {
+  fixture.read.mockResolvedValue(cached());
   const view = render(
-    <CachedCoverImage
-      eagerCredentialFreeFallback
-      testID="cover"
-      source={publicArtworkUri}
-    />,
+    <CachedCoverImage testID="cover" source={publicArtworkUri} />,
   );
-  expect(screen.getByTestId("cover").props.source?.uri).toBe(publicArtworkUri);
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+  );
   act(() => emit({ kind: "denied", scope: "alice", reason: "forbidden" }));
   expect(screen.getByTestId("cover").props.source).toBeNull();
 
   view.unmount();
   fixture.scope = null;
-  render(
-    <CachedCoverImage
-      eagerCredentialFreeFallback
-      testID="cover"
-      source={publicArtworkUri}
-    />,
-  );
+  render(<CachedCoverImage testID="cover" source={publicArtworkUri} />);
   expect(screen.getByTestId("cover").props.source).toBeNull();
 });
 

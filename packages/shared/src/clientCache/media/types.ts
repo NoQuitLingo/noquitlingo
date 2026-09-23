@@ -64,7 +64,7 @@ export interface MediaIndex {
 export interface MediaFile {
   uri: string;
   bytes: number;
-  /** Web object URLs need explicit release; native file URIs need no work. */
+  /** Release the display resource or its byte budget after the last consumer. */
   release(): void;
 }
 

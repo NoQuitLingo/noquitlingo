@@ -572,9 +572,12 @@ describe("NavDashboard behavior", () => {
     await act(async () => {
       reloadContinue.resolve({ items: [] });
     });
-    expect(
-      container.querySelector<HTMLImageElement>('img[src*="stale-cover"]'),
-    ).toBeNull();
+    // Query observer notifications can run after the response promise settles.
+    await waitFor(() => {
+      expect(
+        container.querySelector<HTMLImageElement>('img[src*="stale-cover"]'),
+      ).toBeNull();
+    });
     windowScrollTo.mockRestore();
   });
 

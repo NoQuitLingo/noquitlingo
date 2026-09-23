@@ -11,6 +11,7 @@ import {
 type State = {
   identity: string;
   uri: string | null;
+  transient?: true;
   status: "idle" | "loading" | "ready" | "denied" | "unavailable";
 };
 
@@ -93,9 +94,14 @@ export function useMediaReadModel(options: {
         setState({
           identity,
           uri: result.file?.uri ?? fallbackUri,
+          ...(result.transient ? { transient: true } : {}),
           status: "ready",
         });
-        if (result.file && result.updatedAt + displayMs > Date.now())
+        if (
+          result.file &&
+          !result.transient &&
+          result.updatedAt + displayMs > Date.now()
+        )
           expiry.current = setTimeout(
             () => {
               if (
@@ -118,6 +124,7 @@ export function useMediaReadModel(options: {
       if (
         !force &&
         held.current?.file &&
+        !held.current.transient &&
         Date.now() < held.current.updatedAt + freshMs
       )
         return;
@@ -278,7 +285,11 @@ export function useMediaReadModel(options: {
       state.identity === identity &&
       scope &&
       (enabled || warm || (warmKey && held.current?.file))
-        ? { uri: state.uri, status: state.status }
+        ? {
+            uri: state.uri,
+            status: state.status,
+            ...(state.transient ? { transient: true as const } : {}),
+          }
         : { uri: null, status: "idle" as const },
     actions: { retry: () => run(true), revalidate: () => run(false), failed },
   };

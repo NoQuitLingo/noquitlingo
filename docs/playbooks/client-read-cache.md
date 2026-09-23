@@ -274,6 +274,16 @@ Regression tests must observe intermediate `src`/opacity mutations and cover
 `onCached -> validated file`, not only warm hits or the final visible image.
 Do not prefetch the whole library or extend authentication leases.
 
+Mobile cover transport may hand already-validated response bytes to a bounded,
+view-owned transient display lease when `no-store` forbids saving or optional
+persistence fails. This is not a reusable cache entry: never persist its URI or
+bytes, retain it in the warm tier, or enable native image caching for it. Release
+its byte budget with the last consumer and fence it with the same admission,
+denial, and cancellation rules as a disk lease. The ordinary cover path still
+uses structured thumbnails and opaque files; memory-only encoded display sources
+are an internal fallback, never catalog payloads or saved resource identity.
+Podcast rows must not race an eager native URL request against this owner.
+
 Explicit audio downloads, full documents, playback caches, and local source files
 are separate stores. Cache settings and cleanup must preserve them.
 
