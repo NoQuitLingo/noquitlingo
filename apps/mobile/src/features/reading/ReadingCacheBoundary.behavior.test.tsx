@@ -41,6 +41,7 @@ import {
   type CachedMobileReader,
 } from "./ReadingCacheBoundary";
 import { ReadingLocalSaveNotice } from "./ReadingLocalSaveNotice";
+import { ReadingNextChapterPrefetch } from "./ReadingNextChapterPrefetch";
 
 const fixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
@@ -375,7 +376,26 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
   });
 
   it("restores the durable cursor before live decorations and only saves genuine navigation", async () => {
-    await seed();
+    const prefetch = render(
+      <QueryClientProvider client={queries.client}>
+        <ReadingNextChapterPrefetch sourceId={id} active />
+      </QueryClientProvider>,
+    );
+    await waitFor(
+      () =>
+        expect(
+          queries.client.getQueryCache().find({
+            queryKey: ["reading-core"],
+            exact: false,
+          })?.state.status,
+        ).toBe("success"),
+      { timeout: 3000 },
+    );
+    expect(liveRequest).not.toHaveBeenCalled();
+    expect(fixture.resolve).not.toHaveBeenCalled();
+    expect(fixture.mounted).not.toHaveBeenCalled();
+    expect(fixture.activity).not.toHaveBeenCalled();
+    await prefetch.unmount();
     const live = deferred<Response>();
     liveRequest.mockReturnValueOnce(live.promise);
     await mount();

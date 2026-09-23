@@ -295,6 +295,16 @@ it("does not rebuild the retained library for tab selections, but still admits u
   selectTab("library");
   expect(screen.getByText("Saved library")).toBeTruthy();
   expect(mockLibraryRender).toHaveBeenCalledTimes(initialRenders);
+  selectTab("search");
+  expect(screen.getByText("Trending show")).toBeTruthy();
+  expect(
+    screen.getByRole("button", {
+      name: "Search podcasts or enter a podcast feed link",
+    }),
+  ).toBeEnabled();
+  await act(async () => {});
+  expect(podcastApi.getTrending).toHaveBeenCalledTimes(1);
+  selectTab("library");
   mockSubscriptionFeeds = [{ id: 7, title: "Updated library" }];
   view.rerender(
     <QueryClientProvider client={client}>
@@ -391,6 +401,11 @@ it("only shows empty states after successful empty responses", async () => {
   jest.mocked(podcastApi.getTrending).mockResolvedValue([]);
   jest.mocked(podcastApi.getFavorites).mockResolvedValue([]);
   renderHome();
+  expect(
+    screen.getByRole("button", {
+      name: "Search podcasts or enter a podcast feed link",
+    }),
+  ).toBeEnabled();
   expect(await screen.findByText("No podcasts found")).toBeTruthy();
   selectTab("favorites");
   expect(await screen.findByText("No favorite episodes yet")).toBeTruthy();

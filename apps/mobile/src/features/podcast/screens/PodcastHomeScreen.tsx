@@ -351,10 +351,13 @@ export function PodcastHomeScreen() {
     errorCode: trendingErrorCode,
     failure: trendingFailure,
     refetch: refetchTrending,
-  } = useTrendingPodcasts(
-    PODCAST_DISCOVERY_LIMIT,
-    podcastDiscoveryQueryOptions,
-  );
+  } = useTrendingPodcasts(PODCAST_DISCOVERY_LIMIT, {
+    ...podcastDiscoveryQueryOptions,
+    enabled:
+      podcastDiscoveryQueryOptions.enabled &&
+      !searchQuery.trim() &&
+      !isResolvingRssFeed,
+  });
   const {
     results: searchResults,
     isLoading: searchLoading,
@@ -432,7 +435,8 @@ export function PodcastHomeScreen() {
     !podcastQueryOptions.enabled || discoveryLoading || isResolvingRssFeed;
   const searchSubmitBusy =
     isResolvingRssFeed ||
-    (discoveryLoading &&
+    (isDiscoverySearchMode &&
+      searchLoading &&
       classifiedSearchInput.kind !== "feed-url" &&
       classifiedSearchInput.kind !== "invalid-feed-url");
   const visibleDiscoveryItems = isResolvingRssFeed ? [] : discoveryItems;
@@ -1682,11 +1686,18 @@ export function PodcastHomeScreen() {
           {podcastCategories.length > 0 ? (
             <View className="mb-6">
               <ScrollView
+                testID="podcast-discovery-categories"
                 horizontal
+                nestedScrollEnabled
+                directionalLockEnabled
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={themedStyles.discoveryCategoryContent}
               >
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    selected: selectedPodcastCategorySlug === null,
+                  }}
                   onPress={() => setSelectedPodcastCategorySlug(null)}
                   className="rounded-full border px-3 py-1.5"
                   style={
@@ -1710,6 +1721,8 @@ export function PodcastHomeScreen() {
                   return (
                     <Pressable
                       key={category.slug}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
                       onPress={() =>
                         setSelectedPodcastCategorySlug(category.slug)
                       }

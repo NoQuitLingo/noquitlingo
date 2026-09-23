@@ -179,6 +179,7 @@ import {
   settleReadingRestore,
 } from "../../src/features/reading/readingProgressReporting";
 import { ReadingLocalSaveNotice } from "../../src/features/reading/ReadingLocalSaveNotice";
+import { ReadingNextChapterPrefetch } from "../../src/features/reading/ReadingNextChapterPrefetch";
 import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { ReadingReviewSheet } from "../../src/features/reading/native/ReadingReviewSheet";
@@ -3583,6 +3584,22 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       onTouchStart={recordArticleReviewInteraction}
     >
       <Stack.Screen options={{ headerShown: false }} />
+      {!isContentReviewMode &&
+      nextPageSection &&
+      nextPageSection.sourceId !== articleSourceId ? (
+        <ReadingNextChapterPrefetch
+          key={nextPageSection.sourceId}
+          sourceId={nextPageSection.sourceId}
+          active={
+            isReaderFocused &&
+            wordWiseForeground &&
+            readerBootstrapReady &&
+            !isReaderScrolling &&
+            (isPageReader ||
+              !shouldSuppressAnchorReportForRestore(restorePhase))
+          }
+        />
+      ) : null}
 
       <View style={{ flex: 1, overflow: "hidden" }}>
         <CollapsibleReadingToolbar

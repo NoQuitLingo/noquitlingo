@@ -20,11 +20,15 @@ describe("PodcastDetailView list performance", () => {
     expect(source).not.toContain("eagerCredentialFreeFallback");
   });
 
-  it("keeps repeated row controls out of native SVG subtrees", () => {
-    expect(source).not.toContain('from "react-native-svg"');
+  it("matches Favorites action icons while retaining the compact play glyph", () => {
     expect(source).not.toContain("PodcastRowIcon");
     expect(source).toContain('isFinished ? "✓" : "▶"');
-    expect(source).toContain("＋");
-    expect(source).toContain("↓");
+    expect(source).toContain(
+      "<ListPlus size={16} color={colors.text.muted} />",
+    );
+    expect(source).toContain(
+      "<Download size={16} color={colors.text.muted} />",
+    );
+    expect(source).not.toContain("episodeActionGlyph");
   });
 });

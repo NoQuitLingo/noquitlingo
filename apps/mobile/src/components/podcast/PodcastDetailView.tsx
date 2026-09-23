@@ -22,6 +22,8 @@ import {
   Info,
   ExternalLink,
   Search,
+  ListPlus,
+  Download,
   CheckCheck,
   RotateCcw,
   BookOpen,
@@ -271,12 +273,6 @@ const styles = createThemedStyles(({ colors }) => ({
     height: 28,
     justifyContent: "center",
     width: 30,
-  },
-  episodeActionGlyph: {
-    fontSize: 18,
-    fontWeight: "500",
-    lineHeight: 20,
-    textAlign: "center",
   },
   episodeProgressTrack: {
     backgroundColor: colors.surface.raised,
@@ -557,17 +553,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       accessibilityLabel: t("podcast:actions.addNamedToPlaylist", {
         title: item.title,
       }),
-      icon: (
-        <Text
-          accessible={false}
-          style={[
-            themedStyles.episodeActionGlyph,
-            { color: colors.text.muted },
-          ]}
-        >
-          ＋
-        </Text>
-      ),
+      icon: <ListPlus size={16} color={colors.text.muted} />,
       onPress: () => {
         onAddToPlaylist(item.id);
       },
@@ -638,17 +624,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       accessibilityLabel: t("podcast:actions.downloadNamed", {
         title: item.title,
       }),
-      icon: (
-        <Text
-          accessible={false}
-          style={[
-            themedStyles.episodeActionGlyph,
-            { color: colors.text.muted },
-          ]}
-        >
-          ↓
-        </Text>
-      ),
+      icon: <Download size={16} color={colors.text.muted} />,
       onPress: () => {
         if (onDownloadEpisode) onDownloadEpisode(playableEpisode);
         else void downloadService.downloadEpisode(playableEpisode);

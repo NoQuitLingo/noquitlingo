@@ -151,6 +151,10 @@ export function useTrendingPodcasts(
     ),
     queryFn: () => podcastApi.getTrending(limit, options.category),
     enabled: isQueryEnabled(options),
+    // Returning to discovery reuses the account/category snapshot instead of
+    // immediately fetching the same chart again. Stale charts refresh in place.
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
   });
   const error = getPodcastDiscoveryError(q.error);
 

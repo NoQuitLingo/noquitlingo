@@ -378,6 +378,14 @@ and are never echoed back.
 
 ## Domain Boundaries
 
+Mobile normal Reading prefetches only its immediate next chapter's `reading-core`
+projection after the foreground reader settles. It uses the same scoped Query and
+resource options as entry (`includeSentences: false`), so navigation can reuse the
+in-memory result while the shared owner persists it. Do not instantiate a reader,
+preload live learning/progress state, or download chapter assets just to warm text.
+Review is excluded; account/access/revision withdrawal still applies, and progress
+reconciliation remains an entry-time operation rather than a cache hit.
+
 Keep cross-cutting lifecycle here and resource-specific semantics with their
 owners:
 

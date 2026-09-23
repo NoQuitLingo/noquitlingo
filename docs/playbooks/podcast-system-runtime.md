@@ -95,6 +95,8 @@ Local-Only progress continues through the Python sidecar.
 
 ## Podcast Discovery Contract
 
+- Mobile's horizontal discovery category strip must opt into native nested scrolling so it owns its gesture rather than changing the outer Podcast tab. Keep page swipes available outside the strip.
+- Automatic trending loads belong to the results area, not the search-submit button. The shared account/category/limit-scoped trending Query stays fresh for five minutes and retained in memory for thirty minutes after detachment; returning shows its snapshot first, with stale refresh in place. This is not persistent/offline discovery storage.
 - Discovery endpoints (`/api/podcast/search`, `/trending`, and `/categories`) expose provider-neutral models. Clients use the returned `rss_url` as the actionable identity and do not choose a discovery provider.
 - `PODCAST_DISCOVERY_ENABLED_PROVIDERS` is the only provider-selection setting. Search concurrently queries every listed provider and deduplicates by normalized RSS URL; there is no account-level provider preference or settings UI.
 - English filtering and explicit-content filtering are backend policy decisions. Podcast Index credentials and request signing stay on the server, and search terms must not appear in logs or metric labels.

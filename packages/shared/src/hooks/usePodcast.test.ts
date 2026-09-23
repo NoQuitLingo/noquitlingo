@@ -135,6 +135,8 @@ describe("podcast discovery queries", () => {
       "1304",
     ]);
 
+    expect(trendingOptions.staleTime).toBe(5 * 60_000);
+    expect(trendingOptions.gcTime).toBe(30 * 60_000);
     await searchOptions.queryFn();
     await trendingOptions.queryFn();
     expect(podcastSearchMock).toHaveBeenCalledWith("speech", 12, "1304");
