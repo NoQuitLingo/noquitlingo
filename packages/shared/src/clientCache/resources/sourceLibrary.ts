@@ -199,6 +199,7 @@ export function sourceLibraryDirectoryResource(
     domain: "navigation",
     denialDomains: ["navigation", "user-state-preview"],
     representation: "source-library-directory-v1",
+    diagnosticFamily: "library-directory",
     id: "builtin",
     parameters: { locale },
     validate: (value): value is CachedSourceLibraryDirectory => {
@@ -267,6 +268,7 @@ export function sourceLibraryStateResource(
     domain: "user-state-preview",
     denialDomains: ["navigation", "user-state-preview"],
     representation: "source-library-state-v1",
+    diagnosticFamily: "library-state",
     id: "builtin",
     validate: (value): value is CachedSourceLibraryState => {
       try {
@@ -354,6 +356,7 @@ export function sourceLibraryPageResource(
     domain: "navigation",
     denialDomains: ["navigation", "user-state-preview"],
     representation: "source-library-page-v1",
+    diagnosticFamily: "library-page",
     id: sourceId,
     parameters: {
       pageSize,

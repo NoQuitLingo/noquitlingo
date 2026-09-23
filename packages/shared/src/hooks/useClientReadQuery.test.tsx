@@ -189,7 +189,9 @@ describe("cache-backed live queries", () => {
         else await vi.advanceTimersByTimeAsync(2_001);
       });
       await flush();
-      expect(cache.canRestoreScope("account-a")).toBe(false);
+      // Only actual uncertainty quarantines storage. A caller wait timeout
+      // leaves native ownership running and cannot justify scope repair.
+      expect(cache.canRestoreScope("account-a")).toBe(failure === "timeout");
       await act(async () => {
         await cache.refresh(["user-state-preview", "statistics"]);
         await cache.refresh(["user-state-preview", "statistics"]);
@@ -278,13 +280,53 @@ describe("cache-backed live queries", () => {
     expect(hook.isFetching).toBe(false);
   });
 
-  it("restores a fresh local entity even while connectivity is offline", async () => {
-    await cache.read(resource);
-    onlineManager.setOnline(false);
+  it("persists a settled Query response after unmount and a late original generation read", async () => {
+    const base = createMemoryCacheStorage();
+    const generation = deferred<void>();
+    cache.dispose();
+    cache = new ClientReadCache({
+      ...base,
+      read: async (...args) => {
+        await generation.promise;
+        return base.read(...args);
+      },
+    });
+    cache.setScope("account-a");
     await mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    await flush();
     expect(hook.data?.title).toBe("cached");
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    await act(async () => renderer?.unmount());
+    renderer = undefined;
+    await vi.advanceTimersByTimeAsync(2001);
+    generation.resolve();
+    await flush();
+    cache.dispose();
+    client.clear();
+    cache = new ClientReadCache(base);
+    cache.setScope("account-a");
+    fetcher.mockRejectedValue(new CacheReadError("unavailable"));
+    await mount();
+    expect(hook.cacheResult?.source).toBe("disk");
+    expect(hook.data?.title).toBe("cached");
+    expect(fetcher).toHaveBeenCalledOnce();
   });
+
+  it.each([0, 6_000])(
+    "restores eligible local data with connectivity already offline (age %s)",
+    async (age) => {
+      await cache.read(resource);
+      await vi.advanceTimersByTimeAsync(age);
+      onlineManager.setOnline(false);
+      fetcher.mockRejectedValue(new CacheReadError("unavailable"));
+      await mount();
+      expect(hook.data?.title).toBe("cached");
+      expect(hook.isLoading).toBe(false);
+      expect(fetcher).toHaveBeenCalledTimes(age ? 2 : 1);
+    },
+  );
 
   it("keeps admitted data past cache age while an outstanding refresh can publish new data", async () => {
     await cache.read(resource);

@@ -1,3 +1,5 @@
+import type { CacheStoragePhase } from "./types";
+
 /** Native/IndexedDB operations cannot always be cancelled. Keep the UI wait and
  * the number of still-running operations bounded, even if the driver wedges. */
 export const CACHE_STORAGE_DEADLINE_MS = 2_000;
@@ -11,6 +13,10 @@ export class CacheStorageNotStartedError extends Error {
     this.name = "CacheStorageNotStartedError";
   }
 }
+
+/** Wait is UI-bounded; completion retains actual native ownership. Queued work
+ * rejected before admission rejects both. Started work keeps its bounded slot. */
+export type CacheStorageOperation<T> = Promise<T> & { completion: Promise<T> };
 
 export function createStorageDeadline(
   milliseconds = CACHE_STORAGE_DEADLINE_MS,
@@ -26,10 +32,30 @@ export function createStorageDeadline(
     operation: () => Promise<T>,
     onLate?: (result: T) => void,
     signal?: AbortSignal,
-  ): Promise<T> => {
-    if (signal?.aborted || queued.size >= MAX_QUEUED)
-      return Promise.reject(new CacheStorageNotStartedError());
-    return new Promise<T>((resolve, reject) => {
+    observe?: (phase: CacheStoragePhase) => void,
+  ): CacheStorageOperation<T> => {
+    const report = (phase: CacheStoragePhase) => {
+      try {
+        observe?.(phase);
+      } catch {
+        /* Diagnostics never own scheduling. */
+      }
+    };
+    if (signal?.aborted || queued.size >= MAX_QUEUED) {
+      report("not-started");
+      const rejected = Promise.reject<T>(new CacheStorageNotStartedError());
+      void rejected.catch(() => undefined);
+      return Object.assign(rejected, { completion: rejected });
+    }
+    report("queued");
+    let complete!: (value: T) => void;
+    let fail!: (error: unknown) => void;
+    const completion = new Promise<T>((resolve, reject) => {
+      complete = resolve;
+      fail = reject;
+    });
+    void completion.catch(() => undefined);
+    const wait = new Promise<T>((resolve, reject) => {
       let started = false;
       let settled = false;
       const finish = () => {
@@ -41,7 +67,10 @@ export function createStorageDeadline(
       const abort = () => {
         if (started || settled) return;
         finish();
-        reject(new CacheStorageNotStartedError());
+        report("not-started");
+        const error = new CacheStorageNotStartedError();
+        fail(error);
+        reject(error);
       };
       const start = () => {
         queued.delete(start);
@@ -56,6 +85,7 @@ export function createStorageDeadline(
         if (options.executionDeadline === false) clearTimeout(timer);
         signal?.removeEventListener("abort", abort);
         pending++;
+        report("started");
         let result: Promise<T>;
         try {
           result = operation();
@@ -68,6 +98,8 @@ export function createStorageDeadline(
             // synchronous render must not strand the next already-queued read.
             pending--;
             drain();
+            complete(value);
+            report(settled ? "late-completed" : "completed");
             if (settled) {
               try {
                 onLate?.(value);
@@ -82,6 +114,14 @@ export function createStorageDeadline(
           (error: unknown) => {
             pending--;
             drain();
+            fail(error);
+            report(
+              error instanceof CacheStorageNotStartedError
+                ? "not-started"
+                : settled
+                  ? "late-failed"
+                  : "failed",
+            );
             if (!settled) {
               finish();
               reject(error);
@@ -93,15 +133,19 @@ export function createStorageDeadline(
       // is removed, not detached to run (or write) after its caller falls back.
       const timer = setTimeout(() => {
         finish();
-        reject(
-          started
-            ? new Error("Cache storage unavailable")
-            : new CacheStorageNotStartedError(),
-        );
+        report(started ? "deadline" : "not-started");
+        const error = started
+          ? new Error("Cache storage unavailable")
+          : new CacheStorageNotStartedError();
+        if (!started) fail(error);
+        reject(error);
       }, milliseconds);
       signal?.addEventListener("abort", abort, { once: true });
       queued.add(start);
       drain();
     });
+    // Either wait or completion may be intentionally consumed on its own.
+    void wait.catch(() => undefined);
+    return Object.assign(wait, { completion });
   };
 }

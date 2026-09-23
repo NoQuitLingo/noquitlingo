@@ -289,6 +289,7 @@ export function navigationSummaryResource(
   return {
     domain: "navigation",
     representation: "source-summary-v1",
+    diagnosticFamily: "home-summary",
     id: "source-summary",
     parameters: {
       collection: options.collection ?? null,
@@ -316,6 +317,7 @@ export function navigationContinueResource(
   return {
     domain: "user-state-preview",
     representation: "navigation-continue-v1",
+    diagnosticFamily: "continue",
     id: "continue",
     parameters: {
       limit: 20,

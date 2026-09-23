@@ -9,6 +9,23 @@ import { fileURLToPath } from "node:url";
 // never clear app data or modify the real backend's content/learning records.
 const device = process.env.LL_CACHE_E2E_DEVICE;
 const debuggerDevice = process.env.LL_CACHE_E2E_DEBUGGER_DEVICE ?? device;
+const natural = process.env.LL_CACHE_E2E_POPULATION === "natural";
+const releaseApk = process.env.LL_CACHE_E2E_RELEASE_APK;
+const restoreApk = process.env.LL_CACHE_E2E_RESTORE_APK;
+assert(
+  !releaseApk || (natural && restoreApk),
+  "Release qualification requires natural mode and the original dev-client APK for restoration",
+);
+let releaseInstalled = false;
+const ageMs = Number(process.env.LL_CACHE_E2E_AGE_MS ?? 61_100);
+assert(Number.isInteger(ageMs) && ageMs >= 0 && ageMs <= 120_000);
+const opportunityMs = Number(process.env.LL_CACHE_E2E_OPPORTUNITY_MS ?? 5000);
+assert(
+  Number.isInteger(opportunityMs) &&
+    opportunityMs >= 0 &&
+    opportunityMs <= 30_000,
+  "Foreground opportunity must be predeclared between 0 and 30000 ms",
+);
 const email = process.env.LL_CACHE_E2E_EMAIL;
 const password = process.env.LL_CACHE_E2E_PASSWORD;
 const backend = new URL(
@@ -103,6 +120,13 @@ async function waitFor(pattern) {
   }
   throw new Error(`Native UI did not reach ${pattern}`);
 }
+async function waitForReadingSummary() {
+  // A static collection header exists while the projection is still loading.
+  // Require its populated count AND an actual preview, not just the header.
+  return waitFor(
+    /id="mobile-home-collection-header-reading"[\s\S]*?StaticText "[1-9][0-9,]* ITEMS"[\s\S]*?id="mobile-home-collection-rail-reading"[\s\S]*?Button "Open /,
+  );
+}
 async function tap(pattern, tree) {
   tree ??= await describe();
   const line = tree
@@ -155,22 +179,41 @@ async function requireDurableRows(includeBooks) {
 }
 async function restartApp() {
   await adb("shell", "am", "force-stop", "com.lumoralingo.practice");
-  await adb(
-    "shell",
-    "am",
-    "start",
-    "-a",
-    "android.intent.action.VIEW",
-    "-d",
-    "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081",
-    "com.lumoralingo.practice",
-  );
-  // Do not attach the JS debugger / inspect native trees during bundle startup.
-  // This is a behavior gate with responses held, not a device timing benchmark.
-  await delay(5000);
+  if (releaseInstalled) {
+    await adb(
+      "shell",
+      "am",
+      "start",
+      "-a",
+      "android.intent.action.VIEW",
+      "-d",
+      "lumoralingo://nav",
+      "com.lumoralingo.practice",
+    );
+  } else {
+    // Launch the native dev-client shell before handing it the Metro URL. A
+    // cold deep-link launch can race Expo's activity/context creation, including
+    // when restoring the dev APK after a successful release journey.
+    await adb(
+      "shell",
+      "am",
+      "start",
+      "-n",
+      "com.lumoralingo.practice/.MainActivity",
+    );
+    const shell = await waitFor(/mobile-tab-home|Development Build/);
+    if (!shell.includes("mobile-tab-home"))
+      await argent("open-url", {
+        udid: device,
+        url: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081",
+      });
+  }
+  // Semantic native readiness before attaching any JavaScript debugger.
   await waitFor(/mobile-tab-home/);
-  await argent("debugger-connect", { device_id: debuggerDevice });
-  await argent("open-url", { udid: device, url: "lumoralingo://nav" });
+  if (!releaseInstalled) {
+    await argent("debugger-connect", { device_id: debuggerDevice });
+    await argent("open-url", { udid: device, url: "lumoralingo://nav" });
+  }
 }
 const held = new Set();
 const waiters = new Map();
@@ -247,9 +290,12 @@ let restore,
   temporaryAccountId,
   failure,
   restored = false;
+let restorationStage = "not-started";
 try {
   await adb("reverse", `tcp:${port}`, `tcp:${port}`);
-  await argent("debugger-connect", { device_id: debuggerDevice });
+  // A live Metro target alone does not mean the VM is ready after reconnect.
+  // Start a fresh dev runtime and require its native Home before provisioning.
+  await restartApp();
   restore = await job(
     `const r=await ${platform}.readMobileAccountRegistry(); return {activeAccountId:r.activeAccountId,accountIds:r.accounts.map(a=>a.id)};`,
   );
@@ -264,6 +310,10 @@ try {
     resolve(output, "account-restore.json"),
     JSON.stringify(restore),
   );
+  if (natural)
+    await evaluate(
+      `${moduleExpression("src/lib/mobileClientCache.ts")}.getMobileClientCacheDiagnostics().enablePersistenceTrace(); true`,
+    );
   temporaryAccountId = await job(
     `const attempt=await ${platform}.beginMobileLoginAccountAttempt({email:${JSON.stringify(email)},backendBaseUrl:${JSON.stringify(proxyOrigin)}}); try { await ${auth}.useAuthStore.getState().login(${JSON.stringify(email)},${JSON.stringify(password)}); } catch(error) { await ${platform}.rollbackMobileLoginAccountAttempt(attempt); throw error; } const r=await ${platform}.readMobileAccountRegistry(); return r.activeAccountId;`,
   );
@@ -278,18 +328,51 @@ try {
   console.log(
     "Native fixture profile admitted; original account saved for restoration.",
   );
-  // Account setup is not the entry measurement: discard previously mounted tabs
-  // so this is a real first Home/Books entry in the new account's process.
-  await restartApp();
+  // Natural population starts at admission of this empty, test-owned scope.
+  // Do not restart after account setup: that could silently prepare retained data.
+  if (releaseApk) {
+    // Provision only verified auth; retire owners and clear this disposable scope.
+    assert(
+      await job(
+        `const owner=${cache}; const scope=owner.getScope(); owner.setScope(null); return await owner.invalidateScope(scope);`,
+      ),
+      "Test-scoped disposable clear failed",
+    );
+    await adb("shell", "am", "force-stop", "com.lumoralingo.practice");
+    await adb("install", "-r", releaseApk);
+    releaseInstalled = true;
+    assert(
+      !/\bDEBUGGABLE\b/.test(
+        await adb("shell", "dumpsys", "package", "com.lumoralingo.practice"),
+      ),
+      "Qualification APK must not be debuggable",
+    );
+    await restartApp();
+  } else if (natural)
+    await argent("open-url", { udid: device, url: "lumoralingo://nav" });
+  else await restartApp();
   await waitFor(/ViewGroup "(?:AUDIOBOOK|PODCAST|READING), .+\[clickable\]/);
-  await waitFor(/id="mobile-home-collection-header-reading"/);
-  observations.push({ scenario: "real-local-account-native-home" });
+  await waitForReadingSummary();
+  observations.push({
+    scenario: "real-local-account-native-home",
+    summaryCountAndPreview: true,
+  });
   console.log(
     "Native Home ready; opening Books with directory and covers held.",
   );
-  held.add("directory");
-  held.add("covers");
+  if (!natural) {
+    held.add("directory");
+    held.add("covers");
+  }
   await tap(/id="mobile-home-collection-header-reading"/);
+  // Account admission can relayout the Home rail during the first gesture.
+  // Retry only while the exact Home control is still visible, never a blind tap.
+  await delay(500);
+  if (!counts.pages) {
+    const current = await describe();
+    if (current.includes('id="mobile-home-collection-header-reading"'))
+      await tap(/id="mobile-home-collection-header-reading"/, current);
+  }
   const shelf = await waitFor(/"Open .+ details"/);
   assert(
     counts.pages > 0 && counts.directory > 0,
@@ -298,35 +381,55 @@ try {
   await tap(/"Open .+ details"/, shelf);
   await waitFor(/Study Modes/);
   observations.push({
-    scenario: "native-books-metadata-and-details-with-directory-and-cover-held",
+    scenario: natural
+      ? "natural-native-books-metadata-and-details"
+      : "native-books-metadata-and-details-with-directory-and-cover-held",
     delayedCoverRequests: counts.covers ?? 0,
   });
   release("directory");
   release("covers");
-  await argent("open-url", { udid: device, url: "lumoralingo://nav" });
-  await waitFor(/Pick up where you left off\./);
-  await waitForJsonIdle();
-  observations.push({
-    scenario: "optional-cold-publication",
-    persisted: await durableRows(true),
-  });
-  // Retained-cache restoration has an explicit fixture precondition. Populate
-  // through the real cache owner + real authenticated backend (not direct SQL,
-  // injected rows or mocked responses). Optional cold writes can legitimately
-  // miss their 2s budget in a busy development client; that is recorded above.
-  if (!(await evaluate(`${cache}.canRestoreScope(${cache}.getScope())`))) {
+  if (natural) {
+    // Fixed window from usable detail metadata, never extended by storage state.
+    // Snapshot counters only: no owner/storage reads, polling or repair preparation.
+    const windowStarted = Date.now();
+    await delay(opportunityMs);
+    const diagnostics = releaseInstalled
+      ? null
+      : await evaluate(
+          `${moduleExpression("src/lib/mobileClientCache.ts")}.getMobileClientCacheDiagnostics().persistenceSnapshot()`,
+        );
+    await adb("shell", "am", "force-stop", "com.lumoralingo.practice");
     observations.push({
-      scenario: "retained-fixture-waits-for-existing-storage-repair-cooldown",
+      scenario: "natural-population-cutoff",
+      opportunityMs,
+      observedWindowMs: Date.now() - windowStarted,
+      diagnostics,
     });
-    await delay(31_100);
-    await job(`
+  } else {
+    await argent("open-url", { udid: device, url: "lumoralingo://nav" });
+    await waitFor(/Pick up where you left off\./);
+    await waitForJsonIdle();
+    observations.push({
+      scenario: "optional-cold-publication",
+      persisted: await durableRows(true),
+    });
+    // Retained-cache restoration has an explicit fixture precondition. Populate
+    // through the real cache owner + real authenticated backend (not direct SQL,
+    // injected rows or mocked responses). Optional cold writes can legitimately
+    // miss their 2s budget in a busy development client; that is recorded above.
+    if (!(await evaluate(`${cache}.canRestoreScope(${cache}.getScope())`))) {
+      observations.push({
+        scenario: "retained-fixture-waits-for-existing-storage-repair-cooldown",
+      });
+      await delay(31_100);
+      await job(`
       const n=${moduleExpression("clientCache/resources/navigation.ts")};
       const request=${moduleExpression("packages/api/src/auth.ts")}.authFetch;
       await ${cache}.read(n.navigationContinueResource(request,{locale:"en-US"}),{force:true});return true;
     `);
-    await waitForJsonIdle();
-  }
-  const preparation = await job(`
+      await waitForJsonIdle();
+    }
+    const preparation = await job(`
     const n=${moduleExpression("clientCache/resources/navigation.ts")};
     const b=${moduleExpression("clientCache/resources/sourceLibrary.ts")};
     const request=${moduleExpression("packages/api/src/auth.ts")}.authFetch;
@@ -338,28 +441,30 @@ try {
     }
     return results;
   `);
-  observations.push({
-    scenario: "retained-cache-fixture-preparation",
-    preparation,
-  });
-  const persisted = await requireDurableRows(true);
-  observations.push({
-    scenario: "real-expo-sqlite-retained-fixture-publication",
-    persisted,
-  });
-  console.log(
-    "Native Books/actions passed; durable SQLite rows confirmed. Aging before process restart.",
-  );
-  await delay(61_100);
+    observations.push({
+      scenario: "retained-cache-fixture-preparation",
+      preparation,
+    });
+    const persisted = await requireDurableRows(true);
+    observations.push({
+      scenario: "real-expo-sqlite-retained-fixture-publication",
+      persisted,
+    });
+    console.log(
+      "Native Books/actions passed; durable SQLite rows confirmed. Aging before process restart.",
+    );
+  }
+  await delay(ageMs);
   held.add("home");
   held.add("directory");
   held.add("pages");
   held.add("covers");
   await restartApp();
   await waitFor(/ViewGroup "(?:AUDIOBOOK|PODCAST|READING), .+\[clickable\]/);
-  await waitFor(/id="mobile-home-collection-header-reading"/);
+  await waitForReadingSummary();
   observations.push({
     scenario: "native-process-restart-home-from-sqlite-before-validation",
+    summaryCountAndPreview: true,
   });
   console.log("Native process-restart Home restored before validation.");
   await tap(/id="mobile-home-collection-header-reading"/);
@@ -385,19 +490,48 @@ try {
   failure = error;
   observations.push({
     scenario: "diagnostic",
-    diagnostics: await evaluate(
-      `${moduleExpression("src/lib/mobileClientCache.ts")}.getMobileClientCacheDiagnostics().snapshot()`,
-    ).catch(() => null),
+    persistence: releaseInstalled
+      ? null
+      : await evaluate(
+          `${moduleExpression("src/lib/mobileClientCache.ts")}.getMobileClientCacheDiagnostics().persistenceSnapshot()`,
+        ).catch(() => null),
+    diagnostics: releaseInstalled
+      ? null
+      : await evaluate(
+          `${moduleExpression("src/lib/mobileClientCache.ts")}.getMobileClientCacheDiagnostics().snapshot()`,
+        ).catch(() => null),
   });
 } finally {
   for (const kind of [...held]) release(kind);
   if (restore) {
     try {
+      if (releaseInstalled) {
+        restorationStage = "install-original-apk";
+        await adb("shell", "am", "force-stop", "com.lumoralingo.practice");
+        await adb("install", "-r", restoreApk);
+        releaseInstalled = false;
+        restorationStage = "start-original-dev-client";
+        try {
+          await restartApp();
+        } catch {
+          // Recovery only: never repeat the measured release/cache journey.
+          // Expo's dev launcher can fail native context creation after APK swaps.
+          observations.push({
+            scenario: "original-dev-client-relaunch-recovery",
+          });
+          await restartApp();
+        }
+      }
+      await evaluate(
+        `${moduleExpression("src/lib/mobileClientCache.ts")}.getMobileClientCacheDiagnostics().enablePersistenceTrace(false); true`,
+      ).catch(() => {});
       await argent("debugger-connect", { device_id: debuggerDevice });
+      restorationStage = "activate-original-account";
       if (restore.activeAccountId)
         await job(
           `await ${platform}.activateMobileAccountById(${JSON.stringify(restore.activeAccountId)}); await ${auth}.useAuthStore.getState().refreshUser(); return true;`,
         );
+      restorationStage = "remove-test-account";
       if (
         temporaryAccountId &&
         !restore.accountIds.includes(temporaryAccountId)
@@ -405,6 +539,7 @@ try {
         await job(
           `await ${platform}.removeMobileAccountById(${JSON.stringify(temporaryAccountId)}); return true;`,
         );
+      restorationStage = "verify-account-set";
       restored = await job(
         `const r=await ${platform}.readMobileAccountRegistry(); return r.activeAccountId===${JSON.stringify(restore.activeAccountId)} && JSON.stringify(r.accounts.map(a=>a.id).sort())===${JSON.stringify(JSON.stringify([...restore.accountIds].sort()))};`,
       );
@@ -423,10 +558,17 @@ try {
     resolve(output, "report.json"),
     JSON.stringify(
       {
-        runtime:
-          "Android dev-client + current Metro code + real local backend + Expo SQLite",
+        runtime: releaseApk
+          ? "Non-debuggable Android release APK + real local backend + Expo SQLite (no JS debugger during journey)"
+          : "Android dev-client + current Metro code + real local backend + Expo SQLite",
+        population: natural
+          ? "natural-no-preparation"
+          : "prepared-retained-fixture",
+        opportunityMs: natural ? opportunityMs : undefined,
+        ageMs,
         passed: !failure && (!restore || restored),
         restored: !restore || restored,
+        restorationFailureStage: restore && !restored ? restorationStage : null,
         observations,
         requestCounts: counts,
         failure: failure ? String(failure) : null,

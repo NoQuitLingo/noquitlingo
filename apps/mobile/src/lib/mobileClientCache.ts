@@ -31,6 +31,7 @@ export function openMobileCacheStorage(): Promise<ClientCacheStorage> {
     "client-read",
     "client-read.sqlite",
     createSqliteCacheStorage,
+    (event) => runtime?.diagnostics.persistence?.(event),
   )
     .then((storage) => ({
       ...storage,

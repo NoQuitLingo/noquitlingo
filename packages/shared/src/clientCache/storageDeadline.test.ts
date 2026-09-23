@@ -6,6 +6,7 @@ import {
 import { ClientReadCache } from "./clientReadCache";
 import { createMemoryCacheStorage } from "./memoryStorage";
 import { CLIENT_CACHE_LIMITS } from "./policies";
+import { createCacheKey } from "./identity";
 import type { CacheResource, CacheStorageSnapshot } from "./types";
 
 afterEach(() => vi.useRealTimers());
@@ -165,17 +166,24 @@ it("does not quarantine JSON persistence when a queued write expires before star
   holding = false;
   heldReads.resolve();
   await vi.advanceTimersByTimeAsync(0);
-  expect(commit).not.toHaveBeenCalled();
+  // The eight started reads can now supply their original generations. The
+  // first write, whose admission expired, must never be resurrected with them.
+  expect(commit).toHaveBeenCalledTimes(8);
+  expect(
+    commit.mock.calls.every(
+      ([entry]) => entry.key !== createCacheKey(resource),
+    ),
+  ).toBe(true);
   await expect(cache.read(resource)).resolves.toMatchObject({
     source: "network",
   });
-  expect(commit).toHaveBeenCalledOnce();
+  expect(commit).toHaveBeenCalledTimes(9);
   await expect(cache.read(resource)).resolves.toMatchObject({ source: "disk" });
   cache.dispose();
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it("abandons a hung disk read, shows online data and ignores late disk publication", async () => {
+it("bounds display waiting but retains original generation acquisition for persistence", async () => {
   vi.useFakeTimers();
   const storage = createMemoryCacheStorage();
   const pending = deferred<CacheStorageSnapshot>();
@@ -194,11 +202,11 @@ it("abandons a hung disk read, shows online data and ignores late disk publicati
   pending.resolve({ generation: 0, entry: null });
   await vi.advanceTimersByTimeAsync(0);
   expect(onCached).not.toHaveBeenCalled();
-  expect(await storage.usage()).toEqual({ bytes: 0, entries: 0 });
+  expect(await storage.usage()).toEqual({ bytes: 18, entries: 1 });
   cache.dispose();
 });
 
-it("silently repairs a timed-out optional write and still fences late native commits", async () => {
+it("does not infer corruption from a write wait deadline and still fences late native commits", async () => {
   vi.useFakeTimers();
   const storage = createMemoryCacheStorage();
   const pending = deferred<void>();
@@ -217,12 +225,7 @@ it("silently repairs a timed-out optional write and still fences late native com
   await expect(cache.read(resource)).resolves.toMatchObject({
     source: "network",
   });
-  expect(invalidate).toHaveBeenCalledWith(
-    "account-a",
-    undefined,
-    undefined,
-    "repair",
-  );
+  expect(invalidate).not.toHaveBeenCalled();
   expect(changes).not.toHaveBeenCalled();
   expect(commit).toHaveBeenCalledTimes(2);
   expect(await cache.invalidate()).toBe(true);
@@ -234,6 +237,25 @@ it("silently repairs a timed-out optional write and still fences late native com
   });
   await expect(cache.read(resource)).resolves.toMatchObject({ source: "disk" });
   cache.dispose();
+});
+
+it("exposes actual completion without releasing timed-out native ownership", async () => {
+  vi.useFakeTimers();
+  const run = createStorageDeadline(10, { maxPending: 1 });
+  const gate = deferred<number>();
+  const active = run(() => gate.promise);
+  const queuedWork = vi.fn(async () => 2);
+  const queued = run(queuedWork);
+  await vi.advanceTimersByTimeAsync(11);
+  await expect(active).rejects.toThrow();
+  await expect(queued.completion).rejects.toBeInstanceOf(
+    CacheStorageNotStartedError,
+  );
+  expect(queuedWork).not.toHaveBeenCalled();
+  gate.resolve(1);
+  expect(await active.completion).toBe(1);
+  expect(queuedWork).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it("admits the next serialized operation before publishing the previous result", async () => {

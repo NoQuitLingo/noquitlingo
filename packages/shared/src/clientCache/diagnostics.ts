@@ -1,4 +1,5 @@
 import { CLIENT_CACHE_LIMITS } from "./policies";
+import { createPersistenceDiagnostics } from "./persistenceDiagnostics";
 import type { CacheDiagnostics, CacheDomain, CacheEvent } from "./types";
 
 const events: CacheEvent[] = [
@@ -19,9 +20,10 @@ export interface CacheDomainDiagnostics {
 }
 
 /** Bounded counters only: no keys, paths, content, tokens, scope IDs or errors. */
-export function createClientCacheDiagnostics(): CacheDiagnostics & {
-  snapshot(): Record<CacheDomain, CacheDomainDiagnostics>;
-} {
+export function createClientCacheDiagnostics(): CacheDiagnostics &
+  ReturnType<typeof createPersistenceDiagnostics> & {
+    snapshot(): Record<CacheDomain, CacheDomainDiagnostics>;
+  } {
   const counters = Object.fromEntries(
     Object.keys(CLIENT_CACHE_LIMITS.domains).map((domain) => [
       domain,
@@ -37,6 +39,7 @@ export function createClientCacheDiagnostics(): CacheDiagnostics & {
     ]),
   ) as Record<CacheDomain, CacheDomainDiagnostics>;
   return {
+    ...createPersistenceDiagnostics(),
     record(domain, event, count = 1) {
       if (
         !Object.hasOwn(counters, domain) ||

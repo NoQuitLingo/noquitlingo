@@ -3,9 +3,11 @@ import {
   type CacheSqlConnection,
   type CacheSqlDatabase,
   type CacheSqlValue,
+  type CachePersistenceObservation,
 } from "@lumoralingo/shared/client-cache";
 
 type Executor = ReturnType<typeof createStorageDeadline>;
+let diagnosticSequence = 0;
 // Expo may reuse a native connection across JS owners. Retain its executor
 // across Fast Refresh too; module-local transaction tails are not sufficient.
 const runtime = globalThis as typeof globalThis & {
@@ -44,13 +46,27 @@ export async function createMobileCacheDatabase<T>(
   directoryName: "client-read" | "client-media" | "client-page-images",
   filename: "client-read.sqlite" | "media-index.sqlite",
   initialize: (driver: CacheSqlDatabase) => Promise<T>,
+  observe?: (event: CachePersistenceObservation) => void,
 ): Promise<T> {
   const FileSystem = await import("expo-file-system/legacy");
   const SQLite = await import("expo-sqlite");
   if (!FileSystem.cacheDirectory) throw new Error("Client cache unavailable");
   const directory = `${FileSystem.cacheDirectory}${directoryName}/`;
   await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
-  const execute = executorFor(`${directory}${filename}`);
+  const nativeExecutor = executorFor(`${directory}${filename}`);
+  const execute: Executor = (work, onLate, signal, observer) => {
+    const operation = ++diagnosticSequence;
+    const started = Date.now();
+    return nativeExecutor(work, onLate, signal, (phase) => {
+      observer?.(phase);
+      observe?.({
+        operation,
+        family: "json-storage",
+        phase: `native-${phase}`,
+        elapsedMs: Math.max(0, Date.now() - started),
+      });
+    });
+  };
   const database = await execute(() =>
     SQLite.openDatabaseAsync(filename, {}, directory),
   );

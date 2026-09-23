@@ -97,6 +97,10 @@ owned by that admission/resource identity, not inherited by a new runtime.
 - Electron + production Web + real main-process SQLite: `pnpm --filter @lumoralingo/desktop test:e2e:cache`.
 - Android dev-client + real local backend + Expo SQLite: set `LL_CACHE_E2E_DEVICE`, `LL_CACHE_E2E_EMAIL`, and `LL_CACHE_E2E_PASSWORD`, then run `pnpm --filter @lumoralingo/mobile test:e2e:cache`. Metro must already serve current code on 8081, with the device's port reverse configured. With multiple attached devices, set `LL_CACHE_E2E_DEBUGGER_DEVICE` to the exact logical target returned by Argent. Use an English local test account with Continue history and Books; never production credentials.
 - Native automation creates a test-owned loopback forwarding origin/profile, saves a non-token restoration record before switching, and restores the exact original account set in `finally`. It never clears app data or alters learning records. Artifacts default to `.local/cache-first-paint/`; keep them untracked.
+- Release Android: build a non-debuggable APK from the candidate and save the exact installed dev-client APK first. Set `LL_CACHE_E2E_RELEASE_APK` and `LL_CACHE_E2E_RESTORE_APK` with natural mode. Dev tools provision verified auth, retire mounted owners and clear only the test-owned scope before installing with `adb install -r`. The journey then uses native UI only; no Metro/debugger dependency until teardown restores the original APK and account. Never uninstall or wipe app data to bypass signing incompatibility. Require a populated Books count and actual Home preview, not only a static collection header. When returning to the dev client, start its native launcher before the Metro URL to avoid Expo context-creation races. One recorded clean-relaunch recovery is allowed only during teardown; never rerun the measured release journey into a pass. Preserve failed/interrupted artifacts and verify the exact saved account set after manual recovery.
+- Packaged Desktop: set `LL_CACHE_E2E_EXECUTABLE` to a newly built candidate, not an old installed artifact. The natural journey kills the complete test-owned process tree and inspects SQLite read-only only after termination. Provision and gracefully close the authentication-only wait document before the first measured SPA visit, then assert the same saved account identity on restart. Do not seed another account/token on the second launch. Otherwise abrupt early exit can lose newly migrated Chromium auth storage and test a different scope despite intact SQLite rows. The fixture uses current externally served production Web assets; this does not qualify packaged asset delivery or the sidecar.
+- Repeated qualification: `node scripts/testing/cache-natural-population.mjs android` (or `desktop`) requires the matching release artifact variables above. Default: one normal journey, one early exit, one stale restart. Prefer this small representative sample; use larger repetition only when it answers an unresolved statistical question. The predeclared schedule and SHA-256 identities are saved before running; a failure stops the batch and is not retried into a pass. `LL_CACHE_E2E_RUNS` explicitly selects additional normal samples. `LL_CACHE_QUALIFICATION_OUTPUT` selects an ignored artifact directory. `LL_CACHE_E2E_AGE_MS` is physical stopped-process aging, not a fake clock.
+- Set `LL_CACHE_E2E_POPULATION=natural` to diagnose ordinary native population without preparation reads. This starts at admission of the new empty scoped account and enables bounded memory-only persistence attribution before admission. After Home → Books → Details, `LL_CACHE_E2E_OPPORTUNITY_MS` declares the foreground window (default 5000; use 0 for the early-exit variant). Snapshot diagnostics once, force-stop, age while stopped, then restart with responses held. Never poll durable rows or issue additional cache-owner reads in this mode. Report the actual window including diagnostic/ADB overhead. This remains a development-client diagnostic, not release qualification.
 - Distinguish cold metadata/action assertions from retained-disk fixture preparation. Optional cold persistence can miss its budget on busy development clients. The retained fixture uses real authenticated resource reads through the cache owner, confirms exact SQLite entities, and respects the existing repair cooldown before an actual process restart. No direct SQL seeding, lease extension, fake native clock, or mocked backend payloads. These are behavior gates, not release-device startup benchmarks.
 
 ## Read Lifecycle
@@ -121,7 +125,13 @@ owned by that admission/resource identity, not inherited by a new runtime.
    to keep a loaded screen visible. Successful flight settlement is not cancellation:
    do not abort a queued storage snapshot still needed to supply the commit's
    generation. Real cancellation and subsequent clears/account retirement still
-   fence that write independently.
+   fence that write independently. The deadline executor exposes separate bounded
+   caller waiting and actual `completion`. Persistence consumes completion of the
+   **original** generation read; never reacquire an arbitrary post-response generation.
+   A commit's wait timeout is not corruption: retain its bounded write slot until
+   actual completion, and classify native rejection/cleanup before considering repair.
+   Queue admission deadlines, concurrency/payload caps, explicit-clear fences and UI
+   wait budgets remain unchanged. Queued work rejected before execution stays rejected.
 
 Temporary network failure may return eligible cached data with
 `refreshFailed=true`. Retained disk data older than its restoration/display deadline
@@ -328,6 +338,9 @@ Use `invalidate` / `invalidateScope` for explicit cache clearing, content remova
 possible source replacement, and terminal withdrawal. These still remove visible
 content immediately. Failed explicit-clear recovery still escalates to a hard
 whole-scope clear. A failed optional commit or mutation refresh is different:
+first distinguish actual failure from a caller merely exceeding its wait budget.
+A still-running commit retains ownership; a confirmed never-started operation
+cannot corrupt the database and does not trigger repair. For actual uncertainty,
 quarantine optional restoration/writes, then use bounded, silent storage repair.
 `mode: "repair"` is a physical JSON-generation fence only; it cannot withdraw
 mounted snapshots, restart network reads, or clear mounted image owners. Repair
@@ -382,8 +395,29 @@ outboxes, playback state, and the Local-Only business database.
 
 Diagnostics are bounded per-domain event counters and read durations. A read
 duration may include background validation and is not a first-paint benchmark.
+`enablePersistenceTrace()` additionally enables fixed-family counters and a
+256-event memory-only ring, read through `persistenceSnapshot()`. Disabling it
+clears the trace. It does not read storage, trigger repair, log statements or
+persist telemetry. Runtime-local operation numbers correlate restoration,
+persistence candidates and commit outcomes. Count candidates before generation
+or capacity rejection, not merely calls that reach the adapter. Record late
+completion/failure separately from a caller deadline; `stored` can arrive after
+a repair already removed the record, so it is not proof of current retention.
+Clear/repair events describe cleanup, not authoritative display admission.
+The `json-storage` family has a separate native-executor operation sequence;
+its admission/completion phases distinguish inner queue rejection from an outer
+caller deadline. Elapsed values are observed JS operation latency, not native SQL
+execution time. Capture the diagnostic window explicitly: callbacks from work
+already running when tracing was enabled can appear without their starting event.
 Never log payloads, cache keys, URLs, account IDs, tokens, user text, local paths,
 or raw exception messages.
+
+Natural-population acceptance must use a predeclared foreground opportunity and
+real process restart without preparation reads, manual repair, or waiting until
+all rows appear. Keep prepared-cache restoration as a separate test. Repeat the
+natural journey on release Android and packaged Desktop before making reliability
+or startup-performance claims; report missing projections rather than removing
+them from the denominator. Preserve authentication/business data during setup.
 
 ## Verification
 

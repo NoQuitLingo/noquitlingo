@@ -138,8 +138,56 @@ export type CacheFetchResult<T> =
   | ({ status: "modified"; data: T; cacheable?: boolean } & CacheValidators)
   | ({ status: "not-modified"; cacheable?: boolean } & CacheValidators);
 
+export type CacheDiagnosticFamily =
+  | "continue"
+  | "home-summary"
+  | "library-directory"
+  | "library-state"
+  | "library-page"
+  | "json-storage"
+  | "other";
+
+export type CacheStoragePhase =
+  | "queued"
+  | "started"
+  | "not-started"
+  | "deadline"
+  | "completed"
+  | "failed"
+  | "late-completed"
+  | "late-failed";
+
+export type CachePersistencePhase =
+  | `native-${CacheStoragePhase}`
+  | `restore-${CacheStoragePhase}`
+  | `commit-${CacheStoragePhase}`
+  | "candidate"
+  | "generation-unavailable"
+  | "capacity"
+  | "cancelled"
+  | "stored"
+  | "rejected"
+  | "obsolete"
+  | "repair-start"
+  | "repair-complete"
+  | "repair-failed"
+  | "clear-start"
+  | "clear-complete"
+  | "clear-failed";
+
+export interface CachePersistenceObservation {
+  /** Runtime-local operation sequence, never a key/account identifier. */
+  operation: number;
+  family: CacheDiagnosticFamily;
+  phase: CachePersistencePhase;
+  /** Observed elapsed JS time from operation creation, not native SQL time. */
+  elapsedMs: number;
+}
+
 export interface CacheResource<T> {
   domain: CacheDomain;
+  /** Fixed, non-identifying diagnostic dimension; never a source ID/key. */
+  diagnosticFamily?: CacheDiagnosticFamily;
   /** Sibling projections sharing authorization. A denial of short-lived state
    * also retires a still-fresh core; normal mutations remain domain-specific. */
   denialDomains?: readonly CacheDomain[];
@@ -191,4 +239,5 @@ export type CacheEvent =
 export interface CacheDiagnostics {
   record: (domain: CacheDomain, event: CacheEvent, count?: number) => void;
   readDuration?: (domain: CacheDomain, milliseconds: number) => void;
+  persistence?: (observation: CachePersistenceObservation) => void;
 }

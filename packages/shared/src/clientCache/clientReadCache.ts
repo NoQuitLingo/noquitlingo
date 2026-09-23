@@ -13,6 +13,8 @@ import {
 } from "./policies";
 import type {
   CacheDiagnostics,
+  CacheDiagnosticFamily,
+  CachePersistencePhase,
   CacheDenialReason,
   CacheDomain,
   CacheEntry,
@@ -82,6 +84,24 @@ export class ClientReadCache {
     return this.admission.scope;
   }
   private epoch = 0;
+  private diagnosticSequence = 0;
+
+  private observe(family: CacheDiagnosticFamily = "other") {
+    const operation = ++this.diagnosticSequence;
+    const started = this.now();
+    return (phase: CachePersistencePhase) => {
+      try {
+        this.options.diagnostics?.persistence?.({
+          operation,
+          family,
+          phase,
+          elapsedMs: Math.max(0, this.now() - started),
+        });
+      } catch {
+        /* Diagnostics cannot affect cache ownership. */
+      }
+    };
+  }
   private readonly flights = new Map<string, Flight>();
   /** Live pagination fence only; no duplicate content snapshots. */
   private readonly pageHeads = new Map<string, number | undefined>();
@@ -210,6 +230,8 @@ export class ClientReadCache {
     mode?: CacheInvalidation["mode"],
   ): Promise<boolean> {
     if (!reason && mode === "repair") return this.repairScope(scope);
+    const observe = this.observe();
+    observe("clear-start");
     this.cancelWrites(scope, domains);
     const previous = this.invalidations.get(scope);
     const recoveringFailedClear =
@@ -281,6 +303,7 @@ export class ClientReadCache {
     })();
     this.invalidations.set(scope, operation);
     const succeeded = await operation;
+    observe(succeeded ? "clear-complete" : "clear-failed");
     if (this.invalidations.get(scope) === operation) {
       this.invalidations.delete(scope);
       if (succeeded) {
@@ -306,15 +329,21 @@ export class ClientReadCache {
     this.degradedStorageScopes.add(scope);
     this.cancelWrites(scope);
     this.repairAfter.set(scope, this.now() + 30_000);
+    const observe = this.observe();
+    observe("repair-start");
     const repair = this.storageOperation(() =>
       this.storage.invalidate(scope, undefined, undefined, "repair"),
     )
       .then(
         () => {
           this.degradedStorageScopes.delete(scope);
+          observe("repair-complete");
           return true;
         },
-        () => false,
+        () => {
+          observe("repair-failed");
+          return false;
+        },
       )
       .finally(() => {
         if (this.repairs.get(scope) === repair) this.repairs.delete(scope);
@@ -438,6 +467,7 @@ export class ClientReadCache {
     flight: Flight,
   ): Promise<CacheReadResult<T>> {
     const started = this.now();
+    const observe = this.observe(resource.diagnosticFamily);
     const page = resource.page;
     const pageFamily = page
       ? createCacheKey({ ...resource, page: { index: 0 } })
@@ -478,7 +508,7 @@ export class ClientReadCache {
       let cached: T | undefined;
       let acceptLateSnapshot:
         ((snapshot: CacheStorageSnapshot) => void) | undefined;
-      const snapshot = (
+      const storageRead = (
         persistPage
           ? this.restoreSnapshot(
               scope,
@@ -487,6 +517,7 @@ export class ClientReadCache {
               flight.controller.signal,
               () => this.scope === scope && this.epoch === epoch,
               (late) => acceptLateSnapshot?.(late),
+              observe,
             )
           : Promise.resolve(null)
       ).catch((error: unknown) => {
@@ -494,6 +525,17 @@ export class ClientReadCache {
           this.record(resource.domain, "storage-failure");
         return null;
       });
+      const snapshot = storageRead
+        .then((read) => read?.wait ?? null)
+        .catch(() => {
+          this.record(resource.domain, "storage-failure");
+          return null;
+        });
+      // Persistence consumes the original operation's actual result, not the UI
+      // wait deadline. It must never acquire a new generation after validation.
+      const completedSnapshot = storageRead
+        .then((read) => read?.completion ?? null)
+        .catch(() => null);
       const restore = (snapshot: CacheStorageSnapshot | null) => {
         if (!snapshot || networkFinished || flight.controller.signal.aborted)
           return;
@@ -722,7 +764,8 @@ export class ClientReadCache {
               ? { ...validators(entry), ...validators(response) }
               : validators(response)),
           },
-          snapshot,
+          completedSnapshot,
+          observe,
         );
       }
       check(false);
@@ -754,7 +797,11 @@ export class ClientReadCache {
     signal: AbortSignal,
     current: () => boolean,
     onLate: (snapshot: CacheStorageSnapshot) => void,
-  ): Promise<CacheStorageSnapshot | null> {
+    observe: (phase: CachePersistencePhase) => void,
+  ): Promise<{
+    wait: Promise<CacheStorageSnapshot>;
+    completion: Promise<CacheStorageSnapshot>;
+  } | null> {
     let invalidation = this.invalidations.get(scope);
     if (invalidation) {
       let expired = false;
@@ -776,7 +823,7 @@ export class ClientReadCache {
       }
     }
     if (!this.canRestoreScope(scope) || !current()) return null;
-    return this.storageOperation(
+    const operation = this.storageOperation(
       () => {
         if (!current() || !this.canRestoreScope(scope))
           throw new CacheStorageNotStartedError();
@@ -798,7 +845,9 @@ export class ClientReadCache {
           onLate(late);
       },
       signal,
+      (phase) => observe(`restore-${phase}`),
     );
+    return { wait: operation, completion: operation.completion };
   }
 
   private rememberPageHead(family: string, revision: number | undefined): void {
@@ -811,10 +860,15 @@ export class ClientReadCache {
   private persist(
     entry: CacheEntry,
     snapshot: Promise<CacheStorageSnapshot | null>,
+    observe: (phase: CachePersistencePhase) => void,
   ): void {
+    observe("candidate");
     const id = JSON.stringify([entry.scope, entry.key]);
     const previous = this.writes.get(id);
-    if (!previous && this.writes.size >= 64) return;
+    if (!previous && this.writes.size >= 64) {
+      observe("capacity");
+      return;
+    }
     previous?.controller.abort();
     const admission = this.admission;
     const write = {
@@ -827,7 +881,10 @@ export class ClientReadCache {
     this.writes.set(id, write);
     write.done = (async () => {
       const restored = await snapshot;
-      if (!restored) return;
+      if (!restored) {
+        observe("generation-unavailable");
+        return;
+      }
       if (entry.pageIndex === 0 && entry.pageRevision == null)
         entry = { ...entry, pageRevision: restored.pageRevision };
       const pending = this.invalidations.get(entry.scope);
@@ -851,10 +908,12 @@ export class ClientReadCache {
         },
         undefined,
         write.controller.signal,
-      );
+        (phase) => observe(`commit-${phase}`),
+      ).completion;
     })()
       .then((committed) => {
         if (!committed) return;
+        observe(committed.status);
         if (
           committed.status === "stored" &&
           entry.pageIndex === 0 &&
@@ -874,7 +933,10 @@ export class ClientReadCache {
           this.record(entry.domain, "obsolete");
       })
       .catch((error: unknown) => {
-        if (write.controller.signal.aborted) return;
+        if (write.controller.signal.aborted) {
+          observe("cancelled");
+          return;
+        }
         this.record(entry.domain, "storage-failure");
         if (!(error instanceof CacheStorageNotStartedError)) {
           this.degradedStorageScopes.add(entry.scope);
