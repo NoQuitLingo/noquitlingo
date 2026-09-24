@@ -2,7 +2,6 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -18,7 +17,6 @@ import {
   ListPlus,
   Pause,
   Play,
-  PlayCircle,
   Rss,
   Search,
   Trash2,
@@ -26,7 +24,7 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { podcastStylesByTheme } from "../../components/podcast/podcastStyles";
-import { IconButton, SurfaceCard } from "../../components/ui";
+import { SurfaceCard } from "../../components/ui";
 import { rgbaToken } from "../../styles/tokens";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import { resolvePodcastFavoritePlaybackBadgeState } from "./podcastHomeHelpers";
@@ -70,33 +68,16 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       backgroundColor: colors.surface.raised,
       borderColor: colors.border.default,
     },
-    activeBorder: {
-      borderColor: colors.action.primaryBg,
-    },
-    activeCoverBorder: {
-      borderColor: colors.text.inverse,
-    },
-    downloadCoverShell: {
-      backgroundColor: colors.surface.raised,
-      borderColor: colors.border.default,
-      borderWidth: 1,
-    },
     continueOverlay: {
       backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.16),
     },
     continueProgressTrack: {
       backgroundColor: rgbaToken(colors.surface.raisedRgb, 0.82),
     },
-    imageOverlay: {
-      backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.34),
-    },
-    activeImageOverlay: {
-      backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.64),
-    },
     emptyIconShell: {
       backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.1),
     },
-    favoriteEpisodeRow: {
+    episodeRow: {
       ...STYLE_PODCAST_EPISODE_LIST_ROW,
       alignItems: "flex-start",
       flexDirection: "row",
@@ -104,22 +85,23 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       paddingHorizontal: 6,
       paddingVertical: 8,
     },
-    favoriteEpisodeRowCurrent: {
+    episodeRowCurrent: {
       ...STYLE_PODCAST_EPISODE_LIST_ROW_CURRENT,
     },
-    favoriteArtworkShell: {
+    artworkShell: {
       backgroundColor: colors.surface.raised,
       borderRadius: 10,
+      borderCurve: "continuous",
       height: 80,
       overflow: "hidden",
       position: "relative",
       width: 80,
     },
-    favoriteArtwork: {
+    artwork: {
       height: 80,
       width: 80,
     },
-    favoritePlayBadge: {
+    playBadge: {
       alignItems: "center",
       backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.58),
       borderRadius: 999,
@@ -130,42 +112,60 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       end: 5,
       width: 24,
     },
-    favoriteEpisodeBody: {
+    episodeBody: {
       flex: 1,
       justifyContent: "space-between",
       marginStart: 10,
       minHeight: 80,
       minWidth: 0,
     },
-    favoriteEpisodeCopyAction: {
+    episodeCopyAction: {
       minWidth: 0,
     },
-    favoriteEpisodeTitle: {
+    episodeTitle: {
       color: colors.text.primary,
       fontSize: 14,
       lineHeight: 17,
     },
-    favoriteEpisodeTitleCurrent: {
+    episodeTitleCurrent: {
       color: colors.action.primaryBg,
     },
-    favoriteEpisodeSubtitle: {
+    episodeMetadata: {
+      alignItems: "center",
+      columnGap: 6,
+      flexDirection: "row",
+      flexWrap: "wrap",
+      marginTop: 2,
+      rowGap: 2,
+    },
+    episodeSubtitle: {
       color: colors.text.muted,
+      flexShrink: 1,
       fontSize: 12,
       lineHeight: 14,
-      marginTop: 2,
     },
-    favoriteActions: {
+    episodeCompleted: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 3,
+    },
+    episodeCompletedText: {
+      color: colors.status.success,
+      fontSize: 11,
+      lineHeight: 14,
+    },
+    episodeActions: {
       alignSelf: "flex-end",
       flexDirection: "row",
       marginTop: 2,
     },
-    favoriteActionButton: {
+    episodeActionButton: {
       alignItems: "center",
       height: 30,
       justifyContent: "center",
       width: 32,
     },
-    favoriteActionDisabled: {
+    episodeActionDisabled: {
       opacity: 0.5,
     },
   };
@@ -263,6 +263,7 @@ export function PodcastHomeDownloadedEpisodeRow({
   isFinished = false,
   isFavorite = false,
   favoriteBusy = false,
+  testID,
   onPress,
   onToggleFavorite,
   onAddToPlaylist,
@@ -278,121 +279,32 @@ export function PodcastHomeDownloadedEpisodeRow({
   isFinished?: boolean;
   isFavorite?: boolean;
   favoriteBusy?: boolean;
+  testID?: string;
   onPress?: PressHandler;
   onToggleFavorite?: PressHandler;
   onAddToPlaylist?: PressHandler;
   onOpenIntensive?: PressHandler;
   onDelete?: PressHandler;
 }) {
-  const { colors, statusViewStyle } = useMobileTheme();
-  const themedStyles = useThemedStyles(styles);
-  const { t } = useI18n();
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityLabel={t("podcast:actions.playDownloadedEpisode", {
-        title,
-      })}
-      className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3"
-      activeOpacity={0.92}
+    <PodcastHomeEpisodeRow
+      title={title}
+      subtitle={metadata}
+      artworkUris={artworkUris}
+      isCurrent={isActive}
+      isPlaying={isPlaying}
+      isBuffering={isBuffering}
+      isFinished={isFinished}
+      isFavorite={isFavorite}
+      favoriteBusy={favoriteBusy}
+      downloadAction="delete"
+      testID={testID}
       onPress={onPress}
-      style={[
-        themedStyles.neutralBorder,
-        isActive ? themedStyles.activeBorder : null,
-      ]}
-    >
-      <View
-        className="mr-3 h-12 w-12 overflow-hidden rounded bg-surface-raised"
-        style={[
-          themedStyles.downloadCoverShell,
-          isActive ? themedStyles.activeCoverBorder : null,
-        ]}
-      >
-        <PodcastArtworkImage uris={artworkUris} className="h-full w-full" />
-        <View
-          className="absolute inset-0 items-center justify-center"
-          style={
-            isActive
-              ? themedStyles.activeImageOverlay
-              : themedStyles.imageOverlay
-          }
-        >
-          {isBuffering ? (
-            <ActivityIndicator size="small" color={colors.text.inverse} />
-          ) : isPlaying ? (
-            <Pause size={16} color={colors.text.inverse} />
-          ) : isFinished ? (
-            <CheckCircle size={16} color={colors.status.success} />
-          ) : (
-            <PlayCircle size={16} color={colors.text.inverse} />
-          )}
-        </View>
-      </View>
-
-      <View className="flex-1">
-        <Text
-          className={`text-sm font-bold ${isFinished ? "text-text-muted" : "text-text-primary"}`}
-          numberOfLines={1}
-        >
-          {title}
-        </Text>
-        <View className="mt-1 flex-row flex-wrap items-center gap-2">
-          <Text className="text-text-muted text-xs">{metadata}</Text>
-          {isFinished ? (
-            <View
-              className="flex-row items-center rounded-md border px-2 py-0.5"
-              style={statusViewStyle("success")}
-            >
-              <CheckCircle size={10} color={colors.status.success} />
-              <Text className="ml-1 text-status-success-fg text-[10px] font-mono uppercase">
-                {t("podcast:status.completed")}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      </View>
-
-      <View className="ml-2 flex-row items-center gap-1.5">
-        <IconButton
-          accessibilityLabel={
-            isFavorite
-              ? t("podcast:actions.removeFromFavorites")
-              : t("podcast:actions.addToFavorites")
-          }
-          disabled={favoriteBusy}
-          onPress={onToggleFavorite}
-          style={isFavorite ? statusViewStyle("danger") : undefined}
-          icon={
-            favoriteBusy ? (
-              <ActivityIndicator size="small" color={colors.text.muted} />
-            ) : (
-              <Heart
-                size={16}
-                color={isFavorite ? colors.status.error : colors.text.muted}
-                fill={isFavorite ? colors.status.error : "none"}
-              />
-            )
-          }
-        />
-        <IconButton
-          accessibilityLabel={t("podcast:actions.addEpisodeToPlaylist")}
-          onPress={onAddToPlaylist}
-          icon={<ListPlus size={16} color={colors.text.muted} />}
-        />
-        <IconButton
-          accessibilityLabel={t("podcast:actions.openIntensive")}
-          onPress={onOpenIntensive}
-          icon={<BookOpen size={16} color={colors.action.primaryBg} />}
-          style={statusViewStyle("primary")}
-        />
-        <IconButton
-          accessibilityLabel={t("podcast:actions.deleteDownloadedEpisode")}
-          onPress={onDelete}
-          icon={<Trash2 size={16} color={colors.status.error} />}
-          style={statusViewStyle("danger")}
-        />
-      </View>
-    </TouchableOpacity>
+      onToggleFavorite={onToggleFavorite}
+      onAddToPlaylist={onAddToPlaylist}
+      onOpenIntensive={onOpenIntensive}
+      onToggleDownload={onDelete}
+    />
   );
 }
 
@@ -427,21 +339,77 @@ export function PodcastHomeFavoriteEpisodeRow({
   onOpenIntensive?: PressHandler;
   onToggleDownload?: PressHandler;
 }) {
+  return (
+    <PodcastHomeEpisodeRow
+      title={title}
+      subtitle={feedTitle}
+      artworkUris={artworkUris}
+      isCurrent={isCurrent}
+      isPlaying={isCurrentAndPlaying}
+      isBuffering={isCurrentAndBuffering}
+      isFavorite
+      favoriteBusy={favoriteBusy}
+      downloadAction={isOffline ? "downloaded" : "download"}
+      testID={testID}
+      onPress={onPress}
+      onToggleFavorite={onRemoveFavorite}
+      onAddToPlaylist={onAddToPlaylist}
+      onOpenIntensive={onOpenIntensive}
+      onToggleDownload={onToggleDownload}
+    />
+  );
+}
+
+function PodcastHomeEpisodeRow({
+  title,
+  subtitle,
+  artworkUris,
+  isCurrent,
+  isPlaying,
+  isBuffering,
+  isFinished = false,
+  isFavorite,
+  favoriteBusy,
+  downloadAction,
+  testID,
+  onPress,
+  onToggleFavorite,
+  onAddToPlaylist,
+  onOpenIntensive,
+  onToggleDownload,
+}: {
+  title: string;
+  subtitle?: string;
+  artworkUris?: string[];
+  isCurrent: boolean;
+  isPlaying: boolean;
+  isBuffering: boolean;
+  isFinished?: boolean;
+  isFavorite: boolean;
+  favoriteBusy: boolean;
+  downloadAction: "download" | "downloaded" | "delete";
+  testID?: string;
+  onPress?: PressHandler;
+  onToggleFavorite?: PressHandler;
+  onAddToPlaylist?: PressHandler;
+  onOpenIntensive?: PressHandler;
+  onToggleDownload?: PressHandler;
+}) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const { t } = useI18n();
   const playbackBadgeState = resolvePodcastFavoritePlaybackBadgeState({
     isCurrent,
-    isPlaying: isCurrentAndPlaying,
-    isBuffering: isCurrentAndBuffering,
+    isPlaying,
+    isBuffering,
   });
 
   return (
     <View
       accessibilityState={{ selected: isCurrent }}
       style={[
-        themedStyles.favoriteEpisodeRow,
-        isCurrent ? themedStyles.favoriteEpisodeRowCurrent : null,
+        themedStyles.episodeRow,
+        isCurrent ? themedStyles.episodeRowCurrent : null,
       ]}
       testID={testID}
     >
@@ -449,17 +417,17 @@ export function PodcastHomeFavoriteEpisodeRow({
         accessible={false}
         android_ripple={{ color: rgbaToken(colors.surface.cardRgb, 0.6) }}
         onPress={onPress}
-        style={themedStyles.favoriteArtworkShell}
+        style={themedStyles.artworkShell}
         testID={testID ? `${testID}-artwork-action` : undefined}
       >
         <PodcastArtworkImage
           fallbackIconSize={22}
-          style={themedStyles.favoriteArtwork}
+          style={themedStyles.artwork}
           testID={testID ? `${testID}-artwork` : undefined}
           uris={artworkUris}
         />
         <View
-          style={themedStyles.favoritePlayBadge}
+          style={themedStyles.playBadge}
           testID={testID ? `${testID}-play-badge` : undefined}
         >
           {playbackBadgeState === "buffering" ? (
@@ -472,48 +440,66 @@ export function PodcastHomeFavoriteEpisodeRow({
         </View>
       </Pressable>
 
-      <View style={themedStyles.favoriteEpisodeBody}>
+      <View style={themedStyles.episodeBody}>
         <Pressable
-          accessibilityLabel={t("podcast:actions.playEpisode", { title })}
+          accessibilityLabel={t(
+            downloadAction === "delete"
+              ? "podcast:actions.playDownloadedEpisode"
+              : "podcast:actions.playEpisode",
+            { title },
+          )}
           accessibilityRole="button"
+          accessibilityState={{ busy: isCurrent && isBuffering }}
           onPress={onPress}
-          style={themedStyles.favoriteEpisodeCopyAction}
+          style={themedStyles.episodeCopyAction}
         >
           <Text
             numberOfLines={2}
             style={[
-              themedStyles.favoriteEpisodeTitle,
-              isCurrent ? themedStyles.favoriteEpisodeTitleCurrent : null,
+              themedStyles.episodeTitle,
+              isCurrent ? themedStyles.episodeTitleCurrent : null,
             ]}
           >
             {title}
           </Text>
-          {feedTitle ? (
-            <Text
-              numberOfLines={1}
-              style={themedStyles.favoriteEpisodeSubtitle}
-            >
-              {feedTitle}
-            </Text>
+          {subtitle || isFinished ? (
+            <View style={themedStyles.episodeMetadata}>
+              {subtitle ? (
+                <Text numberOfLines={1} style={themedStyles.episodeSubtitle}>
+                  {subtitle}
+                </Text>
+              ) : null}
+              {isFinished ? (
+                <View style={themedStyles.episodeCompleted}>
+                  <CheckCircle size={10} color={colors.status.success} />
+                  <Text style={themedStyles.episodeCompletedText}>
+                    {t("podcast:status.completed")}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           ) : null}
         </Pressable>
 
         <View
-          style={themedStyles.favoriteActions}
+          style={themedStyles.episodeActions}
           testID={testID ? `${testID}-actions` : undefined}
         >
           <Pressable
-            accessibilityLabel={t("podcast:actions.removeNamedFromFavorites", {
-              title,
-            })}
+            accessibilityLabel={t(
+              isFavorite
+                ? "podcast:actions.removeNamedFromFavorites"
+                : "podcast:actions.addNamedToFavorites",
+              { title },
+            )}
             accessibilityRole="button"
             accessibilityState={{ disabled: favoriteBusy }}
             disabled={favoriteBusy}
             hitSlop={7}
-            onPress={onRemoveFavorite}
+            onPress={onToggleFavorite}
             style={[
-              themedStyles.favoriteActionButton,
-              favoriteBusy ? themedStyles.favoriteActionDisabled : null,
+              themedStyles.episodeActionButton,
+              favoriteBusy ? themedStyles.episodeActionDisabled : null,
             ]}
           >
             {favoriteBusy ? (
@@ -521,8 +507,8 @@ export function PodcastHomeFavoriteEpisodeRow({
             ) : (
               <Heart
                 size={16}
-                color={colors.status.error}
-                fill={colors.status.error}
+                color={isFavorite ? colors.status.error : colors.text.muted}
+                fill={isFavorite ? colors.status.error : "none"}
               />
             )}
           </Pressable>
@@ -533,7 +519,7 @@ export function PodcastHomeFavoriteEpisodeRow({
             accessibilityRole="button"
             hitSlop={7}
             onPress={onAddToPlaylist}
-            style={themedStyles.favoriteActionButton}
+            style={themedStyles.episodeActionButton}
           >
             <ListPlus size={16} color={colors.text.muted} />
           </Pressable>
@@ -544,23 +530,25 @@ export function PodcastHomeFavoriteEpisodeRow({
             accessibilityRole="button"
             hitSlop={7}
             onPress={onOpenIntensive}
-            style={themedStyles.favoriteActionButton}
+            style={themedStyles.episodeActionButton}
           >
             <BookOpen size={16} color={colors.action.primaryBg} />
           </Pressable>
           <Pressable
             accessibilityLabel={t(
-              isOffline
-                ? "podcast:actions.deleteNamedDownload"
-                : "podcast:actions.downloadNamed",
+              downloadAction === "download"
+                ? "podcast:actions.downloadNamed"
+                : "podcast:actions.deleteNamedDownload",
               { title },
             )}
             accessibilityRole="button"
             hitSlop={7}
             onPress={onToggleDownload}
-            style={themedStyles.favoriteActionButton}
+            style={themedStyles.episodeActionButton}
           >
-            {isOffline ? (
+            {downloadAction === "delete" ? (
+              <Trash2 size={16} color={colors.status.error} />
+            ) : downloadAction === "downloaded" ? (
               <CheckCheck size={19} color={colors.status.success} />
             ) : (
               <Download size={16} color={colors.text.muted} />

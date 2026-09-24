@@ -89,6 +89,7 @@ Local-Only progress continues through the Python sidecar.
 
 ## Download Presentation
 
+- Mobile saved-download and favorite episode rows share the presentation in `PodcastHomeSurfaces.tsx`: 80-point artwork with a corner playback badge, a two-line title, secondary metadata, and unboxed actions below the copy. Downloads retain file size, duration, completion status, and confirmed removal; the screen and Storybook use the same downloaded-row component.
 - Downloaded audio uses the semantic-success double-check icon in feed/favorite rows and actions. Do not replace the cloud icon used for offline navigation or connectivity states; downloaded removal still goes through its existing scope-specific confirmation.
 - Pending/active/failed tasks use a compact two-line row with 32px artwork, a 56px minimum row, and 44px action targets. Retry is an unboxed 16px glyph. Keep tasks in the same scrolling list as saved episodes, not a separate task-center panel.
 - Failed rows show safe localized status without stale progress or provider errors. Retry restarts the transfer; cancel dismisses the failed task even after its controller has been released and must not delete saved audio. Web presentation accepts a 0–1 progress fraction; its download manager stores 0–100 percentages. Do not invent paused/pending runtime support on clients that do not provide it.

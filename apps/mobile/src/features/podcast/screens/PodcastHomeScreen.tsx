@@ -66,11 +66,13 @@ import {
   selectScopedPodcastDownloads,
 } from "../downloadScope";
 import { confirmPodcastDownloadDeletion } from "../downloadDeletion";
-import { downloadCoverOverlayColorsByTheme } from "../downloadsCoverOverlay";
 import { withFeedImageFallback } from "../episodeMetadata";
 import { PodcastArtworkImage } from "../PodcastArtworkImage";
 import { PodcastTabPager } from "../PodcastTabPager";
-import { PodcastHomeFavoriteEpisodeRow } from "../PodcastHomeSurfaces";
+import {
+  PodcastHomeDownloadedEpisodeRow,
+  PodcastHomeFavoriteEpisodeRow,
+} from "../PodcastHomeSurfaces";
 import { PodcastDownloadTaskRow } from "../PodcastDownloadTaskRow";
 import { PodcastNewPlaylistButton } from "../PodcastNewPlaylistButton";
 import { PodcastPlaylistList } from "../PodcastPlaylistList";
@@ -87,23 +89,17 @@ import {
 } from "../podcastSubscriptionImportFlow";
 import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
 import {
-  CheckCircle,
   CloudOff,
   Download,
   Heart,
   Library,
-  ListPlus,
   ListMusic,
   Clock,
-  BookOpen,
-  PlayCircle,
   ChevronDown,
   RefreshCw,
   Rss,
   Search,
-  Trash2,
   Upload,
-  Pause,
 } from "lucide-react-native";
 import {
   IconButton,
@@ -169,21 +165,10 @@ const mergeArtworkImageUrls = (...urlGroups: readonly string[][]) => {
   return urls;
 };
 
-const styles = createThemedStyles(({ colors, themeId }) => ({
+const styles = createThemedStyles(({ colors }) => ({
   neutralBorder: {
     backgroundColor: colors.surface.card,
     borderColor: colors.border.default,
-  },
-  activeDownloadItem: {
-    borderColor: colors.action.primaryBg,
-  },
-  activeDownloadCover: {
-    borderColor: colors.text.inverse,
-  },
-  downloadCoverShell: {
-    backgroundColor: colors.surface.raised,
-    borderColor: "transparent",
-    borderWidth: 1,
   },
   libraryColumnWrapper: {
     justifyContent: "space-between",
@@ -250,15 +235,6 @@ const styles = createThemedStyles(({ colors, themeId }) => ({
   emptyIconSurface: {
     backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
   },
-  mediaPlayOverlay: {
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.34),
-  },
-  activeDownloadOverlay: {
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.64),
-  },
-  downloadCoverOverlay: {
-    backgroundColor: downloadCoverOverlayColorsByTheme[themeId],
-  },
   modalScrimMuted: {
     backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.4),
   },
@@ -289,7 +265,7 @@ const formatTopTabLabel = (
 const PODCAST_DISCOVERY_LIMIT = 100;
 
 export function PodcastHomeScreen() {
-  const { surfaces, colors, statusViewStyle } = useMobileTheme();
+  const { surfaces, colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const { formatter, t } = useI18n();
   const router = useRouter();
@@ -1928,7 +1904,6 @@ export function PodcastHomeScreen() {
                 currentPodcastEpisode,
                 item.episode,
               );
-              const isDownloadEpisodeActive = isCurrentDownloadEpisode;
               const currentEpisodeCoverImageUrls = isCurrentDownloadEpisode
                 ? resolvePodcastArtworkImageUrls(
                     currentPodcastEpisode,
@@ -1946,160 +1921,39 @@ export function PodcastHomeScreen() {
               );
 
               return (
-                <TouchableOpacity
-                  className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3"
-                  activeOpacity={0.92}
+                <PodcastHomeDownloadedEpisodeRow
+                  title={item.episode.title}
+                  metadata={`${formatter.formatFileSize(item.size)} • ${formatter.formatDuration(
+                    item.episode.duration_seconds || 0,
+                    { maxUnits: 2, unitDisplay: "short" },
+                  )}`}
+                  artworkUris={coverImageUrls}
+                  isActive={isCurrentDownloadEpisode}
+                  isPlaying={
+                    isCurrentDownloadEpisode && isCurrentPodcastPlaying
+                  }
+                  isBuffering={
+                    isCurrentDownloadEpisode && isCurrentPodcastBuffering
+                  }
+                  isFinished={isFinished}
+                  isFavorite={isFavorite}
+                  favoriteBusy={Boolean(removingFavorite[item.episode.id])}
+                  testID={`downloaded-episode-row-${item.episode.id}`}
                   onPress={() => handlePlay(item.episode.id, "downloads")}
-                  style={[
-                    themedStyles.neutralBorder,
-                    isDownloadEpisodeActive
-                      ? themedStyles.activeDownloadItem
-                      : null,
-                  ]}
-                >
-                  <TouchableOpacity
-                    onPress={() => handlePlay(item.episode.id, "downloads")}
-                    className="mr-3 h-12 w-12 overflow-hidden rounded bg-surface-raised"
-                    style={[
-                      themedStyles.downloadCoverShell,
-                      isDownloadEpisodeActive
-                        ? themedStyles.activeDownloadCover
-                        : null,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      isCurrentPodcastBuffering && isCurrentDownloadEpisode
-                        ? t("podcast:downloads.podcastLoading")
-                        : isCurrentPodcastPlaying && isCurrentDownloadEpisode
-                          ? t("podcast:downloads.podcastPlaying")
-                          : t("podcast:downloads.playPodcast")
-                    }
-                    accessibilityState={{
-                      busy:
-                        isCurrentPodcastBuffering && isCurrentDownloadEpisode,
-                    }}
-                  >
-                    <PodcastArtworkImage
-                      uris={coverImageUrls}
-                      className="h-full w-full"
-                    />
-                    <View
-                      className="absolute inset-0 items-center justify-center"
-                      style={
-                        isDownloadEpisodeActive
-                          ? themedStyles.activeDownloadOverlay
-                          : themedStyles.downloadCoverOverlay
-                      }
-                    >
-                      {isCurrentDownloadEpisode && isCurrentPodcastBuffering ? (
-                        <ActivityIndicator
-                          size="small"
-                          color={colors.text.inverse}
-                        />
-                      ) : isCurrentDownloadEpisode &&
-                        isCurrentPodcastPlaying ? (
-                        <Pause size={16} color={colors.text.inverse} />
-                      ) : isFinished ? (
-                        <CheckCircle size={16} color={colors.status.success} />
-                      ) : (
-                        <PlayCircle size={16} color={colors.text.inverse} />
-                      )}
-                    </View>
-                  </TouchableOpacity>
-
-                  <View className="flex-1">
-                    <Text
-                      className={`text-sm font-bold ${isFinished ? "text-text-muted" : "text-text-primary"}`}
-                      numberOfLines={1}
-                    >
-                      {item.episode.title}
-                    </Text>
-                    <View className="mt-1 flex-row flex-wrap items-center gap-2">
-                      <Text className="text-text-muted text-xs">
-                        {formatter.formatFileSize(item.size)} •{" "}
-                        {formatter.formatDuration(
-                          item.episode.duration_seconds || 0,
-                          { maxUnits: 2, unitDisplay: "short" },
-                        )}
-                      </Text>
-                      {isFinished ? (
-                        <View
-                          className="flex-row items-center rounded-md border px-2 py-0.5"
-                          style={statusViewStyle("success")}
-                        >
-                          <CheckCircle
-                            size={10}
-                            color={colors.status.success}
-                          />
-                          <Text className="ml-1 text-status-success-fg text-[10px] font-mono uppercase">
-                            {t("podcast:status.completed")}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                  </View>
-
-                  <View className="ml-2 flex-row items-center gap-1.5">
-                    <IconButton
-                      accessibilityLabel={
-                        isFavorite
-                          ? t("podcast:actions.removeFromFavorites")
-                          : t("podcast:actions.addToFavorites")
-                      }
-                      disabled={!!removingFavorite[item.episode.id]}
-                      onPress={() =>
-                        handleToggleFavorite(item.episode.id, !isFavorite)
-                      }
-                      style={isFavorite ? statusViewStyle("danger") : undefined}
-                      icon={
-                        removingFavorite[item.episode.id] ? (
-                          <ActivityIndicator
-                            size="small"
-                            color={colors.text.muted}
-                          />
-                        ) : (
-                          <Heart
-                            size={16}
-                            color={
-                              isFavorite
-                                ? colors.status.error
-                                : colors.text.muted
-                            }
-                            fill={isFavorite ? colors.status.error : "none"}
-                          />
-                        )
-                      }
-                    />
-                    <IconButton
-                      accessibilityLabel={t(
-                        "podcast:actions.addEpisodeToPlaylist",
-                      )}
-                      onPress={() => handleAddToPlaylist(item.episode.id)}
-                      icon={<ListPlus size={16} color={colors.text.muted} />}
-                    />
-                    <IconButton
-                      accessibilityLabel={t("podcast:actions.openIntensive")}
-                      onPress={() => handleOpenIntensive(item.episode)}
-                      icon={
-                        <BookOpen size={16} color={colors.action.primaryBg} />
-                      }
-                      style={statusViewStyle("primary")}
-                    />
-                    <IconButton
-                      accessibilityLabel={t(
-                        "podcast:actions.deleteDownloadedEpisode",
-                      )}
-                      onPress={() =>
-                        handleConfirmDeleteDownload(
-                          item.episode.id,
-                          item.episode.title,
-                        )
-                      }
-                      icon={<Trash2 size={16} color={colors.status.error} />}
-                      style={statusViewStyle("danger")}
-                    />
-                  </View>
-                </TouchableOpacity>
+                  onToggleFavorite={() =>
+                    void handleToggleFavorite(item.episode.id, !isFavorite)
+                  }
+                  onAddToPlaylist={() =>
+                    void handleAddToPlaylist(item.episode.id)
+                  }
+                  onOpenIntensive={() => handleOpenIntensive(item.episode)}
+                  onDelete={() =>
+                    handleConfirmDeleteDownload(
+                      item.episode.id,
+                      item.episode.title,
+                    )
+                  }
+                />
               );
             }}
           />
@@ -2107,7 +1961,6 @@ export function PodcastHomeScreen() {
       ),
       [
         activeDownloads,
-        colors,
         currentPodcastEpisode,
         downloadCoverImageByEpisodeId,
         favoriteEpisodeIdSet,
@@ -2123,7 +1976,6 @@ export function PodcastHomeScreen() {
         isCurrentPodcastPlaying,
         removingFavorite,
         sortedDownloads,
-        statusViewStyle,
         t,
         themedStyles,
       ],
