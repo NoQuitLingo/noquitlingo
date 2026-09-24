@@ -341,7 +341,7 @@ export default function PodcastPlaylistsView() {
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-border-subtle border-y border-border-default">
+        <div className="divide-y divide-border-subtle border-y border-border-default lg:grid lg:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] lg:gap-x-16 lg:gap-y-12 lg:divide-y-0 lg:border-y-0">
           {playlists.map((playlist) => (
             <PodcastPlaylistRailRow
               key={playlist.id}
