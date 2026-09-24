@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -18,18 +19,14 @@ import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
-import { PodcastPlaylistRailRow } from "./PodcastPlaylistRailRow";
+import { PodcastPlaylistCard } from "./PodcastPlaylistCard";
 import {
   buildPodcastPlaylistCoverMap,
   getPodcastPlaylistCoverDataKey,
   getPodcastPlaylistCoverEpisodeIds,
   type PodcastPlaylistCoverBatchItem,
 } from "./podcastPlaylistCovers";
-import {
-  useMobileTheme,
-  useThemedStyles,
-} from "../../theme/mobileThemeContext";
-import { createThemedStyles } from "../../theme/mobileTheme";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 interface EpisodeBatchItem {
   episode: PodcastEpisode;
@@ -56,14 +53,6 @@ interface PodcastPlaylistListSurfaceProps extends PodcastPlaylistListProps {
 const DEFAULT_CONTENT_CONTAINER_STYLE: ViewStyle = { paddingBottom: 24 };
 
 const getPlaylistKey = (item: PodcastPlaylist) => item.id;
-const PlaylistSeparator = () => {
-  const themedStyles = useThemedStyles(styles);
-  return <View style={themedStyles.separator} />;
-};
-const PlaylistBoundary = () => {
-  const themedStyles = useThemedStyles(styles);
-  return <View style={themedStyles.boundary} />;
-};
 
 export function PodcastPlaylistListSurface({
   playlists,
@@ -76,10 +65,18 @@ export function PodcastPlaylistListSurface({
 }: PodcastPlaylistListSurfaceProps) {
   const { colors } = useMobileTheme();
   const { t } = useI18n();
+  const [deletePlaylistId, setDeletePlaylistId] = useState<string | null>(null);
+  const showDelete = useCallback((playlist: PodcastPlaylist) => {
+    setDeletePlaylistId(playlist.id);
+  }, []);
+  const dismissDelete = useCallback(() => setDeletePlaylistId(null), []);
   const renderItem = useCallback(
     ({ item }: { item: PodcastPlaylist }) => (
-      <PodcastPlaylistRailRow
+      <PodcastPlaylistCard
         coverImageUrls={coverImageUrls[item.id]}
+        isDeleteVisible={deletePlaylistId === item.id}
+        onShowDelete={showDelete}
+        onDismissDelete={dismissDelete}
         isPlaybackDisabled={playingPlaylistId !== null}
         isPlaying={playingPlaylistId === item.id}
         onDeletePlaylist={onDeletePlaylist}
@@ -90,6 +87,9 @@ export function PodcastPlaylistListSurface({
     ),
     [
       coverImageUrls,
+      deletePlaylistId,
+      dismissDelete,
+      showDelete,
       onDeletePlaylist,
       onOpenPlaylist,
       onPlayFromTop,
@@ -98,27 +98,39 @@ export function PodcastPlaylistListSurface({
   );
 
   return (
-    <FlatList
-      data={playlists}
-      keyExtractor={getPlaylistKey}
-      contentContainerStyle={contentContainerStyle}
-      ItemSeparatorComponent={PlaylistSeparator}
-      ListHeaderComponent={playlists.length > 0 ? PlaylistBoundary : null}
-      ListFooterComponent={playlists.length > 0 ? PlaylistBoundary : null}
-      ListEmptyComponent={
-        <View className="items-center py-14">
-          <ListMusic size={34} color={colors.text.muted} />
-          <Text className="mt-3 text-text-muted text-sm">
-            {t("podcast:playlists.emptyTitle")}
-          </Text>
-          <Text className="mt-2 text-center text-text-muted text-xs">
-            {t("podcast:playlists.emptyFeedMessage")}
-          </Text>
-        </View>
-      }
-      keyboardShouldPersistTaps="handled"
-      renderItem={renderItem}
-    />
+    <Pressable
+      accessible={false}
+      focusable={false}
+      onPress={dismissDelete}
+      style={styles.listSurface}
+    >
+      <FlatList
+        testID="playlist-grid"
+        data={playlists}
+        onScrollBeginDrag={dismissDelete}
+        numColumns={2}
+        initialNumToRender={3}
+        maxToRenderPerBatch={2}
+        windowSize={5}
+        removeClippedSubviews={false}
+        keyExtractor={getPlaylistKey}
+        contentContainerStyle={contentContainerStyle}
+        columnWrapperStyle={styles.gridRow}
+        ListEmptyComponent={
+          <View className="items-center py-14">
+            <ListMusic size={34} color={colors.text.muted} />
+            <Text className="mt-3 text-text-muted text-sm">
+              {t("podcast:playlists.emptyTitle")}
+            </Text>
+            <Text className="mt-2 text-center text-text-muted text-xs">
+              {t("podcast:playlists.emptyFeedMessage")}
+            </Text>
+          </View>
+        }
+        keyboardShouldPersistTaps="handled"
+        renderItem={renderItem}
+      />
+    </Pressable>
   );
 }
 
@@ -263,13 +275,12 @@ export function PodcastPlaylistList({
   );
 }
 
-const styles = createThemedStyles(({ colors }) => ({
-  boundary: {
-    backgroundColor: colors.border.default,
-    height: StyleSheet.hairlineWidth,
+const styles = StyleSheet.create({
+  listSurface: {
+    flex: 1,
   },
-  separator: {
-    backgroundColor: colors.border.subtle,
-    height: StyleSheet.hairlineWidth,
+  gridRow: {
+    alignItems: "flex-start",
+    justifyContent: "space-between",
   },
-}));
+});

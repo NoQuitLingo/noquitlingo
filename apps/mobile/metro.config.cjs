@@ -1,4 +1,5 @@
 const path = require("node:path");
+const limitMetroCacheStore = require("./scripts/metro-cache-store.cjs");
 
 const { getDefaultConfig } = require("expo/metro-config");
 const { withNativeWind } = require("nativewind/metro");
@@ -7,6 +8,9 @@ const {
 } = require("@storybook/react-native/metro/withStorybook");
 
 const config = getDefaultConfig(__dirname);
+config.cacheStores = config.cacheStores.map((store) =>
+  limitMetroCacheStore(store),
+);
 const mobileRoot = path.resolve(__dirname);
 const workspaceAppsRoot = path.resolve(__dirname, "..");
 const workspaceNodeModules = path.resolve(__dirname, "../..", "node_modules");

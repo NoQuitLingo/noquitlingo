@@ -1,8 +1,13 @@
 import { Plus } from "lucide-react-native";
-import { StyleSheet, TouchableOpacity } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
-import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { StyledPressable } from "../../components/ui/StyledPressable";
+import { rgbaToken } from "../../styles/tokens";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
 interface PodcastNewPlaylistButtonProps {
   onPress: () => void;
 }
@@ -12,26 +17,35 @@ export function PodcastNewPlaylistButton({
 }: PodcastNewPlaylistButtonProps) {
   const { colors } = useMobileTheme();
   const { t } = useI18n();
+  const themedStyles = useThemedStyles(styles);
   return (
-    <TouchableOpacity
+    <StyledPressable
       accessibilityLabel={t("podcast:playlists.createNewA11y")}
       accessibilityRole="button"
-      activeOpacity={0.55}
       hitSlop={4}
       onPress={onPress}
-      style={styles.button}
+      style={({ pressed }) => [
+        themedStyles.button,
+        pressed ? themedStyles.pressed : null,
+      ]}
     >
-      <Plus color={colors.action.secondaryBg} size={20} strokeWidth={1.8} />
-    </TouchableOpacity>
+      <Plus color={colors.text.primary} size={20} strokeWidth={1.8} />
+    </StyledPressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   button: {
     alignItems: "center",
+    backgroundColor: rgbaToken(colors.surface.raisedRgb, 1),
+    borderColor: colors.border.default,
+    borderRadius: 999,
+    borderWidth: 1,
     height: 36,
     justifyContent: "center",
-    marginEnd: 8,
-    width: 34,
+    width: 36,
   },
-});
+  pressed: {
+    backgroundColor: colors.surface.raisedHover,
+  },
+}));

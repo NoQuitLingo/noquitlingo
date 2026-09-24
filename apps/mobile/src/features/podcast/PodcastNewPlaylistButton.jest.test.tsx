@@ -2,7 +2,8 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-import { colorTokensByTheme } from "../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
+import { MobileThemeScope } from "../../theme/MobileThemeScope";
 import { PodcastNewPlaylistButton } from "./PodcastNewPlaylistButton";
 
 jest.mock("lucide-react-native", () => {
@@ -18,28 +19,34 @@ jest.mock("lucide-react-native", () => {
 });
 
 describe("PodcastNewPlaylistButton", () => {
-  it("renders a plus-only action and opens playlist creation", () => {
-    const onPress = jest.fn();
-    render(<PodcastNewPlaylistButton onPress={onPress} />);
+  it.each(["light", "dark"] as const)(
+    "renders a visible plus action and opens creation in %s theme",
+    (theme) => {
+      const onPress = jest.fn();
+      const colors = colorTokensByTheme[theme];
+      render(
+        <MobileThemeScope theme={theme}>
+          <PodcastNewPlaylistButton onPress={onPress} />
+        </MobileThemeScope>,
+      );
 
-    const button = screen.getByLabelText("Create a new playlist");
-    expect(StyleSheet.flatten(button.props.style)).toMatchObject({
-      height: 36,
-      marginEnd: 8,
-      width: 34,
-    });
-    expect(
-      StyleSheet.flatten(button.props.style).backgroundColor,
-    ).toBeUndefined();
-    expect(StyleSheet.flatten(button.props.style).borderColor).toBeUndefined();
-    expect(screen.getByTestId("new-playlist-plus").props).toMatchObject({
-      color: colorTokensByTheme.light.action.secondaryBg,
-      size: 20,
-      strokeWidth: 1.8,
-    });
-    expect(screen.queryByText("New Playlist")).toBeNull();
+      const button = screen.getByLabelText("Create a new playlist");
+      expect(StyleSheet.flatten(button.props.style)).toMatchObject({
+        height: 36,
+        width: 36,
+        backgroundColor: rgbaToken(colors.surface.raisedRgb, 1),
+        borderColor: colors.border.default,
+        borderWidth: 1,
+      });
+      expect(screen.getByTestId("new-playlist-plus").props).toMatchObject({
+        color: colors.text.primary,
+        size: 20,
+        strokeWidth: 1.8,
+      });
+      expect(screen.queryByText("New Playlist")).toBeNull();
 
-    fireEvent.press(button);
-    expect(onPress).toHaveBeenCalledTimes(1);
-  });
+      fireEvent.press(button);
+      expect(onPress).toHaveBeenCalledTimes(1);
+    },
+  );
 });

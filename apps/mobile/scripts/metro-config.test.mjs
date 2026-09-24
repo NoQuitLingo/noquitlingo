@@ -3,7 +3,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
 const mobileRoot = path.resolve(
@@ -76,6 +76,35 @@ describe("mobile Metro config", () => {
       );
     });
     expect(watchedSiblingApps).toEqual([]);
+  });
+
+  it("limits configured cache reads before they reach Expo's file store", async () => {
+    const { getDefaultConfig } = require("expo/metro-config");
+    const Store = getDefaultConfig(mobileRoot).cacheStores[0].constructor;
+    let active = 0;
+    let peak = 0;
+    const get = vi
+      .spyOn(Store.prototype, "get")
+      .mockImplementation(async () => {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setImmediate(resolve));
+        active -= 1;
+        return null;
+      });
+    try {
+      const config = loadMetroConfig();
+      const results = await Promise.all(
+        Array.from({ length: 200 }, () =>
+          config.cacheStores[0].get(Buffer.from("key")),
+        ),
+      );
+      expect(results).toHaveLength(200);
+      expect(get).toHaveBeenCalledTimes(200);
+      expect(peak).toBeLessThanOrEqual(64);
+    } finally {
+      get.mockRestore();
+    }
   });
 
   it("blocks volatile browser test output directories", () => {

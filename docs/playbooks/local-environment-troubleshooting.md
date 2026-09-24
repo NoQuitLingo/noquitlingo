@@ -163,21 +163,30 @@ com.lumoralingo.practice` followed by relaunch can recover stale process state
   capture on Windows when Metro uses its Node fallback watcher. An EMFILE from
   pnpm, Electron packaging, or another process has a different owner. The
   `InteractionManager` deprecation warning is unrelated to file-handle exhaustion.
-- Known cause and limit: watching the hoisted root `node_modules` tree opens one
-  Node fallback watcher per directory. Filtering it reduces handle pressure, but
-  does not eliminate all long-running Storybook/HMR EMFILE failures. The remaining
-  descriptor owner is unresolved; cache deletion or worker-count changes are not
-  established fixes.
+- Two independently relevant sources of pressure: watching the hoisted root
+  `node_modules` opens one Node fallback watcher per directory; warm transform
+  caches also allow thousands of simultaneous `BinaryFileStore.get` reads before
+  Metro's transform-worker pool. Windows Node can exhaust its file descriptors
+  around 8,192 concurrent opens. Formatting watched sources normally triggers
+  Fast Refresh and can expose the cache burst; a refreshing banner alone is not
+  an error. Cache deletion and worker-count changes do not bound these reads.
 - Fix: keep `apps/mobile/metro.config.cjs` filtering the hoisted root
   `node_modules` from `watchFolders` while retaining it in
-  `resolver.nodeModulesPaths`. Restart user-owned Metro after dependency or
-  watch-graph changes. For a complete visual catalog, use
+  `resolver.nodeModulesPaths`. It also wraps Expo's existing binary cache with
+  `scripts/metro-cache-store.cjs`, sharing 64 concurrent operations between reads
+  and writes per store. Preserve cache serialization, misses, error propagation,
+  and clear behavior; do not patch global filesystem APIs or discard every cache
+  on startup. Restart Metro after configuration/dependency changes so the wrapper
+  takes effect. This bounds the reproduced cache burst, not every possible
+  long-running handle leak. For a complete visual catalog, use
   `pnpm storybook:mobile:capture:catalog`: it owns Metro when the port was free,
   preserves completed screenshots, detects the runtime/log failure, performs a
   bounded Metro restart, reopens Storybook, and resumes only pending IDs. It
   never restarts or stops a Metro process that it did not start.
-- Verification: `pnpm --filter @lumoralingo/mobile test scripts/metro-config.test.mjs`
-  proves the root dependency tree is resolvable but not watched. A catalog run must finish with all expected IDs in
+- Verification: `pnpm --filter @lumoralingo/mobile test scripts/metro-config.test.mjs scripts/metro-cache-store.test.mjs`
+  checks watch/resolution boundaries, the configured concurrency limit, a real
+  Expo cache with 9,000 simultaneous read requests, mixed reads/writes, and slot
+  recovery after failures. A catalog run must finish with all expected IDs in
   `verification.json`; inspect `diagnostics/diagnostics.json` and the recorded
   `diagnostics/metro-*.log` files to confirm any EMFILE restart and resume. This
   recovery makes the review command bounded and resumable; it is not proof that

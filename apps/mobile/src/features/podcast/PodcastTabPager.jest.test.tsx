@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   Animated,
   I18nManager,
+  Platform,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -122,6 +123,21 @@ it("keeps translated tab labels in their natural casing", () => {
   expect(label).toHaveTextContent("library");
 });
 
+it("keeps native swipe qualification with inertia between fast and normal", () => {
+  render(<Hub />);
+  layoutPager();
+  const pager = screen.getByTestId("podcast-tab-pager");
+  expect(pager).toHaveProp("pagingEnabled", true);
+  // Interval snapping commits even tiny directional flings; retain native paging.
+  expect(pager.props.snapToInterval).toBeUndefined();
+  expect(pager.props.decelerationRate).toBeGreaterThan(
+    Platform.OS === "ios" ? 0.99 : 0.9,
+  );
+  expect(pager.props.decelerationRate).toBeLessThan(
+    Platform.OS === "ios" ? 0.998 : 0.985,
+  );
+});
+
 it("publishes native swipe selection without issuing a second scroll command", () => {
   render(<Hub />);
   layoutPager();
@@ -197,8 +213,8 @@ it.each([false, true])(
       expect(opacityFor("library").__getValue()).toBe(0);
       expect(onTabChange).not.toHaveBeenCalled();
       expect(screen.getByTestId("podcast-tab-pager")).toHaveProp(
-        "decelerationRate",
-        "fast",
+        "pagingEnabled",
+        true,
       );
     } finally {
       I18nManager.isRTL = original;

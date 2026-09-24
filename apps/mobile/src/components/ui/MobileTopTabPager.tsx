@@ -12,6 +12,7 @@ import {
   AccessibilityInfo,
   Animated,
   I18nManager,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -398,7 +399,9 @@ export function MobileTopTabPager({
           testID={`${testIDPrefix}-tab-pager`}
           horizontal
           pagingEnabled
-          decelerationRate="fast"
+          // Keep native distance/velocity qualification, with inertia between
+          // "fast" and "normal" so deliberate short swipes need less force.
+          decelerationRate={Platform.OS === "ios" ? 0.996 : 0.975}
           nestedScrollEnabled
           directionalLockEnabled
           bounces={false}
