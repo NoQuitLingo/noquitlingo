@@ -75,11 +75,26 @@ export default function PodcastChannelDiscovery({
   initialQuery = "",
   api = defaultPodcastDiscoveryApi,
   onQuerySubmit,
-  onNotify,
+  onNotify: onNotifyProp,
   onPreview,
   onFeedUrlSubmit,
 }: PodcastChannelDiscoveryProps) {
   const { formatter, t } = useI18n();
+  const notifyRef = useRef(onNotifyProp);
+  useEffect(() => {
+    notifyRef.current = onNotifyProp;
+  }, [onNotifyProp]);
+  const onNotify = useCallback((message: string, type: NotifyType) => {
+    notifyRef.current?.(message, type);
+  }, []);
+  const requestSequence = useRef(0);
+  useEffect(
+    () => () => {
+      requestSequence.current++;
+    },
+    [],
+  );
+  const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<PodcastSearchItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -143,12 +158,15 @@ export default function PodcastChannelDiscovery({
       setCategories([]);
       return;
     }
+    let active = true;
     void api
       .getCategories()
       .then((data) => {
+        if (!active) return;
         setCategories(Array.isArray(data) ? data : []);
       })
       .catch((error) => {
+        if (!active) return;
         const feedback = resolveWebActionFailure(
           error,
           {
@@ -163,9 +181,14 @@ export default function PodcastChannelDiscovery({
         );
         onNotify?.(feedback.message, "error");
       });
+    return () => {
+      active = false;
+    };
   }, [api, ensureNetworkAvailable, onNotify]);
 
   const loadTrending = useCallback(async () => {
+    const sequence = ++requestSequence.current;
+    setSearching(false);
     if (!ensureNetworkAvailable()) {
       setLoading(false);
       setTrending([]);
@@ -177,8 +200,10 @@ export default function PodcastChannelDiscovery({
       const data = await api.getTrendingPodcasts({
         category: selectedCategory?.slug,
       });
+      if (sequence !== requestSequence.current) return;
       setTrending(Array.isArray(data) ? data : []);
     } catch (error) {
+      if (sequence !== requestSequence.current) return;
       const message = getDiscoveryErrorMessage(
         error,
         "podcast.discovery.trending.load",
@@ -187,25 +212,30 @@ export default function PodcastChannelDiscovery({
       setDiscoveryError(message);
       onNotify?.(message, "error");
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
   }, [api, ensureNetworkAvailable, onNotify, selectedCategory]);
 
   const performSearch = useCallback(
     async (searchQuery: string) => {
+      const sequence = ++requestSequence.current;
       if (!ensureNetworkAvailable()) {
+        setSearching(false);
         setLoading(false);
         setResults([]);
         return;
       }
       try {
+        setSearching(true);
         setLoading(true);
         setDiscoveryError(null);
         const data = await api.searchPodcasts(searchQuery, {
           category: selectedCategory?.slug,
         });
+        if (sequence !== requestSequence.current) return;
         setResults(Array.isArray(data) ? data : []);
       } catch (error) {
+        if (sequence !== requestSequence.current) return;
         const message = getDiscoveryErrorMessage(
           error,
           "podcast.discovery.search",
@@ -214,7 +244,10 @@ export default function PodcastChannelDiscovery({
         setDiscoveryError(message);
         onNotify?.(message, "error");
       } finally {
-        setLoading(false);
+        if (sequence === requestSequence.current) {
+          setLoading(false);
+          setSearching(false);
+        }
       }
     },
     [api, ensureNetworkAvailable, onNotify, selectedCategory],
@@ -367,7 +400,7 @@ export default function PodcastChannelDiscovery({
   const busy = loading || resolvingFeed;
   const submitBusy =
     resolvingFeed ||
-    (loading &&
+    (searching &&
       activeInput.kind !== "feed-url" &&
       activeInput.kind !== "invalid-feed-url");
 
@@ -481,7 +514,7 @@ export default function PodcastChannelDiscovery({
       ) : null}
 
       <div className="space-y-4">
-        {busy ? (
+        {busy && displayList.length === 0 ? (
           <div
             role="status"
             aria-live="polite"

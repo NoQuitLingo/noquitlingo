@@ -13,6 +13,7 @@ import {
 } from "@lumoralingo/api";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
+import { readPodcastPreview } from "../lib/podcastPreviewRead";
 
 const BASE_URL = "/api/podcast";
 const inFlightReadRequests = new Map<
@@ -320,11 +321,21 @@ export async function getTrendingPodcasts({
 }: SearchPodcastsOptions = {}): Promise<PodcastDiscoveryEntry[]> {
   const params = new URLSearchParams({ limit: String(limit), country });
   if (category) params.append("category", category);
-  return apiGet(`${BASE_URL}/trending?${params}`);
+  return readPodcastPreview(
+    ["trending", limit, country, category],
+    "podcast-catalog",
+    (signal) => apiGet(`${BASE_URL}/trending?${params}`, { signal }),
+    5 * 60_000,
+  );
 }
 
 export async function getCategories(): Promise<PodcastCategory[]> {
-  return apiGet(`${BASE_URL}/categories`);
+  return readPodcastPreview(
+    ["categories"],
+    "podcast-catalog",
+    (signal) => apiGet(`${BASE_URL}/categories`, { signal }),
+    60 * 60_000,
+  );
 }
 
 export async function previewPodcast(
@@ -678,7 +689,14 @@ export async function getFavoriteEpisodeIds() {
 }
 
 export async function getFavorites(limit = 100, offset = 0) {
-  return apiGet(`${BASE_URL}/favorites?limit=${limit}&offset=${offset}`);
+  return readPodcastPreview(
+    ["favorites", limit, offset],
+    "user-state-preview",
+    (signal) =>
+      apiGet(`${BASE_URL}/favorites?limit=${limit}&offset=${offset}`, {
+        signal,
+      }),
+  );
 }
 
 export async function addFavoriteEpisode(episodeId: number) {
@@ -690,7 +708,9 @@ export async function removeFavoriteEpisode(episodeId: number) {
 }
 
 export async function getPodcastPlaylists() {
-  return apiGet(`${BASE_URL}/playlists`) as Promise<PodcastPlaylistResponse[]>;
+  return readPodcastPreview(["playlists"], "podcast-catalog", (signal) =>
+    apiGet<PodcastPlaylistResponse[]>(`${BASE_URL}/playlists`, { signal }),
+  );
 }
 
 export async function getPodcastPlaylist(playlistId: string) {

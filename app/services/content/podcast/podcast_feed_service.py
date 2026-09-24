@@ -21,7 +21,19 @@ from app.services.content.podcast.podcast_artwork_prewarm_service import (
 logger = logging.getLogger(__name__)
 
 
-def _build_episode_artwork_dict(
+def build_feed_artwork_dict(
+    feed_id: int, image_url: str | None
+) -> dict[str, str | None] | None:
+    if not isinstance(image_url, str) or not image_url.strip():
+        return None
+    return {
+        "thumbnail_url": f"/api/podcast/feed/{feed_id}/artwork?variant=thumb",
+        "image_url": image_url,
+        "version": None,
+    }
+
+
+def build_episode_artwork_dict(
     episode_id: int,
     image_url: str | None,
 ) -> dict[str, str | None] | None:
@@ -161,7 +173,7 @@ class PodcastFeedService:
                     "duration_seconds": episode.duration_seconds,
                     "chapters": episode.chapters,
                     "image_url": episode.image_url,
-                    "artwork": _build_episode_artwork_dict(
+                    "artwork": build_episode_artwork_dict(
                         episode.id,
                         episode.image_url,
                     ),

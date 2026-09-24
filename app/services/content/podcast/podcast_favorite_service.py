@@ -10,7 +10,11 @@ from app.models.content.podcast_orm import (
     PodcastFavoriteEpisode,
     PodcastFeed,
 )
-from app.services.content.podcast.podcast_feed_service import build_episode_progress_fields
+from app.services.content.podcast.podcast_feed_service import (
+    build_episode_artwork_dict,
+    build_episode_progress_fields,
+    build_feed_artwork_dict,
+)
 
 
 class PodcastFavoriteService:
@@ -73,7 +77,10 @@ class PodcastFavoriteService:
     ) -> List[Dict[str, Any]]:
         stmt = (
             select(
-                PodcastFavoriteEpisode, PodcastEpisode, PodcastFeed, PodcastEpisodeProgress
+                PodcastFavoriteEpisode,
+                PodcastEpisode,
+                PodcastFeed,
+                PodcastEpisodeProgress,
             )
             .join(
                 PodcastEpisode, PodcastFavoriteEpisode.episode_id == PodcastEpisode.id
@@ -110,6 +117,9 @@ class PodcastFavoriteService:
                         "duration_seconds": episode.duration_seconds,
                         "chapters": episode.chapters,
                         "image_url": episode.image_url,
+                        "artwork": build_episode_artwork_dict(
+                            episode.id, episode.image_url
+                        ),
                         "published_at": episode.published_at.isoformat()
                         if episode.published_at
                         else None,
@@ -120,6 +130,7 @@ class PodcastFavoriteService:
                         "id": feed.id,
                         "title": feed.title,
                         "image_url": feed.image_url,
+                        "artwork": build_feed_artwork_dict(feed.id, feed.image_url),
                     },
                     "favorited_at": favorite.created_at.isoformat()
                     if favorite.created_at

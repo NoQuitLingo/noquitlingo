@@ -197,10 +197,13 @@ describe("podcast API request dedupe", () => {
     await expect(
       searchPodcasts("science", { category: "education", limit: 3 }),
     ).resolves.toEqual([{ title: "Search result" }]);
-    expect(mockedApiGet).toHaveBeenNthCalledWith(1, "/api/podcast/categories");
+    expect(mockedApiGet).toHaveBeenNthCalledWith(1, "/api/podcast/categories", {
+      signal: expect.any(AbortSignal),
+    });
     expect(mockedApiGet).toHaveBeenNthCalledWith(
       2,
       "/api/podcast/trending?limit=4&country=US&category=education",
+      { signal: expect.any(AbortSignal) },
     );
     expect(mockedApiGet).toHaveBeenNthCalledWith(
       3,
@@ -235,7 +238,9 @@ describe("podcast API request dedupe", () => {
       success: true,
     });
 
-    expect(mockedApiGet).toHaveBeenCalledWith("/api/podcast/playlists");
+    expect(mockedApiGet).toHaveBeenCalledWith("/api/podcast/playlists", {
+      signal: expect.any(AbortSignal),
+    });
     expect(mockedApiPost).toHaveBeenCalledWith("/api/podcast/playlists", {
       name: "Focus",
     });

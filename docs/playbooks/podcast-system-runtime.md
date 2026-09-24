@@ -227,7 +227,9 @@ flowchart LR
 - Routes for saved playlists remain `/podcast/playlists` and `/podcast/playlist/:playlistId`.
 - Playlist detail should prune stale episode IDs (missing from `/api/podcast/episodes/batch`) to keep counts/details consistent.
 - Downloads badge source of truth is `PodcastContext.offlineEpisodes` (not direct `localStorage.offline_episodes`).
-- Podcast surfaces that render many backend artwork URLs must use the shared `PodcastArtworkImage` queue. Keep artwork low-priority and bounded so slow cache misses cannot occupy every HTTP/1.1 connection and block navigation-critical API requests.
+- Podcast surfaces that render many artwork URLs must use `PodcastArtworkImage`. Visibility admits cold work; the global three-request window bounds actual fetches and direct image fallbacks, not cache lookup or component mounting. Warm/disk covers must never wait behind slow publisher requests. Keep artwork low-priority so cold misses cannot occupy every HTTP/1.1 connection and block navigation-critical API requests.
+- Favorites project the same structured episode/feed artwork as Library and episode-batch responses. A favorite must not fall back to a different publisher-URL cache identity merely because its metadata came from another endpoint.
+- Web/Desktop reuses discovery and list previews in the existing account/admission-scoped QueryClient, never a second persister. Trending is fresh for five minutes; Favorites and Playlist membership previews for thirty seconds. Mutation invalidation retires these detached snapshots. Playlist cover projections may reuse five-minute metadata, but playback still fetches live episode data. Transcription-job reads stay live and must not block publication of an already-loaded Favorites list.
 
 ## Cross-Domain Audio Ownership and Offline Admission
 

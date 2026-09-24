@@ -168,10 +168,12 @@ describe("PodcastChannelDiscovery network behavior", () => {
     render(<PodcastChannelDiscovery api={api} />);
 
     const image = await screen.findByAltText("Backend Artwork Show");
-    const resolved = new URL(image.getAttribute("src")!, "http://localhost");
-    expect(resolved.pathname).toBe("/api/podcast/discovery/artwork");
-    expect(resolved.searchParams.get("token")).toBe("scoped-token");
-    expect(image.getAttribute("src")).not.toContain("provider.example");
+    await waitFor(() => {
+      const resolved = new URL(image.getAttribute("src")!, "http://localhost");
+      expect(resolved.pathname).toBe("/api/podcast/discovery/artwork");
+      expect(resolved.searchParams.get("token")).toBe("scoped-token");
+      expect(image.getAttribute("src")).not.toContain("provider.example");
+    });
   });
 
   it("limits concurrent Trending artwork requests and advances after completion", async () => {

@@ -26,6 +26,7 @@ import { getErrorMessage } from "./podcastFeedFormat";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+import { readPodcastPreview } from "../../lib/podcastPreviewRead";
 
 interface EpisodeBatchItem {
   episode: {
@@ -103,21 +104,35 @@ export default function PodcastPlaylistsView() {
   useEffect(() => {
     let cancelled = false;
     const episodeIds = getPodcastPlaylistCoverEpisodeIds(playlists);
-    setPlaylistCoverUrls({});
-    if (episodeIds.length === 0) return;
+    if (episodeIds.length === 0) {
+      setPlaylistCoverUrls({});
+      return;
+    }
 
     async function loadPlaylistCovers() {
       try {
-        const data = localOnlyMode
-          ? ((await getLocalPodcastEpisodesBatch(
-              episodeIds,
-            )) as EpisodeBatchItem[])
-          : ((await podcastApi.getEpisodesBatch(
-              episodeIds,
-            )) as EpisodeBatchItem[]);
-        if (!cancelled) {
-          setPlaylistCoverUrls(buildPodcastPlaylistCoverMap(playlists, data));
-        }
+        const covers = localOnlyMode
+          ? buildPodcastPlaylistCoverMap(
+              playlists,
+              await getLocalPodcastEpisodesBatch(episodeIds),
+            )
+          : await readPodcastPreview(
+              [
+                "playlist-covers",
+                playlists.map((playlist) => [
+                  playlist.id,
+                  getPodcastPlaylistCoverEpisodeIds([playlist]),
+                ]),
+              ],
+              "podcast-catalog",
+              async () =>
+                buildPodcastPlaylistCoverMap(
+                  playlists,
+                  await podcastApi.getEpisodesBatch(episodeIds),
+                ),
+              5 * 60_000,
+            );
+        if (!cancelled) setPlaylistCoverUrls(covers);
       } catch (error) {
         if (!cancelled) {
           reportWebActionFailure(error, {

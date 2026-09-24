@@ -6,12 +6,17 @@ import {
   type ImgHTMLAttributes,
 } from "react";
 import { useWebCachedImage } from "../hooks/useWebCachedImage";
+import {
+  useImageRequestAdmission,
+  type ImageRequestAdmission,
+} from "../hooks/useImageRequestAdmission";
 
 type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> & {
   src: string;
   version?: string | number;
   onSettled?: () => void;
   onUnavailable?: () => void;
+  requestAdmission?: ImageRequestAdmission;
 };
 
 /** Visibility admission stays with the DOM, while cache/auth/expiry stay in the
@@ -24,6 +29,7 @@ export default function CachedImage({
   onError,
   onSettled,
   onUnavailable,
+  requestAdmission,
   style,
   ...props
 }: Props) {
@@ -47,8 +53,12 @@ export default function CachedImage({
     if (element.current) observer.observe(element.current);
     return () => observer.disconnect();
   }, [loading]);
-  const model = useWebCachedImage(src, visible, version);
-  const imageUri = model.data.uri;
+  const model = useWebCachedImage(src, visible, version, requestAdmission);
+  const browserRequest = useImageRequestAdmission(
+    model.data.uri,
+    requestAdmission,
+  );
+  const imageUri = browserRequest.uri;
   useLayoutEffect(() => {
     const image = element.current;
     // Reveal an already-decoded warm URI before paint, not one passive effect
@@ -98,12 +108,14 @@ export default function CachedImage({
           : undefined
       }
       onLoad={(event) => {
+        browserRequest.complete();
         if (event.currentTarget.naturalWidth > 0)
           setLoadedUri(event.currentTarget.getAttribute("src"));
         settled.current?.();
         onLoad?.(event);
       }}
       onError={(event) => {
+        browserRequest.complete();
         setLoadedUri(null);
         if (!model.actions.failed()) {
           settled.current?.();

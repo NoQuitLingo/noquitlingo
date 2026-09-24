@@ -8,11 +8,14 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { getWebMediaCache } from "../lib/webClientCache";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
+import { createWebTransientCover } from "../lib/webTransientCover";
+import type { ImageRequestAdmission } from "./useImageRequestAdmission";
 
 export function useWebCachedImage(
   uri: string,
   enabled: boolean,
   version?: string | number,
+  requestAdmission?: ImageRequestAdmission,
 ) {
   const backend = resolveBackendOrigin();
   const descriptor = createMediaDescriptor(uri, backend, version);
@@ -44,22 +47,29 @@ export function useWebCachedImage(
       }
       return {
         key,
-        fetch: ({ signal, validators }) =>
-          fetchConditionalImage({
-            signal,
-            validators,
-            request: (init) =>
-              own
-                ? authService.authFetch(url.href, {
-                    ...init,
-                    referrerPolicy: "no-referrer",
-                  })
-                : fetch(url.href, {
-                    ...init,
-                    credentials: "omit",
-                    referrerPolicy: "no-referrer",
-                  }),
-          }),
+        createTransientFile: createWebTransientCover,
+        fetch: async ({ signal, validators }) => {
+          const release = await requestAdmission?.(signal);
+          try {
+            return await fetchConditionalImage({
+              signal,
+              validators,
+              request: (init) =>
+                own
+                  ? authService.authFetch(url.href, {
+                      ...init,
+                      referrerPolicy: "no-referrer",
+                    })
+                  : fetch(url.href, {
+                      ...init,
+                      credentials: "omit",
+                      referrerPolicy: "no-referrer",
+                    }),
+            });
+          } finally {
+            release?.();
+          }
+        },
       };
     },
   });

@@ -55,6 +55,7 @@ import {
 } from "@lumoralingo/shared";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import { useReadingPageSections } from "./useReadingPageSections";
+import { ReadingNextChapterPrefetch } from "./ReadingNextChapterPrefetch";
 import type { SentenceRange } from "./readingNodes";
 import { getReaderSourceLabel } from "./readerSourceLabel";
 import { useOptionalToast } from "../ui";
@@ -200,6 +201,9 @@ const ReaderView = ({
   const resumedArticleIdRef = useRef<string | null>(null);
   const [showFallbackBackToTop, setShowFallbackBackToTop] = useState(false);
   const [tocOpen, setTocOpen] = useState(false);
+  const [positionedArticleId, setPositionedArticleId] = useState<string | null>(
+    null,
+  );
   const chrome = useScrollReaderChrome(article.id, tocOpen);
   const [visibleSentenceState, setVisibleSentenceState] = useState<{
     articleId: string;
@@ -213,6 +217,7 @@ const ReaderView = ({
     // Retire before the new keyed list mounts, including A -> B -> A when B
     // never publishes. A passive reset can overwrite a fresh layout report.
     setVisibleSentenceState({ articleId: article.id, range: null });
+    setPositionedArticleId(null);
   }
 
   // Check if we have a new renderer for this content
@@ -258,6 +263,7 @@ const ReaderView = ({
     [article.metadata, hasSentenceResumeOverride],
   );
   const notifyInitialPositionReady = useCallback(() => {
+    setPositionedArticleId(article.id);
     onInitialPositionReady?.(article.id);
   }, [article.id, onInitialPositionReady]);
   const hasInitialResumeTarget = isPageReader
@@ -1029,6 +1035,16 @@ const ReaderView = ({
 
   return (
     <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary font-mono selection:bg-action-primary-bg selection:text-text-inverse">
+      {!isPageReader &&
+        !reserveReviewChromeSpace &&
+        !suppressReadingControls &&
+        positionedArticleId === article.id &&
+        adjacentTocSections.next && (
+          <ReadingNextChapterPrefetch
+            key={article.id}
+            sourceId={adjacentTocSections.next.sourceId}
+          />
+        )}
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('/noise.svg')]"></div>
 

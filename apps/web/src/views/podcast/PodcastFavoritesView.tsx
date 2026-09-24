@@ -8,6 +8,8 @@ import {
   useState,
 } from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
+import { authService } from "@lumoralingo/api";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
@@ -296,6 +298,7 @@ export default function PodcastFavoritesView() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const hasFetchedOnce = useRef(false);
+  const loadSequence = useRef(0);
   const [removing, setRemoving] = useState<Record<number, boolean>>({});
   const [transcriptStatus, setTranscriptStatus] = useState<
     Record<number, string>
@@ -469,6 +472,10 @@ export default function PodcastFavoritesView() {
   );
 
   const loadFavorites = useCallback(async () => {
+    const sequence = ++loadSequence.current;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      sequence === loadSequence.current && runtimeCurrent();
     setLoadError(null);
     try {
       // Only show full-page spinner on initial load.
@@ -477,6 +484,7 @@ export default function PodcastFavoritesView() {
         setLoading(true);
       }
       const data = (await getPodcastFavorites(200, 0)) as FavoriteItem[];
+      if (!isCurrent()) return;
       const nextData = localOnlyMode
         ? data.map((item) => ({
             ...item,
@@ -490,17 +498,30 @@ export default function PodcastFavoritesView() {
           }))
         : data;
       setItems(nextData);
-      if (!localOnlyMode && nextData.length > 0) {
-        const jobs = await podcastApi.getPodcastTranscriptionJobsBatch(
-          nextData.map((item) => item.episode.id),
-        );
-        setTranscriptStatus((prev) => ({
-          ...prev,
-          ...mapActiveTranscriptionJobsToTranscriptStatus(jobs),
-        }));
-      }
       hasFetchedOnce.current = true;
+      // Jobs are live decoration, not a prerequisite for displaying saved rows.
+      if (!localOnlyMode && nextData.length > 0) {
+        void podcastApi
+          .getPodcastTranscriptionJobsBatch(
+            nextData.map((item) => item.episode.id),
+          )
+          .then((jobs) => {
+            if (!isCurrent()) return;
+            setTranscriptStatus((prev) => ({
+              ...prev,
+              ...mapActiveTranscriptionJobsToTranscriptStatus(jobs),
+            }));
+          })
+          .catch((error: unknown) => {
+            if (isCurrent())
+              reportWebActionFailure(error, {
+                operation: "podcast.favorites.jobs.load",
+                severity: "warning",
+              });
+          });
+      }
     } catch (error: unknown) {
+      if (!isCurrent()) return;
       setLoadError(
         getErrorMessage(
           error,
@@ -509,12 +530,15 @@ export default function PodcastFavoritesView() {
         ),
       );
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [localOnlyMode]);
 
   useEffect(() => {
     void loadFavorites();
+    return () => {
+      loadSequence.current++;
+    };
   }, [loadFavorites]);
 
   useEffect(() => {

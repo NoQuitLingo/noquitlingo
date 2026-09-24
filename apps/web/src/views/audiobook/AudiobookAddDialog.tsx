@@ -19,6 +19,7 @@ import {
 import { BackIconButton, Dialog, Input } from "../../components/ui";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
+import CachedImage from "../../components/CachedImage";
 
 type AudiobookAddDialogProps = {
   onAddFiles?: () => void;
@@ -279,7 +280,8 @@ export default function AudiobookAddDialog({
             <section className="border-t border-border-strong pt-5">
               <div className="flex gap-4 pb-5 sm:gap-5">
                 {feedPreview.cover_url ? (
-                  <img
+                  <CachedImage
+                    loading="eager"
                     src={resolveBackendResourceUrl(feedPreview.cover_url, {
                       accessTokenFallback: "never",
                     })}

@@ -274,14 +274,16 @@ Regression tests must observe intermediate `src`/opacity mutations and cover
 `onCached -> validated file`, not only warm hits or the final visible image.
 Do not prefetch the whole library or extend authentication leases.
 
-Mobile cover transport may hand already-validated response bytes to a bounded,
-view-owned transient display lease when `no-store` forbids saving or optional
+Mobile and Web/Desktop cover transport may hand already-validated response bytes
+to a bounded, view-owned transient display lease when `no-store` forbids saving or optional
 persistence fails. This is not a reusable cache entry: never persist its URI or
 bytes, retain it in the warm tier, or enable native image caching for it. Release
 its byte budget with the last consumer and fence it with the same admission,
 denial, and cancellation rules as a disk lease. The ordinary cover path still
 uses structured thumbnails and opaque files; memory-only encoded display sources
 are an internal fallback, never catalog payloads or saved resource identity.
+Web/Desktop uses revocable Blob URLs; Mobile uses display-only encoded sources.
+Both bound active leases to 64 images / 16 MiB, including conversion overhead.
 Podcast rows must not race an eager native URL request against this owner.
 
 Explicit audio downloads, full documents, playback caches, and local source files
@@ -378,10 +380,12 @@ and are never echoed back.
 
 ## Domain Boundaries
 
-Mobile normal Reading prefetches only its immediate next chapter's `reading-core`
-projection after the foreground reader settles. It uses the same scoped Query and
-resource options as entry (`includeSentences: false`), so navigation can reuse the
-in-memory result while the shared owner persists it. Do not instantiate a reader,
+Normal Mobile and Web/Desktop Reading prefetch only the immediate next chapter's
+`reading-core` projection after the foreground reader restores its initial position
+and settles. Both use the entry resource options (`includeSentences: false`).
+Mobile reuses the entry Query; Web/Desktop's imperative entry reuses the shared
+flight or persisted core. Hidden/unmounted readers cancel speculative work; image-page
+Reading keeps its separate adjacent-section owner. Do not instantiate a reader,
 preload live learning/progress state, or download chapter assets just to warm text.
 Review is excluded; account/access/revision withdrawal still applies, and progress
 reconciliation remains an entry-time operation rather than a cache hit.
