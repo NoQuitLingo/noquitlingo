@@ -260,7 +260,11 @@ resume or owner setup. Still assert bounded reads and no automatic retry loop.
 Maestro installation, focused flows, and regression bundles are maintained in
 `apps/mobile/maestro/README.md`. Package wrappers prepare Android and ADB reverse;
 on iOS invoke Maestro with the simulator UDID. Ordinary scripts do not start
-Metro or install the native app.
+Metro or install the native app. `test:e2e:cache` is a separate Node/Argent
+harness, not a Maestro flow: validate its concrete script entry rather than
+requiring YAML or Maestro keyboard preparation. Selector guards must follow
+shared pager delegation (`testIDPrefix` plus the shared tab-ID template), not
+require every domain wrapper to duplicate the native control.
 
 Keep Mobile suites separated by environment ownership:
 

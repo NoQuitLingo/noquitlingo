@@ -5,6 +5,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MOBILE_ROOT = REPO_ROOT / "apps" / "mobile"
+NATIVE_E2E_SCRIPTS = {"test:e2e:cache": "scripts/cache-first-paint.e2e.mjs"}
 
 
 def _mobile_package_scripts() -> dict[str, str]:
@@ -35,6 +36,11 @@ def test_mobile_e2e_package_scripts_reference_existing_maestro_flows():
 
     assert e2e_scripts
     for name, command in e2e_scripts.items():
+        if name in NATIVE_E2E_SCRIPTS:
+            script = NATIVE_E2E_SCRIPTS[name]
+            assert command == f"node {script}"
+            assert (MOBILE_ROOT / script).is_file()
+            continue
         flow_paths = _maestro_flow_paths(command)
         assert flow_paths, f"{name} should invoke at least one concrete Maestro flow"
         for flow_path in flow_paths:
@@ -58,6 +64,8 @@ def test_mobile_e2e_package_scripts_prepare_android_input_method_when_needed():
         "adb shell ime set com.android.inputmethod.latin/.LatinIME"
     )
     for name, command in e2e_scripts.items():
+        if name in NATIVE_E2E_SCRIPTS:
+            continue  # Node/Argent owns input; it does not invoke Maestro.
         if name in click_only_scripts:
             assert "maestro:prepare-device" not in command
             for flow_path in _maestro_flow_paths(command):
@@ -583,7 +591,11 @@ def test_authenticated_smokes_use_stable_native_control_selectors():
             'testID="settings-account-logout"',
         ],
         "src/features/podcast/PodcastTabPager.tsx": [
-            "testID={`podcast-tab-${key}`}",
+            "<MobileTopTabPager",
+            'testIDPrefix="podcast"',
+        ],
+        "src/components/ui/MobileTopTabPager.tsx": [
+            "testID={`${testIDPrefix}-tab-${key}`}",
         ],
         "src/features/voice/screens/VoiceLabScreen.tsx": [
             'testID="voice-lab-screen"',
