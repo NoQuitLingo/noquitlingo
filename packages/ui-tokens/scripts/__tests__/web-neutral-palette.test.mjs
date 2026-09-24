@@ -11,12 +11,12 @@ import {
 
 // Independent sRGB expectations for the shared Neutral palette.
 const neutral = {
-  "color.surface.canvas": ["#ffffff", "#0a0a0a"],
-  "color.surface.desktopCanvas": ["#ffffff", "#0a0a0a"],
+  "color.surface.canvas": ["#ffffff", "#0C0C0F"],
+  "color.surface.desktopCanvas": ["#ffffff", "#0C0C0F"],
   "color.surface.card": ["#ffffff", "#171717"],
   "color.surface.raised": ["#ffffff", "#171717"],
   "color.surface.subtle": ["#f5f5f5", "#262626"],
-  "color.text.primary": ["#0a0a0a", "#fafafa"],
+  "color.text.primary": ["#0C0C0F", "#fafafa"],
   "color.text.secondary": ["#737373", "#a1a1a1"],
   "color.action.primary.bg": ["#171717", "#e5e5e5"],
   "color.action.primary.fg": ["#fafafa", "#171717"],
@@ -64,8 +64,8 @@ test("Web CSS, JS and Storybook documentation resolve the same Neutral palette",
       path,
     );
     const name = path.replaceAll(".", "-");
-    assert.ok(lightCss.includes(`--${name}: ${light};`), path);
-    assert.ok(darkCss.includes(`--${name}: ${dark};`), path);
+    assert.ok(lightCss.includes(`--${name}: ${light.toLowerCase()};`), path);
+    assert.ok(darkCss.includes(`--${name}: ${dark.toLowerCase()};`), path);
   }
   assert.match(
     files.get("css/variables.rgb.css"),
@@ -147,15 +147,15 @@ test("Mobile shares Neutral chrome while domain colors stay platform-independent
   const nw = await importGenerated(files.get("nativewind/theme-vars.js"));
   const surfaces = await importGenerated(files.get("rn/surfaces.js"));
   for (const [theme, canvas, card, text] of [
-    ["light", "#ffffff", "#ffffff", "#0a0a0a"],
-    ["dark", "#0a0a0a", "#171717", "#fafafa"],
+    ["light", "#ffffff", "#ffffff", "#0C0C0F"],
+    ["dark", "#0C0C0F", "#171717", "#fafafa"],
   ]) {
     assert.equal(rn.colorTokensByTheme[theme].surface.canvas, canvas);
     assert.equal(rn.colorTokensByTheme[theme].surface.card, card);
     assert.equal(rn.colorTokensByTheme[theme].text.primary, text);
     assert.equal(
       nw.themeVariablesByTheme[theme]["--color-surface-canvas"],
-      canvas,
+      canvas.toLowerCase(),
     );
     assert.equal(
       surfaces.surfaceStylesByTheme[theme].appRoot.backgroundColor,

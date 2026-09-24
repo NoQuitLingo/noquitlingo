@@ -31,7 +31,7 @@
       "925": { "$value": "#171717", "$type": "color" },
       "950": { "$value": "#111827", "$type": "color" },
       "975": { "$value": "#0f0f0f", "$type": "color" },
-      "990": { "$value": "#0a0a0a", "$type": "color" },
+      "990": { "$value": "#0C0C0F", "$type": "color" },
       "1000": { "$value": "#050505", "$type": "color" }
     },
     "brand": {

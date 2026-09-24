@@ -268,13 +268,13 @@ export const nativeWindFallbackObjectsByTheme = {
       borderColor: "rgba(74, 222, 128, 0.3)"
     },
     bgBase20: {
-      backgroundColor: "rgba(10, 10, 10, 0.2)"
+      backgroundColor: "rgba(12, 12, 15, 0.2)"
     },
     bgBase40: {
-      backgroundColor: "rgba(10, 10, 10, 0.4)"
+      backgroundColor: "rgba(12, 12, 15, 0.4)"
     },
     bgBase50: {
-      backgroundColor: "rgba(10, 10, 10, 0.5)"
+      backgroundColor: "rgba(12, 12, 15, 0.5)"
     },
     bgSurface80: {
       backgroundColor: "rgba(23, 23, 23, 0.8)"

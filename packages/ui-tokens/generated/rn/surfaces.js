@@ -24,7 +24,7 @@ export const surfaceStylesByTheme = {
     glassCard: {
       backgroundColor: "rgba(255, 255, 255, 0.94)",
       borderColor: "#e5e5e5",
-      shadowColor: "#0a0a0a",
+      shadowColor: "#0C0C0F",
       shadowOpacity: 0.08,
       shadowRadius: 14,
       elevation: 2,
@@ -56,14 +56,14 @@ export const surfaceStylesByTheme = {
   dark: {
     appRoot: {
       flex: 1,
-      backgroundColor: "#0a0a0a"
+      backgroundColor: "#0C0C0F"
     },
     page: {
       flex: 1,
-      backgroundColor: "#0a0a0a"
+      backgroundColor: "#0C0C0F"
     },
     pageBackground: {
-      backgroundColor: "#0a0a0a"
+      backgroundColor: "#0C0C0F"
     },
     card: {
       backgroundColor: "#171717",

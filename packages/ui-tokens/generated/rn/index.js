@@ -7,13 +7,13 @@ export const defaultThemeId = "light";
 export const colorTokensByTheme = {
   light: {
     text: {
-      primary: "#0a0a0a",
+      primary: "#0C0C0F",
       secondary: "#737373",
       muted: "#737373",
       disabled: "#a1a1a1",
       inverse: "#fafafa",
       link: "#171717",
-      linkHover: "#0a0a0a"
+      linkHover: "#0C0C0F"
     },
     surface: {
       canvas: "#ffffff",
@@ -30,8 +30,8 @@ export const colorTokensByTheme = {
       raisedRgb: "255, 255, 255",
       glass: "#ffffff",
       glassHover: "#f5f5f5",
-      inverse: "#0a0a0a",
-      inverseRgb: "10, 10, 10",
+      inverse: "#0C0C0F",
+      inverseRgb: "12, 12, 15",
       mediaCanvas: "#050505"
     },
     border: {
@@ -45,7 +45,7 @@ export const colorTokensByTheme = {
     action: {
       primaryBg: "#171717",
       primaryBgHover: "#262626",
-      primaryBgPressed: "#0a0a0a",
+      primaryBgPressed: "#0C0C0F",
       primaryBgRgb: "23, 23, 23",
       primaryFg: "#fafafa",
       primaryBorder: "#171717",
@@ -162,12 +162,12 @@ export const colorTokensByTheme = {
       linkHover: "#fafafa"
     },
     surface: {
-      canvas: "#0a0a0a",
-      canvasRgb: "10, 10, 10",
+      canvas: "#0C0C0F",
+      canvasRgb: "12, 12, 15",
       subtle: "#262626",
       subtleRgb: "38, 38, 38",
-      page: "#0a0a0a",
-      pageRgb: "10, 10, 10",
+      page: "#0C0C0F",
+      pageRgb: "12, 12, 15",
       card: "#171717",
       cardHover: "#262626",
       raisedHover: "#262626",
@@ -259,7 +259,7 @@ export const colorTokensByTheme = {
     focus: {
       ring: "#737373",
       ringRgb: "115, 115, 115",
-      ringOffset: "#0a0a0a"
+      ringOffset: "#0C0C0F"
     },
     data: {
       series1: "#0072b2",

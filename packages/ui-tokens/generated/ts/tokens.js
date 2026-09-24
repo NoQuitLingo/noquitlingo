@@ -557,18 +557,18 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.action.primary.bgPressed}",
-    resolvedValue: "#0a0a0a",
+    resolvedValue: "#0C0C0F",
     resolvedValues: {
-      light: "#0a0a0a",
+      light: "#0C0C0F",
       dark: "#a1a1a1"
     },
     resolvedValuesByTarget: {
       web: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#a1a1a1"
       },
       rn: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#a1a1a1"
       }
     },
@@ -1481,18 +1481,18 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.primary}",
-    resolvedValue: "#0a0a0a",
+    resolvedValue: "#0C0C0F",
     resolvedValues: {
-      light: "#0a0a0a",
+      light: "#0C0C0F",
       dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       },
       rn: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       }
     },
@@ -1705,18 +1705,18 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.primary}",
-    resolvedValue: "#0a0a0a",
+    resolvedValue: "#0C0C0F",
     resolvedValues: {
-      light: "#0a0a0a",
+      light: "#0C0C0F",
       dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       },
       rn: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       }
     },
@@ -2125,18 +2125,18 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.primary}",
-    resolvedValue: "#0a0a0a",
+    resolvedValue: "#0C0C0F",
     resolvedValues: {
-      light: "#0a0a0a",
+      light: "#0C0C0F",
       dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       },
       rn: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       }
     },
@@ -2606,18 +2606,18 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.primary}",
-    resolvedValue: "#0a0a0a",
+    resolvedValue: "#0C0C0F",
     resolvedValues: {
-      light: "#0a0a0a",
+      light: "#0C0C0F",
       dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       },
       rn: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       }
     },
@@ -4530,16 +4530,16 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#0a0a0a"
+      dark: "#0C0C0F"
     },
     resolvedValuesByTarget: {
       web: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       },
       rn: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       }
     },
     description: "",
@@ -4568,16 +4568,16 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#0a0a0a"
+      dark: "#0C0C0F"
     },
     resolvedValuesByTarget: {
       web: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       },
       rn: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       }
     },
     description: "",
@@ -4606,16 +4606,16 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#0a0a0a"
+      dark: "#0C0C0F"
     },
     resolvedValuesByTarget: {
       web: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       },
       rn: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       }
     },
     description: "",
@@ -5321,16 +5321,16 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#0a0a0a"
+      dark: "#0C0C0F"
     },
     resolvedValuesByTarget: {
       web: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       },
       rn: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       }
     },
     description: "",
@@ -5393,16 +5393,16 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#0a0a0a"
+      dark: "#0C0C0F"
     },
     resolvedValuesByTarget: {
       web: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       },
       rn: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       }
     },
     description: "",
@@ -5429,16 +5429,16 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#0a0a0a"
+      dark: "#0C0C0F"
     },
     resolvedValuesByTarget: {
       web: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       },
       rn: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       }
     },
     description: "",
@@ -5681,18 +5681,18 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.text.primary}",
-    resolvedValue: "#0a0a0a",
+    resolvedValue: "#0C0C0F",
     resolvedValues: {
-      light: "#0a0a0a",
+      light: "#0C0C0F",
       dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       },
       rn: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       }
     },
@@ -6977,20 +6977,20 @@ export const tokens = [
       "990"
     ],
     type: "color",
-    value: "#0a0a0a",
-    resolvedValue: "#0a0a0a",
+    value: "#0C0C0F",
+    resolvedValue: "#0C0C0F",
     resolvedValues: {
-      light: "#0a0a0a",
-      dark: "#0a0a0a"
+      light: "#0C0C0F",
+      dark: "#0C0C0F"
     },
     resolvedValuesByTarget: {
       web: {
-        light: "#0a0a0a",
-        dark: "#0a0a0a"
+        light: "#0C0C0F",
+        dark: "#0C0C0F"
       },
       rn: {
-        light: "#0a0a0a",
-        dark: "#0a0a0a"
+        light: "#0C0C0F",
+        dark: "#0C0C0F"
       }
     },
     description: "",
@@ -12316,16 +12316,16 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#0a0a0a"
+      dark: "#0C0C0F"
     },
     resolvedValuesByTarget: {
       web: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       },
       rn: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       }
     },
     description: "",
@@ -12349,16 +12349,16 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#0a0a0a"
+      dark: "#0C0C0F"
     },
     resolvedValuesByTarget: {
       web: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       },
       rn: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       }
     },
     description: "",
@@ -12415,16 +12415,16 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#0a0a0a"
+      dark: "#0C0C0F"
     },
     resolvedValuesByTarget: {
       web: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       },
       rn: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       }
     },
     description: "",
@@ -12643,18 +12643,18 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.neutral.990}",
-    resolvedValue: "#0a0a0a",
+    resolvedValue: "#0C0C0F",
     resolvedValues: {
-      light: "#0a0a0a",
+      light: "#0C0C0F",
       dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       },
       rn: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       }
     },
@@ -12707,16 +12707,16 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#0a0a0a"
+      dark: "#0C0C0F"
     },
     resolvedValuesByTarget: {
       web: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       },
       rn: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       }
     },
     description: "",
@@ -12771,18 +12771,18 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.neutral.990}",
-    resolvedValue: "#0a0a0a",
+    resolvedValue: "#0C0C0F",
     resolvedValues: {
-      light: "#0a0a0a",
+      light: "#0C0C0F",
       dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       },
       rn: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       }
     },
@@ -12969,18 +12969,18 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.neutral.990}",
-    resolvedValue: "#0a0a0a",
+    resolvedValue: "#0C0C0F",
     resolvedValues: {
-      light: "#0a0a0a",
+      light: "#0C0C0F",
       dark: "#fafafa"
     },
     resolvedValuesByTarget: {
       web: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       },
       rn: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#fafafa"
       }
     },
@@ -13296,18 +13296,18 @@ export const tokens = [
     ],
     type: "color",
     value: "{color.neutral.990}",
-    resolvedValue: "#0a0a0a",
+    resolvedValue: "#0C0C0F",
     resolvedValues: {
-      light: "#0a0a0a",
+      light: "#0C0C0F",
       dark: "#a1a1a1"
     },
     resolvedValuesByTarget: {
       web: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#a1a1a1"
       },
       rn: {
-        light: "#0a0a0a",
+        light: "#0C0C0F",
         dark: "#a1a1a1"
       }
     },
@@ -14759,16 +14759,16 @@ export const tokens = [
     resolvedValue: "#ffffff",
     resolvedValues: {
       light: "#ffffff",
-      dark: "#0a0a0a"
+      dark: "#0C0C0F"
     },
     resolvedValuesByTarget: {
       web: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       },
       rn: {
         light: "#ffffff",
-        dark: "#0a0a0a"
+        dark: "#0C0C0F"
       }
     },
     description: "",

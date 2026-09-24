@@ -824,7 +824,7 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     generatedFiles.get("css/variables.css"),
-    /\[data-theme="dark"\] \{[\s\S]*--color-surface-canvas: #0a0a0a;/,
+    /\[data-theme="dark"\] \{[\s\S]*--color-surface-canvas: #0c0c0f;/,
   );
   assert.match(
     generatedFiles.get("css/variables.css"),
@@ -885,7 +885,7 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   assert.match(generatedFiles.get("rn/index.js"), /colorTokensByTheme/);
   assert.match(
     generatedFiles.get("rn/index.js"),
-    /dark:\s*\{[\s\S]*canvas: "#0a0a0a"/,
+    /dark:\s*\{[\s\S]*canvas: "#0C0C0F"/,
   );
   assert.match(generatedFiles.get("rn/index.d.ts"), /blackRgb/);
   assert.match(generatedFiles.get("rn/index.d.ts"), /whiteRgb/);
@@ -937,7 +937,7 @@ test("generated files include web, tailwind, rn, nativewind, and docs outputs", 
   );
   assert.match(
     generatedFiles.get("nativewind/theme-vars.js"),
-    /"--color-surface-canvas": "#0a0a0a"/,
+    /"--color-surface-canvas": "#0c0c0f"/,
   );
   assert.match(
     generatedFiles.get("nativewind/fallbacks.d.ts"),

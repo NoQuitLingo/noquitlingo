@@ -70,7 +70,7 @@ Target-specific differences are allowed only when they are real product decision
 
 ### Shared Neutral Palette
 
-Web, Desktop, and Mobile chrome use an achromatic **Neutral** palette. Colors are stored as sRGB values for compatibility with the existing token formats. Backgrounds are white / `#0a0a0a`, cards and popovers white / `#171717`, muted surfaces `#f5f5f5` / `#262626`, and primary actions `#171717` / `#e5e5e5`. Dark borders retain white at 10% opacity (inputs: 15%); opacity utilities must multiply, not discard, this base alpha.
+Web, Desktop, and Mobile chrome use an achromatic **Neutral** palette. Colors are stored as sRGB values for compatibility with the existing token formats. Backgrounds are white / `#0C0C0F`, cards and popovers white / `#171717`, muted surfaces `#f5f5f5` / `#262626`, and primary actions `#171717` / `#e5e5e5`. Dark borders retain white at 10% opacity (inputs: 15%); opacity utilities must multiply, not discard, this base alpha.
 
 Interactive neutral controls must use explicit hover roles (`surface.cardHover`, `surface.raisedHover`, `surface.glassHover`, or `action.*.bgHover`), not another elevation's resting color. Neutral card/popover backgrounds coincide, so `bg-surface-card hover:bg-surface-raised` produces no feedback in either theme. Controls already on a muted surface should use the stronger secondary-action hover role. Keep primary, outline, secondary, ghost, and link/text states distinct; disabled shared buttons must not respond visually to hover or press.
 
