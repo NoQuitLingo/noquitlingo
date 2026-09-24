@@ -3,7 +3,7 @@
     "title": "Cache lokal",
     "description": "Konten sementara akun saat ini. Pembersihan tetap menyimpan unduhan, catatan belajar yang belum disinkronkan, dan basis data belajar lokal.",
     "budgetDescription": "Ukuran memperkirakan konten cache, bukan ruang disk basis data atau WAL. Batas perangkat dibagi oleh semua akun dan juga tunduk pada batas keseluruhan.",
-    "usage": "{{used}} · batas perangkat {{limit}}",
+    "usage": "Akun ini: {{used}} · Batas perangkat: {{limit}}",
     "unknown": "Tidak tersedia",
     "clearAll": "Bersihkan semua cache sementara",
     "clearTitle": "Bersihkan {{category}}?",

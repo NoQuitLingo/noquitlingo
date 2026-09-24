@@ -20,11 +20,12 @@ export const CLIENT_CACHE_CATEGORY_MESSAGES: Record<
   "page-images": "settings:clientCache.categories.pages",
 };
 
-// Keep wording aligned with clientCacheRuntime's image invalidation policy.
+// Keep wording aligned with clientCacheRuntime and the all-cache clear in controls.
 export function clientCacheClearMessage(
   target: ClientCacheClearTarget,
 ): MessageKey {
   return [
+    "all",
     "navigation",
     "podcast-catalog",
     "player-core",

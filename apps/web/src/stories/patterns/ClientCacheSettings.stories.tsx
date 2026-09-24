@@ -27,16 +27,11 @@ const rows: ClientCacheSettingsViewData["rows"] = [
 
 const ready: ClientCacheSettingsViewData = {
   rows,
+  totalUsedBytes: 48.4 * 1024 * 1024,
+  totalLimitBytes: 320 * 1024 * 1024,
   status: "ready",
   busy: null,
   feedback: null,
-  metrics: {
-    hits: 182,
-    misses: 23,
-    refreshes: 41,
-    failures: 2,
-    averageReadMs: 18.6,
-  },
 };
 
 const meta = {
@@ -46,10 +41,8 @@ const meta = {
   args: {
     data: ready,
     confirmation: null,
-    advanced: false,
     onRefresh: noop,
     onClear: noop,
-    onToggleAdvanced: noop,
     onCancelConfirmation: noop,
     onConfirm: noop,
   },
@@ -60,7 +53,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Loading: Story = {
   args: {
-    data: { ...ready, rows: [], status: "loading" },
+    data: { ...ready, rows: [], totalUsedBytes: null, status: "loading" },
   },
 };
 
@@ -78,15 +71,12 @@ export const ReadyDark: Story = {
   parameters: { theme: "dark" },
 };
 
-export const AdvancedDiagnostics: Story = {
-  args: { advanced: true },
-};
-
 export const UsageUnavailable: Story = {
   args: {
     data: {
       ...ready,
       status: "unavailable",
+      totalUsedBytes: null,
       rows: rows.map((row, index) =>
         index === 1 ? { ...row, usage: null } : row,
       ),
@@ -102,7 +92,7 @@ export const ConfirmClearAll: Story = {
 };
 
 export const Clearing: Story = {
-  args: { data: { ...ready, busy: "dictionary" } },
+  args: { data: { ...ready, busy: "all" } },
 };
 
 export const ClearSucceeded: Story = {

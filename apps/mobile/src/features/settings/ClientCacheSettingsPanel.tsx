@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { Text, View } from "react-native";
+import { Database, RefreshCw } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -11,55 +12,22 @@ import {
 } from "@lumoralingo/shared";
 import {
   getMobileClientCache,
-  getMobileClientCacheDiagnostics,
   getMobileMediaCache,
   getMobilePageImageCache,
 } from "../../lib/mobileClientCache";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { SettingsActionButton } from "./ExpoSettingsControls";
 import {
   useMobileTheme,
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 
 const styles = createThemedStyles(({ colors }) => ({
-  section: {
-    backgroundColor: colors.surface.card,
-    borderColor: colors.border.subtle,
-    borderWidth: 1,
-    borderRadius: 16,
-    borderCurve: "continuous",
-    marginTop: 20,
-    padding: 16,
-    gap: 12,
-  },
-  title: { color: colors.text.primary, fontSize: 18, fontWeight: "700" },
-  label: { color: colors.text.primary, fontSize: 14, fontWeight: "600" },
-  detail: { color: colors.text.muted, fontSize: 12, lineHeight: 19 },
   row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    borderTopColor: colors.border.subtle,
-    borderTopWidth: 1,
-    paddingTop: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border.subtle,
   },
-  rowContent: { flex: 1, gap: 4 },
-  diagnostics: { gap: 8 },
-  busyStatus: { flexDirection: "row", alignItems: "center", gap: 8 },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  button: {
-    backgroundColor: colors.surface.raised,
-    borderColor: colors.border.subtle,
-    borderWidth: 1,
-    borderRadius: 10,
-    borderCurve: "continuous",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    minHeight: 44,
-    justifyContent: "center",
-  },
-  disabled: { opacity: 0.5 },
 }));
 
 export function ClientCacheSettingsPanel({
@@ -74,11 +42,9 @@ export function ClientCacheSettingsPanel({
       cache,
       covers: getMobileMediaCache(),
       pages: getMobilePageImageCache(),
-      diagnostics: getMobileClientCacheDiagnostics(),
     },
   );
   const confirmation = useRef<AbortController | null>(null);
-  const [advanced, setAdvanced] = useState(false);
   useEffect(() => {
     const unsubscribe = cache.subscribe((change) => {
       if (change.kind === "scope") confirmation.current?.abort();
@@ -106,12 +72,10 @@ export function ClientCacheSettingsPanel({
   return (
     <ClientCacheSettingsPanelView
       data={data}
-      advanced={advanced}
       onRefresh={() => {
         void actions.refresh();
       }}
       onClear={clear}
-      onToggleAdvanced={() => setAdvanced((current) => !current)}
     />
   );
 }
@@ -122,74 +86,60 @@ export type ClientCacheSettingsViewData = ReturnType<
 
 export function ClientCacheSettingsPanelView({
   data,
-  advanced,
   onRefresh,
   onClear,
-  onToggleAdvanced,
 }: {
   data: ClientCacheSettingsViewData;
-  advanced: boolean;
   onRefresh: () => void;
   onClear: (target: ClientCacheClearTarget) => void;
-  onToggleAdvanced: () => void;
 }) {
   const themed = useThemedStyles(styles);
   const { colors } = useMobileTheme();
   const { t, formatter } = useI18n();
   const busy = data.busy !== null;
-  const busyCategory = data.busy
-    ? t(CLIENT_CACHE_CATEGORY_MESSAGES[data.busy])
-    : null;
-  const button = (
-    label: string,
-    onPress: () => void,
-    disabled = false,
-    accessibilityLabel = label,
-  ) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[themed.button, disabled ? themed.disabled : null]}
-    >
-      <Text style={themed.label}>{label}</Text>
-    </Pressable>
-  );
   return (
-    <View style={themed.section} testID="settings-client-cache">
-      <Text accessibilityRole="header" style={themed.title}>
+    <View className="mb-8" testID="settings-client-cache">
+      <Text
+        accessibilityRole="header"
+        className="text-text-primary text-lg font-serif font-bold mb-4"
+      >
         {t("settings:clientCache.title")}
       </Text>
-      <Text style={themed.detail}>{t("settings:clientCache.description")}</Text>
-      <Text style={themed.detail}>
-        {t("settings:clientCache.budgetDescription")}
-      </Text>
-      <View style={themed.actions}>
-        {button(
-          data.status === "loading"
-            ? t("common:status.loading")
-            : t("common:actions.refresh"),
-          onRefresh,
-          busy || data.status === "loading",
-        )}
-        {button(
-          t("settings:clientCache.clearAll"),
-          () => onClear("all"),
-          busy || data.rows.length === 0,
-        )}
-      </View>
-      {busyCategory ? (
-        <View accessibilityLiveRegion="polite" style={themed.busyStatus}>
-          <ActivityIndicator size="small" color={colors.text.muted} />
-          <Text style={themed.detail}>
-            {t("common:status.loading")} · {busyCategory}
+      <View className="flex-row items-center gap-3 py-4" style={themed.row}>
+        <Database size={20} color={colors.text.muted} />
+        <View className="flex-1">
+          <Text className="text-text-primary font-medium">
+            {t("settings:clientCache.categories.all")}
+          </Text>
+          <Text className="text-text-muted text-xs leading-5 mt-1">
+            {t("settings:clientCache.usage", {
+              used:
+                data.totalUsedBytes === null
+                  ? t(
+                      data.status === "loading"
+                        ? "common:status.loading"
+                        : "settings:clientCache.unknown",
+                    )
+                  : formatter.formatFileSize(data.totalUsedBytes),
+              limit: formatter.formatFileSize(data.totalLimitBytes),
+            })}
           </Text>
         </View>
-      ) : null}
+        <SettingsActionButton
+          accessibilityLabel={t("settings:clientCache.clearAll")}
+          disabled={data.status === "loading" && data.rows.length === 0}
+          label={t("common:actions.clear")}
+          loading={busy}
+          onPress={() => onClear("all")}
+          size="sm"
+          variant="secondary"
+        />
+      </View>
       {data.feedback ? (
-        <Text accessibilityLiveRegion="polite" style={themed.detail}>
+        <Text
+          accessibilityLiveRegion="polite"
+          className="text-text-muted text-xs leading-5 mt-3"
+        >
           {t(
             data.feedback === "cleared"
               ? "settings:clientCache.cleared"
@@ -198,58 +148,21 @@ export function ClientCacheSettingsPanelView({
         </Text>
       ) : null}
       {data.status === "unavailable" ? (
-        <Text accessibilityLiveRegion="polite" style={themed.detail}>
-          {t("settings:clientCache.unavailable")}
-        </Text>
-      ) : null}
-      {data.rows.map((row) => {
-        const category = t(CLIENT_CACHE_CATEGORY_MESSAGES[row.category]);
-        return (
-          <View key={row.category} style={themed.row}>
-            <View style={themed.rowContent}>
-              <Text style={themed.label}>{category}</Text>
-              <Text style={themed.detail}>
-                {t("settings:clientCache.usage", {
-                  used: row.usage
-                    ? formatter.formatFileSize(row.usage.bytes)
-                    : t("settings:clientCache.unknown"),
-                  limit: formatter.formatFileSize(row.maxBytes),
-                })}
-              </Text>
-            </View>
-            {button(
-              t("common:actions.clear"),
-              () => onClear(row.category),
-              busy,
-              t("settings:clientCache.clearTitle", { category }),
-            )}
-          </View>
-        );
-      })}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: advanced }}
-        onPress={onToggleAdvanced}
-        style={themed.button}
-      >
-        <Text style={themed.label}>{t("settings:clientCache.advanced")}</Text>
-      </Pressable>
-      {advanced ? (
-        <View style={themed.diagnostics}>
-          <Text style={themed.detail}>
-            {t("settings:clientCache.diagnosticsDescription")}
+        <View className="mt-3 gap-2 items-start">
+          <Text
+            accessibilityLiveRegion="polite"
+            className="text-text-muted text-xs leading-5"
+          >
+            {t("settings:clientCache.unavailable")}
           </Text>
-          <Text style={themed.detail}>
-            {t("settings:clientCache.diagnostics", {
-              hits: formatter.formatNumber(data.metrics.hits),
-              misses: formatter.formatNumber(data.metrics.misses),
-              refreshes: formatter.formatNumber(data.metrics.refreshes),
-              failures: formatter.formatNumber(data.metrics.failures),
-              duration: formatter.formatNumber(data.metrics.averageReadMs, {
-                maximumFractionDigits: 1,
-              }),
-            })}
-          </Text>
+          <SettingsActionButton
+            disabled={busy}
+            icon={<RefreshCw size={14} color={colors.text.primary} />}
+            label={t("common:actions.refresh")}
+            onPress={onRefresh}
+            size="sm"
+            variant="secondary"
+          />
         </View>
       ) : null}
     </View>

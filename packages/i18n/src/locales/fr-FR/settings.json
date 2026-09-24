@@ -3,7 +3,7 @@
     "title": "Cache local",
     "description": "Contenu temporaire du compte actuel. L’effacement conserve les téléchargements, les données d’apprentissage non synchronisées et la base locale d’apprentissage.",
     "budgetDescription": "Les tailles estiment le contenu en cache, pas l’espace disque de la base de données ni du WAL. Les limites de l’appareil sont partagées entre les comptes et soumises à un plafond global.",
-    "usage": "{{used}} · limite de l’appareil {{limit}}",
+    "usage": "Ce compte : {{used}} · Limite de l’appareil : {{limit}}",
     "unknown": "Indisponible",
     "clearAll": "Vider tout le cache temporaire",
     "clearTitle": "Vider {{category}} ?",

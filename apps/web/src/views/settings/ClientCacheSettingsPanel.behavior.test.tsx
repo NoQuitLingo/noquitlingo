@@ -37,7 +37,7 @@ function setup() {
 
 it("keeps pre-release audio migration out of Desktop Settings", async () => {
   setup();
-  await screen.findByRole("button", { name: "Clear Home and library?" });
+  await screen.findByRole("button", { name: "Clear all temporary cache" });
   expect(
     screen.queryByRole("button", { name: "Link existing audio" }),
   ).not.toBeInTheDocument();
@@ -46,11 +46,15 @@ it("keeps pre-release audio migration out of Desktop Settings", async () => {
   ).not.toBeInTheDocument();
 });
 
-it("shows per-domain usage and confirms exact clear scope while keeping unrelated owners", async () => {
+it("shows the account total and clears content and covers after confirmation", async () => {
   const { invalidate, covers } = setup();
-  await screen.findByRole("button", { name: "Clear Home and library?" });
+  await screen.findByText(/This account: 1 KB · Device limit: 320 MB/);
+  expect(
+    screen.getByRole("heading", { name: "All temporary cache" }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Home and library")).not.toBeInTheDocument();
   await userEvent.click(
-    screen.getByRole("button", { name: "Clear Home and library?" }),
+    screen.getByRole("button", { name: "Clear all temporary cache" }),
   );
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getByText(/temporary images/)).toBeInTheDocument();
@@ -60,8 +64,8 @@ it("shows per-domain usage and confirms exact clear scope while keeping unrelate
   expect(invalidate).not.toHaveBeenCalled();
   await userEvent.click(within(dialog).getByRole("button", { name: "Clear" }));
   await screen.findByText(/selected temporary cache was cleared/);
-  expect(invalidate).toHaveBeenCalledWith("alice", ["navigation"]);
-  expect(covers.invalidateScope).not.toHaveBeenCalled();
+  expect(invalidate).toHaveBeenCalledWith("alice", undefined);
+  expect(covers.invalidateScope).toHaveBeenCalledWith("alice");
 });
 
 it("cancels confirmation and retires an A→B→A confirmation without clearing", async () => {
@@ -92,16 +96,15 @@ it("cancels confirmation and retires an A→B→A confirmation without clearing"
 it("shows unknown sizes instead of zero and offers refresh and safe clear retry", async () => {
   const { cache, covers } = setup();
   covers.usage.mockRejectedValue(new Error("secret token=/private/path"));
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled(),
-  );
+  await screen.findByText(/Some cache sizes could not be read/);
+  expect(screen.getByText(/This account: Unavailable/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
   await screen.findByText(/Some cache sizes could not be read/);
   expect(screen.queryByText(/secret token/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
   vi.spyOn(cache, "invalidateScope").mockResolvedValue(false);
   await userEvent.click(
-    screen.getByRole("button", { name: "Clear Dictionary lookups?" }),
+    screen.getByRole("button", { name: "Clear all temporary cache" }),
   );
   await userEvent.click(
     within(screen.getByRole("dialog")).getByRole("button", { name: "Clear" }),
@@ -109,7 +112,7 @@ it("shows unknown sizes instead of zero and offers refresh and safe clear retry"
   await screen.findByText(/Clearing could not finish/);
   await waitFor(() =>
     expect(
-      screen.getByRole("button", { name: "Clear Dictionary lookups?" }),
+      screen.getByRole("button", { name: "Clear all temporary cache" }),
     ).toBeEnabled(),
   );
 });

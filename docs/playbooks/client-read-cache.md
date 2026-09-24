@@ -411,9 +411,13 @@ page-image owners.
 ## Settings, Diagnostics, And Privacy
 
 `createClientCacheControls` reports usage and clears one captured account/domain
-lease. An A to B to A transition cancels a prepared clear. JSON-domain clearing
-also retires associated temporary raster owners, while preserving downloads,
-outboxes, playback state, and the Local-Only business database.
+lease. Settings display the current account's combined disposable cache usage
+against the sum of the device-wide JSON, cover-image, and (where available)
+page-image limits; they do not report an all-account disk footprint. The single
+Clear action retires all three owned caches for that account, including covers
+and page images. An A to B to A transition cancels a prepared clear. JSON-domain
+clearing also retires associated temporary raster owners, while preserving
+downloads, outboxes, playback state, and the Local-Only business database.
 
 Diagnostics are bounded per-domain event counters and read durations. A read
 duration may include background validation and is not a first-paint benchmark.

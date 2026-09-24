@@ -131,10 +131,29 @@ export function createClientCacheControls(
               !Object.hasOwn(CLIENT_CACHE_LIMITS.domains, category)
             )
               return false;
-            cleared = await cache.invalidateScope(
-              owner.scope!,
-              category === "all" ? undefined : [category],
-            );
+            try {
+              cleared = await cache.invalidateScope(
+                owner.scope!,
+                category === "all" ? undefined : [category],
+              );
+            } catch {
+              if (category !== "all") return false;
+              cleared = false;
+            }
+            if (category === "all") {
+              for (const images of [covers, pages]) {
+                if (!images) continue;
+                if (!owner.current()) return false;
+                try {
+                  const imageCleared = await images.invalidateScope(
+                    owner.scope!,
+                  );
+                  cleared = imageCleared && cleared;
+                } catch {
+                  cleared = false;
+                }
+              }
+            }
           }
           return cleared && owner.current();
         } catch {

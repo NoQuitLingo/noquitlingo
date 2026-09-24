@@ -30,16 +30,11 @@ const rows: ClientCacheSettingsViewData["rows"] = [
 
 const ready: ClientCacheSettingsViewData = {
   rows,
+  totalUsedBytes: 140.9 * 1024 * 1024,
+  totalLimitBytes: 576 * 1024 * 1024,
   status: "ready",
   busy: null,
   feedback: null,
-  metrics: {
-    hits: 182,
-    misses: 23,
-    refreshes: 41,
-    failures: 2,
-    averageReadMs: 18.6,
-  },
 };
 
 const meta = {
@@ -48,18 +43,13 @@ const meta = {
 
 export default meta;
 
-const view = (data: ClientCacheSettingsViewData, advanced = false) => (
-  <ClientCacheSettingsPanelView
-    data={data}
-    advanced={advanced}
-    onRefresh={noop}
-    onClear={noop}
-    onToggleAdvanced={noop}
-  />
+const view = (data: ClientCacheSettingsViewData) => (
+  <ClientCacheSettingsPanelView data={data} onRefresh={noop} onClear={noop} />
 );
 
 export const Loading = {
-  render: () => view({ ...ready, rows: [], status: "loading" }),
+  render: () =>
+    view({ ...ready, rows: [], totalUsedBytes: null, status: "loading" }),
   parameters: { theme: "light" },
 };
 
@@ -78,16 +68,12 @@ export const ReadyDark = {
   parameters: { theme: "dark" },
 };
 
-export const AdvancedDiagnostics = {
-  render: () => view(ready, true),
-  parameters: { theme: "light" },
-};
-
 export const UsageUnavailable = {
   render: () =>
     view({
       ...ready,
       status: "unavailable",
+      totalUsedBytes: null,
       rows: rows.map((row, index) =>
         index === 1 ? { ...row, usage: null } : row,
       ),
@@ -96,7 +82,7 @@ export const UsageUnavailable = {
 };
 
 export const Clearing = {
-  render: () => view({ ...ready, busy: "dictionary" }),
+  render: () => view({ ...ready, busy: "all" }),
   parameters: { theme: "light" },
 };
 
@@ -117,11 +103,6 @@ export const LoadingDark = {
 
 export const RefreshingWithSavedUsageDark = {
   ...RefreshingWithSavedUsage,
-  parameters: { theme: "dark" },
-};
-
-export const AdvancedDiagnosticsDark = {
-  ...AdvancedDiagnostics,
   parameters: { theme: "dark" },
 };
 

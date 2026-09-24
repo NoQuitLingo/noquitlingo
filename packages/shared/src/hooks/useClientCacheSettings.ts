@@ -4,8 +4,12 @@ import {
   type ClientCacheCategory,
   type ClientCacheUsageRow,
 } from "../clientCache/controls";
-import type { createClientCacheDiagnostics } from "../clientCache/diagnostics";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
+import { CLIENT_CACHE_LIMITS } from "../clientCache/policies";
+import {
+  MEDIA_CACHE_LIMITS,
+  PAGE_IMAGE_CACHE_LIMITS,
+} from "../clientCache/media/types";
 import type { MediaReadCache } from "../clientCache/media/mediaReadCache";
 
 export type ClientCacheClearTarget = ClientCacheCategory | "all";
@@ -13,10 +17,6 @@ export interface ClientCacheSettingsOwners {
   cache: ClientReadCache;
   covers?: Pick<MediaReadCache, "usage" | "invalidateScope">;
   pages?: Pick<MediaReadCache, "usage" | "invalidateScope">;
-  diagnostics?: Pick<
-    ReturnType<typeof createClientCacheDiagnostics>,
-    "snapshot"
-  >;
 }
 type Status = "loading" | "ready" | "unavailable";
 
@@ -26,7 +26,6 @@ export function useClientCacheSettings({
   cache,
   covers,
   pages,
-  diagnostics,
 }: ClientCacheSettingsOwners) {
   const controls = useRef<ReturnType<typeof createClientCacheControls> | null>(
     null,
@@ -38,13 +37,6 @@ export function useClientCacheSettings({
   const [status, setStatus] = useState<Status>("loading");
   const [busy, setBusy] = useState<ClientCacheClearTarget | null>(null);
   const [feedback, setFeedback] = useState<"cleared" | "failed" | null>(null);
-  const [metrics, setMetrics] = useState({
-    hits: 0,
-    misses: 0,
-    refreshes: 0,
-    failures: 0,
-    averageReadMs: 0,
-  });
 
   const refresh = useCallback(async () => {
     const owner = controls.current;
@@ -63,35 +55,12 @@ export function useClientCacheSettings({
       setStatus(
         result.rows.some((row) => row.usage === null) ? "unavailable" : "ready",
       );
-      const counters = Object.values(diagnostics?.snapshot() ?? {});
-      const count = counters.reduce((sum, value) => sum + value.readCount, 0);
-      setMetrics({
-        hits: counters.reduce(
-          (sum, value) => sum + value.events.hit + value.events["stale-hit"],
-          0,
-        ),
-        misses: counters.reduce((sum, value) => sum + value.events.miss, 0),
-        refreshes: counters.reduce(
-          (sum, value) => sum + value.events.revalidate,
-          0,
-        ),
-        failures: counters.reduce(
-          (sum, value) => sum + value.events["storage-failure"],
-          0,
-        ),
-        averageReadMs: count
-          ? counters.reduce(
-              (sum, value) => sum + value.averageReadMs * value.readCount,
-              0,
-            ) / count
-          : 0,
-      });
     } catch {
       if (!current()) return;
       setRows([]);
       setStatus("unavailable");
     }
-  }, [diagnostics]);
+  }, []);
 
   useEffect(() => {
     const owner = createClientCacheControls(cache, covers, pages);
@@ -146,8 +115,19 @@ export function useClientCacheSettings({
     [refresh],
   );
 
+  // Domain budgets share one JSON limit; image caches have separate limits.
+  // Usage is scoped to the current account, while limits are device-wide.
+  const totalLimitBytes =
+    CLIENT_CACHE_LIMITS.maxBytes +
+    (covers ? MEDIA_CACHE_LIMITS.maxBytes : 0) +
+    (pages ? PAGE_IMAGE_CACHE_LIMITS.maxBytes : 0);
+  const totalUsedBytes =
+    rows.length > 0 && rows.every((row) => row.usage !== null)
+      ? rows.reduce((sum, row) => sum + (row.usage?.bytes ?? 0), 0)
+      : null;
+
   return {
-    data: { rows, status, busy, feedback, metrics },
+    data: { rows, status, busy, feedback, totalLimitBytes, totalUsedBytes },
     actions: { refresh, clear },
   };
 }

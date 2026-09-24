@@ -394,9 +394,15 @@ describe("SettingsPage Storybook opener", () => {
   it("groups settings by the shared settings information architecture", async () => {
     renderSettingsPage();
 
-    expect(await screen.findByText("App & UI")).toBeInTheDocument();
-    expect(screen.getByText("Learning")).toBeInTheDocument();
-    expect(screen.getByText("Content & Playback")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "App & UI" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Learning" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Content & Playback" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "System" })).toBeInTheDocument();
     expect(screen.queryByText("General Preferences")).not.toBeInTheDocument();
     expect(screen.queryByText("Podcast Defaults")).not.toBeInTheDocument();
@@ -405,7 +411,9 @@ describe("SettingsPage Storybook opener", () => {
   it("places key settings under the shared groups", async () => {
     renderSettingsPage();
 
-    expect(await screen.findByText("App & UI")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "App & UI" }),
+    ).toBeInTheDocument();
 
     const appAndUi = sectionNamed("App & UI");
     expect(appAndUi.getByText("Appearance")).toBeInTheDocument();
@@ -457,6 +465,75 @@ describe("SettingsPage Storybook opener", () => {
     await user.click(await screen.findByRole("button", { name: "Dark" }));
 
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith("theme", "dark");
+  });
+
+  it("navigates desktop settings and tracks the section under the scroll anchor", async () => {
+    const user = userEvent.setup();
+    const { container } = renderSettingsPage();
+    const nav = await screen.findByRole("navigation", { name: "Settings" });
+    const scroll = container.querySelector<HTMLElement>(
+      ".overscroll-y-contain",
+    )!;
+    const positions = [0, 140, 300, 450, 770, 960, 1400, 1700];
+    const sections = container.querySelectorAll<HTMLElement>(
+      "[data-settings-section]",
+    );
+    expect(sections).toHaveLength(positions.length);
+    Object.defineProperties(scroll, {
+      clientHeight: { configurable: true, value: 600 },
+      scrollHeight: { configurable: true, value: 2200 },
+    });
+    vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue({
+      top: 80,
+    } as DOMRect);
+    sections.forEach((section, index) => {
+      vi.spyOn(section, "getBoundingClientRect").mockImplementation(
+        () => ({ top: 80 + positions[index] - scroll.scrollTop }) as DOMRect,
+      );
+    });
+    const scrollTo = vi.fn(({ top }: ScrollToOptions) => {
+      scroll.scrollTop = top ?? 0;
+      fireEvent.scroll(scroll);
+    });
+    Object.defineProperty(scroll, "scrollTo", { configurable: true, value: scrollTo });
+
+    await user.click(within(nav).getByRole("button", { name: "Dictionaries" }));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 936, behavior: "instant" });
+    await waitFor(() =>
+      expect(
+        within(nav).getByRole("button", { name: "Dictionaries" }),
+      ).toHaveAttribute("aria-current", "location"),
+    );
+
+    scroll.scrollTop = 780;
+    fireEvent.scroll(scroll);
+    await waitFor(() =>
+      expect(
+        within(nav).getByRole("button", { name: "Shared Wordbooks" }),
+      ).toHaveAttribute("aria-current", "location"),
+    );
+    expect(
+      within(nav).getByRole("button", { name: "Dictionaries" }),
+    ).not.toHaveAttribute("aria-current");
+
+    scroll.scrollTop = 1600;
+    fireEvent.scroll(scroll);
+    await waitFor(() =>
+      expect(
+        within(nav).getByRole("button", { name: "System" }),
+      ).toHaveAttribute("aria-current", "location"),
+    );
+  });
+
+  it("keeps the category index on mobile without a desktop sidebar", () => {
+    setSettingsViewport(true);
+    renderSettingsPage();
+    expect(
+      screen.queryByRole("navigation", { name: "Settings" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Preferences/ }),
+    ).toBeInTheDocument();
   });
 
   it("keeps long desktop language lists collapsed into dropdowns", async () => {

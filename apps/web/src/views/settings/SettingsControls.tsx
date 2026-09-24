@@ -7,14 +7,16 @@ interface SettingsSectionProps {
   title: string;
   icon: ComponentType<{ className?: string }>;
   children: ReactNode;
+  navigationId?: string;
 }
 
 export const SettingsSection = ({
   title,
   icon: Icon,
   children,
+  navigationId,
 }: SettingsSectionProps) => (
-  <section className="py-2 sm:py-3">
+  <section className="py-2 sm:py-3" data-settings-section={navigationId}>
     <h2 className="mb-5 sm:mb-8 flex items-center gap-2.5 sm:gap-3 text-lg sm:text-xl font-serif font-bold text-text-primary">
       <Icon className="h-4 w-4 shrink-0 text-action-primary-bg sm:h-5 sm:w-5" />
       {title}

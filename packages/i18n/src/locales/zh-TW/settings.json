@@ -3,7 +3,7 @@
     "title": "本機快取",
     "description": "目前帳號的暫存內容。清除會保留下載、尚未同步的學習紀錄和本機業務資料庫。",
     "budgetDescription": "容量為快取內容的估算值，不等於資料庫或 WAL 的磁碟用量。裝置預算由所有帳號共用，並受總容量上限約束。",
-    "usage": "{{used}} · 裝置預算 {{limit}}",
+    "usage": "此帳號佔用 {{used}} · 裝置上限 {{limit}}",
     "unknown": "暫時無法取得",
     "clearAll": "清除全部暫存快取",
     "clearTitle": "清除{{category}}？",

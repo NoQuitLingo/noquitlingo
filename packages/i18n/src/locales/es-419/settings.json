@@ -3,7 +3,7 @@
     "title": "Caché local",
     "description": "Contenido temporal de la cuenta actual. Al borrarlo se conservan las descargas, los registros de aprendizaje sin sincronizar y la base de datos local de aprendizaje.",
     "budgetDescription": "Los tamaños estiman el contenido en caché, no el espacio de la base de datos ni del WAL. Todas las cuentas comparten los límites del dispositivo, sujetos también a un límite total.",
-    "usage": "{{used}} · límite del dispositivo {{limit}}",
+    "usage": "Esta cuenta: {{used}} · Límite del dispositivo: {{limit}}",
     "unknown": "No disponible",
     "clearAll": "Borrar toda la caché temporal",
     "clearTitle": "¿Borrar {{category}}?",

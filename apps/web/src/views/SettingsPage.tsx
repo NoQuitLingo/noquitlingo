@@ -132,6 +132,20 @@ type MobileSettingsGroup =
   | "podcast"
   | "backend";
 
+const DESKTOP_SETTINGS_SECTIONS = [
+  { id: "account", labelKey: "settings:web.accountSettings" },
+  { id: "preferences", labelKey: "settings:screen.groups.appUi" },
+  { id: "cache", labelKey: "settings:clientCache.title" },
+  { id: "learning", labelKey: "settings:screen.groups.learning" },
+  { id: "wordbooks", labelKey: "settings:screen.categories.wordbooks" },
+  { id: "dictionaries", labelKey: "settings:screen.categories.dictionaries" },
+  { id: "podcast", labelKey: "settings:web.podcast.sectionTitle" },
+  { id: "backend", labelKey: "settings:web.server.sectionTitle" },
+] as const;
+
+type DesktopSettingsSectionId =
+  (typeof DESKTOP_SETTINGS_SECTIONS)[number]["id"];
+
 const useIsMobileSettingsViewport = () => {
   const getSnapshot = () =>
     typeof window !== "undefined" &&
@@ -1831,6 +1845,10 @@ const SettingsPage = () => {
     string | null
   >(null);
   const isDesktopSettingsLayout = !isMobileSettingsViewport;
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const settingsContentRef = useRef<HTMLDivElement>(null);
+  const [activeDesktopSection, setActiveDesktopSection] =
+    useState<DesktopSettingsSectionId>("account");
   const dictionarySortSensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -1845,6 +1863,76 @@ const SettingsPage = () => {
       setMobileSettingsGroup(null);
     }
   }, [isMobileSettingsViewport]);
+
+  useEffect(() => {
+    if (!isDesktopSettingsLayout) return;
+    const scrollContainer = scrollContainerRef.current;
+    const content = settingsContentRef.current;
+    if (!scrollContainer || !content) return;
+
+    const sections = Array.from(
+      content.querySelectorAll<HTMLElement>("[data-settings-section]"),
+    );
+    let frame = 0;
+    const updateActiveSection = () => {
+      frame = 0;
+      const anchor = scrollContainer.getBoundingClientRect().top + 32;
+      let active = sections[0];
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top <= anchor) active = section;
+        else break;
+      }
+      if (
+        scrollContainer.scrollHeight > scrollContainer.clientHeight &&
+        scrollContainer.scrollHeight -
+          scrollContainer.clientHeight -
+          scrollContainer.scrollTop <=
+          2
+      ) {
+        active = sections[sections.length - 1];
+      }
+      const id = active?.dataset.settingsSection as
+        DesktopSettingsSectionId | undefined;
+      if (id) setActiveDesktopSection(id);
+    };
+    const scheduleUpdate = () => {
+      if (!frame) frame = window.requestAnimationFrame(updateActiveSection);
+    };
+
+    scrollContainer.addEventListener("scroll", scheduleUpdate, {
+      passive: true,
+    });
+    window.addEventListener("resize", scheduleUpdate);
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(scheduleUpdate)
+        : null;
+    observer?.observe(content);
+    scheduleUpdate();
+    return () => {
+      scrollContainer.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+      observer?.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [isDesktopSettingsLayout]);
+
+  const jumpToDesktopSection = (id: DesktopSettingsSectionId) => {
+    const scrollContainer = scrollContainerRef.current;
+    const target = Array.from(
+      settingsContentRef.current?.querySelectorAll<HTMLElement>(
+        "[data-settings-section]",
+      ) ?? [],
+    ).find((section) => section.dataset.settingsSection === id);
+    if (!scrollContainer || !target) return;
+    const top =
+      scrollContainer.scrollTop +
+      target.getBoundingClientRect().top -
+      scrollContainer.getBoundingClientRect().top -
+      24;
+    scrollContainer.scrollTo({ top, behavior: "instant" });
+    setActiveDesktopSection(id);
+  };
 
   const showSettingsGroup = (group: MobileSettingsGroup) =>
     isDesktopSettingsLayout || mobileSettingsGroup === group;
@@ -2063,7 +2151,10 @@ const SettingsPage = () => {
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
       <AppTopNav activeTab="settings" />
-      <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
+      <div
+        ref={scrollContainerRef}
+        className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain"
+      >
         {/* Background Ambience */}
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas lg:hidden" />
         <div className="fixed inset-0 opacity-30 pointer-events-none lg:hidden">
@@ -2078,8 +2169,42 @@ const SettingsPage = () => {
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
-          <div className="space-y-8 animate-in slide-in-from-bottom-10 duration-700">
+        <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:max-w-5xl md:p-12 md:pb-12 md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:items-start md:gap-8">
+          {isDesktopSettingsLayout ? (
+            <nav
+              aria-label={t("settings:screen.title")}
+              className="sticky top-6 hidden max-h-[calc(100dvh-var(--lumoralingo-titlebar-height,0px)-9rem)] overflow-y-auto border-e border-border pe-3 md:block"
+            >
+              <p className="mb-3 ps-3 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                {t("settings:screen.title")}
+              </p>
+              <div className="space-y-1">
+                {DESKTOP_SETTINGS_SECTIONS.map(({ id, labelKey }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => jumpToDesktopSection(id)}
+                    aria-current={
+                      activeDesktopSection === id ? "location" : undefined
+                    }
+                    className={`block w-full rounded-e-md border-s-2 px-3 py-2 text-start text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                      id === "wordbooks" || id === "dictionaries" ? "ps-5" : ""
+                    } ${
+                      activeDesktopSection === id
+                        ? "border-action-primary-bg bg-surface-raised text-text-primary font-semibold"
+                        : "border-transparent text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                    }`}
+                  >
+                    {t(labelKey)}
+                  </button>
+                ))}
+              </div>
+            </nav>
+          ) : null}
+          <div
+            ref={settingsContentRef}
+            className="min-w-0 space-y-8 animate-in slide-in-from-bottom-10 duration-700"
+          >
             {isMobileSettingsViewport && !mobileSettingsGroup
               ? renderMobileSettingsIndex()
               : null}
@@ -2089,6 +2214,7 @@ const SettingsPage = () => {
 
             {showSettingsGroup("account") ? (
               <SettingsSection
+                navigationId="account"
                 title={
                   isDesktopSettingsLayout
                     ? t("settings:web.accountSettings")
@@ -2102,6 +2228,7 @@ const SettingsPage = () => {
 
             {showSettingsGroup("preferences") ? (
               <SettingsSection
+                navigationId="preferences"
                 title={
                   isDesktopSettingsLayout
                     ? t("settings:screen.groups.appUi")
@@ -2156,11 +2283,14 @@ const SettingsPage = () => {
             ) : null}
 
             {showSettingsGroup("preferences") ? (
-              <ClientCacheSettingsPanel />
+              <div data-settings-section="cache">
+                <ClientCacheSettingsPanel />
+              </div>
             ) : null}
 
             {showLearningSection ? (
               <SettingsSection
+                navigationId="learning"
                 title={learningSectionTitle}
                 icon={learningSectionIcon}
               >
@@ -2277,22 +2407,107 @@ const SettingsPage = () => {
                     </SettingsRow>
                   </>
                 ) : null}
+                {showLearningRows ? (
+                  <>
+                    <SettingsRow
+                      title={t("settings:web.learning.shortcutTitle")}
+                      description={t(
+                        "settings:web.learning.shortcutDescription",
+                      )}
+                    >
+                      <Select
+                        options={KEYMAP_OPTIONS}
+                        value={settings.podcastKeymapMode || "vim"}
+                        getOptionLabel={getKeymapLabel}
+                        onChange={(val) =>
+                          updateSetting(
+                            "podcastKeymapMode",
+                            val === "vim" ? "vim" : "standard",
+                          )
+                        }
+                      />
+                    </SettingsRow>
+
+                    <SettingsRow
+                      title={t("settings:learning.replayAfterMark")}
+                      description={t("settings:web.learning.replayDescription")}
+                    >
+                      <Select
+                        options={REPLAY_COUNT_OPTIONS}
+                        value={settings.unclearMarkAutoReplayCount ?? 2}
+                        mode="dropdown"
+                        getOptionLabel={getReplayCountLabel}
+                        onChange={(val) =>
+                          updateSetting(
+                            "unclearMarkAutoReplayCount",
+                            typeof val === "number" ? val : 2,
+                          )
+                        }
+                      />
+                    </SettingsRow>
+
+                    <SettingsRow
+                      title={t("settings:learning.revealContext")}
+                      description={t("settings:web.learning.revealDescription")}
+                      layout="inline"
+                    >
+                      <Toggle
+                        value={
+                          settings.unclearMarkRevealContextOnFinalReplay ?? true
+                        }
+                        onChange={(val) =>
+                          updateSetting(
+                            "unclearMarkRevealContextOnFinalReplay",
+                            val,
+                          )
+                        }
+                      />
+                    </SettingsRow>
+
+                    <SettingsRow
+                      title={t("settings:web.learning.transcriptOnDemandTitle")}
+                      description={t(
+                        "settings:web.learning.transcriptOnDemandDescription",
+                      )}
+                      layout="inline"
+                    >
+                      <Toggle
+                        value={
+                          settings.focusListeningTranscriptRevealOnDemand ??
+                          true
+                        }
+                        onChange={(val) =>
+                          updateSetting(
+                            "focusListeningTranscriptRevealOnDemand",
+                            val,
+                          )
+                        }
+                      />
+                    </SettingsRow>
+                  </>
+                ) : null}
                 {showWordbookRows ? (
-                  <WordbookManagerPanel
-                    mode={isDesktopSettingsLayout ? "desktop" : "mobile"}
-                    wordbooks={wordbooks}
-                    message={
-                      wordbookMessage ? formatMessage(wordbookMessage) : ""
+                  <div
+                    data-settings-section={
+                      isDesktopSettingsLayout ? "wordbooks" : undefined
                     }
-                    importBusy={wordbookImportBusy}
-                    refreshBusy={wordbookRefreshBusy}
-                    toggleBusy={wordbookBusy}
-                    deleteBusy={wordbookDeleteBusy}
-                    onImportFile={handleImportWordbookFile}
-                    onRefresh={handleRefreshWordbooks}
-                    onToggleActive={handleToggleActiveWordbook}
-                    onRequestDelete={setWordbookDeleteTarget}
-                  />
+                  >
+                    <WordbookManagerPanel
+                      mode={isDesktopSettingsLayout ? "desktop" : "mobile"}
+                      wordbooks={wordbooks}
+                      message={
+                        wordbookMessage ? formatMessage(wordbookMessage) : ""
+                      }
+                      importBusy={wordbookImportBusy}
+                      refreshBusy={wordbookRefreshBusy}
+                      toggleBusy={wordbookBusy}
+                      deleteBusy={wordbookDeleteBusy}
+                      onImportFile={handleImportWordbookFile}
+                      onRefresh={handleRefreshWordbooks}
+                      onToggleActive={handleToggleActiveWordbook}
+                      onRequestDelete={setWordbookDeleteTarget}
+                    />
+                  </div>
                 ) : null}
                 {showDictionaryRows && !isDesktopSettingsLayout ? (
                   <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
@@ -2321,7 +2536,7 @@ const SettingsPage = () => {
                   </div>
                 ) : null}
                 {showDictionaryRows && isDesktopSettingsLayout ? (
-                  <>
+                  <div data-settings-section="dictionaries">
                     <SettingsRow
                       title={t("settings:web.dictionary.activeTitle")}
                       description={t(
@@ -2420,93 +2635,15 @@ const SettingsPage = () => {
                       onCancel={handleCancelDictionaryImportJob}
                       onRetry={handleRetryDictionaryImportJob}
                     />
-                  </>
+                  </div>
                 ) : null}
 
-                {showLearningRows ? (
-                  <>
-                    <SettingsRow
-                      title={t("settings:web.learning.shortcutTitle")}
-                      description={t(
-                        "settings:web.learning.shortcutDescription",
-                      )}
-                    >
-                      <Select
-                        options={KEYMAP_OPTIONS}
-                        value={settings.podcastKeymapMode || "vim"}
-                        getOptionLabel={getKeymapLabel}
-                        onChange={(val) =>
-                          updateSetting(
-                            "podcastKeymapMode",
-                            val === "vim" ? "vim" : "standard",
-                          )
-                        }
-                      />
-                    </SettingsRow>
-
-                    <SettingsRow
-                      title={t("settings:learning.replayAfterMark")}
-                      description={t("settings:web.learning.replayDescription")}
-                    >
-                      <Select
-                        options={REPLAY_COUNT_OPTIONS}
-                        value={settings.unclearMarkAutoReplayCount ?? 2}
-                        mode="dropdown"
-                        getOptionLabel={getReplayCountLabel}
-                        onChange={(val) =>
-                          updateSetting(
-                            "unclearMarkAutoReplayCount",
-                            typeof val === "number" ? val : 2,
-                          )
-                        }
-                      />
-                    </SettingsRow>
-
-                    <SettingsRow
-                      title={t("settings:learning.revealContext")}
-                      description={t("settings:web.learning.revealDescription")}
-                      layout="inline"
-                    >
-                      <Toggle
-                        value={
-                          settings.unclearMarkRevealContextOnFinalReplay ?? true
-                        }
-                        onChange={(val) =>
-                          updateSetting(
-                            "unclearMarkRevealContextOnFinalReplay",
-                            val,
-                          )
-                        }
-                      />
-                    </SettingsRow>
-
-                    <SettingsRow
-                      title={t("settings:web.learning.transcriptOnDemandTitle")}
-                      description={t(
-                        "settings:web.learning.transcriptOnDemandDescription",
-                      )}
-                      layout="inline"
-                    >
-                      <Toggle
-                        value={
-                          settings.focusListeningTranscriptRevealOnDemand ??
-                          true
-                        }
-                        onChange={(val) =>
-                          updateSetting(
-                            "focusListeningTranscriptRevealOnDemand",
-                            val,
-                          )
-                        }
-                      />
-                    </SettingsRow>
-                  </>
-                ) : null}
               </SettingsSection>
             ) : null}
 
             {showSettingsGroup("podcast") ? (
               <SettingsSection
+                navigationId="podcast"
                 title={
                   isDesktopSettingsLayout
                     ? t("settings:web.podcast.sectionTitle")
@@ -2570,6 +2707,7 @@ const SettingsPage = () => {
 
             {showSettingsGroup("backend") ? (
               <SettingsSection
+                navigationId="backend"
                 title={
                   isDesktopSettingsLayout
                     ? t("settings:web.server.sectionTitle")

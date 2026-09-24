@@ -31,17 +31,23 @@ function setup() {
 }
 beforeEach(() => confirm.mockReset());
 
-it("clears only the chosen image owner after native confirmation", async () => {
+it("shows the total and clears content and pages after native confirmation", async () => {
   const { pages, invalidate } = setup();
-  await screen.findByRole("button", { name: "Clear Page images?" });
+  await screen.findByText(/This account: 2 KB · Device limit: 448 MB/);
+  expect(screen.getByText("All temporary cache")).toBeTruthy();
+  expect(screen.queryByText("Page images")).toBeNull();
   confirm.mockResolvedValue(true);
-  fireEvent.press(screen.getByRole("button", { name: "Clear Page images?" }));
+  fireEvent.press(
+    screen.getByRole("button", { name: "Clear all temporary cache" }),
+  );
   await screen.findByText(/selected temporary cache was cleared/);
   expect(pages.invalidateScope).toHaveBeenCalledWith("alice");
-  expect(invalidate).not.toHaveBeenCalled();
+  expect(invalidate).toHaveBeenCalledWith("alice", undefined);
   expect(confirm).toHaveBeenCalledWith(
     expect.objectContaining({
-      message: expect.objectContaining({ id: "settings:clientCache.confirm" }),
+      message: expect.objectContaining({
+        id: "settings:clientCache.confirmImages",
+      }),
     }),
   );
 });
@@ -55,9 +61,9 @@ it("aborts an old account confirmation and ignores a late native acceptance", as
         accept = resolve;
       }),
   );
-  await screen.findByRole("button", { name: "Clear Dictionary lookups?" });
+  await screen.findByRole("button", { name: "Clear all temporary cache" });
   fireEvent.press(
-    screen.getByRole("button", { name: "Clear Dictionary lookups?" }),
+    screen.getByRole("button", { name: "Clear all temporary cache" }),
   );
   const signal = confirm.mock.calls[0][0].signal;
   await act(async () => {
@@ -74,16 +80,20 @@ it("keeps a direct retry when clearing fails and never renders raw errors", asyn
   const { pages } = setup();
   pages.invalidateScope.mockRejectedValue(new Error("token secret /private"));
   confirm.mockResolvedValue(true);
-  await screen.findByRole("button", { name: "Clear Page images?" });
-  fireEvent.press(screen.getByRole("button", { name: "Clear Page images?" }));
+  await screen.findByRole("button", { name: "Clear all temporary cache" });
+  fireEvent.press(
+    screen.getByRole("button", { name: "Clear all temporary cache" }),
+  );
   await screen.findByText(/Clearing could not finish/);
   expect(screen.queryByText(/token secret/)).toBeNull();
   await waitFor(() =>
     expect(
-      screen.getByRole("button", { name: "Clear Page images?" }),
+      screen.getByRole("button", { name: "Clear all temporary cache" }),
     ).toBeEnabled(),
   );
   pages.invalidateScope.mockResolvedValue(true);
-  fireEvent.press(screen.getByRole("button", { name: "Clear Page images?" }));
+  fireEvent.press(
+    screen.getByRole("button", { name: "Clear all temporary cache" }),
+  );
   await screen.findByText(/selected temporary cache was cleared/);
 });

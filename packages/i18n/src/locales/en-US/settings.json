@@ -3,7 +3,7 @@
     "title": "Local cache",
     "description": "Temporary content for the current account. Downloads, unsynced learning records and the local learning database are kept when clearing.",
     "budgetDescription": "Sizes estimate cached content, not database or WAL disk space. Device budgets are shared across accounts and also subject to an overall limit.",
-    "usage": "{{used}} · device budget {{limit}}",
+    "usage": "This account: {{used}} · Device limit: {{limit}}",
     "unknown": "Unavailable",
     "clearAll": "Clear all temporary cache",
     "clearTitle": "Clear {{category}}?",

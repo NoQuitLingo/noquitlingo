@@ -50,6 +50,34 @@ it("reports only the active account's selected domain and both image owners", as
   controls.dispose();
   cache.dispose();
 });
+it("clears all disposable content and both image stores for the captured account", async () => {
+  const { cache, controls, images, pages } = setup();
+  pages.invalidateScope.mockResolvedValue(true);
+  await cache.read(resource("navigation", "home"));
+  cache.setScope("bob");
+  await cache.read(resource("navigation", "other account"));
+  cache.setScope("alice");
+
+  expect(await controls.prepareClear("all")()).toBe(true);
+  expect((await cache.usage("alice")).entries).toBe(0);
+  expect((await cache.usage("bob")).entries).toBe(1);
+  expect(images.invalidateScope).toHaveBeenCalledWith("alice");
+  expect(pages.invalidateScope).toHaveBeenCalledWith("alice");
+  controls.dispose();
+  cache.dispose();
+});
+
+it("reports partial cleanup failure after attempting both image stores", async () => {
+  const { cache, controls, images, pages } = setup();
+  images.invalidateScope.mockResolvedValue(false);
+  pages.invalidateScope.mockResolvedValue(true);
+  expect(await controls.prepareClear("all")()).toBe(false);
+  expect(images.invalidateScope).toHaveBeenCalledWith("alice");
+  expect(pages.invalidateScope).toHaveBeenCalledWith("alice");
+  controls.dispose();
+  cache.dispose();
+});
+
 it("keeps other domains/accounts and distinguishes failed image cleanup from success", async () => {
   const { cache, controls, images } = setup();
   await cache.read(resource("navigation", "home"));

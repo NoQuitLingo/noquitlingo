@@ -9,12 +9,8 @@ import {
   type ClientCacheSettingsOwners,
 } from "@lumoralingo/shared";
 import { ConfirmDialog, DialogButton } from "../../components/ui/Dialog";
-import {
-  getWebClientCache,
-  getWebClientCacheDiagnostics,
-  getWebMediaCache,
-} from "../../lib/webClientCache";
-import { SettingsSection } from "./SettingsControls";
+import { getWebClientCache, getWebMediaCache } from "../../lib/webClientCache";
+import { SettingsRow, SettingsSection } from "./SettingsControls";
 
 export function ClientCacheSettingsPanel({
   owners,
@@ -25,12 +21,10 @@ export function ClientCacheSettingsPanel({
     owners ?? {
       cache: getWebClientCache(),
       covers: getWebMediaCache(),
-      diagnostics: getWebClientCacheDiagnostics(),
     },
   );
   const [confirmation, setConfirmation] =
     useState<ClientCacheClearTarget | null>(null);
-  const [advanced, setAdvanced] = useState(false);
   const resolveConfirmation = useRef<((value: boolean) => void) | null>(null);
   const settle = (value: boolean) => {
     resolveConfirmation.current?.(value);
@@ -59,12 +53,10 @@ export function ClientCacheSettingsPanel({
     <ClientCacheSettingsPanelView
       data={data}
       confirmation={confirmation}
-      advanced={advanced}
       onRefresh={() => {
         void actions.refresh();
       }}
       onClear={clear}
-      onToggleAdvanced={() => setAdvanced((current) => !current)}
       onCancelConfirmation={() => settle(false)}
       onConfirm={() => settle(true)}
     />
@@ -78,65 +70,58 @@ export type ClientCacheSettingsViewData = ReturnType<
 export function ClientCacheSettingsPanelView({
   data,
   confirmation,
-  advanced,
   onRefresh,
   onClear,
-  onToggleAdvanced,
   onCancelConfirmation,
   onConfirm,
 }: {
   data: ClientCacheSettingsViewData;
   confirmation: ClientCacheClearTarget | null;
-  advanced: boolean;
   onRefresh: () => void;
   onClear: (target: ClientCacheClearTarget) => void;
-  onToggleAdvanced: () => void;
   onCancelConfirmation: () => void;
   onConfirm: () => void;
 }) {
   const { t, formatter } = useI18n();
   const busy = data.busy !== null;
-  const busyCategory = data.busy
-    ? t(CLIENT_CACHE_CATEGORY_MESSAGES[data.busy])
-    : null;
   const category = confirmation
     ? t(CLIENT_CACHE_CATEGORY_MESSAGES[confirmation])
     : "";
   return (
     <SettingsSection title={t("settings:clientCache.title")} icon={Database}>
-      <p className="text-sm leading-relaxed text-text-muted">
-        {t("settings:clientCache.description")}
-      </p>
-      <p className="text-xs leading-relaxed text-text-muted">
-        {t("settings:clientCache.budgetDescription")}
-      </p>
-      <div className="flex flex-wrap gap-3">
+      <SettingsRow
+        title={t("settings:clientCache.categories.all")}
+        description={t("settings:clientCache.usage", {
+          used:
+            data.totalUsedBytes === null
+              ? t(
+                  data.status === "loading"
+                    ? "common:status.loading"
+                    : "settings:clientCache.unknown",
+                )
+              : formatter.formatFileSize(data.totalUsedBytes),
+          limit: formatter.formatFileSize(data.totalLimitBytes),
+        })}
+      >
         <DialogButton
           variant="secondary"
-          disabled={busy || data.status === "loading"}
-          onClick={onRefresh}
-        >
-          {data.status === "loading"
-            ? t("common:status.loading")
-            : t("common:actions.refresh")}
-        </DialogButton>
-        <DialogButton
-          variant="secondary"
-          disabled={busy || data.rows.length === 0}
+          disabled={
+            busy || (data.status === "loading" && data.rows.length === 0)
+          }
           onClick={() => onClear("all")}
         >
           {t("settings:clientCache.clearAll")}
         </DialogButton>
-      </div>
+      </SettingsRow>
       <div
         role="status"
         aria-live="polite"
         className="text-sm text-text-secondary"
       >
-        {busyCategory ? (
+        {busy ? (
           <span className="flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            {t("common:status.loading")} · {busyCategory}
+            {t("common:status.loading")}
           </span>
         ) : null}
         {data.feedback
@@ -146,71 +131,15 @@ export function ClientCacheSettingsPanelView({
                 : "settings:clientCache.failure",
             )
           : null}
-        {data.status === "unavailable" ? (
-          <p>{t("settings:clientCache.unavailable")}</p>
-        ) : null}
       </div>
-      <ul className="divide-y divide-border-default">
-        {data.rows.map((row) => {
-          const label = t(CLIENT_CACHE_CATEGORY_MESSAGES[row.category]);
-          return (
-            <li
-              key={row.category}
-              className="flex flex-wrap items-center justify-between gap-3 py-3"
-            >
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-medium text-text-primary">
-                  {label}
-                </h3>
-                <p className="mt-1 text-xs text-text-muted">
-                  {t("settings:clientCache.usage", {
-                    used: row.usage
-                      ? formatter.formatFileSize(row.usage.bytes)
-                      : t("settings:clientCache.unknown"),
-                    limit: formatter.formatFileSize(row.maxBytes),
-                  })}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="rounded-lg border border-border-default bg-surface-card px-3 py-2 text-sm text-text-primary transition-colors hover:bg-surface-raisedHover disabled:opacity-50"
-                disabled={busy}
-                aria-label={t("settings:clientCache.clearTitle", {
-                  category: label,
-                })}
-                onClick={() => onClear(row.category)}
-              >
-                {t("common:actions.clear")}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <details
-        open={advanced}
-        onToggle={(event) => {
-          if (event.currentTarget.open !== advanced) onToggleAdvanced();
-        }}
-        className="text-xs leading-relaxed text-text-muted"
-      >
-        <summary className="cursor-pointer text-sm text-text-secondary">
-          {t("settings:clientCache.advanced")}
-        </summary>
-        <p className="mt-2">
-          {t("settings:clientCache.diagnosticsDescription")}
-        </p>
-        <p className="mt-2">
-          {t("settings:clientCache.diagnostics", {
-            hits: formatter.formatNumber(data.metrics.hits),
-            misses: formatter.formatNumber(data.metrics.misses),
-            refreshes: formatter.formatNumber(data.metrics.refreshes),
-            failures: formatter.formatNumber(data.metrics.failures),
-            duration: formatter.formatNumber(data.metrics.averageReadMs, {
-              maximumFractionDigits: 1,
-            }),
-          })}
-        </p>
-      </details>
+      {data.status === "unavailable" ? (
+        <div role="status" className="space-y-2 text-sm text-text-muted">
+          <p>{t("settings:clientCache.unavailable")}</p>
+          <DialogButton variant="secondary" disabled={busy} onClick={onRefresh}>
+            {t("common:actions.refresh")}
+          </DialogButton>
+        </div>
+      ) : null}
       <ConfirmDialog
         isOpen={confirmation !== null}
         title={t("settings:clientCache.clearTitle", { category })}
