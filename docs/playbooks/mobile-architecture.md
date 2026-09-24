@@ -215,9 +215,13 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
     on the cover/title reveals a trash action only on that card; a second tap
     on the card, playback, list scrolling, or a tap in blank list/card space
     dismisses it. The list surface owns blank-space presses without capturing
-    child controls or grouping their accessibility targets. Expose the same action
-    to screen readers. Deletion still requires the native scope-specific
-    confirmation; renaming stays in details. The Add to Playlist chooser uses
+    child controls or grouping their accessibility targets. The cover grid uses
+    Gesture Handler's FlatList with interruption blocking so the surrounding
+    horizontal pager cannot steal a vertical drag with sideways drift. Keep
+    `shouldActivateOnStart={false}` so card taps and long presses still work;
+    verify diagonal up/down drags and deliberate horizontal paging on a device.
+    Expose the same action to screen readers. Deletion still requires the native
+    scope-specific confirmation; renaming stays in details. The Add to Playlist chooser uses
     the same cover stack in compact rows. Each playlist is a membership toggle:
     selecting adds the episode, selecting again removes it. Keep chooser rows
     flat like Favorites, with a subtle bottom divider and no card/selection

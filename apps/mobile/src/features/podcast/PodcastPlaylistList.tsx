@@ -1,6 +1,5 @@
 import { useCallback, useState } from "react";
 import {
-  FlatList,
   Pressable,
   StyleSheet,
   Text,
@@ -8,6 +7,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { FlatList } from "react-native-gesture-handler";
 import { useRouter } from "expo-router";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
@@ -100,6 +100,10 @@ export function PodcastPlaylistListSurface({
     >
       <FlatList
         testID="playlist-grid"
+        // Keep diagonal vertical drags from being stolen by the tab pager,
+        // while leaving touch-down available to card taps and long presses.
+        disallowInterruption
+        shouldActivateOnStart={false}
         data={playlists}
         onScrollBeginDrag={dismissDelete}
         numColumns={2}

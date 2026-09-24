@@ -1,4 +1,6 @@
 import React from "react";
+import { FlatList } from "react-native-gesture-handler";
+import "react-native-gesture-handler/jestSetup";
 import {
   fireEvent,
   render,
@@ -74,6 +76,44 @@ const playlist: PodcastPlaylist = {
 describe("PodcastPlaylistList", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("keeps vertical drags owned by the list without claiming card touches on touch-down", async () => {
+    const user = setupUser();
+    const onOpenPlaylist = jest.fn();
+    const onPlayFromTop = jest.fn();
+    const { UNSAFE_getByType } = render(
+      <PodcastPlaylistListSurface
+        playlists={[playlist]}
+        onOpenPlaylist={onOpenPlaylist}
+        onPlayFromTop={onPlayFromTop}
+        onDeletePlaylist={jest.fn()}
+      />,
+    );
+
+    // Native adapter contract: JS scroll events cannot exercise Android's
+    // interception of a diagonal drag by the surrounding horizontal pager.
+    expect(UNSAFE_getByType(FlatList).props).toMatchObject({
+      disallowInterruption: true,
+      shouldActivateOnStart: false,
+    });
+    await user.press(screen.getByLabelText("Focus"));
+    expect(onOpenPlaylist).toHaveBeenCalledWith(playlist);
+    await user.press(
+      screen.getByRole("button", { name: "Play playlist Focus from top" }),
+    );
+    expect(onPlayFromTop).toHaveBeenCalledWith(playlist);
+
+    await user.longPress(screen.getByLabelText("Focus"));
+    expect(
+      screen.getByRole("button", { name: "Delete playlist Focus" }),
+    ).toBeEnabled();
+    fireEvent(screen.getByTestId("playlist-grid"), "scrollBeginDrag");
+    expect(
+      screen.queryByRole("button", { name: "Delete playlist Focus" }),
+    ).toBeNull();
+    expect(onOpenPlaylist).toHaveBeenCalledTimes(1);
+    expect(onPlayFromTop).toHaveBeenCalledTimes(1);
   });
 
   it("keeps loaded covers while an equivalent playlist refresh settles", async () => {

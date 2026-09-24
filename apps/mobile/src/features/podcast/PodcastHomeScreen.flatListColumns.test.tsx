@@ -373,6 +373,7 @@ vi.mock("lucide-react-native", async () => {
     ListMusic: Icon,
     ListPlus: Icon,
     Pause: Icon,
+    Play: Icon,
     PlayCircle: Icon,
     Plus: Icon,
     Radio: Icon,
