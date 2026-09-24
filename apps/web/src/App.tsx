@@ -4,6 +4,7 @@ import {
   Route,
   Navigate,
   useLocation,
+  useParams,
 } from "react-router-dom";
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
 import { useSemanticBackgroundActivitySources } from "@lumoralingo/shared/current-activity";
@@ -102,11 +103,13 @@ const AudiobookLibraryView = lazy(() =>
     default: mod.AudiobookLibraryView,
   })),
 );
-const AudiobookPlayerView = lazy(() =>
-  import("./views/audiobook").then((mod) => ({
-    default: mod.AudiobookPlayerView,
-  })),
-);
+function AudiobookBookRedirect() {
+  const { bookId } = useParams();
+  const { search } = useLocation();
+  const origin = new URLSearchParams(search).get("origin") ?? "remote";
+  const params = new URLSearchParams({ resume: bookId ?? "", origin });
+  return <Navigate to={`/audiobook?${params}`} replace />;
+}
 
 // Visual Reading
 const ComicLibraryView = lazy(() =>
@@ -451,7 +454,7 @@ function AppRoutes() {
           path="/audiobook/:bookId"
           element={
             <ProtectedRoute>
-              <AudiobookPlayerView />
+              <AudiobookBookRedirect />
             </ProtectedRoute>
           }
         />

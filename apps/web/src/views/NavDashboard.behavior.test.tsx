@@ -40,6 +40,12 @@ vi.mock("../lib/webClientCache", () => ({
 }));
 vi.mock("../api/auth", () => ({ authFetch: cacheFixture.request }));
 vi.mock("../utils/desktopBridge", () => ({ isDesktopRuntime: () => false }));
+vi.mock("./audiobook/useStartAudiobookListening", () => ({
+  useStartAudiobookListening: () => ({
+    resolvingKey: null,
+    start: vi.fn(),
+  }),
+}));
 
 async function warmSummary(age: number) {
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() - age);

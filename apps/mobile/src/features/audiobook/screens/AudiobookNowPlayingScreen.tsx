@@ -75,17 +75,9 @@ export default function AudiobookNowPlayingScreen() {
     });
   }, [playback.errorCode, t]);
 
-  const openDetails = useCallback(() => {
-    if (!bookId) return;
-    const params = new URLSearchParams();
-    if (playback.currentTrackIndex != null) {
-      params.set("track", String(playback.currentTrackIndex));
-    }
-    const query = params.toString();
-    router.replace(
-      `${mobileRoutes.audiobookDetail(bookId)}${query ? `?${query}` : ""}` as never,
-    );
-  }, [bookId, playback.currentTrackIndex, router]);
+  const openLibrary = useCallback(() => {
+    router.replace(mobileRoutes.audiobookLibrary() as never);
+  }, [router]);
 
   const openChapters = () => {
     collapseAdjustmentControl();
@@ -137,8 +129,8 @@ export default function AudiobookNowPlayingScreen() {
       router.back();
       return;
     }
-    openDetails();
-  }, [collapseAdjustmentControl, openDetails, router]);
+    openLibrary();
+  }, [collapseAdjustmentControl, openLibrary, router]);
 
   const togglePlayback = useCallback(() => {
     collapseAdjustmentControl();
@@ -171,7 +163,7 @@ export default function AudiobookNowPlayingScreen() {
           {bookId ? (
             <TouchableOpacity
               accessibilityRole="button"
-              onPress={() => openDetails()}
+              onPress={openLibrary}
               style={styles.entryPrimaryButton}
             >
               <Text style={styles.entryPrimaryText}>
@@ -219,10 +211,6 @@ export default function AudiobookNowPlayingScreen() {
             artworkAspectRatio={2 / 3}
             title={playback.currentTrackTitle}
             subtitle={playback.bookTitle || t("content:audiobook.singular")}
-            titleLabel={t("content:audiobook.openBookA11y", {
-              title: playback.bookTitle || playback.currentTrackTitle,
-            })}
-            onTitlePress={() => openDetails()}
             artwork={
               playback.artworkUrl ? (
                 <CachedCoverImage
@@ -335,6 +323,10 @@ export default function AudiobookNowPlayingScreen() {
           currentTrackId={playback.currentTrackId}
           selectingTrackId={selectingTrackId}
           onDismiss={() => setChaptersOpen(false)}
+          onRemoved={() => {
+            setChaptersOpen(false);
+            openLibrary();
+          }}
           onSelect={(chapter) => void selectChapter(chapter)}
         />
       ) : null}

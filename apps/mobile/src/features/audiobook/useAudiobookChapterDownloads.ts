@@ -118,6 +118,34 @@ export function useAudiobookChapterDownloads(book: AudiobookBook) {
     }
   };
 
+  const downloadAll = async () => {
+    if (!supported || !query.isSuccess) return;
+    const pending = [...book.chapters]
+      .sort((left, right) => left.display_order - right.display_order)
+      .filter(
+        (chapter) =>
+          chapter.availability === "available" &&
+          !downloaded.has(chapter.track_id) &&
+          !active.has(chapter.track_id),
+      );
+    let cursor = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(2, pending.length) }, async () => {
+        while (cursor < pending.length) {
+          await download(pending[cursor++]);
+        }
+      }),
+    );
+  };
+
+  const removeAll = async () => {
+    if (!supported || !query.isSuccess) return;
+    if (audiobookPlaybackService.getActiveBook()?.id === book.id)
+      await audiobookPlaybackService.stop();
+    await audiobookDownloadService.removeBook(book.id);
+    await refetch();
+  };
+
   const cancel = async (chapter: AudiobookChapter) => {
     if (
       !active.has(chapter.track_id) ||
@@ -146,6 +174,6 @@ export function useAudiobookChapterDownloads(book: AudiobookBook) {
       ready: query.isSuccess,
       readFailed: query.isError,
     },
-    actions: { download, cancel, retryRead: refetch },
+    actions: { download, downloadAll, removeAll, cancel, retryRead: refetch },
   };
 }

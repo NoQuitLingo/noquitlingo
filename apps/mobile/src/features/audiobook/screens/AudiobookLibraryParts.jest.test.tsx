@@ -203,7 +203,7 @@ describe("AudiobookLibraryContent", () => {
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps cover playback and book details as separate actions", () => {
+  it("uses cover for play/pause and metadata to open Now Playing", () => {
     const { onOpenBook, onPlayBook } = renderLibrary();
 
     fireEvent.press(
@@ -212,7 +212,6 @@ describe("AudiobookLibraryContent", () => {
       }),
     );
     expect(onPlayBook).toHaveBeenCalledWith(book);
-    expect(onOpenBook).not.toHaveBeenCalled();
 
     fireEvent.press(
       screen.getByRole("button", {

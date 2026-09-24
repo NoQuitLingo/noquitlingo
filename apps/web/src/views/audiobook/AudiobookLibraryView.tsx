@@ -23,12 +23,11 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 import { authFetch } from "../../api/auth";
 import {
-  buildAudiobookPlaybackPath,
-  getAudiobookBookDetails,
+  normalizeAudiobookContentOrigin,
   unsubscribeAudiobookFeed,
   type AudiobookLibraryItem,
 } from "../../api/audiobook";
@@ -45,14 +44,12 @@ import {
 } from "../../components/library/libraryHubStyles";
 import { ConfirmDialog } from "../../components/ui";
 import { useToast } from "../../components/ui/Toast";
-import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { useOptionalWebContentUploads } from "../../features/content-upload/ContentUploadExperience";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
 } from "../../lib/webClientCache";
-import { loadAudiobookProgress } from "../../utils/audiobookProgressPersistence";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { CoverCard, titleGlyph, withTone } from "../navDashboard/coverCard";
@@ -60,6 +57,7 @@ import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import { LibraryCollectionOrganizer } from "../sourceLibrary/LibraryCollectionOrganizer";
 import AudiobookAddDialog from "./AudiobookAddDialog";
 import { useAudiobookLibraryReadModel } from "./useAudiobookLibraryReadModel";
+import { useStartAudiobookListening } from "./useStartAudiobookListening";
 
 const AUDIOBOOK_COLLECTION_SOURCE_ID = "builtin:audiobook:local";
 
@@ -74,7 +72,6 @@ function AudiobookLibraryContent({
   model: ReturnType<typeof useAudiobookLibraryReadModel>;
 }) {
   const { formatter, locale, t } = useI18n();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { data, actions } = model;
   const { books: audiobooks, isLoading, failure: error } = data;
@@ -87,13 +84,16 @@ function AudiobookLibraryContent({
   });
   const { addToast } = useToast();
   const uploads = useOptionalWebContentUploads();
-  const playback = useAudiobookPlayback();
+  const {
+    playback,
+    resolvingKey: resolvingBookKey,
+    start: startAudiobook,
+  } = useStartAudiobookListening();
   const addRequested = searchParams.get("add") === "1";
   const activeCollectionKey = searchParams.get("collection")?.trim() || null;
   const [librarySearchQuery, setLibrarySearchQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [addDialogOpen, setAddDialogOpen] = useState(addRequested);
-  const [resolvingBookKey, setResolvingBookKey] = useState<string | null>(null);
   const [favoriteBookIds, setFavoriteBookIds] = useState<Set<string>>(
     new Set(),
   );
@@ -102,7 +102,7 @@ function AudiobookLibraryContent({
     useState<AudiobookLibraryItem | null>(null);
   const [unsubscribing, setUnsubscribing] = useState(false);
   const refreshFlight = useRef<object | null>(null);
-  const playIntent = useRef(0);
+  const handledResume = useRef<string | null>(null);
   const collectionSource = collections.data.source;
   const refreshCollections = collections.actions.refresh;
   const collectionOptions = useMemo(
@@ -164,10 +164,22 @@ function AudiobookLibraryContent({
   useEffect(
     () => () => {
       refreshFlight.current = null;
-      playIntent.current += 1;
+      handledResume.current = null;
     },
     [],
   );
+
+  useEffect(() => {
+    const bookId = searchParams.get("resume");
+    if (!bookId || handledResume.current === bookId) return;
+    handledResume.current = bookId;
+    const origin = normalizeAudiobookContentOrigin(searchParams.get("origin"));
+    const next = new URLSearchParams(searchParams);
+    next.delete("resume");
+    next.delete("origin");
+    setSearchParams(next, { replace: true });
+    void startAudiobook({ bookId, origin, key: `resume:${bookId}` });
+  }, [searchParams, setSearchParams, startAudiobook]);
 
   useEffect(() => {
     if (addRequested) setAddDialogOpen(true);
@@ -263,64 +275,13 @@ function AudiobookLibraryContent({
     }
   };
 
-  const playBook = async (book: AudiobookLibraryItem) => {
-    const contentOrigin = book.origin === "local" ? "local" : "remote";
-    const isActive =
-      playback.book?.id === book.id && playback.contentOrigin === contentOrigin;
-    if (isActive) {
-      playIntent.current += 1;
-      setResolvingBookKey(null);
-      if (playback.errorCode) await playback.retry();
-      else playback.toggle();
-      return;
-    }
-
-    const intent = ++playIntent.current;
-    const runtimeIsCurrent = authService.captureRuntimeGuard();
-    const ownerScope = authService.getSessionScope();
-    setResolvingBookKey(book.catalog_key);
-    try {
-      const [details, progress] = await Promise.all([
-        getAudiobookBookDetails(book.id, book.origin),
-        ownerScope
-          ? loadAudiobookProgress({
-              ownerScope,
-              bookId: book.id,
-              origin: contentOrigin,
-            })
-          : Promise.resolve(null),
-      ]);
-      if (intent !== playIntent.current || !runtimeIsCurrent()) return;
-
-      const chapter =
-        details.chapters.find(
-          (candidate) =>
-            candidate.track_id === progress?.trackId &&
-            candidate.availability === "available",
-        ) ??
-        [...details.chapters]
-          .sort((left, right) => left.display_order - right.display_order)
-          .find((candidate) => candidate.availability === "available");
-      if (!chapter) {
-        addToast(t("content:audiobook.openFailed"), "error");
-        return;
-      }
-
-      await playback.playChapter(details, chapter, {
-        contentOrigin,
-        startPositionSeconds:
-          progress?.trackId === chapter.track_id ? progress.positionSeconds : 0,
-      });
-    } catch (playError) {
-      if (intent !== playIntent.current || !runtimeIsCurrent()) return;
-      reportWebActionFailure(playError, {
-        operation: "audiobook.library.play",
-      });
-      addToast(t("content:audiobook.playFailed"), "error");
-    } finally {
-      if (intent === playIntent.current) setResolvingBookKey(null);
-    }
-  };
+  const playBook = (book: AudiobookLibraryItem) =>
+    startAudiobook({
+      bookId: book.id,
+      origin: book.origin,
+      key: book.catalog_key,
+      toggleIfActive: true,
+    });
 
   useDetailedActivitySource({
     ownerId: "web:audiobook-library",
@@ -537,10 +498,6 @@ function AudiobookLibraryContent({
                 ]
                   .filter(Boolean)
                   .join(" · ");
-                const playbackPath = buildAudiobookPlaybackPath(
-                  book.id,
-                  book.origin,
-                );
                 const coverItem = {
                   id: book.catalog_key,
                   sourceType: "audiobook",
@@ -715,8 +672,8 @@ function AudiobookLibraryContent({
 
                     <button
                       type="button"
-                      onClick={() => navigate(playbackPath)}
-                      aria-label={t("content:audiobook.openA11y", {
+                      onClick={() => void playBook(book)}
+                      aria-label={t("content:audiobook.playA11y", {
                         availability: availabilityLabel,
                         title: book.title,
                       })}

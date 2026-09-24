@@ -455,6 +455,7 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
         })}
         accessibilityRole="button"
         onPress={onOpen}
+        disabled={isResolving}
         style={({ pressed }) => [
           styles.metadataButton,
           pressed ? styles.metadataPressed : null,

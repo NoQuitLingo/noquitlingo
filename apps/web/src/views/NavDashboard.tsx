@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 
 import { retainAudiobookContinueOrigin } from "../api/navDashboard";
+import { normalizeAudiobookContentOrigin } from "../api/audiobook";
+import { useStartAudiobookListening } from "./audiobook/useStartAudiobookListening";
 import { authFetch } from "../api/auth";
 import {
   getWebClientCache,
@@ -140,6 +142,8 @@ function PodcastHubHints({ testId }: { testId: string }) {
 export default function NavDashboard() {
   const { t, formatter, locale, direction } = useI18n();
   const navigate = useNavigate();
+  const { start: startAudiobook, resolvingKey: resolvingAudiobookItemId } =
+    useStartAudiobookListening();
   const account = getActiveAccountProfile();
   const setupStorageKey = account
     ? `home-setup-v1:${encodeURIComponent(account.backendBaseUrl)}:${encodeURIComponent(account.id)}`
@@ -267,6 +271,7 @@ export default function NavDashboard() {
     () => continued.value?.items.map(retainAudiobookContinueOrigin) ?? [],
     [continued.value],
   );
+
   const loading =
     !continued.value && (continued.isLoading || continued.isRefreshing);
   const sourceSummaryLoading =
@@ -659,10 +664,11 @@ export default function NavDashboard() {
       return;
     }
     if (source.sourceType === "audiobook") {
-      const origin = source.audiobookOrigin ?? "remote";
-      navigate(
-        `/audiobook/${encodeURIComponent(source.itemId)}?origin=${origin}`,
-      );
+      void startAudiobook({
+        bookId: source.itemId,
+        origin: source.audiobookOrigin ?? "remote",
+        key: source.id,
+      });
       return;
     }
     if (source.sourceType === "comic") {
@@ -674,6 +680,20 @@ export default function NavDashboard() {
       return;
     }
     navigate("/library");
+  };
+
+  const openContinueItem = (item: ContinueItem) => {
+    const record = continueRecords.find(
+      (candidate) => candidate.id === item.id,
+    );
+    if (record?.mode === "audiobook_casual") {
+      const origin = normalizeAudiobookContentOrigin(
+        new URL(record.path, window.location.origin).searchParams.get("origin"),
+      );
+      void startAudiobook({ bookId: record.content_id, origin, key: item.id });
+      return;
+    }
+    navigate(item.path);
   };
 
   const goHome = () => {
@@ -842,8 +862,9 @@ export default function NavDashboard() {
                             >
                               <button
                                 type="button"
-                                onClick={() => navigate(item.path)}
-                                className="flex w-full flex-1 flex-col text-start"
+                                onClick={() => openContinueItem(item)}
+                                disabled={resolvingAudiobookItemId === item.id}
+                                className="flex w-full flex-1 flex-col text-start disabled:opacity-70"
                               >
                                 <StackedContinueCard
                                   item={item}

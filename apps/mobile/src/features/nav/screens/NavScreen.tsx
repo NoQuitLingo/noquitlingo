@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -18,7 +19,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { onlineManager } from "@tanstack/react-query";
-import { authFetch } from "@lumoralingo/api";
+import { authFetch, authService } from "@lumoralingo/api";
 import {
   pickStablePreviewSources,
   useNavigationReadModel,
@@ -32,6 +33,10 @@ import {
 } from "../../../components/nav/NavCards";
 import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
+import { audiobookPlaybackService } from "../../../services/AudiobookPlaybackService";
+import { startAudiobookListening } from "../../audiobook/startAudiobookListening";
+import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { mobileRoutes } from "../../../navigation/routes";
 import { markReadingPreviewNavigationStart } from "../../reading/previewNavigationTiming";
 import {
@@ -161,6 +166,11 @@ function NavDashboard() {
   const styles = useThemedStyles(navScreenStyles);
   const { formatMessage, formatter, locale, t } = useI18n();
   const router = useRouter();
+  const playIntent = useRef(0);
+  const resumeInFlight = useRef<string | null>(null);
+  const [resolvingAudiobookId, setResolvingAudiobookId] = useState<
+    string | null
+  >(null);
   const { width: viewportWidth } = useWindowDimensions();
   const [isNavScreenFocused, setIsNavScreenFocused] = useState(false);
   const [sourcePreviewSeed] = useState(() =>
@@ -171,6 +181,13 @@ function NavDashboard() {
   const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
   const continueLoadingMinHeight = continueCardWidth * 1.5 + 48;
   const sourceCardWidth = Math.max(120, (contentWidth - 14) / 2);
+
+  useEffect(
+    () => () => {
+      playIntent.current += 1;
+    },
+    [],
+  );
 
   useEffect(() => {
     markStartupPhase("home-route-mount");
@@ -368,6 +385,47 @@ function NavDashboard() {
     [router],
   );
 
+  const resumeAudiobook = useCallback(
+    async (bookId: string) => {
+      if (resumeInFlight.current === bookId) return;
+      const intent = ++playIntent.current;
+      const isCurrent = authService.captureRuntimeGuard();
+      resumeInFlight.current = bookId;
+      setResolvingAudiobookId(bookId);
+      try {
+        const playback = audiobookPlaybackService.getSnapshot();
+        if (playback.activeBookId === bookId) {
+          if (!playback.isAudioPlaying && !playback.isAudioBuffering)
+            await audiobookPlaybackService.resume();
+        } else {
+          await startAudiobookListening({
+            bookId,
+            playbackRate: playback.playbackRate,
+            isCurrent: () => intent === playIntent.current && isCurrent(),
+          });
+        }
+        if (intent !== playIntent.current || !isCurrent()) return;
+        router.push(mobileRoutes.audiobookNowPlaying(bookId) as never);
+      } catch (error) {
+        if (intent !== playIntent.current || !isCurrent()) return;
+        reportMobileActionFailure(error, {
+          operation: "audiobook.home.resume",
+        });
+        showNativeNotice({
+          message: t("content:audiobook.playFailed"),
+          tone: "warning",
+          dedupeKey: `audiobook-home-resume-${bookId}`,
+        });
+      } finally {
+        if (intent === playIntent.current) {
+          resumeInFlight.current = null;
+          setResolvingAudiobookId(null);
+        }
+      }
+    },
+    [router, t],
+  );
+
   const openCollection = useCallback(
     (collectionId: CollectionId) => {
       if (collectionId === "reading")
@@ -399,15 +457,17 @@ function NavDashboard() {
         openCollection(source.collectionId);
         return;
       }
+      if (source.sourceType === "audiobook") {
+        void resumeAudiobook(source.itemId);
+        return;
+      }
 
       const path =
         source.sourceType === "podcast"
           ? mobileRoutes.podcastFeed(source.itemId)
-          : source.sourceType === "audiobook"
-            ? mobileRoutes.audiobookDetail(source.itemId)
-            : source.sourceType === "comic"
-              ? mobileRoutes.comicReader(source.itemId)
-              : mobileRoutes.pdfReader(source.itemId);
+          : source.sourceType === "comic"
+            ? mobileRoutes.comicReader(source.itemId)
+            : mobileRoutes.pdfReader(source.itemId);
       openPath(path, "source_card");
       deferNavSideEffect(() => {
         trackEvent({
@@ -420,7 +480,7 @@ function NavDashboard() {
         });
       });
     },
-    [openCollection, openPath],
+    [openCollection, openPath, resumeAudiobook],
   );
 
   const hasSourceData = Boolean(sourceSummary);
@@ -676,7 +736,13 @@ function NavDashboard() {
                   contentContainerStyle={styles.continueRailContent}
                 >
                   {continueItems.slice(0, 5).map((item, index) => {
-                    const path = mapBackendRouteToMobile(item.path);
+                    const record = continueQuery.value?.items.find(
+                      (candidate) => candidate.id === item.id,
+                    );
+                    const path =
+                      record?.mode === "audiobook_casual"
+                        ? mobileRoutes.audiobookNowPlaying(record.content_id)
+                        : mapBackendRouteToMobile(item.path);
                     return (
                       <View
                         key={item.id}
@@ -687,8 +753,11 @@ function NavDashboard() {
                       >
                         <TouchableOpacity
                           activeOpacity={0.72}
+                          disabled={resolvingAudiobookId === record?.content_id}
                           onPress={() => {
-                            openPath(item.path, "continue_card");
+                            if (record?.mode === "audiobook_casual")
+                              void resumeAudiobook(record.content_id);
+                            else openPath(item.path, "continue_card");
                             deferNavSideEffect(() => {
                               trackEvent({
                                 event_name: "nav_continue_open",

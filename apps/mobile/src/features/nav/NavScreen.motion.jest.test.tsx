@@ -85,6 +85,18 @@ jest.mock("@lumoralingo/shared", () => ({
     items.slice(0, count),
   useNavigationReadModel: () => mockNavigationReadModel(),
 }));
+jest.mock("../audiobook/startAudiobookListening", () => ({
+  startAudiobookListening: jest.fn(),
+}));
+jest.mock("../../services/AudiobookPlaybackService", () => ({
+  audiobookPlaybackService: {
+    getSnapshot: () => ({ activeBookId: null, playbackRate: 1 }),
+    resume: jest.fn(),
+  },
+}));
+jest.mock("../../components/ui/nativeNotice", () => ({
+  showNativeNotice: jest.fn(),
+}));
 jest.mock("../../utils/analyticsTracker", () => ({
   trackEvent: jest.fn(),
   trackScreenView: jest.fn(),

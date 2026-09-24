@@ -87,6 +87,7 @@ jest.mock("lucide-react-native", () => {
     Plus: Icon,
     SkipBack: Icon,
     SkipForward: Icon,
+    Trash2: Icon,
     X: Icon,
   };
 });
@@ -107,6 +108,8 @@ jest.mock("../useAudiobookChapterDownloads", () => ({
     data: mockDownloads,
     actions: {
       download: mockChapterDownload,
+      downloadAll: jest.fn(),
+      removeAll: jest.fn(),
       cancel: mockChapterCancel,
       retryRead: jest.fn(),
     },

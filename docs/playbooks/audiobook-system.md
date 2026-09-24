@@ -176,8 +176,8 @@ cancelled work removes it.
 
 ### Web/Desktop
 
-`AudiobookPlaybackProvider` owns one app-lived `HTMLAudioElement`; Book Details
-selects chapters but does not own physical playback. Playback survives route
+`AudiobookPlaybackProvider` owns one app-lived `HTMLAudioElement`; Home and
+Library start normal listening directly, and the player bar selects chapters. Playback survives route
 unmount, auto-advances by stable `track_id`, checkpoints local-first progress,
 renews expiring live media access, resolves retained media first, and stops with
 an explicit unavailable-next state when the next chapter is not offline.
@@ -201,8 +201,9 @@ Metadata and media resolution honor explicit Desktop `origin=local`. The local
 adapter must not fall back to a same-ID remote book. API shapes come from the
 shared API package; Web/Desktop retain their transport adapters.
 
-The persistent audiobook player bar remains available outside Book Details.
-Book Details is cover-first and owns the Chapters panel. Durable Web/Desktop cover
+The persistent audiobook player bar is the normal listening surface and owns
+the Chapters panel. Home Continue and audiobook preview cards start listening
+without opening a book detail page. Legacy book links resolve to listening. Durable Web/Desktop cover
 selection uses the shared `coverResource` resolvers and renders through
 `CachedImage`, matching Reading Sources. The media descriptor recognizes fixed
 backend audiobook cover routes, strips bearer-token query fallbacks from cache
@@ -213,11 +214,11 @@ Web/Desktop Library cards must show their generated audiobook cover for both abs
 artwork URLs and failed artwork loads (including cache-level denial without a DOM
 image error). Keep the image owner mounted so a later successful load can recover;
 a failed nonempty URL must not leave only the card's background gradient.
-Desktop keeps Subscribed, Play, Download all, and Remove downloads in one stable
-toolbar. Browser Web keeps subscription and playback but has no audiobook download
-controls or retained-media worker. General PWA and Podcast offline support remain
-intact. Play, Download, and Remove are icon-only with accessible names/tooltips.
-There is no separate Downloads page. Web dialogs use `useModalFocus`; visuals use
+Library owns subscription controls; the player bar owns chapter playback,
+transcription and managed downloads on Desktop. Browser Web keeps subscription
+and playback but has no audiobook download controls or retained-media worker.
+General PWA and Podcast offline support remain intact. There is no separate
+Downloads page. Web dialogs use `useModalFocus`; visuals use
 semantic design tokens.
 
 Audiobook speed is stored under `audiobook_playback_rate_v1`. It is seeded once
@@ -249,8 +250,8 @@ old-scope cleanup completes.
   queue transition callbacks. Real unattended iOS background auto-next remains
   a physical-device release qualification item; do not infer it from unit tests.
 
-The Mobile Library mirrors the Reading Sources cover shelf: cover presses start
-normal listening, title/metadata presses open Book Details, track count lives on
+The Mobile Library mirrors the Reading Sources cover shelf: cover and title
+presses start normal listening and open Now Playing, track count lives on
 the neutral cover overlay, and subscribed RSS covers own the unsubscribe action.
 Durable covers resolve through the same source-cover helpers and render with
 `CachedCoverImage`; temporary feed-preview capabilities remain uncached. The Add
@@ -265,9 +266,7 @@ is insufficient. Choices and RSS content remain scrollable
 on short screens or large text, with Cancel reachable. Subscription returns to
 the refreshed shelf instead of implicitly opening or playing the book.
 
-The Mobile Book Details screen is cover-first with one stable toolbar and a
-Chapters bottom sheet. It does not own a second persistent playback bar. Normal
-listening expands into the Podcast-derived now-playing layout, while the shared
+Normal listening expands into the Podcast-derived now-playing layout, while the shared
 global `PlayerBarView` remains the single collapsed Podcast/Audiobook bar.
 Chapter lists own per-item/bulk download status, cancel, retry, and removal.
 Intensive remains route-owned, starts masked, keeps bookmark actions hidden until
@@ -307,7 +306,7 @@ binding is not authentication and cannot authorize new server operations.
   completion while JS remains suspended; background playback is a separate
   owner. Publication requires a complete successful transfer, positive bounded
   size, matching response length when provided, and a locally computed hash;
-  index failure removes the newly published payload. Disk-first Library, Book Details, and
+  index failure removes the newly published payload. Disk-first Library, Now Playing, and
   progress queries use `networkMode: "always"`; optional server work cannot gate
   cold-offline reads.
 

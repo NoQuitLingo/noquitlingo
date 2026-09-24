@@ -309,37 +309,37 @@ describe("AudiobookLibraryView card actions", () => {
       expect(mysteries.getAttribute("aria-pressed")).toBe("true"),
     );
     expect(
-      screen.getByRole("button", {
-        name: "Open Remote server audiobook Local Mystery",
+      screen.getAllByRole("button", {
+        name: "Play Remote server audiobook Local Mystery",
       }),
-    ).not.toBeNull();
+    ).toHaveLength(2);
     expect(
-      screen.queryByRole("button", {
-        name: "Open Remote server audiobook RSS History",
+      screen.queryAllByRole("button", {
+        name: "Play Remote server audiobook RSS History",
       }),
-    ).toBeNull();
+    ).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "All collections" }));
     expect(
-      await screen.findByRole("button", {
-        name: "Open Remote server audiobook RSS History",
+      await screen.findAllByRole("button", {
+        name: "Play Remote server audiobook RSS History",
       }),
-    ).not.toBeNull();
+    ).toHaveLength(2);
 
     fireEvent.change(screen.getByRole("searchbox", { name: "Search audio" }), {
       target: { value: "rss historian" },
     });
     await waitFor(() => {
       expect(
-        screen.getByRole("button", {
-          name: "Open Remote server audiobook RSS History",
+        screen.getAllByRole("button", {
+          name: "Play Remote server audiobook RSS History",
         }),
-      ).not.toBeNull();
+      ).toHaveLength(2);
       expect(
-        screen.queryByRole("button", {
-          name: "Open Remote server audiobook Local Mystery",
+        screen.queryAllByRole("button", {
+          name: "Play Remote server audiobook Local Mystery",
         }),
-      ).toBeNull();
+      ).toHaveLength(0);
     });
   });
 
@@ -436,8 +436,8 @@ describe("AudiobookLibraryView card actions", () => {
       </MemoryRouter>,
     );
 
-    const openButton = await screen.findByRole("button", {
-      name: "Open Remote server audiobook Alice's Adventures",
+    const [playButton, openButton] = await screen.findAllByRole("button", {
+      name: "Play Remote server audiobook Alice's Adventures",
     });
     fireEvent.click(
       screen.getByRole("button", {
@@ -446,9 +446,6 @@ describe("AudiobookLibraryView card actions", () => {
     );
     const favoriteButton = screen.getByRole("menuitem", {
       name: "Add Alice's Adventures to favorites",
-    });
-    const playButton = screen.getByRole("button", {
-      name: "Play Remote server audiobook Alice's Adventures",
     });
 
     expect(container.querySelector("button button")).toBeNull();
@@ -635,23 +632,32 @@ describe("AudiobookLibraryView card actions", () => {
     );
 
     expect(
-      await screen.findByRole("button", {
-        name: "Open This computer audiobook Device edition",
+      await screen.findAllByRole("button", {
+        name: "Play This computer audiobook Device edition",
       }),
-    ).not.toBeNull();
+    ).toHaveLength(2);
     expect(
-      await screen.findByRole("button", {
-        name: "Open Remote server audiobook Cloud edition",
+      await screen.findAllByRole("button", {
+        name: "Play Remote server audiobook Cloud edition",
       }),
-    ).not.toBeNull();
+    ).toHaveLength(2);
 
     fireEvent.click(
-      screen.getByRole("button", {
-        name: "Open This computer audiobook Device edition",
-      }),
+      screen.getAllByRole("button", {
+        name: "Play This computer audiobook Device edition",
+      })[1],
     );
-    expect(screen.getByLabelText("current location").textContent).toBe(
-      "/audiobook/same-id?origin=local",
-    );
+    await waitFor(() => {
+      expect(mocks.getAudiobookBookDetails).toHaveBeenCalledWith(
+        "same-id",
+        "local",
+      );
+      expect(mocks.playback.playChapter).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        { contentOrigin: "local", startPositionSeconds: 0 },
+      );
+    });
+    expect(screen.getByLabelText("current location").textContent).toBe("/");
   });
 });

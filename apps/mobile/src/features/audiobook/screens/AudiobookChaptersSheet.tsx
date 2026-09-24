@@ -1,12 +1,22 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Check, Download, Play, RefreshCw, X } from "lucide-react-native";
+import {
+  Check,
+  Download,
+  Play,
+  RefreshCw,
+  Trash2,
+  X,
+} from "lucide-react-native";
 import type { AudiobookBook, AudiobookChapter } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { useAudiobookChapterDownloads } from "../useAudiobookChapterDownloads";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
+import { confirmNativeDialog } from "../../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
+import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import {
@@ -19,18 +29,21 @@ export function AudiobookChaptersSheet({
   currentTrackId,
   onDismiss,
   onSelect,
+  onRemoved,
   selectingTrackId,
 }: {
   book: AudiobookBook;
   currentTrackId: string | null;
   onDismiss: () => void;
   onSelect: (chapter: AudiobookChapter) => void;
+  onRemoved?: () => void;
   selectingTrackId: string | null;
 }) {
   const { formatter, t } = useI18n();
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(chapterStyles);
   const insets = useSafeAreaInsets();
+  const [bulkBusy, setBulkBusy] = useState(false);
   const { data: downloads, actions: downloadActions } =
     useAudiobookChapterDownloads(book);
   const chapters = book.chapters;
@@ -62,6 +75,67 @@ export function AudiobookChaptersSheet({
           <X color={colors.text.secondary} size={22} />
         </StyledPressable>
       </View>
+      {downloads.supported && downloads.ready ? (
+        <View style={styles.bulkActions}>
+          <StyledPressable
+            accessibilityRole="button"
+            disabled={
+              bulkBusy || downloads.downloaded.size === orderedChapters.length
+            }
+            onPress={() => {
+              setBulkBusy(true);
+              void downloadActions
+                .downloadAll()
+                .finally(() => setBulkBusy(false));
+            }}
+            style={styles.bulkButton}
+          >
+            <Download color={colors.text.secondary} size={17} />
+            <Text style={styles.bulkLabel}>
+              {t("content:audiobook.downloadBook")}
+            </Text>
+          </StyledPressable>
+          {downloads.downloaded.size > 0 ? (
+            <StyledPressable
+              accessibilityRole="button"
+              disabled={bulkBusy}
+              onPress={() => {
+                void (async () => {
+                  const confirmed = await confirmNativeDialog({
+                    title: t("content:audiobook.removeDownloads"),
+                    message: `${book.title}\n\n${t("content:audiobook.removeRetainsLearning")}`,
+                    confirmLabel: t("content:audiobook.confirmRemoveDownloads"),
+                    role: "destructive",
+                  });
+                  if (!confirmed) return;
+                  setBulkBusy(true);
+                  try {
+                    await downloadActions.removeAll();
+                    onRemoved?.();
+                  } catch (error) {
+                    reportMobileActionFailure(error, {
+                      operation: "audiobook.downloads.remove",
+                    });
+                    showNativeNotice({
+                      message: t("content:audiobook.openFailed"),
+                      tone: "warning",
+                      dedupeKey: `audiobook-remove-downloads-${book.id}`,
+                    });
+                  } finally {
+                    setBulkBusy(false);
+                  }
+                })();
+              }}
+              style={styles.bulkButton}
+            >
+              <Trash2 color={colors.text.secondary} size={17} />
+              <Text style={styles.bulkLabel}>
+                {t("content:audiobook.removeDownloads")}
+              </Text>
+            </StyledPressable>
+          ) : null}
+        </View>
+      ) : null}
       {downloads.supported && downloads.readFailed ? (
         <View style={styles.readFailure}>
           <Text style={styles.downloadStatus}>
@@ -226,6 +300,20 @@ const chapterStyles = createThemedStyles(({ colors }) => ({
     width: 44,
   },
   list: { flex: 1, minHeight: 0 },
+  bulkActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+  bulkButton: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 8,
+  },
+  bulkLabel: { color: colors.text.secondary, fontSize: 12, fontWeight: "600" },
   chapterCopy: { flex: 1, gap: 4 },
   chapterButton: {
     alignItems: "center",

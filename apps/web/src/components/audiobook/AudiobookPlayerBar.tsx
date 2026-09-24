@@ -40,8 +40,10 @@ import {
   downloadAudiobookChapter,
   getLocalAudiobookProgress,
   listAudiobookDownloads,
+  removeAudiobookBookDownloads,
   removeAudiobookDownload,
   subscribeAudiobookDownloads,
+  supportsAudiobookDownloads,
 } from "../../utils/audiobookDownloads";
 import { resolveLargeCoverImageUrl } from "../../utils/coverResource";
 import { resolveCoverImageUrl } from "../../utils/mediaUrl";
@@ -52,6 +54,7 @@ import {
 } from "../../utils/audiobookBackgroundTasks";
 import { webAudioOwnership } from "../../services/WebAudioOwnership";
 import { useToast } from "../ui/Toast";
+import { ConfirmDialog } from "../ui";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
@@ -78,6 +81,12 @@ export default function AudiobookPlayerBar() {
   const { formatter, t } = useI18n();
   const { addToast } = useToast();
   const [chaptersOpen, setChaptersOpen] = useState(false);
+  const [removeDownloadsTarget, setRemoveDownloadsTarget] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [removingDownloads, setRemovingDownloads] = useState(false);
+  const [downloadingAll, setDownloadingAll] = useState(false);
   const closeChapters = useCallback(() => setChaptersOpen(false), []);
   const chaptersDialogRef = useModalFocus<HTMLDivElement>({
     open: chaptersOpen,
@@ -92,6 +101,7 @@ export default function AudiobookPlayerBar() {
   const book = playback.book;
   const chapter = playback.chapter;
   const isRss = book?.source_kind === "rss" || book?.id.startsWith("rss-");
+  const canDownload = isRss && supportsAudiobookDownloads();
   const downloadedByTrack = useMemo(
     () => new Map(downloads.map((record) => [record.resourceId, record])),
     [downloads],
@@ -145,7 +155,7 @@ export default function AudiobookPlayerBar() {
 
   const downloadChapter = useCallback(
     async (next: AudiobookChapter) => {
-      if (!book || !isRss) return;
+      if (!book || !canDownload) return;
       try {
         await downloadAudiobookChapter({
           book,
@@ -175,8 +185,51 @@ export default function AudiobookPlayerBar() {
         }));
       }
     },
-    [book, isRss, refreshDownloads],
+    [book, canDownload, refreshDownloads],
   );
+
+  const downloadAll = useCallback(async () => {
+    if (!book || downloadingAll) return;
+    setDownloadingAll(true);
+    try {
+      const pending = [...book.chapters]
+        .sort((left, right) => left.display_order - right.display_order)
+        .filter(
+          (item) =>
+            item.availability === "available" &&
+            !downloadedByTrack.has(item.track_id),
+        );
+      let cursor = 0;
+      await Promise.all(
+        Array.from({ length: Math.min(2, pending.length) }, async () => {
+          while (cursor < pending.length) {
+            const item = pending[cursor++];
+            await downloadChapter(item);
+          }
+        }),
+      );
+    } finally {
+      setDownloadingAll(false);
+    }
+  }, [book, downloadedByTrack, downloadChapter, downloadingAll]);
+
+  const removeAllDownloads = useCallback(async () => {
+    if (!removeDownloadsTarget || removingDownloads) return;
+    setRemovingDownloads(true);
+    try {
+      if (playback.book?.id === removeDownloadsTarget.id) playback.stop();
+      await removeAudiobookBookDownloads(removeDownloadsTarget.id);
+      setRemoveDownloadsTarget(null);
+      setChaptersOpen(false);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "audiobook.downloads.remove",
+      });
+      addToast(t("content:audiobook.downloadFailed"), "error");
+    } finally {
+      setRemovingDownloads(false);
+    }
+  }, [addToast, playback, removeDownloadsTarget, removingDownloads, t]);
 
   const openTranscript = useCallback(
     async (next: AudiobookChapter) => {
@@ -369,6 +422,34 @@ export default function AudiobookPlayerBar() {
                 <X className="h-5 w-5" />
               </button>
             </header>
+            {canDownload ? (
+              <div className="flex shrink-0 flex-wrap gap-2 border-b border-border-subtle px-4 py-2">
+                <button
+                  type="button"
+                  disabled={
+                    downloadingAll || downloads.length >= book.chapters.length
+                  }
+                  onClick={() => void downloadAll()}
+                  className="min-h-11 rounded-xl border border-border-default px-3 text-sm font-semibold disabled:opacity-40"
+                >
+                  {t("content:audiobook.downloadBook")}
+                </button>
+                {downloads.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRemoveDownloadsTarget({
+                        id: book.id,
+                        title: book.title,
+                      })
+                    }
+                    className="min-h-11 rounded-xl border border-border-default px-3 text-sm font-semibold"
+                  >
+                    {t("content:audiobook.removeDownloads")}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             <div className="min-h-0 flex-1 overflow-y-auto pb-24">
               {[...book.chapters]
                 .sort((left, right) => left.display_order - right.display_order)
@@ -409,7 +490,7 @@ export default function AudiobookPlayerBar() {
                         </span>
                       </button>
                       <div className="flex items-center justify-end gap-2">
-                        {isRss ? (
+                        {canDownload ? (
                           downloaded ? (
                             <button
                               type="button"
@@ -491,6 +572,23 @@ export default function AudiobookPlayerBar() {
           </section>
         </div>
       ) : null}
+      <ConfirmDialog
+        isOpen={removeDownloadsTarget !== null}
+        onClose={() => setRemoveDownloadsTarget(null)}
+        onConfirm={removeAllDownloads}
+        title={t("content:audiobook.removeDownloads")}
+        message={
+          <>
+            <strong className="block">{removeDownloadsTarget?.title}</strong>
+            <p className="mt-2">
+              {t("content:audiobook.removeRetainsLearning")}
+            </p>
+          </>
+        }
+        confirmText={t("content:audiobook.confirmRemoveDownloads")}
+        confirmVariant="danger"
+        confirmDisabled={removingDownloads}
+      />
     </>
   );
 }

@@ -103,7 +103,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   through route params, and a parameter must never conditionally replace or
   remount the active domain root. Library and Podcast share
   `MobileTopTabPager`, including icon/text metrics, native-scroll highlight, and
-  underline behavior. Audiobook and Comic detail/reader routes remain
+  underline behavior. Audiobook listening and Comic reader routes remain
   domain-owned; shared chrome does not merge queries, caches, mutations, or item
   schemas.
 - Books is fixed to `builtin:reading:local` and owns search, pagination, indexing,
@@ -259,10 +259,9 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 
 ## Mobile Audiobook Playback and Offline Contract
 
-- Normal audiobook listening is app-lived in
-  `AudiobookPlaybackService`, not owned by
-  `app/audiobook/[bookId].tsx`. The route selects a stable chapter and renders
-  state from `useAudiobookPlayback`; leaving the route must not stop the owner.
+- Normal audiobook listening is app-lived in `AudiobookPlaybackService`.
+  Home, Library, and legacy book links select a stable chapter and enter Now
+  Playing; leaving the route must not stop the owner.
 - `MobileAudioOwnership` arbitrates Podcast normal, audiobook normal, and
   Intensive playback with monotonic generations. Publish the replacement before
   stopping the displaced owner. A stale release cannot clear the replacement,
@@ -299,19 +298,19 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   audiobook while server auth is unavailable. It is not login. Explicit logout
   or account switch withdraws UI, Media3/cache, playback, and task admission
   synchronously before old-scope async cleanup completes.
-- Books metadata and safe detail actions render from admitted JSON immediately;
+- Books metadata and safe listening actions render from admitted JSON immediately;
   only the cover region waits for native artwork display/settlement. Keep the
   identity-keyed cover child for reused virtualized cells. Directory/collection
   controls may arrive after an explicitly selected page; pending directory state
   must not reset a saved collection selection.
-- Mobile Audiobook Library uses the Books cover-shelf pattern. A cover
-  press starts normal listening, metadata opens Book Details, neutral cover
+- Mobile Audiobook Library uses the Books cover-shelf pattern. Cover and
+  metadata presses start normal listening and open Now Playing; neutral cover
   overlays own track count/play state, and subscribed RSS covers expose
   unsubscribe with an explicit confirmation. Shelf metadata flows directly below
   the title: omit absent/blank author and metadata rows, and do not reserve fixed
-  title or metadata heights. Keep the details action at least 44 points tall;
+  title or metadata heights. Keep the metadata action at least 44 points tall;
   the two-column list aligns rows without empty text placeholders.
-  Durable list/detail/player covers
+  Durable list/player covers
   use the shared source-cover resolvers and `CachedCoverImage`. Known artwork
   keeps a neutral shared cover skeleton until native display or terminal
   settlement, then fades in place with reduced-motion support; never show a
@@ -333,19 +332,16 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   Cancel action reachable, and dismissal blocked during preview/subscription.
   Successful subscription refreshes the shelf without auto-opening or
   auto-playing the new book.
-- Mobile Book Details stays cover-first. Subscribed, Play, Download all, and
-  Remove downloads share one stable toolbar; its Chapters sheet owns per-item/bulk
-  status, cancellation, retry, and removal. The normal player's Chapters button
-  opens the chapter picker over the player, never a Book Details navigation
-  detour. It uses the admitted active book (not the bounded native lookahead
+- Library owns subscription. The normal player's Chapters button opens the
+  chapter picker over the player; the picker owns per-item/bulk download status,
+  cancellation, retry, and removal. It uses the admitted active book (not the bounded native lookahead
   queue), checkpoints before switching, and keeps playback on the same screen.
   RSS chapter rows expose Download, scoped progress/cancellation, Retry, and a
   Downloaded checkmark. Use the existing download service and its published task
   snapshot, so closing/reopening the picker neither cancels nor duplicates work.
   Unsubscribe remains available from the Library cover menu.
-  Details does not create a second persistent
-  playback bar: normal listening uses the Podcast-derived now-playing surface,
-  and Podcast/Audiobook share `PlayerBarView` as the one collapsed global bar.
+  Normal listening uses the Podcast-derived now-playing surface, and
+  Podcast/Audiobook share `PlayerBarView` as the one collapsed global bar.
   There is no separate audiobook Downloads route. Intensive remains
   transcript-backed and does not gain Podcast Live CC or Clip Plans.
 

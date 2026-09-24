@@ -62,7 +62,7 @@ description: Use when changing /nav information architecture, no-history onboard
 ## Resume and Progress Contracts
 
 - `/api/content/continue` returns mode-aware entries: `reading`, `sentence_study`, `podcast_normal`, `podcast_intensive`, `audiobook_casual`, `audiobook_timeline`.
-- Continue items should use canonical `content_progress_cursors` (`last_mode` is entry hint; do not fork progress timelines by mode).
+- Continue items should use canonical `content_progress_cursors` (`last_mode` is entry hint; do not fork progress timelines by mode). Normal Audiobook Continue and Home previews start the app-lived player at the saved chapter and cursor, without opening book details; Intensive opens its transcript player.
 - EPUB mode entry should route by `book_id` (`/reading?book_id=...`, `/sentence-study?book_id=...`); only explicit resume uses `source_id` deep link.
 - Reading chapter cards should show cursor-driven progress from `content_progress_cursors` and EPUB bundle should provide `metadata.resume_sentence_index` for chapter-level resume scroll.
 

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   refetch: vi.fn(),
   refetchQueries: vi.fn(),
+  startAudiobookListening: vi.fn(),
   admission: { scope: "account-a", epoch: 1 },
 }));
 
@@ -69,6 +70,18 @@ vi.mock("@lumoralingo/shared", async (original) => ({
   }),
 }));
 
+vi.mock("../audiobook/startAudiobookListening", () => ({
+  startAudiobookListening: mocks.startAudiobookListening,
+}));
+vi.mock("../../services/AudiobookPlaybackService", () => ({
+  audiobookPlaybackService: {
+    getSnapshot: () => ({ activeBookId: null, playbackRate: 1 }),
+    resume: vi.fn(),
+  },
+}));
+vi.mock("../../components/ui/nativeNotice", () => ({
+  showNativeNotice: vi.fn(),
+}));
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => ({
     getAdmission: () => mocks.admission,
@@ -231,12 +244,22 @@ describe("mobile Home Library routing", () => {
   it.each([
     ["epub:book-one", "/(tabs)/library"],
     ["pdf:reference:0", "/pdf/reference"],
-    ["audiobook:alice", "/audiobook/alice"],
     ["podcast:feed:7", "/podcast/7"],
     ["comic:panels", "/comic/panels"],
   ] as const)("opens preview %s at %s", async (id, path) => {
     await renderHome();
     fireEvent.press(screen.getByTestId(`home-preview-${id}`));
     expect(mocks.push).toHaveBeenLastCalledWith(path);
+  });
+
+  it("starts an audiobook preview and opens Now Playing", async () => {
+    await renderHome();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("home-preview-audiobook:alice"));
+    });
+    expect(mocks.startAudiobookListening).toHaveBeenCalledWith(
+      expect.objectContaining({ bookId: "alice" }),
+    );
+    expect(mocks.push).toHaveBeenLastCalledWith("/audiobook/listen/alice");
   });
 });

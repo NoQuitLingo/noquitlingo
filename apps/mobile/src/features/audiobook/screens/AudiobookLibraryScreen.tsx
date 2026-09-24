@@ -15,7 +15,6 @@ import {
 } from "@lumoralingo/api";
 import {
   buildLibraryCatalogCollectionOptions,
-  createOfflineAudiobookBook,
   libraryCatalogItemMatchesCollection,
   matchesLibraryCatalogSearch,
   supportsLibraryCollectionOrganizer,
@@ -47,7 +46,7 @@ import {
 import { AudiobookAddSheet } from "./AudiobookAddSheet";
 import { subscribeMobileAudiobookDownloads } from "../../../services/AudiobookDownloadService";
 import { audiobookPlaybackService } from "../../../services/AudiobookPlaybackService";
-import { audiobookProgressService } from "../../../services/AudiobookProgressService";
+import { startAudiobookListening } from "../startAudiobookListening";
 import { useAudiobookPlayback } from "../useAudiobookPlayback";
 import { audiobookDownloadsQueryOptions } from "../audiobookOfflineQueries";
 
@@ -256,24 +255,20 @@ export default function AudiobookTabScreen({
     });
   }, [error]);
 
-  const openBook = useCallback(
-    (book: AudiobookLibraryItem) => {
-      setMenuBookId(null);
-      router.push(mobileRoutes.audiobookDetail(book.id) as never);
-    },
-    [router],
-  );
-
   const playBook = useCallback(
-    async (book: AudiobookLibraryItem) => {
+    async (book: AudiobookLibraryItem, toggleIfActive = true) => {
       setMenuBookId(null);
       const active = playback.activeBookId === book.id;
       if (active) {
-        if (playback.isAudioPlaying || playback.isAudioBuffering) {
+        if (
+          toggleIfActive &&
+          (playback.isAudioPlaying || playback.isAudioBuffering)
+        ) {
           await audiobookPlaybackService.pause();
           return;
         }
-        await audiobookPlaybackService.resume();
+        if (!playback.isAudioPlaying && !playback.isAudioBuffering)
+          await audiobookPlaybackService.resume();
         router.push(mobileRoutes.audiobookNowPlaying(book.id) as never);
         return;
       }
@@ -282,39 +277,10 @@ export default function AudiobookTabScreen({
       const runtimeCurrent = authService.captureRuntimeGuard();
       setResolvingBookId(book.id);
       try {
-        const retainedBook = createOfflineAudiobookBook(
-          book.id,
-          (downloads.data ?? []).filter(
-            (record) => record.parentId === book.id,
-          ),
-        );
-        const [details, progress] = await Promise.all([
-          audiobookApi.getBookDetails(book.id).catch((detailsError) => {
-            if (retainedBook) return retainedBook;
-            throw detailsError;
-          }),
-          audiobookProgressService.load({ bookId: book.id }),
-        ]);
-        if (intent !== playIntentRef.current || !runtimeCurrent()) return;
-        const chapters = [...details.chapters].sort(
-          (left, right) => left.display_order - right.display_order,
-        );
-        const chapter =
-          chapters.find(
-            (candidate) =>
-              candidate.track_id === progress?.trackId &&
-              candidate.availability === "available",
-          ) ??
-          chapters.find((candidate) => candidate.availability === "available");
-        if (!chapter) throw new Error("No playable audiobook chapter");
-        await audiobookPlaybackService.playBook({
-          book: details,
-          currentTrackId: chapter.track_id,
+        await startAudiobookListening({
+          bookId: book.id,
           playbackRate: playback.playbackRate,
-          startPositionSeconds:
-            progress?.trackId === chapter.track_id && !progress.conflict
-              ? progress.positionSeconds
-              : 0,
+          isCurrent: () => intent === playIntentRef.current && runtimeCurrent(),
         });
         if (intent !== playIntentRef.current || !runtimeCurrent()) return;
         router.push(mobileRoutes.audiobookNowPlaying(book.id) as never);
@@ -332,7 +298,7 @@ export default function AudiobookTabScreen({
         if (intent === playIntentRef.current) setResolvingBookId(null);
       }
     },
-    [downloads.data, playback, router],
+    [playback, router],
   );
 
   const requestUnsubscribe = useCallback(
@@ -429,7 +395,7 @@ export default function AudiobookTabScreen({
         menuBookId={menuBookId}
         onAddAudiobook={user ? () => setAddVisible(true) : undefined}
         onClearFilters={clearFilters}
-        onOpenBook={openBook}
+        onOpenBook={(book) => void playBook(book, false)}
         onPlayBook={(book) => void playBook(book)}
         onRefresh={() => void manualRefresh.refresh()}
         onRequestUnsubscribe={(book) => void requestUnsubscribe(book)}
