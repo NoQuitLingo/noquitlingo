@@ -62,6 +62,7 @@ const ArticleListView = (props: ArticleListViewProps) => {
       icon={BookOpen}
       showSearch={true}
       showStats={true}
+      showModeLabel={false}
       // Map Reading Mode specific props to Unified props if names differ
       // ReadingMode passes: articles, isLoading, books, selectedBookFilename, onBookSelect, onArticleClick
       selectedBookId={props.selectedBookFilename}

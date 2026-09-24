@@ -13,7 +13,7 @@ export function ReadingOpeningState({
       className={`${
         overlay
           ? "fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] z-[100]"
-          : "relative h-safe-viewport"
+          : "relative h-safe-viewport-titlebar"
       } flex items-center justify-center overflow-hidden bg-surface-canvas px-5 text-text-primary`}
     >
       <div
@@ -35,14 +35,6 @@ export function ReadingOpeningState({
         <p className="mt-3 text-sm leading-6 text-text-secondary">
           {t("reading:opening.restoring")}
         </p>
-        <div
-          aria-hidden="true"
-          className="mt-8 w-full max-w-xs space-y-3 rounded-2xl border border-border/70 bg-surface-card/70 p-5"
-        >
-          <div className="h-2.5 w-4/5 rounded-full bg-surface-raised" />
-          <div className="h-2.5 w-full rounded-full bg-surface-raised" />
-          <div className="h-2.5 w-11/12 rounded-full bg-surface-raised" />
-        </div>
       </section>
     </main>
   );

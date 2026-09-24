@@ -1359,7 +1359,8 @@ describe("ReadingMode behavior", () => {
     expect(readingApiMocks.getEpubUnitsWithStatus).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(await screen.findByText("Reading Mode")).toBeVisible();
+    expect(await screen.findByPlaceholderText("Filter articles…")).toBeVisible();
+    expect(screen.queryByText("Reading Mode")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalled();
     });

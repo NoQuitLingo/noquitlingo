@@ -86,7 +86,8 @@ const ReadingTocPanel = ({
     <aside
       data-testid="reading-toc-panel"
       aria-label={t("reading:toc.title")}
-      className="absolute inset-y-3 start-3 z-50 flex w-[min(22rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface-card/95 shadow-2xl backdrop-blur-xl"
+      className="absolute bottom-3 start-3 z-50 flex w-[min(22rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-xl border border-border bg-surface-card shadow-lg"
+      style={{ top: "calc(var(--reader-chrome-height, 0px) + 0.75rem)" }}
     >
       <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
         <div>

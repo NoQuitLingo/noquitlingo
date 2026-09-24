@@ -8,7 +8,6 @@ import {
   BookOpen,
   Loader2,
   Check,
-  Clock,
   Zap,
   ChevronDown,
   Search,
@@ -83,6 +82,7 @@ interface UnifiedArticleListViewProps {
   icon?: ComponentType<{ size?: number; className?: string }>;
   showSearch?: boolean;
   showStats?: boolean;
+  showModeLabel?: boolean;
 }
 
 /**
@@ -94,8 +94,6 @@ const getStatusConfig = (
   borderClass: string;
   badgeClass: string | null;
   badgeKey: MessageKey | null;
-  Icon: typeof Check | null;
-  iconClass: string | null;
 } => {
   switch (status) {
     case "completed":
@@ -104,8 +102,6 @@ const getStatusConfig = (
         badgeClass:
           "bg-action-primary-bg/10 text-action-primary-bg border-action-primary-bg/30",
         badgeKey: "reading:library.statuses.completed" satisfies MessageKey,
-        Icon: Check,
-        iconClass: "text-action-primary-bg",
       };
     case "in_progress":
       return {
@@ -113,16 +109,12 @@ const getStatusConfig = (
         badgeClass:
           "bg-status-warning-fg/10 text-status-warning-fg border-status-warning-fg/30",
         badgeKey: "reading:library.statuses.inProgress" satisfies MessageKey,
-        Icon: Clock,
-        iconClass: "text-status-warning-fg",
       };
     default: // 'not_started' or undefined
       return {
         borderClass: "border-border",
         badgeClass: null,
         badgeKey: null,
-        Icon: null,
-        iconClass: null,
       };
   }
 };
@@ -157,6 +149,7 @@ const UnifiedArticleListView = ({
   icon: TitleIcon = BookOpen,
   showSearch = true,
   showStats = true,
+  showModeLabel = true,
 }: UnifiedArticleListViewProps) => {
   const navigate = useNavigate();
   const { formatter, t } = useI18n();
@@ -229,8 +222,8 @@ const UnifiedArticleListView = ({
       ? Math.max(0, explicitIndex) + 1
       : displayIdx;
 
-    const canShowMarkRead = Boolean(onArticleMarkRead);
     const isCompleted = article.status === "completed";
+    const canMarkRead = Boolean(onArticleMarkRead) && !isCompleted;
     const isMarkingRead = Boolean(markingReadSourceIds?.has(article.source_id));
 
     // Check if recently accessed (within 24 hours)
@@ -245,28 +238,15 @@ const UnifiedArticleListView = ({
       <div key={article.source_id} className="group relative h-full">
         <button
           onClick={() => onArticleSelect(article.source_id)}
-          className={`relative flex h-full w-full flex-col items-start overflow-hidden rounded-2xl border bg-surface-card/85 p-4 text-start backdrop-blur-sm transition-all duration-500 hover:-translate-y-1 hover:border-action-primary-bg/50 hover:shadow-[0_10px_40px_-10px_rgba(var(--color-action-primary-bg-rgb),0.1)] md:p-8 ${statusConfig.borderClass}`}
+          className={`relative flex h-full w-full flex-col items-start overflow-hidden rounded-2xl border bg-surface-card/85 p-4 text-start backdrop-blur-sm transition-all duration-500 hover:-translate-y-1 hover:border-action-primary-bg/50 hover:shadow-[0_10px_40px_-10px_rgba(var(--color-action-primary-bg-rgb),0.1)] md:p-6 ${statusConfig.borderClass}`}
         >
           {/* Background Gradient */}
           <div className="absolute inset-0 bg-gradient-to-br from-surface-raised/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
 
-          {/* Corner Index + Status Icon */}
           <div
-            className={`absolute end-0 p-3 md:p-4 flex items-center gap-2 ${canShowMarkRead ? "top-10" : "top-0"}`}
+            className={`relative z-10 mb-3 flex w-full flex-wrap items-center gap-2 md:mb-5 ${canMarkRead ? "pe-8" : ""}`}
           >
-            {statusConfig.Icon && (
-              <statusConfig.Icon
-                size={14}
-                className={statusConfig.iconClass ?? undefined}
-              />
-            )}
-            <span className="opacity-30 text-[10px] font-mono text-text-muted group-hover:text-action-primary-bg transition-colors">
-              {String(unitNumber).padStart(2, "0")}
-            </span>
-          </div>
-
-          <div className="relative z-10 flex items-center gap-2 mb-3 w-full pe-20 md:mb-6">
-            <span className="px-2 py-1 bg-surface-raised text-action-primary-bg text-[10px] font-bold uppercase tracking-wider border border-border group-hover:border-action-primary-bg/50 rounded transition-colors">
+            <span className="shrink-0 whitespace-nowrap rounded border border-border bg-surface-raised px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-action-primary-bg transition-colors group-hover:border-action-primary-bg/50">
               {t("reading:library.labels.unitNumber", {
                 number: formatter
                   .formatNumber(unitNumber, { minimumIntegerDigits: 2 })
@@ -276,14 +256,14 @@ const UnifiedArticleListView = ({
             {/* Status Badge */}
             {statusConfig.badgeKey && (
               <span
-                className={`px-2 py-1 text-[9px] font-bold uppercase tracking-wider border rounded ${statusConfig.badgeClass}`}
+                className={`shrink-0 whitespace-nowrap rounded border px-2 py-1 text-[9px] font-bold uppercase tracking-wider ${statusConfig.badgeClass}`}
               >
                 {t(statusConfig.badgeKey)}
               </span>
             )}
             {/* Recent Badge */}
             {isRecent && (
-              <span className="px-2 py-1 text-[9px] font-bold uppercase tracking-wider border rounded bg-status-warning-fg/10 text-status-warning-fg border-status-warning-fg/30 flex items-center gap-1">
+              <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-status-warning-fg/30 bg-status-warning-fg/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-status-warning-fg">
                 <Zap size={8} /> {t("reading:library.statuses.recent")}
               </span>
             )}
@@ -319,42 +299,31 @@ const UnifiedArticleListView = ({
           </div>
         </button>
 
-        {onArticleMarkRead && (
+        {canMarkRead && onArticleMarkRead && (
           <button
             type="button"
-            aria-label={t(
-              isCompleted
-                ? "reading:library.a11y.alreadyMarkedRead"
-                : "reading:library.a11y.markAsRead",
-              { title: article.title },
+            aria-label={t("reading:library.a11y.markAsRead", {
+              title: article.title,
+            })}
+            title={t(
+              isMarkingRead
+                ? "reading:library.actions.saving"
+                : "reading:library.actions.markRead",
             )}
             onClick={(event) => {
               event.stopPropagation();
-              if (!isCompleted && !isMarkingRead) {
+              if (!isMarkingRead) {
                 void onArticleMarkRead(article);
               }
             }}
-            disabled={isCompleted || isMarkingRead}
-            className={`absolute end-3 top-3 z-30 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider transition-all md:end-4 md:top-4 ${
-              isCompleted
-                ? "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg opacity-90"
-                : "border-border bg-surface-raised/95 text-text-secondary shadow-soft hover:border-action-primary-bg/40 hover:text-action-primary-bg"
-            } disabled:cursor-default`}
+            disabled={isMarkingRead}
+            className="absolute end-3 top-3 z-30 inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-action-primary-bg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-primary-bg disabled:cursor-default md:end-5 md:top-5"
           >
             {isMarkingRead ? (
-              <Loader2 size={12} className="animate-spin" />
+              <Loader2 size={16} className="animate-spin" />
             ) : (
-              <Check size={12} />
+              <Check size={16} />
             )}
-            <span className="hidden sm:inline">
-              {t(
-                isCompleted
-                  ? "reading:library.actions.read"
-                  : isMarkingRead
-                    ? "reading:library.actions.saving"
-                    : "reading:library.actions.markRead",
-              )}
-            </span>
           </button>
         )}
       </div>
@@ -362,7 +331,7 @@ const UnifiedArticleListView = ({
   };
 
   return (
-    <div className="h-safe-viewport overflow-hidden bg-surface-canvas text-text-primary font-sans selection:bg-action-primary-bg selection:text-action-primary-fg flex flex-col">
+    <div className="h-safe-viewport-titlebar overflow-hidden bg-surface-canvas text-text-primary font-sans selection:bg-action-primary-bg selection:text-action-primary-fg flex flex-col">
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('/noise.svg')]"></div>
 
@@ -372,34 +341,36 @@ const UnifiedArticleListView = ({
         <div className="absolute bottom-0 right-1/4 w-[600px] h-[600px] bg-action-secondary-bg/5 blur-[100px] rounded-full mix-blend-screen opacity-30" />
       </div>
 
-      {/* HEADER SECTION */}
-      <header className="relative z-[60] border-b border-border/60 bg-surface-canvas/50 backdrop-blur-xl px-4 md:px-12 py-4 md:py-8 flex flex-col md:flex-row md:justify-between md:items-end gap-6 sticky top-0">
-        <div className="w-full md:w-auto">
-          <div className="flex items-center gap-3 mb-4">
-            <button
-              onClick={handleBackClick}
-              className="w-8 h-8 rounded-full bg-surface-raised flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-cardHover transition-all"
-            >
-              <BackChevronIcon className="w-5 h-5" />
-            </button>
-            <div className="px-3 py-1 rounded-full bg-action-primary-bg/10 border border-action-primary-bg/20 flex items-center gap-2">
+      <header className="relative z-[60] shrink-0 border-b border-border/60 bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl md:px-12 md:py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={handleBackClick}
+            aria-label={t("reading:actions.back")}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-raised text-text-secondary transition-colors hover:bg-surface-cardHover hover:text-text-primary"
+          >
+            <BackChevronIcon className="h-5 w-5" />
+          </button>
+          {showModeLabel && (
+            <div className="hidden shrink-0 items-center gap-2 rounded-full border border-action-primary-bg/20 bg-action-primary-bg/10 px-3 py-1 sm:flex">
               <TitleIcon size={12} className="text-action-primary-bg" />
-              <span className="text-action-primary-bg text-[10px] font-bold tracking-[0.2em] uppercase">
+              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-action-primary-bg">
                 {displayTitle}
               </span>
             </div>
-          </div>
+          )}
 
           {/* Book Selector (Dropdown) */}
-          <div className="relative mb-6">
+          <div className="relative min-w-0 flex-1">
             <button
+              type="button"
               onClick={() => setIsBookMenuOpen(!isBookMenuOpen)}
-              className="group flex items-center gap-3 text-3xl md:text-5xl font-serif font-bold text-text-primary tracking-tight hover:text-action-primary-bg transition-colors text-start"
+              className="group flex min-w-0 max-w-full items-center gap-2 text-start font-serif text-xl font-bold tracking-tight text-text-primary transition-colors hover:text-action-primary-bg md:text-2xl"
             >
-              <span className="line-clamp-1">{currentBookTitle}</span>
+              <span className="truncate">{currentBookTitle}</span>
               {books.length > 1 && (
                 <ChevronDown
-                  className={`w-6 h-6 md:w-8 md:h-8 opacity-50 group-hover:opacity-100 transition-transform duration-300 ${isBookMenuOpen ? "rotate-180" : ""}`}
+                  className={`h-5 w-5 shrink-0 opacity-50 transition-transform duration-300 group-hover:opacity-100 ${isBookMenuOpen ? "rotate-180" : ""}`}
                 />
               )}
             </button>
@@ -449,12 +420,13 @@ const UnifiedArticleListView = ({
               </>
             )}
           </div>
+        </div>
 
-          {/* Search Bar */}
-          {showSearch && (
-            <div className="flex items-center gap-3">
-              <div className="relative flex-1 md:w-96 md:flex-none">
-                <Search className="absolute start-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
+        {(showSearch || showStats) && (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            {showSearch && (
+              <div className="relative w-full sm:w-80">
+                <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
                 <input
                   type="text"
                   placeholder={t("reading:library.searchPlaceholder")}
@@ -462,58 +434,47 @@ const UnifiedArticleListView = ({
                   onChange={(e: ChangeEvent<HTMLInputElement>) =>
                     setSearchQuery(e.target.value)
                   }
-                  className="w-full h-12 bg-surface-card border border-border rounded-xl ps-12 pe-12 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 focus:bg-surface-raised transition-all"
+                  className="h-10 w-full rounded-lg border border-border bg-surface-card ps-10 pe-10 text-sm text-text-primary placeholder:text-text-muted transition-colors focus:border-action-primary-bg/50 focus:bg-surface-raised focus:outline-none"
                 />
                 {searchQuery && (
                   <button
+                    type="button"
                     onClick={() => setSearchQuery("")}
                     aria-label={t("reading:library.actions.clearSearch")}
-                    className="absolute end-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-surface-raisedHover text-text-muted hover:text-text-primary transition-colors"
+                    className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="h-4 w-4" />
                   </button>
                 )}
               </div>
-            </div>
-          )}
-        </div>
-
-        {showStats && (
-          <div className="hidden md:flex items-center gap-4">
-            {/* Stats: Completed / Total */}
-            {completedArticles.length > 0 && (
-              <div className="flex items-center gap-3 px-4 py-2 bg-surface-card/80 border border-action-primary-bg/30 rounded-xl backdrop-blur-md">
-                <div className="w-8 h-8 rounded-lg bg-action-primary-bg/10 flex items-center justify-center">
-                  <Check size={14} className="text-action-primary-bg" />
-                </div>
-                <div className="flex flex-col">
-                  <span className="text-[10px] text-text-muted uppercase tracking-wider leading-none mb-1">
-                    {t("reading:library.statuses.completed")}
-                  </span>
-                  <span className="text-sm font-bold text-action-primary-bg font-mono leading-none">
-                    {completedArticles.length}/{articles.length}
-                  </span>
-                </div>
-              </div>
             )}
-            <div className="flex items-center gap-3 px-4 py-2 bg-surface-card/80 border border-border rounded-xl backdrop-blur-md">
-              <div className="w-8 h-8 rounded-lg bg-surface-raised flex items-center justify-center">
-                <BookOpen size={14} className="text-text-secondary" />
-              </div>
-              <div className="flex flex-col">
-                <span className="text-[10px] text-text-muted uppercase tracking-wider leading-none mb-1">
+
+            {showStats && (
+              <div className="ms-auto hidden items-center gap-5 text-xs text-text-secondary md:flex">
+                {completedArticles.length > 0 && (
+                  <div className="flex items-center gap-1.5 whitespace-nowrap">
+                    <Check size={14} className="text-action-primary-bg" />
+                    <span>{t("reading:library.statuses.completed")}</span>
+                    <span className="font-semibold tabular-nums text-text-primary">
+                      {completedArticles.length}/{articles.length}
+                    </span>
+                  </div>
+                )}
+                <div className="whitespace-nowrap">
                   {t("reading:library.counts.article", {
                     count: displayedArticleTotal,
                     formattedCount: formatter.formatNumber(
                       displayedArticleTotal,
                     ),
                   })}
-                </span>
-                <span className="text-sm font-bold text-text-primary font-mono leading-none">
-                  {articleCountLabel}
-                </span>
+                  {displayedArticleTotal > articles.length && (
+                    <span className="ms-1 font-semibold tabular-nums text-text-primary">
+                      ({articleCountLabel})
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
       </header>
