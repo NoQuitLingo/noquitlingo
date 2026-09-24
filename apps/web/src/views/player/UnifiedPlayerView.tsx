@@ -59,7 +59,6 @@ import type { Collocation, ContentBlock } from "../../components/content/types";
 import { AudioPlayerUI } from "../../components/content/renderers/AudioContentRenderer";
 import {
   PodcastIntensiveHeader,
-  type PodcastReplayStatus,
   type PodcastTranscriptVisibility,
 } from "../../components/podcast/PodcastIntensiveControls";
 import WordInspector from "../../components/reading/WordInspector";
@@ -517,12 +516,6 @@ export default function UnifiedPlayerView() {
   const [focusReplayTask, setFocusReplayTask] = useState<ReplayTask | null>(
     null,
   );
-  const [focusReplayTotalLoops, setFocusReplayTotalLoops] = useState<
-    number | null
-  >(null);
-  const [focusReplayNotice, setFocusReplayNotice] = useState<string | null>(
-    null,
-  );
   const [manualClipEvidenceBySegment, setManualClipEvidenceBySegment] =
     useState<Map<number, { evidenceKey: string; positionSeconds: number }>>(
       new Map(),
@@ -643,7 +636,6 @@ export default function UnifiedPlayerView() {
   const cancelFocusReplayFlow = useCallback(() => {
     clearPendingFocusReplayStart();
     setFocusReplayTask(null);
-    setFocusReplayTotalLoops(null);
   }, [clearPendingFocusReplayStart]);
 
   const playFocusReplayCue = useCallback(async () => {
@@ -748,7 +740,6 @@ export default function UnifiedPlayerView() {
     setTranscriptVisibility(nextVisibility);
     setReplayRevealedSegmentIndexes(new Set());
     cancelFocusReplayFlow();
-    setFocusReplayNotice(null);
     setRevealedUnclearKeys(new Set());
     setManualClipEvidenceBySegment(new Map());
     setClipPlanOpenEpisodeId(null);
@@ -2554,7 +2545,6 @@ export default function UnifiedPlayerView() {
 
       if (unclearAutoReplayCount <= 0) {
         cancelFocusReplayFlow();
-        setFocusReplayNotice("Marked unclear sentence");
         return;
       }
 
@@ -2569,7 +2559,6 @@ export default function UnifiedPlayerView() {
         return;
       }
 
-      setFocusReplayTotalLoops(unclearAutoReplayCount);
       audioActions.pause();
       clearPendingFocusReplayStart();
       const replayToken = focusReplayStartTokenRef.current + 1;
@@ -2600,12 +2589,6 @@ export default function UnifiedPlayerView() {
           void audioActions.play();
         }, leadInMs);
       });
-
-      setFocusReplayNotice(
-        `Marked · ${unclearAutoReplayCount} total ${
-          unclearAutoReplayCount === 1 ? "play" : "plays"
-        }`,
-      );
     },
     [
       sourceType,
@@ -2629,16 +2612,6 @@ export default function UnifiedPlayerView() {
       settings.podcastKeymapMode,
     ],
   );
-
-  useEffect(() => {
-    if (!focusReplayNotice) return;
-    const timer = window.setTimeout(() => {
-      setFocusReplayNotice(null);
-    }, 1400);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [focusReplayNotice]);
 
   useEffect(() => {
     if (sourceType !== "podcast") {
@@ -2681,15 +2654,6 @@ export default function UnifiedPlayerView() {
 
     if (result.task !== focusReplayTask) {
       setFocusReplayTask(result.task);
-      if (!result.task) {
-        setFocusReplayTotalLoops(null);
-        setFocusReplayNotice(
-          revealContextOnFinalReplay &&
-            transcriptVisibilityRef.current === "mask"
-            ? "Replay complete · context stays open"
-            : "Replay complete",
-        );
-      }
     }
   }, [
     sourceType,
@@ -2700,7 +2664,6 @@ export default function UnifiedPlayerView() {
     cancelFocusReplayFlow,
     playFocusReplayCue,
     emitMediaSegmentReplay,
-    revealContextOnFinalReplay,
     revealReplayWindow,
   ]);
 
@@ -3091,23 +3054,6 @@ export default function UnifiedPlayerView() {
           thumbnail_url: bundle?.thumbnail_url,
         })
       : undefined;
-  const replayContextVisible = focusReplayTask
-    ? replayRevealedSegmentIndexes.has(focusReplayTask.sentenceIndex)
-    : false;
-  const podcastReplayStatus: PodcastReplayStatus | null =
-    focusReplayTask && focusReplayTotalLoops
-      ? {
-          round: focusReplayTotalLoops - focusReplayTask.remainingLoops + 1,
-          total: focusReplayTotalLoops,
-          startTime: focusReplayTask.startTime,
-          endTime: focusReplayTask.endTime,
-          contextRevealed:
-            focusReplayTask.remainingLoops === 1 &&
-            revealContextOnFinalReplay &&
-            transcriptVisibility === "mask" &&
-            replayContextVisible,
-        }
-      : null;
 
   return (
     <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-surface-canvas">
@@ -3246,7 +3192,6 @@ export default function UnifiedPlayerView() {
           onToggleHotkeyHelp={() => setShowHotkeyHelp((prev) => !prev)}
           keymapMode={settings.podcastKeymapMode || "vim"}
           onSetKeymapMode={(mode) => updateSetting("podcastKeymapMode", mode)}
-          focusReplayNotice={focusReplayNotice}
         />
       ) : null}
 
@@ -3277,8 +3222,6 @@ export default function UnifiedPlayerView() {
                 sourceType === "podcast" ? transcriptVisibility : "show"
               }
               replayRevealedSegmentIndexes={replayRevealedSegmentIndexes}
-              podcastReplayStatus={podcastReplayStatus}
-              podcastReplayNotice={focusReplayNotice}
               showPodcastIntensiveControls={sourceType === "podcast"}
               podcastKeymapMode={settings.podcastKeymapMode || "vim"}
               podcastUnclearCount={sortedUnclearMarks.length}

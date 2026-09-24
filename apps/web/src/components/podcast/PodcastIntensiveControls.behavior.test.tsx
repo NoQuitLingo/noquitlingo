@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   PodcastIntensiveHeader,
-  PodcastReplayNotice,
   PodcastTranscriptVisibilityControl,
 } from "./PodcastIntensiveControls";
 
@@ -250,39 +249,5 @@ describe("Podcast transcript controls", () => {
 
     await user.click(maskButton);
     expect(onChange).toHaveBeenLastCalledWith("mask");
-  });
-
-  it("announces context only on the replay that actually reveals it", () => {
-    const { rerender } = render(
-      <PodcastReplayNotice
-        notice={null}
-        replayStatus={{
-          round: 1,
-          total: 2,
-          startTime: 10,
-          endTime: 16,
-        }}
-      />,
-    );
-    expect(screen.getByRole("status")).toHaveTextContent("Replay 1 of 2");
-    expect(screen.getByRole("status")).not.toHaveTextContent(
-      "context revealed",
-    );
-
-    rerender(
-      <PodcastReplayNotice
-        notice={null}
-        replayStatus={{
-          round: 2,
-          total: 2,
-          startTime: 10,
-          endTime: 16,
-          contextRevealed: true,
-        }}
-      />,
-    );
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Replay 2 of 2 · context revealed",
-    );
   });
 });

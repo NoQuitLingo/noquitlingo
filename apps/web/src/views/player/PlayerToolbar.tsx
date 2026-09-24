@@ -17,7 +17,6 @@ interface PlayerToolbarProps {
   onToggleHotkeyHelp: () => void;
   keymapMode: KeymapMode;
   onSetKeymapMode: (mode: KeymapMode) => void;
-  focusReplayNotice: string | null;
 }
 
 const toolbarLabelClass =
@@ -142,7 +141,6 @@ export default function PlayerToolbar({
   onToggleHotkeyHelp,
   keymapMode,
   onSetKeymapMode,
-  focusReplayNotice,
 }: PlayerToolbarProps) {
   const { t } = useI18n();
   const isPodcast = sourceType === "podcast";
@@ -298,12 +296,6 @@ export default function PlayerToolbar({
             </div>
           ) : null}
         </div>
-
-        {isPodcast && focusReplayNotice ? (
-          <div className="font-mono text-[11px] uppercase tracking-wider text-action-primary-bg">
-            {focusReplayNotice}
-          </div>
-        ) : null}
       </div>
     </section>
   );

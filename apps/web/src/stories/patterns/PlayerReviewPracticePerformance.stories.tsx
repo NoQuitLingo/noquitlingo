@@ -75,7 +75,6 @@ function PlayerToolbarFixture() {
         onToggleHotkeyHelp={() => setShowHotkeyHelp((value) => !value)}
         keymapMode={keymapMode}
         onSetKeymapMode={setKeymapMode}
-        focusReplayNotice="Replay window armed: next unclear mark will rewind 4s."
       />
     </div>
   );

@@ -40,10 +40,8 @@ import {
 import { resolveBackendResourceUrl } from "../../../utils/mediaUrl";
 import { getSegmentSentences } from "../../../views/player/segmentText";
 import {
-  PodcastReplayNotice,
   PodcastTranscriptActionDock,
   type PodcastKeymapMode,
-  type PodcastReplayStatus,
   type PodcastTranscriptVisibility,
 } from "../../podcast/PodcastIntensiveControls";
 import { reportWebActionFailure } from "../../../utils/actionFailureReporting";
@@ -854,8 +852,6 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   actions: AudioPlayerActions;
   transcriptVisibility?: PodcastTranscriptVisibility;
   replayRevealedSegmentIndexes?: ReadonlySet<number>;
-  podcastReplayStatus?: PodcastReplayStatus | null;
-  podcastReplayNotice?: string | null;
   showPodcastIntensiveControls?: boolean;
   podcastKeymapMode?: PodcastKeymapMode;
   podcastUnclearCount?: number;
@@ -879,8 +875,6 @@ export function AudioPlayerUI({
   actions,
   transcriptVisibility = "show",
   replayRevealedSegmentIndexes = EMPTY_SEGMENT_INDEX_SET,
-  podcastReplayStatus = null,
-  podcastReplayNotice = null,
   showPodcastIntensiveControls = false,
   podcastKeymapMode = "standard",
   podcastUnclearCount = 0,
@@ -1276,12 +1270,6 @@ export function AudioPlayerUI({
                 onMark={onPodcastMark}
                 onToggleBookmark={() => onToggleSentenceBookmark(activeSegment)}
                 onToggleClip={onClipCurrentMoment}
-              />
-            ) : null}
-            {showPodcastIntensiveControls ? (
-              <PodcastReplayNotice
-                notice={podcastReplayNotice}
-                replayStatus={podcastReplayStatus}
               />
             ) : null}
           </div>

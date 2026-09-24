@@ -10,7 +10,6 @@ import {
   Minus,
   MoreHorizontal,
   Plus,
-  RotateCcw,
   Scissors,
   Waves,
 } from "lucide-react";
@@ -20,14 +19,6 @@ import { BackArrowIcon } from "../ui/DirectionalIcons";
 
 export type PodcastTranscriptVisibility = "show" | "mask";
 export type PodcastKeymapMode = "standard" | "vim";
-
-export interface PodcastReplayStatus {
-  round: number;
-  total: number;
-  startTime: number;
-  endTime: number;
-  contextRevealed?: boolean;
-}
 
 const focusRingClass =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas";
@@ -512,41 +503,6 @@ export function PodcastTranscriptVisibilityControl({
       )}
       {buttonLabel}
     </button>
-  );
-}
-
-export function PodcastReplayNotice({
-  notice,
-  replayStatus,
-}: {
-  notice: string | null;
-  replayStatus: PodcastReplayStatus | null;
-}) {
-  const { formatter, t } = useI18n();
-  if (!notice && !replayStatus) return null;
-
-  return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-16 z-20 flex justify-center px-4">
-      <p
-        role="status"
-        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-card px-3 py-1.5 text-[11px] font-medium text-text-secondary shadow-soft"
-      >
-        <RotateCcw className="h-3 w-3 text-action-primary-bg" />
-        {replayStatus
-          ? replayStatus.contextRevealed
-            ? t("podcast:intensive.replayContextStatus", {
-                replay: t("podcast:intensive.replayStatus", {
-                  round: formatter.formatNumber(replayStatus.round),
-                  total: formatter.formatNumber(replayStatus.total),
-                }),
-              })
-            : t("podcast:intensive.replayStatus", {
-                round: formatter.formatNumber(replayStatus.round),
-                total: formatter.formatNumber(replayStatus.total),
-              })
-          : notice}
-      </p>
-    </div>
   );
 }
 

@@ -271,7 +271,6 @@ function IntensiveListeningFixture() {
         onToggleHotkeyHelp={noop}
         keymapMode="standard"
         onSetKeymapMode={noop}
-        focusReplayNotice={null}
       />
 
       <main className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col justify-center overflow-y-auto px-4 py-6 sm:px-6">
@@ -407,7 +406,6 @@ function ClipPlanFixture({
         onToggleHotkeyHelp={noop}
         keymapMode="standard"
         onSetKeymapMode={noop}
-        focusReplayNotice={null}
       />
       <main className="min-h-0 flex-1 overflow-hidden px-4 py-8 lg:pe-80">
         <div className="mx-auto max-w-2xl space-y-3 opacity-45">

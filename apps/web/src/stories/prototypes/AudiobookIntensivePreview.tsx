@@ -60,7 +60,6 @@ export function AudiobookIntensivePreview({
   const [bookmarks, setBookmarks] = useState<BookmarkedSentence[]>([]);
   const [marks, setMarks] = useState<UnclearMark[]>([]);
   const [revealedKeys, setRevealedKeys] = useState(new Set<string>());
-  const [notice, setNotice] = useState<string | null>(null);
   const [state, setState] = useState<AudioPlayerState>({
     isPlaying: false,
     isLoading: false,
@@ -149,7 +148,6 @@ export function AudiobookIntensivePreview({
       },
     ]);
     if (replayEnabled) seek(Math.max(0, state.currentTime - 4));
-    setNotice("Marked · playback is simulated in this preview");
   };
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-surface-canvas text-text-primary">
@@ -208,7 +206,6 @@ export function AudiobookIntensivePreview({
             showPodcastIntensiveControls
             podcastKeymapMode={keymap}
             podcastUnclearCount={marks.length}
-            podcastReplayNotice={notice}
             onPodcastMark={mark}
             bookmarkedSentenceKeys={new Set(bookmarks.map((v) => v.key))}
             getSentenceKey={(segment) => String(segment.index)}

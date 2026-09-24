@@ -11,7 +11,6 @@ import type { ContentBundle } from "../../components/content/types";
 import {
   PodcastIntensiveHeader,
   type PodcastKeymapMode,
-  type PodcastReplayStatus,
   type PodcastTranscriptVisibility,
 } from "../../components/podcast/PodcastIntensiveControls";
 import {
@@ -251,14 +250,12 @@ interface PodcastIntensiveFixtureProps {
   initialVisibility?: PodcastTranscriptVisibility;
   initialMenuOpen?: boolean;
   initialPersistentRevealIndexes?: number[];
-  initialReplayStatus?: PodcastReplayStatus | null;
 }
 
 function PodcastIntensiveFixture({
   initialVisibility = "mask",
   initialMenuOpen = false,
   initialPersistentRevealIndexes = [],
-  initialReplayStatus = null,
 }: PodcastIntensiveFixtureProps) {
   const [visibility, setVisibility] =
     useState<PodcastTranscriptVisibility>(initialVisibility);
@@ -276,12 +273,8 @@ function PodcastIntensiveFixture({
   );
   const [clippedIndexes, setClippedIndexes] = useState<Set<number>>(new Set());
   const [unclearCount, setUnclearCount] = useState(3);
-  const [notice, setNotice] = useState<string | null>(null);
   const [persistentRevealIndexes, setPersistentRevealIndexes] = useState(
     () => new Set(initialPersistentRevealIndexes),
-  );
-  const [replayStatus, setReplayStatus] = useState<PodcastReplayStatus | null>(
-    initialReplayStatus,
   );
   const [playback, setPlayback] = useState<AudioPlayerState>({
     isPlaying: true,
@@ -416,13 +409,6 @@ function PodcastIntensiveFixture({
         round === total && revealContextOnFinalReplay && visibility === "mask";
       seekTo(startTime);
       setPlayback((value) => ({ ...value, isPlaying: true }));
-      setReplayStatus({
-        round,
-        total,
-        startTime,
-        endTime,
-        contextRevealed,
-      });
       if (contextRevealed) revealReplayWindow(startTime, endTime);
     },
     [revealContextOnFinalReplay, revealReplayWindow, seekTo, visibility],
@@ -430,7 +416,6 @@ function PodcastIntensiveFixture({
 
   const markUnclear = useCallback(() => {
     clearReplayTimers();
-    setReplayStatus(null);
     setUnclearCount((value) => value + 1);
 
     const selection = resolveUnclearMarkReplaySelection(
@@ -439,18 +424,9 @@ function PodcastIntensiveFixture({
       4,
     );
     const replayWindow = selection.replayWindow;
-    if (!replayWindow) {
-      setNotice("No subtitle window is available here");
-      return;
-    }
-
-    if (replayCount <= 0) {
-      setNotice("Marked · automatic replay is off");
-      return;
-    }
+    if (!replayWindow || replayCount <= 0) return;
 
     const total = Math.max(1, Math.min(5, replayCount));
-    setNotice(null);
     startReplayRound(1, total, replayWindow.startTime, replayWindow.endTime);
 
     for (let round = 2; round <= total; round += 1) {
@@ -471,23 +447,15 @@ function PodcastIntensiveFixture({
 
     replayTimersRef.current.push(
       window.setTimeout(() => {
-        setReplayStatus(null);
         seekTo(replayWindow.endTime);
-        setNotice(
-          revealContextOnFinalReplay && visibility === "mask"
-            ? "Replay complete · context stays open"
-            : "Replay complete",
-        );
       }, total * REPLAY_ROUND_PREVIEW_MS),
     );
   }, [
     clearReplayTimers,
     playback.currentTime,
     replayCount,
-    revealContextOnFinalReplay,
     seekTo,
     startReplayRound,
-    visibility,
   ]);
 
   useEffect(() => {
@@ -570,7 +538,6 @@ function PodcastIntensiveFixture({
           keymapMode={keymapMode}
           onSetReplayEnabled={(enabled) => {
             clearReplayTimers();
-            setReplayStatus(null);
             if (!enabled && replayCount > 0) {
               setLastEnabledReplayCount(replayCount);
             }
@@ -596,8 +563,6 @@ function PodcastIntensiveFixture({
             actions={actions}
             transcriptVisibility={visibility}
             replayRevealedSegmentIndexes={persistentRevealIndexes}
-            podcastReplayStatus={replayStatus}
-            podcastReplayNotice={notice}
             showPodcastIntensiveControls
             podcastKeymapMode={keymapMode}
             podcastUnclearCount={unclearCount}
@@ -658,16 +623,7 @@ export const FrostedLines: Story = {
 export const FinalReplayReveal: Story = {
   name: "R6 · State · Final replay reveal",
   render: () => (
-    <PodcastIntensiveFixture
-      initialPersistentRevealIndexes={[4, 5]}
-      initialReplayStatus={{
-        round: 2,
-        total: 2,
-        startTime: 1118,
-        endTime: 1124,
-        contextRevealed: true,
-      }}
-    />
+    <PodcastIntensiveFixture initialPersistentRevealIndexes={[4, 5]} />
   ),
 };
 
