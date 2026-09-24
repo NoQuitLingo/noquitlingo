@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   FlatList,
   Pressable,
@@ -17,15 +17,9 @@ import { ListMusic } from "lucide-react-native";
 import { audioService } from "../../services/AudioService";
 import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
-import { resolveAssetUrl } from "../../utils/navHelpers";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { PodcastPlaylistCard } from "./PodcastPlaylistCard";
-import {
-  buildPodcastPlaylistCoverMap,
-  getPodcastPlaylistCoverDataKey,
-  getPodcastPlaylistCoverEpisodeIds,
-  type PodcastPlaylistCoverBatchItem,
-} from "./podcastPlaylistCovers";
+import { usePodcastPlaylistCovers } from "./usePodcastPlaylistCovers";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 interface EpisodeBatchItem {
@@ -39,12 +33,12 @@ interface EpisodeBatchItem {
 
 interface PodcastPlaylistListProps {
   playlists: PodcastPlaylist[];
+  coverImageUrls?: Record<string, string[]>;
   contentContainerStyle?: StyleProp<ViewStyle>;
   onDeletePlaylist?: (playlist: PodcastPlaylist) => Promise<void> | void;
 }
 
 interface PodcastPlaylistListSurfaceProps extends PodcastPlaylistListProps {
-  coverImageUrls?: Record<string, string[]>;
   playingPlaylistId?: string | null;
   onOpenPlaylist: (playlist: PodcastPlaylist) => void;
   onPlayFromTop: (playlist: PodcastPlaylist) => void;
@@ -136,6 +130,7 @@ export function PodcastPlaylistListSurface({
 
 export function PodcastPlaylistList({
   playlists,
+  coverImageUrls: providedCoverImageUrls,
   contentContainerStyle = DEFAULT_CONTENT_CONTAINER_STYLE,
   onDeletePlaylist,
 }: PodcastPlaylistListProps) {
@@ -143,64 +138,11 @@ export function PodcastPlaylistList({
   const [playingPlaylistId, setPlayingPlaylistId] = useState<string | null>(
     null,
   );
-  const [coverImageUrls, setCoverImageUrls] = useState<
-    Record<string, string[]>
-  >({});
-  const coverBatchItemByEpisodeIdRef = useRef(
-    new Map<number, PodcastPlaylistCoverBatchItem | null>(),
+  const loadedCoverImageUrls = usePodcastPlaylistCovers(
+    playlists,
+    providedCoverImageUrls === undefined,
   );
-  const coverDataKey = getPodcastPlaylistCoverDataKey(playlists);
-  const coverPlaylists = useMemo(() => playlists, [coverDataKey]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const episodeIds = getPodcastPlaylistCoverEpisodeIds(coverPlaylists);
-    if (episodeIds.length === 0) {
-      setCoverImageUrls({});
-      return;
-    }
-
-    const loadPlaylistCovers = async () => {
-      try {
-        const missingEpisodeIds = episodeIds.filter(
-          (episodeId) => !coverBatchItemByEpisodeIdRef.current.has(episodeId),
-        );
-        if (missingEpisodeIds.length > 0) {
-          const data = (await podcastApi.getEpisodesBatch(
-            missingEpisodeIds,
-          )) as PodcastPlaylistCoverBatchItem[];
-          missingEpisodeIds.forEach((episodeId) =>
-            coverBatchItemByEpisodeIdRef.current.set(episodeId, null),
-          );
-          data.forEach((item) =>
-            coverBatchItemByEpisodeIdRef.current.set(item.episode.id, item),
-          );
-        }
-        if (!cancelled) {
-          setCoverImageUrls(
-            buildPodcastPlaylistCoverMap(
-              coverPlaylists,
-              episodeIds
-                .map((episodeId) =>
-                  coverBatchItemByEpisodeIdRef.current.get(episodeId),
-                )
-                .filter((item): item is PodcastPlaylistCoverBatchItem =>
-                  Boolean(item),
-                ),
-              resolveAssetUrl,
-            ),
-          );
-        }
-      } catch {
-        // Keep already-rendered artwork while a refresh is temporarily unavailable.
-      }
-    };
-
-    void loadPlaylistCovers();
-    return () => {
-      cancelled = true;
-    };
-  }, [coverDataKey, coverPlaylists]);
+  const coverImageUrls = providedCoverImageUrls ?? loadedCoverImageUrls;
 
   const handleOpenPlaylist = useCallback(
     (playlist: PodcastPlaylist) => {

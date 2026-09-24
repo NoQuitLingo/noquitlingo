@@ -239,6 +239,7 @@ vi.mock("./subscriptionQueries", () => ({
 }));
 
 vi.mock("@lumoralingo/api", () => ({
+  authService: { captureRuntimeGuard: () => () => true },
   podcastApi: {
     getEpisodesBatch: vi.fn(async () => []),
     getRecentlyPlayed: podcastHomeMocks.getRecentlyPlayed,
@@ -339,6 +340,11 @@ vi.mock("../../navigation/routes", () => ({
 vi.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
   useActiveMobilePersistenceScopeKey: () => "test-scope",
 }));
+
+vi.mock("./usePodcastPlaylistCovers", () => {
+  const covers = {};
+  return { usePodcastPlaylistCovers: () => covers };
+});
 
 vi.mock("./usePodcastIntensiveListeningAction", () => ({
   usePodcastIntensiveListeningAction: () => ({

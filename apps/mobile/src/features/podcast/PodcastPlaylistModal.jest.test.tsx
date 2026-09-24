@@ -10,6 +10,21 @@ jest.mock("lucide-react-native", () => ({
   X: "X",
 }));
 
+jest.mock("./usePodcastPlaylistCovers", () => ({
+  usePodcastPlaylistCovers: () => ({
+    test: ["https://media.test/playlist-cover.jpg"],
+  }),
+}));
+
+jest.mock("./PodcastArtworkImage", () => {
+  const { View } = jest.requireActual("react-native");
+  return {
+    PodcastArtworkImage: ({ testID }: { testID?: string }) => (
+      <View testID={testID} />
+    ),
+  };
+});
+
 jest.mock("../../components/ui/NativeBottomSheet", () => {
   const { View } = jest.requireActual("react-native");
   return {
@@ -58,7 +73,7 @@ describe("PodcastPlaylistModal under Jest", () => {
     expect(onCreatePlaylist).toHaveBeenCalledWith("Commute Practice");
   });
 
-  it("marks playlists that already contain the episode with only an icon", () => {
+  it("lets selected playlists remove the episode and unselected playlists add it", () => {
     const onSelectPlaylist = jest.fn();
 
     render(
@@ -71,6 +86,7 @@ describe("PodcastPlaylistModal under Jest", () => {
               name: "Listening Queue",
               items: [{ episodeId: 42, addedAt: "2026-04-28T00:00:00.000Z" }],
             }),
+            makePlaylist(),
           ],
           onSelectPlaylist,
         })}
@@ -81,11 +97,56 @@ describe("PodcastPlaylistModal under Jest", () => {
     expect(screen.queryByText("Added")).toBeNull();
 
     const option = screen.getByTestId("playlist-option-test");
-    expect(option.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(option.props.accessibilityRole).toBe("checkbox");
+    expect(option.props.accessibilityState).toMatchObject({
+      checked: true,
+      disabled: false,
+    });
+    expect(
+      screen.getByTestId(
+        "playlist-cover-https://media.test/playlist-cover.jpg",
+        {
+          includeHiddenElements: true,
+        },
+      ),
+    ).toBeTruthy();
 
     fireEvent.press(option);
+    expect(onSelectPlaylist).toHaveBeenLastCalledWith("test", false);
 
-    expect(onSelectPlaylist).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId("playlist-option-commute"));
+    expect(onSelectPlaylist).toHaveBeenLastCalledWith("commute", true);
+  });
+
+  it("shows saving state only on the playlist being changed", () => {
+    const props = makeProps({
+      episodeId: 42,
+      playlists: [
+        makePlaylist(),
+        makePlaylist({ id: "review", name: "Review" }),
+      ],
+    });
+    const view = render(<PodcastPlaylistModal {...props} />);
+
+    fireEvent.press(screen.getByTestId("playlist-option-commute"));
+    view.rerender(<PodcastPlaylistModal {...props} isSaving />);
+
+    expect(
+      screen.getByTestId("playlist-option-commute").props.accessibilityState
+        .busy,
+    ).toBe(true);
+    expect(
+      screen.getByTestId("playlist-option-review").props.accessibilityState
+        .busy,
+    ).toBe(false);
+    fireEvent.press(screen.getByTestId("playlist-option-review"));
+    expect(props.onSelectPlaylist).toHaveBeenCalledTimes(1);
+
+    view.rerender(<PodcastPlaylistModal {...props} />);
+    expect(
+      screen.getByTestId("playlist-option-commute").props.accessibilityState
+        .busy,
+    ).toBe(false);
   });
 
   it("closes from the native sheet close action", () => {

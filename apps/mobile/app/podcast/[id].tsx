@@ -10,6 +10,7 @@ import {
 } from "@lumoralingo/shared";
 import {
   podcastApi,
+  authService,
   authFetch,
   runWithRequestDeadline,
   type FeedDetailResponse,
@@ -40,9 +41,11 @@ import {
   addEpisodeToPlaylist,
   createPlaylistWithEpisode,
   getPlaylists,
+  removeEpisodeFromPlaylist,
   type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
+import { upsertPodcastPlaylist } from "../../src/features/podcast/podcastPlaylistState";
 import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
 import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
@@ -567,53 +570,55 @@ export default function PodcastDetailScreen() {
     setPlaylistModalOpen(false);
   };
 
-  const handleSelectPlaylist = async (playlistId: string) => {
+  const handleSelectPlaylist = async (
+    playlistId: string,
+    shouldInclude: boolean,
+  ) => {
     if (playlistSaving || playlistTargetEpisodeId == null) return;
+    const isCurrentRuntime = authService.captureRuntimeGuard();
 
     try {
       setPlaylistSaving(true);
-      const latestPlaylists = await getPlaylists();
-      const existingPlaylist = latestPlaylists.find(
-        (playlist) => playlist.id === playlistId,
-      );
-      const alreadyAdded = existingPlaylist?.items.some(
-        (item) => item.episodeId === playlistTargetEpisodeId,
-      );
-      if (existingPlaylist && alreadyAdded) {
-        setPlaylists(latestPlaylists);
-        setPlaylistFeedbackTone("info");
-        setPlaylistFeedback(
-          describeMessage("podcast:playlists.alreadyIn", {
-            name: existingPlaylist.name,
-          }),
-        );
-        return;
-      }
-
+      setPlaylistFeedback(null);
       const episode = data?.episodes.find(
         (item) => item.id === playlistTargetEpisodeId,
       );
-      await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId, {
-        title: episode?.title,
-        feed_id: data?.feed.id,
-        feed_title: data?.feed.title,
-      });
-      setPlaylists(await getPlaylists());
-      setPlaylistFeedback(null);
+      const updatedPlaylist = shouldInclude
+        ? await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId, {
+            title: episode?.title,
+            feed_id: data?.feed.id,
+            feed_title: data?.feed.title,
+          })
+        : await removeEpisodeFromPlaylist(playlistId, playlistTargetEpisodeId, {
+            episodeTitle: episode?.title,
+          });
+      if (!isCurrentRuntime()) return;
+      setPlaylists((current) =>
+        upsertPodcastPlaylist(current, updatedPlaylist),
+      );
     } catch (e) {
+      if (!isCurrentRuntime()) return;
       setPlaylistFeedbackTone("error");
       setPlaylistFeedback(
         getMobileActionFailureFeedback(
           e,
           {
             titleDescriptor: describeMessage(
-              "podcast:playlists.episodeNotAddedTitle",
+              shouldInclude
+                ? "podcast:playlists.episodeNotAddedTitle"
+                : "podcast:playlists.detail.episodeNotRemovedTitle",
             ),
             messageDescriptor: describeMessage(
-              "podcast:playlists.episodeNotAddedMessage",
+              shouldInclude
+                ? "podcast:playlists.episodeNotAddedMessage"
+                : "podcast:playlists.detail.episodeNotRemovedMessage",
             ),
           },
-          { operation: "podcast.playlist.episode_add" },
+          {
+            operation: shouldInclude
+              ? "podcast.playlist.episode_add"
+              : "podcast.playlist.episode_remove",
+          },
         ).messageDescriptor,
       );
     } finally {
@@ -623,13 +628,19 @@ export default function PodcastDetailScreen() {
 
   const handleCreatePlaylistFromModal = async (name: string) => {
     if (playlistSaving || playlistTargetEpisodeId == null) return;
+    const isCurrentRuntime = authService.captureRuntimeGuard();
 
     try {
       setPlaylistSaving(true);
-      await createPlaylistWithEpisode(name, playlistTargetEpisodeId);
-      setPlaylists(await getPlaylists());
+      const playlist = await createPlaylistWithEpisode(
+        name,
+        playlistTargetEpisodeId,
+      );
+      if (!isCurrentRuntime()) return;
+      setPlaylists((current) => upsertPodcastPlaylist(current, playlist));
       setPlaylistFeedback(null);
     } catch (e) {
+      if (!isCurrentRuntime()) return;
       setPlaylistFeedbackTone("error");
       setPlaylistFeedback(
         getMobileActionFailureFeedback(

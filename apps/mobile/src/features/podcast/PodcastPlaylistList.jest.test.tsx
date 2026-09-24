@@ -31,10 +31,20 @@ jest.mock("../../components/ui/nativeDialog", () => ({
 }));
 
 jest.mock("@lumoralingo/api", () => ({
+  authService: { captureRuntimeGuard: () => () => true },
   podcastApi: {
     getEpisodesBatch: jest.fn(),
   },
 }));
+
+jest.mock("../../lib/mobileClientCache", () => {
+  const admission = { scope: "test-scope", epoch: 1 };
+  const cache = {
+    subscribe: () => () => {},
+    getAdmission: () => admission,
+  };
+  return { getMobileClientCache: () => cache };
+});
 
 jest.mock("../../services/AudioService", () => ({
   audioService: { playEpisode: jest.fn() },

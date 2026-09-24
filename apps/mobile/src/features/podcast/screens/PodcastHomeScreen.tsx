@@ -26,6 +26,7 @@ import { useMobilePodcastSubscriptions } from "../subscriptionQueries";
 import { useMobilePodcastRecentlyPlayed } from "../recentlyPlayedQueries";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import {
+  authService,
   podcastApi,
   type PodcastEpisode,
   type PodcastFavoriteItem,
@@ -47,6 +48,7 @@ import {
   createPlaylistWithEpisode,
   deletePlaylist,
   getPlaylists,
+  removeEpisodeFromPlaylist,
   type PodcastPlaylist,
 } from "../../../utils/podcastPlaylists";
 import {
@@ -76,6 +78,11 @@ import {
 import { PodcastDownloadTaskRow } from "../PodcastDownloadTaskRow";
 import { PodcastNewPlaylistButton } from "../PodcastNewPlaylistButton";
 import { PodcastPlaylistList } from "../PodcastPlaylistList";
+import { usePodcastPlaylistCovers } from "../usePodcastPlaylistCovers";
+import {
+  reconcilePodcastPlaylists,
+  upsertPodcastPlaylist,
+} from "../podcastPlaylistState";
 import { PodcastPlaylistModal } from "../PodcastPlaylistModal";
 import { PodcastPlaylistEditorSheet } from "../PodcastPlaylistEditorSheet";
 import { PodcastImportReportSurface } from "../PodcastImportReportSurface";
@@ -449,6 +456,8 @@ export function PodcastHomeScreen() {
     Record<number, boolean>
   >({});
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
+  const playlistLoadVersion = useRef(0);
+  const playlistCoverImageUrls = usePodcastPlaylistCovers(playlists);
   const [createOpen, setCreateOpen] = useState(false);
   const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
   const [playlistTargetEpisodeId, setPlaylistTargetEpisodeId] = useState<
@@ -581,15 +590,27 @@ export function PodcastHomeScreen() {
   }, []);
 
   const loadPlaylists = useCallback(async () => {
+    if (!downloadScopeKey) return;
+    const version = ++playlistLoadVersion.current;
+    const isCurrentRuntime = authService.captureRuntimeGuard();
     try {
       const data = await getPlaylists();
-      setPlaylists(data);
+      if (!isCurrentRuntime() || version !== playlistLoadVersion.current)
+        return;
+      setPlaylists((current) => reconcilePodcastPlaylists(current, data));
     } catch (error) {
+      if (!isCurrentRuntime() || version !== playlistLoadVersion.current)
+        return;
       reportMobileActionFailure(error, {
         operation: "podcast.playlists.load",
         severity: "warning",
       });
     }
+  }, [downloadScopeKey]);
+
+  const applyPlaylistUpdate = useCallback((playlist: PodcastPlaylist) => {
+    playlistLoadVersion.current += 1;
+    setPlaylists((current) => upsertPodcastPlaylist(current, playlist));
   }, []);
 
   const sortedSubscriptions = useMemo(
@@ -624,17 +645,10 @@ export function PodcastHomeScreen() {
     [hasAuthoritativeSubscriptionState, subscribedFeedByRssUrl],
   );
 
-  useEffect(() => {
-    void loadPlaylists();
-  }, [loadPlaylists]);
-
   useFocusEffect(
     useCallback(() => {
-      if (activeTab !== "playlists") {
-        return;
-      }
       void loadPlaylists();
-    }, [activeTab, loadPlaylists]),
+    }, [loadPlaylists]),
   );
 
   useFocusEffect(
@@ -998,10 +1012,17 @@ export function PodcastHomeScreen() {
   const handleAddToPlaylist = useCallback(async (episodeId: number) => {
     setPlaylistTargetEpisodeId(episodeId);
     setPlaylistFeedback(null);
+    const version = ++playlistLoadVersion.current;
+    const isCurrentRuntime = authService.captureRuntimeGuard();
     try {
-      setPlaylists(await getPlaylists());
+      const data = await getPlaylists();
+      if (!isCurrentRuntime() || version !== playlistLoadVersion.current)
+        return;
+      setPlaylists((current) => reconcilePodcastPlaylists(current, data));
       setPlaylistModalOpen(true);
     } catch (error) {
+      if (!isCurrentRuntime() || version !== playlistLoadVersion.current)
+        return;
       void showNativeAlert(
         getMobileActionFailureFeedback(
           error,
@@ -1019,26 +1040,42 @@ export function PodcastHomeScreen() {
     }
   }, []);
 
-  const handleSelectPlaylist = async (playlistId: string) => {
+  const handleSelectPlaylist = async (
+    playlistId: string,
+    shouldInclude: boolean,
+  ) => {
     if (playlistSaving || playlistTargetEpisodeId == null) return;
+    const isCurrentRuntime = authService.captureRuntimeGuard();
     try {
       setPlaylistSaving(true);
-      await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId);
-      setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
+      const updatedPlaylist = shouldInclude
+        ? await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId)
+        : await removeEpisodeFromPlaylist(playlistId, playlistTargetEpisodeId);
+      if (!isCurrentRuntime()) return;
+      applyPlaylistUpdate(updatedPlaylist);
     } catch (error) {
+      if (!isCurrentRuntime()) return;
       setPlaylistFeedback(
         getMobileActionFailureFeedback(
           error,
           {
             titleDescriptor: describeMessage(
-              "podcast:playlists.episodeNotAddedTitle",
+              shouldInclude
+                ? "podcast:playlists.episodeNotAddedTitle"
+                : "podcast:playlists.detail.episodeNotRemovedTitle",
             ),
             messageDescriptor: describeMessage(
-              "podcast:playlists.episodeNotAddedMessage",
+              shouldInclude
+                ? "podcast:playlists.episodeNotAddedMessage"
+                : "podcast:playlists.detail.episodeNotRemovedMessage",
             ),
           },
-          { operation: "podcast.playlist.episode_add" },
+          {
+            operation: shouldInclude
+              ? "podcast.playlist.episode_add"
+              : "podcast.playlist.episode_remove",
+          },
         ).message,
       );
     } finally {
@@ -1048,12 +1085,18 @@ export function PodcastHomeScreen() {
 
   const handleCreatePlaylistFromModal = async (name: string) => {
     if (playlistSaving || playlistTargetEpisodeId == null) return;
+    const isCurrentRuntime = authService.captureRuntimeGuard();
     try {
       setPlaylistSaving(true);
-      await createPlaylistWithEpisode(name, playlistTargetEpisodeId);
-      setPlaylists(await getPlaylists());
+      const playlist = await createPlaylistWithEpisode(
+        name,
+        playlistTargetEpisodeId,
+      );
+      if (!isCurrentRuntime()) return;
+      applyPlaylistUpdate(playlist);
       setPlaylistFeedback(null);
     } catch (error) {
+      if (!isCurrentRuntime()) return;
       setPlaylistFeedback(
         getMobileActionFailureFeedback(
           error,
@@ -1081,19 +1124,25 @@ export function PodcastHomeScreen() {
   );
 
   const handleCreatePlaylist = async (name: string) => {
+    const isCurrentRuntime = authService.captureRuntimeGuard();
     const playlist = await createPlaylist(name);
-    await loadPlaylists();
+    if (!isCurrentRuntime()) return;
+    applyPlaylistUpdate(playlist);
     router.push(`/podcast/playlist/${playlist.id}`);
   };
 
   const handleDeletePlaylist = useCallback(
     async (playlist: PodcastPlaylist) => {
+      const isCurrentRuntime = authService.captureRuntimeGuard();
       try {
         await deletePlaylist(playlist.id, playlist.name);
+        if (!isCurrentRuntime()) return;
+        playlistLoadVersion.current += 1;
         setPlaylists((current) =>
           current.filter((item) => item.id !== playlist.id),
         );
       } catch (error) {
+        if (!isCurrentRuntime()) return;
         void showNativeAlert(
           getMobileActionFailureFeedback(
             error,
@@ -2161,12 +2210,20 @@ export function PodcastHomeScreen() {
 
           <PodcastPlaylistList
             playlists={playlists}
+            coverImageUrls={playlistCoverImageUrls}
             contentContainerStyle={themedStyles.libraryListContent}
             onDeletePlaylist={handleDeletePlaylist}
           />
         </View>
       ),
-      [formatter, handleDeletePlaylist, playlists, t, themedStyles],
+      [
+        formatter,
+        handleDeletePlaylist,
+        playlistCoverImageUrls,
+        playlists,
+        t,
+        themedStyles,
+      ],
     ),
   };
 
@@ -2242,6 +2299,7 @@ export function PodcastHomeScreen() {
         visible={playlistModalOpen}
         episodeId={playlistTargetEpisodeId ?? undefined}
         playlists={playlists}
+        coverImageUrls={playlistCoverImageUrls}
         isSaving={playlistSaving}
         feedbackMessage={playlistFeedback}
         feedbackTone="error"

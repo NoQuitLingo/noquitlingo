@@ -144,6 +144,10 @@ jest.mock("./PodcastArtworkImage", () => ({ PodcastArtworkImage: () => null }));
 jest.mock("./PodcastDownloadTaskRow", () => ({
   PodcastDownloadTaskRow: () => null,
 }));
+jest.mock("./usePodcastPlaylistCovers", () => {
+  const covers = {};
+  return { usePodcastPlaylistCovers: () => covers };
+});
 jest.mock("./PodcastPlaylistList", () => ({ PodcastPlaylistList: () => null }));
 jest.mock("./PodcastPlaylistModal", () => ({
   PodcastPlaylistModal: () => null,

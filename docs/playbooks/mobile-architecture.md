@@ -217,9 +217,22 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
     dismisses it. The list surface owns blank-space presses without capturing
     child controls or grouping their accessibility targets. Expose the same action
     to screen readers. Deletion still requires the native scope-specific
-    confirmation; renaming stays in details. Keep native themed styles,
-    44-point action targets around compact glyphs, and room for rotated
-    artwork so list clipping cannot cut off the fan.
+    confirmation; renaming stays in details. The Add to Playlist chooser uses
+    the same cover stack in compact rows. Each playlist is a membership toggle:
+    selecting adds the episode, selecting again removes it. Keep chooser rows
+    flat like Favorites, with a subtle bottom divider and no card/selection
+    outline. All entry points apply the returned playlist immediately so checks,
+    counts, and artwork follow confirmed membership. Saving temporarily disables
+    selection and shows a spinner only in the changed row's trailing status;
+    never dim the rows, text, or covers for a membership update.
+    The Podcast hub owns one cover projection for its chooser and playlist tab,
+    so mounting/sliding to the tab reuses loaded artwork. Revalidate playlists
+    on screen focus, not every subtab selection; reconcile by ID while preserving
+    existing order and unchanged item references. Append new playlists and apply
+    mutation responses directly, fencing older refreshes so they cannot roll
+    back confirmed changes or rebuild the grid during a swipe.
+    Keep native themed styles, 44-point action targets around compact glyphs,
+    and room for rotated artwork so list clipping cannot cut off the fan.
 - OPML tools: `apps/mobile/app/podcast/opml.tsx`.
 - Unified deep-link route parity: `apps/mobile/app/player/[sourceType]/[contentId].tsx` for `/player/[sourceType]/[contentId]`.
 - Podcast Intensive Listening should use `/player/podcast/{episodeId}` as the canonical mobile route; old `/podcast/intensive` should not be a visible product route.

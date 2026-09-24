@@ -6,7 +6,7 @@ import {
   View,
   type AccessibilityActionEvent,
 } from "react-native";
-import { ListMusic, Play, Trash2 } from "lucide-react-native";
+import { Play, Trash2 } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -14,7 +14,7 @@ import { StyledPressable } from "../../components/ui/StyledPressable";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { rgbaToken } from "../../styles/tokens";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
-import { PodcastArtworkImage } from "./PodcastArtworkImage";
+import { PodcastPlaylistCoverStack } from "./PodcastPlaylistCoverStack";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -53,9 +53,6 @@ export const PodcastPlaylistCard = memo(function PodcastPlaylistCard({
   const episodeCount = playlist.items.length;
   const canPlay = episodeCount > 0;
   const playbackDisabled = !canPlay || isPlaybackDisabled || isPlaying;
-  const visibleCoverUrls = [...new Set(coverImageUrls.map((url) => url.trim()))]
-    .filter(Boolean)
-    .slice(0, 3);
 
   const handleDeletePress = async () => {
     if (!onDeletePlaylist || isDeleting) return;
@@ -126,7 +123,7 @@ export const PodcastPlaylistCard = memo(function PodcastPlaylistCard({
             pressed ? themedStyles.pressed : null,
           ]}
         >
-          <PlaylistCoverStack coverImageUrls={visibleCoverUrls} />
+          <PodcastPlaylistCoverStack coverImageUrls={coverImageUrls} />
         </StyledPressable>
 
         <StyledPressable
@@ -215,76 +212,6 @@ export const PodcastPlaylistCard = memo(function PodcastPlaylistCard({
   );
 });
 
-function PlaylistCoverStack({ coverImageUrls }: { coverImageUrls: string[] }) {
-  const { colors } = useMobileTheme();
-  const themedStyles = useThemedStyles(styles);
-  const [frontCover, middleCover, backCover] = coverImageUrls;
-  const coverCount = coverImageUrls.length;
-
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      pointerEvents="none"
-      style={themedStyles.coverStack}
-    >
-      {backCover ? (
-        <View style={[themedStyles.coverLayer, themedStyles.coverBack]}>
-          <PodcastArtworkImage
-            style={themedStyles.artwork}
-            fallbackIconSize={28}
-            testID={`playlist-cover-${backCover}`}
-            uri={backCover}
-          />
-        </View>
-      ) : null}
-      {middleCover ? (
-        <View
-          style={[
-            themedStyles.coverLayer,
-            coverCount === 2 ? themedStyles.coverTwoBack : null,
-          ]}
-        >
-          <PodcastArtworkImage
-            style={themedStyles.artwork}
-            fallbackIconSize={28}
-            testID={`playlist-cover-${middleCover}`}
-            uri={middleCover}
-          />
-        </View>
-      ) : null}
-      {frontCover ? (
-        <View
-          key="artwork"
-          style={[
-            themedStyles.coverLayer,
-            coverCount === 2
-              ? themedStyles.coverTwoFront
-              : coverCount === 3
-                ? themedStyles.coverFront
-                : null,
-          ]}
-        >
-          <PodcastArtworkImage
-            style={themedStyles.artwork}
-            fallbackIconSize={28}
-            testID={`playlist-cover-${frontCover}`}
-            uri={frontCover}
-          />
-        </View>
-      ) : (
-        <View
-          key="placeholder"
-          testID="playlist-cover-placeholder"
-          style={[themedStyles.coverLayer, themedStyles.coverFallback]}
-        >
-          <ListMusic size={32} color={colors.text.muted} />
-        </View>
-      )}
-    </View>
-  );
-}
-
 const styles = createThemedStyles(({ colors }) => ({
   card: {
     alignItems: "center",
@@ -307,43 +234,6 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   disabled: {
     opacity: 0.45,
-  },
-  coverStack: {
-    flex: 1,
-  },
-  coverLayer: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: rgbaToken(colors.surface.raisedRgb, 1),
-    borderColor: colors.border.default,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    shadowColor: colors.text.primary,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.12,
-    shadowRadius: 5,
-    elevation: 2,
-    transformOrigin: "center bottom",
-  },
-  coverFallback: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  artwork: {
-    borderRadius: 11,
-    height: "100%",
-    width: "100%",
-  },
-  coverBack: {
-    transform: [{ translateX: 2 }, { rotate: "6deg" }] as const,
-  },
-  coverFront: {
-    transform: [{ translateX: -2 }, { rotate: "-6deg" }] as const,
-  },
-  coverTwoBack: {
-    transform: [{ translateX: 3 }, { rotate: "5deg" }] as const,
-  },
-  coverTwoFront: {
-    transform: [{ translateX: -3 }, { rotate: "-5deg" }] as const,
   },
   coverAction: {
     alignItems: "center",
