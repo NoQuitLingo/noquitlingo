@@ -659,6 +659,7 @@ export default function PodcastPlaylistDetailScreen() {
       ) : (
         <ScrollView
           ref={scrollViewRef}
+          showsVerticalScrollIndicator={false}
           contentContainerStyle={themedStyles.listContent}
           keyboardShouldPersistTaps="handled"
           style={themedStyles.scroll}

@@ -1899,6 +1899,7 @@ export function PodcastHomeScreen() {
         <View className="flex-1 px-4 pt-4">
           <FlatList
             testID="podcast-downloads-list"
+            showsVerticalScrollIndicator={false}
             initialNumToRender={2}
             maxToRenderPerBatch={2}
             windowSize={5}
@@ -2115,6 +2116,7 @@ export function PodcastHomeScreen() {
           ) : sortMode === "favorite-time" ? (
             <FlatList
               data={sortedByFavoriteTime}
+              showsVerticalScrollIndicator={false}
               initialNumToRender={2}
               maxToRenderPerBatch={2}
               windowSize={5}
@@ -2132,6 +2134,7 @@ export function PodcastHomeScreen() {
           ) : (
             <SectionList
               sections={visibleGroupedByFeed}
+              showsVerticalScrollIndicator={false}
               initialNumToRender={2}
               maxToRenderPerBatch={2}
               windowSize={5}

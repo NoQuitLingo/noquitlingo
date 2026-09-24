@@ -100,6 +100,7 @@ export function PodcastPlaylistListSurface({
     >
       <FlatList
         testID="playlist-grid"
+        showsVerticalScrollIndicator={false}
         // Keep diagonal vertical drags from being stolen by the tab pager,
         // while leaving touch-down available to card taps and long presses.
         disallowInterruption
