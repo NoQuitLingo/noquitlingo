@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useMemo } from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AppState,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Reanimated, {
   cancelAnimation,
@@ -61,6 +66,21 @@ export function PlaybackSeekBar({
   const syncedPositionMillis = useSharedValue(positionMillis);
   const canSeek = durationMillis > 1;
   const usesLivePosition = livePositionMillis !== undefined;
+  const [nativeViewGeneration, setNativeViewGeneration] = useState(0);
+
+  useEffect(() => {
+    let previousState = AppState.currentState;
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active" && previousState !== "active") {
+        // Reanimated can evict idle native props before its JS settled-style
+        // handoff while suspended. Rebind only the animated views so React's
+        // initial styles read the current shared values, even while paused.
+        setNativeViewGeneration((generation) => generation + 1);
+      }
+      previousState = nextState;
+    });
+    return () => subscription.remove();
+  }, []);
 
   const commitSeek = useCallback(
     async (millis: number) => {
@@ -234,11 +254,13 @@ export function PlaybackSeekBar({
             ]}
           >
             <Reanimated.View
+              key={`fill-${nativeViewGeneration}`}
               testID={`${testIDPrefix}-fill`}
               style={[themedStyles.fill, fillStyle]}
             />
           </View>
           <Reanimated.View
+            key={`thumb-${nativeViewGeneration}`}
             testID={`${testIDPrefix}-thumb`}
             style={[
               themedStyles.thumb,
