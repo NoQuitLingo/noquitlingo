@@ -83,6 +83,22 @@ description: Use when changing /nav information architecture, no-history onboard
 - Account area should be dropdown menu with direct `Log out`, loading/disabled state, outside-click dismiss, and `Escape` close.
 - Global top nav places `Podcasts` immediately after `Library`. Library points directly to `/library`; Podcasts points to `/podcast`. Library hubs show a persistent `LibraryCategoryNav` row with Books `/library`, Audiobooks `/audiobook`, and Comics `/comic`, not a hover submenu. Match the Podcasts subnavigation's responsive spacing, small icons, semibold labels, active underline, and muted hover feedback rather than filled pills. Every domain keeps its own routes and data models.
 
+## Feature Release Status
+
+- `@lumoralingo/shared/feature-release` owns `hidden / beta / public` and the single
+  availability predicate. Comics starts as Beta. Web/Desktop uses the device-local
+  `GlobalContext.betaFeaturesEnabled` preference, default false in every build;
+  the Preferences setting opts into all Beta features and does not sync to the server.
+- Filter Library categories and Home display data (including restored cache,
+  Continue, previews, counts, and setup actions). Preserve the raw cache contract.
+  `/comic` and `/comic/:itemId` use `FeatureRoute` before page mount and replace to
+  Books when unavailable. Disabling Comics retires client comic OCR polls and
+  late observations while preserving PDF OCR, stored results, and server jobs.
+- The Home collection key `visual-reading` represents Comics. PDF belongs to Books;
+  filter Continue by `source_type=\"comic\"`, never by the shared `visual_reading` mode.
+  Beta category labels are localized; public features need no Beta label.
+- See [Feature release status](../plans/2026-09-24-feature-release-status.md).
+
 ## Library Hub Chrome
 
 - `/library`, `/audiobook`, and `/comic` are peer Library category roots. They do not render a local Back action; history-dependent Back belongs only to item/detail, recovery, or immersive descendant states. `/podcast` is a separate top-level root and follows the same no-Back rule.

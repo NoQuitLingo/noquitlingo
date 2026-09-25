@@ -72,6 +72,14 @@ import {
 } from "../stackedContinueCard";
 import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
 
+import {
+  featureReleaseStatus,
+  filterNavigationContinueItems,
+  filterNavigationSummary,
+  isNavigationCollectionEnabled,
+} from "@lumoralingo/shared/feature-release";
+import { useBetaFeaturesEnabled } from "../../../hooks/useFeatureEnabled";
+
 const COLLECTION_IDS: CollectionId[] = [
   "reading",
   "audiobook",
@@ -202,6 +210,14 @@ function NavDashboard() {
     }, []),
   );
 
+  const betaEnabled = useBetaFeaturesEnabled();
+  const enabledCollectionIds = useMemo(
+    () =>
+      COLLECTION_IDS.filter((id) =>
+        isNavigationCollectionEnabled(id, betaEnabled),
+      ),
+    [betaEnabled],
+  );
   const navigation = useNavigationReadModel({
     cache: getMobileClientCache(),
     request: authFetch,
@@ -219,25 +235,36 @@ function NavDashboard() {
   // Focus is ordinary revalidation, never an explicit denial retry.
   useRefreshDashboardOnFocus({ enabled: true, refetch: revalidate });
 
-  const sourceSummary = sourceSummaryQuery.value ?? null;
+  const sourceSummary = useMemo(
+    () =>
+      filterNavigationSummary(sourceSummaryQuery.value ?? null, betaEnabled),
+    [sourceSummaryQuery.value, betaEnabled],
+  );
   const collectionCounts = useMemo(
     () => buildMobileCollectionCounts(sourceSummary),
     [sourceSummary],
   );
   const collections = useMemo(
     () =>
-      COLLECTION_IDS.map((id) => ({
+      enabledCollectionIds.map((id) => ({
         id,
         count: collectionCounts[id] || 0,
-        title: t(
-          id === "reading"
-            ? "navigation:dashboard.collections.reading.title"
-            : id === "audiobook"
-              ? "navigation:dashboard.collections.audiobook.title"
-              : id === "podcast"
-                ? "navigation:dashboard.collections.podcast.title"
-                : "navigation:dashboard.collections.visualReading.title",
-        ),
+        title:
+          id === "visual-reading" && featureReleaseStatus.comics === "beta"
+            ? t("settings:betaFeatures.label", {
+                title: t(
+                  "navigation:dashboard.collections.visualReading.title",
+                ),
+              })
+            : t(
+                id === "reading"
+                  ? "navigation:dashboard.collections.reading.title"
+                  : id === "audiobook"
+                    ? "navigation:dashboard.collections.audiobook.title"
+                    : id === "podcast"
+                      ? "navigation:dashboard.collections.podcast.title"
+                      : "navigation:dashboard.collections.visualReading.title",
+              ),
         description: t(
           id === "reading"
             ? "navigation:dashboard.collections.reading.description"
@@ -248,7 +275,7 @@ function NavDashboard() {
                 : "navigation:dashboard.collections.visualReading.description",
         ),
       })),
-    [collectionCounts, t],
+    [collectionCounts, t, enabledCollectionIds],
   );
   const collectionEmptyMeta = useMemo(() => {
     const browseDescription = (count: number) =>
@@ -339,11 +366,14 @@ function NavDashboard() {
     () =>
       buildContinueItems({
         assetUrlResolver: resolveAssetUrl,
-        continueRecords: continueQuery.value?.items ?? [],
+        continueRecords: filterNavigationContinueItems(
+          continueQuery.value?.items ?? [],
+          betaEnabled,
+        ),
         formatNumber: formatter.formatNumber,
         t,
       }),
-    [continueQuery.value, formatter, t],
+    [continueQuery.value, formatter, t, betaEnabled],
   );
   const continueCardLayoutStyles = useMemo(() => {
     const slots = new Map<string, { width: number }>();
@@ -511,18 +541,22 @@ function NavDashboard() {
             label: t("navigation:dashboard.actions.openSources"),
             onPress: () => openSetupDestination("reading"),
           },
-          {
-            id: "comics",
-            label: t("navigation:dashboard.actions.openVisualReading"),
-            onPress: () => openSetupDestination("visual-reading"),
-          },
+          ...(isNavigationCollectionEnabled("visual-reading", betaEnabled)
+            ? [
+                {
+                  id: "comics",
+                  label: t("navigation:dashboard.actions.openVisualReading"),
+                  onPress: () => openSetupDestination("visual-reading"),
+                },
+              ]
+            : []),
         ],
       };
     }
 
     if (hasSourceData) {
       const actions: NoHistoryTaskHeroAction[] = [];
-      for (const collectionId of COLLECTION_IDS) {
+      for (const collectionId of enabledCollectionIds) {
         if ((collectionCounts[collectionId] || 0) <= 0) continue;
         actions.push({
           id: collectionId,
@@ -550,7 +584,7 @@ function NavDashboard() {
     }
 
     return {
-      actions: COLLECTION_IDS.slice(0, 3).map((collectionId, index) => ({
+      actions: enabledCollectionIds.slice(0, 3).map((collectionId, index) => ({
         id: collectionId,
         label: t(
           collectionId === "reading"

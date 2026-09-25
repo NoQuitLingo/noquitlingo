@@ -43,6 +43,7 @@ import {
   scanComicOcrPage,
   startComicOcrItemJob,
   getComicOcrItemJob,
+  resetWebComicOcrRuntime,
 } from "./comic";
 import { scanPdfOcrPage } from "./pdf";
 
@@ -56,6 +57,33 @@ afterEach(() => {
   state.epoch++;
   vi.clearAllTimers();
   vi.useRealTimers();
+});
+
+it("retires late comic scans and poll timers while PDF polling continues", async () => {
+  state.post.mockImplementation(
+    async (_path: string, body: { source_id: string }) => ({
+      source_id: body.source_id,
+      status: "queued",
+    }),
+  );
+  await scanComicOcrPage("comic:same:0", 0);
+  await scanPdfOcrPage("pdf:same:0", 0, "legacy-revision");
+  let release!: (value: unknown) => void;
+  state.post.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  const late = scanComicOcrPage("comic:late:0", 1);
+  const rejected = expect(late).rejects.toMatchObject({ name: "AbortError" });
+  resetWebComicOcrRuntime();
+  release({ source_id: "comic:late:0", status: "queued" });
+  await rejected;
+  state.get.mockResolvedValue({ source_id: "pdf:same:0", status: "ready" });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(state.get).toHaveBeenCalledTimes(1);
+  expect(state.get.mock.calls[0][0]).toContain("pdf");
 });
 
 it.each(["comic", "pdf"])(

@@ -220,9 +220,13 @@ const sourceSummary = {
   },
 };
 
+import { useSettingsStore } from "@lumoralingo/store";
+
 describe("mobile Home Library routing", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(useSettingsStore.persist, "hasHydrated").mockReturnValue(true);
+    useSettingsStore.setState({ betaFeaturesEnabled: true });
   });
 
   async function renderHome() {
@@ -250,6 +254,17 @@ describe("mobile Home Library routing", () => {
     await renderHome();
     fireEvent.press(screen.getByTestId(`home-preview-${id}`));
     expect(mocks.push).toHaveBeenLastCalledWith(path);
+  });
+
+  it("filters Comics from populated cached Home data while retaining PDF", async () => {
+    useSettingsStore.setState({ betaFeaturesEnabled: false });
+    await renderHome();
+    expect(
+      screen.queryByTestId("mobile-home-collection-header-visual-reading"),
+    ).toBeNull();
+    expect(screen.queryByTestId("home-preview-comic:panels")).toBeNull();
+    fireEvent.press(screen.getByTestId("home-preview-pdf:reference:0"));
+    expect(mocks.push).toHaveBeenLastCalledWith("/pdf/reference");
   });
 
   it("starts an audiobook preview and opens Now Playing", async () => {

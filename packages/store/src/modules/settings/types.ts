@@ -3,6 +3,8 @@ import type { ExplanationLocale } from "@lumoralingo/shared/language";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
 
 export interface SettingsState {
+  betaFeaturesEnabled: boolean;
+  setBetaFeaturesEnabled: (enabled: boolean) => void;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   ttsRate: number;

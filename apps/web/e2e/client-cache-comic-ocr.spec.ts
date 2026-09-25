@@ -3,6 +3,7 @@ import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
   installAuthenticatedSession,
+  enableBetaFeatures,
   installStrictApiMock,
 } from "./helpers/apiMock";
 
@@ -122,6 +123,7 @@ for (const mismatch of ["source", "page", "revision"]) {
         return fulfillNavBootstrapRoute(route, url);
       },
     );
+    await enableBetaFeatures(page);
     await page.goto("/comic/ocr-cache");
     if (mismatch === "revision") {
       await expect(
@@ -257,6 +259,7 @@ test("Comic restores completed OCR after restart before HTTP, then withdraws a d
       return fulfillNavBootstrapRoute(route, url);
     },
   );
+  await enableBetaFeatures(page);
   await page.goto("/comic/ocr-cache");
   const region = page.getByRole("button", { name: /OCR region Persisted OCR/ });
   await expect(region).toBeVisible();

@@ -34,6 +34,11 @@ const cacheFixture = vi.hoisted(() => ({
   queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
   request: vi.fn(),
 }));
+const featureSettings = vi.hoisted(() => ({ betaFeaturesEnabled: true }));
+vi.mock("../context/GlobalContext", () => ({
+  useGlobalState: () => ({ state: { settings: featureSettings } }),
+}));
+
 vi.mock("../lib/webClientCache", () => ({
   getWebClientCache: () => cacheFixture.cache,
   getWebClientReadQueryClient: () => cacheFixture.queries.client,
@@ -591,7 +596,7 @@ describe("NavDashboard behavior", () => {
     ["Books", "/library"],
     ["Audiobooks", "/audiobook"],
     ["Podcasts", "/podcast"],
-    ["Comics", "/comic"],
+    ["Comics (Beta)", "/comic"],
   ])(
     "opens the %s domain hub from its Home category header",
     async (title, path) => {

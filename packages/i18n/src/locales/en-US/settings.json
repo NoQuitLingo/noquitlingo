@@ -1,4 +1,9 @@
 {
+  "betaFeatures": {
+    "title": "Try Beta features",
+    "description": "Show features that are still being tested on this device. You can turn them off at any time.",
+    "label": "{{title}} (Beta)"
+  },
   "clientCache": {
     "title": "Local cache",
     "description": "Temporary content for the current account. Downloads, unsynced learning records and the local learning database are kept when clearing.",

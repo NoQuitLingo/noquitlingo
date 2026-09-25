@@ -1,4 +1,9 @@
 {
+  "betaFeatures": {
+    "title": "Coba fitur beta",
+    "description": "Tampilkan fitur yang masih diuji di perangkat ini. Anda dapat menonaktifkannya kapan saja.",
+    "label": "{{title}} (versi beta)"
+  },
   "clientCache": {
     "title": "Cache lokal",
     "description": "Konten sementara akun saat ini. Pembersihan tetap menyimpan unduhan, catatan belajar yang belum disinkronkan, dan basis data belajar lokal.",

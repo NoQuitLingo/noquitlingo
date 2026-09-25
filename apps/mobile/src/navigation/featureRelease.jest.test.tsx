@@ -1,0 +1,184 @@
+import React from "react";
+import { I18nManager, ScrollView, Text } from "react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { useSettingsStore } from "@lumoralingo/store";
+import { FeatureRoute } from "../components/FeatureRoute";
+import LibraryTabRoute from "../../app/(tabs)/library";
+
+let mockParams: { category?: string } = {};
+const mockMount = jest.fn();
+const mockUnmount = jest.fn();
+jest.mock("lucide-react-native", () => ({
+  BookOpen: () => null,
+  Headphones: () => null,
+  Images: () => null,
+}));
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => mockParams,
+  Redirect: ({ href }: { href: string }) =>
+    require("react").createElement(
+      require("react-native").Text,
+      null,
+      `Redirect: ${href}`,
+    ),
+}));
+jest.mock("react-native-reanimated", () => ({
+  ...require("react-native-reanimated/mock"),
+  useAnimatedRef: () => require("react").useRef(null),
+  useScrollOffset: jest.fn(),
+  useAnimatedReaction: jest.fn(),
+}));
+jest.mock("../features/sources/screens/BooksLibraryScreen", () => ({
+  BooksLibraryScreen: () => {
+    require("react").useEffect(() => {
+      mockMount("books");
+      return () => mockUnmount("books");
+    }, []);
+    return require("react").createElement(
+      require("react-native").Text,
+      null,
+      "Books shelf",
+    );
+  },
+}));
+jest.mock("../features/audiobook/screens/AudiobookLibraryScreen", () => ({
+  __esModule: true,
+  default: () => {
+    require("react").useEffect(() => {
+      mockMount("audiobooks");
+      return () => mockUnmount("audiobooks");
+    }, []);
+    return require("react").createElement(
+      require("react-native").Text,
+      null,
+      "Audiobooks shelf",
+    );
+  },
+}));
+jest.mock("../features/visual-reading/ComicLibraryScreen", () => ({
+  __esModule: true,
+  default: () => {
+    require("react").useEffect(() => {
+      mockMount("comics");
+      return () => mockUnmount("comics");
+    }, []);
+    return require("react").createElement(
+      require("react-native").Text,
+      null,
+      "Comics shelf",
+    );
+  },
+}));
+
+beforeEach(() => {
+  mockParams = {};
+  jest.clearAllMocks();
+  jest.spyOn(useSettingsStore.persist, "hasHydrated").mockReturnValue(true);
+  useSettingsStore.setState({ betaFeaturesEnabled: false });
+});
+afterEach(async () => {
+  await act(async () => {});
+  jest.restoreAllMocks();
+});
+
+it("does not mount Comics from a disabled category deep link", () => {
+  mockParams = { category: "comics" };
+  render(<LibraryTabRoute />);
+  expect(screen.getByRole("tab", { name: "Books" })).toBeSelected();
+  expect(screen.queryByRole("tab", { name: /Comics/ })).toBeNull();
+  expect(mockMount).not.toHaveBeenCalledWith("comics");
+});
+
+it.each([false, true])(
+  "removes the active comic page without remounting retained shelves (RTL %s)",
+  async (rtl) => {
+    const originalRtl = I18nManager.isRTL;
+    I18nManager.isRTL = rtl;
+    const scroll = jest.spyOn(ScrollView.prototype, "scrollTo");
+    try {
+      useSettingsStore.setState({ betaFeaturesEnabled: true });
+      render(<LibraryTabRoute />);
+      fireEvent(screen.getByTestId("library-tab-viewport"), "layout", {
+        nativeEvent: { layout: { width: 360 } },
+      });
+      fireEvent.press(screen.getByRole("tab", { name: "Comics (Beta)" }));
+      expect(screen.getByText("Comics shelf")).toBeTruthy();
+      scroll.mockClear();
+      await act(async () => {
+        useSettingsStore.getState().setBetaFeaturesEnabled(false);
+      });
+      expect(
+        screen.queryByText("Comics shelf", { includeHiddenElements: true }),
+      ).toBeNull();
+      expect(screen.getByRole("tab", { name: "Books" })).toBeSelected();
+      expect(mockUnmount).toHaveBeenCalledWith("comics");
+      expect(mockUnmount).not.toHaveBeenCalledWith("books");
+      expect(mockUnmount).not.toHaveBeenCalledWith("audiobooks");
+      expect(scroll).toHaveBeenCalledWith({
+        x: rtl ? 360 : 0,
+        animated: false,
+      });
+      await act(async () => {
+        useSettingsStore.getState().setBetaFeaturesEnabled(true);
+      });
+      expect(screen.getByRole("tab", { name: "Comics (Beta)" })).toBeTruthy();
+      expect(
+        mockMount.mock.calls.filter(([name]) => name === "books"),
+      ).toHaveLength(1);
+    } finally {
+      I18nManager.isRTL = originalRtl;
+    }
+  },
+);
+
+it("does not replay an old comic category command when Beta changes", async () => {
+  mockParams = { category: "comics" };
+  useSettingsStore.setState({ betaFeaturesEnabled: true });
+  render(<LibraryTabRoute />);
+  fireEvent.press(screen.getByRole("tab", { name: "Audiobooks" }));
+  await act(async () => {
+    useSettingsStore.getState().setBetaFeaturesEnabled(false);
+  });
+  expect(screen.getByRole("tab", { name: "Audiobooks" })).toBeSelected();
+  await act(async () => {
+    useSettingsStore.getState().setBetaFeaturesEnabled(true);
+  });
+  expect(screen.getByRole("tab", { name: "Audiobooks" })).toBeSelected();
+});
+
+it("waits for local hydration before admitting or redirecting a Beta route", async () => {
+  let ready = false;
+  let finish: (() => void) | undefined;
+  jest
+    .spyOn(useSettingsStore.persist, "hasHydrated")
+    .mockImplementation(() => ready);
+  jest
+    .spyOn(useSettingsStore.persist, "onFinishHydration")
+    .mockImplementation((listener) => {
+      finish = () => listener(useSettingsStore.getState());
+      return () => {};
+    });
+  function Reader() {
+    mockMount("reader");
+    return <Text>Comic reader</Text>;
+  }
+  const view = render(
+    <FeatureRoute feature="comics">
+      <Reader />
+    </FeatureRoute>,
+  );
+  expect(mockMount).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Redirect/)).toBeNull();
+  await act(async () => {
+    useSettingsStore.setState({ betaFeaturesEnabled: true });
+    ready = true;
+    finish?.();
+  });
+  expect(screen.getByText("Comic reader")).toBeTruthy();
+  await act(async () => {
+    useSettingsStore.getState().setBetaFeaturesEnabled(false);
+  });
+  expect(screen.queryByText("Comic reader")).toBeNull();
+  expect(screen.getByText(/Redirect:/)).toBeTruthy();
+  view.unmount();
+});

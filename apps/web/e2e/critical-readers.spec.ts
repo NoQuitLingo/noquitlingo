@@ -4,6 +4,7 @@ import {
   fulfillDictionaryRoute,
   fulfillJson,
   installAuthenticatedSession,
+  enableBetaFeatures,
   installDeterministicAudio,
   installStrictApiMock,
   readJsonBody,
@@ -169,11 +170,41 @@ async function mockAudiobookApis(page: Page) {
 
   await installAuthenticatedSession(page);
   await installDeterministicAudio(page);
+  // Normal audiobook playback uses an app-owned <audio>, not window.Audio.
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLMediaElement.prototype, "load", {
+      configurable: true,
+      value() {
+        const audio = this;
+        window.setTimeout(() => {
+          audio.dispatchEvent(new Event("loadedmetadata"));
+          audio.dispatchEvent(new Event("canplay"));
+        }, 0);
+      },
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, "play", {
+      configurable: true,
+      value() {
+        this.dispatchEvent(new Event("play"));
+        this.dispatchEvent(new Event("playing"));
+        return Promise.resolve();
+      },
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, "pause", {
+      configurable: true,
+      value() {
+        this.dispatchEvent(new Event("pause"));
+      },
+    });
+  });
   await installStrictApiMock(page, "critical audiobook", async (route, url) => {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     if (await fulfillDictionaryRoute(route, url)) return true;
 
     switch (url.pathname) {
+      case "/api/content/local-source-library":
+        await fulfillJson(route, { schema_version: "1.0", sources: [] });
+        return true;
       case "/api/content/audiobook/library": {
         const { chapters: _chapters, ...item } = buildAudiobookBook();
         await fulfillJson(route, {
@@ -416,6 +447,9 @@ async function mockComicApis(page: Page) {
     if (await fulfillDictionaryRoute(route, url)) return true;
 
     switch (url.pathname) {
+      case "/api/content/local-source-library":
+        await fulfillJson(route, { schema_version: "1.0", sources: [] });
+        return true;
       case "/api/content/catalog/comic":
         await fulfillJson(route, {
           source_type: "comic",
@@ -540,15 +574,17 @@ test("audiobook library opens a book and switches chapters", async ({
   await expect(page.getByRole("heading", { name: "Audiobooks" })).toBeVisible();
   await page
     .getByRole("button", {
-      name: "Open Remote server audiobook Critical Audio Book",
+      name: "Play Remote server audiobook Critical Audio Book",
     })
+    .first()
     .click();
 
-  await expect(page).toHaveURL(/\/audiobook\/critical-audio/);
-  await expect(
-    page.getByRole("heading", { name: "Critical Audio Book" }).last(),
-  ).toBeVisible();
-  await expect(page.getByText("Chapter 1 · 1 / 2")).toBeVisible();
+  await expect(page).toHaveURL(/\/audiobook$/);
+  await expect(page.getByText("Chapter 1", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("app-audiobook-audio")).toHaveAttribute(
+    "src",
+    /track=0/,
+  );
   await page.getByRole("button", { name: "Chapters" }).first().click();
   await expect(
     page.getByRole("button", { name: /2 · Chapter 2/ }),
@@ -556,8 +592,11 @@ test("audiobook library opens a book and switches chapters", async ({
 
   await page.getByRole("button", { name: /2 · Chapter 2/ }).click();
 
-  await expect(page).toHaveURL(/track=1/);
-  await expect(page.getByText("Chapter 2 · 2 / 2")).toBeVisible();
+  await expect(page.getByTestId("app-audiobook-audio")).toHaveAttribute(
+    "src",
+    /track=1/,
+  );
+  await expect(page.getByText("Chapter 2", { exact: true })).toBeVisible();
 });
 
 test("pdf reader restores progress, manages highlights, and scans OCR", async ({
@@ -632,11 +671,10 @@ test("comic library opens a visual reader and restores page progress", async ({
 }) => {
   const { progressWrites } = await mockComicApis(page);
 
+  await enableBetaFeatures(page);
   await page.goto("/comic");
 
-  await expect(
-    page.getByRole("heading", { name: "Local comics" }),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Comics (Beta)" })).toBeVisible();
   await expect(page.getByText("Critical Comic")).toBeVisible();
   await page.getByText("Critical Comic").click();
 

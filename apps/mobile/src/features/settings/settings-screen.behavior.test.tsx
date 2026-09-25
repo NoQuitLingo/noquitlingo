@@ -154,6 +154,7 @@ const storeMockState = vi.hoisted(() => ({
     podcastKeymapMode: "default",
     notificationsEnabled: false,
     reminderTime: "09:00",
+    betaFeaturesEnabled: false,
     autoPronounce: false,
     markerModePrefetchExplanation: false,
     readingWordWiseEnabled: false,
@@ -218,6 +219,7 @@ vi.mock("lucide-react-native", () => ({
   Trash2: () => null,
   Upload: () => null,
   User: () => null,
+  FlaskConical: () => null,
   Volume2: () => null,
   X: () => null,
 }));
@@ -788,6 +790,13 @@ vi.mock("@lumoralingo/store", async () => {
     setPodcastKeymapMode: settingsMocks.setPodcastKeymapMode,
     setNotificationsEnabled: vi.fn(),
     setReminderTime: vi.fn(),
+    setBetaFeaturesEnabled: (betaFeaturesEnabled: boolean) => {
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        betaFeaturesEnabled,
+      };
+      notifySettingsListeners();
+    },
     setAutoPronounce: (autoPronounce: boolean) => {
       settingsMocks.setAutoPronounce(autoPronounce);
       storeMockState.settings.autoPronounce = autoPronounce;
@@ -1254,6 +1263,21 @@ describe("SettingsScreen saved accounts", () => {
     });
     expect(screen.getAllByText("Learning")).toHaveLength(1);
     expect(screen.getAllByText("Learning & Intensive Player")).toHaveLength(1);
+  });
+
+  it("lets the user enable and disable Beta features in preferences", async () => {
+    storeMockState.settings.betaFeaturesEnabled = false;
+    renderWithProviders(<PreferencesSettingsScreen />);
+    await act(async () => {});
+    const control = screen.getByRole("switch", { name: "Try Beta features" });
+    fireEvent.press(control);
+    await waitFor(() =>
+      expect(storeMockState.settings.betaFeaturesEnabled).toBe(true),
+    );
+    fireEvent.press(screen.getByRole("switch", { name: "Try Beta features" }));
+    await waitFor(() =>
+      expect(storeMockState.settings.betaFeaturesEnabled).toBe(false),
+    );
   });
 
   it("updates the app to follow the system theme from preferences", async () => {
@@ -2016,7 +2040,7 @@ describe("SettingsScreen saved accounts", () => {
 
     const initialMounts = expoUiMockState.pickerItemMounts.get("1.25x");
 
-    fireEvent.press(screen.getAllByRole("switch")[0]);
+    fireEvent.press(screen.getByRole("switch", { name: "Auto-Pronunciation" }));
 
     await waitFor(() => {
       expect(settingsMocks.setAutoPronounce).toHaveBeenCalledWith(true);

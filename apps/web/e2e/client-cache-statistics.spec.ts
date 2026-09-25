@@ -122,6 +122,36 @@ test("statistics survives restart, renders all four saved representations before
       page.getByRole("button", { name: "View study details for Saved period" }),
     ).toBeVisible();
     await expectAnnualMinutes("10m");
+    // Painted data precedes the optional disk commit. Establish the restart
+    // precondition before advancing the storage deadline or reloading.
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const db = await new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open("lumoralingo-client-read-cache");
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          try {
+            const rows = await new Promise<
+              Array<{ domain: string; etag?: string }>
+            >((resolve, reject) => {
+              const request = db
+                .transaction("entries", "readonly")
+                .objectStore("entries")
+                .getAll();
+              request.onsuccess = () => resolve(request.result);
+              request.onerror = () => reject(request.error);
+            });
+            return rows.filter(
+              (row) => row.domain === "statistics" && row.etag === '"stats-v1"',
+            ).length;
+          } finally {
+            db.close();
+          }
+        }),
+      )
+      .toBe(4);
     await page.clock.fastForward(61_000);
     phase = "held";
     try {

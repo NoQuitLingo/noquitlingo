@@ -1,4 +1,9 @@
 {
+  "betaFeatures": {
+    "title": "Essayer les fonctionnalités bêta",
+    "description": "Affiche sur cet appareil les fonctionnalités encore en phase de test. Vous pouvez les désactiver à tout moment.",
+    "label": "{{title}} (bêta)"
+  },
   "clientCache": {
     "title": "Cache local",
     "description": "Contenu temporaire du compte actuel. L’effacement conserve les téléchargements, les données d’apprentissage non synchronisées et la base locale d’apprentissage.",

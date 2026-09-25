@@ -1,6 +1,15 @@
 // @vitest-environment jsdom
 
-import { act, renderHook, waitFor } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  renderHook,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Routes, Route, Link } from "react-router-dom";
+import { FeatureRoute } from "../components/FeatureRoute";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -110,6 +119,87 @@ describe("GlobalContext synced preferences", () => {
       snapshot: { words: [], phrases: [], total: 0 },
     });
   });
+
+  it("persists Beta locally, blocks direct routes before mounting, and exits when disabled", async () => {
+    const mount = vi.fn();
+    function ComicPage() {
+      mount();
+      return <p>Comic reader</p>;
+    }
+    function BetaControl() {
+      const {
+        state: { settings },
+        actions,
+      } = useGlobalState();
+      return (
+        <>
+          <button
+            onClick={() =>
+              actions.updateSetting(
+                "betaFeaturesEnabled",
+                !settings.betaFeaturesEnabled,
+              )
+            }
+          >
+            Toggle Beta
+          </button>
+          <Link to="/comic/book">Open comic</Link>
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    const view = render(
+      <GlobalProvider>
+        <MemoryRouter initialEntries={["/comic/book"]}>
+          <BetaControl />
+          <Routes>
+            <Route path="/library" element={<p>Books hub</p>} />
+            <Route
+              path="/comic/:itemId"
+              element={
+                <FeatureRoute feature="comics">
+                  <ComicPage />
+                </FeatureRoute>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </GlobalProvider>,
+    );
+    expect(screen.getByText("Books hub")).toBeTruthy();
+    expect(mount).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Toggle Beta" }));
+    await user.click(screen.getByRole("link", { name: "Open comic" }));
+    expect(screen.getByText("Comic reader")).toBeTruthy();
+    expect(
+      JSON.parse(localStorage.getItem("user_settings")!).betaFeaturesEnabled,
+    ).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Toggle Beta" }));
+    expect(screen.queryByText("Comic reader")).toBeNull();
+    expect(screen.getByText("Books hub")).toBeTruthy();
+    expect(
+      contextMocks.syncedActions.updatePreference,
+    ).not.toHaveBeenCalledWith("betaFeaturesEnabled", expect.anything());
+    view.unmount();
+    const restored = renderHook(() => useGlobalState(), { wrapper });
+    expect(restored.result.current.state.settings.betaFeaturesEnabled).toBe(
+      false,
+    );
+  });
+
+  it.each([true, false, "true", null])(
+    "normalizes saved Beta preference %s",
+    (value) => {
+      localStorage.setItem(
+        "user_settings",
+        JSON.stringify({ betaFeaturesEnabled: value }),
+      );
+      const { result } = renderHook(() => useGlobalState(), { wrapper });
+      expect(result.current.state.settings.betaFeaturesEnabled).toBe(
+        value === true,
+      );
+    },
+  );
 
   it("hydrates syncable preferences from the synced snapshot", async () => {
     const { result } = renderHook(() => useGlobalState(), { wrapper });

@@ -1,11 +1,20 @@
 /** @vitest-environment jsdom */
 
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createI18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const settings = vi.hoisted(() => ({ betaFeaturesEnabled: true }));
+vi.mock("../../context/GlobalContext", () => ({
+  useGlobalState: () => ({ state: { settings } }),
+}));
+beforeEach(() => {
+  settings.betaFeaturesEnabled = true;
+});
+afterEach(cleanup);
 
 import { LibraryCategoryNav } from "./LibraryCategoryNav";
 
@@ -34,17 +43,33 @@ describe("LibraryCategoryNav", () => {
     ).toEqual([
       ["Books", "/library"],
       ["Audiobooks", "/audiobook"],
-      ["Comics", "/comic"],
+      ["Comics (Beta)", "/comic"],
     ]);
     expect(
       within(nav)
-        .getByRole("link", { name: "Comics" })
+        .getByRole("link", { name: "Comics (Beta)" })
         .getAttribute("aria-current"),
     ).toBe("page");
     expect(within(nav).queryByRole("link", { name: "Podcasts" })).toBeNull();
 
     await user.click(within(nav).getByRole("link", { name: "Audiobooks" }));
     expect(screen.getByTestId("location").textContent).toBe("/audiobook");
+  });
+
+  it("removes Comics when Beta is disabled", async () => {
+    settings.betaFeaturesEnabled = false;
+    const runtime = await createI18nRuntime({ locale: "en-US" });
+    render(
+      <I18nProvider runtime={runtime}>
+        <MemoryRouter>
+          <LibraryCategoryNav activeCategory="books" />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(screen.queryByRole("link", { name: /Comics/ })).toBeNull();
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(
+      ["Books", "Audiobooks"],
+    );
   });
 
   it("keeps the category rail horizontally scrollable in RTL locales", async () => {

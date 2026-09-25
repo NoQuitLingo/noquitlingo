@@ -287,6 +287,7 @@ const COLLOCATION_DISPLAY_LEVEL_OPTIONS: CollocationDisplayLevel[] = [
 ];
 
 interface WebSettings {
+  betaFeaturesEnabled: boolean;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   explanationLocale: ExplanationLocale;
@@ -2268,6 +2269,19 @@ const SettingsPage = () => {
                   />
                 </SettingsRow>
                 <SettingsRow
+                  title={t("settings:betaFeatures.title")}
+                  description={t("settings:betaFeatures.description")}
+                  layout="inline"
+                >
+                  <Toggle
+                    ariaLabel={t("settings:betaFeatures.title")}
+                    value={settings.betaFeaturesEnabled}
+                    onChange={(value) =>
+                      updateSetting("betaFeaturesEnabled", value)
+                    }
+                  />
+                </SettingsRow>
+                <SettingsRow
                   title={t("settings:preferences.autoPronounce")}
                   description={t(
                     "settings:web.preferences.autoPronounceDescription",
@@ -2637,7 +2651,6 @@ const SettingsPage = () => {
                     />
                   </div>
                 ) : null}
-
               </SettingsSection>
             ) : null}
 

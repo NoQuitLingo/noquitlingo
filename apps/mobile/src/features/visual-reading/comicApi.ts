@@ -6,6 +6,7 @@ import {
 } from "@lumoralingo/api";
 import {
   getSemanticBackgroundTasks,
+  removeSemanticBackgroundTask,
   visualActivity,
 } from "@lumoralingo/shared/current-activity";
 import type {
@@ -120,6 +121,15 @@ type PageOcrActivityRef = {
 };
 
 let ocrRuntimeEpoch = 0;
+let comicRuntimeEpoch = 0;
+
+function captureOcrRuntime(resourceType: PageOcrResourceType = "comic") {
+  const epoch = ocrRuntimeEpoch;
+  const comicEpoch = comicRuntimeEpoch;
+  return () =>
+    epoch === ocrRuntimeEpoch &&
+    (resourceType !== "comic" || comicEpoch === comicRuntimeEpoch);
+}
 const pageOcrRequests = new Map<string, Promise<ContentOcrResponse>>();
 const itemOcrRequests = new Map<string, Promise<ContentOcrJobStatusResponse>>();
 export type ComicOcrJobEvent =
@@ -136,8 +146,11 @@ export function subscribeComicOcrItemJobs(
   };
 }
 
-function assertOcrRuntime(epoch: number, signal?: AbortSignal | null): void {
-  if (epoch === ocrRuntimeEpoch && !signal?.aborted) return;
+function assertOcrRuntime(
+  isCurrent: () => boolean,
+  signal?: AbortSignal | null,
+): void {
+  if (isCurrent() && !signal?.aborted) return;
   const error = new Error("OCR request no longer active");
   error.name = "AbortError";
   throw error;
@@ -184,16 +197,12 @@ function schedulePageOcrPoll(
 ): void {
   const key = pageOcrKey(resourceType, sourceId, pageIndex, documentRevision);
   if (pageOcrPollTimers.has(key)) return;
-  const epoch = ocrRuntimeEpoch;
+  const isCurrent = captureOcrRuntime(resourceType);
   const poll = async () => {
     let nextDelay: number | null = null;
     const activityRef = pageOcrRefs.get(key);
     try {
-      if (
-        epoch !== ocrRuntimeEpoch ||
-        !activityRef ||
-        !hasPageOcrTask(activityRef.taskId)
-      )
+      if (!isCurrent() || !activityRef || !hasPageOcrTask(activityRef.taskId))
         return;
       await getPageOcrStatus(
         resourceType,
@@ -205,7 +214,7 @@ function schedulePageOcrPoll(
     } catch {
       if (activityRef && hasPageOcrTask(activityRef.taskId)) nextDelay = 5000;
     } finally {
-      if (epoch === ocrRuntimeEpoch) {
+      if (isCurrent()) {
         pageOcrPollTimers.delete(key);
         if (nextDelay !== null)
           pageOcrPollTimers.set(key, setTimeout(poll, nextDelay));
@@ -226,7 +235,7 @@ function getPageOcrStatus(
   // Only default reads share transport. Explicit options/signals retain their
   // own cancellation/header semantics; one consumer cannot abort another.
   if (!options && pageOcrRequests.has(key)) return pageOcrRequests.get(key)!;
-  const epoch = ocrRuntimeEpoch;
+  const isCurrent = captureOcrRuntime(resourceType);
   const request = (async () => {
     const target = { kind: "page" as const, id: String(pageIndex) };
     let liveResponse = !isExactDocumentRevision(documentRevision);
@@ -234,12 +243,12 @@ function getPageOcrStatus(
       ? await readMobilePageOcr(sourceId, pageIndex, documentRevision, {
           ...options,
           onLive: (response) => {
-            assertOcrRuntime(epoch, options?.signal);
+            assertOcrRuntime(isCurrent, options?.signal);
             liveResponse = true;
             options?.onLive?.(response);
           },
           onCached: (cached) => {
-            assertOcrRuntime(epoch, options?.signal);
+            assertOcrRuntime(isCurrent, options?.signal);
             options?.onCached?.(cached);
           },
         })
@@ -248,7 +257,7 @@ function getPageOcrStatus(
             documentRevision,
           })
         : await contentOcrApi.getStatus(sourceId, target, options);
-    assertOcrRuntime(epoch, options?.signal);
+    assertOcrRuntime(isCurrent, options?.signal);
     if (liveResponse) observePageOcr(key, response);
     return response;
   })().finally(() => {
@@ -265,7 +274,7 @@ async function scanPageOcr(
   documentRevision?: string,
   options?: RequestInit,
 ) {
-  const epoch = ocrRuntimeEpoch;
+  const isCurrent = captureOcrRuntime(resourceType);
   const response = await contentOcrApi.scan(
     sourceId,
     { kind: "page", id: String(pageIndex), index: pageIndex },
@@ -275,7 +284,7 @@ async function scanPageOcr(
       ...(documentRevision ? { documentRevision } : {}),
     },
   );
-  assertOcrRuntime(epoch, options?.signal);
+  assertOcrRuntime(isCurrent, options?.signal);
   const key = pageOcrKey(resourceType, sourceId, pageIndex, documentRevision);
   const activityRef: PageOcrActivityRef = {
     taskId: `visual-ocr-page:${sourceId}:${pageIndex}:${Date.now()}`,
@@ -390,11 +399,11 @@ function observeComicOcrJob(job: ContentOcrJobResponse): void {
 
 function scheduleComicOcrPoll(sourceId: string): void {
   if (comicOcrPollTimers.has(sourceId)) return;
-  const epoch = ocrRuntimeEpoch;
+  const isCurrent = captureOcrRuntime();
   const poll = async () => {
     let nextDelay: number | null = null;
     try {
-      assertOcrRuntime(epoch);
+      assertOcrRuntime(isCurrent);
       const response = await getComicOcrItemJob(sourceId);
       if (
         response.job &&
@@ -411,7 +420,7 @@ function scheduleComicOcrPoll(sourceId: string): void {
       if (hasTrackedSource) nextDelay = 5000;
     } finally {
       // Keep ownership while awaiting. A UI read must not create a second loop.
-      if (epoch === ocrRuntimeEpoch) {
+      if (isCurrent()) {
         comicOcrPollTimers.delete(sourceId);
         if (nextDelay !== null)
           comicOcrPollTimers.set(sourceId, setTimeout(poll, nextDelay));
@@ -425,9 +434,9 @@ export const startComicOcrItemJob = async (
   sourceId: string,
   title?: string,
 ) => {
-  const epoch = ocrRuntimeEpoch;
+  const isCurrent = captureOcrRuntime();
   const job = await contentOcrApi.startItemJob(sourceId, { force: true });
-  assertOcrRuntime(epoch);
+  assertOcrRuntime(isCurrent);
   if (title?.trim()) comicOcrTitles.set(sourceId, title.trim());
   observeComicOcrJob(job);
   if (job.status === "queued" || job.status === "processing") {
@@ -442,10 +451,10 @@ export const getComicOcrItemJob = (
 ): Promise<ContentOcrJobStatusResponse> => {
   if (!options && itemOcrRequests.has(sourceId))
     return itemOcrRequests.get(sourceId)!;
-  const epoch = ocrRuntimeEpoch;
+  const isCurrent = captureOcrRuntime();
   const request = (async () => {
     const response = await contentOcrApi.getItemJob(sourceId, options);
-    assertOcrRuntime(epoch, options?.signal);
+    assertOcrRuntime(isCurrent, options?.signal);
     if (response.job) {
       observeComicOcrJob(response.job);
       if (
@@ -465,6 +474,32 @@ export const getComicOcrItemJob = (
   if (!options) itemOcrRequests.set(sourceId, request);
   return request;
 };
+
+/** Stop comic observation without retiring PDF reads, jobs, or stored results. */
+export function resetMobileComicOcrRuntime(): void {
+  comicRuntimeEpoch++;
+  for (const [key, timer] of pageOcrPollTimers) {
+    if (!key.startsWith("comic:")) continue;
+    clearTimeout(timer);
+    pageOcrPollTimers.delete(key);
+  }
+  for (const key of pageOcrRequests.keys()) {
+    if (key.startsWith("comic:")) pageOcrRequests.delete(key);
+  }
+  for (const [key, ref] of pageOcrRefs) {
+    if (ref.resource.type === "comic") pageOcrRefs.delete(key);
+  }
+  for (const timer of comicOcrPollTimers.values()) clearTimeout(timer);
+  comicOcrPollTimers.clear();
+  itemOcrRequests.clear();
+  comicOcrTitles.clear();
+  for (const task of getSemanticBackgroundTasks()) {
+    if (task.activity === "content_ocr" && task.resource?.type === "comic") {
+      removeSemanticBackgroundTask(task.id);
+    }
+  }
+  for (const listener of comicOcrJobListeners) listener({ kind: "reset" });
+}
 
 export function resetMobileOcrRuntime(): void {
   ocrRuntimeEpoch++;

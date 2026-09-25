@@ -1,4 +1,9 @@
 {
+  "betaFeatures": {
+    "title": "Probar funciones beta",
+    "description": "Muestra en este dispositivo funciones que aún están en prueba. Puedes desactivarlas en cualquier momento.",
+    "label": "{{title}} (versión beta)"
+  },
   "clientCache": {
     "title": "Caché local",
     "description": "Contenido temporal de la cuenta actual. Al borrarlo se conservan las descargas, los registros de aprendizaje sin sincronizar y la base de datos local de aprendizaje.",

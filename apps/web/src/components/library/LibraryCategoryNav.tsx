@@ -1,6 +1,8 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { BookOpen, Headphones, Images } from "lucide-react";
 import { NavLink } from "react-router-dom";
+import { featureReleaseStatus } from "@lumoralingo/shared/feature-release";
+import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
 
 export type LibraryCategoryId = "books" | "audiobooks" | "comics";
 
@@ -31,6 +33,7 @@ export function LibraryCategoryNav({
   activeCategory: LibraryCategoryId;
 }) {
   const { t } = useI18n();
+  const comicsEnabled = useFeatureEnabled("comics");
 
   return (
     <nav
@@ -39,7 +42,9 @@ export function LibraryCategoryNav({
       className="relative z-40 shrink-0 border-b border-border-default bg-surface-canvas/95 backdrop-blur-xl"
     >
       <div className="no-scrollbar mx-auto flex w-full max-w-7xl items-center gap-0.5 overflow-x-auto px-4 pt-3 sm:gap-1 sm:px-6 sm:pt-4 lg:px-8">
-        {LIBRARY_CATEGORIES.map((category) => {
+        {LIBRARY_CATEGORIES.filter(
+          (category) => category.id !== "comics" || comicsEnabled,
+        ).map((category) => {
           const Icon = category.icon;
           const active = category.id === activeCategory;
           return (
@@ -54,7 +59,14 @@ export function LibraryCategoryNav({
               }`}
             >
               <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
-              <span>{t(category.messageId)}</span>
+              <span>
+                {category.id === "comics" &&
+                featureReleaseStatus.comics === "beta"
+                  ? t("settings:betaFeatures.label", {
+                      title: t(category.messageId),
+                    })
+                  : t(category.messageId)}
+              </span>
             </NavLink>
           );
         })}

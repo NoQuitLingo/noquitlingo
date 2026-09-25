@@ -9,6 +9,13 @@ import {
   type TouchEvent,
 } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  featureReleaseStatus,
+  filterNavigationContinueItems,
+  filterNavigationSummary,
+  isNavigationCollectionEnabled,
+} from "@lumoralingo/shared/feature-release";
+import { useBetaFeaturesEnabled } from "../hooks/useFeatureEnabled";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { subscribeContentUploadBatchCompletions } from "@lumoralingo/api";
 import { HomePreviewCard } from "./navDashboard/HomePreviewCard";
@@ -37,6 +44,7 @@ import {
   getWebClientReadQueryClient,
 } from "../lib/webClientCache";
 import { isDesktopRuntime } from "../utils/desktopBridge";
+import { getRuntimeOrigin } from "../utils/runtimeOrigin";
 import { useDesktopNavigationSummary } from "./navDashboard/useDesktopNavigationSummary";
 import AppTopNav from "../components/layout/AppTopNav";
 import { APP_TOP_NAV_TABS } from "../components/layout/appTopNavConfig";
@@ -142,6 +150,14 @@ function PodcastHubHints({ testId }: { testId: string }) {
 export default function NavDashboard() {
   const { t, formatter, locale, direction } = useI18n();
   const navigate = useNavigate();
+  const betaEnabled = useBetaFeaturesEnabled();
+  const enabledCollectionIds = useMemo(
+    () =>
+      COLLECTION_IDS.filter((id) =>
+        isNavigationCollectionEnabled(id, betaEnabled),
+      ),
+    [betaEnabled],
+  );
   const { start: startAudiobook, resolvingKey: resolvingAudiobookItemId } =
     useStartAudiobookListening();
   const account = getActiveAccountProfile();
@@ -181,7 +197,14 @@ export default function NavDashboard() {
         icon: COLLECTION_ICONS.audiobook,
       },
       "visual-reading": {
-        title: t("navigation:dashboard.collections.visualReading.title"),
+        title:
+          featureReleaseStatus.comics === "beta"
+            ? t("settings:betaFeatures.label", {
+                title: t(
+                  "navigation:dashboard.collections.visualReading.title",
+                ),
+              })
+            : t("navigation:dashboard.collections.visualReading.title"),
         subtitle: t("navigation:dashboard.collections.visualReading.subtitle"),
         description: t(
           "navigation:dashboard.collections.visualReading.description",
@@ -266,10 +289,17 @@ export default function NavDashboard() {
   const { continued, summary } = navigation.data;
   const { refresh, revalidate, refreshSummary } = navigation.actions;
   const desktopSummary = useDesktopNavigationSummary(summary, locale);
-  const sourceSummary = desktopSummary.value ?? null;
+  const sourceSummary = useMemo(
+    () => filterNavigationSummary(desktopSummary.value ?? null, betaEnabled),
+    [desktopSummary.value, betaEnabled],
+  );
   const continueRecords = useMemo(
-    () => continued.value?.items.map(retainAudiobookContinueOrigin) ?? [],
-    [continued.value],
+    () =>
+      filterNavigationContinueItems(
+        continued.value?.items ?? [],
+        betaEnabled,
+      ).map(retainAudiobookContinueOrigin),
+    [continued.value, betaEnabled],
   );
 
   const loading =
@@ -399,12 +429,12 @@ export default function NavDashboard() {
 
   const collections = useMemo(
     () =>
-      COLLECTION_IDS.map((id) => ({
+      enabledCollectionIds.map((id) => ({
         id,
         ...collectionMeta[id],
         count: collectionCounts[id] || 0,
       })),
-    [collectionCounts, collectionMeta],
+    [collectionCounts, collectionMeta, enabledCollectionIds],
   );
   const visibleCollections = useMemo(
     () =>
@@ -653,7 +683,9 @@ export default function NavDashboard() {
   };
 
   const openSetupLibrary = () => {
-    const collectionId = COLLECTION_IDS.find((id) => collectionCounts[id] > 0);
+    const collectionId = enabledCollectionIds.find(
+      (id) => collectionCounts[id] > 0,
+    );
     if (collectionId) openCollection(collectionId);
   };
 
@@ -688,7 +720,7 @@ export default function NavDashboard() {
     );
     if (record?.mode === "audiobook_casual") {
       const origin = normalizeAudiobookContentOrigin(
-        new URL(record.path, window.location.origin).searchParams.get("origin"),
+        new URL(record.path, getRuntimeOrigin()).searchParams.get("origin"),
       );
       void startAudiobook({ bookId: record.content_id, origin, key: item.id });
       return;

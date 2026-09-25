@@ -91,6 +91,13 @@ async function mockLoginFailureApis(page: Page) {
 async function mockRegisterFlowApis(page: Page) {
   const registerRequests: Array<Record<string, unknown>> = [];
   const loginRequests: Array<Record<string, unknown>> = [];
+  const registeredUser = {
+    ...e2eUser,
+    id: 43,
+    email: "new-reader@example.com",
+    username: "new-reader",
+  };
+  const accessToken = `header.${Buffer.from(JSON.stringify({ sub: "43", exp: 4102444800 })).toString("base64url")}.signature`;
 
   await installStrictApiMock(page, "critical register", async (route, url) => {
     if (url.pathname === "/api/auth/registration-status") {
@@ -100,23 +107,22 @@ async function mockRegisterFlowApis(page: Page) {
 
     if (url.pathname === "/api/auth/register") {
       registerRequests.push(await readJsonBody(route));
-      await fulfillJson(route, {
-        id: "registered-e2e-user",
-        email: "new-reader@example.com",
-        username: "new-reader",
-        role: "user",
-        is_active: true,
-      });
+      await fulfillJson(route, registeredUser);
       return true;
     }
 
     if (url.pathname === "/api/auth/login") {
       loginRequests.push(await readJsonBody(route));
       await fulfillJson(route, {
-        access_token: "critical-register-token",
+        access_token: accessToken,
         refresh_token: "critical-register-refresh-token",
         expires_in: 3600,
       });
+      return true;
+    }
+
+    if (url.pathname === "/api/auth/me") {
+      await fulfillJson(route, registeredUser);
       return true;
     }
 

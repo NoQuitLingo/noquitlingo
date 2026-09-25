@@ -1,4 +1,9 @@
 {
+  "betaFeatures": {
+    "title": "Experimentar recursos beta",
+    "description": "Mostra neste dispositivo recursos que ainda estão em teste. Você pode desativá-los a qualquer momento.",
+    "label": "{{title}} (versão beta)"
+  },
   "clientCache": {
     "title": "Cache local",
     "description": "Conteúdo temporário da conta atual. A limpeza preserva downloads, registros de aprendizado não sincronizados e o banco de dados local de aprendizado.",

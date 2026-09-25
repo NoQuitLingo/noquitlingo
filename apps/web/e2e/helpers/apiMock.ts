@@ -116,6 +116,18 @@ export async function installAuthenticatedSession(page: Page) {
   }, e2eAccessToken);
 }
 
+export async function enableBetaFeatures(page: Page) {
+  await page.addInitScript(() => {
+    const settings = JSON.parse(
+      window.localStorage.getItem("user_settings") || "{}",
+    );
+    window.localStorage.setItem(
+      "user_settings",
+      JSON.stringify({ ...settings, betaFeaturesEnabled: true }),
+    );
+  });
+}
+
 export async function installDeterministicAudio(page: Page) {
   await page.addInitScript(() => {
     class FakeAudio extends EventTarget {

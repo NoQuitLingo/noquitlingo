@@ -33,6 +33,8 @@ import {
   getPdfProgress,
   refreshVisualReadingIndex,
   resetMobileOcrRuntime,
+  resetMobileComicOcrRuntime,
+  scanPdfOcrPage,
   subscribeComicOcrItemJobs,
   type ContentOcrJobResponse,
   scanComicOcrPage,
@@ -72,6 +74,37 @@ describe("mobile comic api", () => {
     resetMobileOcrRuntime();
     activityProbe.clear();
     vi.useRealTimers();
+  });
+
+  it("retires late comic work and polling while PDF observation continues", async () => {
+    apiMocks.contentOcrApi.scan.mockResolvedValue({ status: "queued" });
+    apiMocks.contentOcrApi.getStatus.mockResolvedValue({ status: "ready" });
+    apiMocks.contentOcrApi.getItemJob.mockResolvedValue({
+      job: job("processing"),
+    });
+    await scanComicOcrPage("comic:book-one:0", 1);
+    await scanPdfOcrPage("pdf:reference:0", 1);
+    await getComicOcrItemJob("comic:book-one:0");
+    let release!: (value: unknown) => void;
+    apiMocks.contentOcrApi.scan.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const late = scanComicOcrPage("comic:late:0", 2);
+    const rejected = expect(late).rejects.toMatchObject({ name: "AbortError" });
+    resetMobileComicOcrRuntime();
+    release({ status: "queued" });
+    await rejected;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledTimes(1);
+    expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledWith(
+      "pdf:reference:0",
+      expect.anything(),
+      undefined,
+    );
+    expect(apiMocks.contentOcrApi.getItemJob).toHaveBeenCalledTimes(1);
   });
 
   it("keeps one item poll owner through slow reads and publishes terminal results", async () => {

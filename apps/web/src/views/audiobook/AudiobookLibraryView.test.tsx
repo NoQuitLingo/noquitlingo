@@ -41,6 +41,12 @@ const mocks = vi.hoisted(() => ({
   },
   listDownloads: vi.fn(async () => []),
 }));
+vi.mock("../../context/GlobalContext", () => ({
+  useGlobalState: () => ({
+    state: { settings: { betaFeaturesEnabled: false } },
+  }),
+}));
+
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => mocks.cache,
   getWebClientReadQueryClient: () => mocks.client,

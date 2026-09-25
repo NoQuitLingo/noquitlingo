@@ -6,6 +6,7 @@ import {
   screen,
 } from "@testing-library/react-native/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useSettingsStore } from "@lumoralingo/store";
 
 const mocks = vi.hoisted(() => ({
   mounts: { audiobooks: 0, books: 0, comics: 0 },
@@ -115,6 +116,8 @@ describe("Library tab route", () => {
     });
 
   beforeEach(() => {
+    vi.spyOn(useSettingsStore.persist, "hasHydrated").mockReturnValue(true);
+    useSettingsStore.setState({ betaFeaturesEnabled: true });
     mocks.mounts = { audiobooks: 0, books: 0, comics: 0 };
     mocks.params = {};
     mocks.setParams.mockReset();

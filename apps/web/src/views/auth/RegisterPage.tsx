@@ -5,7 +5,19 @@ import { useState, useEffect, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { register, checkRegistrationStatus } from "../../api/auth";
+import {
+  register,
+  checkRegistrationStatus,
+  activateAccountById,
+  getAuthBaseUrl,
+  initializeAuthBaseUrlFromStorage,
+} from "../../api/auth";
+import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
+import {
+  beginLoginAccountAttempt,
+  rollbackLoginAccountAttempt,
+  type LoginAccountAttempt,
+} from "./loginAccountPersistence";
 import { useAuth } from "../../context/AuthContext";
 import { RegistrationClosedPanel } from "./RegistrationClosedPanel";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
@@ -115,8 +127,14 @@ export default function RegisterPage() {
     }
 
     setLoading(true);
+    let loginAttempt: LoginAccountAttempt | null = null;
 
     try {
+      loginAttempt = beginLoginAccountAttempt({
+        email: formData.email.trim(),
+        backendBaseUrl: getAuthBaseUrl() || getRuntimeOrigin(),
+      });
+      activateAccountById(loginAttempt.accountId);
       await register(
         formData.email,
         formData.password,
@@ -126,6 +144,10 @@ export default function RegisterPage() {
       await login(formData.email, formData.password);
       navigate("/nav");
     } catch (err: unknown) {
+      if (loginAttempt) {
+        rollbackLoginAccountAttempt(loginAttempt);
+        initializeAuthBaseUrlFromStorage();
+      }
       const feedback = resolveWebActionFailure(
         err,
         {

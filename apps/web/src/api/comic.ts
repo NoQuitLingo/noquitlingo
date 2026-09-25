@@ -1,6 +1,7 @@
 import { buildVisualReadingActivityRequest } from "@lumoralingo/shared";
 import {
   getSemanticBackgroundTasks,
+  removeSemanticBackgroundTask,
   visualActivity,
 } from "@lumoralingo/shared/current-activity";
 
@@ -233,7 +234,31 @@ function currentComicOcrRuntime() {
     comicOcrTitles.clear();
     comicOcrRuntime = captureWebOcrRuntime();
   }
-  return comicOcrRuntime;
+  const runtime = comicOcrRuntime;
+  return {
+    isCurrent: () => runtime === comicOcrRuntime && runtime.isCurrent(),
+    assert(signal?: AbortSignal | null) {
+      runtime.assert(signal);
+      if (runtime !== comicOcrRuntime)
+        throw new DOMException("Comic OCR observation retired", "AbortError");
+    },
+  };
+}
+
+/** Retire client observation only; server jobs and completed results are retained. */
+export function resetWebComicOcrRuntime(): void {
+  for (const timer of comicPageOcrPollTimers.values()) clearTimeout(timer);
+  for (const timer of comicOcrPollTimers.values()) clearTimeout(timer);
+  comicPageOcrPollTimers.clear();
+  comicOcrPollTimers.clear();
+  comicPageOcrRefs.clear();
+  comicOcrTitles.clear();
+  comicOcrRuntime = captureWebOcrRuntime();
+  for (const task of getSemanticBackgroundTasks()) {
+    if (task.activity === "content_ocr" && task.resource?.type === "comic") {
+      removeSemanticBackgroundTask(task.id);
+    }
+  }
 }
 const comicPageOcrKey = (
   sourceId: string,
@@ -247,10 +272,16 @@ async function fetchComicOcrStatus(
   options?: PageOcrRequestOptions,
   documentRevision?: string,
 ): Promise<ContentOcrResponse> {
+  const runtime = currentComicOcrRuntime();
   if (isExactDocumentRevision(documentRevision))
     return readWebPageOcr(sourceId, pageIndex, documentRevision, {
       ...options,
+      onCached: (response) => {
+        runtime.assert(options?.signal);
+        options?.onCached?.(response);
+      },
       onLive: (response) => {
+        runtime.assert(options?.signal);
         options?.onLive?.(response);
         observeComicPageOcr(
           comicPageOcrKey(sourceId, pageIndex, documentRevision),

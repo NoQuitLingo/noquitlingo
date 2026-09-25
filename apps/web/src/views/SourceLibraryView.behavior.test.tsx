@@ -53,6 +53,12 @@ const cacheFixture = vi.hoisted(() => ({
   queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
   request: vi.fn(),
 }));
+vi.mock("../context/GlobalContext", () => ({
+  useGlobalState: () => ({
+    state: { settings: { betaFeaturesEnabled: false } },
+  }),
+}));
+
 vi.mock("../lib/webClientCache", () => ({
   getWebClientCache: () => cacheFixture.cache,
   getWebClientReadQueryClient: () => cacheFixture.queries.client,
@@ -424,7 +430,7 @@ describe("SourceLibraryView", () => {
       within(categoryNav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Books", "Audiobooks", "Comics"]);
+    ).toEqual(["Books", "Audiobooks"]);
     expect(
       within(categoryNav).getByRole("link", { name: "Books" }),
     ).toHaveAttribute("aria-current", "page");

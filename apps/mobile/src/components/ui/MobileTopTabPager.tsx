@@ -202,6 +202,16 @@ export function MobileTopTabPager({
     [width, reducedMotion, scrollX, pager],
   );
 
+  const tabKeys = physicalTabs.map((tab) => tab.key).join("|");
+  const previousTabKeys = useRef(tabKeys);
+  useLayoutEffect(() => {
+    if (previousTabKeys.current === tabKeys) return;
+    previousTabKeys.current = tabKeys;
+    // Adding/removing a feature can change physical indices, especially in RTL.
+    // Keep retained pages mounted, but retire any motion in the old geometry.
+    requestPage(selectedIndex, false);
+  }, [tabKeys, selectedIndex, requestPage]);
+
   useEffect(() => {
     const resized = previousWidth.current !== width;
     previousWidth.current = width;

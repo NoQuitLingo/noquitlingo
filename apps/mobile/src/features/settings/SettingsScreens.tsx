@@ -38,6 +38,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { notificationService } from "../../services/NotificationService";
 import {
   Bell,
+  FlaskConical,
   Volume2,
   Clock,
   Gauge,
@@ -528,6 +529,8 @@ function SettingsScreen({
   const { logout, user, changePassword, isLoading, refreshUser } =
     useAuthStore();
   const {
+    betaFeaturesEnabled,
+    setBetaFeaturesEnabled,
     theme,
     uiLocalePreference,
     explanationLocale,
@@ -1603,6 +1606,17 @@ function SettingsScreen({
           segmentedOptions={themeOptions}
           onSegmentedChange={setTheme}
         />
+        <Item
+          icon={FlaskConical}
+          label={t("settings:betaFeatures.title")}
+          isSwitch
+          switchValue={betaFeaturesEnabled}
+          onSwitch={setBetaFeaturesEnabled}
+          controlTestID="settings-beta-features-switch"
+        />
+        <Text className="text-text-muted text-sm pb-4">
+          {t("settings:betaFeatures.description")}
+        </Text>
         <Item
           icon={Volume2}
           label={t("settings:preferences.autoPronounce")}

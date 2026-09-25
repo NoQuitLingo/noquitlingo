@@ -1,4 +1,6 @@
 import { useCallback } from "react";
+import { featureReleaseStatus } from "@lumoralingo/shared/feature-release";
+import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
 import { I18nManager, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -57,6 +59,7 @@ export function LibraryCategoryNav({
 }) {
   const router = useRouter();
   const { t } = useI18n();
+  const comicsEnabled = useFeatureEnabled("comics");
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(categoryNavStyles);
   const openCategory = useCallback(
@@ -83,9 +86,16 @@ export function LibraryCategoryNav({
         keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
       >
-        {MOBILE_LIBRARY_CATEGORIES.map((category) => {
+        {MOBILE_LIBRARY_CATEGORIES.filter(
+          (category) => category.id !== "comics" || comicsEnabled,
+        ).map((category) => {
           const active = category.id === activeCategory;
-          const label = t(category.messageId);
+          const label =
+            category.id === "comics" && featureReleaseStatus.comics === "beta"
+              ? t("settings:betaFeatures.label", {
+                  title: t(category.messageId),
+                })
+              : t(category.messageId);
           return (
             <StyledPressable
               accessibilityLabel={label}

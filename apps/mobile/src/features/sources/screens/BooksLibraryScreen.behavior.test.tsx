@@ -590,7 +590,7 @@ describe("BooksLibraryScreen", () => {
     });
   };
 
-  it("keeps the three Library categories available before the first directory response", async () => {
+  it("keeps public Library categories available before the first directory response", async () => {
     let resolveDirectory!: (value: typeof localLibrary) => void;
     sourcesScreenMocks.getLocalSourceLibrary.mockImplementationOnce(
       () =>
@@ -605,14 +605,12 @@ describe("BooksLibraryScreen", () => {
       screen.getByLabelText("Books").props.accessibilityState.selected,
     ).toBe(true);
     expect(screen.getByLabelText("Audiobooks")).toBeTruthy();
-    expect(screen.getByLabelText("Comics")).toBeTruthy();
+    expect(screen.queryByLabelText(/Comics/)).toBeNull();
     expect(screen.queryByLabelText("Podcasts")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Audiobooks"));
-    fireEvent.press(screen.getByLabelText("Comics"));
     expect(sourcesScreenMocks.replace.mock.calls).toEqual([
       ["/(tabs)/library?category=audiobooks"],
-      ["/(tabs)/library?category=comics"],
     ]);
 
     await act(async () => resolveDirectory(localLibrary));

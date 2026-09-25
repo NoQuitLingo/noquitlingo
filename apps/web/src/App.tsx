@@ -9,6 +9,9 @@ import {
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
 import { useSemanticBackgroundActivitySources } from "@lumoralingo/shared/current-activity";
 import { GlobalProvider } from "./context/GlobalContext";
+import { FeatureRoute } from "./components/FeatureRoute";
+import { useFeatureEnabled } from "./hooks/useFeatureEnabled";
+import { resetWebComicOcrRuntime } from "./api/comic";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import {
   DesktopRuntimeProvider,
@@ -156,6 +159,10 @@ function PublicRoute({ children }: { children: ReactNode }) {
 }
 
 function AppRoutes() {
+  const comicsEnabled = useFeatureEnabled("comics");
+  useEffect(() => {
+    if (!comicsEnabled) resetWebComicOcrRuntime();
+  }, [comicsEnabled]);
   const { pathname } = useLocation();
   const isDev = import.meta.env.DEV;
 
@@ -464,7 +471,9 @@ function AppRoutes() {
           path="/comic"
           element={
             <ProtectedRoute>
-              <ComicLibraryView />
+              <FeatureRoute feature="comics">
+                <ComicLibraryView />
+              </FeatureRoute>
             </ProtectedRoute>
           }
         />
@@ -472,7 +481,9 @@ function AppRoutes() {
           path="/comic/:itemId"
           element={
             <ProtectedRoute>
-              <ComicReaderView />
+              <FeatureRoute feature="comics">
+                <ComicReaderView />
+              </FeatureRoute>
             </ProtectedRoute>
           }
         />

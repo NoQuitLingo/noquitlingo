@@ -47,6 +47,7 @@ import {
 } from "../i18n/webI18n";
 
 export interface GlobalSettings {
+  betaFeaturesEnabled: boolean;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   autoPronounce: boolean;
@@ -91,6 +92,7 @@ interface GlobalContextValue {
 const GlobalContext = createContext<GlobalContextValue | null>(null);
 
 export const DEFAULT_SETTINGS = {
+  betaFeaturesEnabled: false,
   theme: DEFAULT_THEME_PREFERENCE,
   uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
   autoPronounce: true,
@@ -225,6 +227,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       const normalized = parsed
         ? {
             ...parsed,
+            betaFeaturesEnabled: parsed.betaFeaturesEnabled === true,
             theme: normalizeThemePreference(parsed.theme),
             uiLocalePreference: normalizeUiLocalePreference(
               parsed.uiLocalePreference,

@@ -5,6 +5,7 @@ import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
   installAuthenticatedSession,
+  enableBetaFeatures,
   installStrictApiMock,
 } from "./helpers/apiMock";
 
@@ -21,6 +22,7 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
 }) => {
   await page.clock.install();
   await installAuthenticatedSession(page);
+  await enableBetaFeatures(page);
   let phase = "cold";
   let release!: () => void;
   const barrier = new Promise<void>((resolve) => {

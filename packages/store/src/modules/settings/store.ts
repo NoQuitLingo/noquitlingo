@@ -47,6 +47,9 @@ export function stripDeprecatedSettings(
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
+      betaFeaturesEnabled: false,
+      setBetaFeaturesEnabled: (enabled) =>
+        set({ betaFeaturesEnabled: enabled === true }),
       theme: DEFAULT_THEME_PREFERENCE,
       uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
       ttsRate: 1.0,
@@ -146,6 +149,7 @@ export const useSettingsStore = create<SettingsState>()(
         return {
           ...current,
           ...supportedPersisted,
+          betaFeaturesEnabled: supportedPersisted.betaFeaturesEnabled === true,
           theme: normalizeThemePreference(supportedPersisted.theme),
           uiLocalePreference: normalizeUiLocalePreference(
             supportedPersisted.uiLocalePreference,

@@ -1,4 +1,9 @@
 {
+  "betaFeatures": {
+    "title": "Betafunktionen ausprobieren",
+    "description": "Zeigt auf diesem Gerät Funktionen an, die noch getestet werden. Du kannst sie jederzeit deaktivieren.",
+    "label": "{{title}} (Betaversion)"
+  },
   "clientCache": {
     "title": "Lokaler Cache",
     "description": "Temporäre Inhalte des aktuellen Kontos. Beim Leeren bleiben Downloads, nicht synchronisierte Lerndaten und die lokale Lerndatenbank erhalten.",

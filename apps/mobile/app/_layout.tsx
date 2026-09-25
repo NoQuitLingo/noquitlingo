@@ -73,7 +73,11 @@ import { MobileContentUploadProgressBubble } from "../src/features/content-uploa
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
 import { resetMobilePodcastActivityMetadata } from "../src/currentActivity/mobilePodcastActivityMetadata";
 import { resetPodcastPlaybackContextSnapshot } from "../src/features/podcast/podcastPlaybackContextSnapshot";
-import { resetMobileOcrRuntime } from "../src/features/visual-reading/comicApi";
+import {
+  resetMobileOcrRuntime,
+  resetMobileComicOcrRuntime,
+} from "../src/features/visual-reading/comicApi";
+import { useFeatureEnabled } from "../src/hooks/useFeatureEnabled";
 import {
   resetCurrentActivityRuntime,
   useSemanticBackgroundActivitySources,
@@ -143,6 +147,10 @@ function offlineAudiobookRoute(pathname: string): {
 }
 
 function RootContent() {
+  const comicsEnabled = useFeatureEnabled("comics");
+  useEffect(() => {
+    if (!comicsEnabled) resetMobileComicOcrRuntime();
+  }, [comicsEnabled]);
   const clientReadStorageProbeStarted = useRef(false);
   useEffect(
     () => bindClientReadQueryCache(queryClient, getMobileClientCache()),

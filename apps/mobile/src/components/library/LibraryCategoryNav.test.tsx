@@ -1,4 +1,5 @@
 import React from "react";
+import { useSettingsStore } from "@lumoralingo/store";
 import {
   I18nManager,
   ScrollView,
@@ -35,6 +36,8 @@ describe("LibraryCategoryNav", () => {
   const originalRtl = I18nManager.isRTL;
 
   beforeEach(() => {
+    vi.spyOn(useSettingsStore.persist, "hasHydrated").mockReturnValue(true);
+    useSettingsStore.setState({ betaFeaturesEnabled: true });
     mocks.replace.mockReset();
     I18nManager.isRTL = false;
   });
@@ -58,7 +61,7 @@ describe("LibraryCategoryNav", () => {
           screen.getByTestId(`mobile-library-category-${id}`).props
             .accessibilityLabel,
       ),
-    ).toEqual(["Books", "Audiobooks", "Comics"]);
+    ).toEqual(["Books", "Audiobooks", "Comics (Beta)"]);
     expect(
       screen.getByTestId("mobile-library-category-books").props
         .accessibilityState,

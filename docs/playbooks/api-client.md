@@ -85,8 +85,10 @@ deployment identity. Current backend settings accept origins; the cache identity
 can preserve a base path, but that does not make path-prefixed routing supported
 by every HTTP, WebSocket, and media transport.
 
-Before Web multi-account login, call `setActiveAccount` or
-`activateAccountById` so the base URL and token storage scope agree. After
+Before Web multi-account login, including registration's automatic login, use
+`beginLoginAccountAttempt` and `activateAccountById` so the base URL, token storage,
+profile and protected read-cache admission share the target account. Roll back
+an unsuccessful attempt and reinitialize the previous runtime. After
 switching or removing the active account, reinitialize routing with
 `activateAccountById` or `initializeAuthBaseUrlFromStorage`.
 
