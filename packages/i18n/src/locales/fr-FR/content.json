@@ -377,7 +377,7 @@
     "removeChapterDownload": "Supprimer le téléchargement de {{title}}",
     "removeDownload": "Supprimer le téléchargement",
     "removeDownloads": "Supprimer les téléchargements",
-    "removeRetainsLearning": "Seuls l’audio et les transcriptions conservées sur cet appareil seront supprimés. La progression et les données d’apprentissage seront conservées.",
+    "removeRetainsLearning": "{{title}}\n\nSeuls l’audio et les transcriptions conservées sur cet appareil seront supprimés. La progression et les données d’apprentissage seront conservées.",
     "progressConflictTitle": "Choisissez la position de lecture",
     "progressConflictDescription": "La position a changé sur cet appareil et dans la copie synchronisée. Choisissez celle à conserver.",
     "useDevicePosition": "Utiliser la position de l’appareil {{position}}",

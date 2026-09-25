@@ -371,7 +371,7 @@
     "removeChapterDownload": "Hapus unduhan {{title}}",
     "removeDownload": "Hapus unduhan",
     "removeDownloads": "Hapus unduhan",
-    "removeRetainsLearning": "Hanya audio dan berkas transkrip tersimpan di perangkat ini yang akan dihapus. Progres dan data belajar tetap disimpan.",
+    "removeRetainsLearning": "{{title}}\n\nHanya audio dan berkas transkrip tersimpan di perangkat ini yang akan dihapus. Progres dan data belajar tetap disimpan.",
     "progressConflictTitle": "Pilih posisi pemutaran",
     "progressConflictDescription": "Posisi di perangkat ini dan salinan tersinkron sama-sama berubah. Pilih posisi yang ingin dipertahankan.",
     "useDevicePosition": "Gunakan posisi perangkat {{position}}",

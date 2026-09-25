@@ -371,7 +371,7 @@
     "removeChapterDownload": "Xóa bản tải xuống của {{title}}",
     "removeDownload": "Xóa bản tải xuống",
     "removeDownloads": "Xóa các bản tải xuống",
-    "removeRetainsLearning": "Chỉ âm thanh và tệp chép lời đã lưu trên thiết bị này bị xóa. Tiến độ và dữ liệu học tập vẫn được giữ lại.",
+    "removeRetainsLearning": "{{title}}\n\nChỉ âm thanh và tệp chép lời đã lưu trên thiết bị này bị xóa. Tiến độ và dữ liệu học tập vẫn được giữ lại.",
     "progressConflictTitle": "Chọn vị trí phát",
     "progressConflictDescription": "Vị trí trên thiết bị này và bản đã đồng bộ đều thay đổi. Hãy chọn vị trí cần giữ.",
     "useDevicePosition": "Dùng vị trí trên thiết bị {{position}}",

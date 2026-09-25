@@ -103,7 +103,9 @@ export function AudiobookChaptersSheet({
                 void (async () => {
                   const confirmed = await confirmNativeDialog({
                     title: t("content:audiobook.removeDownloads"),
-                    message: `${book.title}\n\n${t("content:audiobook.removeRetainsLearning")}`,
+                    message: t("content:audiobook.removeRetainsLearning", {
+                      title: book.title,
+                    }),
                     confirmLabel: t("content:audiobook.confirmRemoveDownloads"),
                     role: "destructive",
                   });

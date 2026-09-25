@@ -374,7 +374,7 @@
     "removeChapterDownload": "{{title}} का डाउनलोड हटाएँ",
     "removeDownload": "डाउनलोड हटाएँ",
     "removeDownloads": "डाउनलोड हटाएँ",
-    "removeRetainsLearning": "केवल इस डिवाइस की ऑडियो और सहेजी गई प्रतिलेख फ़ाइलें हटेंगी। प्रगति और सीखने का डेटा बना रहेगा।",
+    "removeRetainsLearning": "{{title}}\n\nकेवल इस डिवाइस की ऑडियो और सहेजी गई प्रतिलेख फ़ाइलें हटेंगी। प्रगति और सीखने का डेटा बना रहेगा।",
     "progressConflictTitle": "चलाने की स्थिति चुनें",
     "progressConflictDescription": "इस डिवाइस और सिंक की गई कॉपी, दोनों में चलाने की स्थिति बदली है। वह स्थिति चुनें जिसे रखना है।",
     "useDevicePosition": "डिवाइस की स्थिति इस्तेमाल करें {{position}}",

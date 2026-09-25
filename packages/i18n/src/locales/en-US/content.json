@@ -374,7 +374,7 @@
     "removeChapterDownload": "Remove the download for {{title}}",
     "removeDownload": "Remove download",
     "removeDownloads": "Remove downloads",
-    "removeRetainsLearning": "Only audio and retained transcript files on this device will be removed. Progress and learning data stay.",
+    "removeRetainsLearning": "{{title}}\n\nOnly audio and retained transcript files on this device will be removed. Progress and learning data stay.",
     "progressConflictTitle": "Playback position needs your choice",
     "progressConflictDescription": "This device and the synced copy both changed. Choose which position to keep.",
     "useDevicePosition": "Use device position {{position}}",

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -90,37 +88,5 @@ describe("audiobook progress helpers", () => {
     expect(getAudiobookProgressPercent(15_000, 10_000)).toBe(100);
     expect(getAudiobookProgressPercent(-1, 10_000)).toBe(0);
     expect(getAudiobookProgressPercent(5_000, 10_000)).toBe(50);
-  });
-
-  it("keeps the mobile audiobook page on the durable progress service", () => {
-    const pageSource = readFileSync(
-      join(__dirname, "..", "..", "..", "app", "audiobook", "[bookId].tsx"),
-      "utf8",
-    );
-    const serviceSource = readFileSync(
-      join(__dirname, "..", "..", "services", "AudiobookProgressService.ts"),
-      "utf8",
-    );
-
-    expect(pageSource).toContain("audiobookProgressQueryOptions");
-    expect(pageSource).toContain("audiobookProgressService.resolveConflict");
-    expect(serviceSource).toContain("audiobookApi.getProgress");
-    expect(serviceSource).toContain("audiobookApi.putProgress");
-    expect(pageSource).not.toContain("contentProgressApi");
-  });
-
-  it("keeps app-lived playback setup independent of live progress updates", () => {
-    const source = readFileSync(
-      join(__dirname, "..", "..", "..", "app", "audiobook", "[bookId].tsx"),
-      "utf8",
-    );
-    const startCallback = source.match(
-      /const startChapterPlayback = useCallback\([\s\S]*?\s*\[([^\]]*)\],\s*\);/,
-    );
-
-    expect(startCallback?.[1]).toBeDefined();
-    expect(startCallback?.[1]).not.toContain("progressRecord");
-    expect(source).toContain("audiobookPlaybackService.playBook");
-    expect(source).toContain("initialResumeRef.current");
   });
 });

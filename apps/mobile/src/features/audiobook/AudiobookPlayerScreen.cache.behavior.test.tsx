@@ -1,53 +1,135 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const pageSource = readFileSync(
-  join(__dirname, "..", "..", "..", "app", "audiobook", "[bookId].tsx"),
-  "utf8",
-);
-const playbackSource = readFileSync(
-  join(__dirname, "..", "..", "services", "AudiobookPlaybackService.ts"),
-  "utf8",
-);
+const mocks = vi.hoisted(() => ({
+  getBookDetails: vi.fn(),
+  list: vi.fn(),
+  createOfflineBook: vi.fn(),
+  loadProgress: vi.fn(),
+  playBook: vi.fn(),
+}));
 
-describe("native audiobook durable playback contract", () => {
-  it("keeps retained books and exact downloaded media available offline", () => {
-    expect(pageSource).toContain("const book = bookQuery.data ?? offlineBook");
-    expect(pageSource).toContain("createOfflineBook(");
+vi.mock("@lumoralingo/api", () => ({
+  audiobookApi: { getBookDetails: mocks.getBookDetails },
+}));
+vi.mock("@lumoralingo/shared", () => ({
+  createOfflineAudiobookBook: mocks.createOfflineBook,
+}));
+vi.mock("../../services/AudiobookDownloadService", () => ({
+  audiobookDownloadService: { list: mocks.list },
+}));
+vi.mock("../../services/AudiobookProgressService", () => ({
+  audiobookProgressService: { load: mocks.loadProgress },
+}));
+vi.mock("../../services/AudiobookPlaybackService", () => ({
+  audiobookPlaybackService: { playBook: mocks.playBook },
+}));
 
-    const retainedLookup = playbackSource.indexOf(
-      "audiobookDownloadService.get(",
-    );
-    const remoteAccess = playbackSource.indexOf(
-      "audiobookApi.getTrackMediaAccess(",
-    );
-    expect(retainedLookup).toBeGreaterThan(-1);
-    expect(remoteAccess).toBeGreaterThan(retainedLookup);
+import { startAudiobookListening } from "./startAudiobookListening";
+
+const book = {
+  id: "book",
+  chapters: [
+    {
+      track_id: "chapter-b",
+      track_index: 7,
+      display_order: 1,
+      availability: "available",
+    },
+    {
+      track_id: "chapter-a",
+      track_index: 3,
+      display_order: 0,
+      availability: "available",
+    },
+  ],
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.list.mockResolvedValue([]);
+  mocks.createOfflineBook.mockReturnValue(null);
+  mocks.getBookDetails.mockResolvedValue(book);
+  mocks.loadProgress.mockResolvedValue(null);
+  mocks.playBook.mockResolvedValue(undefined);
+});
+
+describe("starting audiobook listening", () => {
+  it("resumes an offline book from its saved chapter and position", async () => {
+    const retainedChapter = { parentId: "book", resourceId: "chapter-b" };
+    const otherChapter = { parentId: "other", resourceId: "other-chapter" };
+    mocks.list.mockResolvedValue([otherChapter, retainedChapter]);
+    mocks.createOfflineBook.mockReturnValue(book);
+    mocks.getBookDetails.mockRejectedValue(new Error("offline"));
+    mocks.loadProgress.mockResolvedValue({
+      trackId: "chapter-b",
+      positionSeconds: 24,
+    });
+
+    expect(
+      await startAudiobookListening({ bookId: "book", playbackRate: 1.25 }),
+    ).toBe(true);
+    expect(mocks.createOfflineBook).toHaveBeenCalledWith("book", [
+      retainedChapter,
+    ]);
+    expect(mocks.playBook).toHaveBeenCalledWith({
+      book,
+      currentTrackId: "chapter-b",
+      playbackRate: 1.25,
+      startPositionSeconds: 24,
+    });
   });
 
-  it("delegates normal listening to the app-lived queue owner", () => {
-    expect(pageSource).toContain("audiobookPlaybackService.playBook({");
-    expect(pageSource).toContain("currentTrackId: chapter.track_id");
-    expect(playbackSource).toContain("PLAYBACK_LOOKAHEAD_CHAPTERS");
-    expect(playbackSource).toContain('kind: "audiobook-normal"');
-    expect(playbackSource).toContain("mobileAudioOwnership.claim");
+  it("chooses a requested chapter by track index and honors an explicit restart", async () => {
+    mocks.loadProgress.mockResolvedValue({
+      trackId: "chapter-b",
+      positionSeconds: 24,
+    });
+
+    await startAudiobookListening({
+      bookId: "book",
+      playbackRate: 1,
+      trackIndex: 3,
+      startAt: 0,
+    });
+    expect(mocks.playBook).toHaveBeenCalledWith({
+      book,
+      currentTrackId: "chapter-a",
+      playbackRate: 1,
+      startPositionSeconds: 0,
+    });
   });
 
-  it("uses the durable progress outbox instead of direct page writes", () => {
-    expect(pageSource).toContain("audiobookProgressQueryOptions");
-    expect(pageSource).toContain(
-      "audiobookProgressService.reconcileNativeSnapshots",
+  it("starts at zero when the saved progress has a conflict", async () => {
+    mocks.loadProgress.mockResolvedValue({
+      trackId: "chapter-b",
+      positionSeconds: 24,
+      conflict: { positionSeconds: 12 },
+    });
+
+    await startAudiobookListening({ bookId: "book", playbackRate: 1 });
+    expect(mocks.playBook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentTrackId: "chapter-b",
+        startPositionSeconds: 0,
+      }),
     );
-    expect(pageSource).toContain("audiobookProgressService.resolveConflict");
-    expect(pageSource).not.toContain("audiobookApi.putProgress");
-    expect(playbackSource).toContain("audiobookProgressService.stage");
-    expect(playbackSource).toContain("audiobookProgressService.sync");
   });
 
-  it("registers RSS transcript work under the initiating owner", () => {
-    expect(pageSource).toContain("audiobookApi.transcribeTrack(");
-    expect(pageSource).toContain("captureMobileAudiobookTaskOwnerScope()");
-    expect(pageSource).toContain("registerMobileAudiobookTranscriptionTask(");
+  it("does not start playback after the initiating account is retired", async () => {
+    let current = true;
+    mocks.list.mockImplementation(async () => {
+      current = false;
+      return [];
+    });
+
+    expect(
+      await startAudiobookListening({
+        bookId: "book",
+        playbackRate: 1,
+        isCurrent: () => current,
+      }),
+    ).toBe(false);
+    expect(mocks.getBookDetails).not.toHaveBeenCalled();
+    expect(mocks.playBook).not.toHaveBeenCalled();
   });
 });

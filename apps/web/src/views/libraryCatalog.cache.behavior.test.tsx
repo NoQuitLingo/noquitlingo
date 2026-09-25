@@ -325,10 +325,10 @@ it("merges explicit audiobook mirrors only after live device discovery and never
   mount(AudiobookLibraryView);
   await screen.findByText("Cached audiobook");
   expect(
-    screen.getByRole("button", {
-      name: "Open Remote server audiobook Cached audiobook",
+    screen.getAllByRole("button", {
+      name: "Play Remote server audiobook Cached audiobook",
     }),
-  ).toBeTruthy();
+  ).toHaveLength(2);
   await act(async () => {
     local.resolve({
       sharesActiveBackend: false,
@@ -343,10 +343,10 @@ it("merges explicit audiobook mirrors only after live device discovery and never
     });
   });
   expect(
-    await screen.findByRole("button", {
-      name: "Open This computer + remote server audiobook Local edition",
+    await screen.findAllByRole("button", {
+      name: "Play This computer + remote server audiobook Local edition",
     }),
-  ).toBeTruthy();
+  ).toHaveLength(2);
   const stored = await mocks.cache.usage();
   expect(stored.entries).toBe(1);
 });
@@ -433,10 +433,10 @@ it.each([[], books])(
     );
     mount(AudiobookLibraryView);
     expect(
-      await screen.findByRole("button", {
-        name: "Open Remote server audiobook Subscribed audiobook",
+      await screen.findAllByRole("button", {
+        name: "Play Remote server audiobook Subscribed audiobook",
       }),
-    ).toBeTruthy();
+    ).toHaveLength(2);
     expect(screen.getByText("6 items")).toBeTruthy();
     expect(screen.queryByText("Cached audiobook")).toBeNull();
     fireEvent.click(
@@ -456,10 +456,10 @@ it("keeps shared-sidecar audiobook origin auto but never resurrects it after an 
   mocks.local.mockResolvedValue({ sharesActiveBackend: true, items: books });
   mount(AudiobookLibraryView);
   expect(
-    await screen.findByRole("button", {
-      name: "Open This computer audiobook Cached audiobook",
+    await screen.findAllByRole("button", {
+      name: "Play This computer audiobook Cached audiobook",
     }),
-  ).toBeTruthy();
+  ).toHaveLength(2);
   await act(async () => {
     await mocks.cache.invalidateScope(
       "https://backend.test|alice",
