@@ -55,8 +55,8 @@ export default function PodcastCoverPlayButton({
       <div
         className={`absolute inset-0 flex items-center justify-center transition-colors ${
           isCurrent
-            ? "bg-action-primary-bg/35"
-            : "bg-action-primary-bg/55 group-hover:bg-action-primary-bg/45"
+            ? "bg-surface-mediaCanvas/35"
+            : "bg-surface-mediaCanvas/55 group-hover:bg-surface-mediaCanvas/45"
         }`}
       >
         {isDownloading ? (
@@ -86,11 +86,11 @@ export default function PodcastCoverPlayButton({
           </div>
         ) : isLoading ? (
           <Loader2
-            className={`${iconClassName} text-text-inverse animate-spin`}
+            className={`${iconClassName} text-[var(--color-overlay-white)] animate-spin`}
           />
         ) : isPlaying ? (
           <Pause
-            className={`${iconClassName} text-text-inverse fill-current`}
+            className={`${iconClassName} text-[var(--color-overlay-white)] fill-current`}
           />
         ) : isFinished ? (
           <Check
@@ -98,7 +98,7 @@ export default function PodcastCoverPlayButton({
           />
         ) : (
           <Play
-            className={`${iconClassName} ml-0.5 text-text-inverse fill-current`}
+            className={`${iconClassName} ml-0.5 text-[var(--color-overlay-white)] fill-current`}
           />
         )}
       </div>

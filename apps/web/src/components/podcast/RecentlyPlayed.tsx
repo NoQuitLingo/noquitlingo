@@ -238,19 +238,13 @@ export default function RecentlyPlayed({
                     src={coverImage}
                     alt=""
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 group-focus-visible:scale-110"
                   />
                 ) : (
                   <div className="w-full h-full bg-surface-raised flex items-center justify-center">
                     <Play className="w-8 h-8 text-text-muted" />
                   </div>
                 )}
-
-                <div className="absolute inset-0 flex items-center justify-center bg-action-primary-bg/60 opacity-0 transition-opacity group-hover:opacity-100">
-                  <div className="w-8 h-8 sm:w-12 sm:h-12 bg-action-primary-bg rounded-full flex items-center justify-center">
-                    <Play className="ml-0.5 h-4 w-4 text-text-inverse sm:h-5 sm:w-5" />
-                  </div>
-                </div>
 
                 <div className="absolute bottom-0 left-0 right-0 h-1 bg-surface-canvas/80">
                   <div
