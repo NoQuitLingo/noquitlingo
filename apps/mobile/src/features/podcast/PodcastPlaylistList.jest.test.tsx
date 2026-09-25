@@ -10,6 +10,19 @@ import {
 import { setupUser } from "../../test/renderWithProviders";
 
 import { podcastApi } from "@lumoralingo/api";
+import { audioService } from "../../services/AudioService";
+import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
+import { CacheReadError } from "@lumoralingo/shared/client-cache";
+jest.mock("./resolvePodcastReadAction", () => ({
+  resolvePodcastReadAction: jest.fn(),
+}));
+jest.mock("./libraryQueries", () => ({
+  readMobilePodcastLibraryEpisodes: async (ids: number[]) => ({
+    data: await require("@lumoralingo/api").podcastApi.getEpisodesBatch(ids),
+    source: "disk",
+    refreshFailed: true,
+  }),
+}));
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import {
@@ -44,6 +57,7 @@ jest.mock("../../lib/mobileClientCache", () => {
   const cache = {
     subscribe: () => () => {},
     getAdmission: () => admission,
+    getScope: () => admission.scope,
   };
   return { getMobileClientCache: () => cache };
 });
@@ -114,6 +128,36 @@ describe("PodcastPlaylistList", () => {
     ).toBeNull();
     expect(onOpenPlaylist).toHaveBeenCalledTimes(1);
     expect(onPlayFromTop).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays a downloaded first episode even if the complete playlist batch is unavailable offline", async () => {
+    const episode = {
+      id: 42,
+      title: "Downloaded",
+      audio_url: "https://media.test/episode.mp3",
+    };
+    jest
+      .mocked(resolvePodcastReadAction)
+      .mockResolvedValueOnce(episode as never);
+    jest
+      .mocked(podcastApi.getEpisodesBatch)
+      .mockRejectedValueOnce(new CacheReadError("unavailable"));
+    render(<PodcastPlaylistList playlists={[playlist]} coverImageUrls={{}} />);
+    fireEvent.press(
+      screen.getByRole("button", { name: "Play playlist Focus from top" }),
+    );
+    await waitFor(() =>
+      expect(audioService.playEpisode).toHaveBeenCalledWith(
+        episode,
+        0,
+        "normal",
+        expect.objectContaining({ playlistId: playlist.id }),
+      ),
+    );
+    expect(resolvePodcastReadAction).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ allowDownloadedAudio: true }),
+    );
   });
 
   it("keeps loaded covers while an equivalent playlist refresh settles", async () => {

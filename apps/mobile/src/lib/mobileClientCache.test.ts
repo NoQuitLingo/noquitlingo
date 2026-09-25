@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryCacheStorage } from "@lumoralingo/shared/client-cache";
 
-const mocks = vi.hoisted(() => ({ open: vi.fn() }));
+const mocks = vi.hoisted(() => ({ open: vi.fn(), mediaOpen: vi.fn() }));
 vi.mock("./mobileCacheDatabase", () => ({
   createMobileCacheDatabase: mocks.open,
+}));
+vi.mock("./mobileMediaStorage", () => ({
+  createMobileMediaStorage: mocks.mediaOpen,
 }));
 afterEach(() => {
   vi.useRealTimers();
@@ -11,6 +14,31 @@ afterEach(() => {
 });
 
 describe("shared native cache storage owner", () => {
+  it("prepares native drivers before admission without blocking bootstrap on native availability", async () => {
+    vi.resetModules();
+    let release!: (
+      storage: ReturnType<typeof createMemoryCacheStorage>,
+    ) => void;
+    mocks.open.mockReset().mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    mocks.mediaOpen
+      .mockReset()
+      .mockRejectedValue(new Error("old native shell"));
+    const module = await import("./mobileClientCache");
+    const cache = module.getMobileClientCache();
+    expect(cache.getScope()).toBeNull();
+    expect(mocks.open).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(mocks.mediaOpen).toHaveBeenCalledTimes(1));
+    release(createMemoryCacheStorage());
+    await module.openMobileCacheStorage();
+    expect(module.getMobileClientCache()).toBe(cache);
+    expect(mocks.open).toHaveBeenCalledTimes(1);
+    cache.dispose();
+  });
+
   it("shares one open and notifies embedded peers only after durable clearing", async () => {
     vi.resetModules();
     const disk = createMemoryCacheStorage();

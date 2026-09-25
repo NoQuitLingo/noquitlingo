@@ -1,0 +1,192 @@
+import React from "react";
+import {
+  act,
+  cleanupAsync,
+  render,
+  waitFor,
+} from "@testing-library/react-native";
+import { focusManager, onlineManager } from "@tanstack/react-query";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  podcastFavoritesResource,
+} from "@lumoralingo/shared/client-cache";
+import { podcastApi } from "@lumoralingo/api";
+import { usePodcastLibraryPrewarm } from "./usePodcastLibraryPrewarm";
+import type { PodcastTopTab } from "./podcastHomeHelpers";
+
+let mockCache: ClientReadCache;
+let storage: ReturnType<typeof createMemoryCacheStorage>;
+let mockRouteFocused = true;
+jest.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => mockCache,
+}));
+jest.mock("expo-router", () => ({
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    require("react").useEffect(
+      () => (mockRouteFocused ? callback() : undefined),
+      [callback, mockRouteFocused],
+    );
+  },
+}));
+jest.mock("@lumoralingo/api", () => ({
+  authFetch: jest.fn(
+    async () =>
+      new Response("[]", {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+  ),
+  podcastApi: {
+    getFavorites: jest.fn(async () => []),
+    getPlaylists: jest.fn(async () => []),
+    getTrending: jest.fn(async () => []),
+    getCategories: jest.fn(async () => []),
+  },
+}));
+jest.mock("../../lib/mmkvStorage", () => ({
+  mobileStorageAsync: { getItem: async () => "true" },
+}));
+jest.mock("../../lib/persistenceScope", () => ({
+  resolveScopedPersistenceKey: async () => "scoped",
+}));
+
+function View({
+  tab = "library",
+  enabled = true,
+}: {
+  tab?: PodcastTopTab;
+  enabled?: boolean;
+}) {
+  usePodcastLibraryPrewarm(tab, enabled, false);
+  return null;
+}
+async function idle() {
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(800);
+  });
+}
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.clearAllMocks();
+  onlineManager.setOnline(true);
+  focusManager.setFocused(true);
+  mockRouteFocused = true;
+  storage = createMemoryCacheStorage();
+  mockCache = new ClientReadCache(storage);
+  mockCache.setScope("account-a");
+});
+afterEach(async () => {
+  await cleanupAsync();
+  mockCache.dispose();
+  focusManager.setFocused(undefined);
+  onlineManager.setOnline(true);
+  jest.useRealTimers();
+});
+it("prewarms unvisited lists serially and waits for actual persistence", async () => {
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const commit = storage.commit;
+  jest.spyOn(storage, "commit").mockImplementation(async (...args) => {
+    await barrier;
+    return commit(...args);
+  });
+  render(<View />);
+  expect(podcastApi.getFavorites).not.toHaveBeenCalled();
+  await idle();
+  expect(podcastApi.getFavorites).toHaveBeenCalledTimes(1);
+  expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
+  // Native completion can outlive the UI storage wait. It still owns its slot.
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2100);
+  });
+  expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
+  await act(async () => {
+    release();
+  });
+  await waitFor(() => expect(podcastApi.getTrending).toHaveBeenCalledTimes(1));
+  expect((await storage.usage()).entries).toBe(4);
+  // An unopened Favorites tab can now restore after process restart offline.
+  await cleanupAsync();
+  mockCache.dispose();
+  mockCache = new ClientReadCache(storage);
+  mockCache.setScope("account-a");
+  const network = jest.fn(async () => {
+    throw new Error("offline");
+  });
+  const restored = await mockCache.read(
+    podcastFavoritesResource(network, {
+      locale: "en-US",
+      limit: 200,
+      offset: 0,
+    }),
+  );
+  expect(restored.source).toBe("disk");
+  expect(network).not.toHaveBeenCalled();
+});
+
+it.each(["offline", "background", "route", "account"])(
+  "stops queued warming on %s",
+  async (reason) => {
+    let release!: () => void;
+    jest.mocked(podcastApi.getFavorites).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve([]);
+        }),
+    );
+    const view = render(<View />);
+    await idle();
+    expect(podcastApi.getFavorites).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      if (reason === "offline") onlineManager.setOnline(false);
+      if (reason === "background") focusManager.setFocused(false);
+      if (reason === "account") mockCache.setScope(null);
+    });
+    if (reason === "route") {
+      mockRouteFocused = false;
+      await view.rerenderAsync(<View />);
+    }
+    await act(async () => {
+      release();
+      await jest.advanceTimersByTimeAsync(1000);
+    });
+    expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
+  },
+);
+
+it("leaves a selected tab to the foreground and resumes remaining warming on reconnect", async () => {
+  const view = render(<View />);
+  await view.rerenderAsync(<View tab="favorites" />);
+  await idle();
+  expect(podcastApi.getFavorites).not.toHaveBeenCalled();
+  expect(podcastApi.getPlaylists).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    onlineManager.setOnline(false);
+  });
+  await view.rerenderAsync(<View tab="library" />);
+  await idle();
+  expect(podcastApi.getFavorites).not.toHaveBeenCalled();
+  await act(async () => {
+    onlineManager.setOnline(true);
+  });
+  await idle();
+  expect(podcastApi.getFavorites).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a denial latched across tab changes and reconnect", async () => {
+  jest.mocked(podcastApi.getFavorites).mockRejectedValueOnce({ status: 403 });
+  const view = render(<View />);
+  await idle();
+  expect(podcastApi.getFavorites).toHaveBeenCalledTimes(1);
+  await view.rerenderAsync(<View tab="search" />);
+  await act(async () => {
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+  });
+  await idle();
+  expect(podcastApi.getFavorites).toHaveBeenCalledTimes(1);
+  expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
+});

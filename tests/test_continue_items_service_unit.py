@@ -764,7 +764,10 @@ async def test_podcast_continue_skips_finished_progress_without_duration(db_sess
 
 
 @pytest.mark.asyncio
-async def test_podcast_continue_uses_backend_episode_artwork_thumbnail(db_session):
+@pytest.mark.parametrize("has_episode_artwork", [False, True])
+async def test_podcast_continue_uses_cacheable_artwork_identity(
+    db_session, has_episode_artwork
+):
     feed = PodcastFeed(
         rss_url="https://example.com/podcast-cover.xml",
         title="Cover Feed",
@@ -774,6 +777,9 @@ async def test_podcast_continue_uses_backend_episode_artwork_thumbnail(db_sessio
         feed=feed,
         guid="podcast-cover-guid",
         title="Cover Episode",
+        image_url="https://cdn.example.com/episode.jpg"
+        if has_episode_artwork
+        else None,
         audio_url="https://cdn.example.com/cover.mp3",
         duration_seconds=1200,
         transcript_status="none",
@@ -798,8 +804,11 @@ async def test_podcast_continue_uses_backend_episode_artwork_thumbnail(db_sessio
     item = await _build_podcast_continue_item(db_session, "u1")
 
     assert item is not None
+    artwork_scope, artwork_id = (
+        ("episode", episode.id) if has_episode_artwork else ("feed", feed.id)
+    )
     assert item["cover_image_url"] == (
-        f"/api/podcast/episode/{episode.id}/artwork?variant=thumb"
+        f"/api/podcast/{artwork_scope}/{artwork_id}/artwork?variant=thumb"
     )
 
 

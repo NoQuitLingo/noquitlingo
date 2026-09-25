@@ -152,6 +152,10 @@ vi.mock("expo-router", async () => {
   };
 });
 
+vi.mock("./usePodcastLibraryPrewarm", () => ({
+  usePodcastLibraryPrewarm: () => undefined,
+}));
+
 vi.mock("expo-audio", () => ({
   createAudioPlayer: vi.fn(),
   setAudioModeAsync: vi.fn(),
@@ -207,6 +211,15 @@ vi.mock("@lumoralingo/shared", () => ({
   },
 }));
 
+vi.mock("./libraryQueries", async () => {
+  const shared = await import("@lumoralingo/shared");
+  return {
+    useMobilePodcastCategories: shared.usePodcastCategories,
+    useMobileTrendingPodcasts: shared.useTrendingPodcasts,
+    useMobilePodcastFavorites: shared.usePodcastFavorites,
+  };
+});
+
 vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: {}, refetch: vi.fn() }),
 }));
@@ -228,6 +241,10 @@ vi.mock("./recentlyPlayedQueries", async () => {
   };
 });
 
+vi.mock("./useMobilePodcastPlaylists", () => {
+  const state = { playlists: [], setPlaylists: vi.fn(), load: vi.fn() };
+  return { useMobilePodcastPlaylists: () => state };
+});
 vi.mock("./subscriptionQueries", () => ({
   useMobilePodcastSubscriptions: () => ({
     feeds: [],

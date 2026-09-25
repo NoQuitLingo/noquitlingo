@@ -133,6 +133,15 @@ owned by that admission/resource identity, not inherited by a new runtime.
    Queue admission deadlines, concurrency/payload caps, explicit-clear fences and UI
    wait budgets remain unchanged. Queued work rejected before execution stays rejected.
 
+Background warming uses `ClientReadCache.prefetch(resource, { signal })`, with
+one serial scheduler per feature. It yields to existing foreground reads and
+writes, then awaits the actual completion of its own persistence attempt, even
+past a UI storage timeout. Resolving is not proof of a successful write; storage
+remains optional. Callers cancel when route/app focus, connectivity, or ownership
+changes. The cache also fences waiting prefetches on scope change/invalidation;
+cancelling one consumer does not cancel another foreground consumer of the same
+flight. Normal `read` calls never acquire a persistence wait.
+
 Temporary network failure may return eligible cached data with
 `refreshFailed=true`. Retained disk data older than its restoration/display deadline
 may supply a validator but cannot initialize a new view without validation.
@@ -310,6 +319,13 @@ though file deletion remains a separate user action. See
 Storage operations are short and atomic. Do not perform network, large-file,
 provider, or CPU work inside a database transaction. Generations survive clearing
 an empty scope so delayed writers remain fenced.
+
+Mobile starts JSON and cover storage preparation when its cache runtime is first
+created, alongside authentication/bootstrap. Native module loading, schema checks
+and media repair should begin before the first screen's restoration deadline.
+Preparation does not block account admission or UI and tolerates unavailable
+native modules; ordinary reads keep the bounded retry. Page-image storage stays
+lazy until a visual reader needs it.
 
 Mobile admits SQL work through one bounded executor per database path, including
 schema setup, pragmas, and close. This executor survives Fast Refresh so two JS

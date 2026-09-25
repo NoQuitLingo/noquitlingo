@@ -18,12 +18,19 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   classifyPodcastSearchInput,
-  usePodcastCategories,
   usePodcastSearch,
-  useTrendingPodcasts,
 } from "@lumoralingo/shared";
 import { useMobilePodcastSubscriptions } from "../subscriptionQueries";
+import {
+  useMobilePodcastCategories as usePodcastCategories,
+  useMobileTrendingPodcasts as useTrendingPodcasts,
+  useMobilePodcastFavorites as usePodcastFavorites,
+} from "../libraryQueries";
 import { useMobilePodcastRecentlyPlayed } from "../recentlyPlayedQueries";
+import { useMobilePodcastPlaylists } from "../useMobilePodcastPlaylists";
+import { usePodcastLibraryPrewarm } from "../usePodcastLibraryPrewarm";
+import { resolvePodcastReadAction } from "../resolvePodcastReadAction";
+import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import {
   authService,
@@ -41,7 +48,7 @@ import {
   usePodcastStore,
 } from "@lumoralingo/store";
 import { downloadService } from "../../../services/DownloadService";
-import { usePodcastFavorites, usePodcastMutations } from "@lumoralingo/shared";
+import { usePodcastMutations } from "@lumoralingo/shared";
 import {
   addEpisodeToPlaylist,
   createPlaylist,
@@ -364,7 +371,12 @@ export function PodcastHomeScreen() {
     hasError: favoritesError,
     failure: favoritesFailure,
     refetch: refetchFavorites,
-  } = usePodcastFavorites(200, 0, podcastQueryOptions);
+  } = usePodcastFavorites(200, 0, {
+    ...podcastQueryOptions,
+    enabled:
+      podcastQueryOptions.enabled &&
+      (activeTab === "favorites" || activeTab === "downloads"),
+  });
   const { subscribe, unsubscribe, addFavorite, removeFavorite, isSubscribing } =
     usePodcastMutations(podcastQueryOptions);
 
@@ -455,11 +467,20 @@ export function PodcastHomeScreen() {
   const [removingFavorite, setRemovingFavorite] = useState<
     Record<number, boolean>
   >({});
-  const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
+  const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
+  const {
+    playlists,
+    setPlaylists,
+    load: loadPlaylists,
+    loading: playlistsLoading,
+    loadFailed: playlistsLoadFailed,
+  } = useMobilePodcastPlaylists(
+    Boolean(downloadScopeKey) &&
+      (activeTab === "playlists" || playlistModalOpen),
+  );
   const playlistLoadVersion = useRef(0);
   const playlistCoverImageUrls = usePodcastPlaylistCovers(playlists);
   const [createOpen, setCreateOpen] = useState(false);
-  const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
   const [playlistTargetEpisodeId, setPlaylistTargetEpisodeId] = useState<
     number | null
   >(null);
@@ -472,7 +493,7 @@ export function PodcastHomeScreen() {
     isLoading: recentlyPlayedLoading,
     revalidate: revalidateRecentlyPlayed,
     refetch: refetchRecentlyPlayed,
-  } = useMobilePodcastRecentlyPlayed(downloadScopeKey);
+  } = useMobilePodcastRecentlyPlayed(downloadScopeKey, activeTab === "library");
   const recentlyPlayed = useMemo(
     () => filterRecentlyPlayedItems(recentlyPlayedData ?? []),
     [recentlyPlayedData],
@@ -482,6 +503,17 @@ export function PodcastHomeScreen() {
   // only an unfinished subscription read needs a separate list loading surface.
   const showLibraryLoadingPlaceholder =
     recentlyPlayed.length === 0 && (recentlyPlayedLoading || libraryLoading);
+  usePodcastLibraryPrewarm(
+    activeTab,
+    Boolean(downloadScopeKey) &&
+      !libraryLoading &&
+      !recentlyPlayedLoading &&
+      !favoritesLoading &&
+      !playlistsLoading &&
+      !discoveryLoading &&
+      !isResolvingRssFeed,
+    playlistModalOpen,
+  );
   const [downloadCoverImageByEpisodeId, setDownloadCoverImageByEpisodeId] =
     useState<Record<number, string>>({});
   const [transcriptStatus, setTranscriptStatus] = useState<
@@ -589,29 +621,13 @@ export function PodcastHomeScreen() {
     });
   }, []);
 
-  const loadPlaylists = useCallback(async () => {
-    if (!downloadScopeKey) return;
-    const version = ++playlistLoadVersion.current;
-    const isCurrentRuntime = authService.captureRuntimeGuard();
-    try {
-      const data = await getPlaylists();
-      if (!isCurrentRuntime() || version !== playlistLoadVersion.current)
-        return;
-      setPlaylists((current) => reconcilePodcastPlaylists(current, data));
-    } catch (error) {
-      if (!isCurrentRuntime() || version !== playlistLoadVersion.current)
-        return;
-      reportMobileActionFailure(error, {
-        operation: "podcast.playlists.load",
-        severity: "warning",
-      });
-    }
-  }, [downloadScopeKey]);
-
-  const applyPlaylistUpdate = useCallback((playlist: PodcastPlaylist) => {
-    playlistLoadVersion.current += 1;
-    setPlaylists((current) => upsertPodcastPlaylist(current, playlist));
-  }, []);
+  const applyPlaylistUpdate = useCallback(
+    (playlist: PodcastPlaylist) => {
+      playlistLoadVersion.current += 1;
+      setPlaylists((current) => upsertPodcastPlaylist(current, playlist));
+    },
+    [setPlaylists],
+  );
 
   const sortedSubscriptions = useMemo(
     () =>
@@ -1009,36 +1025,39 @@ export function PodcastHomeScreen() {
     [addFavorite, removeFavorite],
   );
 
-  const handleAddToPlaylist = useCallback(async (episodeId: number) => {
-    setPlaylistTargetEpisodeId(episodeId);
-    setPlaylistFeedback(null);
-    const version = ++playlistLoadVersion.current;
-    const isCurrentRuntime = authService.captureRuntimeGuard();
-    try {
-      const data = await getPlaylists();
-      if (!isCurrentRuntime() || version !== playlistLoadVersion.current)
-        return;
-      setPlaylists((current) => reconcilePodcastPlaylists(current, data));
-      setPlaylistModalOpen(true);
-    } catch (error) {
-      if (!isCurrentRuntime() || version !== playlistLoadVersion.current)
-        return;
-      void showNativeAlert(
-        getMobileActionFailureFeedback(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "podcast:playlists.unavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "podcast:playlists.unavailableMessage",
-            ),
-          },
-          { operation: "podcast.playlists.load_for_episode" },
-        ),
-      );
-    }
-  }, []);
+  const handleAddToPlaylist = useCallback(
+    async (episodeId: number) => {
+      setPlaylistTargetEpisodeId(episodeId);
+      setPlaylistFeedback(null);
+      const version = ++playlistLoadVersion.current;
+      const isCurrentRuntime = authService.captureRuntimeGuard();
+      try {
+        const data = await getPlaylists();
+        if (!isCurrentRuntime() || version !== playlistLoadVersion.current)
+          return;
+        setPlaylists((current) => reconcilePodcastPlaylists(current, data));
+        setPlaylistModalOpen(true);
+      } catch (error) {
+        if (!isCurrentRuntime() || version !== playlistLoadVersion.current)
+          return;
+        void showNativeAlert(
+          getMobileActionFailureFeedback(
+            error,
+            {
+              titleDescriptor: describeMessage(
+                "podcast:playlists.unavailableTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:playlists.unavailableMessage",
+              ),
+            },
+            { operation: "podcast.playlists.load_for_episode" },
+          ),
+        );
+      }
+    },
+    [setPlaylists],
+  );
 
   const handleSelectPlaylist = async (
     playlistId: string,
@@ -1159,7 +1178,7 @@ export function PodcastHomeScreen() {
         );
       }
     },
-    [],
+    [setPlaylists],
   );
 
   const handleExportOpml = useCallback(async () => {
@@ -1335,6 +1354,34 @@ export function PodcastHomeScreen() {
     }
   }, [router, searchInput]);
 
+  const downloadFavoriteEpisode = useCallback(async (episodeId: number) => {
+    const isCurrent = authService.captureRuntimeGuard();
+    try {
+      const episode = await resolvePodcastReadAction(episodeId, {
+        expectedScope: getMobileClientCache().getScope(),
+        allowDownloadedAudio: false,
+        signal: new AbortController().signal,
+      });
+      if (isCurrent()) await downloadService.downloadEpisode(episode);
+    } catch (error) {
+      if (!isCurrent()) return;
+      void showNativeAlert(
+        getMobileActionFailureFeedback(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:player.download.failedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:player.download.failedMessage",
+            ),
+          },
+          { operation: "podcast.favorite.download" },
+        ),
+      );
+    }
+  }, []);
+
   const renderFavoriteEpisodeRow = useCallback(
     (item: PodcastFavoriteItem, showFeedTitle: boolean) => {
       const episodeId = item.episode.id;
@@ -1366,7 +1413,7 @@ export function PodcastHomeScreen() {
             if (isOffline) {
               void handleDeleteDownload(episodeId);
             } else {
-              void downloadService.downloadEpisode(episodeWithFeedArtwork);
+              void downloadFavoriteEpisode(episodeId);
             }
           }}
           testID={`favorite-episode-row-${episodeId}`}
@@ -1377,6 +1424,7 @@ export function PodcastHomeScreen() {
     [
       currentPodcastEpisode,
       downloadedEpisodeIdSet,
+      downloadFavoriteEpisode,
       handleAddToPlaylist,
       handleDeleteDownload,
       handleOpenIntensive,
@@ -2211,12 +2259,38 @@ export function PodcastHomeScreen() {
             <PodcastNewPlaylistButton onPress={() => setCreateOpen(true)} />
           </Pressable>
 
-          <PodcastPlaylistList
-            playlists={playlists}
-            coverImageUrls={playlistCoverImageUrls}
-            contentContainerStyle={themedStyles.libraryListContent}
-            onDeletePlaylist={handleDeletePlaylist}
-          />
+          {playlistsLoading ? (
+            <ActivityIndicator
+              accessibilityRole="progressbar"
+              accessibilityLabel={t("podcast:playlists.loading")}
+              color={colors.text.primary}
+            />
+          ) : playlistsLoadFailed ? (
+            <View className="items-center py-14">
+              <Text accessibilityRole="alert" className="text-text-secondary">
+                {t("podcast:playlists.unavailableMessage")}
+              </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  refreshMobileQueryConnectivity();
+                  void loadPlaylists(true);
+                }}
+                className="px-4 py-3"
+              >
+                <Text className="text-text-primary">
+                  {t("podcast:actions.tryAgain")}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <PodcastPlaylistList
+              playlists={playlists}
+              coverImageUrls={playlistCoverImageUrls}
+              contentContainerStyle={themedStyles.libraryListContent}
+              onDeletePlaylist={handleDeletePlaylist}
+            />
+          )}
         </View>
       ),
       [
@@ -2224,6 +2298,10 @@ export function PodcastHomeScreen() {
         handleDeletePlaylist,
         playlistCoverImageUrls,
         playlists,
+        playlistsLoading,
+        playlistsLoadFailed,
+        loadPlaylists,
+        colors,
         t,
         themedStyles,
       ],

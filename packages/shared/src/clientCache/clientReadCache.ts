@@ -409,6 +409,59 @@ export class ClientReadCache {
     return this.attach<T>(flight, options);
   }
 
+  /** Low-priority warming only. Callers serialize resources and cancel on loss
+   * of focus/connectivity. UI reads never wait for optional persistence.
+   * A resolved warm means the persistence attempt settled, not a storage ACK. */
+  async prefetch<T>(
+    resource: CacheResource<T>,
+    { signal: caller }: { signal: AbortSignal },
+  ): Promise<CacheReadResult<T>> {
+    const admission = this.admission;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const cancel = () => controller.abort();
+    caller.addEventListener("abort", cancel, { once: true });
+    if (caller.aborted) cancel();
+    const unsubscribe = this.subscribe((event) => {
+      if (
+        event.kind === "scope" ||
+        (event.scope === admission.scope &&
+          (!event.domains || event.domains.includes(resource.domain)))
+      )
+        cancel();
+    });
+    const check = () => {
+      if (!admission.scope || signal.aborted || this.admission !== admission)
+        throw new CacheReadError("obsolete", "runtime-fence");
+    };
+    try {
+      check();
+      // Do not enqueue more native work behind foreground reads or their writes.
+      // Recheck after reads settle, because those reads may have created writes.
+      for (;;) {
+        const pending = [
+          ...[...this.flights.values()].map((flight) => flight.promise),
+          ...[...this.writes.values()]
+            .filter((write) => write.scope === admission.scope)
+            .map((write) => write.done),
+        ];
+        if (!pending.length) break;
+        await abortable(Promise.allSettled(pending), signal);
+        check();
+      }
+      const result = await this.read(resource, { signal });
+      const write = this.writes.get(
+        JSON.stringify([admission.scope, createCacheKey(resource)]),
+      );
+      if (write) await abortable(write.done, signal);
+      check();
+      return result;
+    } finally {
+      unsubscribe();
+      caller.removeEventListener("abort", cancel);
+    }
+  }
+
   private attach<T>(
     flight: Flight,
     options: CacheReadOptions<T>,

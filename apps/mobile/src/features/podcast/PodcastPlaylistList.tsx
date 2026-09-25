@@ -9,7 +9,10 @@ import {
 } from "react-native";
 import { FlatList } from "react-native-gesture-handler";
 import { useRouter } from "expo-router";
-import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { authService } from "@lumoralingo/api";
+import { readMobilePodcastLibraryEpisodes } from "./libraryQueries";
+import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
+import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { ListMusic } from "lucide-react-native";
@@ -21,15 +24,6 @@ import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { PodcastPlaylistCard } from "./PodcastPlaylistCard";
 import { usePodcastPlaylistCovers } from "./usePodcastPlaylistCovers";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
-
-interface EpisodeBatchItem {
-  episode: PodcastEpisode;
-  feed: {
-    id: number;
-    title: string;
-    image_url?: string | null;
-  };
-}
 
 interface PodcastPlaylistListProps {
   playlists: PodcastPlaylist[];
@@ -161,11 +155,24 @@ export function PodcastPlaylistList({
       if (playingPlaylistId || playlist.items.length === 0) return;
 
       setPlayingPlaylistId(playlist.id);
+      const isCurrent = authService.captureRuntimeGuard();
       try {
         const episodeIds = playlist.items.map((item) => item.episodeId);
-        const data = (await podcastApi.getEpisodesBatch(
-          episodeIds,
-        )) as EpisodeBatchItem[];
+        const firstEpisode = await resolvePodcastReadAction(episodeIds[0], {
+          allowDownloadedAudio: true,
+          signal: new AbortController().signal,
+          expectedScope: getMobileClientCache().getScope(),
+        });
+        if (!isCurrent()) return;
+        // Optional queue metadata must not prevent a retained first episode
+        // from playing when this exact batch has never been viewed online.
+        const data = await readMobilePodcastLibraryEpisodes(episodeIds)
+          .then((result) => result.data)
+          .catch((error) => {
+            if (error?.code !== "unavailable") throw error;
+            return [{ episode: firstEpisode }];
+          });
+        if (!isCurrent()) return;
         const indexMap = new Map<number, number>();
         episodeIds.forEach((id, index) => indexMap.set(id, index));
         const sorted = [...data].sort(
@@ -173,19 +180,17 @@ export function PodcastPlaylistList({
             (indexMap.get(a.episode.id) ?? Number.MAX_SAFE_INTEGER) -
             (indexMap.get(b.episode.id) ?? Number.MAX_SAFE_INTEGER),
         );
-        const firstItem = sorted[0];
-        if (!firstItem) return;
-
-        await audioService.playEpisode(firstItem.episode, 0, "normal", {
+        await audioService.playEpisode(firstEpisode, 0, "normal", {
           mode: "playlist",
           playlistId: playlist.id,
           playlistName: playlist.name,
           sourceName: playlist.name,
           queue: sorted.map((entry) => entry.episode),
         });
+        if (!isCurrent()) return;
         router.push({
           pathname: "/podcast/player",
-          params: { episodeId: firstItem.episode.id.toString() },
+          params: { episodeId: firstEpisode.id.toString() },
         });
       } catch (error) {
         void showNativeAlert(

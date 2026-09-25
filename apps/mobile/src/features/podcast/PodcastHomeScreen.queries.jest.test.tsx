@@ -6,16 +6,33 @@ import {
 } from "@tanstack/react-query";
 import {
   act,
-  cleanup,
+  cleanupAsync,
   fireEvent,
   render,
   screen,
   waitFor,
 } from "@testing-library/react-native";
 import { podcastApi } from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 import { PodcastHomeScreen } from "./screens/PodcastHomeScreen";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
+import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
+import { downloadService } from "../../services/DownloadService";
+jest.mock("./usePodcastLibraryPrewarm", () => ({
+  usePodcastLibraryPrewarm: () => undefined,
+}));
+jest.mock("./resolvePodcastReadAction", () => ({
+  resolvePodcastReadAction: jest.fn(),
+}));
 
+let mockCache: ClientReadCache;
+let mockStorage: ReturnType<typeof createMemoryCacheStorage>;
+jest.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => mockCache,
+}));
 const mockParams = { tab: "search" };
 let mockScope: string | null = "account-a";
 let mockSubscriptionsLoaded = false;
@@ -60,9 +77,12 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@lumoralingo/shared", () => ({
   ...jest.requireActual("@lumoralingo/shared/hooks/usePodcast"),
+  ...jest.requireActual("@lumoralingo/shared/hooks/useClientReadQuery"),
   ...jest.requireActual("@lumoralingo/shared/utils/podcastSearchInput"),
+  ...jest.requireActual("@lumoralingo/shared/utils/actionFailureFeedback"),
 }));
 jest.mock("@lumoralingo/api", () => ({
+  authService: { captureRuntimeGuard: () => () => true },
   ApiError: class ApiError extends Error {},
   podcastApi: {
     getTrending: jest.fn(),
@@ -97,6 +117,10 @@ jest.mock("./recentlyPlayedQueries", () => ({
     refetch: mockRefetchRecent,
   }),
 }));
+jest.mock("./useMobilePodcastPlaylists", () => {
+  const state = { playlists: [], setPlaylists: jest.fn(), load: jest.fn() };
+  return { useMobilePodcastPlaylists: () => state };
+});
 jest.mock("./subscriptionQueries", () => ({
   useMobilePodcastSubscriptions: () => ({
     feeds: mockSubscriptionFeeds,
@@ -104,7 +128,9 @@ jest.mock("./subscriptionQueries", () => ({
     refetch: mockRefetchSubscriptions,
   }),
 }));
-jest.mock("../../services/DownloadService", () => ({ downloadService: {} }));
+jest.mock("../../services/DownloadService", () => ({
+  downloadService: { downloadEpisode: jest.fn() },
+}));
 jest.mock("../../utils/podcastPlaylists", () => ({
   getPlaylists: async () => [],
 }));
@@ -133,10 +159,19 @@ jest.mock("./PodcastCards", () => {
   };
 });
 jest.mock("./PodcastHomeSurfaces", () => {
-  const { Text } = require("react-native");
+  const { Text, Button } = require("react-native");
   return {
-    PodcastHomeFavoriteEpisodeRow: ({ title }: { title: string }) => (
-      <Text>{title}</Text>
+    PodcastHomeFavoriteEpisodeRow: ({
+      title,
+      onToggleDownload,
+    }: {
+      title: string;
+      onToggleDownload: () => void;
+    }) => (
+      <>
+        <Text>{title}</Text>
+        <Button title={`Download ${title}`} onPress={onToggleDownload} />
+      </>
     ),
   };
 });
@@ -187,6 +222,9 @@ beforeEach(() => {
   mockRecentlyPlayed = [];
   mockSubscriptionFeeds = [];
   onlineManager.setOnline(true);
+  mockStorage = createMemoryCacheStorage();
+  mockCache = new ClientReadCache(mockStorage);
+  mockCache.setScope("account-a");
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
@@ -209,10 +247,77 @@ beforeEach(() => {
     },
   ] as never);
 });
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  await cleanupAsync();
   client.clear();
+  mockCache.dispose();
   onlineManager.setOnline(true);
+});
+
+it.each([
+  ["search", "Trending show"],
+  ["favorites", "Saved favorite"],
+])(
+  "restores previously viewed %s after an offline app restart",
+  async (tab, title) => {
+    mockParams.tab = tab;
+    renderHome();
+    await waitFor(() => expect(screen.getByText(title)).toBeTruthy());
+    await waitFor(async () =>
+      expect((await mockStorage.usage()).entries).toBeGreaterThanOrEqual(
+        tab === "search" ? 2 : 1,
+      ),
+    );
+    await cleanupAsync();
+    client.clear();
+    mockCache.dispose();
+    mockCache = new ClientReadCache(mockStorage);
+    mockCache.setScope("account-a");
+    client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    });
+    onlineManager.setOnline(false);
+    jest
+      .mocked(podcastApi.getTrending)
+      .mockRejectedValue(new TypeError("offline"));
+
+    renderHome();
+    await waitFor(() => expect(screen.getByText(title)).toBeTruthy());
+  },
+);
+
+it("waits for Favorites to open before requesting its list", async () => {
+  renderHome();
+  await screen.findByText("Trending show");
+  expect(podcastApi.getFavorites).not.toHaveBeenCalled();
+  selectTab("favorites");
+  await screen.findByText("Saved favorite");
+  expect(podcastApi.getFavorites).toHaveBeenCalledTimes(1);
+});
+
+it("resolves live download metadata instead of downloading a cached Favorites preview", async () => {
+  mockParams.tab = "favorites";
+  const episode = {
+    id: 42,
+    title: "Saved favorite",
+    audio_url: "https://media.test/audio?token=fresh",
+  };
+  jest.mocked(resolvePodcastReadAction).mockResolvedValueOnce(episode as never);
+  renderHome();
+  await screen.findByText("Saved favorite");
+  fireEvent.press(
+    screen.getByRole("button", { name: "Download Saved favorite" }),
+  );
+  await waitFor(() =>
+    expect(downloadService.downloadEpisode).toHaveBeenCalledWith(episode),
+  );
+  expect(resolvePodcastReadAction).toHaveBeenCalledWith(
+    42,
+    expect.objectContaining({
+      allowDownloadedAudio: false,
+      expectedScope: "account-a",
+    }),
+  );
 });
 
 it("never paints an empty library before account admission or subscription restoration", async () => {

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useMobilePodcastPlaylists } from "../../src/features/podcast/useMobilePodcastPlaylists";
 import {
   ActivityIndicator,
   Keyboard,
@@ -15,7 +16,6 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import {
   createPlaylist,
   deletePlaylist,
-  getPlaylists,
   type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
 import { PodcastPlaylistList } from "../../src/features/podcast/PodcastPlaylistList";
@@ -23,10 +23,7 @@ import { PodcastNewPlaylistButton } from "../../src/features/podcast/PodcastNewP
 import { PodcastPlaylistEditorSheet } from "../../src/features/podcast/PodcastPlaylistEditorSheet";
 import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
-import {
-  getMobileActionFailureFeedback,
-  reportMobileActionFailure,
-} from "../../src/utils/mobileActionFailure";
+import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 export default function PodcastPlaylistsScreen() {
@@ -34,30 +31,9 @@ export default function PodcastPlaylistsScreen() {
   const { colors, surfaces } = useMobileTheme();
   const { formatter, t } = useI18n();
   const router = useRouter();
-  const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
+  const { playlists, setPlaylists, loading, loadFailed, load } =
+    useMobilePodcastPlaylists();
   const [createOpen, setCreateOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadFailed(false);
-    try {
-      const data = await getPlaylists();
-      setPlaylists(data);
-    } catch (error) {
-      reportMobileActionFailure(error, {
-        operation: "podcast.playlists.load",
-      });
-      setLoadFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const handleCreate = async (name: string) => {
     const playlist = await createPlaylist(name);
@@ -65,29 +41,32 @@ export default function PodcastPlaylistsScreen() {
     router.push(`/podcast/playlist/${playlist.id}`);
   };
 
-  const handleDelete = useCallback(async (playlist: PodcastPlaylist) => {
-    try {
-      await deletePlaylist(playlist.id, playlist.name);
-      setPlaylists((current) =>
-        current.filter((item) => item.id !== playlist.id),
-      );
-    } catch (error) {
-      void showNativeAlert(
-        getMobileActionFailureFeedback(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "podcast:playlists.notDeletedTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "podcast:playlists.notDeletedMessage",
-            ),
-          },
-          { operation: "podcast.playlist.delete" },
-        ),
-      );
-    }
-  }, []);
+  const handleDelete = useCallback(
+    async (playlist: PodcastPlaylist) => {
+      try {
+        await deletePlaylist(playlist.id, playlist.name);
+        setPlaylists((current) =>
+          current.filter((item) => item.id !== playlist.id),
+        );
+      } catch (error) {
+        void showNativeAlert(
+          getMobileActionFailureFeedback(
+            error,
+            {
+              titleDescriptor: describeMessage(
+                "podcast:playlists.notDeletedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:playlists.notDeletedMessage",
+              ),
+            },
+            { operation: "podcast.playlist.delete" },
+          ),
+        );
+      }
+    },
+    [setPlaylists],
+  );
 
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
@@ -143,7 +122,7 @@ export default function PodcastPlaylistsScreen() {
           </Text>
           <TouchableOpacity
             accessibilityRole="button"
-            onPress={() => void load()}
+            onPress={() => void load(true)}
             className="rounded-xl bg-action-primary-bg px-4 py-3"
           >
             <Text className="text-action-primary-fg font-semibold">

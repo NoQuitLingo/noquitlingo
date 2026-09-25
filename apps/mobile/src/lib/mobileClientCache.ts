@@ -78,6 +78,12 @@ export function getMobileClientCache(): ClientReadCache {
       return createMobileMediaStorage("pages");
     }),
   );
+  // Native module loading, schema checks and media repair must not all start
+  // inside the first screen's bounded restoration wait. Prepare the drivers
+  // while auth/bootstrap runs, without delaying admission or requiring SQLite
+  // support from an older development shell. Actual reads retain their retry.
+  void openMobileCacheStorage().catch(() => undefined);
+  void runtime.media.usage().catch(() => undefined);
   const cache = runtime.cache;
   bindClientCacheMutations(cache);
   bindPageProgressSync(cache, mobilePageProgressStore, authFetch);

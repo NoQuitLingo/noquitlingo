@@ -55,8 +55,10 @@ def _podcast_activity_at(progress: PodcastEpisodeProgress) -> datetime | None:
 def _podcast_continue_cover_url(
     episode: PodcastEpisode, feed: PodcastFeed
 ) -> str | None:
-    if episode.image_url or feed.image_url:
+    if episode.image_url:
         return f"/api/podcast/episode/{episode.id}/artwork?variant=thumb"
+    if feed.image_url:
+        return f"/api/podcast/feed/{feed.id}/artwork?variant=thumb"
     return None
 
 

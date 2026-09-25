@@ -18,6 +18,14 @@ import {
   reorderEpisodeInPlaylist,
 } from "../../utils/podcastPlaylists";
 
+const mockEpisodeSource = { source: "network", refreshFailed: false };
+jest.mock("./libraryQueries", () => ({
+  readMobilePodcastLibraryEpisodes: async (ids: number[]) => ({
+    data: await require("@lumoralingo/api").podcastApi.getEpisodesBatch(ids),
+    ...mockEpisodeSource,
+  }),
+}));
+
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
@@ -47,9 +55,25 @@ jest.mock("lucide-react-native", () => {
 jest.mock("react-native-sortables");
 
 jest.mock("@lumoralingo/api", () => ({
+  authService: { captureRuntimeGuard: () => () => true },
   podcastApi: {
     getEpisodesBatch: jest.fn(),
   },
+}));
+
+jest.mock("../../lib/mobileClientCache", () => {
+  const admission = { scope: "account-a", epoch: 1 };
+  return {
+    getMobileClientCache: () => ({
+      getAdmission: () => admission,
+      getScope: () => admission.scope,
+      subscribe: () => () => undefined,
+    }),
+  };
+});
+jest.mock("./resolvePodcastReadAction", () => ({
+  resolvePodcastReadAction: async (id: number) =>
+    id === 42 ? currentEpisode : resumeEpisode,
 }));
 
 jest.mock("../../utils/podcastPlaylists", () => ({
@@ -99,6 +123,8 @@ const playlist = {
 describe("PodcastPlaylistDetailScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockEpisodeSource.source = "network";
+    mockEpisodeSource.refreshFailed = false;
     mockUseLocalSearchParams.mockReturnValue({
       playlistId: "pl_learning",
       resume_episode: "43",
@@ -120,6 +146,14 @@ describe("PodcastPlaylistDetailScreen", () => {
     expect(podcastApi.getEpisodesBatch).toHaveBeenCalledWith([42, 43]);
     expect(audioService.playEpisode).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("displays offline episode metadata without pruning playlist membership", async () => {
+    mockEpisodeSource.source = "disk";
+    mockEpisodeSource.refreshFailed = true;
+    render(<PodcastPlaylistDetailScreen />);
+    await screen.findByText("Current episode");
+    expect(pruneMissingEpisodesFromPlaylist).not.toHaveBeenCalled();
   });
 
   it("shows a loading state before the playlist request resolves", () => {

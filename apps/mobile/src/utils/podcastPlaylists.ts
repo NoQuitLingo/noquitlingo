@@ -1,9 +1,15 @@
 import {
-  ApiError,
   podcastApi,
   type PodcastPlaylist as ServerPodcastPlaylist,
 } from "@lumoralingo/api";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
+import {
+  CacheReadError,
+  podcastPlaylistsResource,
+  podcastPlaylistResource,
+} from "@lumoralingo/shared/client-cache";
+import { getMobileClientCache } from "../lib/mobileClientCache";
+import { loadOnlinePodcastPreview } from "../features/podcast/podcastReadNetwork";
 import {
   migrateLegacyStorageKey,
   resolveScopedPersistenceKey,
@@ -94,27 +100,71 @@ async function importLegacyPlaylistsOnce(): Promise<void> {
   await mobileStorageAsync.setItem(markerKey, "true");
 }
 
-export async function getPlaylists(): Promise<PodcastPlaylist[]> {
-  await importLegacyPlaylistsOnce();
-  const playlists = (await podcastApi.getPlaylists())
+const displayPlaylists = (items: ServerPodcastPlaylist[]) =>
+  items
     .map(fromServerPlaylist)
-    .filter((playlist) => !playlist.isDefault);
-  return playlists.sort((a, b) => {
-    const aTime = new Date(a.updatedAt).getTime();
-    const bTime = new Date(b.updatedAt).getTime();
-    return bTime - aTime;
-  });
+    .filter((playlist) => !playlist.isDefault)
+    .sort(
+      (a, b) =>
+        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+    );
+
+export const createMobilePodcastPlaylistsResource = () =>
+  podcastPlaylistsResource(() =>
+    loadOnlinePodcastPreview(async () => {
+      await importLegacyPlaylistsOnce();
+      return podcastApi.getPlaylists();
+    }),
+  );
+
+export async function getPlaylists(
+  options: {
+    onCached?: (playlists: PodcastPlaylist[]) => void;
+    force?: boolean;
+  } = {},
+): Promise<PodcastPlaylist[]> {
+  const result = await getMobileClientCache().read(
+    createMobilePodcastPlaylistsResource(),
+    {
+      force: options.force,
+      onCached: (cached) => options.onCached?.(displayPlaylists(cached.data)),
+    },
+  );
+  return displayPlaylists(result.data);
 }
 
 export async function getPlaylistById(
   playlistId: string,
+  options: {
+    force?: boolean;
+    onCached?: (playlist: PodcastPlaylist) => void;
+  } = {},
 ): Promise<PodcastPlaylist | null> {
-  await importLegacyPlaylistsOnce();
   try {
-    return fromServerPlaylist(await podcastApi.getPlaylist(playlistId));
+    const result = await getMobileClientCache().read(
+      podcastPlaylistResource(
+        () =>
+          loadOnlinePodcastPreview(async () => {
+            await importLegacyPlaylistsOnce();
+            return podcastApi.getPlaylist(playlistId);
+          }),
+        playlistId,
+      ),
+      {
+        force: options.force,
+        onCached: (result) =>
+          options.onCached?.(fromServerPlaylist(result.data)),
+      },
+    );
+    return fromServerPlaylist(result.data);
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) {
+    if (error instanceof CacheReadError && error.code === "not-found")
       return null;
+    if (error instanceof CacheReadError && error.code === "unavailable") {
+      // The hub already retains membership, so a first offline detail visit
+      // can open that playlist even without a separate detail snapshot.
+      const playlists = await getPlaylists();
+      return playlists.find((playlist) => playlist.id === playlistId) ?? null;
     }
     throw error;
   }
@@ -321,7 +371,7 @@ export async function pruneMissingEpisodesFromPlaylist(
   playlistId: string,
   existingEpisodeIds: number[],
 ): Promise<{ playlist: PodcastPlaylist; removedCount: number }> {
-  const playlist = await getPlaylistById(playlistId);
+  const playlist = fromServerPlaylist(await podcastApi.getPlaylist(playlistId));
   if (!playlist) {
     throw new Error("Playlist not found");
   }
