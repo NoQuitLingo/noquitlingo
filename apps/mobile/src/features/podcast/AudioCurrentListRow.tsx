@@ -8,6 +8,7 @@ export function AudioCurrentListRow({
   subtitle,
   leading,
   selected,
+  variant = "card",
   disabled = false,
   onSelect,
   label,
@@ -18,6 +19,7 @@ export function AudioCurrentListRow({
   subtitle: string;
   leading: ReactNode;
   selected: boolean;
+  variant?: "card" | "plain";
   disabled?: boolean;
   onSelect: () => void;
   label?: string;
@@ -26,7 +28,10 @@ export function AudioCurrentListRow({
 }) {
   const s = useThemedStyles(styles);
   return (
-    <View testID={testID} style={[s.row, selected && s.selected]}>
+    <View
+      testID={testID}
+      style={[s.row, variant === "plain" && s.plain, selected && s.selected]}
+    >
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -59,6 +64,12 @@ const styles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.surface.canvas,
     paddingHorizontal: 12,
   },
+  plain: {
+    borderRadius: 0,
+    borderWidth: 0,
+    backgroundColor: "transparent",
+    paddingHorizontal: 6,
+  },
   selected: { backgroundColor: colors.surface.subtle },
   identity: {
     flex: 1,
@@ -69,7 +80,8 @@ const styles = createThemedStyles(({ colors }) => ({
     minHeight: 64,
   },
   leading: {
-    width: 18,
+    minWidth: 18,
+    flexShrink: 0,
     alignItems: "center",
     justifyContent: "center",
     marginEnd: 12,

@@ -29,7 +29,6 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
-import { rgbaToken } from "../../styles/tokens";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { loadPodcastCurrentListWithRetry } from "./podcastCurrentListLoader";
@@ -39,11 +38,17 @@ import {
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { AudioCurrentListRow } from "./AudioCurrentListRow";
+import { PodcastArtworkImage } from "./PodcastArtworkImage";
+import { resolvePodcastEpisodeArtworkImageUrls } from "./podcastHomeHelpers";
+import { resolveAssetUrl } from "../../utils/navHelpers";
 
 const playingIndicatorStyles = createThemedStyles(({ colors }) => ({
   indicator: {
+    position: "absolute",
+    bottom: 2,
+    end: 2,
     alignItems: "center",
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.12),
+    backgroundColor: colors.action.primaryBg,
     borderRadius: 9,
     flexDirection: "row",
     gap: 2,
@@ -52,7 +57,7 @@ const playingIndicatorStyles = createThemedStyles(({ colors }) => ({
     width: 18,
   },
   bar: {
-    backgroundColor: colors.action.primaryBg,
+    backgroundColor: colors.action.primaryFg,
     borderRadius: 2,
     height: 10,
     transformOrigin: "bottom",
@@ -131,11 +136,20 @@ function CurrentPlayingBarsIcon() {
 
 const currentListStyles = StyleSheet.create({
   content: { paddingBottom: 4 },
-  separator: { height: 8 },
+  separator: { borderBottomWidth: StyleSheet.hairlineWidth },
+  artwork: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    borderCurve: "continuous",
+  },
 });
 
 function CurrentListSeparator() {
-  return <View style={currentListStyles.separator} />;
+  const { STYLE_BORDER_BOTTOM_DEFAULT } = usePodcastStyles();
+  return (
+    <View style={[currentListStyles.separator, STYLE_BORDER_BOTTOM_DEFAULT]} />
+  );
 }
 
 const CurrentListRow = memo(function CurrentListRow({
@@ -147,19 +161,31 @@ const CurrentListRow = memo(function CurrentListRow({
   isCurrent: boolean;
   onSelect: (item: PodcastCurrentListItem) => void;
 }) {
-  const { colors } = useMobileTheme();
+  const artworkUris = useMemo(
+    () =>
+      resolvePodcastEpisodeArtworkImageUrls(
+        item.episode,
+        item.feed,
+        resolveAssetUrl,
+      ),
+    [item.episode, item.feed],
+  );
   return (
     <AudioCurrentListRow
       title={item.episode.title}
       subtitle={item.feed.title}
       selected={isCurrent}
+      variant="plain"
       onSelect={() => onSelect(item)}
       leading={
-        isCurrent ? (
-          <CurrentPlayingBarsIcon />
-        ) : (
-          <ListMusic size={17} color={colors.text.muted} />
-        )
+        <View style={currentListStyles.artwork}>
+          <PodcastArtworkImage
+            uris={artworkUris}
+            style={currentListStyles.artwork}
+            fallbackIconSize={20}
+          />
+          {isCurrent ? <CurrentPlayingBarsIcon /> : null}
+        </View>
       }
     />
   );

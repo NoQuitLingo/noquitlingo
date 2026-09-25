@@ -16,8 +16,17 @@ import {
 } from "./PodcastCurrentListModal";
 
 jest.mock("lucide-react-native", () => ({
+  Headphones: "Headphones",
   ListMusic: "ListMusic",
   X: "X",
+}));
+
+jest.mock("../../components/CachedCoverImage", () => ({
+  CachedCoverImage: require("expo-image").Image,
+}));
+
+jest.mock("../../lib/platform-init", () => ({
+  getApiBaseUrl: () => "https://api.test",
 }));
 
 jest.mock("../../components/ui/NativeBottomSheet", () => {
