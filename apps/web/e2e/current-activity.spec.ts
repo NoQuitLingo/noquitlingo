@@ -704,6 +704,31 @@ async function mockAuthenticatedPodcastLibraryApis(page: Page) {
           },
         ]);
         return;
+      case "/api/podcast/episodes/batch":
+        expect(request.postDataJSON()).toEqual({
+          episode_ids: [Number(globalPodcastEpisodeId)],
+        });
+        await fulfillJson(route, [
+          {
+            episode: {
+              id: Number(globalPodcastEpisodeId),
+              title: "Global Context Episode",
+              audio_url: `/api/podcast/episode/${globalPodcastEpisodeId}/audio`,
+              duration_seconds: 120,
+              position_seconds: 12,
+              is_finished: false,
+            },
+            feed: { id: 70, title: "Global Context Feed" },
+          },
+        ]);
+        return;
+      case `/api/podcast/episode/${globalPodcastEpisodeId}/position`:
+        await fulfillJson(route, {
+          position_seconds: 12,
+          progress_percent: 10,
+          is_finished: false,
+        });
+        return;
       case `/api/podcast/episode/${globalPodcastEpisodeId}/audio`:
         await route.fulfill({
           status: 204,

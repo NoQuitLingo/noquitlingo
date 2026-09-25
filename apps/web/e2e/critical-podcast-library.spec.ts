@@ -660,6 +660,47 @@ test("podcast feed opens an episode and starts normal playback", async ({
   ).toBeVisible();
 });
 
+test("Library Continue Listening resolves current playback and progress", async ({
+  page,
+}) => {
+  const { sessionStarts } = await mockPodcastApis(page);
+  await page.route("**/api/podcast/recently-played*", (route) =>
+    fulfillJson(route, [
+      {
+        episode: {
+          ...podcastEpisode,
+          position_seconds: 60,
+          audio_url: "https://example.test/expired-preview.mp3",
+        },
+        feed: podcastFeed,
+      },
+    ]),
+  );
+  let resolvedPosition = false;
+  await page.route(
+    `**/api/podcast/episode/${podcastEpisode.id}/position`,
+    async (route) => {
+      resolvedPosition = true;
+      await fulfillJson(route, {
+        position_seconds: 90,
+        progress_percent: 50,
+        is_finished: false,
+      });
+    },
+  );
+  await page.goto("/podcast");
+  await page.getByRole("button", { name: /Critical Podcast Episode/ }).click();
+  await expect.poll(() => sessionStarts).toHaveLength(1);
+  expect(sessionStarts[0]).toMatchObject({
+    episode_id: podcastEpisode.id,
+    playback_mode: "single",
+  });
+  expect(resolvedPosition).toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Open current podcast list" }),
+  ).toBeVisible();
+});
+
 test("podcast footer toggles repeatedly with Space after playback loading", async ({
   page,
 }) => {

@@ -1,5 +1,11 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import PodcastChannelDiscovery from "./PodcastChannelDiscovery";
@@ -40,6 +46,7 @@ describe("PodcastChannelDiscovery network behavior", () => {
   afterEach(() => {
     setOnline(true);
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   it("keeps Local-Only discovery on the page but skips network requests while offline", async () => {
@@ -60,6 +67,54 @@ describe("PodcastChannelDiscovery network behavior", () => {
       expect.stringContaining("Podcast discovery needs a network connection"),
       "info",
     );
+  });
+
+  it("does not flash loading or an empty state for a fast discovery read", async () => {
+    vi.useFakeTimers();
+    const api = createApi();
+    let finish!: (value: []) => void;
+    api.getTrendingPodcasts.mockImplementation(
+      () =>
+        new Promise<[]>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<PodcastChannelDiscovery api={api} />);
+
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText("No channels found")).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText(SEARCH_PLACEHOLDER)).toBeEnabled();
+
+    await act(async () => {
+      finish([]);
+    });
+    expect(screen.getByText("No channels found")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("shows feedback for a slow read and removes it as soon as results arrive", async () => {
+    vi.useFakeTimers();
+    const api = createApi();
+    let finish!: (value: []) => void;
+    api.getTrendingPodcasts.mockImplementation(
+      () =>
+        new Promise<[]>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<PodcastChannelDiscovery api={api} />);
+
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(screen.getByRole("status")).toHaveTextContent("Searching podcasts…");
+    expect(screen.queryByText("No channels found")).not.toBeInTheDocument();
+
+    await act(async () => {
+      finish([]);
+    });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText("No channels found")).toBeInTheDocument();
   });
 
   it("uses the discovery API when the device is online", async () => {

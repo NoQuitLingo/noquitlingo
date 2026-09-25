@@ -2,12 +2,17 @@
  * Podcast Library View - Shows subscribed podcasts with enhanced styling.
  */
 
-import { useCallback, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import type { ChangeEvent } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
-import { podcastSubscriptionsResource } from "@lumoralingo/shared/client-cache";
+import {
+  podcastRecentResource,
+  podcastSubscriptionsResource,
+} from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import { useWebClientReadModel } from "../../hooks/useWebClientReadModel";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
+import "../../components/ui/navigationEntrance.css";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useNavigate, Link } from "react-router-dom";
 import {
@@ -32,7 +37,6 @@ import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
 import RecentlyPlayed, {
   type RecentlyPlayedContextItem,
-  type RecentlyPlayedContextState,
 } from "../../components/podcast/RecentlyPlayed";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import {
@@ -92,8 +96,13 @@ export default function PodcastLibraryView() {
   const subscriptions = useWebClientReadModel(
     podcastSubscriptionsResource(authFetch, locale),
   );
+  // Read both sections before revealing the collection: inserting/removing the
+  // Continue rail after the feeds paint otherwise moves every subscription card.
+  const recent = useWebClientReadModel(
+    podcastRecentResource(authFetch, locale),
+    subscriptions.data.value?.length !== 0,
+  );
   const { refresh: loadFeeds } = subscriptions.actions;
-  const loading = subscriptions.data.isLoading;
   const error = subscriptions.data.error
     ? resolveWebActionFailure(
         subscriptions.data.error,
@@ -114,8 +123,37 @@ export default function PodcastLibraryView() {
       (a, b) => (accessCounts[b.id] || 0) - (accessCounts[a.id] || 0),
     );
   }, [subscriptions.data.value]);
-  const [continueListening, setContinueListening] =
-    useState<RecentlyPlayedContextState>({ loading: true, items: [] });
+  const recentItems = useMemo(
+    () =>
+      (recent.data.value ?? [])
+        .filter(({ episode }) => {
+          const duration = episode.duration_seconds;
+          return !duration || duration - episode.position_seconds > 3;
+        })
+        .slice(0, 5),
+    [recent.data.value],
+  );
+  const recentPending =
+    recent.data.value === undefined &&
+    (recent.data.isLoading || recent.data.isRefreshing);
+  const loading =
+    subscriptions.data.isLoading || (feeds.length > 0 && recentPending);
+  const showLoading = useDelayedLoading(loading);
+  const recentError =
+    recent.data.error && recent.data.value === undefined
+      ? resolveWebActionFailure(
+          recent.data.error,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:continueListening.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:continueListening.unavailableMessage",
+            ),
+          },
+          { operation: "podcast.recently_played.load" },
+        ).messageDescriptor
+      : null;
   const [selectedContinueItem, setSelectedContinueItem] =
     useState<RecentlyPlayedContextItem | null>(null);
 
@@ -152,9 +190,24 @@ export default function PodcastLibraryView() {
         title: feed.title,
       })),
       continueListening: {
-        loading: continueListening.loading,
-        itemCount: continueListening.items.length,
-        items: continueListening.items,
+        loading: recentPending,
+        itemCount: recentItems.length,
+        items: recentItems.map(({ episode, feed }) => ({
+          episodeId: episode.id,
+          episodeTitle: episode.title,
+          feedId: feed.id,
+          feedTitle: feed.title,
+          positionSec: episode.position_seconds,
+          durationSec: episode.duration_seconds,
+          progressPercent: episode.duration_seconds
+            ? Math.min(
+                100,
+                Math.round(
+                  (episode.position_seconds / episode.duration_seconds) * 1000,
+                ) / 10,
+              )
+            : 0,
+        })),
       },
       selectedContinueItem: selectedContinueItem ?? undefined,
       import: importing
@@ -171,17 +224,6 @@ export default function PodcastLibraryView() {
       runtimeMode: localOnlyMode ? "local_only" : "cloud",
     },
   });
-
-  const handleContinueContextChange = useCallback(
-    (state: RecentlyPlayedContextState) => {
-      setContinueListening(state);
-    },
-    [],
-  );
-
-  const handleResumeEpisode = useCallback((item: RecentlyPlayedContextItem) => {
-    setSelectedContinueItem(item);
-  }, []);
 
   async function importOpmlFile(file: File) {
     if (!file) {
@@ -519,18 +561,20 @@ export default function PodcastLibraryView() {
 
       {loading ? (
         <div
-          role="status"
+          role={showLoading ? "status" : undefined}
           aria-live="polite"
-          aria-label={t("podcast:library.loading")}
+          aria-label={showLoading ? t("podcast:library.loading") : undefined}
           className="flex items-center justify-center h-64"
         >
-          <Loader2
-            aria-hidden="true"
-            className="w-8 h-8 animate-spin text-action-primary-bg"
-          />
+          {showLoading ? (
+            <Loader2
+              aria-hidden="true"
+              className="w-8 h-8 animate-spin text-action-primary-bg"
+            />
+          ) : null}
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="navigation-content-entrance space-y-6">
           <LibraryHubToolbar
             className="!mb-0"
             summary={
@@ -656,8 +700,10 @@ export default function PodcastLibraryView() {
           {/* Recently Played */}
           {feeds.length > 0 && (
             <RecentlyPlayed
-              onContextChange={handleContinueContextChange}
-              onResume={handleResumeEpisode}
+              items={recentItems}
+              error={recentError}
+              onRetry={() => void recent.actions.refresh()}
+              onResume={setSelectedContinueItem}
             />
           )}
 

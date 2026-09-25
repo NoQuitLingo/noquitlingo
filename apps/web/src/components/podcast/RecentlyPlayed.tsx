@@ -2,28 +2,28 @@
  * RecentlyPlayed - Shows episodes with incomplete playback for quick resume.
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { authService } from "@lumoralingo/api";
+import type { CachedPodcastRecentItem } from "@lumoralingo/shared/client-cache";
 import { Play, Clock, Loader2 } from "lucide-react";
 import {
   message as describeMessage,
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import type { PodcastEpisode, PodcastFeed } from "../../context/PodcastContext";
 import {
   usePodcast,
   usePodcastPlaybackProgress,
 } from "../../context/PodcastContext";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
+import { getWebClientCache } from "../../lib/webClientCache";
+import { resolvePodcastReadAction } from "../../views/podcast/resolvePodcastReadAction";
+import { useToast } from "../ui";
 import PodcastArtworkImage from "./PodcastArtworkImage";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
-import {
-  podcastLibraryAdapter,
-  type PodcastRecentlyPlayedItem,
-} from "../../utils/podcastLibraryAdapter";
 
-type RecentlyPlayedItem = PodcastRecentlyPlayedItem;
+type RecentlyPlayedItem = CachedPodcastRecentItem;
 
 export interface RecentlyPlayedContextItem {
   episodeId: number;
@@ -35,13 +35,10 @@ export interface RecentlyPlayedContextItem {
   progressPercent: number;
 }
 
-export interface RecentlyPlayedContextState {
-  loading: boolean;
-  items: RecentlyPlayedContextItem[];
-}
-
 interface RecentlyPlayedProps {
-  onContextChange?: (state: RecentlyPlayedContextState) => void;
+  items: RecentlyPlayedItem[];
+  error: MessageDescriptor | null;
+  onRetry: () => void;
   onResume?: (item: RecentlyPlayedContextItem) => void;
 }
 
@@ -58,78 +55,21 @@ function formatProgress(position: number, duration: number) {
 }
 
 export default function RecentlyPlayed({
-  onContextChange,
+  items,
+  error,
+  onRetry,
   onResume,
-}: RecentlyPlayedProps = {}) {
+}: RecentlyPlayedProps) {
   const { playEpisode, currentEpisode } = usePodcast();
   const { currentTime, duration } = usePodcastPlaybackProgress();
   const { formatMessage, t } = useI18n();
   const desktopRuntime = useOptionalDesktopRuntime();
-  const [items, setItems] = useState<RecentlyPlayedItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const { addToast } = useToast();
+  const [resolvingId, setResolvingId] = useState<number | null>(null);
+  const pendingResume = useRef<AbortController | null>(null);
+  useEffect(() => () => pendingResume.current?.abort(), []);
 
-  useEffect(() => {
-    onContextChange?.({
-      loading,
-      items: items.slice(0, 8).map((item) => {
-        const positionSec = item.episode.position_seconds ?? 0;
-        const durationSec = item.episode.duration_seconds ?? 0;
-        return {
-          episodeId: item.episode.id,
-          episodeTitle: item.episode.title,
-          feedId: item.feed.id,
-          feedTitle: item.feed.title,
-          positionSec,
-          durationSec,
-          progressPercent: formatProgress(positionSec, durationSec),
-        };
-      }),
-    });
-  }, [items, loading, onContextChange]);
-
-  useEffect(() => {
-    void loadRecentlyPlayed();
-  }, [desktopRuntime?.settings]);
-
-  async function loadRecentlyPlayed() {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = (await podcastLibraryAdapter.getRecentlyPlayed(
-        5,
-        desktopRuntime?.settings,
-      )) as RecentlyPlayedItem[];
-
-      const filtered = data.filter((item) => {
-        const position = item.episode.position_seconds || 0;
-        const itemDuration = item.episode.duration_seconds || 0;
-        if (!itemDuration) return true;
-        const remaining = Math.max(0, itemDuration - position);
-        return remaining > 3;
-      });
-
-      setItems(filtered);
-    } catch (loadError) {
-      const feedback = resolveWebActionFailure(
-        loadError,
-        {
-          titleDescriptor: describeMessage(
-            "podcast:continueListening.unavailableTitle",
-          ),
-          messageDescriptor: describeMessage(
-            "podcast:continueListening.unavailableMessage",
-          ),
-        },
-        { operation: "podcast.recently_played.load" },
-      );
-      setError(feedback.messageDescriptor);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function handleResume(item: RecentlyPlayedItem) {
+  async function handleResume(item: RecentlyPlayedItem) {
     const positionSec = item.episode.position_seconds ?? 0;
     const durationSec = item.episode.duration_seconds ?? 0;
     onResume?.({
@@ -141,40 +81,65 @@ export default function RecentlyPlayed({
       durationSec,
       progressPercent: formatProgress(positionSec, durationSec),
     });
-    const episode: PodcastEpisode = {
-      id: item.episode.id,
-      title: item.episode.title,
-      audio_url: item.episode.audio_url,
-      image_url: item.episode.image_url,
-      artwork: item.episode.artwork,
-    };
-    const feed: PodcastFeed = {
-      id: item.feed.id,
-      title: item.feed.title,
-      image_url: item.feed.image_url,
-      artwork: item.feed.artwork,
-    };
-    void playEpisode(episode, feed, positionSec, null, {
-      mode: "single",
-      sourceName: t("podcast:continueListening.title"),
-      entryPoint: "continue_listening",
-      orderMode: "ordered",
-    });
-  }
-
-  if (loading) {
-    return (
-      <div
-        role="status"
-        aria-label={t("podcast:continueListening.loading")}
-        className="flex items-center justify-center py-8"
-      >
-        <Loader2
-          aria-hidden="true"
-          className="h-5 w-5 animate-spin text-text-muted"
-        />
-      </div>
-    );
+    pendingResume.current?.abort();
+    const controller = new AbortController();
+    pendingResume.current = controller;
+    const cache = getWebClientCache();
+    const admission = cache.getAdmission();
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      !controller.signal.aborted &&
+      runtimeCurrent() &&
+      cache.getAdmission() === admission;
+    setResolvingId(item.episode.id);
+    try {
+      // Continue is a display preview. Resolve live audio/progress (or an owned
+      // download) before handing it to the existing player.
+      const resolved = await resolvePodcastReadAction(
+        { ...item.episode, audio_url: "" },
+        {
+          allowDownloadedAudio: true,
+          localOnly: desktopRuntime?.desktopRuntimeMode === "local-only",
+          expectedScope: admission.scope,
+          signal: controller.signal,
+        },
+      );
+      if (!isCurrent()) return;
+      await playEpisode(
+        resolved.episode,
+        item.feed,
+        currentEpisode?.id === item.episode.id
+          ? currentTime
+          : resolved.startPosition,
+        null,
+        {
+          mode: "single",
+          sourceName: t("podcast:continueListening.title"),
+          entryPoint: "continue_listening",
+          orderMode: "ordered",
+        },
+      );
+    } catch (failure) {
+      if (!isCurrent()) return;
+      const feedback = resolveWebActionFailure(
+        failure,
+        {
+          titleDescriptor: describeMessage(
+            "podcast:player.audioUnavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "podcast:player.playbackErrors.source",
+          ),
+        },
+        { operation: "podcast.recently_played.resume" },
+      );
+      addToast(feedback.message, "error");
+    } finally {
+      if (pendingResume.current === controller && !controller.signal.aborted) {
+        pendingResume.current = null;
+        setResolvingId(null);
+      }
+    }
   }
 
   if (error) {
@@ -186,7 +151,7 @@ export default function RecentlyPlayed({
         <p>{formatMessage(error)}</p>
         <button
           type="button"
-          onClick={() => void loadRecentlyPlayed()}
+          onClick={onRetry}
           className="mt-2 rounded-lg border border-status-warning-fg/40 px-3 py-2 font-semibold hover:bg-status-warning-fg/10"
         >
           {t("common:actions.retry")}
@@ -229,10 +194,20 @@ export default function RecentlyPlayed({
           return (
             <button
               key={item.episode.id}
-              onClick={() => handleResume(item)}
+              onClick={() => void handleResume(item)}
+              disabled={resolvingId === item.episode.id}
+              aria-busy={resolvingId === item.episode.id || undefined}
               className={`flex-shrink-0 w-32 sm:w-48 bg-surface-card border rounded-xl overflow-hidden hover:border-action-primary-bg/50 transition-all group ${isCurrentEp ? "border-action-primary-bg" : "border-border"}`}
             >
               <div className="relative aspect-square">
+                {resolvingId === item.episode.id ? (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface-canvas/60">
+                    <Loader2
+                      aria-hidden="true"
+                      className="h-6 w-6 animate-spin text-action-primary-bg"
+                    />
+                  </div>
+                ) : null}
                 {coverImage ? (
                   <PodcastArtworkImage
                     src={coverImage}

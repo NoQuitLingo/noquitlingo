@@ -24,6 +24,7 @@ import {
 import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
+import "../../components/ui/navigationEntrance.css";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { readPodcastPreview } from "../../lib/podcastPreviewRead";
@@ -316,7 +317,7 @@ export default function PodcastPlaylistsView() {
       ) : loadError && playlists.length === 0 ? (
         <div
           role="alert"
-          className="rounded-2xl border border-status-error-fg/25 bg-status-error-fg/5 p-6 text-center"
+          className="navigation-content-entrance rounded-2xl border border-status-error-fg/25 bg-status-error-fg/5 p-6 text-center"
         >
           <h2 className="font-semibold text-text-primary">
             {t("podcast:playlists.unavailableTitle")}
@@ -331,7 +332,7 @@ export default function PodcastPlaylistsView() {
           </button>
         </div>
       ) : playlists.length === 0 ? (
-        <div className="text-center py-16 space-y-4">
+        <div className="navigation-content-entrance text-center py-16 space-y-4">
           <ListMusic className="mx-auto h-12 w-12 text-text-muted" />
           <h3 className="text-lg text-text-primary">
             {t("podcast:playlists.emptyTitle")}
@@ -341,7 +342,7 @@ export default function PodcastPlaylistsView() {
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-border-subtle border-y border-border-default lg:grid lg:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] lg:gap-x-16 lg:gap-y-12 lg:divide-y-0 lg:border-y-0">
+        <div className="navigation-content-entrance divide-y divide-border-subtle border-y border-border-default lg:grid lg:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] lg:gap-x-16 lg:gap-y-12 lg:divide-y-0 lg:border-y-0">
           {playlists.map((playlist) => (
             <PodcastPlaylistRailRow
               key={playlist.id}

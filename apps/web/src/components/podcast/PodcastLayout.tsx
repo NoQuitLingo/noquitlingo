@@ -157,7 +157,7 @@ export default function PodcastLayout({
       <AppTopNav activeTab="podcast" />
       <div
         data-testid="podcast-layout-scroller"
-        className={`relative flex-1 min-h-0 overscroll-y-contain ${
+        className={`relative flex-1 min-h-0 overscroll-y-contain [scrollbar-gutter:stable] ${
           isContainedScroll
             ? "flex flex-col overflow-hidden"
             : "overflow-y-auto"

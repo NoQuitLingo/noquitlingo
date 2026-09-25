@@ -26,6 +26,8 @@ import {
   Loader2,
 } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
+import "../../components/ui/navigationEntrance.css";
 import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
@@ -296,6 +298,7 @@ export default function PodcastFavoritesView() {
   } = usePodcast();
   const [items, setItems] = useState<FavoriteItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const showLoading = useDelayedLoading(loading);
   const [loadError, setLoadError] = useState<string | null>(null);
   const hasFetchedOnce = useRef(false);
   const loadSequence = useRef(0);
@@ -1303,19 +1306,21 @@ export default function PodcastFavoritesView() {
       ) : null}
       {loading ? (
         <div
-          role="status"
-          aria-label={t("podcast:favorites.loading")}
+          role={showLoading ? "status" : undefined}
+          aria-label={showLoading ? t("podcast:favorites.loading") : undefined}
           className="flex h-64 items-center justify-center"
         >
-          <Loader2
-            aria-hidden="true"
-            className="h-8 w-8 animate-spin text-action-primary-bg"
-          />
+          {showLoading ? (
+            <Loader2
+              aria-hidden="true"
+              className="h-8 w-8 animate-spin text-action-primary-bg"
+            />
+          ) : null}
         </div>
       ) : loadError && items.length === 0 ? (
         <section
           role="alert"
-          className="mx-auto max-w-xl rounded-2xl border border-status-error-fg/30 bg-status-error-fg/10 p-5 text-center text-status-error-fg"
+          className="navigation-content-entrance mx-auto max-w-xl rounded-2xl border border-status-error-fg/30 bg-status-error-fg/10 p-5 text-center text-status-error-fg"
         >
           <p>{loadError}</p>
           <button
@@ -1327,7 +1332,7 @@ export default function PodcastFavoritesView() {
           </button>
         </section>
       ) : items.length === 0 ? (
-        <div className="text-center py-16 space-y-4">
+        <div className="navigation-content-entrance text-center py-16 space-y-4">
           <Heart className="w-12 h-12 text-text-muted mx-auto" />
           <h3 className="text-lg text-text-primary">
             {t("podcast:favorites.empty")}
@@ -1343,7 +1348,7 @@ export default function PodcastFavoritesView() {
           </button>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="navigation-content-entrance flex min-h-0 flex-1 flex-col gap-3">
           <PodcastFavoriteSortControls
             selectedSortMode={selectedSortMode}
             onSortModeChange={handleSortModeChange}

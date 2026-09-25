@@ -18,6 +18,8 @@ import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActio
 import PodcastArtworkImage from "./PodcastArtworkImage";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
+import "../ui/navigationEntrance.css";
 
 type NotifyType = "success" | "error" | "info";
 type PodcastSearchItem = PodcastDiscoveryEntry;
@@ -398,6 +400,7 @@ export default function PodcastChannelDiscovery({
         : [];
   const isTrending = activeInput.kind === "empty";
   const busy = loading || resolvingFeed;
+  const showLoading = useDelayedLoading(busy);
   const submitBusy =
     resolvingFeed ||
     (searching &&
@@ -440,14 +443,11 @@ export default function PodcastChannelDiscovery({
   });
 
   return (
-    <div
-      className={
-        compact
-          ? "space-y-4"
-          : "space-y-8 animate-in slide-in-from-bottom-5 duration-700"
-      }
-    >
-      <form onSubmit={handleSearch} className="flex gap-3 relative z-10">
+    <div className={compact ? "space-y-4" : "space-y-8"}>
+      <form
+        onSubmit={handleSearch}
+        className="navigation-content-entrance flex gap-3 relative z-10"
+      >
         <div className="relative flex-1 group">
           {!compact ? (
             <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl opacity-0 group-hover:opacity-30 transition-opacity duration-500 rounded-2xl pointer-events-none" />
@@ -486,7 +486,7 @@ export default function PodcastChannelDiscovery({
       </form>
 
       {categories.length > 0 ? (
-        <div className="flex gap-2 overflow-x-auto pb-2 -mx-2 px-2 md:mx-0 md:px-0 md:flex-wrap custom-scrollbar">
+        <div className="navigation-content-entrance flex gap-2 overflow-x-auto pb-2 -mx-2 px-2 md:mx-0 md:px-0 md:flex-wrap custom-scrollbar">
           <button
             onClick={() => setSelectedCategory(null)}
             className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all border ${
@@ -513,24 +513,30 @@ export default function PodcastChannelDiscovery({
         </div>
       ) : null}
 
-      <div className="space-y-4">
+      <div
+        className={`space-y-4 ${busy && displayList.length === 0 ? "" : "navigation-content-entrance"}`}
+      >
         {busy && displayList.length === 0 ? (
           <div
-            role="status"
+            role={showLoading ? "status" : undefined}
             aria-live="polite"
             className="py-12 text-center flex flex-col items-center gap-3"
           >
-            <Loader2
-              aria-hidden="true"
-              className="w-8 h-8 animate-spin text-action-primary-bg"
-            />
-            <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
-              {t(
-                resolvingFeed
-                  ? "podcast:discovery.opening"
-                  : "podcast:discovery.searching",
-              )}
-            </span>
+            {showLoading ? (
+              <>
+                <Loader2
+                  aria-hidden="true"
+                  className="w-8 h-8 animate-spin text-action-primary-bg"
+                />
+                <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
+                  {t(
+                    resolvingFeed
+                      ? "podcast:discovery.opening"
+                      : "podcast:discovery.searching",
+                  )}
+                </span>
+              </>
+            ) : null}
           </div>
         ) : networkUnavailable ? (
           <div className="text-center py-12 border border-dashed border-border rounded-2xl">

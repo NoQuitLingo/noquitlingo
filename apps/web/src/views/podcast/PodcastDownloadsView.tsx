@@ -19,6 +19,8 @@ import {
   ListPlus,
 } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
+import "../../components/ui/navigationEntrance.css";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
@@ -172,6 +174,7 @@ export default function PodcastDownloadsView() {
 
   const [episodes, setEpisodes] = useState<EpisodeBatchItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const showLoading = useDelayedLoading(loading);
   const [loadError, setLoadError] = useState<string | null>(null);
   // storageInfo is now from context
   const [deleting, setDeleting] = useState<Record<number, boolean>>({});
@@ -1037,7 +1040,7 @@ export default function PodcastDownloadsView() {
 
   return (
     <PodcastLayout title={t("podcast:tabs.downloads")}>
-      <div className="space-y-5 sm:space-y-6 animate-in slide-in-from-bottom-5 duration-700">
+      <div className="space-y-5 sm:space-y-6">
         <div className="flex flex-col items-center gap-1.5 text-center">
           <div
             role="status"
@@ -1099,21 +1102,25 @@ export default function PodcastDownloadsView() {
         {/* Episode list */}
         {loading && episodes.length === 0 ? (
           <div
-            role="status"
+            role={showLoading ? "status" : undefined}
             className="flex flex-col items-center justify-center gap-4 py-24 opacity-50"
           >
-            <Loader2
-              aria-hidden="true"
-              className="h-10 w-10 animate-spin text-action-primary-bg"
-            />
-            <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
-              {t("podcast:downloads.loading")}
-            </span>
+            {showLoading ? (
+              <>
+                <Loader2
+                  aria-hidden="true"
+                  className="h-10 w-10 animate-spin text-action-primary-bg"
+                />
+                <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
+                  {t("podcast:downloads.loading")}
+                </span>
+              </>
+            ) : null}
           </div>
         ) : loadError && episodes.length === 0 ? (
           <section
             role="alert"
-            className="mx-auto max-w-xl rounded-2xl border border-status-error-fg/30 bg-status-error-fg/10 p-5 text-center text-status-error-fg"
+            className="navigation-content-entrance mx-auto max-w-xl rounded-2xl border border-status-error-fg/30 bg-status-error-fg/10 p-5 text-center text-status-error-fg"
           >
             <p>{loadError}</p>
             <button
@@ -1125,7 +1132,7 @@ export default function PodcastDownloadsView() {
             </button>
           </section>
         ) : episodes.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-24 gap-6">
+          <div className="navigation-content-entrance flex flex-col items-center justify-center py-24 gap-6">
             <div className="p-6 bg-surface-raised/60 border border-border/60 rounded-full">
               <Music className="w-12 h-12 text-text-muted" />
             </div>
@@ -1145,7 +1152,7 @@ export default function PodcastDownloadsView() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1">
+          <div className="navigation-content-entrance grid grid-cols-1">
             {episodes.some(
               ({ episode }) => downloadState[episode.id]?.status === "error",
             ) && (
