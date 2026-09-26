@@ -59,7 +59,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   userText: { color: colors.text.inverse, fontSize: 14, lineHeight: 20 },
   assistantText: {
-    color: colors.text.secondary,
+    color: colors.text.primary,
     fontSize: 14,
     lineHeight: 21,
   },

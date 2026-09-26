@@ -180,6 +180,34 @@ async def test_contextual_lookup_service_streams_grounded_prompt_and_one_done():
 
 
 @pytest.mark.asyncio
+async def test_follow_up_prompt_uses_the_current_question_language_not_explanation_locale():
+    payload = request_payload()
+    payload["question"] = "Can I replace it with enlarge?"
+    english_question = ContextualLookupTurnRequest.model_validate(payload)
+    llm = SimpleNamespace(
+        model_name="fake-model",
+        create_primary_chat_completion=AsyncMock(
+            return_value=AsyncStream([chunk("Yes, but the tone differs.")])
+        ),
+    )
+    service = ContextualLookupService(
+        llm=llm,
+        evidence_provider=SimpleNamespace(collect=AsyncMock(return_value=[])),
+    )
+
+    events = [event async for event in service.stream_follow_up(english_question)]
+
+    assert events[-1] == {"type": "done"}
+    messages = llm.create_primary_chat_completion.await_args.kwargs["messages"]
+    policy = messages[0]["content"].lower()
+    assert "same language as the current question" in policy
+    assert "not the explanation locale or previous answers" in policy
+    assert "explicitly requests a different language" in policy
+    assert messages[-1] == {"role": "user", "content": "Can I replace it with enlarge?"}
+    assert messages[-2] == {"role": "assistant", "content": "语气比较中性。"}
+
+
+@pytest.mark.asyncio
 async def test_dictionary_failure_does_not_block_follow_up_llm():
     evidence_provider = SimpleNamespace(
         collect=AsyncMock(side_effect=RuntimeError("dictionary unavailable"))

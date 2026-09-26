@@ -683,6 +683,42 @@ describe("DictionaryModal contextual conversation", () => {
     jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
   });
 
+  it("renders completed follow-up answers with the original explanation's text color", () => {
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        contextualLookupSessionKey="session-1"
+        conversation={makeConversation({
+          messages: [
+            {
+              id: "user-1",
+              role: "user",
+              content: "What does it mean?",
+              status: "complete",
+            },
+            {
+              id: "assistant-1",
+              role: "assistant",
+              content: "It means persistence.",
+              status: "complete",
+            },
+          ],
+        })}
+      />,
+    );
+
+    const initialText = screen.getByLabelText(
+      "Original contextual explanation.",
+    );
+    const answerText = screen.getByLabelText("It means persistence.");
+    expect(StyleSheet.flatten(answerText.props.style).color).toBe(
+      StyleSheet.flatten(initialText.props.style).color,
+    );
+    expect(StyleSheet.flatten(answerText.props.style).color).toBe(
+      colorTokensByTheme.light.text.primary,
+    );
+  });
+
   it("renders keyboard avoidance, persistent taps, accessible input, and send", () => {
     const conversation = makeConversation();
     const { UNSAFE_getByType } = render(
