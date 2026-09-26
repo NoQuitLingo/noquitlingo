@@ -121,10 +121,10 @@ test("home JSON survives a page restart, paints before delayed validation, and r
   await expect(
     page.getByText("Cached Resume Chapter", { exact: true }).first(),
   ).toBeVisible();
-  const expiresAt = (await readResumeValidatedAt(page)) + 15 * 60_000;
-  // Keep the real persisted lease, but pause its clock: module loading and
-  // parallel browser workers must not consume the five-second test window.
-  await page.clock.pauseAt(expiresAt - 5_000);
+  const restartAt = (await readResumeValidatedAt(page)) + 30 * 60_000;
+  // Restart beyond the old fifteen-minute display cutoff using the original
+  // persisted timestamp. Authentication remains within its independent lease.
+  await page.clock.pauseAt(restartAt);
   refreshing = true;
   try {
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -136,7 +136,9 @@ test("home JSON survives a page restart, paints before delayed validation, and r
         return revalidations.length;
       })
       .toBe(2);
-    expect(await page.evaluate(() => Date.now())).toBeLessThan(expiresAt);
+    expect(await page.evaluate(() => Date.now())).toBeGreaterThanOrEqual(
+      restartAt,
+    );
     expect(revalidations).toEqual(['"home-v1"', '"home-v1"']);
     await expect(
       page.getByText("Cached Shelf Book", { exact: true }).first(),
@@ -147,12 +149,10 @@ test("home JSON survives a page restart, paints before delayed validation, and r
     await expect(
       page.getByText("Updated Shelf Book", { exact: true }).first(),
     ).not.toBeVisible();
-    // Cache age must not end the admitted Home's lifetime or add polling.
-    // Authentication admission remains a separate lease.
-    await page.clock.fastForward(
-      expiresAt - (await page.evaluate(() => Date.now())) + 1_000,
-    );
-    expect(await page.evaluate(() => Date.now())).toBe(expiresAt + 1_000);
+    // Restoration must not renew age or add a second validation. Keep this
+    // response within the HTTP deadline; the entry was aged before restarting.
+    await page.clock.runFor(1_000);
+    expect(await readResumeValidatedAt(page)).toBe(restartAt - 30 * 60_000);
     await expect(
       page.getByText("Cached Resume Chapter", { exact: true }).first(),
     ).toBeVisible();
@@ -188,7 +188,7 @@ test("home JSON survives a page restart, paints before delayed validation, and r
   ).toHaveCount(0);
 });
 
-test("an eight-hour-old Home restores sources while Continue validation remains pending", async ({
+test("an eight-hour-old Home restores Continue and sources while validation remains pending", async ({
   page,
 }, testInfo) => {
   // Measure layout, not the intentional navigation entrance's transient transform.
@@ -317,16 +317,15 @@ test("an eight-hour-old Home restores sources while Continue validation remains 
     await expect(
       page.getByRole("heading", { name: "Home", exact: true }),
     ).toHaveCount(0);
-    // Depending on hydration timing, stale-while-revalidate may retain the
-    // previous Continue rail or replace it with its skeleton. Both preserve
-    // the section while the independent source shelf stays interactive.
+    // An older Continue snapshot is usable, not merely reserved skeleton space.
+    // This remount exercises Query admission as well as durable restoration.
+    await expect(page.getByTestId("continue-items-rail")).toBeVisible();
     await expect(
-      page
-        .locator(
-          '[data-testid="continue-items-rail"], [data-skeleton-section="continue"]',
-        )
-        .first(),
+      page.getByText("Cached Resume Chapter", { exact: true }).first(),
     ).toBeVisible();
+    await expect(
+      page.locator('[data-skeleton-section="continue"]'),
+    ).toHaveCount(0);
     const sourceHeading = page.getByRole("button", {
       name: "Open Books",
       exact: true,

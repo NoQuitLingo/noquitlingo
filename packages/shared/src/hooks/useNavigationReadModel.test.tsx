@@ -45,6 +45,7 @@ const summary = () => ({
   },
 });
 let cache: ClientReadCache;
+let storage: ReturnType<typeof createMemoryCacheStorage>;
 let runtime: ReturnType<typeof createClientReadQueryClient>;
 let request: ReturnType<
   typeof vi.fn<(path: string, init?: RequestInit) => Promise<Response>>
@@ -75,9 +76,14 @@ async function mount() {
   await flush();
 }
 async function warm() {
-  await cache.read(navigationContinueResource(request, { locale }));
-  await cache.read(
+  const options = { signal: new AbortController().signal };
+  await cache.prefetch(
+    navigationContinueResource(request, { locale }),
+    options,
+  );
+  await cache.prefetch(
     navigationSummaryResource(request, { locale, previewLimit: 12 }),
+    options,
   );
 }
 beforeEach(() => {
@@ -88,7 +94,8 @@ beforeEach(() => {
     if (!String(args[0]).includes("react-test-renderer is deprecated"))
       log(...args);
   });
-  cache = new ClientReadCache(createMemoryCacheStorage());
+  storage = createMemoryCacheStorage();
+  cache = new ClientReadCache(storage);
   cache.setScope("a");
   runtime = createClientReadQueryClient(cache);
   locale = "en-US";
@@ -99,6 +106,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => renderer?.unmount());
+  renderer = undefined;
   runtime.dispose();
   cache.dispose();
   vi.restoreAllMocks();
@@ -134,9 +142,9 @@ describe("Home read model", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it("publishes disk metadata independently before pending remote validation", async () => {
+  it("publishes eight-hour-old disk metadata independently before pending remote validation", async () => {
     await warm();
-    await vi.advanceTimersByTimeAsync(61_000);
+    await vi.advanceTimersByTimeAsync(8 * 60 * 60_000);
     request.mockReturnValue(new Promise(() => undefined));
     await mount();
     expect(model.data.continued.value?.items[0].title).toBe("Continue book");
@@ -165,9 +173,9 @@ describe("Home read model", () => {
     expect(model.data.continued.value?.items[0].title).toBe("Revalidated");
   });
 
-  it("does not renew freshness when a stale fallback completes after failed validation", async () => {
+  it("does not renew freshness when an older Continue fallback completes after failed validation", async () => {
     await warm();
-    await vi.advanceTimersByTimeAsync(61_000);
+    await vi.advanceTimersByTimeAsync(8 * 60 * 60_000);
     request.mockRejectedValue(new TypeError("offline"));
     await mount();
     expect(model.data.summary.value?.collections.reading.count).toBe(1);
@@ -184,9 +192,68 @@ describe("Home read model", () => {
     expect(model.data.continued.value?.items[0].title).toBe("Online again");
   });
 
-  it("shows summary while an expired Continue preview remains unknown", async () => {
+  it.each([16 * 60_000, 8 * 60 * 60_000])(
+    "restores Continue on a cold offline owner at age %s",
+    async (age) => {
+      await warm();
+      runtime.dispose();
+      cache.dispose();
+      await vi.advanceTimersByTimeAsync(age);
+      cache = new ClientReadCache(storage);
+      cache.setScope("a");
+      runtime = createClientReadQueryClient(cache);
+      request.mockClear().mockRejectedValue(new TypeError("offline"));
+      await mount();
+      expect(model.data.continued.value?.items[0].title).toBe("Continue book");
+      expect(model.data.continued.cacheResult).toMatchObject({
+        source: "disk",
+        updatedAt: 1_000_000,
+        stale: true,
+        refreshFailed: true,
+      });
+      expect(model.data.continued.isLoading).toBe(false);
+      expect(model.data.continued.isRefreshing).toBe(false);
+      expect(request).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("readmits an eight-hour-old Query snapshot synchronously on remount", async () => {
+    await mount();
+    const validatedAt = model.data.continued.cacheResult!.updatedAt;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8 * 60 * 60_000);
+      renderer!.unmount();
+    });
+    request.mockClear().mockReturnValue(new Promise(() => undefined));
+    await act(async () => {
+      renderer = create(<View />);
+    });
+    expect(model.data.continued.value?.items[0].title).toBe("Continue book");
+    expect(model.data.continued.cacheResult?.updatedAt).toBe(validatedAt);
+    expect(model.data.continued.isLoading).toBe(false);
+    await flush();
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("restores an older known-empty Continue result without treating it as unknown", async () => {
+    request.mockImplementation(async (path) =>
+      Response.json(path.includes("/continue?") ? { items: [] } : summary()),
+    );
     await warm();
-    await vi.advanceTimersByTimeAsync(16 * 60_000);
+    await vi.advanceTimersByTimeAsync(8 * 60 * 60_000);
+    request.mockRejectedValue(new TypeError("offline"));
+    await mount();
+    expect(model.data.continued.value).toEqual({ items: [] });
+    expect(model.data.continued.isLoading).toBe(false);
+  });
+
+  it("still shows a newer summary while Continue beyond its one-day retention remains unknown", async () => {
+    await warm();
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
+    await cache.prefetch(
+      navigationSummaryResource(request, { locale, previewLimit: 12 }),
+      { signal: new AbortController().signal },
+    );
     request.mockReturnValue(new Promise(() => undefined));
     await mount();
     expect(model.data.continued.value).toBeUndefined();

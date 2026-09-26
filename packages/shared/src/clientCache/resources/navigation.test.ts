@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ClientReadCache } from "../clientReadCache";
 import { createCacheKey } from "../identity";
 import { createMemoryCacheStorage } from "../memoryStorage";
+import { CLIENT_CACHE_LIMITS, getCacheDisplayMs } from "../policies";
 import {
   navigationContinueResource,
   navigationSummaryResource,
@@ -47,6 +48,34 @@ const json = (value: unknown) =>
   new Response(JSON.stringify(value), {
     headers: { ETag: '"revision-1"', "Content-Type": "application/json" },
   });
+
+async function restartWithRetainedContinue(age: number) {
+  const validatedAt = 1_000_000;
+  let now = validatedAt;
+  const scope = "test-account";
+  const storage = createMemoryCacheStorage();
+  const request = vi.fn(async () => json({ items: [continueItem()] }));
+  const resource = navigationContinueResource(request, { locale: "en-US" });
+  const key = createCacheKey(resource);
+  const writer = new ClientReadCache(storage, { now: () => now });
+  writer.setScope(scope);
+  try {
+    // Await actual persistence, not merely the successful network publication.
+    await writer.prefetch(resource, { signal: new AbortController().signal });
+    expect((await storage.read(scope, key, now)).entry).toMatchObject({
+      domain: "user-state-preview",
+      representation: "navigation-continue-v1",
+      validatedAt,
+    });
+  } finally {
+    writer.dispose();
+  }
+  now += age;
+  request.mockClear().mockRejectedValue(new TypeError("offline"));
+  const cache = new ClientReadCache(storage, { now: () => now });
+  cache.setScope(scope);
+  return { cache, storage, request, resource, key, scope, validatedAt, now };
+}
 
 describe("navigation read resources", () => {
   it("projects only display fields, keeps stable versioned thumbnail URLs, and strips signed URLs/error details", () => {
@@ -163,6 +192,144 @@ describe("navigation read resources", () => {
       refreshFailed: true,
     });
     cache.dispose();
+  });
+
+  it("extends only Continue display to its existing retention, without changing domain limits", () => {
+    const resource = navigationContinueResource(vi.fn(), { locale: "en-US" });
+    const policy = CLIENT_CACHE_LIMITS.domains[resource.domain];
+    expect(getCacheDisplayMs(resource)).toBe(24 * 60 * 60_000);
+    expect(policy).toMatchObject({
+      freshMs: 5_000,
+      displayMs: 15 * 60_000,
+      retainMs: 24 * 60 * 60_000,
+    });
+    expect(
+      getCacheDisplayMs({ ...resource, representation: "other-state-v1" }),
+    ).toBe(policy.displayMs);
+    expect(getCacheDisplayMs({ ...resource, domain: "review-preview" })).toBe(
+      15 * 60_000,
+    );
+    expect(
+      getCacheDisplayMs(resource, {
+        ...CLIENT_CACHE_LIMITS,
+        domains: {
+          ...CLIENT_CACHE_LIMITS.domains,
+          "user-state-preview": { ...policy, retainMs: 60_000 },
+        },
+      }),
+    ).toBe(60_000);
+  });
+
+  it.each([16 * 60_000, 60 * 60_000, 8 * 60 * 60_000, 24 * 60 * 60_000 - 1])(
+    "restores an existing Continue entry after a cold offline restart at age %s without renewing it",
+    async (age) => {
+      const f = await restartWithRetainedContinue(age);
+      try {
+        const onCached = vi.fn();
+        const result = await f.cache.read(f.resource, { onCached });
+        expect(result).toMatchObject({
+          data: { items: [continueItem()] },
+          source: "disk",
+          updatedAt: f.validatedAt,
+          stale: true,
+          refreshFailed: true,
+        });
+        expect(onCached).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: result.data,
+            updatedAt: f.validatedAt,
+          }),
+        );
+        expect(f.request).toHaveBeenCalledOnce();
+        expect(
+          (await f.storage.read(f.scope, f.key, f.now)).entry,
+        ).toMatchObject({
+          validatedAt: f.validatedAt,
+          retainUntil: f.validatedAt + 24 * 60 * 60_000,
+        });
+      } finally {
+        f.cache.dispose();
+      }
+    },
+  );
+
+  it("allows cache-only Continue restoration past fifteen minutes without a network attempt", async () => {
+    const f = await restartWithRetainedContinue(60 * 60_000);
+    try {
+      expect(await f.cache.read(f.resource, { cacheOnly: true })).toMatchObject(
+        {
+          data: { items: [continueItem()] },
+          source: "disk",
+          updatedAt: f.validatedAt,
+          stale: true,
+        },
+      );
+      expect(f.request).not.toHaveBeenCalled();
+    } finally {
+      f.cache.dispose();
+    }
+  });
+
+  it("still rejects Continue at its retention boundary", async () => {
+    const f = await restartWithRetainedContinue(24 * 60 * 60_000);
+    try {
+      const onCached = vi.fn();
+      await expect(
+        f.cache.read(f.resource, { cacheOnly: true, onCached }),
+      ).rejects.toMatchObject({ code: "unavailable" });
+      await expect(
+        f.cache.read(f.resource, { onCached }),
+      ).rejects.toMatchObject({ code: "unavailable" });
+      expect(onCached).not.toHaveBeenCalled();
+    } finally {
+      f.cache.dispose();
+    }
+  });
+
+  it.each([401, 403, 404, 410])(
+    "withdraws an older Continue snapshot on confirmed HTTP %s",
+    async (status) => {
+      const f = await restartWithRetainedContinue(60 * 60_000);
+      try {
+        f.request.mockResolvedValue(new Response(null, { status }));
+        await expect(f.cache.read(f.resource)).rejects.toMatchObject({
+          code:
+            status === 401
+              ? "unauthorized"
+              : status === 403
+                ? "forbidden"
+                : "not-found",
+        });
+        expect((await f.storage.read(f.scope, f.key, f.now)).entry).toBeNull();
+        await expect(
+          f.cache.read(f.resource, { cacheOnly: true }),
+        ).rejects.toMatchObject({ code: "unavailable" });
+      } finally {
+        f.cache.dispose();
+      }
+    },
+  );
+
+  it("does not cross account/admission boundaries or revive a cleared Continue snapshot", async () => {
+    const f = await restartWithRetainedContinue(60 * 60_000);
+    try {
+      f.cache.setScope("other-account");
+      await expect(
+        f.cache.read(f.resource, { cacheOnly: true }),
+      ).rejects.toMatchObject({ code: "unavailable" });
+      f.cache.setScope(null);
+      await expect(
+        f.cache.read(f.resource, { cacheOnly: true }),
+      ).rejects.toMatchObject({ code: "obsolete" });
+      f.cache.setScope(f.scope);
+      await f.cache.invalidate(["user-state-preview"]);
+      await expect(
+        f.cache.read(f.resource, { cacheOnly: true }),
+      ).rejects.toMatchObject({ code: "unavailable" });
+      expect(f.request).not.toHaveBeenCalled();
+    } finally {
+      f.cache.dispose();
+    }
   });
 
   it("uses a shorter freshness window for continue state than source metadata", async () => {

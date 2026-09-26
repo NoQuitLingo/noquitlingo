@@ -15,14 +15,17 @@ description: Use when changing /nav information architecture, no-history onboard
 - Web Home's Continue and collection sections use a short opacity/vertical entrance on mount, respecting system reduced motion. Mobile Home instead renders both sections at their resting position and full opacity on initial entry and tab return: focus-triggered fade/translate resets cause a visible flash and upward jump. Keep cached rails and images mounted across tab switches; data refreshes and app foreground restoration must not introduce section entrance motion. Other Mobile surfaces that use entrance wrappers must retain a visible native initial/resting style and settle on app lifecycle changes and focus cleanup. Never park retained content at opacity zero on blur: Android resume can expose that stale native style without another navigation-focus event.
 - Home preview rails keep rotating batches, but sampling uses a stable per-visit seed and canonical source-ID order. Cache restoration, equivalent validation results, locale/metadata updates, and Desktop audiobook overlay publications must not reshuffle unchanged collections. Foreground refresh may replace a genuinely changed backend batch, not randomly reorder the existing batch first. Each navigation back to Home has one rotation owner. Each stable visual slot stages its next card behind the current one until the replacement cover loads (Web) or displays (Mobile). Crossfade the whole card over 240 ms only after readiness, respecting system reduced motion. Keep the loaded keyed image mounted when promoting it, and switch title/action together. Pending layers are inaccessible and non-interactive; pause activation during the brief fade. Finish an in-progress fade before staging the latest requested batch (at most two mounted layers); failed replacements keep the old usable card. Scope changes retire previous-account cards immediately. `useStagedPreview` owns the small cross-platform handoff state; cache/auth ownership stays unchanged.
 - Cached navigation projections are domain-owned in shared `clientCache/resources/navigation`.
-  Source summaries use the navigation policy; continue entries use the short
-  user-state-preview policy. Cache raw backend summaries before Desktop's local
-  audiobook merge so local overlays never masquerade as a server ETag entity.
-  An admitted publication must end its own section's initial skeleton while
-  refresh is pending, not another section's. In particular, restoring the
-  one-day source summary cannot turn an expired fifteen-minute Continue preview
-  into a resolved empty Home. Reserve Continue's card geometry until its read
-  settles; a silent retry without admitted Continue is loading too. Cold cover
+  Source summaries use the navigation policy. Continue keeps the user-state-preview
+  identity and five-second freshness, but may restore its last-known cards for its
+  full one-day retention; the fifteen-minute display limit still applies to other
+  user-state previews. Resume shortcuts are not live progress authority, and neither
+  disk hits nor Query remounts renew validation or authentication leases.
+  Cache raw backend summaries before Desktop's local audiobook merge so local
+  overlays never masquerade as a server ETag entity. An admitted publication must
+  end its own section's initial skeleton while refresh is pending, not another
+  section's. A restored source summary cannot turn a missing or expired Continue
+  projection into a resolved empty Home. Reserve Continue's card geometry until
+  its read settles; a silent retry without admitted Continue is loading too. Cold cover
   restoration should retain a cover skeleton until local bytes decode, with a
   usable fallback on failure rather than an indefinitely hidden card.
   Cache age controls eligibility for a new restoration, not the lifetime of the

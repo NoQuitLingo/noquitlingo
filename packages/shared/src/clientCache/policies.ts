@@ -1,4 +1,4 @@
-import type { CacheLimits, CachePolicy } from "./types";
+import type { CacheLimits, CachePolicy, CacheResource } from "./types";
 
 const second = 1_000;
 const minute = 60 * second;
@@ -54,6 +54,20 @@ export const CLIENT_CACHE_LIMITS: CacheLimits = Object.freeze({
     ),
   }),
 });
+
+/** Continue is a last-known resume shortcut, not authoritative live user state.
+ * Keep its existing identity/invalidation domain, freshness and retention while
+ * allowing both disk restoration and Query remounts throughout that retention. */
+export function getCacheDisplayMs(
+  resource: Pick<CacheResource<unknown>, "domain" | "representation">,
+  limits: CacheLimits = CLIENT_CACHE_LIMITS,
+): number {
+  const policy = limits.domains[resource.domain];
+  return resource.domain === "user-state-preview" &&
+    resource.representation === "navigation-continue-v1"
+    ? policy.retainMs
+    : policy.displayMs;
+}
 
 export const CLIENT_CACHE_MAX_PAGES = 3;
 export const CLIENT_CACHE_SCHEMA = 1 as const;

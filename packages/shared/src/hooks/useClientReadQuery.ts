@@ -10,7 +10,10 @@ import { clientReadQueryMeta } from "./clientReadQueryLifecycle";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createCacheKey } from "../clientCache/identity";
 import { CacheReadError } from "../clientCache/errors";
-import { CLIENT_CACHE_LIMITS } from "../clientCache/policies";
+import {
+  CLIENT_CACHE_LIMITS,
+  getCacheDisplayMs,
+} from "../clientCache/policies";
 import type { CacheReadResult, CacheResource } from "../clientCache/types";
 
 type Snapshot<T> = {
@@ -141,11 +144,7 @@ export function useClientReadQuery<T>({
   const admittedIdentity = useRef<string | null>(null);
   if (!result || admittedIdentity.current !== identity)
     admittedIdentity.current = null;
-  if (
-    result &&
-    result.updatedAt + CLIENT_CACHE_LIMITS.domains[resource.domain].displayMs >
-      Date.now()
-  )
+  if (result && result.updatedAt + getCacheDisplayMs(resource) > Date.now())
     admittedIdentity.current = identity;
   const usable = Boolean(result && admittedIdentity.current === identity);
 

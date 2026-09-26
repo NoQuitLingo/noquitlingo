@@ -220,6 +220,16 @@ at successful validation, not last access.
 | `review-preview`     |  5 sec |  15 min |   1 day |      20 |  2 MiB |      256 KiB |
 | `user-state-preview` |  5 sec |  15 min |   1 day |      80 |  4 MiB |      512 KiB |
 
+Home Continue (`user-state-preview` / `navigation-continue-v1`) is a display-only
+resume shortcut, not live progress authority. Its display lifetime spans its full
+existing one-day retention, rather than the domain's fifteen-minute default;
+five-second freshness and all other user-state/review preview limits stay unchanged.
+`getCacheDisplayMs` owns this exception for both disk reads and new Query observers.
+Keep the existing resource keys, schemas, quotas and invalidation domain so an
+upgrade can restore previously saved Continue entries without an online refill.
+An offline hit never renews validation or the independent authentication lease;
+account changes, denial and authoritative clears still withdraw the projection.
+
 The device-wide JSON limit across all saved scopes is 1,200 entries and 192 MiB.
 Per-domain limits are also shared across scopes, so saved accounts cannot multiply
 capacity. Unknown storage usage must not be reported as zero.

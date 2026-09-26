@@ -10,6 +10,7 @@ import {
   CLIENT_CACHE_LIMITS,
   CLIENT_CACHE_SCHEMA,
   CLIENT_CACHE_MAX_PAGES,
+  getCacheDisplayMs,
 } from "./policies";
 import type {
   CacheDiagnostics,
@@ -639,9 +640,10 @@ export class ClientReadCache {
       acceptLateSnapshot = restore;
       const restoration = snapshot.then(restore);
       const policy = this.limits.domains[resource.domain];
+      const displayMs = getCacheDisplayMs(resource, this.limits);
       const canDisplay = () =>
         restored.entry !== null &&
-        this.now() - restored.entry.validatedAt < policy.displayMs &&
+        this.now() - restored.entry.validatedAt < displayMs &&
         !(
           page?.index === 0 &&
           familyId &&
