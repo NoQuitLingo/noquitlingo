@@ -222,6 +222,8 @@ export interface CacheReadResult<T> {
 
 export interface CacheReadOptions<T> {
   force?: boolean;
+  /** Restore eligible disk data only; never fetch. A miss/expiry is unavailable. */
+  cacheOnly?: boolean;
   signal?: AbortSignal;
   /** Publishes usable disk data BEFORE waiting for a background refresh. */
   onCached?: (result: CacheReadResult<T>) => void;

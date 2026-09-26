@@ -479,7 +479,10 @@ export function PodcastHomeScreen() {
       (activeTab === "playlists" || playlistModalOpen),
   );
   const playlistLoadVersion = useRef(0);
-  const playlistCoverImageUrls = usePodcastPlaylistCovers(playlists);
+  const playlistCoverImageUrls = usePodcastPlaylistCovers(
+    playlists,
+    activeTab === "playlists" || playlistModalOpen,
+  );
   const [createOpen, setCreateOpen] = useState(false);
   const [playlistTargetEpisodeId, setPlaylistTargetEpisodeId] = useState<
     number | null

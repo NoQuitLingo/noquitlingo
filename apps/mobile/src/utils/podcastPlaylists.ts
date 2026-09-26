@@ -121,12 +121,14 @@ export async function getPlaylists(
   options: {
     onCached?: (playlists: PodcastPlaylist[]) => void;
     force?: boolean;
+    cacheOnly?: boolean;
   } = {},
 ): Promise<PodcastPlaylist[]> {
   const result = await getMobileClientCache().read(
     createMobilePodcastPlaylistsResource(),
     {
       force: options.force,
+      cacheOnly: options.cacheOnly,
       onCached: (cached) => options.onCached?.(displayPlaylists(cached.data)),
     },
   );

@@ -142,6 +142,13 @@ changes. The cache also fences waiting prefetches on scope change/invalidation;
 cancelling one consumer does not cancel another foreground consumer of the same
 flight. Normal `read` calls never acquire a persistence wait.
 
+A JSON `cacheOnly` read restores an eligible disk snapshot without fetching or
+revalidating, even when stale. A miss/expiry reports `unavailable` without
+withdrawing other owners. It uses a separate flight from ordinary reads so a
+hidden restoration cannot suppress foreground validation or join its network
+wait. Storage deadlines, scope/admission, generations, pagination and original
+validation timestamps still apply; a cache-only read never renews freshness.
+
 Temporary network failure may return eligible cached data with
 `refreshFailed=true`. Retained disk data older than its restoration/display deadline
 may supply a validator but cannot initialize a new view without validation.

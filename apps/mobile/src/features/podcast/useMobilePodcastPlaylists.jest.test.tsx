@@ -75,6 +75,7 @@ it("restores playlists after an offline restart and withdraws them on account ch
   expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
   act(() => mockCache.setScope("account-b"));
   expect(screen.queryByText("Learning mix")).toBeNull();
+  await act(async () => {});
 });
 it("keeps a restored playlist visible during a failed refresh and updates it after reconnect", async () => {
   render(<View />);
@@ -104,13 +105,46 @@ it("ignores an updater retained by the previous account", async () => {
   act(() => previousUpdater([]));
   expect(screen.getByText("Account B mix")).toBeTruthy();
 });
-it("defers a hidden playlist read until the tab or picker opens", async () => {
+it("defers playlist network validation until the tab or picker opens", async () => {
   const view = render(<View enabled={false} />);
   expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
   await view.rerenderAsync(<View enabled />);
   await screen.findByText("Learning mix");
   expect(podcastApi.getPlaylists).toHaveBeenCalledTimes(1);
 });
+it.each([false, true])(
+  "restores a hidden playlist before tab entry (offline=%s) without starting a network read",
+  async (offline) => {
+    render(<View />);
+    await screen.findByText("Learning mix");
+    await waitFor(async () => expect((await storage.usage()).entries).toBe(1));
+    await cleanupAsync();
+    mockCache.dispose();
+    mockCache = new ClientReadCache(storage);
+    mockCache.setScope("account-a");
+    onlineManager.setOnline(!offline);
+    jest.mocked(podcastApi.getPlaylists).mockClear();
+    const view = render(<View enabled={false} />);
+    await screen.findByText("Learning mix");
+    expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
+    view.rerender(<View enabled />);
+    expect(screen.getByText("Learning mix")).toBeTruthy();
+    expect(model.loading).toBe(false);
+    expect(screen.queryByText("loading")).toBeNull();
+    await act(async () => {});
+  },
+);
+
+it("leaves a hidden cache miss silent and loads normally when selected", async () => {
+  const view = render(<View enabled={false} />);
+  await act(async () => {});
+  expect(model.loadFailed).toBe(false);
+  expect(model.loading).toBe(false);
+  expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
+  view.rerender(<View enabled />);
+  await screen.findByText("Learning mix");
+});
+
 it("withdraws denied playlists without an automatic retry loop", async () => {
   const view = render(<View />);
   await screen.findByText("Learning mix");

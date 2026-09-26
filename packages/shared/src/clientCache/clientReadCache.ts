@@ -40,6 +40,7 @@ interface Flight {
   cached?: CacheReadResult<unknown>;
   promise: Promise<CacheReadResult<unknown>>;
   force: boolean;
+  cacheOnly: boolean;
   consumers: number;
   failure?: CacheReadError;
 }
@@ -379,9 +380,12 @@ export class ClientReadCache {
     const scope = this.scope;
     const epoch = this.epoch;
     const key = createCacheKey(resource);
-    let flight = this.flights.get(key);
+    // A hidden disk lookup must neither suppress validation nor join its wait.
+    // Storage identity remains unchanged; only live flight ownership differs.
+    const flightKey = options.cacheOnly ? `cache-only:${key}` : key;
+    let flight = this.flights.get(flightKey);
     if (flight?.controller.signal.aborted) {
-      this.flights.delete(key);
+      this.flights.delete(flightKey);
       flight = undefined;
     }
     if (!flight) {
@@ -393,6 +397,7 @@ export class ClientReadCache {
         listeners: new Set(),
         promise: undefined as unknown as Promise<CacheReadResult<unknown>>,
         force: options.force ?? false,
+        cacheOnly: options.cacheOnly ?? false,
         consumers: 0,
       };
       const owner = flight;
@@ -400,9 +405,10 @@ export class ClientReadCache {
       owner.promise = Promise.resolve()
         .then(() => this.run(resource, scope, epoch, key, owner))
         .finally(() => {
-          if (this.flights.get(key) === owner) this.flights.delete(key);
+          if (this.flights.get(flightKey) === owner)
+            this.flights.delete(flightKey);
         });
-      this.flights.set(key, owner);
+      this.flights.set(flightKey, owner);
     } else if (options.force) {
       flight.force = true;
     }
@@ -664,6 +670,15 @@ export class ClientReadCache {
         flight.cached = result;
         for (const listener of flight.listeners) listener(result);
       };
+      if (flight.cacheOnly) {
+        // There is no network race in this mode. Allow the existing bounded
+        // storage wait to finish, including stale-but-displayable snapshots.
+        await abortable(restoration, flight.controller.signal);
+        check();
+        if (canDisplay()) return diskResult();
+        this.record(resource.domain, "miss");
+        throw new CacheReadError("unavailable");
+      }
       let timer!: ReturnType<typeof setTimeout>;
       try {
         await abortable(

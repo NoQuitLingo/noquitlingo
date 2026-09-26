@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type SetStateAction,
@@ -16,12 +17,17 @@ import { reconcilePodcastPlaylists } from "./podcastPlaylistState";
 
 const EMPTY: PodcastPlaylist[] = [];
 
-/** Legacy playlist commands remain domain-owned; display follows cache admission. */
+/** Legacy playlist commands remain domain-owned; display follows cache admission.
+ * Hidden tabs restore membership only, so an offline tab switch can reuse it. */
 export function useMobilePodcastPlaylists(enabled = true) {
   const cache = getMobileClientCache();
   const admission = useCacheAdmission(cache);
   const version = useRef(0);
   const denied = useRef(false);
+  const visible = useRef(enabled);
+  useLayoutEffect(() => {
+    visible.current = enabled;
+  }, [enabled]);
   const [snapshot, setSnapshot] = useState({
     admission,
     items: EMPTY,
@@ -47,8 +53,8 @@ export function useMobilePodcastPlaylists(enabled = true) {
   );
   const load = useCallback(
     async (force = false) => {
+      const cacheOnly = !visible.current;
       if (
-        !enabled ||
         !admission.scope ||
         cache.getAdmission() !== admission ||
         (denied.current && !force)
@@ -73,9 +79,12 @@ export function useMobilePodcastPlaylists(enabled = true) {
         }));
       };
       try {
-        publish(await getPlaylists({ onCached: publish, force }));
+        publish(await getPlaylists({ onCached: publish, force, cacheOnly }));
       } catch {
+        // A hidden disk miss is not a failed visible load. Selection owns live
+        // validation/recovery; never import legacy data or fetch while hidden.
         if (
+          cacheOnly ||
           requestVersion !== version.current ||
           cache.getAdmission() !== admission
         )
@@ -88,7 +97,7 @@ export function useMobilePodcastPlaylists(enabled = true) {
         }));
       }
     },
-    [admission, cache, enabled],
+    [admission, cache],
   );
   useEffect(() => {
     denied.current = false;
@@ -129,7 +138,7 @@ export function useMobilePodcastPlaylists(enabled = true) {
       focus();
       online();
     };
-  }, [admission, cache, load]);
+  }, [admission, cache, enabled, load]);
   return {
     playlists: current?.items ?? EMPTY,
     loading: enabled && !current?.loaded,

@@ -78,6 +78,7 @@ jest.mock("expo-router", () => ({
 jest.mock("@lumoralingo/shared", () => ({
   ...jest.requireActual("@lumoralingo/shared/hooks/usePodcast"),
   ...jest.requireActual("@lumoralingo/shared/hooks/useClientReadQuery"),
+  ...jest.requireActual("@lumoralingo/shared/hooks/useCacheAdmission"),
   ...jest.requireActual("@lumoralingo/shared/utils/podcastSearchInput"),
   ...jest.requireActual("@lumoralingo/shared/utils/actionFailureFeedback"),
 }));
@@ -90,6 +91,8 @@ jest.mock("@lumoralingo/api", () => ({
     getFavorites: jest.fn(),
     search: jest.fn(),
     getRecentlyPlayed: jest.fn(async () => []),
+    getPlaylists: jest.fn(),
+    getEpisodesBatch: jest.fn(async () => []),
   },
 }));
 jest.mock("@lumoralingo/store", () => ({
@@ -117,10 +120,6 @@ jest.mock("./recentlyPlayedQueries", () => ({
     refetch: mockRefetchRecent,
   }),
 }));
-jest.mock("./useMobilePodcastPlaylists", () => {
-  const state = { playlists: [], setPlaylists: jest.fn(), load: jest.fn() };
-  return { useMobilePodcastPlaylists: () => state };
-});
 jest.mock("./subscriptionQueries", () => ({
   useMobilePodcastSubscriptions: () => ({
     feeds: mockSubscriptionFeeds,
@@ -131,8 +130,11 @@ jest.mock("./subscriptionQueries", () => ({
 jest.mock("../../services/DownloadService", () => ({
   downloadService: { downloadEpisode: jest.fn() },
 }));
-jest.mock("../../utils/podcastPlaylists", () => ({
-  getPlaylists: async () => [],
+jest.mock("../../lib/mmkvStorage", () => ({
+  mobileStorageAsync: { getItem: async () => "true" },
+}));
+jest.mock("../../lib/persistenceScope", () => ({
+  resolveScopedPersistenceKey: async () => "scoped",
 }));
 jest.mock("../../utils/podcastFeedAccess", () => ({
   getPodcastFeedAccessCounts: async () => ({}),
@@ -179,11 +181,22 @@ jest.mock("./PodcastArtworkImage", () => ({ PodcastArtworkImage: () => null }));
 jest.mock("./PodcastDownloadTaskRow", () => ({
   PodcastDownloadTaskRow: () => null,
 }));
-jest.mock("./usePodcastPlaylistCovers", () => {
-  const covers = {};
-  return { usePodcastPlaylistCovers: () => covers };
+jest.mock("./PodcastPlaylistList", () => {
+  const { Text, View } = require("react-native");
+  return {
+    PodcastPlaylistList: ({
+      playlists,
+    }: {
+      playlists: { id: string; name: string }[];
+    }) => (
+      <View>
+        {playlists.map((playlist) => (
+          <Text key={playlist.id}>{playlist.name}</Text>
+        ))}
+      </View>
+    ),
+  };
 });
-jest.mock("./PodcastPlaylistList", () => ({ PodcastPlaylistList: () => null }));
 jest.mock("./PodcastPlaylistModal", () => ({
   PodcastPlaylistModal: () => null,
 }));
@@ -234,6 +247,16 @@ beforeEach(() => {
       { title: "Trending show", rss_url: "https://example.test/feed" },
     ] as never);
   jest.mocked(podcastApi.getCategories).mockResolvedValue([]);
+  jest.mocked(podcastApi.getPlaylists).mockResolvedValue([
+    {
+      id: "learning",
+      name: "Learning mix",
+      is_default: false,
+      created_at: "2026-09-01",
+      updated_at: "2026-09-01",
+      items: [{ episode_id: 42, added_at: "2026-09-01" }],
+    },
+  ]);
   jest
     .mocked(podcastApi.search)
     .mockResolvedValue([
@@ -283,6 +306,50 @@ it.each([
 
     renderHome();
     await waitFor(() => expect(screen.getByText(title)).toBeTruthy());
+  },
+);
+
+it.each([false, true])(
+  "opens restored playlists on the first tab-switch frame after restart (offline=%s)",
+  async (offline) => {
+    mockParams.tab = "playlists";
+    renderHome();
+    await screen.findByText("Learning mix");
+    await waitFor(async () =>
+      expect((await mockStorage.usage()).entries).toBe(2),
+    );
+    await cleanupAsync();
+    client.clear();
+    mockCache.dispose();
+    // Stale membership and episode metadata may display but must not cause
+    // hidden network validation, even if connectivity is available.
+    mockCache = new ClientReadCache(mockStorage, {
+      now: () => Date.now() + 6 * 60_000,
+    });
+    mockCache.setScope("account-a");
+    client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    });
+    mockParams.tab = "library";
+    mockSubscriptionsLoaded = true;
+    onlineManager.setOnline(!offline);
+    jest.mocked(podcastApi.getPlaylists).mockClear();
+    jest.mocked(podcastApi.getEpisodesBatch).mockClear();
+    renderHome();
+    await act(async () => {});
+    expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
+    expect(podcastApi.getEpisodesBatch).not.toHaveBeenCalled();
+
+    selectTab("playlists");
+    // No findBy/waitFor here: the selection itself must expose the saved list,
+    // not a spinner that disappears after a second asynchronous disk read.
+    expect(screen.getByText("Learning mix")).toBeTruthy();
+    expect(screen.queryAllByRole("progressbar")).toHaveLength(0);
+    await act(async () => {});
+    if (offline) {
+      expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
+      expect(podcastApi.getEpisodesBatch).not.toHaveBeenCalled();
+    }
   },
 );
 

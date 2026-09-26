@@ -764,14 +764,19 @@ async def test_podcast_continue_skips_finished_progress_without_duration(db_sess
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("has_episode_artwork", [False, True])
+@pytest.mark.parametrize(
+    ("has_feed_artwork", "has_episode_artwork"),
+    [(True, False), (True, True), (False, True), (False, False)],
+)
 async def test_podcast_continue_uses_cacheable_artwork_identity(
-    db_session, has_episode_artwork
+    db_session, has_feed_artwork, has_episode_artwork
 ):
     feed = PodcastFeed(
         rss_url="https://example.com/podcast-cover.xml",
         title="Cover Feed",
-        image_url="https://cdn.example.com/feed-large.jpg",
+        image_url="https://cdn.example.com/feed-large.jpg"
+        if has_feed_artwork
+        else None,
     )
     episode = PodcastEpisode(
         feed=feed,
@@ -804,12 +809,15 @@ async def test_podcast_continue_uses_cacheable_artwork_identity(
     item = await _build_podcast_continue_item(db_session, "u1")
 
     assert item is not None
-    artwork_scope, artwork_id = (
-        ("episode", episode.id) if has_episode_artwork else ("feed", feed.id)
-    )
-    assert item["cover_image_url"] == (
-        f"/api/podcast/{artwork_scope}/{artwork_id}/artwork?variant=thumb"
-    )
+    # Home must share the Library feed identity even if the episode advertises
+    # artwork: that URL can fail and yield non-persistable feed fallback bytes.
+    if has_feed_artwork:
+        expected_cover = f"/api/podcast/feed/{feed.id}/artwork?variant=thumb"
+    elif has_episode_artwork:
+        expected_cover = f"/api/podcast/episode/{episode.id}/artwork?variant=thumb"
+    else:
+        expected_cover = None
+    assert item["cover_image_url"] == expected_cover
 
 
 @pytest.mark.asyncio
