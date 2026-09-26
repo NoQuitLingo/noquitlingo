@@ -11,6 +11,7 @@ import {
 import { createThemedStyles } from "../../theme/mobileTheme";
 type PodcastArtworkImageProps = {
   uri?: string | null;
+  cacheOnly?: boolean;
   uris?: readonly (string | null | undefined)[];
   className?: string;
   style?: ImageProps["style"];
@@ -44,6 +45,7 @@ const cleanUri = (value?: string | null) => {
 export function PodcastArtworkImage({
   uri,
   uris,
+  cacheOnly,
   className,
   style,
   contentFit = "cover",
@@ -110,6 +112,7 @@ export function PodcastArtworkImage({
       testID="podcast-artwork-frame"
     >
       <CachedCoverImage
+        cacheOnly={cacheOnly}
         contentFit={contentFit}
         onError={() => {
           if (

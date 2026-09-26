@@ -259,6 +259,20 @@ quota, file leases, storage deadlines and invalidation owner. Its flight is sepa
 from a normal read so it cannot suppress a real download or join its network wait;
 a matching denial or clear cancels both modes. Cache-only reads never renew age or
 authentication admission. Consumers must still retire displayed leases on denial.
+`useMediaReadModel` also accepts this mode for mounted neighboring cards: a miss
+or storage failure stays idle without a native remote fallback or a failed-URL
+notification. An unavailable hidden file gets one idle disk-only retry so cold
+native queue contention does not strand it until selection; retirement cancels
+the retry, and a second miss never starts polling. Changing to an ordinary read validates stale bytes while preserving
+an already-held file lease and source; read mode is not media identity.
+
+A media write's UI deadline does not prove that native publication failed. Keep
+its original completion owner: temporarily quarantine uncertain writes, then
+resume disk reads when all overlapping writes are known to have settled
+successfully. Never release another failed write/clear's quarantine; actual
+rejections and timed-out authoritative withdrawals still fail closed. Waiting
+readers retain the same bounded deadline, generations, and admission fences.
+Do not clear healthy media files merely to recover a late successful commit.
 
 File and index publication must be atomic. Repair removes orphaned index rows,
 orphaned files, and abandoned temporary files without crossing the owned root.

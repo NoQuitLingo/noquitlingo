@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useCacheAdmission } from "./useCacheAdmission";
 import {
   CacheReadError,
@@ -24,10 +30,18 @@ export function useMediaReadModel(options: {
   fallbackUri: string | null;
   /** Admits cold reads; does not replace an already-held warm cover. */
   enabled?: boolean;
+  /** Restore local files without network/fallbacks; a miss stays idle. */
+  cacheOnly?: boolean;
   /** Credential-free cover descriptor; omitted for full-size page images. */
   warmKey?: string | null;
 }) {
-  const { cache, fallbackUri, enabled = true, warmKey } = options;
+  const {
+    cache,
+    fallbackUri,
+    enabled = true,
+    cacheOnly = false,
+    warmKey,
+  } = options;
   const displayMs = cache.limits?.displayMs ?? MEDIA_CACHE_LIMITS.displayMs;
   const admissionSnapshot = useCacheAdmission(cache);
   const { scope, epoch } = admissionSnapshot;
@@ -37,6 +51,10 @@ export function useMediaReadModel(options: {
     options.identity,
     warmKey ?? null,
   ]);
+  const restoreOnly = useRef(cacheOnly);
+  useLayoutEffect(() => {
+    restoreOnly.current = cacheOnly;
+  }, [cacheOnly]);
   const admission = useRef(enabled);
   admission.current = enabled;
   const currentIdentity = useRef(identity);
@@ -54,23 +72,32 @@ export function useMediaReadModel(options: {
   const denied = useRef<string | null>(null);
   const resourceKey = useRef<string | null>(null);
   const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hiddenRetry = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const mounted = useRef(false);
   const decodeRetries = useRef(0);
-  const runRef = useRef<(force?: boolean) => Promise<void>>(
-    async () => undefined,
-  );
+  const runRef = useRef<
+    (force?: boolean, retryHidden?: boolean) => Promise<void>
+  >(async () => undefined);
   const release = useCallback(() => {
+    clearTimeout(hiddenRetry.current);
+    hiddenRetry.current = undefined;
     if (expiry.current) clearTimeout(expiry.current);
     expiry.current = undefined;
     held.current?.file?.release();
     held.current = null;
   }, []);
   const run = useCallback(
-    async (force = false) => {
+    async (force = false, retryHidden = true) => {
+      clearTimeout(hiddenRetry.current);
+      hiddenRetry.current = undefined;
       if (!scope || !mounted.current || (!force && denied.current === identity))
         return;
       if (force) denied.current = null;
       controller.current?.abort();
+      const cacheOnly = restoreOnly.current;
+      const fallback = cacheOnly ? null : fallbackUri;
       const active = new AbortController();
       controller.current = active;
       const current = () =>
@@ -79,6 +106,14 @@ export function useMediaReadModel(options: {
         !active.signal.aborted &&
         currentIdentity.current === identity &&
         cache.getAdmission() === admissionSnapshot;
+      const retryRestoration = () => {
+        if (cacheOnly && retryHidden && current() && !held.current?.file) {
+          hiddenRetry.current = setTimeout(() => {
+            if (current() && restoreOnly.current)
+              void runRef.current(false, false);
+          }, 750);
+        }
+      };
       const accept = (result: MediaReadResult) => {
         if (!current()) {
           result.file?.release();
@@ -93,9 +128,9 @@ export function useMediaReadModel(options: {
         held.current = result;
         setState({
           identity,
-          uri: result.file?.uri ?? fallbackUri,
+          uri: result.file?.uri ?? fallback,
           ...(result.transient ? { transient: true } : {}),
-          status: "ready",
+          status: !result.file && cacheOnly ? "idle" : "ready",
         });
         if (
           result.file &&
@@ -156,17 +191,19 @@ export function useMediaReadModel(options: {
             if (warmKey) cache.warm?.remove(warmKey);
             setState({
               identity,
-              uri: fallbackUri,
-              status: fallbackUri ? "ready" : "unavailable",
+              uri: fallback,
+              status: cacheOnly ? "idle" : fallback ? "ready" : "unavailable",
             });
             return;
           }
           const result = await cache.read(resource, {
             signal: active.signal,
             force,
+            cacheOnly,
             onCached: accept,
           });
           accept(result);
+          if (!result.file) retryRestoration();
           return;
         } catch (error) {
           if (!current()) return;
@@ -199,9 +236,10 @@ export function useMediaReadModel(options: {
           release();
           setState({
             identity,
-            uri: fallbackUri,
-            status: fallbackUri ? "ready" : "unavailable",
+            uri: fallback,
+            status: cacheOnly ? "idle" : fallback ? "ready" : "unavailable",
           });
+          retryRestoration();
           return;
         }
       }
@@ -263,12 +301,18 @@ export function useMediaReadModel(options: {
   // subscription, expiry timer and view lease owned by media identity alone.
   useEffect(() => {
     void run();
-  }, [enabled, run]);
+  }, [enabled, cacheOnly, run]);
   const failed = useCallback(() => {
     if (currentIdentity.current !== identity) return false;
     const local = !!held.current?.file;
     if (warmKey) cache.warm?.remove(warmKey);
     release();
+    // A hidden decode failure cannot download a replacement and must not spend
+    // the visible owner's one repair attempt on rereading the same bad file.
+    if (restoreOnly.current) {
+      setState({ identity, uri: null, status: "idle" });
+      return false;
+    }
     if (local && decodeRetries.current++ === 0) {
       void runRef.current(true);
       return true;

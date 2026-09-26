@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { authService } from "@lumoralingo/api";
+import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { readMobilePodcastLibraryEpisodes } from "./libraryQueries";
 
 import { getMobileClientCache } from "../../lib/mobileClientCache";
@@ -23,7 +24,7 @@ const EMPTY_ITEMS = new Map<number, PodcastPlaylistCoverBatchItem | null>();
 
 export function usePodcastPlaylistCovers(
   playlists: PodcastPlaylist[],
-  enabled = true,
+  mode: "online" | "cache-only" | "disabled" = "online",
 ): Record<string, string[]> {
   const cache = getMobileClientCache();
   const admission = useSyncExternalStore(
@@ -36,8 +37,6 @@ export function usePodcastPlaylistCovers(
   }));
   const itemsByEpisodeId =
     loaded.admission === admission ? loaded.items : EMPTY_ITEMS;
-  const itemsRef = useRef(itemsByEpisodeId);
-  itemsRef.current = itemsByEpisodeId;
   const generation = useRef(0);
   useEffect(
     () =>
@@ -59,13 +58,14 @@ export function usePodcastPlaylistCovers(
   const coverPlaylists = useMemo(() => playlists, [coverDataKey]);
 
   useEffect(() => {
-    if (!enabled || !admission.scope) return;
-    const missingEpisodeIds = getPodcastPlaylistCoverEpisodeIds(
-      coverPlaylists,
-    ).filter((episodeId) => !itemsRef.current.has(episodeId));
-    if (missingEpisodeIds.length === 0) return;
+    if (mode === "disabled" || !admission.scope) return;
+    // Restore the same batch while hidden; selection still validates it even
+    // when disk already supplied every cover URL.
+    const episodeIds = getPodcastPlaylistCoverEpisodeIds(coverPlaylists);
+    if (episodeIds.length === 0) return;
 
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const started = generation.current;
     const isCurrentRuntime = authService.captureRuntimeGuard();
     const publish = (items: PodcastPlaylistCoverBatchItem[]) => {
@@ -80,30 +80,51 @@ export function usePodcastPlaylistCovers(
         const next = new Map(
           current.admission === admission ? current.items : EMPTY_ITEMS,
         );
-        missingEpisodeIds.forEach((episodeId) => next.set(episodeId, null));
+        episodeIds.forEach((episodeId) => next.set(episodeId, null));
         items.forEach((item) => next.set(item.episode.id, item));
         return { admission, items: next };
       });
     };
-    void (async () => {
+    const restore = async (retry = true): Promise<void> => {
       try {
-        const result = await readMobilePodcastLibraryEpisodes(
-          missingEpisodeIds,
-          {
-            onCached: (cached) => publish(cached.data),
-          },
-        );
+        const result = await readMobilePodcastLibraryEpisodes(episodeIds, {
+          cacheOnly: mode === "cache-only",
+          onCached: (cached) => publish(cached.data),
+        });
         publish(result.data);
-      } catch {
-        // Optional artwork must not block choosing or opening a playlist.
+      } catch (error) {
+        // Cold native rendering can exhaust the first disk admission budget.
+        // Give the queue one idle retry, including offline, not a polling loop.
+        if (
+          retry &&
+          mode === "cache-only" &&
+          error instanceof CacheReadError &&
+          error.code === "unavailable" &&
+          !cancelled &&
+          started === generation.current &&
+          isCurrentRuntime() &&
+          cache.getAdmission() === admission
+        ) {
+          retryTimer = setTimeout(() => {
+            if (
+              !cancelled &&
+              started === generation.current &&
+              isCurrentRuntime() &&
+              cache.getAdmission() === admission
+            )
+              void restore(false);
+          }, 750);
+        }
       }
-    })();
+    };
+    void restore();
 
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
     };
     // Publishing disk metadata must not cancel its pending online validation.
-  }, [admission, cache, coverPlaylists, enabled]);
+  }, [admission, cache, coverPlaylists, mode]);
 
   return useMemo(
     () =>

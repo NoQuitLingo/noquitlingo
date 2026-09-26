@@ -12,7 +12,6 @@ import {
   type CacheResource,
 } from "@lumoralingo/shared/client-cache";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
-import { createMobilePodcastPlaylistsResource } from "../../utils/podcastPlaylists";
 import { loadOnlinePodcastPreview } from "./podcastReadNetwork";
 import type { PodcastTopTab } from "./podcastHomeHelpers";
 
@@ -25,6 +24,7 @@ export function usePodcastLibraryPrewarm(
   activeTab: PodcastTopTab,
   enabled: boolean,
   playlistPickerOpen: boolean,
+  prewarmPlaylists: (signal: AbortSignal) => Promise<void>,
 ) {
   const cache = getMobileClientCache();
   const admission = useCacheAdmission(cache);
@@ -53,9 +53,14 @@ export function usePodcastLibraryPrewarm(
         const owner = new AbortController();
         controller = owner;
         timer = setTimeout(() => {
-          const resources: CacheResource<unknown>[] = [];
+          const tasks: Array<() => Promise<unknown>> = [];
+          const enqueue = (resource: CacheResource<unknown>) => {
+            tasks.push(() =>
+              cache.prefetch(resource, { signal: owner.signal }),
+            );
+          };
           if (activeTab !== "favorites" && activeTab !== "downloads")
-            resources.push(
+            enqueue(
               podcastFavoritesResource(
                 () =>
                   loadOnlinePodcastPreview(() =>
@@ -65,27 +70,30 @@ export function usePodcastLibraryPrewarm(
               ),
             );
           if (activeTab !== "playlists" && !playlistPickerOpen)
-            resources.push(createMobilePodcastPlaylistsResource());
+            tasks.push(() => prewarmPlaylists(owner.signal));
           if (activeTab !== "library")
-            resources.push(podcastRecentResource(authFetch, locale));
-          if (activeTab !== "search")
-            resources.push(
+            enqueue(podcastRecentResource(authFetch, locale));
+          if (activeTab !== "search") {
+            enqueue(
               podcastCategoriesResource(
                 () =>
                   loadOnlinePodcastPreview(() => podcastApi.getCategories()),
                 locale,
               ),
+            );
+            enqueue(
               podcastTrendingResource(
                 () =>
                   loadOnlinePodcastPreview(() => podcastApi.getTrending(100)),
                 { locale, limit: 100 },
               ),
             );
+          }
           void (async () => {
-            for (const resource of resources) {
+            for (const task of tasks) {
               if (!eligible() || owner.signal.aborted) return;
               try {
-                await cache.prefetch(resource, { signal: owner.signal });
+                await task();
               } catch {
                 // Best effort; a later focus/reconnect can try again. Denials
                 // remain latched and user-facing reads own recovery feedback.
@@ -123,6 +131,14 @@ export function usePodcastLibraryPrewarm(
         offFocus();
         offOnline();
       };
-    }, [activeTab, admission, cache, enabled, locale, playlistPickerOpen]),
+    }, [
+      activeTab,
+      admission,
+      cache,
+      enabled,
+      locale,
+      playlistPickerOpen,
+      prewarmPlaylists,
+    ]),
   );
 }

@@ -4,6 +4,8 @@ import { useMobileCachedImage } from "../hooks/useMobileCachedImage";
 
 type Props = ImageProps & {
   version?: string | number;
+  /** Hidden neighboring cards may restore files, never download/fallback. */
+  cacheOnly?: boolean;
   /** Native display or terminal unavailability; not a provider-fallback signal. */
   onSettled?: () => void;
 };
@@ -11,12 +13,19 @@ type Props = ImageProps & {
 function RemoteCover({
   source,
   version,
+  cacheOnly,
   onError,
   onDisplay,
   onSettled,
   ...props
 }: Omit<Props, "source"> & { source: ImageSource & { uri: string } }) {
-  const model = useMobileCachedImage(source.uri, version);
+  const model = useMobileCachedImage(
+    source.uri,
+    version,
+    "covers",
+    true,
+    cacheOnly,
+  );
   const handlers = useRef({ onError, onSettled });
   useEffect(() => {
     handlers.current = { onError, onSettled };
@@ -70,6 +79,7 @@ function RemoteCover({
 export function CachedCoverImage({
   source,
   version,
+  cacheOnly,
   onSettled,
   onDisplay,
   onError,
@@ -89,6 +99,7 @@ export function CachedCoverImage({
         {...props}
         source={{ ...image, uri: image.uri }}
         version={version}
+        cacheOnly={cacheOnly}
         onDisplay={onDisplay}
         onError={onError}
         onSettled={onSettled}

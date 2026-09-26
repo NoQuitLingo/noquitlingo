@@ -135,6 +135,17 @@ export async function getPlaylists(
   return displayPlaylists(result.data);
 }
 
+/** The hub's serial warmer uses the same display projection as foreground reads. */
+export async function prewarmPlaylists(
+  signal: AbortSignal,
+): Promise<PodcastPlaylist[]> {
+  const result = await getMobileClientCache().prefetch(
+    createMobilePodcastPlaylistsResource(),
+    { signal },
+  );
+  return displayPlaylists(result.data);
+}
+
 export async function getPlaylistById(
   playlistId: string,
   options: {

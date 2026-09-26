@@ -468,20 +468,19 @@ export function PodcastHomeScreen() {
     Record<number, boolean>
   >({});
   const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
+  const playlistsActive = activeTab === "playlists" || playlistModalOpen;
   const {
     playlists,
     setPlaylists,
     load: loadPlaylists,
+    prewarm: prewarmPlaylists,
     loading: playlistsLoading,
     loadFailed: playlistsLoadFailed,
-  } = useMobilePodcastPlaylists(
-    Boolean(downloadScopeKey) &&
-      (activeTab === "playlists" || playlistModalOpen),
-  );
+  } = useMobilePodcastPlaylists(Boolean(downloadScopeKey) && playlistsActive);
   const playlistLoadVersion = useRef(0);
   const playlistCoverImageUrls = usePodcastPlaylistCovers(
     playlists,
-    activeTab === "playlists" || playlistModalOpen,
+    playlistsActive ? "online" : "cache-only",
   );
   const [createOpen, setCreateOpen] = useState(false);
   const [playlistTargetEpisodeId, setPlaylistTargetEpisodeId] = useState<
@@ -512,10 +511,11 @@ export function PodcastHomeScreen() {
       !libraryLoading &&
       !recentlyPlayedLoading &&
       !favoritesLoading &&
-      !playlistsLoading &&
+      (!playlistsActive || !playlistsLoading) &&
       !discoveryLoading &&
       !isResolvingRssFeed,
     playlistModalOpen,
+    prewarmPlaylists,
   );
   const [downloadCoverImageByEpisodeId, setDownloadCoverImageByEpisodeId] =
     useState<Record<number, string>>({});
@@ -2290,6 +2290,7 @@ export function PodcastHomeScreen() {
             <PodcastPlaylistList
               playlists={playlists}
               coverImageUrls={playlistCoverImageUrls}
+              coverCacheOnly={activeTab !== "playlists"}
               contentContainerStyle={themedStyles.libraryListContent}
               onDeletePlaylist={handleDeletePlaylist}
             />
@@ -2297,6 +2298,7 @@ export function PodcastHomeScreen() {
         </View>
       ),
       [
+        activeTab,
         formatter,
         handleDeletePlaylist,
         playlistCoverImageUrls,

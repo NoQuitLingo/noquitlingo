@@ -208,6 +208,15 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8081/json/version"
 
 Use the `webSocketDebuggerUrl` when a custom CDP probe is needed.
 
+Before wrapping runtime methods in an evaluated probe, smoke-test closure capture
+in that exact evaluator without I/O. An observed Android/Hermes debugger evaluation
+made closures created by `for (const key of keys)` all capture the final key.
+Use a parameterized wrapper factory or `keys.forEach((key) => ...)`, and verify
+that each wrapper forwards to its original method with unchanged arguments.
+This is especially important for storage: a misrouted read probe can invoke an
+invalidation instead. Keep a complete teardown, stop on unexpected behavior, and
+exclude faulty-probe runs from acceptance evidence.
+
 ## 5. Capture Console Fallback
 
 ```powershell

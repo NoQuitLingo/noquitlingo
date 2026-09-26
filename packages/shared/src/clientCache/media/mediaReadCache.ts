@@ -227,13 +227,41 @@ export class MediaReadCache {
     }
     return succeeded;
   }
+  /** A caller timeout is not a failed native commit. Keep this operation's
+   * actual completion and every overlapping block; never clear healthy files
+   * or release another failed/uncertain writer merely because this one settled. */
+  private settleUncertainWrite(scope: string, completion: Promise<unknown>) {
+    const previous = this.blocked.has(scope) ? this.blocked.get(scope) : true;
+    const settled = Promise.all([
+      previous,
+      completion.then(
+        () => true,
+        () => false,
+      ),
+    ]).then(
+      ([previousSucceeded, writeSucceeded]) =>
+        previousSucceeded === true && writeSucceeded,
+    );
+    this.blocked.set(scope, settled);
+    void settled.then((succeeded) => {
+      if (this.blocked.get(scope) !== settled) return;
+      if (succeeded) this.blocked.delete(scope);
+      else this.blocked.set(scope, null);
+    });
+  }
   private async afterClearing<T>(
     scope: string,
     signal: AbortSignal,
     check: () => void,
     admit: (cleared: boolean) => T | Promise<T>,
+    waitForWrites = false,
   ): Promise<T> {
-    let invalidation = this.clearing.get(scope);
+    // Disk-only restoration can briefly wait for known native completion.
+    // Ordinary reads must still reach live transport if a write is hung.
+    const pending = () =>
+      this.clearing.get(scope) ??
+      (waitForWrites ? this.blocked.get(scope) : undefined);
+    let invalidation = pending();
     if (!invalidation) return admit(true);
     let expired = false;
     let timer!: ReturnType<typeof setTimeout>;
@@ -253,7 +281,7 @@ export class MediaReadCache {
       while (invalidation && !expired) {
         await Promise.race([invalidation, interrupted]);
         check();
-        invalidation = this.clearing.get(scope);
+        invalidation = pending();
       }
       // Admit synchronously after checking the tail: yielding back to a caller
       // here would let a new no-store clear turn healthy storage into a skip.
@@ -403,6 +431,7 @@ export class MediaReadCache {
         check,
         (cleared) =>
           cleared && !this.blocked.has(scope) ? readStorage() : null,
+        flight.cacheOnly,
       );
       if (snapshot) {
         generation = snapshot.generation;
@@ -550,6 +579,7 @@ export class MediaReadCache {
       const now = this.now();
       if (generation !== undefined) {
         let writeSettled = false;
+        let writeCompletion: Promise<unknown> | undefined;
         try {
           const metadata = {
             scope,
@@ -576,7 +606,7 @@ export class MediaReadCache {
             check,
             (cleared) => {
               if (!cleared || this.blocked.has(scope)) return null;
-              return this.operation(
+              const operation = this.operation(
                 () => {
                   check();
                   return response.status === "modified"
@@ -595,6 +625,8 @@ export class MediaReadCache {
                 undefined,
                 flight.controller.signal,
               );
+              writeCompletion = operation.completion;
+              return operation;
             },
           );
           writeSettled = true;
@@ -667,8 +699,14 @@ export class MediaReadCache {
           if (error instanceof CacheReadError) throw error;
           // Queue refusal cannot produce a late write; a failed follow-up read
           // cannot make an already-settled commit's outcome unknown either.
-          if (!writeSettled && !(error instanceof CacheStorageNotStartedError))
-            this.blocked.set(scope, null);
+          if (
+            !writeSettled &&
+            !(error instanceof CacheStorageNotStartedError)
+          ) {
+            if (writeCompletion)
+              this.settleUncertainWrite(scope, writeCompletion);
+            else this.blocked.set(scope, null);
+          }
         }
       }
       check();

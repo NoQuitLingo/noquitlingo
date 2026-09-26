@@ -117,6 +117,125 @@ function harness() {
   };
 }
 
+it("recovers cached covers after a late successful write without clearing files", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  (
+    await h.cache.read({ key: key(0), fetch: async () => response() })
+  ).file?.release();
+  const entered = deferred<void>();
+  const gate = deferred<void>();
+  const commit = h.index.commit;
+  h.index.commit = async (...args) => {
+    entered.resolve();
+    await gate.promise;
+    return commit(...args);
+  };
+  const writing = h.cache.read({ key: key(1), fetch: async () => response() });
+  await entered.promise;
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect((await writing).file).toBeNull();
+  const invalidate = vi.spyOn(h.storage, "invalidate");
+  const fetch = vi.fn(async () => response());
+  let restored = false;
+  const waiting = h.cache
+    .read({ key: key(0), fetch }, { cacheOnly: true })
+    .then((result) => {
+      restored = true;
+      return result;
+    });
+  await vi.advanceTimersByTimeAsync(100);
+  expect(restored).toBe(false);
+  gate.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  const cached = await waiting;
+  expect(cached.file).not.toBeNull();
+  cached.file?.release();
+  const late = await h.cache.read({ key: key(1), fetch }, { cacheOnly: true });
+  expect(late.file).not.toBeNull();
+  late.file?.release();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(invalidate).not.toHaveBeenCalled();
+  expect(h.entries.size).toBe(2);
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each([false, true])(
+  "keeps every overlapping late write fenced until completion (second fails=%s)",
+  async (fails) => {
+    vi.useFakeTimers();
+    const h = harness();
+    (
+      await h.cache.read({ key: key(0), fetch: async () => response() })
+    ).file?.release();
+    const gates = [deferred<void>(), deferred<void>()];
+    const commit = h.storage.commit;
+    h.storage.commit = vi.fn(async (...args) => {
+      const index = args[0].key === key(1) ? 0 : 1;
+      await gates[index].promise;
+      if (fails && index === 1) throw new Error("storage unavailable");
+      return commit(...args);
+    });
+    const writing = [1, 2].map((id) =>
+      h.cache.read({ key: key(id), fetch: async () => response() }),
+    );
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(
+      (await Promise.all(writing)).every((result) => result.file === null),
+    ).toBe(true);
+    const fetch = vi.fn(async () => response());
+    let restored = false;
+    const waiting = h.cache
+      .read({ key: key(0), fetch }, { cacheOnly: true })
+      .then((result) => {
+        restored = true;
+        return result;
+      });
+    gates[0].resolve();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(restored).toBe(false);
+    gates[1].resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    const result = await waiting;
+    expect(Boolean(result.file)).toBe(!fails);
+    result.file?.release();
+    expect(fetch).not.toHaveBeenCalled();
+    h.cache.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
+
+it("does not release a failed clear when an older timed-out write later succeeds", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const entered = deferred<void>();
+  const gate = deferred<void>();
+  const commit = h.storage.commit;
+  h.storage.commit = async (...args) => {
+    entered.resolve();
+    await gate.promise;
+    return commit(...args);
+  };
+  const writing = h.cache.read({ key: key(1), fetch: async () => response() });
+  await entered.promise;
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect((await writing).file).toBeNull();
+  vi.spyOn(h.storage, "invalidate").mockRejectedValueOnce(
+    new Error("clear unavailable"),
+  );
+  expect(await h.cache.invalidateScope("alice")).toBe(false);
+  gate.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  const fetch = vi.fn(async () => response());
+  expect(
+    (await h.cache.read({ key: key(1), fetch }, { cacheOnly: true })).file,
+  ).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it("returns a cache-only miss without fetching or committing", async () => {
   const h = harness();
   const fetch = vi.fn(async () => response());
@@ -413,7 +532,7 @@ it("keeps a timed-out no-store withdrawal quarantined after its late completion"
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it("retains an uncertain write's quarantine when an overlapping no-store key clear succeeds", async () => {
+it("releases only the settled write's quarantine after an overlapping no-store key clear succeeds", async () => {
   vi.useFakeTimers();
   const h = harness();
   const fetchEntered = deferred<void>();
@@ -444,8 +563,10 @@ it("retains an uncertain write's quarantine when an overlapping no-store key cle
   expect((await noStore).file).toBeNull();
   expect(h.entries.has(`alice:${key(1)}`)).toBe(true);
   const fetch = vi.fn(async () => response());
-  expect((await h.cache.read({ key: key(1), fetch })).file).toBeNull();
-  expect(fetch).toHaveBeenCalledOnce();
+  const retained = await h.cache.read({ key: key(1), fetch });
+  expect(retained.file).not.toBeNull();
+  retained.file?.release();
+  expect(fetch).not.toHaveBeenCalled();
   expect(h.commit).toHaveBeenCalledOnce();
   expect(await h.cache.invalidateScope("alice")).toBe(true);
   expect(h.entries.size).toBe(0);

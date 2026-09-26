@@ -108,6 +108,57 @@ it("does not race a recycled row cache lookup with a native remote request", () 
   expect(screen.getByTestId("cover").props.source).toBeNull();
 });
 
+it("keeps a hidden disk miss silent and admits the image normally on selection", async () => {
+  const onError = vi.fn();
+  fixture.read.mockResolvedValueOnce({ ...cached(), file: null });
+  const view = render(
+    <CachedCoverImage
+      testID="cover"
+      source={publicArtworkUri}
+      cacheOnly
+      onError={onError}
+    />,
+  );
+  await waitFor(() => expect(fixture.read).toHaveBeenCalledOnce());
+  expect(fixture.read).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ cacheOnly: true }),
+  );
+  expect(screen.getByTestId("cover").props.source).toBeNull();
+  expect(onError).not.toHaveBeenCalled();
+  fixture.read.mockResolvedValueOnce(cached());
+  view.rerender(
+    <CachedCoverImage
+      testID="cover"
+      source={publicArtworkUri}
+      onError={onError}
+    />,
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+  );
+  expect(fixture.read).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ cacheOnly: false }),
+  );
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("restores a hidden file without clearing its native source when selected", async () => {
+  fixture.read.mockResolvedValueOnce(cached());
+  const view = render(
+    <CachedCoverImage testID="cover" source={publicArtworkUri} cacheOnly />,
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+  );
+  const source = screen.getByTestId("cover").props.source;
+  view.rerender(<CachedCoverImage testID="cover" source={publicArtworkUri} />);
+  expect(screen.getByTestId("cover").props.source).toEqual(source);
+  expect(fixture.read).toHaveBeenCalledOnce();
+  expect(release).not.toHaveBeenCalled();
+});
+
 it("uses the scoped file for public backend podcast artwork", async () => {
   fixture.read.mockResolvedValue(cached());
   render(<CachedCoverImage testID="cover" source={backendPodcastArtworkUri} />);

@@ -50,9 +50,11 @@ const flush = async () => {
 function View({
   enabled = true,
   warmKey,
+  cacheOnly = false,
 }: {
   enabled?: boolean;
   warmKey?: string;
+  cacheOnly?: boolean;
 }) {
   model = useMediaReadModel({
     cache,
@@ -61,6 +63,7 @@ function View({
     fallbackUri: "https://backend.test/cover",
     enabled,
     warmKey,
+    cacheOnly,
   });
   return <img src={model.data.uri ?? undefined} />;
 }
@@ -106,6 +109,125 @@ afterEach(async () => {
   cache.warm.clear();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+it.each(["miss", "failure", "unsupported"])(
+  "keeps a cache-only %s silent without a remote fallback, then loads when selected",
+  async (reason) => {
+    if (reason === "miss")
+      read.mockResolvedValueOnce({ ...image(), file: null });
+    if (reason === "failure")
+      read.mockRejectedValueOnce(new Error("storage unavailable"));
+    if (reason === "unsupported") factory.mockResolvedValueOnce(null);
+    await act(async () => {
+      renderer = create(<View cacheOnly />);
+    });
+    await flush();
+    expect(model.data).toEqual({ uri: null, status: "idle" });
+    if (reason !== "unsupported")
+      expect(read).toHaveBeenCalledWith(
+        resource,
+        expect.objectContaining({ cacheOnly: true }),
+      );
+    read.mockResolvedValueOnce(image());
+    await act(async () => renderer!.update(<View />));
+    await flush();
+    expect(read).toHaveBeenLastCalledWith(
+      resource,
+      expect.objectContaining({ cacheOnly: false }),
+    );
+    expect(model.data.uri).toBe("blob:cached");
+  },
+);
+
+it.each([false, true])(
+  "gives hidden file restoration one idle retry, not a loop (still missing=%s)",
+  async (missing) => {
+    read.mockResolvedValueOnce({ ...image(), file: null });
+    read.mockResolvedValue(missing ? { ...image(), file: null } : image());
+    await act(async () => {
+      renderer = create(<View cacheOnly />);
+    });
+    await flush();
+    expect(model.data.status).toBe("idle");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(750);
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(read.mock.calls.every(([, options]) => options?.cacheOnly)).toBe(
+      true,
+    );
+    expect(model.data.uri).toBe(missing ? null : "blob:cached");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("keeps a restored stale file leased while selection starts ordinary validation", async () => {
+  const restored = image(
+    "blob:cached",
+    Date.now() - MEDIA_CACHE_LIMITS.freshMs - 1,
+  );
+  read.mockResolvedValueOnce(restored);
+  await act(async () => {
+    renderer = create(<View cacheOnly warmKey="cover" />);
+  });
+  await flush();
+  expect(model.data.uri).toBe("blob:cached");
+  read.mockImplementation(never);
+  await act(async () => renderer!.update(<View warmKey="cover" />));
+  await flush();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(read).toHaveBeenLastCalledWith(
+    resource,
+    expect.objectContaining({ cacheOnly: false }),
+  );
+  expect(model.data.uri).toBe("blob:cached");
+  expect(restored.file!.release).not.toHaveBeenCalled();
+});
+
+it("does not spend the visible decode repair on a hidden corrupt file", async () => {
+  read
+    .mockResolvedValueOnce(image())
+    .mockResolvedValueOnce(image())
+    .mockResolvedValueOnce(image("blob:repaired"));
+  await act(async () => {
+    renderer = create(<View cacheOnly />);
+  });
+  await flush();
+  act(() => {
+    model.actions.failed();
+  });
+  expect(model.data.status).toBe("idle");
+  expect(read).toHaveBeenCalledOnce();
+  await act(async () => renderer!.update(<View />));
+  await flush();
+  act(() => {
+    model.actions.failed();
+  });
+  await flush();
+  expect(read).toHaveBeenLastCalledWith(
+    resource,
+    expect.objectContaining({ cacheOnly: false, force: true }),
+  );
+  expect(model.data.uri).toBe("blob:repaired");
+});
+
+it("does not bypass a hidden cover denial when its page becomes visible", async () => {
+  read.mockResolvedValueOnce(image());
+  await act(async () => {
+    renderer = create(<View cacheOnly />);
+  });
+  await flush();
+  act(() =>
+    emit({ kind: "denied", scope, key: resource.key, reason: "forbidden" }),
+  );
+  await act(async () => renderer!.update(<View />));
+  await flush();
+  expect(model.data.status).toBe("denied");
+  expect(read).toHaveBeenCalledOnce();
 });
 
 it("retires a held image and late response across a batched A -> B -> A switch", async () => {

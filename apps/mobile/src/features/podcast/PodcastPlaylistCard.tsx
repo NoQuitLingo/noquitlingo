@@ -23,6 +23,7 @@ import { createThemedStyles } from "../../theme/mobileTheme";
 
 interface PodcastPlaylistCardProps {
   coverImageUrls?: string[];
+  coverCacheOnly?: boolean;
   isDeleteVisible: boolean;
   onShowDelete: (playlist: PodcastPlaylist) => void;
   onDismissDelete: () => void;
@@ -36,6 +37,7 @@ interface PodcastPlaylistCardProps {
 
 export const PodcastPlaylistCard = memo(function PodcastPlaylistCard({
   coverImageUrls = [],
+  coverCacheOnly = false,
   isDeleteVisible,
   onShowDelete,
   onDismissDelete,
@@ -123,7 +125,10 @@ export const PodcastPlaylistCard = memo(function PodcastPlaylistCard({
             pressed ? themedStyles.pressed : null,
           ]}
         >
-          <PodcastPlaylistCoverStack coverImageUrls={coverImageUrls} />
+          <PodcastPlaylistCoverStack
+            coverImageUrls={coverImageUrls}
+            cacheOnly={coverCacheOnly}
+          />
         </StyledPressable>
 
         <StyledPressable

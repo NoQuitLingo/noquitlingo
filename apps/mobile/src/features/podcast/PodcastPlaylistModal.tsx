@@ -58,7 +58,7 @@ export function PodcastPlaylistModal({
   const themedStyles = useThemedStyles(styles);
   const loadedCoverImageUrls = usePodcastPlaylistCovers(
     playlists,
-    visible && providedCoverImageUrls === undefined,
+    visible && providedCoverImageUrls === undefined ? "online" : "disabled",
   );
   const coverImageUrls = providedCoverImageUrls ?? loadedCoverImageUrls;
   const { formatter, formatMessage, t } = useI18n();

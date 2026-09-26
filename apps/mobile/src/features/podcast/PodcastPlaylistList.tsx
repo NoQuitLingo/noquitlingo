@@ -28,6 +28,7 @@ import { useMobileTheme } from "../../theme/mobileThemeContext";
 interface PodcastPlaylistListProps {
   playlists: PodcastPlaylist[];
   coverImageUrls?: Record<string, string[]>;
+  coverCacheOnly?: boolean;
   contentContainerStyle?: StyleProp<ViewStyle>;
   onDeletePlaylist?: (playlist: PodcastPlaylist) => Promise<void> | void;
 }
@@ -47,6 +48,7 @@ export function PodcastPlaylistListSurface({
   contentContainerStyle = DEFAULT_CONTENT_CONTAINER_STYLE,
   onDeletePlaylist,
   coverImageUrls = {},
+  coverCacheOnly = false,
   playingPlaylistId = null,
   onOpenPlaylist,
   onPlayFromTop,
@@ -62,6 +64,7 @@ export function PodcastPlaylistListSurface({
     ({ item }: { item: PodcastPlaylist }) => (
       <PodcastPlaylistCard
         coverImageUrls={coverImageUrls[item.id]}
+        coverCacheOnly={coverCacheOnly}
         isDeleteVisible={deletePlaylistId === item.id}
         onShowDelete={showDelete}
         onDismissDelete={dismissDelete}
@@ -75,6 +78,7 @@ export function PodcastPlaylistListSurface({
     ),
     [
       coverImageUrls,
+      coverCacheOnly,
       deletePlaylistId,
       dismissDelete,
       showDelete,
@@ -130,6 +134,7 @@ export function PodcastPlaylistListSurface({
 export function PodcastPlaylistList({
   playlists,
   coverImageUrls: providedCoverImageUrls,
+  coverCacheOnly = false,
   contentContainerStyle = DEFAULT_CONTENT_CONTAINER_STYLE,
   onDeletePlaylist,
 }: PodcastPlaylistListProps) {
@@ -139,7 +144,11 @@ export function PodcastPlaylistList({
   );
   const loadedCoverImageUrls = usePodcastPlaylistCovers(
     playlists,
-    providedCoverImageUrls === undefined,
+    providedCoverImageUrls !== undefined
+      ? "disabled"
+      : coverCacheOnly
+        ? "cache-only"
+        : "online",
   );
   const coverImageUrls = providedCoverImageUrls ?? loadedCoverImageUrls;
 
@@ -219,6 +228,7 @@ export function PodcastPlaylistList({
       playlists={playlists}
       contentContainerStyle={contentContainerStyle}
       coverImageUrls={coverImageUrls}
+      coverCacheOnly={coverCacheOnly}
       onDeletePlaylist={onDeletePlaylist}
       playingPlaylistId={playingPlaylistId}
       onOpenPlaylist={handleOpenPlaylist}

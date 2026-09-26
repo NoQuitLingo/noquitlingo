@@ -101,6 +101,7 @@ export function readMobilePodcastLibraryEpisodes(
     onCached?: (result: CacheReadResult<CachedPodcastLibraryEpisode[]>) => void;
     signal?: AbortSignal;
     force?: boolean;
+    cacheOnly?: boolean;
   } = {},
 ) {
   return getMobileClientCache().read(

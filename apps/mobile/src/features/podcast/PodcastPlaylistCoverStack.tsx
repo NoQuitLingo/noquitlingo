@@ -12,9 +12,11 @@ import { PodcastArtworkImage } from "./PodcastArtworkImage";
 export function PodcastPlaylistCoverStack({
   coverImageUrls = [],
   compact = false,
+  cacheOnly = false,
 }: {
   coverImageUrls?: readonly string[];
   compact?: boolean;
+  cacheOnly?: boolean;
 }) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
@@ -39,6 +41,7 @@ export function PodcastPlaylistCoverStack({
             fallbackIconSize={fallbackIconSize}
             testID={`playlist-cover-${backCover}`}
             uri={backCover}
+            cacheOnly={cacheOnly}
           />
         </View>
       ) : null}
@@ -54,6 +57,7 @@ export function PodcastPlaylistCoverStack({
             fallbackIconSize={fallbackIconSize}
             testID={`playlist-cover-${middleCover}`}
             uri={middleCover}
+            cacheOnly={cacheOnly}
           />
         </View>
       ) : null}
@@ -74,6 +78,7 @@ export function PodcastPlaylistCoverStack({
             fallbackIconSize={fallbackIconSize}
             testID={`playlist-cover-${frontCover}`}
             uri={frontCover}
+            cacheOnly={cacheOnly}
           />
         </View>
       ) : (

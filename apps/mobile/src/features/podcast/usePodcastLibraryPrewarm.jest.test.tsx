@@ -13,6 +13,7 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { podcastApi } from "@lumoralingo/api";
 import { usePodcastLibraryPrewarm } from "./usePodcastLibraryPrewarm";
+import { useMobilePodcastPlaylists } from "./useMobilePodcastPlaylists";
 import type { PodcastTopTab } from "./podcastHomeHelpers";
 
 let mockCache: ClientReadCache;
@@ -51,6 +52,7 @@ jest.mock("../../lib/persistenceScope", () => ({
   resolveScopedPersistenceKey: async () => "scoped",
 }));
 
+let playlistModel: ReturnType<typeof useMobilePodcastPlaylists>;
 function View({
   tab = "library",
   enabled = true,
@@ -58,7 +60,8 @@ function View({
   tab?: PodcastTopTab;
   enabled?: boolean;
 }) {
-  usePodcastLibraryPrewarm(tab, enabled, false);
+  playlistModel = useMobilePodcastPlaylists(tab === "playlists");
+  usePodcastLibraryPrewarm(tab, enabled, false, playlistModel.prewarm);
   return null;
 }
 async function idle() {
@@ -125,6 +128,39 @@ it("prewarms unvisited lists serially and waits for actual persistence", async (
   );
   expect(restored.source).toBe("disk");
   expect(network).not.toHaveBeenCalled();
+});
+
+it("publishes playlists after an initial hidden storage deadline, before selection", async () => {
+  jest
+    .spyOn(storage, "read")
+    .mockImplementationOnce(() => new Promise(() => {}));
+  jest.mocked(podcastApi.getPlaylists).mockResolvedValueOnce([
+    {
+      id: "learning",
+      name: "Learning mix",
+      created_at: "2026-09-01",
+      updated_at: "2026-09-01",
+      is_default: false,
+      items: [],
+    },
+  ]);
+  const view = render(<View tab="favorites" />);
+  await idle();
+  expect(playlistModel.loading).toBe(true);
+  expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2100);
+  });
+  expect(playlistModel.playlists.map((item) => item.name)).toEqual([
+    "Learning mix",
+  ]);
+  expect(playlistModel.loading).toBe(false);
+  expect(podcastApi.getPlaylists).toHaveBeenCalledTimes(1);
+  view.rerender(<View tab="playlists" />);
+  // Selection uses the published snapshot, not a second disk read/spinner.
+  expect(playlistModel.loading).toBe(false);
+  expect(playlistModel.playlists).toHaveLength(1);
+  await act(async () => {});
 });
 
 it.each(["offline", "background", "route", "account"])(

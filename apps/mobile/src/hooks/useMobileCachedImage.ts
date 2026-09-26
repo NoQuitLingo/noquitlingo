@@ -14,6 +14,7 @@ export function useMobileCachedImage(
   version?: string | number,
   kind: "covers" | "pages" = "covers",
   allowOnlineFallback = true,
+  cacheOnly = false,
 ) {
   const backend = authService.getBaseUrl();
   const cache =
@@ -22,6 +23,7 @@ export function useMobileCachedImage(
     cache,
     identity: JSON.stringify([kind, uri, backend, version ?? null]),
     fallbackUri: allowOnlineFallback ? uri : null,
+    cacheOnly,
     warmKey:
       kind === "covers" ? createMediaDescriptor(uri, backend, version) : null,
     resource: () => createMobileImageResource(uri, backend, kind, version),
@@ -29,6 +31,7 @@ export function useMobileCachedImage(
   const actions = useRef(model.actions);
   actions.current = model.actions;
   useEffect(() => {
+    if (cacheOnly) return;
     let last = 0;
     const refresh = () => {
       if (
@@ -48,6 +51,6 @@ export function useMobileCachedImage(
       focus();
       online();
     };
-  }, []);
+  }, [cacheOnly]);
   return { ...model, scope: cache.getScope() };
 }

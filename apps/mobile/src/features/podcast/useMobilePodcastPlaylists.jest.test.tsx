@@ -59,6 +59,7 @@ afterEach(async () => {
   await cleanupAsync();
   mockCache.dispose();
   onlineManager.setOnline(true);
+  jest.useRealTimers();
 });
 it("restores playlists after an offline restart and withdraws them on account change", async () => {
   render(<View />);
@@ -135,14 +136,77 @@ it.each([false, true])(
   },
 );
 
-it("leaves a hidden cache miss silent and loads normally when selected", async () => {
+it("recovers a hidden storage deadline offline without waiting for tab selection", async () => {
+  render(<View />);
+  await screen.findByText("Learning mix");
+  await waitFor(async () => expect((await storage.usage()).entries).toBe(1));
+  await cleanupAsync();
+  mockCache.dispose();
+  mockCache = new ClientReadCache(storage);
+  mockCache.setScope("account-a");
+  onlineManager.setOnline(false);
+  jest.mocked(podcastApi.getPlaylists).mockClear();
+  jest.useFakeTimers();
+  const read = jest
+    .spyOn(storage, "read")
+    .mockImplementationOnce(() => new Promise(() => {}));
+  render(<View enabled={false} />);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2100);
+  });
+  expect(model.loading).toBe(true);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+  expect(model.loading).toBe(false);
+  expect(screen.getByText("Learning mix")).toBeTruthy();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
+});
+
+it("keeps a hidden cache miss pending rather than empty and loads when selected", async () => {
   const view = render(<View enabled={false} />);
   await act(async () => {});
   expect(model.loadFailed).toBe(false);
-  expect(model.loading).toBe(false);
+  expect(model.loading).toBe(true);
+  expect(screen.queryByText("empty")).toBeNull();
   expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
   view.rerender(<View enabled />);
   await screen.findByText("Learning mix");
+});
+
+it("does not let a late background warm roll back a newer playlist mutation", async () => {
+  let finish!: (items: typeof list) => void;
+  jest.mocked(podcastApi.getPlaylists).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  render(<View enabled={false} />);
+  await act(async () => {});
+  let warming!: Promise<void>;
+  act(() => {
+    warming = model.prewarm(new AbortController().signal);
+  });
+  await waitFor(() => expect(podcastApi.getPlaylists).toHaveBeenCalledTimes(1));
+  act(() =>
+    model.setPlaylists([
+      {
+        id: "new",
+        name: "New mix",
+        createdAt: "2026-09-02",
+        updatedAt: "2026-09-02",
+        items: [],
+      },
+    ]),
+  );
+  await act(async () => {
+    finish(list);
+    await warming;
+  });
+  expect(screen.getByText("New mix")).toBeTruthy();
+  expect(screen.queryByText("Learning mix")).toBeNull();
 });
 
 it("withdraws denied playlists without an automatic retry loop", async () => {

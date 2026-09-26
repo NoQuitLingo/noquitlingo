@@ -21,8 +21,18 @@ import { PodcastHomeScreen } from "./screens/PodcastHomeScreen";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 import { downloadService } from "../../services/DownloadService";
+let mockPrewarmPlaylists: (signal: AbortSignal) => Promise<void>;
+let mockWarmingEnabled = false;
 jest.mock("./usePodcastLibraryPrewarm", () => ({
-  usePodcastLibraryPrewarm: () => undefined,
+  usePodcastLibraryPrewarm: (
+    _tab: string,
+    enabled: boolean,
+    _picker: boolean,
+    prewarm: typeof mockPrewarmPlaylists,
+  ) => {
+    mockWarmingEnabled = enabled;
+    mockPrewarmPlaylists = prewarm;
+  },
 }));
 jest.mock("./resolvePodcastReadAction", () => ({
   resolvePodcastReadAction: jest.fn(),
@@ -186,12 +196,25 @@ jest.mock("./PodcastPlaylistList", () => {
   return {
     PodcastPlaylistList: ({
       playlists,
+      coverImageUrls,
+      coverCacheOnly,
     }: {
       playlists: { id: string; name: string }[];
+      coverImageUrls: Record<string, string[]>;
+      coverCacheOnly: boolean;
     }) => (
       <View>
+        {!playlists.length ? <Text>No playlists yet</Text> : null}
         {playlists.map((playlist) => (
-          <Text key={playlist.id}>{playlist.name}</Text>
+          <View key={playlist.id}>
+            <Text>{playlist.name}</Text>
+            <Text
+              testID={`cover-${playlist.id}`}
+              accessibilityHint={coverCacheOnly ? "cache-only" : "online"}
+            >
+              {coverImageUrls[playlist.id]?.join(",")}
+            </Text>
+          </View>
         ))}
       </View>
     ),
@@ -247,6 +270,18 @@ beforeEach(() => {
       { title: "Trending show", rss_url: "https://example.test/feed" },
     ] as never);
   jest.mocked(podcastApi.getCategories).mockResolvedValue([]);
+  jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([
+    {
+      episode: { id: 42, title: "Saved episode" },
+      feed: {
+        id: 7,
+        title: "Saved feed",
+        artwork: {
+          thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
+        },
+      },
+    },
+  ] as never);
   jest.mocked(podcastApi.getPlaylists).mockResolvedValue([
     {
       id: "learning",
@@ -344,6 +379,9 @@ it.each([false, true])(
     // No findBy/waitFor here: the selection itself must expose the saved list,
     // not a spinner that disappears after a second asynchronous disk read.
     expect(screen.getByText("Learning mix")).toBeTruthy();
+    expect(screen.getByTestId("cover-learning")).toHaveTextContent(
+      "/api/podcast/feed/7/artwork?variant=thumb",
+    );
     expect(screen.queryAllByRole("progressbar")).toHaveLength(0);
     await act(async () => {});
     if (offline) {
@@ -352,6 +390,35 @@ it.each([false, true])(
     }
   },
 );
+
+it("keeps unknown neighboring playlists pending and lets the warmer publish before selection", async () => {
+  mockParams.tab = "favorites";
+  mockSubscriptionsLoaded = true;
+  renderHome();
+  await screen.findByText("Saved favorite");
+  await act(async () => {});
+  expect(
+    screen.queryByText("No playlists yet", { includeHiddenElements: true }),
+  ).toBeNull();
+  expect(mockWarmingEnabled).toBe(true);
+  expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
+  await act(async () => mockPrewarmPlaylists(new AbortController().signal));
+  expect(
+    screen.getByText("Learning mix", { includeHiddenElements: true }),
+  ).toBeTruthy();
+  expect(
+    screen.getByTestId("cover-learning", { includeHiddenElements: true }).props
+      .accessibilityHint,
+  ).toBe("cache-only");
+  expect(screen.getByRole("tab", { name: "Favorites" })).toBeSelected();
+  selectTab("playlists");
+  expect(screen.getByText("Learning mix")).toBeTruthy();
+  expect(screen.queryAllByRole("progressbar")).toHaveLength(0);
+  expect(screen.getByTestId("cover-learning").props.accessibilityHint).toBe(
+    "online",
+  );
+  await act(async () => {});
+});
 
 it("waits for Favorites to open before requesting its list", async () => {
   renderHome();

@@ -8,9 +8,11 @@ import {
 } from "react";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { useCacheAdmission } from "@lumoralingo/shared";
+import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import {
   getPlaylists,
+  prewarmPlaylists,
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
 import { reconcilePodcastPlaylists } from "./podcastPlaylistState";
@@ -25,6 +27,9 @@ export function useMobilePodcastPlaylists(enabled = true) {
   const version = useRef(0);
   const denied = useRef(false);
   const visible = useRef(enabled);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   useLayoutEffect(() => {
     visible.current = enabled;
   }, [enabled]);
@@ -39,6 +44,7 @@ export function useMobilePodcastPlaylists(enabled = true) {
     (update: SetStateAction<PodcastPlaylist[]>) => {
       if (cache.getAdmission() !== admission) return;
       version.current += 1;
+      clearTimeout(retryTimer.current);
       setSnapshot((previous) => ({
         admission,
         items:
@@ -51,8 +57,46 @@ export function useMobilePodcastPlaylists(enabled = true) {
     },
     [admission, cache],
   );
+  const publish = useCallback(
+    (items: PodcastPlaylist[], requestVersion: number) => {
+      if (
+        requestVersion !== version.current ||
+        cache.getAdmission() !== admission
+      )
+        return;
+      clearTimeout(retryTimer.current);
+      setSnapshot((previous) => ({
+        admission,
+        loaded: true,
+        failed: false,
+        items: reconcilePodcastPlaylists(
+          previous.admission === admission ? previous.items : EMPTY,
+          items,
+        ),
+      }));
+    },
+    [admission, cache],
+  );
+  const prewarm = useCallback(
+    async (signal: AbortSignal) => {
+      if (
+        !admission.scope ||
+        cache.getAdmission() !== admission ||
+        denied.current ||
+        signal.aborted
+      )
+        return;
+      // Observe the foreground version without cancelling an in-flight disk
+      // restoration; an aborted warmer must not suppress that valid result.
+      const requestVersion = version.current;
+      const items = await prewarmPlaylists(signal);
+      if (!signal.aborted) publish(items, requestVersion);
+    },
+    [admission, cache, publish],
+  );
   const load = useCallback(
-    async (force = false) => {
+    async function load(force = false, retryHidden = true): Promise<void> {
+      clearTimeout(retryTimer.current);
       const cacheOnly = !visible.current;
       if (
         !admission.scope ||
@@ -62,25 +106,28 @@ export function useMobilePodcastPlaylists(enabled = true) {
         return;
       if (force) denied.current = false;
       const requestVersion = ++version.current;
-      const publish = (items: PodcastPlaylist[]) => {
-        if (
-          requestVersion !== version.current ||
-          cache.getAdmission() !== admission
-        )
-          return;
-        setSnapshot((previous) => ({
-          admission,
-          loaded: true,
-          failed: false,
-          items: reconcilePodcastPlaylists(
-            previous.admission === admission ? previous.items : EMPTY,
-            items,
-          ),
-        }));
-      };
+      const accept = (items: PodcastPlaylist[]) =>
+        publish(items, requestVersion);
       try {
-        publish(await getPlaylists({ onCached: publish, force, cacheOnly }));
-      } catch {
+        accept(await getPlaylists({ onCached: accept, force, cacheOnly }));
+      } catch (error) {
+        if (
+          cacheOnly &&
+          retryHidden &&
+          error instanceof CacheReadError &&
+          error.code === "unavailable" &&
+          requestVersion === version.current &&
+          cache.getAdmission() === admission
+        ) {
+          retryTimer.current = setTimeout(() => {
+            if (
+              !visible.current &&
+              requestVersion === version.current &&
+              cache.getAdmission() === admission
+            )
+              void load(false, false);
+          }, 750);
+        }
         // A hidden disk miss is not a failed visible load. Selection owns live
         // validation/recovery; never import legacy data or fetch while hidden.
         if (
@@ -97,7 +144,7 @@ export function useMobilePodcastPlaylists(enabled = true) {
         }));
       }
     },
-    [admission, cache],
+    [admission, cache, publish],
   );
   useEffect(() => {
     denied.current = false;
@@ -117,6 +164,7 @@ export function useMobilePodcastPlaylists(enabled = true) {
         return;
       }
       version.current += 1;
+      clearTimeout(retryTimer.current);
       // A denial is followed by its ordinary storage invalidation event.
       // Keep it latched until an explicit retry or a new admission.
       if (event.kind === "denied") denied.current = true;
@@ -134,6 +182,7 @@ export function useMobilePodcastPlaylists(enabled = true) {
     const online = onlineManager.subscribe(refresh);
     return () => {
       version.current += 1;
+      clearTimeout(retryTimer.current);
       unsubscribe();
       focus();
       online();
@@ -141,9 +190,11 @@ export function useMobilePodcastPlaylists(enabled = true) {
   }, [admission, cache, enabled, load]);
   return {
     playlists: current?.items ?? EMPTY,
-    loading: enabled && !current?.loaded,
+    // A retained neighboring page must not mistake an unknown list for empty.
+    loading: !current?.loaded,
     loadFailed: current?.failed === true && !current.items.length,
     load,
+    prewarm,
     setPlaylists,
   };
 }
