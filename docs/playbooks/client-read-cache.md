@@ -28,7 +28,7 @@ The cache is a rebuildable read optimization. It is not:
 Desktop has two separate SQLite concerns. The managed Python sidecar owns the
 Local-Only business database. Electron owns the disposable client cache and
 renderers access it only through the trusted preload contract. Remote Desktop
-opens the Electron cache without starting Python. Mobile uses Expo SQLite and
+opens the Electron cache without starting Python. Mobile uses OP-SQLite and
 private files; Web uses IndexedDB and Cache Storage.
 
 Comic/PDF page bookmarks and pending conditional sync are business records owned
@@ -95,7 +95,7 @@ owned by that admission/resource identity, not inherited by a new runtime.
 
 - Browser: `pnpm --filter @lumoralingo/web test:e2e e2e/client-cache-first-paint.spec.ts e2e/client-cache-home.spec.ts e2e/client-cache-library.spec.ts --workers=1 --retries=0`.
 - Electron + production Web + real main-process SQLite: `pnpm --filter @lumoralingo/desktop test:e2e:cache`.
-- Android dev-client + real local backend + Expo SQLite: set `LL_CACHE_E2E_DEVICE`, `LL_CACHE_E2E_EMAIL`, and `LL_CACHE_E2E_PASSWORD`, then run `pnpm --filter @lumoralingo/mobile test:e2e:cache`. Metro must already serve current code on 8081, with the device's port reverse configured. With multiple attached devices, set `LL_CACHE_E2E_DEBUGGER_DEVICE` to the exact logical target returned by Argent. Use an English local test account with Continue history and Books; never production credentials.
+- Android dev-client + real local backend + OP-SQLite: set `LL_CACHE_E2E_DEVICE`, `LL_CACHE_E2E_EMAIL`, and `LL_CACHE_E2E_PASSWORD`, then run `pnpm --filter @lumoralingo/mobile test:e2e:cache`. Metro must already serve current code on 8081, with the device's port reverse configured. With multiple attached devices, set `LL_CACHE_E2E_DEBUGGER_DEVICE` to the exact logical target returned by Argent. Use an English local test account with Continue history and Books; never production credentials.
 - Native automation creates a test-owned loopback forwarding origin/profile, saves a non-token restoration record before switching, and restores the exact original account set in `finally`. It never clears app data or alters learning records. Artifacts default to `.local/cache-first-paint/`; keep them untracked.
 - Release Android: build a non-debuggable APK from the candidate and save the exact installed dev-client APK first. Set `LL_CACHE_E2E_RELEASE_APK` and `LL_CACHE_E2E_RESTORE_APK` with natural mode. Dev tools provision verified auth, retire mounted owners and clear only the test-owned scope before installing with `adb install -r`. The journey then uses native UI only; no Metro/debugger dependency until teardown restores the original APK and account. Never uninstall or wipe app data to bypass signing incompatibility. Require a populated Books count and actual Home preview, not only a static collection header. When returning to the dev client, start its native launcher before the Metro URL to avoid Expo context-creation races. One recorded clean-relaunch recovery is allowed only during teardown; never rerun the measured release journey into a pass. Preserve failed/interrupted artifacts and verify the exact saved account set after manual recovery.
 - Packaged Desktop: set `LL_CACHE_E2E_EXECUTABLE` to a newly built candidate, not an old installed artifact. The natural journey kills the complete test-owned process tree and inspects SQLite read-only only after termination. Provision and gracefully close the authentication-only wait document before the first measured SPA visit, then assert the same saved account identity on restart. Do not seed another account/token on the second launch. Otherwise abrupt early exit can lose newly migrated Chromium auth storage and test a different scope despite intact SQLite rows. The fixture uses current externally served production Web assets; this does not qualify packaged asset delivery or the sidecar.
@@ -335,7 +335,7 @@ though file deletion remains a separate user action. See
 | -------- | -------------------- | --------------------------------------------- | ---------------------------------------------------------------------- |
 | Web/PWA  | IndexedDB            | Cache Storage                                 | BroadcastChannel after durable invalidation; Web Locks for publication |
 | Desktop  | Electron-main SQLite | Private `userData` roots and opaque protocols | Trusted IPC after durable invalidation                                 |
-| Mobile   | Expo SQLite          | Private app files                             | Native owner subscription                                              |
+| Mobile   | OP-SQLite            | Private app files                             | Native owner subscription                                              |
 
 Storage operations are short and atomic. Do not perform network, large-file,
 provider, or CPU work inside a database transaction. Generations survive clearing
@@ -348,14 +348,28 @@ Preparation does not block account admission or UI and tolerates unavailable
 native modules; ordinary reads keep the bounded retry. Page-image storage stays
 lazy until a visual reader needs it.
 
-Mobile admits SQL work through one bounded executor per database path, including
-schema setup, pragmas, and close. This executor survives Fast Refresh so two JS
-owners cannot interleave transactions on Expo's reused native connection. Queued
-work can expire or be cancelled before BEGIN. Once native work starts, its executor
-slot and completion promise remain owned until COMMIT/ROLLBACK and statement cleanup
-settle; a UI timeout is not permission to close the connection or start overlapping
-work. Optional caller cancellation is not serialized across Electron/PDF IPC;
-those transports retain their own admission and durable-generation fences.
+Mobile's `mobileSqliteDriver.ts` owns one OP-SQLite connection and bounded executor
+per native database path across Fast Refresh. Cache owners borrow leases; failure
+of one initializer cannot close a connection still held by another owner. Releasing
+the last lease waits for actual completion of queued/admitted work before closing,
+and retired leases cannot start more SQL. The private diagnostic memory connection
+uses the same driver without entering the persistent connection registry.
+
+Use asynchronous `execute` for statements and explicit BEGIN/COMMIT/ROLLBACK;
+do not use OP's synchronous query/transaction helpers or HostObject result rows.
+Queued work can expire or be cancelled before BEGIN. Once native work starts, its
+executor slot and completion promise remain owned until COMMIT/ROLLBACK settles;
+a UI timeout is not permission to close or start overlapping work. File publication
+and network work remain outside SQL transactions. Optional caller cancellation is
+not serialized across Electron/PDF IPC; those transports retain their own admission
+and durable-generation fences.
+
+Keep the existing three private cache directories, filenames, application IDs and
+schemas. Convert only the trusted Expo `file://` cache-directory URI to OP's native
+absolute directory; do not move records into OP's default document/database root.
+Adding/changing this native binding requires a rebuilt client, not a JS-only OTA.
+An older shell without OP-SQLite can still fall back to online reads through the
+existing lazy-storage failure path; it cannot gain offline SQLite support via OTA.
 
 The three Mobile cache databases may use WAL/NORMAL only with SQLite 3.51.3 or
 newer, or fixed maintenance versions 3.50.7/3.44.6. Older or unrecognized versions
@@ -499,7 +513,7 @@ For backend resource/revision changes, also run the backend gate from
 [Backend Testing](backend-testing.md). SQLite adapter changes require real SQLite
 tests, reopen/integrity checks, corruption/clear recovery, and the relevant native
 or packaged artifact. Browser unit tests are not evidence for Electron-main or
-Expo SQLite behavior.
+OP-SQLite behavior.
 
 Performance claims need cold, warm, restart, stale-refresh, and temporary-outage
 profiles with a user-visible readiness signal. Keep per-run reports, package

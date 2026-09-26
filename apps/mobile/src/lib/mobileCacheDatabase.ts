@@ -1,30 +1,8 @@
-import {
-  createStorageDeadline,
-  type CacheSqlConnection,
-  type CacheSqlDatabase,
-  type CacheSqlValue,
-  type CachePersistenceObservation,
+import type {
+  CacheSqlDatabase,
+  CachePersistenceObservation,
 } from "@lumoralingo/shared/client-cache";
-
-type Executor = ReturnType<typeof createStorageDeadline>;
-let diagnosticSequence = 0;
-// Expo may reuse a native connection across JS owners. Retain its executor
-// across Fast Refresh too; module-local transaction tails are not sufficient.
-const runtime = globalThis as typeof globalThis & {
-  __lumoraCacheSqlExecutorsV1?: Map<string, Executor>;
-};
-function executorFor(path: string): Executor {
-  const executors = (runtime.__lumoraCacheSqlExecutorsV1 ??= new Map());
-  let executor = executors.get(path);
-  if (!executor) {
-    executor = createStorageDeadline(undefined, {
-      maxPending: 1,
-      executionDeadline: false,
-    });
-    executors.set(path, executor);
-  }
-  return executor;
-}
+import { openMobileSqlite } from "./mobileSqliteDriver";
 
 function supportsSafeWal(version: unknown): boolean {
   if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version))
@@ -41,6 +19,22 @@ function supportsSafeWal(version: unknown): boolean {
   );
 }
 
+/** Convert only the platform-owned cache URI, not caller/provider file paths. */
+function nativeDirectory(uri: string): string {
+  const url = new URL(uri);
+  if (
+    url.protocol !== "file:" ||
+    url.hostname ||
+    url.search ||
+    url.hash ||
+    !url.pathname.startsWith("/")
+  )
+    throw new Error("Client cache unavailable");
+  const directory = decodeURIComponent(url.pathname).replace(/\/$/, "");
+  if (directory.includes("\0")) throw new Error("Client cache unavailable");
+  return directory;
+}
+
 /** Keep loading lazy so an old native client can still fall back to online reads. */
 export async function createMobileCacheDatabase<T>(
   directoryName: "client-read" | "client-media" | "client-page-images",
@@ -49,88 +43,45 @@ export async function createMobileCacheDatabase<T>(
   observe?: (event: CachePersistenceObservation) => void,
 ): Promise<T> {
   const FileSystem = await import("expo-file-system/legacy");
-  const SQLite = await import("expo-sqlite");
   if (!FileSystem.cacheDirectory) throw new Error("Client cache unavailable");
   const directory = `${FileSystem.cacheDirectory}${directoryName}/`;
+  const location = nativeDirectory(directory);
   await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
-  const nativeExecutor = executorFor(`${directory}${filename}`);
-  const execute: Executor = (work, onLate, signal, observer) => {
-    const operation = ++diagnosticSequence;
-    const started = Date.now();
-    return nativeExecutor(work, onLate, signal, (phase) => {
-      observer?.(phase);
-      observe?.({
-        operation,
-        family: "json-storage",
-        phase: `native-${phase}`,
-        elapsedMs: Math.max(0, Date.now() - started),
-      });
-    });
-  };
-  const database = await execute(() =>
-    SQLite.openDatabaseAsync(filename, {}, directory),
+  const lease = await openMobileSqlite(
+    { name: filename, directory: location },
+    observe,
   );
-  const connection: CacheSqlConnection = {
-    async run(sql, values = []) {
-      await database.runAsync(sql, [...values]);
-    },
-    all<T>(sql: string, values: readonly CacheSqlValue[] = []) {
-      return database.getAllAsync<T>(sql, [...values]);
-    },
-  };
-  const driver: CacheSqlDatabase = {
-    run: (sql, values) => execute(() => connection.run(sql, values)),
-    all: <T>(sql: string, values?: readonly CacheSqlValue[]) =>
-      execute(() => connection.all<T>(sql, values)),
-    transaction<T>(
-      work: (tx: CacheSqlConnection) => Promise<T>,
-      signal?: AbortSignal,
-    ): Promise<T> {
-      return execute(
-        async () => {
-          await database.execAsync("BEGIN IMMEDIATE");
-          try {
-            const result = await work(connection);
-            await database.execAsync("COMMIT");
-            return result;
-          } catch (error) {
-            await database.execAsync("ROLLBACK");
-            throw error;
-          }
-        },
-        undefined,
-        signal,
-      );
-    },
-  };
+  const database = lease.database;
   try {
-    await execute(() =>
-      database.execAsync(
-        "PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON",
-      ),
+    // Individual statements: OP's execute is not Expo's multi-statement exec.
+    await database.run("PRAGMA busy_timeout = 5000");
+    await database.run("PRAGMA foreign_keys = ON");
+    const storage = await initialize(database);
+    // Select by the actual native engine, after the schema owner has rejected
+    // foreign databases. Existing cache files/schema remain compatible.
+    const [engine] = await database.all<{ version: string }>(
+      "SELECT sqlite_version() AS version",
     );
-    const storage = await initialize(driver);
-    // Old native shells can outlive JS updates. Select by the actual native
-    // engine, after the schema owner has rejected foreign databases.
-    await execute(async () => {
-      const runtime = await database.getFirstAsync<{ version: string }>(
-        "SELECT sqlite_version() AS version",
-      );
-      const journalMode = supportsSafeWal(runtime?.version) ? "WAL" : "DELETE";
-      await database.execAsync(
-        `PRAGMA journal_mode = ${journalMode}; PRAGMA synchronous = ${journalMode === "WAL" ? "NORMAL" : "FULL"}`,
-      );
-      const applied = await database.getFirstAsync<{ journal_mode: string }>(
-        "PRAGMA journal_mode",
-      );
-      if (applied?.journal_mode !== journalMode.toLowerCase()) {
-        throw new Error("Client cache journal unavailable");
-      }
-    });
+    const journalMode = supportsSafeWal(engine?.version) ? "WAL" : "DELETE";
+    const synchronous = journalMode === "WAL" ? "NORMAL" : "FULL";
+    await database.run(`PRAGMA journal_mode = ${journalMode}`);
+    await database.run(`PRAGMA synchronous = ${synchronous}`);
+    const [journal] = await database.all<{ journal_mode: string }>(
+      "PRAGMA journal_mode",
+    );
+    const [sync] = await database.all<{ synchronous: number }>(
+      "PRAGMA synchronous",
+    );
+    if (
+      journal?.journal_mode !== journalMode.toLowerCase() ||
+      sync?.synchronous !== (journalMode === "WAL" ? 1 : 2)
+    )
+      throw new Error("Client cache journal unavailable");
     return storage;
   } catch (error) {
-    // Never close over an unresolved statement/transaction from this executor.
-    await execute(() => database.closeAsync());
+    // Retire this initializer only; another healthy owner may hold the same DB.
+    // Native close waits for actual work completion, never just a UI timeout.
+    await lease.close().catch(() => undefined);
     throw error;
   }
 }

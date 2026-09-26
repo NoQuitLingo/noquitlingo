@@ -9,10 +9,12 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 
 ## Scope
 
-- Rebuildable client JSON uses a dedicated Expo SQLite database under the cache
+- Rebuildable client JSON uses a dedicated OP-SQLite database under the cache
   directory, through `src/lib/mobileClientCache.ts`. The shared resource module
   owns keys, policies and invalidation; native database calls use one private
-  connection and a serialized transaction queue. Do not replace MMKV settings,
+  leased connection and a serialized transaction queue shared across JS owners.
+  Keep native directory/filename and schema compatibility when changing bindings.
+  Do not replace MMKV settings,
   highlight snapshots, download records or pending outboxes. Adding SQLite requires
   rebuilding the native client; it does not require a Python/background daemon.
   See [Client Read Cache](client-read-cache.md) for budgets and auth/display rules.

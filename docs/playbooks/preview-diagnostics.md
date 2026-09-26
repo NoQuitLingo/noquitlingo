@@ -33,9 +33,10 @@ For obsolete reads, `trigger` admits only fixed failure stages (`cancelled`,
 status. No arbitrary error properties or messages are uploaded.
 
 The Preview root also runs one synthetic `client_cache_storage` contract probe
-after an account cache scope is admitted. It opens only an independent Expo SQLite
-`:memory:` connection (`useNewConnection: true`), never the application cache
-database. It measures the legacy leading-NUL binding collision and exercises the
+after an account cache scope is admitted. It opens only an independent OP-SQLite
+connection with `location: ':memory:'` through `mobileSqliteDriver.ts`, never an
+application cache database or OP's default on-disk location. It measures the
+legacy leading-NUL binding collision and exercises the
 current adapter's domain/account isolation and obsolete-writer rejection. Events
 contain only fixed booleans, counters and outcomes, without SQL, keys or payloads.
 The observer ends after 15 seconds or on scope change/unmount; late native work

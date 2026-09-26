@@ -526,7 +526,7 @@ try {
     });
     const persisted = await requireDurableRows(true);
     observations.push({
-      scenario: "real-expo-sqlite-retained-fixture-publication",
+      scenario: "real-op-sqlite-retained-fixture-publication",
       persisted,
     });
     console.log(
@@ -698,8 +698,8 @@ try {
     JSON.stringify(
       {
         runtime: releaseApk
-          ? "Non-debuggable Android release APK + real local backend + Expo SQLite (no JS debugger during journey)"
-          : "Android dev-client + current Metro code + real local backend + Expo SQLite",
+          ? "Non-debuggable Android release APK + real local backend + OP-SQLite (no JS debugger during journey)"
+          : "Android dev-client + current Metro code + real local backend + OP-SQLite",
         population: natural
           ? "natural-no-preparation"
           : "prepared-retained-fixture",

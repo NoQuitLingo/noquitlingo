@@ -12,7 +12,7 @@ const fixture = vi.hoisted(() => ({
   open: vi.fn(),
   begin: vi.fn(),
 }));
-vi.mock("expo-sqlite", () => ({ openDatabaseAsync: fixture.open }));
+vi.mock("@op-engineering/op-sqlite", () => ({ open: fixture.open }));
 vi.mock("./previewDiagnostics", () => ({
   get PREVIEW_DIAGNOSTICS_ENABLED() {
     return fixture.enabled;
@@ -26,20 +26,17 @@ function nativeDatabase(convert = (value: string) => value) {
   const bindings = (values: Array<string | number | null>) =>
     values.map((value) => (typeof value === "string" ? convert(value) : value));
   return {
-    runAsync: vi.fn(
-      async (sql: string, values: Array<string | number | null> = []) =>
-        sqlite.prepare(sql).run(...bindings(values)),
+    execute: vi.fn(
+      async (sql: string, values: Array<string | number | null> = []) => {
+        const statement = sqlite.prepare(sql);
+        if (statement.columns().length) {
+          return { rows: statement.all(...bindings(values)) };
+        }
+        statement.run(...bindings(values));
+        return { rows: [] };
+      },
     ),
-    getAllAsync: vi.fn(
-      async (sql: string, values: Array<string | number | null> = []) =>
-        sqlite.prepare(sql).all(...bindings(values)),
-    ),
-    execAsync: vi.fn(async (sql: string) => {
-      sqlite.exec(sql);
-    }),
-    closeAsync: vi.fn(async () => {
-      sqlite.close();
-    }),
+    close: vi.fn(() => sqlite.close()),
   };
 }
 function deferred<T>() {
@@ -73,7 +70,7 @@ beforeEach(() => {
   cache = new ClientReadCache(createMemoryCacheStorage());
   started = { current: false };
   native = nativeDatabase();
-  fixture.open.mockResolvedValue(native);
+  fixture.open.mockReturnValue(native);
   handle = { record: vi.fn(), end: vi.fn(async () => undefined) };
   fixture.begin.mockReturnValue(handle);
 });
@@ -100,8 +97,9 @@ describe("Preview native cache storage contract probe", () => {
     expect(fixture.open).not.toHaveBeenCalled();
     cache.setScope(privateScope);
     await vi.waitFor(() => expect(handle.end).toHaveBeenCalledWith("passed"));
-    expect(fixture.open).toHaveBeenCalledExactlyOnceWith(":memory:", {
-      useNewConnection: true,
+    expect(fixture.open).toHaveBeenCalledExactlyOnceWith({
+      name: "client-cache-probe",
+      location: ":memory:",
     });
     expect(fixture.begin).toHaveBeenCalledExactlyOnceWith({
       module: "client_cache_storage",
@@ -109,7 +107,7 @@ describe("Preview native cache storage contract probe", () => {
       subjectId: "storage-v4",
       observeApiRequests: false,
     });
-    expect(native.closeAsync).toHaveBeenCalledOnce();
+    expect(native.close).toHaveBeenCalledOnce();
     cache.setScope("another-private-scope");
     stop?.();
     bind();
@@ -125,7 +123,7 @@ describe("Preview native cache storage contract probe", () => {
       native = nativeDatabase((value) =>
         truncate ? value.split("\0", 1)[0] : value,
       );
-      fixture.open.mockResolvedValue(native);
+      fixture.open.mockReturnValue(native);
       const mutateRealCache = vi.spyOn(cache, "invalidateScope");
       cache.setScope(privateScope);
       bind();
@@ -143,7 +141,7 @@ describe("Preview native cache storage contract probe", () => {
           own_invalidation_obsolete: true,
         },
       });
-      expect(native.getAllAsync.mock.calls[0]).toEqual([
+      expect(native.execute.mock.calls[0]).toEqual([
         "SELECT ? = ? AS collision, hex(?) = '' AS empty",
         [
           '\0["probe-account","navigation"]',
@@ -152,7 +150,7 @@ describe("Preview native cache storage contract probe", () => {
         ],
       ]);
       expect(mutateRealCache).not.toHaveBeenCalled();
-      expect(native.closeAsync).toHaveBeenCalledOnce();
+      expect(native.close).toHaveBeenCalledOnce();
       for (const raw of [
         privateScope,
         "probe-account",
@@ -169,7 +167,7 @@ describe("Preview native cache storage contract probe", () => {
     native = nativeDatabase((value) =>
       value.startsWith('["client-cache-domain-v2",') ? "" : value,
     );
-    fixture.open.mockResolvedValue(native);
+    fixture.open.mockReturnValue(native);
     cache.setScope(privateScope);
     bind();
     await vi.waitFor(() => expect(handle.end).toHaveBeenCalledWith("failed"));
@@ -182,7 +180,7 @@ describe("Preview native cache storage contract probe", () => {
         }),
       }),
     );
-    expect(native.closeAsync).toHaveBeenCalledOnce();
+    expect(native.close).toHaveBeenCalledOnce();
   });
 
   it("unsubscribes without starting native work when cancelled before admission", async () => {
@@ -197,18 +195,18 @@ describe("Preview native cache storage contract probe", () => {
   it.each(["unmount", "scope_change"])(
     "does not publish late native work after %s and still closes its owned connection",
     async (reason) => {
-      const opening = deferred<typeof native>();
-      fixture.open.mockReturnValue(opening.promise);
+      const querying = deferred<{ rows: [] }>();
+      native.execute.mockReturnValueOnce(querying.promise);
       cache.setScope(privateScope);
       bind();
-      await vi.waitFor(() => expect(fixture.open).toHaveBeenCalledOnce());
+      await vi.waitFor(() => expect(native.execute).toHaveBeenCalledOnce());
       if (reason === "unmount") stop?.();
       else cache.setScope("private-other-account");
       expect(handle.end).toHaveBeenCalledExactlyOnceWith(
         reason === "unmount" ? "cancelled" : "scope_changed",
       );
-      opening.resolve(native);
-      await vi.waitFor(() => expect(native.closeAsync).toHaveBeenCalledOnce());
+      querying.resolve({ rows: [] });
+      await vi.waitFor(() => expect(native.close).toHaveBeenCalledOnce());
       expect(handle.record).not.toHaveBeenCalled();
       expect(handle.end).toHaveBeenCalledOnce();
       expect(vi.getTimerCount()).toBe(0);
@@ -216,12 +214,14 @@ describe("Preview native cache storage contract probe", () => {
   );
 
   it("bounds observer time to 15 seconds without closing in-flight work or publishing its late result", async () => {
-    const legacy = deferred<Array<{ collision: number; empty: number }>>();
-    native.getAllAsync.mockReturnValueOnce(legacy.promise);
+    const legacy = deferred<{
+      rows: Array<{ collision: number; empty: number }>;
+    }>();
+    native.execute.mockReturnValueOnce(legacy.promise);
     cache.setScope(privateScope);
     const beganAt = Date.now();
     bind();
-    await vi.waitFor(() => expect(native.getAllAsync).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(native.execute).toHaveBeenCalledOnce());
     await vi.advanceTimersByTimeAsync(14_999 - (Date.now() - beganAt));
     expect(handle.end).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
@@ -229,22 +229,22 @@ describe("Preview native cache storage contract probe", () => {
     expect(handle.record).toHaveBeenCalledExactlyOnceWith("storage.timeout", {
       measurements: { deadline_ms: 15_000 },
     });
-    expect(native.closeAsync).not.toHaveBeenCalled();
-    legacy.resolve([{ collision: 1, empty: 1 }]);
-    await vi.waitFor(() => expect(native.closeAsync).toHaveBeenCalledOnce());
+    expect(native.close).not.toHaveBeenCalled();
+    legacy.resolve({ rows: [{ collision: 1, empty: 1 }] });
+    await vi.waitFor(() => expect(native.close).toHaveBeenCalledOnce());
     expect(handle.record).toHaveBeenCalledOnce();
     expect(handle.end).toHaveBeenCalledOnce();
   });
 
   it("contains native and upload failures without logging error messages or synthetic payloads", async () => {
-    native.getAllAsync.mockRejectedValueOnce(
+    native.execute.mockRejectedValueOnce(
       new Error("private-token /private/cache.sqlite payload-secret"),
     );
     handle.end.mockRejectedValueOnce(new Error("private-upload-secret"));
     cache.setScope(privateScope);
     expect(() => bind()).not.toThrow();
     await vi.waitFor(() => expect(handle.end).toHaveBeenCalledWith("failed"));
-    expect(native.closeAsync).toHaveBeenCalledOnce();
+    expect(native.close).toHaveBeenCalledOnce();
     expect(handle.record).toHaveBeenCalledExactlyOnceWith("storage.failure", {
       dimensions: { error_kind: "UNKNOWN" },
     });
@@ -259,14 +259,16 @@ describe("Preview native cache storage contract probe", () => {
   });
 
   it("contains a failed native open without touching or closing another database", async () => {
-    fixture.open.mockRejectedValueOnce(new Error("private-native-path"));
+    fixture.open.mockImplementationOnce(() => {
+      throw new Error("private-native-path");
+    });
     cache.setScope(privateScope);
     bind();
     await vi.waitFor(() =>
       expect(handle.end).toHaveBeenCalledExactlyOnceWith("failed"),
     );
-    expect(native.getAllAsync).not.toHaveBeenCalled();
-    expect(native.closeAsync).not.toHaveBeenCalled();
+    expect(native.execute).not.toHaveBeenCalled();
+    expect(native.close).not.toHaveBeenCalled();
     expect(evidence()).not.toContain("private-native-path");
   });
 
@@ -294,7 +296,7 @@ describe("Preview native cache storage contract probe", () => {
     });
     cache.setScope(privateScope);
     expect(() => bind()).not.toThrow();
-    await vi.waitFor(() => expect(native.closeAsync).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(native.close).toHaveBeenCalledOnce());
     expect(handle.end).toHaveBeenCalledExactlyOnceWith("passed");
     expect(evidence()).not.toContain("private-record-error");
     expect(evidence()).not.toContain("private-end-error");

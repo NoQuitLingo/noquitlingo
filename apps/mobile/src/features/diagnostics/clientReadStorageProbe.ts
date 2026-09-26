@@ -4,8 +4,6 @@ import {
   createCacheKey,
   createSqliteCacheStorage,
   type CacheEntry,
-  type CacheSqlConnection,
-  type CacheSqlDatabase,
   type ClientReadCache,
 } from "@lumoralingo/shared/client-cache";
 import {
@@ -15,18 +13,18 @@ import {
   type PreviewDiagnosticsHandle,
 } from "./previewDiagnostics";
 
+import { openMobileSqlite } from "../../lib/mobileSqliteDriver";
+
 const PROBE_DEADLINE_MS = 15_000;
 
-/** Exercise the real Expo parameter bridge, never the application cache DB. */
+/** Exercise the real native parameter bridge, never the application cache DB. */
 async function probe(
   record: (name: string, input: PreviewDiagnosticEventInput) => void,
 ) {
-  const SQLite = await import("expo-sqlite");
-  const database = await SQLite.openDatabaseAsync(":memory:", {
-    useNewConnection: true,
-  });
+  const lease = await openMobileSqlite({ memory: true });
+  const database = lease.database;
   try {
-    const [legacy] = await database.getAllAsync<{
+    const [legacy] = await database.all<{
       collision: number;
       empty: number;
     }>("SELECT ? = ? AS collision, hex(?) = '' AS empty", [
@@ -40,28 +38,7 @@ async function probe(
         legacy_empty: legacy?.empty === 1,
       },
     });
-    const connection: CacheSqlConnection = {
-      async run(sql, values = []) {
-        await database.runAsync(sql, [...values]);
-      },
-      all: (sql, values = []) => database.getAllAsync(sql, [...values]),
-    };
-    // Probe operations are strictly sequential and confined to this connection.
-    const driver: CacheSqlDatabase = {
-      ...connection,
-      async transaction(work) {
-        await database.execAsync("BEGIN IMMEDIATE");
-        try {
-          const result = await work(connection);
-          await database.execAsync("COMMIT");
-          return result;
-        } catch (error) {
-          await database.execAsync("ROLLBACK");
-          throw error;
-        }
-      },
-    };
-    const storage = await createSqliteCacheStorage(driver);
+    const storage = await createSqliteCacheStorage(database);
     const scope = "probe-account-a";
     const key = createCacheKey({
       domain: "navigation",
@@ -110,7 +87,7 @@ async function probe(
   } finally {
     // The observer may time out earlier; only this owned connection is closed
     // once its actual native work settles, never a shared production connection.
-    await database.closeAsync();
+    await lease.close();
   }
 }
 
