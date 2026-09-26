@@ -2665,63 +2665,70 @@ const ScopedReadingMode = () => {
     ],
   );
 
+  const masteryInFlight = useRef(new Set<string>());
+  const masteryOwner = useRef(0);
+  useLayoutEffect(() => {
+    masteryOwner.current += 1;
+    return () => {
+      masteryOwner.current += 1;
+    };
+  }, [selectedArticle?.id]);
   const handleMarkAsKnown = useCallback(
-    async (word: string) => {
-      const previousArticle = selectedArticle;
-      const previousLookupItems = lookupItems;
+    async (word: string, forceKnown = false) => {
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      const owner = masteryOwner.current;
+      const isCurrent = () =>
+        runtimeCurrent() && owner === masteryOwner.current;
       const lowerWord = normalizeLookupText(word);
-      const isCurrentlyKnown = Boolean(
-        selectedArticle?.knownWords?.has(lowerWord),
-      );
-
-      if (selectedArticle) {
-        setSelectedArticle((prev) => {
-          if (!prev) return prev;
-          const newHighlightSet = new Set(prev.highlightSet || []);
-          const newStudyWordSet = new Set(prev.studyWordSet || []);
-          const newStudyPhraseSet = new Set(prev.studyPhraseSet || []);
-          const newKnownWords = new Set(prev.knownWords || []);
-
-          if (isCurrentlyKnown) {
-            newKnownWords.delete(lowerWord);
-            if (lowerWord.includes(" ")) {
-              newStudyPhraseSet.add(lowerWord);
-            } else {
-              newStudyWordSet.add(lowerWord);
-            }
-          } else {
-            newHighlightSet.delete(lowerWord);
-            newStudyWordSet.delete(lowerWord);
-            newStudyPhraseSet.delete(lowerWord);
-            newKnownWords.add(lowerWord);
-          }
-
-          return {
-            ...prev,
-            highlightSet: newHighlightSet,
-            studyWordSet: newStudyWordSet,
-            studyPhraseSet: newStudyPhraseSet,
-            knownWords: newKnownWords,
-          };
-        });
-      }
-
-      if (!isCurrentlyKnown && !isContentReviewMode) {
-        const nextLookupItems = lookupItems.filter(
-          (item) => normalizeLookupText(item.text) !== lowerWord,
-        );
-        setLookupItems(nextLookupItems);
-      }
-
-      // 2. Close inspector
+      if (!lowerWord || masteryInFlight.current.has(lowerWord)) return;
+      masteryInFlight.current.add(lowerWord);
+      const isCurrentlyKnown =
+        !forceKnown && Boolean(selectedArticle?.knownWords?.has(lowerWord));
       closeInspector();
-
-      // 3. Persist the explicit account-level mastery override.
       try {
-        await setLexicalMastery({
-          text: word,
-          mastered: !isCurrentlyKnown,
-        });
+        await setLexicalMastery({ text: word, mastered: !isCurrentlyKnown });
+        if (!isCurrent()) return;
+
+        if (selectedArticle) {
+          setSelectedArticle((prev) => {
+            if (!prev) return prev;
+            const newHighlightSet = new Set(prev.highlightSet || []);
+            const newStudyWordSet = new Set(prev.studyWordSet || []);
+            const newStudyPhraseSet = new Set(prev.studyPhraseSet || []);
+            const newKnownWords = new Set(prev.knownWords || []);
+
+            if (isCurrentlyKnown) {
+              newKnownWords.delete(lowerWord);
+              if (lowerWord.includes(" ")) {
+                newStudyPhraseSet.add(lowerWord);
+              } else {
+                newStudyWordSet.add(lowerWord);
+              }
+            } else {
+              newHighlightSet.delete(lowerWord);
+              newStudyWordSet.delete(lowerWord);
+              newStudyPhraseSet.delete(lowerWord);
+              newKnownWords.add(lowerWord);
+            }
+
+            return {
+              ...prev,
+              highlightSet: newHighlightSet,
+              studyWordSet: newStudyWordSet,
+              studyPhraseSet: newStudyPhraseSet,
+              knownWords: newKnownWords,
+            };
+          });
+        }
+
+        if (!isCurrentlyKnown && !isContentReviewMode) {
+          setLookupItems((items) =>
+            items.filter(
+              (item) => normalizeLookupText(item.text) !== lowerWord,
+            ),
+          );
+        }
+
         recordLookupInteraction({
           type: "vocabulary_mastery_changed",
           mastered: !isCurrentlyKnown,
@@ -2736,6 +2743,7 @@ const ScopedReadingMode = () => {
           "success",
         );
       } catch (e) {
+        if (!isCurrent()) return;
         const feedback = resolveWebActionFailure(
           e,
           {
@@ -2748,9 +2756,14 @@ const ScopedReadingMode = () => {
           },
           { operation: "reading.vocabulary_mastery.update" },
         );
-        setSelectedArticle(previousArticle);
-        setLookupItems(previousLookupItems);
-        addToast(formatMessage(feedback.messageDescriptor), "error");
+        addToast(formatMessage(feedback.messageDescriptor), "error", 0, {
+          label: t("common:actions.retry"),
+          onClick: () => {
+            if (isCurrent()) void handleMarkAsKnown(word, forceKnown);
+          },
+        });
+      } finally {
+        masteryInFlight.current.delete(lowerWord);
       }
     },
     [
@@ -2758,7 +2771,6 @@ const ScopedReadingMode = () => {
       closeInspector,
       formatMessage,
       isContentReviewMode,
-      lookupItems,
       recordLookupInteraction,
       selectedArticle,
       t,
@@ -3277,6 +3289,11 @@ const ScopedReadingMode = () => {
                 "readingWordWiseEnabled",
                 !settings.readingWordWiseEnabled,
               )
+            }
+            onMarkKnown={
+              isContentReviewMode
+                ? undefined
+                : (word) => void handleMarkAsKnown(word, true)
             }
             onQuickHighlight={(word, sentence, keyWord) =>
               handleWordClick(word, sentence, keyWord, undefined, true)

@@ -576,6 +576,7 @@ export const SentenceBlock = memo(function SentenceBlock({
             key={`study-phrase-${studyPhraseInfo.start_word_idx}`}
             data-word={exposedPhraseLookupText}
             data-sentence={exposedPhraseLookupText ? sentenceText : undefined}
+            data-lexical-highlight="true"
             data-study-phrase={studyPhraseInfo.isWordbook ? undefined : "true"}
             data-wordbook-phrase={
               studyPhraseInfo.isWordbook ? "true" : undefined
@@ -685,6 +686,7 @@ export const SentenceBlock = memo(function SentenceBlock({
             }
             data-sentence={exposedPhraseLookupText ? sentenceText : undefined}
             data-collocation="true"
+            data-lexical-highlight={isStudiedPhrase ? "true" : undefined}
             className={phraseClassName}
             title={
               !phraseCanLookup
@@ -780,6 +782,9 @@ export const SentenceBlock = memo(function SentenceBlock({
             key={`word-${i}`}
             data-word={exposedLookupText}
             data-sentence={exposedLookupText ? sentenceText : undefined}
+            data-lexical-highlight={
+              isVocabHighlighted || isStudyWordHighlighted ? "true" : undefined
+            }
             className={className}
             title={
               !canLookup

@@ -863,6 +863,108 @@ test("dictionary restores persisted definitions before held source and term vali
   }
 });
 
+test("Reading double gestures master saved words and phrases without lookup and retry failed mastery", async ({
+  page,
+}) => {
+  const logs: string[] = [];
+  const mastery: Array<{ text: string; mastered: boolean }> = [];
+  const known = new Set<string>();
+  let failMastery = false;
+  const { lookupTerms } = await mockSourceToReadingApis(
+    page,
+    async (route, url) => {
+      if (url.pathname === "/api/learning/highlight-state") {
+        await fulfillJson(route, {
+          schema_version: 2,
+          revision: `v2:sha256:${"b".repeat(64)}`,
+          generated_at: "2026-09-26T00:00:00.000Z",
+          wordbook: { words: ["precise"], phrases: [] },
+          unfamiliar: {
+            words: [],
+            phrases: known.has("every clue") ? [] : ["every clue"],
+          },
+          mastered: {
+            words: [...known].filter((text) => !text.includes(" ")),
+            phrases: [...known].filter((text) => text.includes(" ")),
+          },
+        });
+        return true;
+      }
+      if (url.pathname === "/api/vocabulary/log") {
+        const { word } = await readJsonBody<{ word: string }>(route);
+        logs.push(word);
+        await fulfillJson(route, { id: 1200 + logs.length });
+        return true;
+      }
+      if (url.pathname === "/api/reading/wordwise") {
+        const { items } = await readJsonBody<{ items: Array<{ id: string }> }>(
+          route,
+        );
+        await fulfillJson(route, {
+          items: items.map(({ id }) => ({ id, status: "unavailable" })),
+        });
+        return true;
+      }
+      if (url.pathname === "/api/vocabulary/mastery") {
+        const body = await readJsonBody<{ text: string; mastered: boolean }>(
+          route,
+        );
+        mastery.push(body);
+        if (failMastery) {
+          await fulfillJson(route, { detail: "private failure" }, 503);
+        } else {
+          known.add(body.text);
+          await fulfillJson(route, {
+            canonical_text: body.text,
+            item_type: body.text.includes(" ") ? "phrase" : "word",
+            mastered: true,
+          });
+        }
+        return true;
+      }
+      return false;
+    },
+  );
+  await page.goto(`/reading?source_id=${encodeURIComponent(readingSourceId)}`);
+  const word = (text: string) => page.locator(`[data-word="${text}"]`).first();
+  await expect(word("precise")).toHaveAttribute(
+    "data-lexical-highlight",
+    "true",
+  );
+  await word("precise").dblclick();
+  await expect
+    .poll(() => mastery)
+    .toEqual([{ text: "precise", mastered: true }]);
+  await expect(word("precise")).not.toHaveAttribute(
+    "data-lexical-highlight",
+    "true",
+  );
+  failMastery = true;
+  await word("every clue").dblclick({ modifiers: ["Meta"] });
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(word("every clue")).toHaveAttribute(
+    "data-lexical-highlight",
+    "true",
+  );
+  failMastery = false;
+  await retry.click();
+  await expect.poll(() => known.has("every clue")).toBe(true);
+  expect(logs).toEqual([]);
+  expect(lookupTerms).toEqual([]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Marker mode off" }).click();
+  await word("learner").dblclick();
+  await expect.poll(() => logs).toEqual(["learner"]);
+  expect(known.has("learner")).toBe(false);
+  await page.getByRole("button", { name: "Marker mode on" }).click();
+  await word("checked").dblclick({ modifiers: ["Control"] });
+  await expect.poll(() => logs).toEqual(["learner", "checked"]);
+  expect(known.has("checked")).toBe(false);
+  expect(lookupTerms).toEqual([]);
+});
+
 test("Reading WordWise persists its shortcut preference and marks words and collocations without opening lookup", async ({
   page,
 }) => {

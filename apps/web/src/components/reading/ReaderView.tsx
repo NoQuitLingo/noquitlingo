@@ -48,6 +48,7 @@ import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
 import type { Collocation, ContentBundle, ReadingTrackerRef } from "../content";
 import {
+  createReadingLexicalGesture,
   countNavigableEpubTocItems,
   getAdjacentNavigableEpubTocItems,
   isSentenceStudyCapableBundle,
@@ -118,6 +119,7 @@ interface ReaderViewProps {
   wordWiseEnabled?: boolean;
   onToggleWordWise?: () => void;
   onQuickHighlight?: (word: string, sentence: string, keyWord?: string) => void;
+  onMarkKnown?: (word: string) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
   onBackToLibrary: () => void;
   onNavigateToSource?: (
@@ -166,6 +168,7 @@ const ReaderView = ({
   wordWiseEnabled = false,
   onToggleWordWise,
   onQuickHighlight,
+  onMarkKnown,
   onSentenceClick, // NEW: Handle unclear sentence clicks
   onBackToLibrary,
   onNavigateToSource,
@@ -875,6 +878,16 @@ const ReaderView = ({
     useVirtualRenderer,
   ]);
 
+  const lexicalHosts = useRef(new WeakMap<HTMLElement, number>());
+  const lexicalHostIndex = useRef(0);
+  const lexicalGesture = useMemo(
+    () => createReadingLexicalGesture(),
+    // Each article/mode owns its pending activations.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [article.id, suppressReadingControls, isPageReader],
+  );
+  useEffect(() => () => lexicalGesture.cancel(), [lexicalGesture]);
+
   // Capture at the Reading boundary so virtualized and fallback renderers use
   // one quick-mark gesture, without firing their normal dictionary handlers.
   const handleQuickHighlight = useCallback(
@@ -882,9 +895,8 @@ const ReaderView = ({
       if (
         suppressReadingControls ||
         isPageReader ||
-        !onQuickHighlight ||
+        (!onQuickHighlight && !onMarkKnown) ||
         event.button !== 0 ||
-        !(event.ctrlKey || event.metaKey) ||
         event.altKey ||
         event.shiftKey
       )
@@ -892,16 +904,57 @@ const ReaderView = ({
       const target = event.target as HTMLElement;
       if (target.closest("button, a, input, textarea, [data-wordwise-hints]"))
         return;
+      const modified = event.ctrlKey || event.metaKey;
+      if (!onMarkKnown && !modified) return;
       const selection = window.getSelection();
-      if (selection && !selection.isCollapsed && selection.toString().trim())
+      if (
+        event.detail < 2 &&
+        selection &&
+        !selection.isCollapsed &&
+        selection.toString().trim()
+      )
         return;
       const action = resolveReadingClickAction(target, event.currentTarget);
       if (action?.type !== "word") return;
+      if (event.detail === 0 && !modified) return; // Keyboard/accessibility lookup.
       event.preventDefault();
       event.stopPropagation();
-      onQuickHighlight(action.word, action.sentence, action.keyWord);
+      const single = () => {
+        if (modified && onQuickHighlight) {
+          onQuickHighlight(action.word, action.sentence, action.keyWord);
+        } else {
+          onWordClick(action.word, action.sentence, action.keyWord);
+          if (!markerModeEnabled) trackerRef?.current?.onWordClick();
+        }
+      };
+      if (!onMarkKnown) {
+        single();
+        return;
+      }
+      if (event.detail > 2) return;
+      const host = target.closest<HTMLElement>("[data-word]");
+      if (!host) return;
+      if (!lexicalHosts.current.has(host)) {
+        lexicalHosts.current.set(host, ++lexicalHostIndex.current);
+      }
+      lexicalGesture.activate({
+        key: `${lexicalHosts.current.get(host)}:${action.word}`,
+        highlighted: host?.dataset.lexicalHighlight === "true",
+        isContinuation: event.detail === 2,
+        single,
+        markKnown: () => onMarkKnown(action.word),
+      });
     },
-    [isPageReader, onQuickHighlight, suppressReadingControls],
+    [
+      isPageReader,
+      lexicalGesture,
+      markerModeEnabled,
+      onMarkKnown,
+      onQuickHighlight,
+      onWordClick,
+      suppressReadingControls,
+      trackerRef,
+    ],
   );
 
   // Event delegation: handle clicks on article container
@@ -1234,6 +1287,9 @@ const ReaderView = ({
           ref={mainRef}
           {...chrome.scrollBindings}
           onClickCapture={handleQuickHighlight}
+          onWheelCapture={() => lexicalGesture.cancel()}
+          onTouchMoveCapture={() => lexicalGesture.cancel()}
+          onPointerCancelCapture={() => lexicalGesture.cancel()}
           style={
             useVirtualRenderer
               ? undefined

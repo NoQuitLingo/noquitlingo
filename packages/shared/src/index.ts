@@ -51,6 +51,7 @@ export * from "./utils/dictionaryLookupReader";
 export * from "./utils/wordbookMatcher";
 export * from "./utils/highlightState";
 export * from "./utils/readingLookup";
+export * from "./utils/readingLexicalGesture";
 export * from "./utils/readingState";
 export * from "./utils/loadReadingContent";
 export * from "./utils/loadSentenceStudyContent";

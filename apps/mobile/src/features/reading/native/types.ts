@@ -262,6 +262,8 @@ export interface NativeSentenceTokenSpan {
   isWord?: boolean;
   tokenIndex?: number;
   wordIndex?: number;
+  /** Stable occurrence anchor shared by every token in a lexical phrase. */
+  lookupGroupStart?: number;
   charStart?: number;
   charEnd?: number;
   continuesFromPrevious?: boolean;

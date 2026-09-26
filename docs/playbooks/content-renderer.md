@@ -156,6 +156,24 @@ page/image readers.
   parent passive effect after the virtual list published during layout. Retire
   ranges by owner/article instead.
 
+### Quick Highlight And Global Mark Known
+
+- Ordinary text Reading owns lexical gesture arbitration; shared renderers in
+  Article Review, players, PDF, and comics do not opt in. Web captures at the
+  Reading boundary; Native uses `ReadingLexicalGestureContext`.
+- A highlighted single activation waits 400 ms for a second activation. A double
+  activation marks the whole lexical target known through the existing mastery
+  API, without opening lookup or writing another lookup log. Unhighlighted
+  singles remain immediate; their second activation is suppressed using the
+  first activation's eligibility snapshot, even after an optimistic repaint.
+- Detected-only collocations are not saved highlights. Wordbook/study words and
+  phrases are eligible; sentence markings and WordWise labels are not.
+- Web Ctrl/Command gestures share the same arbitration. Native adapters must
+  distinguish duplicate responder callbacks from a second physical tap, retain
+  scroll cancellation, and use one occurrence anchor for all phrase tokens.
+- Mastery updates the visible state only after persistence succeeds. Failure
+  retains the highlight and offers retry; lookup history is never deleted.
+
 ### Ownership
 
 | Boundary                                             | Owner                                                                                             |

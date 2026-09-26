@@ -550,6 +550,8 @@ export const buildNativeSentenceTokenSpans = ({
             isWord: true,
             tokenIndex: innerTokenIndex,
             wordIndex: innerWordIndex,
+            lookupGroupStart:
+              tokenStartOffsets[wordIndexMap[collocation.start_word_idx]],
             charStart,
             charEnd: charStart + tokens[innerTokenIndex].length,
             continuesFromPrevious: innerWordIndex > collocation.start_word_idx,
@@ -579,6 +581,8 @@ export const buildNativeSentenceTokenSpans = ({
                   : "collocation",
               isWord: false,
               tokenIndex: spacerTokenIndex,
+              lookupGroupStart:
+                tokenStartOffsets[wordIndexMap[collocation.start_word_idx]],
               charStart: spacerCharStart,
               charEnd: spacerCharStart + tokens[spacerTokenIndex].length,
               continuesFromPrevious: true,

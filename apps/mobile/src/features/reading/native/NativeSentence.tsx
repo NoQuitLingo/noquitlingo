@@ -7,6 +7,7 @@ import {
   type GestureResponderEvent,
 } from "react-native";
 import {
+  createReadingLexicalGesture,
   isReadingLookupEligible,
   ReadingWordWiseContext,
   normalizeReadingLookupText,
@@ -24,6 +25,7 @@ import {
   NativeWordWiseTips,
 } from "./NativeWordWiseTips";
 import { buildNativeCjkFlexLayoutUnits } from "./cjkFlexLayout";
+import { ReadingLexicalGestureContext } from "./ReadingLexicalGestureContext";
 import {
   applyInlineSemanticsToNativeTokens,
   buildNativeInlineTextRuns,
@@ -265,6 +267,7 @@ type CanceledTokenPress = {
 };
 
 type PendingFallbackCommit = {
+  commit: () => void;
   spanKey: string;
   timerId: ReturnType<typeof setTimeout>;
   durationMs: number;
@@ -579,6 +582,16 @@ export const NativeSentence = React.memo(function NativeSentence({
 }: NativeSentenceProps) {
   const { themeId } = useMobileTheme();
   const wordWise = React.useContext(ReadingWordWiseContext);
+  const markKnown = React.useContext(ReadingLexicalGestureContext);
+  const gesturesEnabled = Boolean(markKnown);
+  const lexicalGesture = React.useMemo(
+    () => createReadingLexicalGesture(),
+    // A sentence's pending gesture must not survive recycling or mode changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [text, sentenceIndex, gesturesEnabled],
+  );
+  React.useEffect(() => () => lexicalGesture.cancel(), [lexicalGesture]);
+  const pressSequenceRef = React.useRef(0);
   const wordWiseGeometry = React.useMemo(createNativeWordWiseGeometry, [
     text,
     sentenceIndex,
@@ -599,6 +612,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   const lastTokenCommitRef = React.useRef<{
     spanKey: string;
     committedAt: number;
+    pressSequence: number;
   } | null>(null);
   const reviewTokenTreeStateRef = React.useRef({
     text,
@@ -804,45 +818,75 @@ export const NativeSentence = React.memo(function NativeSentence({
         lookupText = normalizeReadingLookupText(resolvedLookupText);
       }
 
-      addLocalMarkerHighlight(lookupText);
-      scheduleMarkerHighlightBroadcast({
-        kind: "add",
-        lookupText,
-        sourceSentenceIndex: sentenceIndex,
-      });
-      const handlerStartedAt = getNow();
-      const touchState = getScrollTouchState?.() || null;
-      onBenchmarkEvent?.({
-        type: "lookup-handler-start",
-        sentenceIndex,
-        lookupText,
-        handlerDurationMs: null,
-        isScrollActive: touchState?.isScrollActive ?? null,
-        isDragging: touchState?.isDragging ?? null,
-        isMomentum: touchState?.isMomentum ?? null,
-        sinceScrollEndMs: touchState?.sinceScrollEndMs ?? null,
-        sinceMomentumEndMs: touchState?.sinceMomentumEndMs ?? null,
-        sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
-        eventTimeMs: handlerStartedAt,
-      });
-      onWordPress?.(lookupText, text, sentenceIndex, span.keyWord);
-      const handlerEndedAt = getNow();
-      onBenchmarkEvent?.({
-        type: "lookup-handler-end",
-        sentenceIndex,
-        lookupText,
-        handlerDurationMs: handlerEndedAt - handlerStartedAt,
-        isScrollActive: touchState?.isScrollActive ?? null,
-        isDragging: touchState?.isDragging ?? null,
-        isMomentum: touchState?.isMomentum ?? null,
-        sinceScrollEndMs: touchState?.sinceScrollEndMs ?? null,
-        sinceMomentumEndMs: touchState?.sinceMomentumEndMs ?? null,
-        sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
-        eventTimeMs: handlerEndedAt,
+      const activationTime = getNow();
+      const isStillTap = () =>
+        !hasScrollGestureSignalSince(
+          getScrollTouchState?.() || null,
+          activationTime,
+          getNow(),
+        );
+      const single = () => {
+        if (!isStillTap()) return;
+        addLocalMarkerHighlight(lookupText);
+        scheduleMarkerHighlightBroadcast({
+          kind: "add",
+          lookupText,
+          sourceSentenceIndex: sentenceIndex,
+        });
+        const handlerStartedAt = getNow();
+        const touchState = getScrollTouchState?.() || null;
+        onBenchmarkEvent?.({
+          type: "lookup-handler-start",
+          sentenceIndex,
+          lookupText,
+          handlerDurationMs: null,
+          isScrollActive: touchState?.isScrollActive ?? null,
+          isDragging: touchState?.isDragging ?? null,
+          isMomentum: touchState?.isMomentum ?? null,
+          sinceScrollEndMs: touchState?.sinceScrollEndMs ?? null,
+          sinceMomentumEndMs: touchState?.sinceMomentumEndMs ?? null,
+          sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
+          eventTimeMs: handlerStartedAt,
+        });
+        onWordPress?.(lookupText, text, sentenceIndex, span.keyWord);
+        const handlerEndedAt = getNow();
+        onBenchmarkEvent?.({
+          type: "lookup-handler-end",
+          sentenceIndex,
+          lookupText,
+          handlerDurationMs: handlerEndedAt - handlerStartedAt,
+          isScrollActive: touchState?.isScrollActive ?? null,
+          isDragging: touchState?.isDragging ?? null,
+          isMomentum: touchState?.isMomentum ?? null,
+          sinceScrollEndMs: touchState?.sinceScrollEndMs ?? null,
+          sinceMomentumEndMs: touchState?.sinceMomentumEndMs ?? null,
+          sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
+          eventTimeMs: handlerEndedAt,
+        });
+      };
+      if (!markKnown) {
+        single();
+        return;
+      }
+      // Detected-only collocations are lookup targets, not saved highlights.
+      const highlighted =
+        span.variant === "vocab" ||
+        span.variant === "study-word" ||
+        span.variant === "study-phrase" ||
+        span.variant === "wordbook-phrase";
+      lexicalGesture.activate({
+        key: `${sentenceIndex}:${span.lookupGroupStart ?? span.charStart}:${lookupText}`,
+        highlighted,
+        single,
+        markKnown: () => {
+          if (isStillTap()) markKnown(lookupText);
+        },
       });
     },
     [
       addLocalMarkerHighlight,
+      lexicalGesture,
+      markKnown,
       getScrollTouchState,
       onBenchmarkEvent,
       onWordPress,
@@ -858,6 +902,8 @@ export const NativeSentence = React.memo(function NativeSentence({
       const lastCommit = lastTokenCommitRef.current;
       if (
         lastCommit?.spanKey === span.key &&
+        (!gesturesEnabled ||
+          lastCommit.pressSequence === pressSequenceRef.current) &&
         now - lastCommit.committedAt < TOKEN_DUPLICATE_COMMIT_WINDOW_MS
       ) {
         emitTapBenchmarkEvent("duplicate-suppressed", span);
@@ -867,6 +913,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       lastTokenCommitRef.current = {
         spanKey: span.key,
         committedAt: now,
+        pressSequence: pressSequenceRef.current,
       };
       canceledTokenPressRef.current = null;
       pendingTokenPressRef.current = null;
@@ -874,7 +921,12 @@ export const NativeSentence = React.memo(function NativeSentence({
       emitTapBenchmarkEvent("commit", span);
       handleLookupPress(span);
     },
-    [cancelPendingFallbackCommit, emitTapBenchmarkEvent, handleLookupPress],
+    [
+      cancelPendingFallbackCommit,
+      emitTapBenchmarkEvent,
+      gesturesEnabled,
+      handleLookupPress,
+    ],
   );
 
   const shouldSuppressCanceledTokenPress = React.useCallback(
@@ -901,6 +953,14 @@ export const NativeSentence = React.memo(function NativeSentence({
     (span: NativeSentenceTokenSpan, event: GestureResponderEvent) => {
       event.stopPropagation?.();
       onLookupTouchStart?.();
+      // A second physical tap may start before the scroll-safe fallback fires.
+      // Settle that first completed tap before assigning the next press identity.
+      if (gesturesEnabled && pendingFallbackCommitRef.current) {
+        const previous = pendingFallbackCommitRef.current;
+        clearTimeout(previous.timerId);
+        previous.commit();
+      }
+      pressSequenceRef.current += 1;
       canceledTokenPressRef.current = null;
       cancelPendingFallbackCommit();
       pendingTokenPressRef.current = {
@@ -927,7 +987,12 @@ export const NativeSentence = React.memo(function NativeSentence({
       };
       emitTapBenchmarkEvent("press-in", span);
     },
-    [cancelPendingFallbackCommit, emitTapBenchmarkEvent, onLookupTouchStart],
+    [
+      cancelPendingFallbackCommit,
+      emitTapBenchmarkEvent,
+      gesturesEnabled,
+      onLookupTouchStart,
+    ],
   );
 
   const handleTokenPressOut = React.useCallback(
@@ -1004,7 +1069,7 @@ export const NativeSentence = React.memo(function NativeSentence({
         // claims the gesture) can still abort the commit.
         cancelPendingFallbackCommit();
         const spanForTimer = span;
-        const timerId = setTimeout(() => {
+        const commit = () => {
           pendingFallbackCommitRef.current = null;
           const latestState = getScrollTouchState?.() || null;
           const latestDragState = getDragState(latestState);
@@ -1040,8 +1105,10 @@ export const NativeSentence = React.memo(function NativeSentence({
           }
 
           commitLookupOnce(spanForTimer);
-        }, TOKEN_FALLBACK_COMMIT_DEFER_MS);
+        };
+        const timerId = setTimeout(commit, TOKEN_FALLBACK_COMMIT_DEFER_MS);
         pendingFallbackCommitRef.current = {
+          commit,
           spanKey: span.key,
           timerId,
           durationMs,

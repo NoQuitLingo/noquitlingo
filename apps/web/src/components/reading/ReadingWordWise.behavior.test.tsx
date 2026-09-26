@@ -347,12 +347,25 @@ it("keeps provider failures safe and supports direct retry", async () => {
   act(() => controller.configure({ autoEnabled: false, active: false }));
 });
 
-const renderReader = (review = false) => {
+const renderReader = (
+  review = false,
+  options: {
+    gestures?: boolean;
+    highlighted?: boolean;
+    phrase?: boolean;
+    marker?: boolean;
+  } = {},
+) => {
   const lookup = vi.fn();
+  const markKnown = vi.fn();
   const quickHighlight = vi.fn();
   const save = vi.fn();
   function Harness() {
     const [enabled, setEnabled] = useState(false);
+    const [highlighted, setHighlighted] = useState(
+      options.highlighted ?? false,
+    );
+    const term = options.phrase ? "fragile box" : "fragile";
     return (
       <MemoryRouter>
         <ReaderView
@@ -362,6 +375,10 @@ const renderReader = (review = false) => {
             source_type: "epub",
             blocks: [{ type: "paragraph", sentences: ["A fragile box."] }],
             sentence_count: 1,
+            studyWordSet: new Set(highlighted && !options.phrase ? [term] : []),
+            studyPhraseSet: new Set(
+              highlighted && options.phrase ? [term] : [],
+            ),
           }}
           visibleCount={1}
           setVisibleCount={() => {}}
@@ -369,15 +386,22 @@ const renderReader = (review = false) => {
           setShowWordlistHighlights={() => {}}
           wordbookSize={1}
           selectedWord={null}
-          onWordClick={lookup}
-          markerModeEnabled={false}
+          onWordClick={(...args) => {
+            lookup(...args);
+            if (options.marker) setHighlighted(true);
+          }}
+          onMarkKnown={options.gestures ? markKnown : undefined}
+          markerModeEnabled={options.marker ?? false}
           setMarkerModeEnabled={() => {}}
           wordWiseEnabled={enabled}
           onToggleWordWise={() => {
             save(!enabled);
             setEnabled(!enabled);
           }}
-          onQuickHighlight={quickHighlight}
+          onQuickHighlight={(...args) => {
+            quickHighlight(...args);
+            setHighlighted(true);
+          }}
           suppressReadingControls={review}
           onBackToLibrary={() => {}}
           onImageClick={() => {}}
@@ -386,7 +410,7 @@ const renderReader = (review = false) => {
     );
   }
   const result = render(<Harness />);
-  return { ...result, lookup, quickHighlight, save };
+  return { ...result, lookup, quickHighlight, save, markKnown };
 };
 
 function tapModifier(key = "Control") {
@@ -451,6 +475,77 @@ it("captures Ctrl/Command-click as a single quick highlight, while normal clicks
   fireEvent.click(term, { metaKey: true });
   expect(quickHighlight).toHaveBeenCalledTimes(2);
   fireEvent.click(term);
+  expect(lookup).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { modifier: {}, phrase: false, marker: false },
+  { modifier: { ctrlKey: true }, phrase: false, marker: false },
+  { modifier: { metaKey: true }, phrase: true, marker: false },
+  { modifier: {}, phrase: true, marker: true },
+])(
+  "marks highlighted Reading targets known without lookup ($phrase/$marker/$modifier)",
+  ({ modifier, phrase, marker }) => {
+    const { container, lookup, quickHighlight, markKnown } = renderReader(
+      false,
+      {
+        gestures: true,
+        highlighted: true,
+        phrase,
+        marker,
+      },
+    );
+    const word = phrase ? "fragile box" : "fragile";
+    const term = container.querySelector(`[data-word="${word}"]`)!;
+    expect(term).toHaveAttribute("data-lexical-highlight", "true");
+    fireEvent.click(term, { detail: 1, ...modifier });
+    expect(lookup).not.toHaveBeenCalled();
+    expect(quickHighlight).not.toHaveBeenCalled();
+    fireEvent.click(term, { detail: 2, ...modifier });
+    fireEvent.doubleClick(term, modifier);
+    act(() => vi.advanceTimersByTime(500));
+    expect(markKnown).toHaveBeenCalledExactlyOnceWith(word);
+    expect(lookup).not.toHaveBeenCalled();
+    expect(quickHighlight).not.toHaveBeenCalled();
+  },
+);
+
+it.each([false, true])(
+  "does not master a newly quick-highlighted double-click (marker=%s)",
+  (marker) => {
+    const { container, lookup, quickHighlight, markKnown } = renderReader(
+      false,
+      { gestures: true, marker },
+    );
+    const click = (detail: number) =>
+      fireEvent.click(container.querySelector('[data-word="fragile"]')!, {
+        detail,
+        ctrlKey: !marker,
+      });
+    click(1);
+    expect(container.querySelector('[data-word="fragile"]')).toHaveAttribute(
+      "data-lexical-highlight",
+      "true",
+    );
+    click(2);
+    act(() => vi.advanceTimersByTime(500));
+    expect(marker ? lookup : quickHighlight).toHaveBeenCalledTimes(1);
+    expect(markKnown).not.toHaveBeenCalled();
+  },
+);
+
+it("retains highlighted single lookup and cancels deferred lookup on unmount", () => {
+  const { container, lookup, unmount } = renderReader(false, {
+    gestures: true,
+    highlighted: true,
+  });
+  const term = container.querySelector('[data-word="fragile"]')!;
+  fireEvent.click(term, { detail: 1 });
+  act(() => vi.advanceTimersByTime(400));
+  expect(lookup).toHaveBeenCalledTimes(1);
+  fireEvent.click(term, { detail: 1 });
+  unmount();
+  act(() => vi.advanceTimersByTime(400));
   expect(lookup).toHaveBeenCalledTimes(1);
 });
 
