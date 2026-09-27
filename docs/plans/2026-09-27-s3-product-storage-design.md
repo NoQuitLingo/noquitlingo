@@ -4,7 +4,7 @@
 
 **Confirmed target design; implementation in progress.** This document owns the feature decisions. The [implementation and migration plan](2026-09-27-s3-product-storage-implementation.md) owns sequencing and acceptance. Read these two documents to implement the feature; experiment reports and superseded checklists are not specifications or prerequisites for a fresh checkout.
 
-The repository now includes the [synchronous S3 and managed-file lifecycle foundation](../playbooks/s3-storage-foundation.md) and preparatory ownership migration. Product uploads, readers, and indexers still use their existing storage paths until their integration phases land. The foundation and experiments are not full product acceptance; production release/cutover and plan purchases remain separate decisions.
+The repository now includes the [synchronous S3 and managed-file lifecycle foundation](../playbooks/s3-storage-foundation.md), private Library Entry persistence, and typed immutable content-publication maps. The singular preparatory owner column has been converted and retired. Product uploads, readers, and indexers still use their existing storage/admission paths until their integration phases land. The foundation and experiments are not full product acceptance; production release/cutover and plan purchases remain separate decisions.
 
 The product is pre-release. Prefer one clean replacement over permanent compatibility paths, but preserve existing content, identities, and learning records through a one-time migration. Production rollout and local-original reclamation require separate authorization. No dedicated legacy ownership playbook is needed. Domain terms live in [CONTEXT.md](../../CONTEXT.md).
 

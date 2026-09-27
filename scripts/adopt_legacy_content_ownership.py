@@ -1,7 +1,8 @@
-"""Record legacy local inventory ownership; dry-run unless explicitly approved.
+"""Include unassigned operator inventory in one account's private library.
 
-Does not upload/delete files, reindex content, change visibility, or upgrade the
-schema. Never run against production without its separate backup/rehearsal gate.
+Dry-run unless explicitly approved. Does not upload/delete files, reindex content,
+revive removed entries, or upgrade the schema. Never run against production
+without its separate backup/rehearsal gate.
 """
 
 from __future__ import annotations
@@ -63,11 +64,7 @@ async def run(args: argparse.Namespace) -> int:
             ready = await connection.run_sync(
                 lambda conn: (
                     inspect(conn).has_table("source_items")
-                    and "owner_user_id"
-                    in {
-                        column["name"]
-                        for column in inspect(conn).get_columns("source_items")
-                    }
+                    and inspect(conn).has_table("library_entries")
                 )
             )
         if not ready:
@@ -82,7 +79,7 @@ async def run(args: argparse.Namespace) -> int:
             "success": not blocked,
             "mode": "apply" if args.apply else "dry-run",
             "report": report.to_dict(),
-            "notice": "Ownership preparation only; current product access is unchanged.",
+            "notice": "Creates private Library Entries; does not copy files or change learning history.",
         }
         if blocked:
             result["code"] = "ownership.conflict"

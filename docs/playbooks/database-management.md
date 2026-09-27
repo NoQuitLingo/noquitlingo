@@ -40,16 +40,26 @@ Before applying any destructive migration or migration that reinterprets user da
 
 See [Post-Change Verification](post-change-verification.md#release-delta-and-cross-client-state) and [Single-host Deployment](self-host-release.md#build) for the release-level trigger.
 
-## Legacy Content Ownership Preparation
+## Imported Content Library Entries
 
-Revision `e2b5c8d0f314` (Desktop SQLite ledger revision 10) adds a nullable
-`source_items.owner_user_id` and owner/source index only. No account is assigned
-by the schema upgrade, and current access policy is unchanged. The separate,
-dry-run-first `scripts/adopt_legacy_content_ownership.py` command requires an
-explicit active account and reviewed inventory fingerprint. It preserves content
-identities, timestamps, files and learning state and refuses ownership conflicts.
-Downgrading this revision removes the preparatory ownership column and its data;
-retain/rehearse the backup before doing so on an adopted database.
+The preparatory owner column from `e2b5c8d0f314` / Desktop revision 10 is
+superseded by account-owned `library_entries`. Revision `a4d7e0f2b536` / Desktop
+12 copies explicit owners and linked upload claims, retaining inactive items and
+private history. `c6f9a2b4d758` / Desktop 14 then removes the singular owner column.
+Unassigned operator rows receive no implicit grant. Source/unit identities and
+learning timestamps are not rewritten. Runtime admission integration is tracked
+in the [managed-storage plan](../plans/2026-09-27-s3-product-storage-implementation.md);
+schema completion alone is not a deployable privacy rollout.
+
+The dry-run-first `scripts/adopt_legacy_content_ownership.py` command now creates
+Library Entries for explicitly approved operator inventory. It requires an active
+account and reviewed inventory fingerprint, excludes managed uploads/plain text,
+and refuses other-account conflicts. It never revives removed entries, copies
+files, parses content, or changes content/learning timestamps. It requires the
+entry schema and does not upgrade it. Use the normal backup rehearsal before
+production changes. A structural downgrade cannot collapse multiple or removed
+entries into one owner; recover coordinated data from the verified backup rather
+than guessing an account.
 
 ## Common Issues
 

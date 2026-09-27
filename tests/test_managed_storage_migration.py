@@ -78,8 +78,11 @@ def test_migration_has_aware_instants_and_no_automatic_data_move(dialect):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail_before_ledger", [False, True])
 async def test_desktop_revision_eleven_rolls_back_reopens_and_retains_content(
-    tmp_path, fail_before_ledger
+    tmp_path, fail_before_ledger, monkeypatch
 ):
+    monkeypatch.setattr(
+        local_schema, "LOCAL_SCHEMA_REVISIONS", local_schema.LOCAL_SCHEMA_REVISIONS[:11]
+    )
     url = f"sqlite+aiosqlite:///{tmp_path / 'desktop.db'}"
     engine = create_async_engine(url)
     install_sqlite_pragmas(engine, database_url=url)

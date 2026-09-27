@@ -92,8 +92,13 @@ def test_frozen_migration_sql_is_aware_and_never_selects_an_implicit_owner(diale
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail_before_ledger", [False, True])
 async def test_desktop_revision_twelve_nonempty_failure_reopen_and_replay(
-    tmp_path, fail_before_ledger
+    tmp_path, fail_before_ledger, monkeypatch
 ):
+    # This fixture asserts the historical revision-12 shape. Later retirement
+    # is covered by the full conversion test, not folded into this snapshot.
+    monkeypatch.setattr(
+        local_schema, "LOCAL_SCHEMA_REVISIONS", local_schema.LOCAL_SCHEMA_REVISIONS[:12]
+    )
     url = f"sqlite+aiosqlite:///{tmp_path / 'desktop.db'}"
     engine = create_async_engine(url)
     install_sqlite_pragmas(engine, database_url=url)

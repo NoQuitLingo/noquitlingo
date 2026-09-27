@@ -59,8 +59,11 @@ def test_typed_map_migration_has_partial_active_uniqueness_and_composite_resourc
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail_before_ledger", [False, True])
 async def test_desktop_revision_thirteen_atomic_reopen_retains_entries_and_learning(
-    tmp_path, fail_before_ledger
+    tmp_path, fail_before_ledger, monkeypatch
 ):
+    monkeypatch.setattr(
+        local_schema, "LOCAL_SCHEMA_REVISIONS", local_schema.LOCAL_SCHEMA_REVISIONS[:13]
+    )
     url = f"sqlite+aiosqlite:///{tmp_path / 'desktop.db'}"
     engine = create_async_engine(url)
     install_sqlite_pragmas(engine, database_url=url)

@@ -35,6 +35,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (11, "managed-object-lifecycle-v1"),
     (12, "private-library-entries-v1"),
     (13, "content-publication-maps-v1"),
+    (14, "retire-preparatory-content-owner-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1058,6 +1059,20 @@ async def ensure_local_sqlite_schema(
                         lambda connection, table=table: table.create(
                             connection, checkfirst=True
                         )
+                    )
+            elif revision == 14:
+                columns = {
+                    row[1]
+                    for row in await conn.execute(
+                        text("PRAGMA table_info(source_items)")
+                    )
+                }
+                await conn.execute(
+                    text("DROP INDEX IF EXISTS idx_source_items_owner_source")
+                )
+                if "owner_user_id" in columns:
+                    await conn.execute(
+                        text("ALTER TABLE source_items DROP COLUMN owner_user_id")
                     )
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")

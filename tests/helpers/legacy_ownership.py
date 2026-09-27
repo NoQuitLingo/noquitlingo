@@ -18,6 +18,7 @@ TABLES = (
     "users",
     "content_sources",
     "source_items",
+    "library_entries",
     "source_item_units",
     "content_upload_assets",
     "content_upload_claims",
@@ -193,14 +194,19 @@ async def snapshot(engine, *, include_ownership=False):
     result = {}
     async with engine.connect() as conn:
         for table in TABLES:
+            if table == "library_entries" and not include_ownership:
+                continue
+            order = "user_id, source_item_id" if table == "library_entries" else "id"
             rows = [
                 dict(row)
                 for row in (
-                    await conn.execute(text(f'SELECT * FROM "{table}" ORDER BY id'))
+                    await conn.execute(
+                        text(f'SELECT * FROM "{table}" ORDER BY {order}')
+                    )
                 ).mappings()
             ]
             if table == "source_items" and not include_ownership:
                 for row in rows:
-                    row.pop("owner_user_id", None)
+                    row.pop("owner_user_id", None)  # historical revision-10 fixtures
             result[table] = rows
     return result

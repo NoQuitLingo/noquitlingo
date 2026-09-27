@@ -117,8 +117,8 @@ async def seed_runtime(engine, sessions):
             )
             for i in range(3)
         ]
-        # A preparatory owner must never substitute for membership.
-        items[2].owner_user_id = "alice"
+        # Historical metadata cannot substitute for explicit membership.
+        items[2].detail_json = {"source_format": "epub", "owner_user_id": "alice"}
         db.add_all(items)
         await db.flush()
         db.add(
@@ -149,6 +149,15 @@ async def test_real_nonempty_migration(library_database):
         await conn.run_sync(upgrade)
         await conn.run_sync(assert_migrated_entries)
         assert await conn.run_sync(lambda c: retained_snapshot(c, metadata)) == before
+
+
+@pytest.mark.asyncio
+async def test_complete_owner_to_entry_schema_conversion(library_database):
+    from tests.test_library_owner_retirement import exercise_owner_conversion
+
+    engine, _ = library_database
+    async with engine.begin() as conn:
+        await conn.run_sync(exercise_owner_conversion)
 
 
 @pytest.mark.asyncio

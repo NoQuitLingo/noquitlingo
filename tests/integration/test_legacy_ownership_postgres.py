@@ -54,9 +54,8 @@ async def test_postgres_additive_upgrade_adoption_and_rerun_preserve_state(
 ):
     engine, sessions = postgres_inventory
     migration = load_migration()
-    async with engine.begin() as conn:
-        await conn.execute(text("DROP INDEX idx_source_items_owner_source"))
-        await conn.execute(text("ALTER TABLE source_items DROP COLUMN owner_user_id"))
+    # The latest ORM no longer contains the old preparatory column. Exercise
+    # its historical additive migration independently of current entry adoption.
     before = await snapshot(engine)
 
     def upgrade(conn):
@@ -120,10 +119,6 @@ async def test_postgres_competing_owners_never_split_the_inventory(postgres_inve
     assert len(rejected) == 1 and rejected[0].code == "ownership.conflict"
     async with engine.connect() as conn:
         assert (
-            await conn.execute(
-                text(
-                    "SELECT DISTINCT owner_user_id FROM source_items WHERE owner_user_id IS NOT NULL"
-                )
-            )
+            await conn.execute(text("SELECT DISTINCT user_id FROM library_entries"))
         ).scalars().all() == [successful[0].owner_user_id]
     assert await snapshot(engine) == before

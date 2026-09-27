@@ -1,7 +1,8 @@
-"""Explicit, transactional adoption of legacy operator inventory; no admission policy.
+"""Explicit, transactional inclusion of previously unassigned operator inventory.
 
-This module never touches content files, parses books, changes identities, or
-assigns managed uploads. Existing product access remains deliberately unchanged.
+This command creates Library Entries, never a competing canonical owner column.
+It does not touch files, parse content, change identities, assign managed uploads
+or revive an entry that the account already removed.
 """
 
 from __future__ import annotations
@@ -12,12 +13,15 @@ import json
 import re
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from app.core.db import AsyncSessionFactory, open_async_session
+from app.core.datetime_utils import utc_now
+from app.db.upsert import insert_for_session
 from app.models.auth.user_orm import User
 from app.models.content.content_orm import ContentSource, SourceItem
 from app.models.content.content_upload_orm import ContentUploadAsset
+from app.models.content.library_entry_orm import LibraryEntry
 
 _LOCAL_TYPES = {
     "builtin:reading:local": "book",
@@ -68,10 +72,14 @@ def _classification(row: dict[str, Any], target: str) -> str:
         .startswith("managed-uploads/")
     ):
         return "excluded"
-    for owner in (row["owner_user_id"], row["detail_owner"], row["detail_user"]):
+    for owner in (
+        *(user_id for user_id, _status in row["library_owners"]),
+        row["detail_owner"],
+        row["detail_user"],
+    ):
         if owner is not None and str(owner) != target:
             return "conflicts"
-    return "already_owned" if row["owner_user_id"] == target else "to_assign"
+    return "already_owned" if row["library_owners"] else "to_assign"
 
 
 class LegacyOwnershipAdoption:
@@ -124,7 +132,6 @@ class LegacyOwnershipAdoption:
                     SourceItem.title,
                     SourceItem.checksum,
                     SourceItem.active_epub_artifact_key,
-                    SourceItem.owner_user_id,
                     ContentSource.source_id,
                     SourceItem.detail_json["source_format"]
                     .as_string()
@@ -153,6 +160,26 @@ class LegacyOwnershipAdoption:
             if apply:
                 query = query.with_for_update(of=SourceItem)
             rows = [dict(row) for row in (await db.execute(query)).mappings()]
+            # SourceItem locks above serialize with membership/publication owners.
+            # Include removed entries as history: this adoption command cannot
+            # silently resurrect them or assign their content to another account.
+            owners: dict[int, list[tuple[str, str]]] = {}
+            owner_rows = await db.execute(
+                select(
+                    LibraryEntry.source_item_id,
+                    LibraryEntry.user_id,
+                    LibraryEntry.status,
+                )
+                .join(SourceItem, SourceItem.id == LibraryEntry.source_item_id)
+                .where(
+                    SourceItem.source_db_id.in_([source["id"] for source in sources])
+                )
+                .order_by(LibraryEntry.source_item_id, LibraryEntry.user_id)
+            )
+            for item_id, user_id, status in owner_rows:
+                owners.setdefault(item_id, []).append((user_id, status))
+            for row in rows:
+                row["library_owners"] = owners.get(row["id"], [])
             counts = OwnershipCounts()
             by_source = {source: OwnershipCounts() for source in _LOCAL_TYPES}
             pending_ids: list[int] = []
@@ -166,16 +193,16 @@ class LegacyOwnershipAdoption:
                     )
                 if classification == "to_assign":
                     pending_ids.append(row["id"])
-                # Preview/apply/rerun share an identity: our own NULL -> target
-                # transition must not invalidate an otherwise identical plan.
+                # Preview/apply/rerun share an identity, but an intervening
+                # removal remains a material inventory change.
                 normalized = dict(row)
-                if classification in {"to_assign", "already_owned"}:
-                    normalized["owner_user_id"] = target
+                if classification == "to_assign":
+                    normalized["library_owners"] = [(target, "active")]
                 fingerprint_rows.append(normalized)
             digest = hashlib.sha256(
                 json.dumps(
                     {
-                        "version": 1,
+                        "version": 2,
                         "owner_user_id": target,
                         "sources": sources,
                         "items": fingerprint_rows,
@@ -197,21 +224,31 @@ class LegacyOwnershipAdoption:
                 raise OwnershipAdoptionError("ownership.inventory_changed", report)
             # Bounded parameter lists for SQLite, one transaction for all chunks.
             assigned = 0
-            for offset in range(0, len(pending_ids), 400):
-                result = await db.execute(
-                    update(SourceItem)
-                    .where(
-                        SourceItem.id.in_(pending_ids[offset : offset + 400]),
-                        SourceItem.owner_user_id.is_(None),
-                    )
+            instant = utc_now()
+            for offset in range(0, len(pending_ids), 100):
+                result = await db.scalars(
+                    insert_for_session(db, LibraryEntry)
                     .values(
-                        owner_user_id=target,
-                        # Adoption is not content activity; suppress ORM onupdate.
-                        updated_at=SourceItem.updated_at,
+                        [
+                            {
+                                "user_id": target,
+                                "source_item_id": item_id,
+                                "status": "active",
+                                "created_at": instant,
+                                "updated_at": instant,
+                            }
+                            for item_id in pending_ids[offset : offset + 100]
+                        ]
                     )
-                    .execution_options(synchronize_session=False)
+                    .on_conflict_do_nothing(
+                        index_elements=[
+                            LibraryEntry.user_id,
+                            LibraryEntry.source_item_id,
+                        ]
+                    )
+                    .returning(LibraryEntry.source_item_id)
                 )
-                assigned += result.rowcount
+                assigned += len(result.all())
             if assigned != len(pending_ids):
                 raise OwnershipAdoptionError("ownership.inventory_changed", report)
             await db.commit()

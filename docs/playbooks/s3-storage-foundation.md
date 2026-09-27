@@ -192,6 +192,6 @@ LUMORA_TEST_S3=1 uv run pytest tests/test_s3_storage_external.py -m external
 The live diagnostic loads only the selected env file (default `.env`), with
 existing process variables taking precedence. It creates only a random synthetic
 probe and removes its exact versions. Deterministic tests require no credentials or network access. Opt-in
-module/provider checks are separate from the backend fast gate. The independent
-legacy ownership migration is described in [Database Management](database-management.md#legacy-content-ownership-preparation).
+module/provider checks are separate from the backend fast gate. The ownership-to-entry
+conversion is described in [Database Management](database-management.md#imported-content-library-entries).
 See [Backend Testing](backend-testing.md).

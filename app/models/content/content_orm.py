@@ -266,7 +266,6 @@ class SourceItem(Base):
         UniqueConstraint("source_db_id", "item_id", name="uq_source_items_scope_item"),
         Index("idx_source_items_source_status", "source_db_id", "status"),
         Index("idx_source_items_active_epub_artifact", "active_epub_artifact_key"),
-        Index("idx_source_items_owner_source", "owner_user_id", "source_db_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -279,8 +278,6 @@ class SourceItem(Base):
     size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     checksum: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     active_epub_artifact_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    # Preparatory ownership only; admission remains unchanged until separately designed.
-    owner_user_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, default="active")
     capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)

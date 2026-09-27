@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.db.pragmas import build_engine_pool_options, install_sqlite_pragmas
 from app.models.auth.user_orm import User
 from app.models.content.content_orm import SourceItem
+from app.models.content.library_entry_orm import LibraryEntry
 from app.services.content.core.legacy_ownership import (
     LegacyOwnershipAdoption,
     OwnershipAdoptionError,
@@ -37,7 +38,11 @@ async def owners(engine):
     async with engine.connect() as conn:
         return dict(
             (
-                await conn.execute(text("SELECT id, owner_user_id FROM source_items"))
+                await conn.execute(
+                    text(
+                        "SELECT i.id, e.user_id FROM source_items i LEFT JOIN library_entries e ON e.source_item_id=i.id"
+                    )
+                )
             ).all()
         )
 
@@ -94,14 +99,33 @@ async def test_apply_changes_only_ownership_and_identical_rerun_is_noop(
     assert await snapshot(engine, include_ownership=True) == after
 
 
-@pytest.mark.parametrize("location", ["column", "detail_owner", "detail_user"])
+async def test_adoption_never_revives_removed_entries_or_accepts_a_stale_preview(
+    inventory,
+):
+    from app.core.datetime_utils import utc_now
+
+    engine, sessions, _ = inventory
+    approved = await preview(sessions)
+    await apply(sessions, approved)
+    async with sessions() as db:
+        entry = await db.get(LibraryEntry, ("1", 11))
+        entry.status, entry.removed_at = "removed", utc_now()
+        await db.commit()
+    before = await snapshot(engine, include_ownership=True)
+    with pytest.raises(OwnershipAdoptionError, match="ownership.inventory_changed"):
+        await apply(sessions, approved)
+    current = await preview(sessions)
+    assert current.counts.already_owned == 4
+    assert (await apply(sessions, current)).assigned == 0
+    assert await snapshot(engine, include_ownership=True) == before
+
+
+@pytest.mark.parametrize("location", ["entry", "detail_owner", "detail_user"])
 async def test_any_ownership_conflict_refuses_the_entire_apply(inventory, location):
     engine, sessions, _ = inventory
     async with sessions() as db:
-        if location == "column":
-            await db.execute(
-                update(SourceItem).where(SourceItem.id == 11).values(owner_user_id="2")
-            )
+        if location == "entry":
+            db.add(LibraryEntry(user_id="2", source_item_id=11, status="active"))
         else:
             field = "owner_user_id" if location == "detail_owner" else "user_id"
             await db.execute(
@@ -222,9 +246,9 @@ async def test_existing_index_publication_preserves_adoption_without_assigning_n
         new = await db.scalar(
             select(SourceItem).where(SourceItem.item_id == "new-operator-audio")
         )
-        assert existing.owner_user_id == "1"
+        assert await db.get(LibraryEntry, ("1", existing.id)) is not None
         assert existing.title == "Refreshed title"
-        assert new.owner_user_id is None
+        assert await db.get(LibraryEntry, ("1", new.id)) is None
 
 
 async def test_commit_failure_rolls_back_every_assignment(inventory):
@@ -294,16 +318,13 @@ async def test_cli_defaults_to_preview_then_applies_the_reviewed_inventory(inven
 async def test_cli_rejects_pre_upgrade_schema_without_upgrading_it(inventory):
     engine, _, url = inventory
     async with engine.begin() as conn:
-        await conn.execute(text("DROP INDEX idx_source_items_owner_source"))
-        await conn.execute(text("ALTER TABLE source_items DROP COLUMN owner_user_id"))
+        await conn.execute(text("DROP TABLE library_entries"))
     code, result = await asyncio.to_thread(run_cli, url)
     assert code == 1 and result["code"] == "ownership.schema_upgrade_required"
     async with engine.connect() as conn:
-        columns = {
-            row[1]
-            for row in await conn.execute(text("PRAGMA table_info(source_items)"))
-        }
-    assert "owner_user_id" not in columns
+        assert not await conn.scalar(
+            text("SELECT name FROM sqlite_master WHERE name='library_entries'")
+        )
 
 
 def test_cli_does_not_create_an_uninitialized_database(tmp_path):

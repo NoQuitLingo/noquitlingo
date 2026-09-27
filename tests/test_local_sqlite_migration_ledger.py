@@ -211,9 +211,15 @@ async def test_revision_nine_adds_rss_and_versioned_basket_state_without_data_lo
 async def test_revision_ten_preserves_inventory_and_atomically_records_ownership_schema(
     tmp_path,
     fail_before_ledger,
+    monkeypatch,
 ):
     from tests.helpers.legacy_ownership import seed_inventory, snapshot
 
+    # Pin the historical target; the full entry conversion later removes this
+    # preparatory column and has its own non-empty preservation/reopen coverage.
+    monkeypatch.setattr(
+        local_schema, "LOCAL_SCHEMA_REVISIONS", local_schema.LOCAL_SCHEMA_REVISIONS[:10]
+    )
     engine = _engine(tmp_path / "v9-ownership.db")
     try:
         await local_schema.ensure_local_sqlite_schema(engine)
