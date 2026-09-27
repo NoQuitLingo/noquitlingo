@@ -139,6 +139,39 @@ existing product files, assign library access or expose a new public object API.
   measured user-capacity guarantees. Credentials remain the existing `AWS_*`
   settings. CF delivery configuration is still a later implementation slice.
 
+### Typed content maps and membership
+
+`content/core/library_entries.py` owns the new imported-content membership
+primitive and reusable SQL predicate. `content/core/content_publications.py`
+owns immutable content-to-object maps and their transaction-owned activation.
+These are implemented service boundaries, **not yet a replacement for existing
+product routes/importers**; the full private-library conversion is required
+before deployment. See the canonical implementation plan for integration status.
+
+- Library Entry identity is `(account, SourceItem)`, not the upload claim or
+  digest. Removal/reimport preserves the entry and learning linkage. Explicit
+  preparatory owners and linked upload claims are converted by the frozen
+  Alembic/Desktop migration; unassigned operator content receives no grant.
+- Publication/resource/unit tables preserve stable item/source identities.
+  Strict internal schemas admit only whole-object, exact gzip-member and
+  qualified ZIP-member descriptors; no URLs, credentials or arbitrary filesystem
+  paths belong in delivery maps. Importers must validate actual bytes before
+  constructing them. Source/image aliases may share an object; chapter fragments
+  stay inside one packed canonical object.
+- Prepare complete bytes outside a transaction, then persist maps and their
+  managed liveness references in a short phase. Flush domain index changes
+  before activation; item/unit revisions and identities must agree. Activation
+  and inclusion commit together, with the previous active publication retained
+  on rollback. Release file-preparation operations only after typed liveness is
+  acquired. Operation replay cannot change its map or revive a retired candidate.
+- Mutations lock the stable item first, then old/new object IDs in sorted order.
+  Entry withdrawal detaches liveness only after the last active entry; separate
+  items/publications sharing those bytes continue to protect them. Recovery-
+  period reimport can reuse live receipts, but cannot revive deleted bytes.
+- Exact resource resolution applies membership in SQL before hydration. It
+  returns internal immutable descriptors; close the session before byte work.
+  It is not a public grant-by-digest or arbitrary-object read API.
+
 ## Verification
 
 ```bash
@@ -148,6 +181,8 @@ uv run scripts/verify_s3_access.py --env-file .env.s3 --write-probe
 uv run pytest tests/test_verify_s3_access_unit.py tests/test_s3_storage_unit.py tests/test_storage_streaming_unit.py
 uv run pytest tests/test_managed_storage_unit.py tests/test_storage_caches_unit.py tests/test_configured_managed_files_unit.py tests/test_managed_storage_migration.py
 uv run pytest tests/integration/test_managed_files.py -m integration
+uv run pytest tests/test_library_entry_migration.py tests/test_content_publication_migration.py tests/test_content_publication_schemas.py
+uv run pytest tests/integration/test_library_entries.py tests/integration/test_content_publications.py -m integration
 # With a loopback test/rehearsal LUMORA_TEST_POSTGRES_URL:
 uv run pytest tests/integration/test_managed_files_postgres.py -m integration
 # Explicit provider-backed test of the module (synthetic object only):
