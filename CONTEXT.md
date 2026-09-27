@@ -1,6 +1,6 @@
 # LumoraLingo Domain Language
 
-This file defines LumoraLingo's Current Activity vocabulary and the shared language for listening and audio learning.
+This file defines LumoraLingo's Current Activity vocabulary and the shared language for libraries, imported content, and audio learning.
 
 **Current Activity architecture status:** The Current Activity sections describe the running V1 vocabulary and Consumer contract. The clean-cut migration in `docs/plans/2026-08-24-current-activity-context-architecture.md` has landed; legacy Current Context, Context Event, Derived Behavior Signal, and generalized Activity Behavior APIs have been removed.
 
@@ -105,6 +105,28 @@ _Avoid_: Library, Library Category, Library Item
 **Collection**:
 A user- or system-defined grouping within one Library Category, such as a book collection. The four top-level Library sections are Categories, not Collections.
 _Avoid_: Library Category, backend source directory
+
+## Imported Content Language
+
+**Library Entry**:
+One account's inclusion of an imported Library Item in its private library. Separate accounts can have separate Entries for the same content without sharing personal learning records.
+_Avoid_: Stored file, upload attempt, shared access grant
+
+**Source File**:
+An accepted original file underlying imported content, such as an EPUB, comic archive, audiobook recording, or supplied subtitle. It is distinct from the acquisition Source and from a processed reading representation.
+_Avoid_: Library Entry, book artifact, temporary upload chunk
+
+**Book Artifact**:
+A versioned, preprocessed representation of a particular book used to present its structure and readable content. It excludes a learner's progress, notes, and review history.
+_Avoid_: Original book file, library listing, disposable copy
+
+**Prepared Image Asset**:
+A reader-visible image or comic page extracted from a particular book revision. Its identity belongs to that content revision, not to the device or person viewing it.
+_Avoid_: Screenshot, arbitrary archive entry, library membership
+
+**Bulk Import**:
+An explicit operation that adds a selected set of source files to a specified account's library. Merely placing files in a folder is not a Bulk Import.
+_Avoid_: Folder watching, library refresh, parser upgrade
 
 ## Audio Learning Language
 

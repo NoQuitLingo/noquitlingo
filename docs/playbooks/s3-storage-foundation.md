@@ -7,6 +7,15 @@ Configuring S3 does not change uploads, parsing, indexing, content reads or acce
 control. `CONTENT_ROOT` remains authoritative for the current application.
 Do not switch product reads or delete local files based on this module alone.
 
+For the future feature, read the [target design](../plans/2026-09-27-s3-product-storage-design.md),
+then the [implementation/migration plan](../plans/2026-09-27-s3-product-storage-implementation.md).
+They define managed local/S3 storage, private libraries, member-packed book artifacts,
+forward-navigation read-ahead, and optional CF book/image/comic/PDF delivery.
+Managed audio storage remains in scope but audio delivery stays on the server;
+CF PDF block caching is separately gated. None of that integration is implemented
+by this foundation. This playbook describes only the current module contract;
+experiment reports are not implementation instructions.
+
 ## S3 module
 
 `app/services/core/s3_storage.py` owns explicit S3-compatible configuration,

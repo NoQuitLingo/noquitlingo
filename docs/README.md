@@ -7,21 +7,22 @@
 - New contributor: start with [Developer onboarding](guides/developer-onboarding.md).
 - Changing a subsystem: find and follow its current document in [playbooks/](playbooks/). The complete agent-facing index is in [AGENTS.md](../AGENTS.md#playbook-index).
 - Operating a remote transcription worker: use the [Transcription service guide](guides/transcription-service.md), then its linked deployment playbook.
-- Researching a prior decision: search [plans/](plans/) by date and topic.
+- Implementing managed S3 storage and optional CF delivery: read the [target design](plans/2026-09-27-s3-product-storage-design.md), then the [implementation/migration plan](plans/2026-09-27-s3-product-storage-implementation.md). Only the [standalone S3 foundation](playbooks/s3-storage-foundation.md) is implemented today.
+- Researching a prior decision: search [plans/](plans/) by date and topic; check each document's status before treating it as an active target.
 - Changing Context perception/Inspector architecture: read the implemented [Current Activity Context clean-cut architecture](plans/2026-08-24-current-activity-context-architecture.md).
 - Continuing local, uncommitted work: inspect [local/](local/) and its initiative directories.
 
 ## Directory Guide
 
-| Directory                | Purpose                                                                        | Source of truth?                      |
-| ------------------------ | ------------------------------------------------------------------------------ | ------------------------------------- |
-| [guides/](guides/)       | Concise onboarding and integration guidance.                                   | Yes, for their stated audience.       |
-| [playbooks/](playbooks/) | Current implementation, testing, debugging, deployment, and operational rules. | Yes.                                  |
-| [plans/](plans/)         | Durable design decisions and their implementation or migration plans.          | Historical context only.              |
-| [evals/](evals/)         | Evaluation experiments, evidence, and review artifacts.                        | Evidence for the named evaluation.    |
-| [local/](local/)         | Local-only plans, generated reports, and notes grouped by initiative.          | No; never a shared source of truth.   |
-| [research/](research/)   | Dated primary-source research supporting maintained guidance.                  | Evidence for the named investigation. |
-| [voice/](voice/)         | Checked-in third-party API references for voice providers.                     | Provider-reference material only.     |
+| Directory                | Purpose                                                                           | Source of truth?                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [guides/](guides/)       | Concise onboarding and integration guidance.                                      | Yes, for their stated audience.                                                                  |
+| [playbooks/](playbooks/) | Current implementation, testing, debugging, deployment, and operational rules.    | Yes.                                                                                             |
+| [plans/](plans/)         | Durable target designs, implementation/migration plans, and historical decisions. | Target specification when explicitly active; otherwise historical context, not running behavior. |
+| [evals/](evals/)         | Evaluation experiments, evidence, and review artifacts.                           | Evidence for the named evaluation.                                                               |
+| [local/](local/)         | Local-only plans, generated reports, and notes grouped by initiative.             | No; never a shared source of truth.                                                              |
+| [research/](research/)   | Dated primary-source research supporting maintained guidance.                     | Evidence for the named investigation.                                                            |
+| [voice/](voice/)         | Checked-in third-party API references for voice providers.                        | Provider-reference material only.                                                                |
 
 ## Common Entry Points
 
