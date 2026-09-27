@@ -3,7 +3,7 @@ import os
 from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
 from typing import Annotated
-from pydantic import AliasChoices, Field, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.db.local_schema import DEFAULT_LOCAL_SCHEMA_MARKER
@@ -67,6 +67,12 @@ class Settings(BaseSettings):
     # App Paths
     USER_HOME: Path = Field(default_factory=_default_user_home)
     CONTENT_ROOT: str = ""
+    # Standalone storage foundation only; these do not enable S3 product storage.
+    AWS_ACCESS_KEY_ID: SecretStr = SecretStr("")
+    AWS_SECRET_ACCESS_KEY: SecretStr = SecretStr("")
+    AWS_BUCKET_NAME: str = ""
+    AWS_ENDPOINT_URL: str = ""
+    AWS_REGION: str = ""
     CONTENT_UPLOADS_ENABLED: bool = True
     CONTENT_UPLOAD_MAX_BYTES: int = Field(
         default=256 * 1024 * 1024,

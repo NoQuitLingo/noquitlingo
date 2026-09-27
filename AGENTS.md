@@ -269,6 +269,7 @@ Load these on demand before touching the matching area:
 | Review debugging                         | `docs/playbooks/review-debugging.md`                         |
 | Runtime cache diagnostics                | `docs/playbooks/runtime-cache-diagnostics.md`                |
 | SDK debugging                            | `docs/playbooks/sdk-debugging.md`                            |
+| S3 storage foundation                    | `docs/playbooks/s3-storage-foundation.md`                    |
 | Shared hooks view model                  | `docs/playbooks/shared-hooks-view-model.md`                  |
 | Single-host deployment                   | `docs/playbooks/self-host-release.md`                        |
 | Self-host recovery                       | `docs/playbooks/self-host-recovery.md`                       |

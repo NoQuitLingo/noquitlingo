@@ -52,6 +52,19 @@ USER_HOME=
 CONTENT_ROOT=
 ```
 
+## Standalone S3 Foundation
+
+The optional `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BUCKET_NAME`,
+`AWS_ENDPOINT_URL`, and `AWS_REGION` settings configure a standalone S3 module.
+They do **not** select a product storage backend or change current filesystem
+uploads/reads. Credentials remain backend-only; Backblaze requires a non-master
+application key. Use `AWS_REGION` (not `AWS_DEFAULT_REGION`): when empty, the
+module infers Backblaze regions from the endpoint and otherwise uses `us-east-1`.
+For Tencent COS in Chengdu, use its HTTPS COS endpoint and optionally set
+`AWS_REGION=ap-chengdu`; its default-region behavior also passes module checks.
+No `AWS_S3_PROVIDER` selector is required. See [S3 Storage Foundation](s3-storage-foundation.md)
+for the interface, live diagnostics, and deferred integration requirements.
+
 ## Managed Learning-Content Uploads
 
 Authenticated Reading and audiobook imports are enabled by default. Reading

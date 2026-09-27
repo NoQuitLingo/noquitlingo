@@ -1,0 +1,84 @@
+# S3 storage foundation
+
+## Scope
+
+This is preparatory infrastructure, not an enabled product storage backend.
+Configuring S3 does not change uploads, parsing, indexing, content reads or access
+control. `CONTENT_ROOT` remains authoritative for the current application.
+Do not switch product reads or delete local files based on this module alone.
+
+## S3 module
+
+`app/services/core/s3_storage.py` owns explicit S3-compatible configuration,
+SigV4 client construction, streamed upload/download, bounded Range reads,
+short-lived signed GET/HEAD URLs, and exact-version deletion. Callers and tests
+use `S3ObjectStore`; the injected SDK client is an internal testing seam.
+
+- All operations are synchronous/blocking. Use a worker thread outside database
+  transactions when calling from async code. The caller owns the store lifecycle
+  and must let in-flight workers finish before closing it. The foundation has no
+  product request callers yet; retain the synchronous SDK rather than introducing
+  an async dependency without a demonstrated concurrency need. `async def` alone
+  would not make SDK calls or file hashing non-blocking.
+- Credentials are server-only. Construction is explicit and lazy with respect to
+  application startup; there is no global store or automatic provider fallback.
+  The SDK must not inherit endpoint overrides from its environment/profile after
+  the module's configuration has been resolved.
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BUCKET_NAME`,
+  `AWS_ENDPOINT_URL`, and optional `AWS_REGION` configure the module.
+  An absent endpoint uses AWS; a scheme-less explicit endpoint becomes HTTPS.
+  Backblaze endpoints supply the region when `AWS_REGION` is empty; all other
+  endpoints then default to `us-east-1`. For Tencent COS in Chengdu, explicit
+  `AWS_REGION=ap-chengdu` and the empty-region fallback both passed live module
+  checks. The module passes the region explicitly: `AWS_DEFAULT_REGION`
+  is not an application setting. Endpoints must be HTTPS origins without
+  userinfo, paths or query strings.
+- Clients request virtual-hosted addressing, required by Tencent COS for buckets
+  created since 2024-01-01 and supported by AWS/Backblaze. See
+  [Tencent's S3 compatibility guide](https://cloud.tencent.com/document/product/436/41284). The SDK retains path-style fallback for non-DNS-compatible
+  bucket names, such as mixed-case Backblaze names. Provider selection is by
+  endpoint, not `AWS_S3_PROVIDER`; no provider label or extra SDK is needed.
+- Use a private bucket. Backblaze requires an ordinary application key, not its
+  master key. The bucket ID is not needed. Do not grant public ACLs or expose
+  storage references in product responses.
+- Allocate a key with `S3ObjectStore.new_key(namespace)` before calling
+  `upload_file(path, key=key)`, so a future publication journal can persist intent
+  before a possibly ambiguous PUT. Keys live under `lumoralingo/<namespace>/`;
+  use each key for one immutable object, never client filenames or overwrites. Namespaces are organization, **not authorization**. The
+  future product layer must authenticate, authorize and persist ownership.
+- Persist the returned token-free object reference, including endpoint, bucket,
+  key, version ID, ETag, size, content type and SHA-256. References are bound to
+  their configured endpoint/bucket. Changing settings does not move objects.
+- Uploads are single PUTs, bounded to 5 GiB. Multipart/resumable transfer and
+  durable crash/orphan recovery belong to a future publication design. A network
+  error after PUT is ambiguous; never claim it proves no object was written.
+- Downloads stream to a sibling temporary file, verify byte count and SHA-256,
+  then atomically replace the destination. A failed download retains the old
+  destination. The caller supplies and owns the destination path.
+- Range reads are bounded to 8 MiB and validate the response's exact range.
+- Signed read URLs expire within 15 minutes and are returned as `SecretStr` to
+  discourage accidental logging. They are bearer credentials, not durable
+  references. Persist neither signed URLs nor provider exception messages.
+- Delete the exact recorded version when present. For unversioned AWS objects,
+  deletion is by the module-generated immutable key; never overwrite these keys
+  externally. Deletion does not sweep other versions, prefixes or buckets.
+- Stable `S3StorageError` codes hide SDK messages, keys, URLs, paths and secrets.
+  SDK debug/request logging must remain disabled in deployed applications.
+
+## Verification
+
+```bash
+uv run scripts/verify_s3_access.py --write-probe
+# Alternate configuration file, consumed internally and never printed:
+uv run scripts/verify_s3_access.py --env-file .env.s3 --write-probe
+uv run pytest tests/test_verify_s3_access_unit.py tests/test_s3_storage_unit.py
+# Explicit provider-backed test of the module (synthetic object only):
+LUMORA_TEST_S3=1 uv run pytest tests/test_s3_storage_external.py -m external
+```
+
+The live diagnostic loads only the selected env file (default `.env`), with
+existing process variables taking precedence. It creates only a random synthetic
+probe and removes its exact versions. Deterministic tests require no credentials or network access. Opt-in
+module/provider checks are separate from the backend fast gate. The independent
+legacy ownership migration is described in [Database Management](database-management.md#legacy-content-ownership-preparation).
+See [Backend Testing](backend-testing.md).
