@@ -1,201 +1,118 @@
 ---
 name: Post-Change Verification
-description: Guidelines for automatically verifying code changes before notifying the user.
+description: Choose change-scoped checks and release gates before final handoff.
 ---
 
-# Post-Change Verification Skill
+# Post-Change Verification
 
-> **Purpose**: Ensure AI automatically verifies code changes before notifying the user.
+Use this playbook after changes and before commit, handoff, or push. Choose evidence
+for the **complete touched area**, not a fixed sequence of health checks and
+screenshots. The test commands and platform-specific procedures live in
+[Frontend And Mobile Testing](frontend-mobile-testing.md),
+[Backend Testing](backend-testing.md), and the relevant domain playbooks.
 
-## When to Trigger
+## Choose The Verification Layer
 
-**Trigger this skill**: After completing code changes, **before** calling `notify_user`.
+1. Inspect the final diff and identify changed behavior, affected clients, and
+   boundaries (API, persistence, native runtime, generated artifacts, release
+   tooling). Preserve unrelated dirty-worktree changes; do not claim they were
+   verified by checks scoped to this task.
+2. Run focused tests and static checks for fast feedback, then run the **complete
+   gate matching the final touched area** before handoff. The pre-commit hook is
+   not a substitute. Use the commands in `AGENTS.md` and the testing playbooks;
+   for example, `pnpm test:ci` covers the Web/Mobile fast gate, while Web
+   bootstrap/E2E-sensitive changes need `./scripts/test.ps1 -Full`.
+3. Add runtime or manual acceptance only for boundaries automated checks cannot
+   establish. Verify the changed behavior and relevant error/empty/loaded states,
+   not just that the app starts. If a required runtime is unavailable, report the
+   missing check rather than treating a mock or a health probe as equivalent.
+4. Report the commands run, their results, the user-visible checks performed,
+   and any unverified boundary or blocker. Do not silently skip a failing test.
 
-## Core Principles
+- **Documentation only:** `git diff --check`; validate edited links, commands,
+  and claims against their current owners. No backend or browser is needed solely
+  for a docs edit.
+- **Backend/API or database:** exercise the request/persistence path; use
+  PostgreSQL-specific tests for PostgreSQL-only behavior. The default pytest
+  gate uses SQLite.
+- **Web/Mobile/shared logic:** use the appropriate unit, DOM, or native-component
+  layer; add browser or device acceptance for runtime-only behavior.
+- **Desktop IPC, sidecar, or packaging:** run the applicable
+  [Desktop smoke/E2E gates](desktop-runtime-release.md); a browser-only check
+  does not cover Electron.
+- **Self-host release/runtime:** follow
+  [Single-host Deployment verification](self-host-release.md#verification) for
+  the changed release boundary.
 
-- 🎯 **Scope local checks to changed behavior** - Don't do unrelated full-site testing
-- 📦 **Verify the full release delta** - A deployment includes every unshipped commit, migration, generated artifact, and configuration change in the candidate, not only the current task
-- 🧠 **Use multimodal flexibly** - Like a real engineer, decide what needs visual verification
-- ⚡ **Fast feedback loop** - If something breaks, fix it before telling the user
+## Live Runtime And UI Checks
+
+When verifying against a running backend, use its **actual configured origin**.
+`GET /api/verify/health` is an optional diagnostic for database connectivity and
+recent errors, not a universal gate or proof that a feature works. It normally
+requires authentication; unauthenticated access is allowed only when both
+`DEBUG` and `DEBUG_PUBLIC_HEALTH` are enabled. A healthy result does not replace
+an API or user-workflow assertion, and an unavailable local server is not a
+failure of a docs-only or unit-only check. Wait for the actual loaded state
+rather than an arbitrary HMR delay. See [Log Bridge](log-bridge.md) for the
+backend and development-frontend diagnostic boundaries.
+
+For UI behavior, exercise the affected entry path and interaction, then assert
+an observable result. For layout or rendering changes, check the relevant
+viewport/device and states (loading, error, empty, settled) when applicable;
+inspect relevant runtime/console and network failures. Screenshots are useful
+for visual claims, but not required for every code change. Choose the actual
+platform—browser, native Mobile, or Electron—rather than inferring a route from
+source filenames or substituting Chrome for a native runtime. Use
+[Visual Automation Verification](visual-automation-verification.md) for
+multi-state or cross-platform visual acceptance.
+
+For performance changes, compare the same user journey, readiness signal, and
+cache profile before and after. Keep remote measurements diagnostic unless a
+controlled regression budget exists; see
+[Application Performance Benchmarking](application-performance-benchmarking.md).
 
 ## Release Delta And Cross-Client State
 
-Before production deployment, compare the observed production release/revision with the candidate and enumerate the complete delta. If any included migration is destructive or changes the meaning of persisted state, follow the [Production Migration Continuity Gate](database-management.md#production-migration-continuity-gate) against a recent verified production backup and assert user-visible before/after invariants.
+Before a production release, compare the **observed production release and
+revision** with the candidate and enumerate all unshipped code, migrations,
+generated artifacts, and configuration—not just the current task. For destructive
+or data-semantic migrations, rehearse against a verified recent production
+backup and compare user-visible before/after invariants; follow the
+[Production Migration Continuity Gate](database-management.md#production-migration-continuity-gate).
+Fresh-database tests or migration round trips alone are insufficient.
 
-When one client writes state that another client consumes, verify that real boundary at least once—for example, Web/Mobile mutation -> backend persistence or migration -> extension refresh. Independent unit suites and mock-backed E2E can all pass while the integrated user workflow is broken.
+If a change affects state written by one client and consumed by another,
+verify the real writer → backend → reader boundary at least once. Independent unit suites and mock-backed E2E
+cannot prove that persistence, migration, and refresh work together. For
+example, verify a Web/Mobile mutation reaches the browser extension's refreshed
+view when that boundary changes.
 
-## Self-host Release Changes
+Self-host image/archive and host-layout changes have additional pre-release
+checks in [Single-host Deployment](self-host-release.md#verification); a clean
+host lifecycle check is not repeated on every ordinary internal deployment.
+For unified Audiobook changes, choose affected backend, Web/Mobile, Desktop,
+and native playback checks from the linked testing and runtime playbooks rather
+than treating one platform's green gate as cross-platform evidence.
 
-For `deploy/self-host/`, `scripts/self_host_*`, the image builder, or production
-deploy tooling, run the focused contracts and shell checks from
-[Single-host Deployment](self-host-release.md#verification). Run the Linux-only
-manifest update, Runtime installer, lifecycle lock, and rollback tests under WSL
-or a Linux host.
+## Session Self-Evolution Audit
 
-If image construction or archive output changed, build and validate a real
-descriptor, load the final gzip archive, and compare loaded image IDs with its
-manifest. If first install, restore, HTTPS, protected mounts, or Runtime layout
-changed, also exercise the lifecycle on a clean disposable Linux host. This
-clean-host check is a pre-release gate, not a step repeated by every ordinary
-internal deployment. Ordinary deployment also does not run a duplicate remote
-update dry-run.
+Before each commit or handoff, including a session that ends without a commit,
+review the whole session trajectory: decisions, failed approaches, surprising
+boundaries, and verification. Distill only **verified, reusable** rules,
+patterns, or short SOPs that would help the next task in the same domain. The
+audit is required; a new note is not. Do not write a chronological recap,
+progress log, unverified hypothesis, or duplicate of maintained guidance.
 
-## Verification Steps
-
-For frontend/mobile changes, first choose the relevant automated layer from [Frontend And Mobile Testing](frontend-mobile-testing.md). Use this post-change flow for health checks and manual visual/interaction verification that automated tests do not cover.
-
-For multi-state or cross-platform visual acceptance, follow [Visual Automation Verification](visual-automation-verification.md). Keep the simple route screenshot below for one-off checks that do not need a capture matrix.
-
-### Step 1: Wait for HMR (3 seconds)
-
-Give Vite and the backend time to reload after file changes.
-
-### Step 2: Health Check (Always Do This)
-
-```bash
-# Call the health check endpoint
-curl https://localhost:8000/api/verify/health
-```
-
-**Check the response:**
-
-- `status: "healthy"` → Continue to next step
-- `status: "unhealthy"` → Read the `summary` and `frontend_errors`/`backend_errors`, fix the issues, then re-verify
-
-### Step 3: Visual Verification (When Needed)
-
-**Do this when:**
-
-- ✅ You modified UI components (`.jsx`, `.css`)
-- ✅ You changed layouts or styling
-- ✅ You added new pages or modified routes
-
-**Skip this when:**
-
-- ❌ Pure backend logic changes
-- ❌ Utility functions or helpers
-- ❌ Configuration files
-- ❌ Tests only
-
-**How to verify:**
-
-1. Use Chrome DevTools MCP to navigate to the affected page
-2. Take a screenshot
-3. Look at the page snapshot - does it look correct?
-4. Check for: blank pages, error text, broken layouts
-
-### Step 4: Interaction Verification (When Needed)
-
-**Do this when:**
-
-- ✅ You modified button click handlers
-- ✅ You changed form submissions
-- ✅ You updated navigation flows
-
-**How to verify:**
-
-1. Use Chrome DevTools `click` and `fill` tools
-2. Simulate the user interaction
-3. Verify the expected result happens
-
-### Step 5: Performance Verification (When Needed)
-
-When a change addresses route latency or a slow interaction:
-
-1. Capture before and after timings against the same semantic ready condition. For Mobile UI latency, use a painted milestone; Router, store, and native state timestamps are supporting evidence only.
-2. Prefer an existing Desktop route performance scenario; add a small scenario when the journey will be reused.
-3. Retain the sanitized JSON report when the result matters to the issue or review.
-4. Treat real remote measurements as diagnostic evidence, not a required PR gate.
-5. Convert the identified root behavior into a deterministic test or controlled-fixture budget whenever possible.
-
-See [Mobile React Profiler](mobile-react-profiler.md) for painted Mobile latency, [Desktop E2E Automation](desktop-e2e-automation.md) for the Desktop scenario contract, and [Chrome MCP Performance And E2E](chrome-mcp-performance-e2e.md) for browser trace-based attribution.
-
-### Unified Audiobook Changes
-
-Audiobook changes can cross backend persistence, browser storage, Electron,
-native playback, and account admission. Use the domain-specific commands in
-[Backend Testing](backend-testing.md),
-[Frontend And Mobile Testing](frontend-mobile-testing.md), and
-[Desktop Runtime](desktop-runtime-release.md), then run the complete gate for
-the final touched area. Native background and visual acceptance remain separate
-from deterministic unit and integration coverage.
-
-## Page Inference Rules
-
-Infer which page to verify based on the files you changed:
-
-| File Pattern                               | Page to Verify    |
-| ------------------------------------------ | ----------------- |
-| `apps/web/src/components/reading/*`        | `/reading`        |
-| `apps/web/src/components/sentence-study/*` | `/sentence-study` |
-| `apps/web/src/components/review/*`         | `/review`         |
-| `apps/web/src/components/performance/*`    | Check via route   |
-| `app/api/routers/review.py`                | `/review`         |
-| `app/api/routers/reading.py`               | `/reading`        |
-| `app/services/*.py`                        | Health check only |
-
-## Decision Tree
-
-```
-Change completed
-     │
-     ▼
-[Always] Call /api/verify/health
-     │
-     ├── status: unhealthy ──► Fix errors, re-verify
-     │
-     └── status: healthy
-           │
-           ▼
-     Is this a UI change?
-           │
-     ┌─────┴─────┐
-     │           │
-    Yes          No
-     │           │
-     ▼           ▼
-  Screenshot   Done ✅
-  + Check
-     │
-     ▼
-  Looks OK?
-     │
-  ┌──┴──┐
-  │     │
- Yes    No
-  │     │
-  ▼     ▼
-Done ✅ Fix it
-```
-
-## Example Usage
-
-### Backend-only change (e.g., fixing a service function)
-
-```
-1. Wait 3 seconds
-2. GET /api/verify/health → healthy
-3. Done ✅ (no visual verification needed)
-```
-
-### Frontend UI change (e.g., fixing a button layout)
-
-```
-1. Wait 3 seconds
-2. GET /api/verify/health → healthy
-3. Navigate to /review
-4. Take screenshot
-5. Screenshot shows button correctly positioned → Done ✅
-```
-
-### Change that broke something
-
-```
-1. Wait 3 seconds
-2. GET /api/verify/health → unhealthy
-   - frontend_errors: ["Cannot read property 'map' of undefined"]
-3. Analyze error → Fix the code
-4. Wait 3 seconds
-5. GET /api/verify/health → healthy
-6. Done ✅
-```
+- If the finding is new, add it to a domain Markdown file under the Git-ignored
+  `docs/local/self-evolution/` directory and add searchable domain keywords and
+  a link in its `README.md` index. Consolidate with existing domain notes
+  instead of creating a file per task.
+  Keep sensitive data, credentials, and raw evidence out of these notes.
+- On later work in that domain, read the indexed local notes if present, but
+  check them against current code and maintained playbooks. Ignored files are
+  unavailable in a fresh clone and are never the project's source of truth.
+- If a local rule belongs in maintained docs, propose the exact rule and its
+  destination to the user and **ask permission before promoting it**. Only after
+  approval update the relevant playbook (and a brief `AGENTS.md` pointer if
+  needed), then remove or reconcile the superseded local note. Do not make
+  tracked guidance depend on this ignored directory.

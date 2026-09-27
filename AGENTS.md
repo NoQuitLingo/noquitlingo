@@ -9,6 +9,8 @@ Long-term memory for coding agents working in this repository. Keep this file sm
 - Treat this file as bootstrap context: global rules, commands, critical contracts, and playbook routing.
 - Before changing a subsystem, read the relevant playbook listed below. If a repeated workflow or pitfall changes, update the playbook first and keep only the short pointer here.
 - Do not add temporary implementation notes, one-off debugging history, or progress logs. Use commit history, issue comments, or plans for that.
+- **Self-Evolution (local index):** [README](docs/local/self-evolution/README.md) maps domain keywords to optional local-only notes. Read matching notes when present, then verify against current code and playbooks.
+- Before commit or handoff, audit for reusable learnings. If none, write nothing; otherwise add them to indexed domain files and ask before promoting them into tracked docs. See `docs/playbooks/post-change-verification.md#session-self-evolution-audit`.
 - If working under `app/`, also read `app/AGENTS.md` for backend package structure.
 
 ## Project Snapshot
