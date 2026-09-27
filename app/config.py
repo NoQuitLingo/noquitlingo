@@ -2,7 +2,7 @@ import json
 import os
 from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
@@ -67,7 +67,13 @@ class Settings(BaseSettings):
     # App Paths
     USER_HOME: Path = Field(default_factory=_default_user_home)
     CONTENT_ROOT: str = ""
-    # Standalone storage foundation only; these do not enable S3 product storage.
+    # Managed-file publication settings. Product domain cutover is separate;
+    # existing references always retain their recorded backend/location.
+    CONTENT_STORAGE_BACKEND: Literal["local", "s3"] = "local"
+    CONTENT_STORAGE_WORK_BYTES: int = Field(default=4 * 1024**3, ge=1)
+    CONTENT_STORAGE_MIN_FREE_BYTES: int = Field(default=2 * 1024**3, ge=0)
+    CONTENT_STORAGE_MEMORY_BYTES: int = Field(default=64 * 1024**2, ge=1)
+    CONTENT_STORAGE_READ_CACHE_BYTES: int = Field(default=32 * 1024**2, ge=0)
     AWS_ACCESS_KEY_ID: SecretStr = SecretStr("")
     AWS_SECRET_ACCESS_KEY: SecretStr = SecretStr("")
     AWS_BUCKET_NAME: str = ""

@@ -2,10 +2,11 @@
 
 ## Scope
 
-This is preparatory infrastructure, not an enabled product storage backend.
-Configuring S3 does not change uploads, parsing, indexing, content reads or access
-control. `CONTENT_ROOT` remains authoritative for the current application.
-Do not switch product reads or delete local files based on this module alone.
+The SDK and managed-file lifecycle are implemented infrastructure, not yet a
+product-domain cutover. Configuring S3 does not change the existing uploads,
+parsing, indexers, readers or library admission until those owners are integrated.
+`CONTENT_ROOT` remains authoritative for their current paths. Do not delete local
+originals or assume product S3 integration from these primitives alone.
 
 For the future feature, read the [target design](../plans/2026-09-27-s3-product-storage-design.md),
 then the [implementation/migration plan](../plans/2026-09-27-s3-product-storage-implementation.md).
@@ -86,6 +87,58 @@ use `S3ObjectStore`; the injected SDK client is an internal testing seam.
 - Stable `S3StorageError` codes hide SDK messages, keys, URLs, paths and secrets.
   SDK debug/request logging must remain disabled in deployed applications.
 
+## Managed-file lifecycle
+
+`managed_storage.py` supplies the two immutable byte adapters. Local publication
+uses create-only atomic links under an approved managed root, not caller filenames
+or in-place replacement. Recorded receipts select their original location even
+when the new-publication default changes. Ordinary local ranges use that managed
+boundary without a cold whole-source hash or duplicate snapshot.
+
+`managed_files.py` owns short-session publication, verified byte deduplication,
+operation/component replay, current object leases and exact-reference cleanup.
+Alembic `f3c6d9e1a425` and Desktop ledger revision 11 add internal object,
+publication and finite-domain liveness-reference tables. They do not migrate
+existing product files, assign library access or expose a new public object API.
+
+- Persist intent before PUT; persist exact receipts before activation. A duplicate
+  operation cannot write again or change its expected bytes. Independent callers
+  converge through the DB dedup claim, not just a process-local lock.
+- A failed upload remains failed. Explicit reconciliation can recover a lost PUT
+  receipt and retire its orphan, but cannot reactivate that failed operation.
+  Interrupted non-terminal publications can be verified and completed without
+  repeating PUT. Recorded receipts and intended byte identities must agree.
+- Domain activation commits its typed link and managed liveness reference in the
+  same transaction, then releases the preparation publication. References are
+  internal retention evidence, **not** account permission.
+- Last-reference retirement lasts 30 days. Reattachment and deletion serialize
+  on the object row; process-owned reader/materialization leases also prevent
+  collection. Deletion claims block new attachments. Failed deletion keeps its
+  exact receipt and can be reconciled; no prefix/bucket sweeps occur.
+- `StorageReadCache` coalesces exact immutable misses and leases bytes through
+  decoding. One byte budget includes retained bytes, borrowed decoder workspace
+  and fill/builder overhead. Retention may be disabled; that does not disable
+  bounded foreground reads. Speculation has separate count/byte limits, cannot
+  evict foreground entries, and reserves a foreground fill slot. This primitive
+  does not itself decide to prefetch; navigation gating belongs to reader owners.
+- `DiskBudget` is shared by materialization and future intake/parser scratch
+  reservations. It accounts pending writes, total owned bytes and physical free
+  space. `StorageMaterializations` verifies downloads, shares equal misses and
+  evicts idle owned files only. A leased local managed input needs no cache copy.
+  Normal streams/ranges do not require this disk cache. Existing domain scratch
+  paths must migrate to the shared budget with their owner; they are not already
+  integrated merely because the primitive exists.
+- `create_managed_files` is an explicit runtime factory; the owning lifespan must
+  await `aclose`. It validates locally and makes no remote startup request.
+  `CONTENT_STORAGE_BACKEND=local|s3` selects new managed publication (default
+  `local`), not a migration. Work/cache budgets are controlled by
+  `CONTENT_STORAGE_WORK_BYTES` (4 GiB), `CONTENT_STORAGE_MIN_FREE_BYTES` (2 GiB),
+  `CONTENT_STORAGE_MEMORY_BYTES` (64 MiB), and
+  `CONTENT_STORAGE_READ_CACHE_BYTES` (32 MiB; zero disables retention). Retention
+  cannot exceed the total memory allowance. These are finite initial limits, not
+  measured user-capacity guarantees. Credentials remain the existing `AWS_*`
+  settings. CF delivery configuration is still a later implementation slice.
+
 ## Verification
 
 ```bash
@@ -93,6 +146,10 @@ uv run scripts/verify_s3_access.py --write-probe
 # Alternate configuration file, consumed internally and never printed:
 uv run scripts/verify_s3_access.py --env-file .env.s3 --write-probe
 uv run pytest tests/test_verify_s3_access_unit.py tests/test_s3_storage_unit.py tests/test_storage_streaming_unit.py
+uv run pytest tests/test_managed_storage_unit.py tests/test_storage_caches_unit.py tests/test_configured_managed_files_unit.py tests/test_managed_storage_migration.py
+uv run pytest tests/integration/test_managed_files.py -m integration
+# With a loopback test/rehearsal LUMORA_TEST_POSTGRES_URL:
+uv run pytest tests/integration/test_managed_files_postgres.py -m integration
 # Explicit provider-backed test of the module (synthetic object only):
 LUMORA_TEST_S3=1 uv run pytest tests/test_s3_storage_external.py -m external
 ```

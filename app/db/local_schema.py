@@ -32,6 +32,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (8, "managed-audiobook-upload-sessions-v1"),
     (9, "rss-audiobook-learning-v1"),
     (10, "source-item-ownership-v1"),
+    (11, "managed-object-lifecycle-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1012,6 +1013,23 @@ async def ensure_local_sqlite_schema(
                         "ON source_items (owner_user_id, source_db_id)"
                     )
                 )
+            elif revision == 11:
+                from app.models.core.managed_storage_orm import (
+                    ManagedObject,
+                    ManagedObjectPublication,
+                    ManagedObjectReference,
+                )
+
+                for table in (
+                    ManagedObject.__table__,
+                    ManagedObjectPublication.__table__,
+                    ManagedObjectReference.__table__,
+                ):
+                    await conn.run_sync(
+                        lambda connection, table=table: table.create(
+                            connection, checkfirst=True
+                        )
+                    )
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

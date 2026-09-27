@@ -7,6 +7,11 @@ from app.models.content.audiobook_orm import (
     AudiobookSubscription,
     AudiobookTranscriptionJob,
 )
+from app.models.core.managed_storage_orm import (
+    ManagedObject,
+    ManagedObjectPublication,
+    ManagedObjectReference,
+)
 from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.models.core.preferences_orm import UserPreference
 from app.models.content.content_orm import (
@@ -88,6 +93,9 @@ from app.models.content.podcast_orm import (
 )
 
 __all__ = [
+    "ManagedObject",
+    "ManagedObjectPublication",
+    "ManagedObjectReference",
     "AudiobookFeed",
     "AudiobookFeedAlias",
     "AudiobookPreparedTranscript",

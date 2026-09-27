@@ -334,6 +334,37 @@ class S3ObjectStore:
             result["VersionId"] = reference.version_id
         return result
 
+    def validate_location(self, reference: S3ObjectReference) -> None:
+        """Validate a recorded destination without making a provider request."""
+        self._location(reference)
+
+    def inspect_upload(self, intent: S3ObjectReference) -> S3ObjectReference:
+        """Recover an ambiguous PUT at its preallocated, never-reused key.
+
+        This discovers only that exact key, not a prefix/bucket. The lifecycle
+        owner compares and verifies bytes before accepting the recovered receipt.
+        It must never retry PUT merely because the original response was lost.
+        """
+        location = self._location(intent)
+        try:
+            response = self._client.head_object(**location)
+            receipt = S3ObjectReference(
+                endpoint_url=intent.endpoint_url,
+                bucket=intent.bucket,
+                key=intent.key,
+                version_id=response.get("VersionId"),
+                etag=response["ETag"],
+                size_bytes=response["ContentLength"],
+                sha256=response.get("Metadata", {}).get("sha256", ""),
+                content_type=response.get("ContentType", intent.content_type),
+            )
+            receipt._validate()
+            return receipt
+        except (BotoCoreError, ClientError) as exc:
+            raise _provider_error(exc) from None
+        except (KeyError, TypeError, AttributeError):
+            raise S3StorageError("storage.invalid_response") from None
+
     def upload_file(
         self,
         path: Path,

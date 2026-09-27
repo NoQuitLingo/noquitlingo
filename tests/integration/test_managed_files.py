@@ -1,0 +1,396 @@
+import asyncio
+from datetime import timedelta
+from threading import Event
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.core.datetime_utils import utc_now
+from app.db.pragmas import install_sqlite_pragmas
+from app.models.core.managed_storage_orm import (
+    ManagedObject,
+    ManagedObjectPublication,
+    ManagedObjectReference,
+)
+from app.services.core.managed_files import ManagedFiles
+from app.services.core.managed_storage import (
+    FilesystemObjectStore,
+    ManagedStorage,
+    StorageError,
+)
+from tests.helpers.managed_storage import fake_s3
+from app.services.core.storage_materialization import (
+    DiskBudget,
+    StorageMaterializations,
+)
+
+pytestmark = pytest.mark.integration
+
+
+@pytest_asyncio.fixture(params=["local", "s3"], loop_scope="function")
+async def runtime(request, tmp_path):
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'journal.db').as_posix()}"
+    engine = create_async_engine(url, pool_size=1, max_overflow=0, pool_timeout=0.5)
+    install_sqlite_pragmas(engine, database_url=url)
+    async with engine.begin() as conn:
+        for model in [ManagedObject, ManagedObjectPublication, ManagedObjectReference]:
+            await conn.run_sync(model.__table__.create)
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    s3, provider = fake_s3()
+    files = ManagedFiles(
+        factory,
+        ManagedStorage(
+            FilesystemObjectStore(tmp_path / "objects"),
+            s3=s3,
+            default=request.param,
+        ),
+    )
+    try:
+        yield files, factory, engine, provider
+    finally:
+        await files.aclose()
+        await engine.dispose()
+
+
+async def attach(files, factory, published, operation, owner):
+    async with factory() as db:
+        await files.attach(
+            db,
+            published.object_id,
+            owner_kind="content_publication",
+            owner_id=owner,
+            role="source",
+        )
+        await files.release_publication(db, operation)
+        await db.commit()
+
+
+async def detach(files, factory, object_id, owner, *, now=None):
+    async with factory() as db:
+        await files.detach(
+            db,
+            object_id,
+            owner_kind="content_publication",
+            owner_id=owner,
+            role="source",
+            now=now,
+        )
+        await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_publish_replay_global_reuse_retire_revive_and_exact_collection(
+    runtime, tmp_path
+):
+    files, factory, _, provider = runtime
+    source = tmp_path / "private-source"
+    source.write_bytes(b"one shared byte sequence")
+    a, b, replay = await asyncio.gather(
+        files.publish(source, operation_key="upload-a/source"),
+        files.publish(source, operation_key="upload-b/source"),
+        files.publish(source, operation_key="upload-a/source"),
+    )
+    assert a.object_id == b.object_id == replay.object_id
+    if files.storage.default == "s3":
+        assert len([c for c in provider.calls if c[0] == "put"]) == 1
+    async with factory() as db:
+        assert await db.scalar(select(func.count()).select_from(ManagedObject)) == 1
+        assert (
+            await db.scalar(select(func.count()).select_from(ManagedObjectPublication))
+            == 2
+        )
+    await attach(files, factory, a, "upload-a/source", "owner-a")
+    await attach(files, factory, b, "upload-b/source", "owner-b")
+    now = utc_now()
+    await detach(files, factory, a.object_id, "owner-a", now=now)
+    assert await files.collect(now=now + timedelta(days=31)) == 0
+    assert await files.read_range(a.object_id, start=0, end=2) == b"one"
+    await detach(files, factory, b.object_id, "owner-b", now=now)
+    assert await files.collect(now=now + timedelta(days=29)) == 0
+    async with factory() as db:
+        await files.attach(
+            db,
+            a.object_id,
+            owner_kind="content_publication",
+            owner_id="owner-c",
+            role="source",
+        )
+        await db.commit()
+    assert await files.collect(now=now + timedelta(days=31)) == 0
+    await detach(files, factory, a.object_id, "owner-c", now=now)
+    assert await files.collect(now=now + timedelta(days=30)) == 1
+    async with factory() as db:
+        row = await db.get(ManagedObject, a.object_id)
+        assert row.state == "deleted"
+        assert row.receipt_json == a.receipt.to_dict()
+        assert row.dedupe_key is None
+    with pytest.raises(StorageError, match="storage.not_ready"):
+        await files.read_range(a.object_id, start=0, end=2)
+    replacement = await files.publish(source, operation_key="new-upload/source")
+    assert replacement.object_id != a.object_id
+    assert replacement.receipt.key != a.receipt.key
+    with pytest.raises(StorageError, match="storage.publication_failed"):
+        await files.publish(source, operation_key="upload-a/source")
+
+
+@pytest.mark.asyncio
+async def test_same_operation_cannot_change_bytes_or_content_type(runtime, tmp_path):
+    files, _, _, _ = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"first")
+    await files.publish(source, operation_key="one")
+    with pytest.raises(StorageError, match="storage.operation_conflict"):
+        await files.publish(source, operation_key="one", content_type="text/plain")
+    source.write_bytes(b"different")
+    with pytest.raises(StorageError, match="storage.operation_conflict"):
+        await files.publish(source, operation_key="one")
+
+
+@pytest.mark.asyncio
+async def test_read_and_provider_wait_release_database_connection(
+    runtime, tmp_path, monkeypatch
+):
+    files, factory, engine, _ = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"retained")
+    entered, release = Event(), Event()
+    original = files.storage.publish
+
+    def blocked(*args):
+        entered.set()
+        assert release.wait(10)
+        return original(*args)
+
+    monkeypatch.setattr(files.storage, "publish", blocked)
+    publishing = asyncio.create_task(files.publish(source, operation_key="pool-test"))
+    try:
+        assert await asyncio.to_thread(entered.wait, 5)
+        assert engine.pool.checkedout() == 0
+        async with factory() as db:
+            assert await db.scalar(text("SELECT 1")) == 1
+    finally:
+        release.set()
+    published = await publishing
+    async with files.stream(published.object_id) as stream:
+        assert engine.pool.checkedout() == 0
+        async with factory() as db:
+            assert await db.scalar(text("SELECT 1")) == 1
+        assert await stream.read(3) == b"ret"
+        assert await stream.read() == b"ained"
+        assert await stream.read() == b""
+
+
+@pytest.mark.asyncio
+async def test_cancelled_put_records_receipt_before_releasing_source(
+    runtime, tmp_path, monkeypatch
+):
+    files, factory, _, _ = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"retained")
+    entered, release = Event(), Event()
+    original = files.storage.publish
+
+    def blocked(*args):
+        entered.set()
+        assert release.wait(5)
+        return original(*args)
+
+    monkeypatch.setattr(files.storage, "publish", blocked)
+    task = asyncio.create_task(files.publish(source, operation_key="cancel-test"))
+    assert await asyncio.to_thread(entered.wait, 5)
+    task.cancel()
+    await asyncio.sleep(0)
+    task.cancel()
+    await asyncio.sleep(0)
+    assert not task.done()
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    async with factory() as db:
+        row = (await db.scalars(select(ManagedObject))).one()
+        assert row.state == "ready"
+        assert row.receipt_json is not None
+        assert (await db.get(ManagedObjectPublication, "cancel-test")).state == "ready"
+
+
+@pytest.mark.asyncio
+async def test_foreground_lease_blocks_collection_without_pinning_db(runtime, tmp_path):
+    files, factory, engine, _ = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"retained")
+    published = await files.publish(source, operation_key="lease-test")
+    now = utc_now()
+    async with factory() as db:
+        await files.release_publication(db, "lease-test", now=now)
+        await db.commit()
+    async with files.stream(published.object_id) as stream:
+        assert engine.pool.checkedout() == 0
+        assert await files.collect(now=now + timedelta(days=31)) == 0
+        assert await stream.read() == b"retained"
+    assert await files.collect(now=now + timedelta(days=31)) == 1
+
+
+@pytest.mark.asyncio
+async def test_deletion_intent_blocks_reattach_and_survives_provider_failure(
+    runtime, tmp_path, monkeypatch
+):
+    files, factory, _, _ = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"retained")
+    published = await files.publish(source, operation_key="delete-test")
+    now = utc_now()
+    async with factory() as db:
+        await files.release_publication(db, "delete-test", now=now)
+        await db.commit()
+    original = files.storage.delete
+    monkeypatch.setattr(
+        files.storage,
+        "delete",
+        lambda *_: (_ for _ in ()).throw(StorageError("storage.unavailable")),
+    )
+    assert await files.collect(now=now + timedelta(days=31)) == 0
+    async with factory() as db:
+        row = await db.get(ManagedObject, published.object_id)
+        assert row.state == "deleting"
+        assert row.receipt_json is not None
+        with pytest.raises(StorageError, match="storage.not_ready"):
+            await files.attach(
+                db,
+                published.object_id,
+                owner_kind="content_publication",
+                owner_id="late",
+                role="source",
+            )
+    monkeypatch.setattr(files.storage, "delete", original)
+    assert await files.collect(now=now + timedelta(days=31)) == 1
+
+
+@pytest.mark.asyncio
+async def test_failed_upload_cannot_be_reactivated_by_orphan_reconciliation(
+    runtime, tmp_path, monkeypatch
+):
+    files, factory, _, _ = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"retained")
+    original = files.storage.publish
+
+    def ambiguous(*args):
+        original(*args)
+        raise StorageError("storage.unavailable")
+
+    monkeypatch.setattr(files.storage, "publish", ambiguous)
+    with pytest.raises(StorageError, match="storage.unavailable"):
+        await files.publish(source, operation_key="failed")
+    async with factory() as db:
+        row = (await db.scalars(select(ManagedObject))).one()
+        object_id = row.id
+        assert row.state == "failed"
+        assert row.receipt_json is None
+    await files.reconcile(object_id)
+    async with factory() as db:
+        row = await db.get(ManagedObject, object_id)
+        assert row.state == "retired"
+        assert row.receipt_json is not None
+        assert (await db.get(ManagedObjectPublication, "failed")).state == "failed"
+    with pytest.raises(StorageError, match="storage.publication_failed"):
+        await files.publish(source, operation_key="failed")
+
+
+@pytest.mark.asyncio
+async def test_file_only_jobs_use_leases_and_cache_eviction_is_not_content_removal(
+    runtime, tmp_path
+):
+    files, _, engine, _ = runtime
+    budget = DiskBudget(tmp_path, total_bytes=1024, min_free_bytes=0)
+    files.materializations = StorageMaterializations(
+        tmp_path / "cache",
+        budget,
+        files.storage,
+        files.work,
+    )
+    source = tmp_path / "source"
+    source.write_bytes(b"immutable file-only input")
+    published = await files.publish(source, operation_key="materialize-test")
+    source.unlink()
+    async with files.materialize(published.object_id) as path:
+        assert engine.pool.checkedout() == 0
+        assert path.read_bytes() == b"immutable file-only input"
+        assert await files.materializations.evict_idle() == 0
+    if files.storage.default == "s3":
+        assert await files.materializations.evict_idle() == 1
+        assert not path.exists()
+    else:
+        assert budget.used_bytes == 0  # No redundant copy of a managed local file.
+    async with files.materialize(published.object_id) as again:
+        assert again.read_bytes() == b"immutable file-only input"
+
+
+@pytest.mark.asyncio
+async def test_shared_read_cache_does_not_outlive_object_admission(runtime, tmp_path):
+    files, factory, _, provider = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"one shared byte sequence")
+    published = await files.publish(source, operation_key="cache-test")
+    source.unlink()
+    before = len([call for call in provider.calls if call[0] == "get"])
+    for _ in range(2):
+        async with files.cached_range(published.object_id, start=0, end=2) as payload:
+            assert payload == b"one"
+    if files.storage.default == "s3":
+        assert len([call for call in provider.calls if call[0] == "get"]) == before + 1
+    now = utc_now()
+    async with factory() as db:
+        await files.release_publication(db, "cache-test", now=now)
+        await db.commit()
+    assert await files.collect(now=now + timedelta(days=31)) == 1
+    with pytest.raises(StorageError, match="storage.not_ready"):
+        async with files.cached_range(published.object_id, start=0, end=2):
+            pytest.fail("Deleted object was served from cache")
+
+
+@pytest.mark.asyncio
+async def test_recovery_never_activates_a_receipt_with_different_intended_bytes(
+    runtime, tmp_path
+):
+    files, factory, _, _ = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"actual uploaded bytes")
+    published = await files.publish(source, operation_key="changed-input")
+    async with factory() as db:
+        row = await db.get(ManagedObject, published.object_id)
+        row.state = "pending"
+        row.sha256 = "0" * 64
+        row.dedupe_key = "0" * 64
+        row.intent_json = {**row.intent_json, "sha256": "0" * 64}
+        (await db.get(ManagedObjectPublication, "changed-input")).state = "pending"
+        await db.commit()
+    with pytest.raises(StorageError, match="storage.integrity_failed"):
+        await files.reconcile(published.object_id)
+    async with factory() as db:
+        row = await db.get(ManagedObject, published.object_id)
+        assert row.state == "failed"
+        assert row.receipt_json == published.receipt.to_dict()
+        assert (
+            await db.get(ManagedObjectPublication, "changed-input")
+        ).state == "failed"
+
+
+@pytest.mark.asyncio
+async def test_crash_after_put_reconciles_only_the_recorded_key(runtime, tmp_path):
+    files, factory, _, provider = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"retained")
+    published = await files.publish(source, operation_key="interrupted")
+    async with factory() as db:
+        row = await db.get(ManagedObject, published.object_id)
+        row.state = "pending"
+        row.receipt_json = None
+        (await db.get(ManagedObjectPublication, "interrupted")).state = "pending"
+        await db.commit()
+    before = [c for c in provider.calls if c[0] == "put"]
+    await files.reconcile(published.object_id)
+    replay = await files.publish(source, operation_key="interrupted")
+    assert replay == published
+    assert [c for c in provider.calls if c[0] == "put"] == before

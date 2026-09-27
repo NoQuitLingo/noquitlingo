@@ -224,7 +224,7 @@ async def test_revision_ten_preserves_inventory_and_atomically_records_ownership
                 text("ALTER TABLE source_items DROP COLUMN owner_user_id")
             )
             await conn.execute(
-                text("DELETE FROM local_schema_migrations WHERE revision=10")
+                text("DELETE FROM local_schema_migrations WHERE revision>=10")
             )
             original_history = await _history(conn)
         before = await snapshot(engine)
@@ -269,7 +269,7 @@ async def test_revision_ten_preserves_inventory_and_atomically_records_ownership
         assert await snapshot(engine) == before
         async with engine.connect() as conn:
             assert (await _history(conn))[:9] == original_history
-            assert len(await _history(conn)) == 10
+            assert len(await _history(conn)) == len(local_schema.LOCAL_SCHEMA_REVISIONS)
             assert (
                 await conn.scalar(
                     text(

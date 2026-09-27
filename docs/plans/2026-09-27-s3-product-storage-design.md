@@ -2,9 +2,9 @@
 
 ## Status and authority
 
-**Confirmed target design; not implemented.** This document owns the feature decisions. The [implementation and migration plan](2026-09-27-s3-product-storage-implementation.md) owns sequencing and acceptance. Read these two documents to implement the feature; experiment reports and superseded checklists are not specifications or prerequisites for a fresh checkout.
+**Confirmed target design; implementation in progress.** This document owns the feature decisions. The [implementation and migration plan](2026-09-27-s3-product-storage-implementation.md) owns sequencing and acceptance. Read these two documents to implement the feature; experiment reports and superseded checklists are not specifications or prerequisites for a fresh checkout.
 
-The current repository implements only the [standalone synchronous S3 foundation](../playbooks/s3-storage-foundation.md) and preparatory ownership migration. Product uploads, readers, and indexers still use their existing storage paths. This documentation update does not start implementation, deploy a Worker, purchase a plan, or authorize production mutation.
+The repository now includes the [synchronous S3 and managed-file lifecycle foundation](../playbooks/s3-storage-foundation.md) and preparatory ownership migration. Product uploads, readers, and indexers still use their existing storage paths until their integration phases land. The foundation and experiments are not full product acceptance; production release/cutover and plan purchases remain separate decisions.
 
 The product is pre-release. Prefer one clean replacement over permanent compatibility paths, but preserve existing content, identities, and learning records through a one-time migration. Production rollout and local-original reclamation require separate authorization. No dedicated legacy ownership playbook is needed. Domain terms live in [CONTEXT.md](../../CONTEXT.md).
 
@@ -43,7 +43,7 @@ Keep the current single-App-process deployment contract. Do not add a distribute
 
 **Confirmed on 2026-09-27:** use Approach 3 for processed EPUB and converted-book canonical artifacts in **both local and S3 modes**. Independently compress canonical sections and place those gzip members consecutively in one book file, with a small exact-member map. There is no second outer compression layer. This replaces the old physical canonical representation; it does not add a permanent set of chapter copies. Preserve the complete decoded canonical content, semantic artifact key, and logical chapter/learning identities. Retain original inputs and exact converted EPUBs for their existing resource and repair roles.
 
-This decision does not change PDF/audio Range delivery or the separate comic/EPUB-image member-mapping proposal. It does not authorize implementation, deployment, or removing existing integrity checks.
+This decision does not change PDF/audio Range delivery or the separate comic/EPUB-image member-mapping proposal. Implementation is authorized through the linked plan; deployment and removal of existing integrity boundaries are not implied by this format decision.
 
 **Decision rationale:** independent members provide selective cold reads without retaining another set of chapter bodies or porting the native indexed-gzip reader to Workers. The conservative forward-navigation policy below reduces repeated sequential requests without eager-on-open warming. Keep the costs explicit:
 
@@ -62,7 +62,7 @@ This decision does not change PDF/audio Range delivery or the separate comic/EPU
 4. Reuse one client-owned navigation/prefetch flow and shared in-flight work. Background prefetch is not foreground navigation and cannot trigger another batch. Jumps, focus/account/revision changes, cancellation, and pressure retire speculation; they must not cancel another active consumer's shared read.
 5. Skip or shorten read-ahead when byte, decoded-size, gap, memory, or concurrency budgets do not allow it. Serve an oversized required chapter individually within its normal safety limits instead of rejecting it because it does not fit a speculative batch.
 
-The measured **up to three members including the requested chapter / 128 KiB compressed range** is the starting qualification candidate, not an approved universal limit. Final cache/memory/concurrency budgets and navigation-intent wiring remain implementation details to verify. Keep gzip level 6 initially; gzip level 9 and compression regrouping are not part of this addition. Product implementation and deployment still require separate authorization.
+The measured **up to three members including the requested chapter / 128 KiB compressed range** is the starting qualification candidate, not an approved universal limit. Final cache/memory/concurrency budgets and navigation-intent wiring remain implementation details to verify. Keep gzip level 6 initially; gzip level 9 and compression regrouping are not part of this addition. Implementation is proceeding through the linked plan; production deployment remains a separate decision.
 
 ## 2. Storage inventory and exclusions
 
@@ -257,7 +257,7 @@ Managed audio -> server checks current access -> local/S3 stream -> client
 
 An operator must not edit Worker source, rebuild clients, re-upload content or run a data migration to turn delivery on. Provide one maintained setup/deploy entrypoint using pinned Wrangler, followed by a short backend configuration recipe. The setup validates the selected CF account, Worker hostname and reachable HTTPS authority, provisions only explicitly approved resources, injects service secrets securely, and emits redacted configuration guidance. A custom domain is optional; it must not require changing the main site or making the bucket public. No automatic paid-plan purchase or unrelated DNS edit.
 
-Target backend settings below are **planned, not existing configuration**:
+The storage selector exists in the managed-file foundation; the delivery settings below are **planned, not existing configuration**. Product-domain cutover is still required before this is an end-to-end operator recipe:
 
 ```env
 # Existing AWS_* configuration supplies the private S3 destination.
