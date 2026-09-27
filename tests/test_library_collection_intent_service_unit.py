@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.models.orm import (
     ContentSource,
     LibraryCollectionIntent,
+    LibraryEntry,
     SourceItem,
     UserLibraryCollection,
 )
@@ -153,6 +154,17 @@ def _book(
         capabilities_json={"reading": "native"},
         detail_json=detail,
     )
+
+
+async def _include_books(db, *item_ids):
+    ids = list(
+        await db.scalars(select(SourceItem.id).where(SourceItem.item_id.in_(item_ids)))
+    )
+    assert len(ids) == len(item_ids)
+    db.add_all(
+        LibraryEntry(user_id="default_user", source_item_id=item_id) for item_id in ids
+    )
+    await db.flush()
 
 
 def _apply_payload(preview_payload: dict) -> dict:
@@ -349,6 +361,7 @@ async def test_shelf_get_never_invokes_ai_without_manual_request(
         )
     )
     await db_session.flush()
+    await _include_books(db_session, "dune")
     fake_llm = FakeLLMService()
     monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
 
@@ -447,6 +460,7 @@ async def test_preview_repairs_oversized_taxonomy_and_falls_back_on_disagreement
         ]
     )
     await db_session.flush()
+    await _include_books(db_session, "tree-house", "xunit")
     oversized_taxonomy = [
         {
             "title": f"Category {index}",
@@ -570,6 +584,7 @@ async def test_preview_uses_primary_assignments_when_verifier_is_unavailable(
     )
     monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
 
+    await _include_books(db_session, "dune")
     response = await client.post(
         "/api/content/library-collections/ai/preview",
         json={"instruction": "Classify science fiction"},
@@ -636,6 +651,7 @@ async def test_preview_uses_first_twelve_taxonomy_groups_when_repair_is_unavaila
     )
     monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
 
+    await _include_books(db_session, "dune")
     response = await client.post(
         "/api/content/library-collections/ai/preview",
         json={"instruction": "Use no more than twelve categories"},
@@ -705,6 +721,7 @@ async def test_preview_leaves_all_books_unclassified_when_primary_assignment_is_
     )
     monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
 
+    await _include_books(db_session, "dune", "history")
     response = await client.post(
         "/api/content/library-collections/ai/preview",
         json={"instruction": "Classify science fiction"},
@@ -779,6 +796,7 @@ async def test_ai_collection_preview_and_apply_use_allowlisted_book_metadata(
     )
     monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
 
+    await _include_books(db_session, "dune", "history")
     preview = await client.post(
         "/api/content/library-collections/ai/preview",
         json={
@@ -888,6 +906,7 @@ async def test_apply_rejects_preview_after_bookshelf_changes(
     )
     monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
 
+    await _include_books(db_session, "dune")
     preview = await client.post(
         "/api/content/library-collections/ai/preview",
         json={"instruction": "Classify by genre"},
@@ -904,6 +923,7 @@ async def test_apply_rejects_preview_after_bookshelf_changes(
     )
     await db_session.flush()
 
+    await _include_books(db_session, "foundation")
     response = await client.post(
         "/api/content/library-collections/ai/apply",
         json=_apply_payload(preview_payload),
@@ -954,6 +974,7 @@ async def test_apply_rejects_client_supplied_unknown_book_ids(
     )
     monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
 
+    await _include_books(db_session, "dune")
     preview = await client.post(
         "/api/content/library-collections/ai/preview",
         json={"instruction": "Classify by genre"},
@@ -1010,6 +1031,7 @@ async def test_new_books_wait_for_manual_preview_then_join_existing_create_or_fa
         )
     )
     monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
+    await _include_books(db_session, "dune")
     preview = await client.post(
         "/api/content/library-collections/ai/preview",
         json={"instruction": "Classify my books by reusable genres"},
@@ -1047,6 +1069,7 @@ async def test_new_books_wait_for_manual_preview_then_join_existing_create_or_fa
     )
     await db_session.flush()
 
+    await _include_books(db_session, "foundation", "gardening", "receipt-notes")
     shelf = await client.get(
         "/api/content/local-source-library",
         params={"source_id": source.source_id},
@@ -1166,6 +1189,7 @@ async def test_pending_preview_falls_back_to_unclassified_on_ai_disagreement(
         )
     )
     monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
+    await _include_books(db_session, "dune")
     initial_preview = await client.post(
         "/api/content/library-collections/ai/preview",
         json={"instruction": "Only group clear science fiction"},
@@ -1186,6 +1210,7 @@ async def test_pending_preview_falls_back_to_unclassified_on_ai_disagreement(
         )
     )
     await db_session.flush()
+    await _include_books(db_session, "foundation")
     await client.get(
         "/api/content/local-source-library",
         params={"source_id": source.source_id},
@@ -1238,6 +1263,7 @@ async def test_pending_apply_rejects_preview_after_another_new_book_arrives(
         )
     )
     monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
+    await _include_books(db_session, "dune")
     initial_preview = await client.post(
         "/api/content/library-collections/ai/preview",
         json={"instruction": "Classify by genre"},
@@ -1258,6 +1284,7 @@ async def test_pending_apply_rejects_preview_after_another_new_book_arrives(
         )
     )
     await db_session.flush()
+    await _include_books(db_session, "foundation")
     assignment_response = json.dumps({"assignments": [{"i": "b1", "c": ["c1"]}]})
     fake_llm.responses.extend(
         [
@@ -1283,6 +1310,7 @@ async def test_pending_apply_rejects_preview_after_another_new_book_arrives(
         )
     )
     await db_session.flush()
+    await _include_books(db_session, "gardening")
     response = await client.post(
         "/api/content/library-collections/ai/pending/apply",
         json=_pending_apply_payload(pending_payload),

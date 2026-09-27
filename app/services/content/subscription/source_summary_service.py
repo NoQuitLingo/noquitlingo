@@ -26,6 +26,11 @@ from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     build_shelf_cover_resource,
 )
+from app.services.content.core.library_entries import (
+    accessible_indexed_item_clause,
+    active_library_entry_clause,
+    library_membership_cache_token,
+)
 from app.services.content.reading.instance_library_access import (
     is_instance_library_reading_book,
 )
@@ -141,6 +146,8 @@ def _sample_preview_id(
 async def _summary_source_item_rows(
     db: AsyncSession,
     source_db_ids: list[int],
+    *,
+    user_id: str,
 ):
     if not source_db_ids:
         return []
@@ -155,6 +162,9 @@ async def _summary_source_item_rows(
             SourceItem.detail_json["local_book_id"].as_string().label("local_book_id"),
             SourceItem.detail_json["source_format"].as_string().label("source_format"),
         )
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(accessible_indexed_item_clause(user_id))
+        .where(ContentSource.status == "active")
         .where(SourceItem.source_db_id.in_(source_db_ids))
         .where(SourceItem.status == "active")
         .order_by(SourceItem.id.asc())
@@ -165,6 +175,8 @@ async def _summary_source_item_rows(
 async def _preview_source_items_by_id(
     db: AsyncSession,
     item_ids: list[int],
+    *,
+    user_id: str,
 ) -> dict[int, _PreviewSourceItem]:
     if not item_ids:
         return {}
@@ -194,7 +206,11 @@ async def _preview_source_items_by_id(
             SourceItem.detail_json["metadata"]["error"]
             .as_string()
             .label("metadata_error"),
-        ).where(SourceItem.id.in_(item_ids))
+        )
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(accessible_indexed_item_clause(user_id))
+        .where(ContentSource.status == "active", SourceItem.status == "active")
+        .where(SourceItem.id.in_(item_ids))
     )
     items: dict[int, _PreviewSourceItem] = {}
     for row in result.all():
@@ -248,6 +264,8 @@ async def _ensure_preview_cover_resource(
 async def _source_item_inventories(
     db: AsyncSession,
     sources: list[ContentSource],
+    *,
+    user_id: str,
 ) -> dict[int, _LocalSourceInventory]:
     inventories = {
         source.id: _LocalSourceInventory(
@@ -272,6 +290,9 @@ async def _source_item_inventories(
             .as_string()
             .label("library_folder_key"),
         )
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(accessible_indexed_item_clause(user_id))
+        .where(ContentSource.status == "active")
         .where(SourceItem.source_db_id.in_(source_by_id))
         .where(SourceItem.status == "active")
     )
@@ -326,8 +347,11 @@ def _source_item_detail_text(key: str):
     return SourceItem.detail_json[key_literal].as_string()
 
 
-def _source_item_visibility_conditions(source: ContentSource) -> list[Any]:
+def _source_item_visibility_conditions(
+    source: ContentSource, user_id: str
+) -> list[Any]:
     conditions: list[Any] = [
+        active_library_entry_clause(user_id),
         SourceItem.source_db_id == source.id,
         SourceItem.status == _static_query_literal("active"),
     ]
@@ -386,12 +410,13 @@ def _source_item_collection_condition(
 
 def _source_item_page_conditions(
     *,
+    user_id: str,
     source: ContentSource,
     item_id: str | None,
     collection: LocalSourceLibraryCollection | None,
     library_kind: str | None,
 ) -> list[Any]:
-    conditions = _source_item_visibility_conditions(source)
+    conditions = _source_item_visibility_conditions(source, user_id)
     if item_id is not None:
         conditions.append(SourceItem.item_id == item_id)
     if collection is not None:
@@ -528,7 +553,7 @@ async def _searched_source_item_page(
         return [], total
 
     page_result = await db.execute(
-        select(SourceItem).where(SourceItem.id.in_(page_ids))
+        select(SourceItem).where(SourceItem.id.in_(page_ids), *conditions)
     )
     item_by_id = {item.id: item for item in page_result.scalars().all()}
     return [item_by_id[item_id] for item_id in page_ids if item_id in item_by_id], total
@@ -537,6 +562,7 @@ async def _searched_source_item_page(
 async def _source_item_page(
     db: AsyncSession,
     *,
+    user_id: str,
     source: ContentSource,
     item_id: str | None,
     collection: LocalSourceLibraryCollection | None,
@@ -546,6 +572,7 @@ async def _source_item_page(
     search_query: str | None = None,
 ) -> tuple[list[SourceItem], int]:
     conditions = _source_item_page_conditions(
+        user_id=user_id,
         source=source,
         item_id=item_id,
         collection=collection,
@@ -621,7 +648,9 @@ async def get_local_source_library(
         if source_subscription_service._is_builtin_local_source(source)
     ]
     inventories = (
-        await _source_item_inventories(db, sources) if include_collections else {}
+        await _source_item_inventories(db, sources, user_id=user_id)
+        if include_collections
+        else {}
     )
 
     order = {source_id: index for index, source_id in enumerate(LOCAL_SOURCE_IDS)}
@@ -702,6 +731,7 @@ async def get_local_source_library(
             else:
                 paged_source_items, total_visible_items = await _source_item_page(
                     db,
+                    user_id=user_id,
                     source=source,
                     item_id=item_id,
                     collection=active_collection,
@@ -779,15 +809,6 @@ async def get_local_source_library(
             )
 
     return LocalSourceLibraryResponse(sources=response_sources)
-
-
-async def _source_item_count(db: AsyncSession, source_db_id: int) -> int:
-    result = await db.execute(
-        select(func.count(SourceItem.id))
-        .where(SourceItem.source_db_id == source_db_id)
-        .where(SourceItem.status == "active")
-    )
-    return int(result.scalar_one() or 0)
 
 
 def _find_local_source_collection(
@@ -884,10 +905,17 @@ async def get_content_source_summary(
     subscription_parts = await _podcast_membership_cache_parts(
         db, user_id=user_id, collection=collection
     )
+    membership_token = (
+        await library_membership_cache_token(db, user_id=user_id)
+        if collection != "podcast"
+        else "none"
+    )
     cache_key = cache_service.namespaced(
         "content",
         "source-summary",
-        "instance-reading-v3",
+        "private-library-v1",
+        "membership",
+        membership_token,
         "u",
         user_id,
         "ver",
@@ -1023,7 +1051,7 @@ async def _build_content_source_summary(
     preview_item_ids: dict[str, list[int]] = {key: [] for key in COLLECTION_IDS}
     cover_repaired = False
 
-    for row in await _summary_source_item_rows(db, source_db_ids):
+    for row in await _summary_source_item_rows(db, source_db_ids, user_id=user_id):
         (
             item_id_db,
             source_db_id,
@@ -1106,7 +1134,9 @@ async def _build_content_source_summary(
         for collection_id in COLLECTION_IDS
         for item_id in preview_item_ids[collection_id]
     ]
-    preview_items = await _preview_source_items_by_id(db, selected_item_ids)
+    preview_items = await _preview_source_items_by_id(
+        db, selected_item_ids, user_id=user_id
+    )
     for collection_id in COLLECTION_IDS:
         if collection_id not in target_collections:
             continue

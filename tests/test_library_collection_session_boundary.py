@@ -2,7 +2,7 @@ import asyncio
 import json
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.db import Base
@@ -10,6 +10,7 @@ from app.db.pragmas import install_sqlite_pragmas
 from app.models.orm import (
     ContentSource,
     LibraryCollectionIntent,
+    LibraryEntry,
     SourceItem,
     UserLibraryCollection,
 )
@@ -71,6 +72,9 @@ async def test_collection_previews_release_single_connection_before_ai(
                     detail_json={},
                 )
             )
+            await db.flush()
+            item_id = await db.scalar(select(SourceItem.id))
+            db.add(LibraryEntry(user_id="user", source_item_id=item_id))
             if pending:
                 db.add(
                     LibraryCollectionIntent(

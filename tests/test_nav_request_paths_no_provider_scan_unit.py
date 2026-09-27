@@ -234,11 +234,15 @@ async def test_source_summary_request_path_does_not_scan_providers(
 @pytest.mark.asyncio
 async def test_source_summary_queries_do_not_select_full_detail_json():
     count_db = _StatementCaptureDb()
-    await source_summary_service._summary_source_item_rows(count_db, [1])
+    await source_summary_service._summary_source_item_rows(count_db, [1], user_id="u1")
 
     preview_db = _StatementCaptureDb()
-    await source_summary_service._preview_source_items_by_id(preview_db, [1])
+    await source_summary_service._preview_source_items_by_id(
+        preview_db, [1], user_id="u1"
+    )
 
+    assert "library_entries" in str(count_db.statements[0])
+    assert "library_entries" in str(preview_db.statements[0])
     assert not _selects_full_detail_json(count_db.statements[0])
     assert not _selects_full_detail_json(preview_db.statements[0])
 

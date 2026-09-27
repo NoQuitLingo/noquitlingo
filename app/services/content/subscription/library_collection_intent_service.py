@@ -36,6 +36,7 @@ from app.models.orm import (
     SourceItem,
     UserLibraryCollection,
 )
+from app.services.content.core.library_entries import active_library_entry_clause
 from app.services.content.reading.instance_library_access import (
     is_instance_library_reading_book,
 )
@@ -335,13 +336,12 @@ def collection_source_item_type(source: ContentSource) -> str | None:
     return expected[1] if expected and source.source_type == expected[0] else None
 
 
-def _is_visible_book(
+def _is_collection_book(
     item: SourceItem,
     *,
     source: ContentSource,
-    user_id: str,
 ) -> bool:
-    del user_id
+    """Classify only after SQL admission; never an access-control decision."""
     if item.item_type != collection_source_item_type(source):
         return False
     return source.source_type != "reading" or is_instance_library_reading_book(
@@ -378,6 +378,7 @@ async def _load_visible_books(
     result = await db.execute(
         select(SourceItem)
         .where(SourceItem.source_db_id == source.id)
+        .where(active_library_entry_clause(user_id))
         .where(SourceItem.item_type == _COLLECTION_SOURCE_TYPES[source.source_id][1])
         .where(SourceItem.status == "active")
         .order_by(SourceItem.title.asc(), SourceItem.id.asc())
@@ -385,7 +386,7 @@ async def _load_visible_books(
     return [
         item
         for item in result.scalars().all()
-        if _is_visible_book(item, source=source, user_id=user_id)
+        if _is_collection_book(item, source=source)
     ]
 
 
@@ -403,6 +404,7 @@ async def _load_visible_book_ids(
             SourceItem.detail_json["source_format"].as_string().label("source_format"),
         )
         .where(SourceItem.source_db_id == source.id)
+        .where(active_library_entry_clause(user_id))
         .where(SourceItem.status == "active")
     )
     visible_item_ids: set[str] = set()
@@ -414,7 +416,7 @@ async def _load_visible_book_ids(
                 "source_format": row.source_format,
             },
         )
-        if _is_visible_book(item, source=source, user_id=user_id):
+        if _is_collection_book(item, source=source):
             visible_item_ids.add(str(row.item_id))
     return visible_item_ids
 

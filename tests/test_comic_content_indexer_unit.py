@@ -5,7 +5,7 @@ import pytest
 from PIL import Image
 from sqlalchemy import func, select
 
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 from app.services.content.comic import comic_content_indexer, comic_cover_service
 from app.services.content.comic.comic_content_indexer import (
     index_comic_content,
@@ -132,6 +132,13 @@ async def test_real_image_page_epub_indexes_only_into_visual_reading(
     stats = await index_comic_content(
         db_session, generation=1, books=await scan_comic_content()
     )
+    unassigned = await source_summary_service._build_content_source_summary(
+        db_session, user_id="reader", collection="visual-reading"
+    )
+    assert unassigned.collections["visual-reading"].count == 0
+    item_id = await db_session.scalar(select(SourceItem.id))
+    db_session.add(LibraryEntry(user_id="reader", source_item_id=item_id))
+    await db_session.flush()
     visual_summary = await source_summary_service._build_content_source_summary(
         db_session,
         user_id="reader",

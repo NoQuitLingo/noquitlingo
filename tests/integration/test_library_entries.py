@@ -383,6 +383,151 @@ async def test_concurrent_include_remove_and_transaction_rollback(library_databa
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "source_type,item_type",
+    [
+        ("reading", "book"),
+        ("visual-reading", "comic_book"),
+        ("audiobook", "audiobook_book"),
+    ],
+)
+@pytest.mark.parametrize("cache_state", ["fresh", "stale"])
+async def test_shelf_projections_and_each_cache_owner_recheck_durable_membership(
+    library_database, monkeypatch, source_type, item_type, cache_state
+):
+    from sqlalchemy import event
+    from app.models.orm import (
+        ContentIndexState,
+        LibraryCollectionIntent,
+        UserLibraryCollection,
+    )
+    from app.services.content.subscription import source_summary_service as service
+    from app.services.content.subscription import (
+        library_collection_intent_service as intent,
+    )
+    from app.services.content.subscription import (
+        library_collection_service as collections,
+    )
+
+    class Cache:
+        def __init__(self):
+            self.values = {}
+
+        async def get(self, key):
+            return (
+                (self.values[key], cache_state)
+                if key in self.values
+                else (None, "miss")
+            )
+
+        async def set(self, key, value, **kwargs):
+            self.values[key] = value
+
+        async def refresh_in_background(self, *args, **kwargs):
+            pass  # Exercise the stale response boundary, not unrelated global sessions.
+
+    engine, sessions = library_database
+    own, foreign, unassigned = await seed_runtime(engine, sessions)
+    async with engine.begin() as conn:
+        for model in (
+            ContentIndexState,
+            LibraryCollectionIntent,
+            UserLibraryCollection,
+        ):
+            await conn.run_sync(model.__table__.create)
+    async with sessions() as db:
+        source = await db.scalar(select(ContentSource))
+        source.source_id = f"builtin:{source_type}:local"
+        source.source_type = source_type
+        source.detail_json = {"provider": "builtin_local"}
+        for item in await db.scalars(select(SourceItem)):
+            item.item_type = item_type
+            item.detail_json = {
+                **item.detail_json,
+                "local_book_id": item.item_id,
+                "source_format": "epub",
+            }
+            if item.id == foreign:
+                item.detail_json = {
+                    **item.detail_json,
+                    "library_folder_key": "Bob private folder",
+                }
+        await db.flush()
+        await include_verified_item(db, user_id="alice", item_id=own)
+        await include_verified_item(db, user_id="bob", item_id=foreign)
+        await include_verified_item(db, user_id="bob", item_id=own)
+        await db.commit()
+        source_id = source.source_id
+
+    owners = [Cache(), Cache()]
+
+    async def check_every_cache(expected):
+        for cache in owners:
+            monkeypatch.setattr(service, "swr_cache", cache)
+            async with sessions() as db:
+                summary = await service.get_content_source_summary(
+                    db, user_id="alice", collection=source_type
+                )
+                assert summary.collections[source_type].count == expected
+                assert len(summary.collections[source_type].previews) == expected
+
+    await check_every_cache(1)
+    await check_every_cache(1)  # Hot or stale hit still checks the database.
+    loaded = []
+
+    def on_load(item, context):
+        loaded.append(item.id)
+
+    event.listen(SourceItem, "load", on_load)
+    try:
+        async with sessions() as db:
+            for args in (
+                {"items_limit": 0},
+                {"items_limit": 1},
+                {"item_id": "stable-1"},
+                {"search_query": "Book 1"},
+            ):
+                shelf = await service.get_local_source_library(
+                    db, user_id="alice", source_id=source_id, **args
+                )
+                assert shelf.sources[0].item_count == (
+                    0 if "item_id" in args or "search_query" in args else 1
+                )
+                assert shelf.sources[0].library_collections == []
+            source = await db.scalar(select(ContentSource))
+            assert await intent._load_visible_book_ids(
+                db, user_id="alice", source=source
+            ) == {"stable-0"}
+            assert [
+                book.id
+                for book in await intent._load_visible_books(
+                    db, user_id="alice", source=source
+                )
+            ] == [own]
+            assert await collections._load_active_item_folder_keys(
+                db, user_id="alice", source=source
+            ) == {"stable-0": None}
+    finally:
+        event.remove(SourceItem, "load", on_load)
+    assert loaded and set(loaded) == {own}  # Never hydrate another user's metadata.
+    assert foreign not in loaded and unassigned not in loaded
+    async with sessions() as db:
+        await remove_library_entry(db, user_id="alice", item_id=own)
+        await db.commit()
+    await check_every_cache(
+        0
+    )  # No cache_service version bump, including other workers.
+    async with sessions() as db:
+        summary = await service._build_content_source_summary(
+            db, user_id="bob", collection=source_type
+        )
+        assert summary.collections[source_type].count == 2
+        await include_verified_item(db, user_id="alice", item_id=own)
+        await db.commit()
+    await check_every_cache(1)
+
+
+@pytest.mark.asyncio
 async def test_missing_entry_and_non_imported_domain_fail_closed(library_database):
     engine, sessions = library_database
     item_id, *_ = await seed_runtime(engine, sessions)

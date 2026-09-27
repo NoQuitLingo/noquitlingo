@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any, Callable
 
 from sqlalchemy import select
@@ -25,6 +26,7 @@ from app.models.orm import (
     SourceItem,
     UserLibraryCollection,
 )
+from app.services.content.core.library_entries import active_library_entry_clause
 from app.services.content.reading.instance_library_access import (
     is_instance_library_reading_book,
 )
@@ -91,6 +93,8 @@ async def ensure_source_library_collections(
     item_folder_keys: dict[str, str | None] | None = None,
     schedule_generation: ScheduleCollectionGeneration | None = None,
 ) -> list[LocalSourceLibraryCollection]:
+    # Callers supply already-admitted items/counts; never derive these from an
+    # instance-wide inventory. The owned fallback loader applies SQL admission.
     visible_items = (
         [item for item in items if is_instance_library_reading_book(source, item)]
         if source.source_type == "reading"
@@ -147,7 +151,7 @@ async def ensure_source_library_collections(
     resolved_item_folder_keys = item_folder_keys
     if resolved_item_folder_keys is None:
         resolved_item_folder_keys = await _load_active_item_folder_keys(
-            db, source=source
+            db, source=source, user_id=user_id
         )
     return _collection_payloads(
         active_collections,
@@ -394,23 +398,37 @@ async def _load_active_item_folder_keys(
     db: AsyncSession,
     *,
     source: ContentSource,
+    user_id: str,
 ) -> dict[str, str | None]:
     result = await db.execute(
-        select(SourceItem)
+        select(
+            SourceItem.item_id,
+            SourceItem.item_type,
+            SourceItem.detail_json["local_book_id"].as_string().label("local_book_id"),
+            SourceItem.detail_json["source_format"].as_string().label("source_format"),
+            SourceItem.detail_json["library_folder_key"]
+            .as_string()
+            .label("folder_key"),
+        )
         .where(SourceItem.source_db_id == source.id)
+        .where(active_library_entry_clause(user_id))
         .where(SourceItem.status == "active")
     )
     item_folder_keys: dict[str, str | None] = {}
-    for item in result.scalars().all():
+    for row in result:
+        item = SimpleNamespace(
+            item_type=row.item_type,
+            detail_json={
+                "local_book_id": row.local_book_id,
+                "source_format": row.source_format,
+            },
+        )
         if source.source_type == "reading" and not is_instance_library_reading_book(
             source, item
         ):
             continue
-        item_id = item.item_id
-        detail_raw = item.detail_json
-        detail = detail_raw if isinstance(detail_raw, dict) else {}
-        folder_key = detail.get("library_folder_key")
-        item_folder_keys[str(item_id)] = (
+        folder_key = row.folder_key
+        item_folder_keys[str(row.item_id)] = (
             folder_key.strip()
             if isinstance(folder_key, str) and folder_key.strip()
             else None

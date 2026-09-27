@@ -8,7 +8,12 @@ from sqlalchemy import select
 
 from app.core.db import get_async_session_factory
 from app.main import app
-from app.models.orm import ContentSource, SourceItem, UserLibraryCollection
+from app.models.orm import (
+    ContentSource,
+    LibraryEntry,
+    SourceItem,
+    UserLibraryCollection,
+)
 from app.services.content.subscription import (
     library_collection_intent_service as service,
 )
@@ -140,14 +145,18 @@ async def test_preview_apply_filter_and_pending_review(
     first.summary = "An adventure"
     uncertain = item(source, item_type, "uncertain", "Uncertain")
     uncertain.summary = "Insufficient metadata"
+    admitted = [
+        first,
+        uncertain,
+        item(source, item_type, "upload", status="processing"),
+        item(source, "track", "not-a-shelf-item"),
+        item(source, item_type, "removed", status="inactive"),
+    ]
+    db_session.add_all(admitted)
+    await db_session.flush()
     db_session.add_all(
-        [
-            first,
-            uncertain,
-            item(source, item_type, "upload", status="processing"),
-            item(source, "track", "not-a-shelf-item"),
-            item(source, item_type, "removed", status="inactive"),
-        ]
+        LibraryEntry(user_id="default_user", source_item_id=book.id)
+        for book in admitted
     )
     await db_session.flush()
     endpoint = "/api/content/library-collections/ai"
@@ -180,11 +189,14 @@ async def test_preview_apply_filter_and_pending_review(
     }
     shelf = await client.get("/api/content/local-source-library", params=shelf_params)
     assert shelf.status_code == 200
+    assert shelf.headers["cache-control"] == "private, no-store"
     assert [row["item_id"] for row in shelf.json()["sources"][0]["items"]] == ["first"]
     assert shelf.json()["sources"][0]["item_count"] == 1
     new_item = item(source, item_type, "new")
     new_item.summary = "New adventure"
     db_session.add(new_item)
+    await db_session.flush()
+    db_session.add(LibraryEntry(user_id="default_user", source_item_id=new_item.id))
     await db_session.flush()
     before_get = len(classifier.calls)
     shelf = await client.get(
@@ -243,6 +255,8 @@ async def test_stale_preview_and_foreign_items_cannot_apply(
     first = item(source, item_type, "first")
     db_session.add(first)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="default_user", source_item_id=first.id))
+    await db_session.flush()
     endpoint = "/api/content/library-collections/ai"
     preview = (
         await client.post(
@@ -274,8 +288,14 @@ async def test_collection_memberships_are_isolated_by_source_and_user(
     client, _ = collection_client
     comic = await seed_source(db_session, "visual-reading")
     audio = await seed_source(db_session, "audiobook")
+    books = [
+        item(comic, "comic_book", "same-id"),
+        item(audio, "audiobook_book", "same-id"),
+    ]
+    db_session.add_all(books)
+    await db_session.flush()
     db_session.add_all(
-        [item(comic, "comic_book", "same-id"), item(audio, "audiobook_book", "same-id")]
+        LibraryEntry(user_id="default_user", source_item_id=book.id) for book in books
     )
     await db_session.flush()
     previews = []
@@ -300,6 +320,23 @@ async def test_collection_memberships_are_isolated_by_source_and_user(
     )
     assert other_user.sources[0].classification_status is None
     assert other_user.sources[0].library_collections == []
+    assert other_user.sources[0].item_count == 0
+    with pytest.raises(service.LibraryCollectionPreviewConflictError):
+        await service.apply_library_collection_preview(
+            db_session,
+            user_id="second-user",
+            source_id=comic.source_id,
+            instruction="My own grouping",
+            inventory_fingerprint=previews[0]["inventory_fingerprint"],
+            collections=[
+                LibraryCollectionAICollection(
+                    title="My Comics", summary="My selection", item_ids=["same-id"]
+                )
+            ],
+        )
+    # A separate verified inclusion may reuse bytes, but not the first account's collection state.
+    db_session.add(LibraryEntry(user_id="second-user", source_item_id=books[0].id))
+    await db_session.flush()
     await service.apply_library_collection_preview(
         db_session,
         user_id="second-user",

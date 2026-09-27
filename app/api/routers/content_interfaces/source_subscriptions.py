@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -19,7 +19,12 @@ from app.services.content.subscription import (
     source_summary_service,
 )
 
-router = APIRouter()
+
+def _private_response(response: Response) -> None:
+    response.headers["Cache-Control"] = "private, no-store"
+
+
+router = APIRouter(dependencies=[Depends(_private_response)])
 
 
 def _raise_collection_intent_http_error(exc: Exception) -> None:

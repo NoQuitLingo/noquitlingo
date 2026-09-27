@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+import hashlib
 
 from sqlalchemy import and_, false, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -109,6 +110,34 @@ def accessible_indexed_item_clause(
             item.detail_json["owner_user_id"].as_string() == user_id,
         ),
     )
+
+
+async def library_membership_cache_token(db: AsyncSession, *, user_id: str) -> str:
+    """Live durable membership fingerprint for account-scoped shelf projections.
+
+    Read this on every request, including cache hits. It is not a permission
+    cache: token changes on withdrawal, revival and source/item unavailability,
+    even if another process has not received a local cache-version bump. The
+    projection itself must still use SQL admission. Content revisions and personal
+    state have their own cache identity/version components.
+    """
+    rows = await db.execute(
+        select(LibraryEntry.source_item_id, LibraryEntry.updated_at)
+        .join(SourceItem, SourceItem.id == LibraryEntry.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            LibraryEntry.user_id == user_id,
+            LibraryEntry.status == "active",
+            SourceItem.status == "active",
+            ContentSource.status == "active",
+            imported_content_clause(),
+        )
+        .order_by(LibraryEntry.source_item_id)
+    )
+    digest = hashlib.sha256()
+    for item_id, updated_at in rows:
+        digest.update(f"{item_id}:{updated_at.isoformat()};".encode("ascii"))
+    return digest.hexdigest()
 
 
 async def lock_imported_item(db: AsyncSession, item_id: int) -> SourceItem:

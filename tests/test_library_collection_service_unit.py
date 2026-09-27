@@ -6,6 +6,7 @@ import pytest
 from app.models.orm import (
     ContentSource,
     LibraryCollectionGenerationState,
+    LibraryEntry,
     SourceItem,
     UserLibraryCollection,
 )
@@ -80,6 +81,10 @@ async def test_ensure_collections_without_scheduler_does_not_leave_pending_llm(
         ),
     ]
     db_session.add_all(items)
+    await db_session.flush()
+    db_session.add_all(
+        LibraryEntry(user_id="default_user", source_item_id=item.id) for item in items
+    )
     await db_session.flush()
 
     collections = await library_collection_service.ensure_source_library_collections(

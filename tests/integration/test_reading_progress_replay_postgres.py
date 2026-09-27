@@ -18,6 +18,7 @@ from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
     ContentSource,
+    LibraryEntry,
     SourceItem,
     SourceItemUnit,
 )
@@ -60,6 +61,7 @@ async def rehearsal():
             for model in (
                 ContentSource,
                 SourceItem,
+                LibraryEntry,
                 SourceItemUnit,
                 ContentProgress,
                 ContentProgressCursor,
@@ -89,6 +91,7 @@ async def rehearsal():
             )
             db.add(item)
             await db.flush()
+            db.add(LibraryEntry(user_id="owner", source_item_id=item.id))
             db.add(
                 SourceItemUnit(
                     source_item_id=item.id,

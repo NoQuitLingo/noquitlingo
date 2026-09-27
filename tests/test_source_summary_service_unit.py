@@ -1,4 +1,6 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import delete, event, select
@@ -11,6 +13,7 @@ from app.models.content.source_subscription_schemas import (
 from app.models.orm import (
     ContentIndexState,
     ContentSource,
+    LibraryEntry,
     SourceItem as OrmSourceItem,
     UserLibraryCollection,
 )
@@ -33,6 +36,18 @@ def SourceItem(*args, **kwargs):
             detail.setdefault("local_book_id", str(kwargs.get("item_id") or "book"))
     kwargs["detail_json"] = detail
     return OrmSourceItem(*args, **kwargs)
+
+
+async def _grant_items(db, user_id, *item_ids):
+    """Explicit account inclusions for only the fixture identities named here."""
+    ids = list(
+        await db.scalars(
+            select(OrmSourceItem.id).where(OrmSourceItem.item_id.in_(item_ids))
+        )
+    )
+    assert len(ids) == len(item_ids)
+    db.add_all(LibraryEntry(user_id=user_id, source_item_id=item_id) for item_id in ids)
+    await db.flush()
 
 
 class _FakeSessionContext:
@@ -103,6 +118,11 @@ async def test_content_source_summary_swr_refresh_uses_new_db_session(monkeypatc
         )
 
     monkeypatch.setattr(source_summary_service, "cache_service", FakeCacheService())
+    monkeypatch.setattr(
+        source_summary_service,
+        "library_membership_cache_token",
+        AsyncMock(return_value="fixture"),
+    )
     monkeypatch.setattr(source_summary_service, "swr_cache", swr, raising=False)
     monkeypatch.setattr(
         source_summary_service,
@@ -127,7 +147,7 @@ async def test_content_source_summary_swr_refresh_uses_new_db_session(monkeypatc
     assert build_calls == [("refresh-db", "u1", 2, "reading")]
     assert swr.refresh_calls == [
         (
-            "content:source-summary:instance-reading-v3:u:u1:ver:11:idx:unavailable:preview:2:collection:reading",
+            "content:source-summary:private-library-v1:membership:fixture:u:u1:ver:11:idx:unavailable:preview:2:collection:reading",
             30,
             900,
         )
@@ -157,6 +177,11 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
         )
 
     monkeypatch.setattr(source_summary_service, "cache_service", fake_cache)
+    monkeypatch.setattr(
+        source_summary_service,
+        "library_membership_cache_token",
+        AsyncMock(return_value="fixture"),
+    )
     monkeypatch.setattr(source_summary_service, "swr_cache", swr)
     monkeypatch.setattr(
         source_summary_service,
@@ -176,12 +201,12 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
     assert second.collections["reading"].count == 1
     assert build_calls == [(request_db, "u1", 3, None)]
     assert swr.get_calls == [
-        "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:podcast-membership:unavailable:preview:3:collection:all",
-        "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:podcast-membership:unavailable:preview:3:collection:all",
+        "content:source-summary:private-library-v1:membership:fixture:u:u1:ver:7:idx:unavailable:podcast-membership:unavailable:preview:3:collection:all",
+        "content:source-summary:private-library-v1:membership:fixture:u:u1:ver:7:idx:unavailable:podcast-membership:unavailable:preview:3:collection:all",
     ]
     assert swr.set_calls == [
         (
-            "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:podcast-membership:unavailable:preview:3:collection:all",
+            "content:source-summary:private-library-v1:membership:fixture:u:u1:ver:7:idx:unavailable:podcast-membership:unavailable:preview:3:collection:all",
             30,
             900,
         )
@@ -235,9 +260,10 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
 
     assert first.collections["visual-reading"].count == 1
     assert second.collections["visual-reading"].count == 2
+    token = hashlib.sha256(b"").hexdigest()
     assert swr.get_calls == [
-        "content:source-summary:instance-reading-v3:u:u1:ver:3:idx:visual-reading:1:preview:3:collection:visual-reading",
-        "content:source-summary:instance-reading-v3:u:u1:ver:3:idx:visual-reading:2:preview:3:collection:visual-reading",
+        f"content:source-summary:private-library-v1:membership:{token}:u:u1:ver:3:idx:visual-reading:1:preview:3:collection:visual-reading",
+        f"content:source-summary:private-library-v1:membership:{token}:u:u1:ver:3:idx:visual-reading:2:preview:3:collection:visual-reading",
     ]
 
 
@@ -357,6 +383,7 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
     )
     db_session.add_all([reading_item, audio_item, comic_item])
     await db_session.flush()
+    await _grant_items(db_session, "u1", "summary.epub", "audio-1", "comic-1")
     monkeypatch.setattr(
         visual_reading_library_service,
         "build_visual_reading_catalog",
@@ -412,6 +439,7 @@ async def test_content_source_summary_marks_blocked_epub_migration_as_problem(
     )
     await db_session.flush()
 
+    await _grant_items(db_session, "u1", "blocked-book")
     response = await source_summary_service._build_content_source_summary(
         db_session,
         user_id="u1",
@@ -459,6 +487,10 @@ async def test_content_source_summary_does_not_sort_all_source_items(
         ]
     )
     await db_session.flush()
+
+    await _grant_items(
+        db_session, "u1", *(f"summary-{index}.epub" for index in range(20))
+    )
 
     def fail_if_full_sort_runs(*_args, **_kwargs):
         raise AssertionError("source summary should not sort every source item")
@@ -508,6 +540,7 @@ async def test_content_source_summary_counts_local_pdf_as_reading(db_session):
     )
     await db_session.flush()
 
+    await _grant_items(db_session, "u1", "local-pdf-id")
     response = await source_summary_service._build_content_source_summary(
         db_session,
         user_id="u1",
@@ -570,6 +603,7 @@ async def test_content_source_summary_excludes_failed_pdf_from_home_summary(db_s
         )
     )
     await db_session.flush()
+    await _grant_items(db_session, "u1", "failed-pdf-id")
 
     response = await source_summary_service._build_content_source_summary(
         db_session,
@@ -614,6 +648,7 @@ async def test_content_source_summary_marks_visual_reading_problem_preview(db_se
     )
     await db_session.flush()
 
+    await _grant_items(db_session, "u1", "bad-cbr")
     response = await source_summary_service._build_content_source_summary(
         db_session,
         user_id="u1",
@@ -665,6 +700,7 @@ async def test_content_source_summary_can_build_one_collection_only(
     )
     db_session.add_all([reading_item, audio_item])
     await db_session.flush()
+    await _grant_items(db_session, "u1", "summary-reading.epub", "audio-ignored")
 
     response = await source_summary_service._build_content_source_summary(
         db_session,
@@ -716,6 +752,7 @@ async def test_content_source_summary_omits_remote_audiobook_sources(db_session)
     )
     await db_session.flush()
 
+    await _grant_items(db_session, "u1", "local-audio", "remote-audio")
     response = await source_summary_service._build_content_source_summary(
         db_session,
         user_id="u1",
@@ -767,6 +804,7 @@ async def test_content_source_summary_omits_legacy_remote_reading_sources(db_ses
     )
     db_session.add_all([remote_item, local_item])
     await db_session.flush()
+    await _grant_items(db_session, "u1", local_item.item_id)
 
     response = await source_summary_service._build_content_source_summary(
         db_session,
@@ -811,6 +849,7 @@ async def test_content_source_summary_excludes_failed_local_conversion_preview(
         )
     )
     await db_session.flush()
+    await _grant_items(db_session, "u1", "local-book-drm")
 
     response = await source_summary_service._build_content_source_summary(
         db_session,
@@ -874,6 +913,9 @@ async def test_local_source_library_pages_failed_reading_items_last(db_session):
     )
     await db_session.flush()
 
+    await _grant_items(
+        db_session, "default_user", "failed-newest", "ready-middle", "ready-oldest"
+    )
     first_page = await source_summary_service.get_local_source_library(
         db_session,
         user_id="default_user",
@@ -906,6 +948,7 @@ def test_local_source_library_query_literals_static_shelf_index_predicates():
         status="active",
     )
     conditions = source_summary_service._source_item_page_conditions(
+        user_id="u1",
         source=source,
         item_id=None,
         collection=None,
@@ -930,7 +973,8 @@ def test_local_source_library_query_literals_static_shelf_index_predicates():
     assert "source_items.detail_json ->> 'source_format'" in sql
     assert "source_items.detail_json ->> 'index_status'" in sql
     assert "source_items.detail_json ->> 'index_error'" in sql
-    assert set(compiled.params.values()) <= {2, 36}
+    assert "library_entries" in sql
+    assert set(compiled.params.values()) <= {2, 36, "u1", "active"}
 
 
 @pytest.mark.asyncio
@@ -966,6 +1010,7 @@ async def test_local_source_library_filters_an_exact_item_id(db_session):
     )
     await db_session.flush()
 
+    await _grant_items(db_session, "default_user", "first-book", "target:book")
     response = await source_summary_service.get_local_source_library(
         db_session,
         user_id="default_user",
@@ -1040,6 +1085,14 @@ async def test_local_source_library_searches_full_shelf_before_paginating(db_ses
     )
     await db_session.flush()
 
+    await _grant_items(
+        db_session,
+        "default_user",
+        "unrelated-newest",
+        "course-101-alpha",
+        "course-notes",
+        "folder-match",
+    )
     first_page = await source_summary_service.get_local_source_library(
         db_session,
         user_id="default_user",
@@ -1142,6 +1195,15 @@ async def test_local_source_library_pages_by_client_shelf_status_rank(db_session
     )
     await db_session.flush()
 
+    await _grant_items(
+        db_session,
+        "default_user",
+        "drm-newest",
+        "unsupported-newer",
+        "ready-middle",
+        "queued-older",
+        "ready-oldest",
+    )
     first_page = await source_summary_service.get_local_source_library(
         db_session,
         user_id="default_user",
@@ -1199,6 +1261,7 @@ async def test_content_source_summary_exposes_local_book_thumbnail_url(db_sessio
         )
     )
     await db_session.flush()
+    await _grant_items(db_session, "u1", "local-book-thumb")
 
     response = await source_summary_service._build_content_source_summary(
         db_session,
@@ -1254,6 +1317,7 @@ async def test_local_source_library_returns_only_builtin_local_sources(db_sessio
     )
     db_session.add_all([local_item, remote_item])
     await db_session.flush()
+    await _grant_items(db_session, "default_user", "local-book")
 
     response = await source_summary_service.get_local_source_library(
         db_session,
@@ -1310,6 +1374,7 @@ async def test_local_source_library_keeps_local_pdfs_in_reading_shelf(db_session
         ]
     )
     await db_session.flush()
+    await _grant_items(db_session, "default_user", "local-epub", "local-pdf")
 
     response = await source_summary_service.get_local_source_library(
         db_session,
@@ -1364,6 +1429,7 @@ async def test_local_source_library_can_page_source_items(db_session):
     ]
     db_session.add_all(items)
     await db_session.flush()
+    await _grant_items(db_session, "default_user", *(item.item_id for item in items))
 
     response = await source_summary_service.get_local_source_library(
         db_session,
@@ -1427,6 +1493,9 @@ async def test_local_source_library_pages_by_created_order_not_updated_order(
     )
     db_session.add_all([older_updated_item, newer_item, newest_item])
     await db_session.flush()
+    await _grant_items(
+        db_session, "default_user", "older-but-updated", "newer-book", "newest-book"
+    )
 
     response = await source_summary_service.get_local_source_library(
         db_session,
@@ -1466,6 +1535,9 @@ async def test_local_source_library_can_return_counts_without_items(db_session):
         ]
     )
     await db_session.flush()
+    await _grant_items(
+        db_session, "default_user", *(f"local-book-{index}" for index in range(3))
+    )
 
     response = await source_summary_service.get_local_source_library(
         db_session,
@@ -1510,6 +1582,8 @@ async def test_local_source_library_can_skip_collection_metadata(
         )
     )
     await db_session.flush()
+
+    await _grant_items(db_session, "default_user", "paged-book")
 
     async def fail_if_called(*_args, **_kwargs):
         raise AssertionError("collection metadata should be skipped")
@@ -1568,6 +1642,9 @@ async def test_local_source_library_metadata_does_not_hydrate_item_payloads(
         ]
     )
     await db_session.flush()
+    await _grant_items(
+        db_session, "default_user", *(f"large-book-{index}" for index in range(12))
+    )
     db_session.expunge_all()
 
     loaded_item_ids: list[int] = []
@@ -1626,6 +1703,9 @@ async def test_local_source_library_hydrates_only_requested_page(db_session):
 
     event.listen(OrmSourceItem, "load", record_load)
     try:
+        await _grant_items(
+            db_session, "default_user", *(f"page-book-{index}" for index in range(20))
+        )
         response = await source_summary_service.get_local_source_library(
             db_session,
             user_id="default_user",
@@ -1682,6 +1762,9 @@ async def test_local_source_library_search_hydrates_only_matching_page(db_sessio
 
     event.listen(OrmSourceItem, "load", record_load)
     try:
+        await _grant_items(
+            db_session, "default_user", *(f"search-book-{index}" for index in range(20))
+        )
         response = await source_summary_service.get_local_source_library(
             db_session,
             user_id="default_user",
@@ -1736,6 +1819,7 @@ async def test_local_source_library_metadata_count_includes_items_without_folder
     )
     await db_session.flush()
 
+    await _grant_items(db_session, "default_user", "folder-book", "legacy-book")
     response = await source_summary_service.get_local_source_library(
         db_session,
         user_id="default_user",
@@ -1793,6 +1877,9 @@ async def test_local_source_library_pages_items_with_collection_filter(db_sessio
     )
     await db_session.flush()
 
+    await _grant_items(
+        db_session, "default_user", "series-a-1", "series-b-1", "series-a-2"
+    )
     initial = await source_summary_service.get_local_source_library(
         db_session,
         user_id="default_user",
@@ -1846,6 +1933,7 @@ async def test_local_source_library_filters_non_mode_capability_flags(db_session
         )
     )
     await db_session.flush()
+    await _grant_items(db_session, "default_user", "comic-book")
 
     response = await source_summary_service.get_local_source_library(
         db_session,
@@ -1881,6 +1969,7 @@ async def test_content_source_summary_omits_inline_cover_url_without_thumbnail_m
     db_session.add(item)
     await db_session.flush()
 
+    await _grant_items(db_session, "u_inline", "remote-inline.epub")
     response = await source_summary_service._build_content_source_summary(
         db_session,
         user_id="u_inline",
@@ -1894,7 +1983,7 @@ async def test_content_source_summary_omits_inline_cover_url_without_thumbnail_m
 
 
 @pytest.mark.asyncio
-async def test_source_summary_and_shelf_share_files_but_hide_plain_text(db_session):
+async def test_source_summary_and_shelf_require_entries_and_hide_plain_text(db_session):
     source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -1931,6 +2020,7 @@ async def test_source_summary_and_shelf_share_files_but_hide_plain_text(db_sessi
     )
     db_session.add_all([shared_book, private_text])
     await db_session.flush()
+    await _grant_items(db_session, "owner-user", "shared-book")
 
     owner_summary = await source_summary_service._build_content_source_summary(
         db_session,
@@ -1954,8 +2044,15 @@ async def test_source_summary_and_shelf_share_files_but_hide_plain_text(db_sessi
     )
 
     assert owner_summary.collections["reading"].count == 1
-    assert other_summary.collections["reading"].count == 1
+    assert other_summary.collections["reading"].count == 0
     assert owner_summary.collections["reading"].previews[0].item_id == "shared-book"
-    assert other_summary.collections["reading"].previews[0].item_id == "shared-book"
+    assert other_summary.collections["reading"].previews == []
     assert [item.item_id for item in owner_shelf.sources[0].items] == ["shared-book"]
-    assert [item.item_id for item in other_shelf.sources[0].items] == ["shared-book"]
+    assert other_shelf.sources[0].items == []
+    await _grant_items(db_session, "other-user", "shared-book")
+    independent_shelf = await source_summary_service.get_local_source_library(
+        db_session, user_id="other-user"
+    )
+    assert [item.item_id for item in independent_shelf.sources[0].items] == [
+        "shared-book"
+    ]

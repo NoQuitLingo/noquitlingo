@@ -1,8 +1,20 @@
 import pytest
+from sqlalchemy import select
 
 from app.models.orm import ContentSource, LibraryEntry, SourceItem
 from app.services.content.subscription import source_subscription_service
 from tests.helpers.session_factories import borrowed_session_factory
+
+
+async def _include_items(db, *item_ids):
+    ids = list(
+        await db.scalars(select(SourceItem.id).where(SourceItem.item_id.in_(item_ids)))
+    )
+    assert len(ids) == len(item_ids)
+    db.add_all(
+        LibraryEntry(user_id="default_user", source_item_id=item_id) for item_id in ids
+    )
+    await db.flush()
 
 
 def _instance_book_detail(item_id: str) -> dict[str, str]:
@@ -84,6 +96,7 @@ async def test_local_source_library_route_returns_builtin_local_items_only(
     )
     await db_session.flush()
 
+    await _include_items(db_session, "local-book")
     response = await client.get("/api/content/local-source-library")
 
     assert response.status_code == 200
@@ -147,6 +160,7 @@ async def test_local_source_library_route_searches_before_paginating(
     )
     await db_session.flush()
 
+    await _include_items(db_session, "unrelated", "course-101-one", "course-101-two")
     response = await client.get(
         "/api/content/local-source-library"
         "?source_id=builtin%3Areading%3Alocal"
@@ -253,6 +267,7 @@ async def test_local_source_library_route_returns_collapsed_library_collections(
     )
     await db_session.flush()
 
+    await _include_items(db_session, "mth-01", "mth-02", "standalone")
     response = await client.get("/api/content/local-source-library")
 
     assert response.status_code == 200
@@ -305,6 +320,7 @@ async def test_local_source_library_route_returns_item_index_status(
     )
     await db_session.flush()
 
+    await _include_items(db_session, "local-book")
     response = await client.get("/api/content/local-source-library")
 
     assert response.status_code == 200
