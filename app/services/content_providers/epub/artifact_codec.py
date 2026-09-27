@@ -71,8 +71,19 @@ class EpubArtifactEnvelopeLayout:
         return matches[0]
 
 
+@dataclass(frozen=True)
+class EpubArtifactFragmentBoundary:
+    """Upcoming boundary in the decoded stream, before its bytes reach the caller."""
+
+    kind: str
+    ordinal: int | None
+    offset: int
+    starts: bool
+
+
 class _CanonicalStreamState:
-    def __init__(self) -> None:
+    def __init__(self, boundary_callback=None) -> None:
+        self.boundary_callback = boundary_callback
         self.position = 0
         self.fragments: list[EpubArtifactJsonFragmentLayout] = []
 
@@ -306,6 +317,15 @@ def _iter_canonical_json_tokens(
 ) -> Iterator[bytes]:
     if isinstance(value, _CanonicalJsonSegment):
         offset = state.position if state else 0
+        if state is not None and state.boundary_callback and value.fragment_kind:
+            state.boundary_callback(
+                EpubArtifactFragmentBoundary(
+                    value.fragment_kind,
+                    value.fragment_ordinal,
+                    offset,
+                    True,
+                )
+            )
         digest = hashlib.sha256()
         for token in _iter_canonical_json_tokens(value.value_factory(), state=state):
             if state is not None and value.fragment_kind is not None:
@@ -321,6 +341,15 @@ def _iter_canonical_json_tokens(
                     sha256=digest.hexdigest(),
                 )
             )
+            if state.boundary_callback:
+                state.boundary_callback(
+                    EpubArtifactFragmentBoundary(
+                        value.fragment_kind,
+                        value.fragment_ordinal,
+                        state.position,
+                        False,
+                    )
+                )
         return
     if isinstance(value, DiskText):
         yield _observed_token(b'"', state)
@@ -523,11 +552,23 @@ def iter_artifact_envelope_bytes(
     artifact: ParsedEpubArtifact,
     *,
     layout_callback: Callable[[EpubArtifactEnvelopeLayout], None] | None = None,
+    fragment_boundary_callback: Callable[[EpubArtifactFragmentBoundary], None]
+    | None = None,
 ) -> Iterator[bytes]:
-    """Stream and validate one canonical envelope in the same bounded pass."""
+    """Stream and validate one canonical envelope in the same bounded pass.
+
+    A boundary is announced before any output chunk containing bytes beyond it.
+    Buffered chunks may cross several boundaries: consumers split by byte offset,
+    never by generator chunk shape. This permits independent gzip members without
+    buffering a chapter or writing a second canonical representation first.
+    """
 
     def envelope_chunks() -> Iterator[bytes]:
-        state = _CanonicalStreamState() if layout_callback is not None else None
+        state = (
+            _CanonicalStreamState(fragment_boundary_callback)
+            if layout_callback is not None or fragment_boundary_callback is not None
+            else None
+        )
 
         def token(encoded: bytes) -> bytes:
             return _observed_token(encoded, state)

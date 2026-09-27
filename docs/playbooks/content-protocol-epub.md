@@ -12,6 +12,7 @@ Use this playbook when changing provider-facing content contracts, especially EP
 - Provider facade: `app/services/content_providers/epub_provider.py`
 - Canonical document parser: `app/services/content_providers/epub/document_parser.py`
 - Whole-book artifact builder and codec: `app/services/content_providers/epub/{artifact,artifact_codec}.py`
+- Managed physical packing and offline conversion: `app/services/content_providers/epub/artifact_pack.py` (importer/read integration is gated by the managed-storage plan).
 - Artifact implementation seam: `app/services/content_providers/epub/artifact_builder.py`; `EpubProvider` delegates cache-miss builds through its one-method `EpubArtifactBuilder`, with the in-process Python builder as the authoritative default.
 - Optional indexed-gzip access codec: `app/services/content_providers/epub/artifact_access.py`
 - Persistent artifact store: `app/services/content_providers/epub/artifact_store.py`
@@ -73,6 +74,32 @@ Callers should not access private EPUB internals outside the provider:
 - Parsed articles with zero index entries are a failed candidate, not a missing-source-id condition. Record article count, quality, and `useful_unit_count`; preserve an active artifact/index when present, and mark a first-time candidate failed without activating an empty index.
 - A per-book parser, candidate, child-process, or reference-migration failure is isolated. The scan continues, records `failed`, and reports `completed_with_failures`; it does not make backend startup unavailable.
 
+### Managed member-packed representation
+
+- `artifact_pack.py` implements `epub-gzip-members` physical format version 1:
+  one complete concatenation of independent gzip members at compression level 6,
+  plus a required immutable member map. It does not change the artifact key,
+  envelope bytes, parser/unit schemas, rich documents or learning identity.
+- The canonical codec announces exact UTF-8 fragment boundaries before overlapping
+  output chunks are consumed. Packing splits by those offsets, not arbitrary
+  generator chunk boundaries, and never flattens a disk-backed chapter. Chapter,
+  package and report members preserve the existing fragment digests; intervening
+  syntax/rich data stays in other members. There is no permanent per-chapter copy.
+- Standard full gzip decoding reproduces the exact complete canonical envelope.
+  The strict map covers compressed/decoded streams without gaps or overlaps and
+  retains physical identity, semantic identity, fragment bounds and article order.
+  It is publication data, not a disposable native seek index.
+- `write_packed_artifact` writes new worker-owned paths in one bounded canonical
+  pass; failed writes remove only their owned partial outputs. The caller must
+  reserve scratch capacity and publish both objects before activation.
+  `repack_canonical_artifact` verifies and streams exact old canonical bytes in
+  bounded passes without reopening/reparsing the source EPUB. This is offline
+  import/restore work, never request-time repair.
+- These encoding/conversion primitives do not independently switch the live
+  importer or reader. Managed publication binding, remote exact reads, oversized
+  response handling and retirement of the old sidecar plane are subsequent gates
+  in the [implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md).
+
 ### Indexed-gzip access sidecars
 
 - The canonical `<artifact-key>.json.gz` remains the sole content authority. Its bytes, key, envelope, schemas, active database pointer, logical units, locators, and learning references do not depend on random access.
@@ -81,7 +108,7 @@ Callers should not access private EPUB internals outside the provider:
 - Access ZIPs are private backend cache files. Clients receive projected Content bundles through the authenticated API; they do not need or receive filesystem or HTTP access to sidecars.
 - The versioned manifest binds the sidecar to the exact canonical gzip SHA-256 and size, exported seek-index SHA-256, build fingerprint, source identity, indexed-gzip version, envelope bounds, and SHA-256 of every independently readable package, report, and article fragment. Imported indexes disable full-stream CRC checking, so exact gzip/index binding and selected-fragment hashing are mandatory.
 - `EpubProvider.fetch_sync()` may use the sidecar only for a concrete database-active `expected_artifact_key` and only when `ENABLE_EPUB_INDEXED_GZIP_READS=true`, which is the default. Candidate reads and requests without an active key keep the whole-artifact path; setting the flag to `false` is the immediate fallback-only rollback.
-- Missing, corrupt, incompatible, oversized, or native-unavailable access data falls back to the existing whole-artifact loader. A missing sidecar alone does not schedule content reindexing or change database state, and the legacy path remains a permanent compatibility path. Active-key request repair uses canonical-only save; only candidate builds or the post-index sidecar-backfill phase publish access data.
+- Missing, corrupt, incompatible, oversized, or native-unavailable access data falls back to the existing whole-artifact loader. A missing sidecar alone does not schedule content reindexing or change database state, and the legacy path remains the current-serving fallback until the managed-storage conversion. Active-key request repair uses canonical-only save; only candidate builds or the post-index sidecar-backfill phase publish access data.
 - Publication's sampled random-read validation also streams and hashes bounded fragment reads; it must not decode several large sample chapters just to compare descriptor identity fields.
 - Descriptor caching is bounded by retained bytes and file version, keeps no native file handle, and uses one indexed-gzip reader per operation. Fast-path bundle projection must decode only the package plus selected article; lightweight descriptors may represent other articles for TOC and source-id construction.
 - Canonical retention, deletion, and garbage collection own the sibling sidecar lifecycle. Protect active keys and grace-period pairs together, delete a sidecar with its canonical artifact, delete expired orphan sidecars regardless of byte-budget pressure, and sweep stale temporary ZIPs.
