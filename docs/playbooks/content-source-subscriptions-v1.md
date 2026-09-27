@@ -109,6 +109,16 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Converted local EPUB cache lives under `CONTENT_ROOT/cache/converted-epub` and uses the `local-cache/` EPUB provider prefix.
 - Desktop setting `desktopContentDownloadDir` is persisted in desktop snapshot and injected as backend `CONTENT_ROOT`; backend owns all child path layout.
 
+## Preparatory Legacy Ownership
+
+`source_items.owner_user_id` records explicit legacy operator adoption, independently
+of metadata rewritten by scanners. It is not yet an admission policy: current
+catalogs and direct routes intentionally retain the access rules below. The
+adoption command excludes managed uploads, private plain text, and RSS items;
+new scans/imports remain unassigned. Never assume this column alone makes content
+private. See [Database Management](database-management.md#legacy-content-ownership-preparation)
+before using it or changing the publication/read workflow.
+
 ## Access Control Rules (Critical)
 
 - Reading catalog and bundle endpoints (`/api/content/catalog/epub`, `/api/content/units/epub/{item_id}`, `/api/content/units/epub/{item_id}/with-status`, `/api/content/bundle`, `/api/content/asset`) must enforce per-user EPUB access by completed user download records or managed `local-cache/` local-book materializations.

@@ -1,5 +1,5 @@
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.db import local_schema
@@ -202,6 +202,86 @@ async def test_revision_nine_adds_rss_and_versioned_basket_state_without_data_lo
             }
             assert "source_revision" in transcript_columns
             assert "audio_asset_id" not in transcript_columns
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fail_before_ledger", [False, True])
+async def test_revision_ten_preserves_inventory_and_atomically_records_ownership_schema(
+    tmp_path,
+    fail_before_ledger,
+):
+    from tests.helpers.legacy_ownership import seed_inventory, snapshot
+
+    engine = _engine(tmp_path / "v9-ownership.db")
+    try:
+        await local_schema.ensure_local_sqlite_schema(engine)
+        await seed_inventory(engine)
+        async with engine.begin() as conn:
+            await conn.execute(text("DROP INDEX idx_source_items_owner_source"))
+            await conn.execute(
+                text("ALTER TABLE source_items DROP COLUMN owner_user_id")
+            )
+            await conn.execute(
+                text("DELETE FROM local_schema_migrations WHERE revision=10")
+            )
+            original_history = await _history(conn)
+        before = await snapshot(engine)
+
+        if fail_before_ledger:
+
+            def reject_ledger(
+                _conn, _cursor, statement, _parameters, _context, _executemany
+            ):
+                if "INSERT INTO local_schema_migrations" in statement:
+                    raise RuntimeError("injected ownership ledger failure")
+
+            event.listen(engine.sync_engine, "before_cursor_execute", reject_ledger)
+            try:
+                with pytest.raises(RuntimeError, match="injected"):
+                    await local_schema.ensure_local_sqlite_schema(engine)
+            finally:
+                event.remove(engine.sync_engine, "before_cursor_execute", reject_ledger)
+            await engine.dispose()
+            async with engine.connect() as conn:
+                assert await _history(conn) == original_history
+                columns = {
+                    row[1]
+                    for row in await conn.execute(
+                        text("PRAGMA table_info(source_items)")
+                    )
+                }
+                assert "owner_user_id" not in columns
+                assert (
+                    await conn.scalar(
+                        text(
+                            "SELECT count(*) FROM sqlite_master WHERE name='idx_source_items_owner_source'"
+                        )
+                    )
+                    == 0
+                )
+            assert await snapshot(engine) == before
+
+        await local_schema.ensure_local_sqlite_schema(engine)
+        await engine.dispose()
+        await local_schema.ensure_local_sqlite_schema(engine)
+        assert await snapshot(engine) == before
+        async with engine.connect() as conn:
+            assert (await _history(conn))[:9] == original_history
+            assert len(await _history(conn)) == 10
+            assert (
+                await conn.scalar(
+                    text(
+                        "SELECT count(*) FROM source_items WHERE owner_user_id IS NOT NULL"
+                    )
+                )
+                == 0
+            )
+            assert await conn.scalar(text("PRAGMA quick_check")) == "ok"
+            assert (
+                await conn.execute(text("PRAGMA foreign_key_check"))
+            ).first() is None
     finally:
         await engine.dispose()
 

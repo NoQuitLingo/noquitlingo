@@ -40,6 +40,17 @@ Before applying any destructive migration or migration that reinterprets user da
 
 See [Post-Change Verification](post-change-verification.md#release-delta-and-cross-client-state) and [Single-host Deployment](self-host-release.md#build) for the release-level trigger.
 
+## Legacy Content Ownership Preparation
+
+Revision `e2b5c8d0f314` (Desktop SQLite ledger revision 10) adds a nullable
+`source_items.owner_user_id` and owner/source index only. No account is assigned
+by the schema upgrade, and current access policy is unchanged. The separate,
+dry-run-first `scripts/adopt_legacy_content_ownership.py` command requires an
+explicit active account and reviewed inventory fingerprint. It preserves content
+identities, timestamps, files and learning state and refuses ownership conflicts.
+Downgrading this revision removes the preparatory ownership column and its data;
+retain/rehearse the backup before doing so on an adopted database.
+
 ## Common Issues
 
 ## Desktop Local-Only SQLite

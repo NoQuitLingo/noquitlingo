@@ -31,6 +31,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (7, "content-upload-assets-v1"),
     (8, "managed-audiobook-upload-sessions-v1"),
     (9, "rss-audiobook-learning-v1"),
+    (10, "source-item-ownership-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -994,6 +995,23 @@ async def ensure_local_sqlite_schema(
                 # Keep the import above intentional: it verifies the ORM table
                 # used by the altered columns is registered in this runtime.
                 _ = (AudiobookTranscriptionJob, StudyBasketState)
+            elif revision == 10:
+                columns = {
+                    row[1]
+                    for row in await conn.execute(
+                        text("PRAGMA table_info(source_items)")
+                    )
+                }
+                if "owner_user_id" not in columns:
+                    await conn.execute(
+                        text("ALTER TABLE source_items ADD COLUMN owner_user_id TEXT")
+                    )
+                await conn.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS idx_source_items_owner_source "
+                        "ON source_items (owner_user_id, source_db_id)"
+                    )
+                )
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(
