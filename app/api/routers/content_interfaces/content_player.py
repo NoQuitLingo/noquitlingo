@@ -14,7 +14,12 @@ from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.services.content.core.content_service import content_service
 
-router = APIRouter()
+
+def _private_response(response: Response) -> None:
+    response.headers["Cache-Control"] = "private, no-store"
+
+
+router = APIRouter(dependencies=[Depends(_private_response)])
 logger = logging.getLogger("app.content_player")
 
 
@@ -68,6 +73,7 @@ async def get_player_content(
             headers={
                 "Content-Encoding": "gzip" if use_gzip else "identity",
                 "Vary": "Accept-Encoding",
+                "Cache-Control": "private, no-store",
             },
         )
     if source_type == "audiobook":
@@ -291,28 +297,16 @@ async def _get_audiobook_player_content(
     db: AsyncSession,
 ):
     """Get audiobook content for unified player."""
-    from app.models.content.content_upload_orm import ContentUploadAsset
     from app.models.orm import ContentProgressCursor
+    from app.services.content.audiobook.audiobook_access import (
+        require_local_audiobook_access,
+    )
     from app.services.content_providers.audiobook_provider import AudiobookProvider
 
-    provider = AudiobookProvider()
-
     try:
-        is_managed = bool(
-            callable(getattr(provider, "is_managed_book_id", None))
-            and provider.is_managed_book_id(book_id)
+        await require_local_audiobook_access(
+            db, user_id=user_id, book_id=book_id, track_index=track_index
         )
-        bundle = await provider.fetch(book_id=book_id, track_index=track_index)
-        if is_managed:
-            asset_id = str(book_id).removeprefix("managed-")
-            ready_asset = await db.scalar(
-                select(ContentUploadAsset.id)
-                .where(ContentUploadAsset.id == asset_id)
-                .where(ContentUploadAsset.content_kind == "audiobook")
-                .where(ContentUploadAsset.status == "ready")
-            )
-            if ready_asset is None:
-                raise FileNotFoundError
         progress_stmt = select(ContentProgressCursor).where(
             ContentProgressCursor.user_id == user_id,
             ContentProgressCursor.source_type == "audiobook",
@@ -320,13 +314,21 @@ async def _get_audiobook_player_content(
         )
         progress_result = await db.execute(progress_stmt)
         progress = progress_result.scalar_one_or_none()
-        if progress:
-            metadata = dict(bundle.metadata or {})
-            metadata["current_position"] = progress.position_seconds
-            metadata["current_track"] = progress.track_index
-            metadata["is_finished"] = progress.is_finished
-            metadata["last_mode"] = progress.last_mode
-            bundle.metadata = metadata
+        personal_state = (
+            {
+                "current_position": progress.position_seconds,
+                "current_track": progress.track_index,
+                "is_finished": progress.is_finished,
+                "last_mode": progress.last_mode,
+            }
+            if progress
+            else {}
+        )
+        await db.close()
+        bundle = await AudiobookProvider().fetch(
+            book_id=book_id, track_index=track_index
+        )
+        bundle.metadata = {**dict(bundle.metadata or {}), **personal_state}
         return bundle
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Audiobook not found") from None

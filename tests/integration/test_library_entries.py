@@ -691,6 +691,100 @@ async def test_continue_checks_membership_before_projection_and_cross_worker_cac
 
 
 @pytest.mark.asyncio
+async def test_indexed_audiobook_requests_require_private_entry_and_ready_upload(
+    library_database,
+):
+    from fastapi import HTTPException
+    from app.api.routers.content_interfaces import audiobook as route
+    from app.models.content.content_upload_orm import ContentUploadAsset
+    from app.services.content.audiobook.audiobook_access import (
+        list_local_audiobooks,
+        get_local_audiobook_tracks,
+    )
+    from app.services.content.audiobook.audiobook_playback_token_service import (
+        create_audiobook_playback_token,
+    )
+    from tests.helpers.audiobook_access import seed_private_audiobook
+
+    engine, sessions = library_database
+    async with engine.begin() as conn:
+        for model in (
+            ContentSource,
+            SourceItem,
+            SourceItemUnit,
+            LibraryEntry,
+            ContentUploadAsset,
+        ):
+            await conn.run_sync(model.__table__.create)
+    asset_id = str(uuid4())
+    async with sessions() as db:
+        item = await seed_private_audiobook(
+            db,
+            book_id="operator",
+            title="A Operator",
+            owners=("alice", "bob"),
+            track_ranges=((0, 10), (10, 20)),
+        )
+        managed = await seed_private_audiobook(
+            db,
+            book_id=f"managed-{asset_id}",
+            title="B Upload",
+            owners=("alice",),
+            asset_id=asset_id,
+        )
+        await seed_private_audiobook(db, book_id="foreign", owners=("bob",))
+        await seed_private_audiobook(db, book_id="unassigned", owners=())
+        await db.commit()
+        item_id, managed_id = item.id, managed.id
+    async with sessions() as db:
+        page, total = await list_local_audiobooks(
+            db, user_id="alice", limit=1, offset=1
+        )
+        assert total == 2 and [item["id"] for item in page] == [f"managed-{asset_id}"]
+        assert await list_local_audiobooks(db, user_id=None) == ([], 0)
+        assert [
+            track["end_time"]
+            for track in await get_local_audiobook_tracks(
+                db, user_id="alice", book_id="operator"
+            )
+        ] == [10, 20]
+    token, _ = create_audiobook_playback_token(
+        user_id="alice", book_id="operator", purpose="audio", track_index=1
+    )
+    args = dict(
+        session_factory=sessions,
+        book_id="operator",
+        user_id=None,
+        media_token=token,
+        purpose="audio",
+        track=1,
+    )
+    await route._require_media_access(**args)
+    async with sessions() as db:
+        await remove_library_entry(db, user_id="alice", item_id=item_id)
+        await db.commit()
+    with pytest.raises(HTTPException) as removed:
+        await route._require_media_access(**args)
+    assert removed.value.status_code == 404
+    await route._require_book_access(
+        session_factory=sessions, book_id="operator", user_id="bob", track=1
+    )
+    with pytest.raises(HTTPException):
+        await route._require_book_access(
+            session_factory=sessions, book_id="operator", user_id="bob", track=2
+        )
+    async with sessions() as db:
+        asset = await db.get(ContentUploadAsset, asset_id)
+        asset.status = "removed"
+        await db.commit()
+    async with sessions() as db:
+        assert await list_local_audiobooks(db, user_id="alice") == ([], 0)
+        assert await db.scalar(
+            select(active_library_entry_clause("alice", item_id=managed_id))
+        )
+
+
+@pytest.mark.asyncio
 async def test_missing_entry_and_non_imported_domain_fail_closed(library_database):
     engine, sessions = library_database
     item_id, *_ = await seed_runtime(engine, sessions)

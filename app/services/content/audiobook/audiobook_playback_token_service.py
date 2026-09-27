@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
@@ -9,9 +10,14 @@ import jwt
 
 from app.config import settings
 
-AUDIOBOOK_PLAYBACK_TOKEN_TYPE = "audiobook_playback"
+AUDIOBOOK_PLAYBACK_TOKEN_TYPE = "audiobook_playback_v2"
 RSS_AUDIOBOOK_PLAYBACK_TOKEN_TYPE = "audiobook_rss_playback"
 AudiobookMediaPurpose = Literal["audio", "cover"]
+
+
+@dataclass(frozen=True)
+class AudiobookPlaybackClaims:
+    user_id: str
 
 
 class RssAudiobookPlaybackClaims(tuple):
@@ -30,6 +36,7 @@ class RssAudiobookPlaybackClaims(tuple):
 
 def create_audiobook_playback_token(
     *,
+    user_id: str,
     book_id: str,
     purpose: AudiobookMediaPurpose,
     track_index: int | None = None,
@@ -39,7 +46,10 @@ def create_audiobook_playback_token(
         expires_delta
         or timedelta(minutes=settings.AUDIOBOOK_PLAYBACK_TOKEN_EXPIRE_MINUTES)
     )
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise ValueError("Audiobook token requires an account")
     payload = {
+        "user_id": user_id,
         "book_id": str(book_id),
         "purpose": purpose,
         "type": AUDIOBOOK_PLAYBACK_TOKEN_TYPE,
@@ -113,25 +123,30 @@ def verify_audiobook_playback_token(
     book_id: str,
     purpose: AudiobookMediaPurpose,
     track_index: int | None = None,
-) -> bool:
+) -> AudiobookPlaybackClaims | None:
     if not token:
-        return False
+        return None
     try:
         payload = jwt.decode(
             token,
             settings.SECRET_KEY,
             algorithms=[settings.ALGORITHM],
+            options={"require": ["exp", "user_id", "book_id", "purpose", "type"]},
         )
         if payload.get("type") != AUDIOBOOK_PLAYBACK_TOKEN_TYPE:
-            return False
+            return None
         if payload.get("book_id") != str(book_id):
-            return False
-        if payload.get("purpose") != purpose:
-            return False
-        if purpose == "audio" and int(payload.get("track")) != max(
-            0, int(track_index or 0)
+            return None
+        if purpose not in {"audio", "cover"} or payload.get("purpose") != purpose:
+            return None
+        if purpose == "audio" and (
+            type(payload.get("track")) is not int
+            or payload["track"] != max(0, int(track_index or 0))
         ):
-            return False
-        return True
+            return None
+        user_id = payload["user_id"]
+        if not isinstance(user_id, str) or not user_id.strip():
+            return None
+        return AudiobookPlaybackClaims(user_id=user_id)
     except (TypeError, ValueError, KeyError, jwt.InvalidTokenError):
-        return False
+        return None

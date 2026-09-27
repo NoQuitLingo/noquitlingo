@@ -1324,7 +1324,7 @@ export interface paths {
         };
         /**
          * List Audiobooks
-         * @description List operator books publicly and ready managed books to signed-in users.
+         * @description Read the private indexed catalog; never scan a server directory on request.
          */
         get: operations["list_audiobooks_api_content_audiobook__get"];
         put?: never;
@@ -1344,7 +1344,7 @@ export interface paths {
         };
         /**
          * Get Audiobook
-         * @description Get audiobook content with subtitle segments for a specific track.
+         * @description Get audiobook content with subtitle segments for an admitted indexed track.
          */
         get: operations["get_audiobook_api_content_audiobook__book_id__get"];
         put?: never;
@@ -1399,7 +1399,7 @@ export interface paths {
         };
         /**
          * Get Tracks
-         * @description Get list of tracks for an audiobook.
+         * @description Read admitted track metadata from the index, not from server files.
          */
         get: operations["get_tracks_api_content_audiobook__book_id__tracks_get"];
         put?: never;
@@ -1419,7 +1419,7 @@ export interface paths {
         };
         /**
          * Get Audio
-         * @description Stream the audio file for a specific track.
+         * @description Stream the audio file for a specific admitted track.
          */
         get: operations["get_audio_api_content_audiobook__book_id__audio_get"];
         put?: never;
@@ -1428,7 +1428,7 @@ export interface paths {
         options?: never;
         /**
          * Head Audio
-         * @description HEAD request for audio file (for range request support).
+         * @description HEAD uses the same current admission as each subsequent Range request.
          */
         head: operations["head_audio_api_content_audiobook__book_id__audio_head"];
         patch?: never;
@@ -1443,7 +1443,7 @@ export interface paths {
         };
         /**
          * Get Cover
-         * @description Serve local audiobook cover image if available.
+         * @description Serve an admitted audiobook cover image if available.
          */
         get: operations["get_cover_api_content_audiobook__book_id__cover_get"];
         put?: never;

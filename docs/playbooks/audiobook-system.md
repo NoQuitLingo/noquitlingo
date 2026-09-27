@@ -30,8 +30,18 @@ Related contracts:
   identity, clip review, and Live CC. Do not write audiobook facts into Podcast
   rows or construct fake `PodcastEpisode` objects.
 - `builtin:audiobook:local` remains scanner-owned for operator folders and
-  managed uploads. RSS editions live under `builtin:audiobook:rss`; local scans
-  must never deactivate RSS books or chapters.
+  managed uploads until the direct-import conversion. Both require a current
+  private Library Entry. Catalog/detail/tracks read the SQL index without file
+  discovery; uploaded items also require a linked ready upload asset. Unified
+  player, media and transcription requests check admission before file work.
+  RSS editions live under `builtin:audiobook:rss`; local scans must never
+  deactivate RSS books or chapters.
+- Local audio/cover capabilities bind account, book, purpose and track. Every
+  GET/HEAD/Range still checks live membership; a token cannot survive removal
+  or be combined with a different authenticated account. Media and personal
+  responses are private/no-store. Exact managed-revision binding and background
+  ASR publication admission remain conversion work, not guarantees of this
+  request-admission slice.
 - RSS feed identity and membership are distinct. `audiobook_feeds` and aliases
   are shared source facts; `audiobook_subscriptions` is private per-user
   membership. Unsubscribe removes membership, not shared source data, retained
@@ -191,11 +201,12 @@ restarts audio. Only the current ownership generation installs Media Session
 handlers and metadata; inactive providers cannot erase successor controls.
 
 When Desktop's local content plane shares the active backend, the authenticated
-composed `/audiobook/library` response is authoritative for shelf membership. The
-unauthenticated operator-folder catalog may be a loading fallback, but even an
-empty result must never replace the composed library and hide managed uploads or
-RSS subscriptions. Keep managed/RSS entries on authenticated `origin=remote`;
-operator folders may retain `origin=auto` without duplicating the same backend.
+composed `/audiobook/library` response is authoritative for shelf membership.
+There is no anonymous operator-folder access plane in the converted backend.
+The cross-client conversion must supply the admitted local profile/account to
+local requests, not restore anonymous fallback or substitute a same-ID remote
+book. Keep distinct local/remote catalog identities without duplicating the
+same backend; client adaptation remains a deployment gate in the storage plan.
 
 Metadata and media resolution honor explicit Desktop `origin=local`. The local
 adapter must not fall back to a same-ID remote book. API shapes come from the

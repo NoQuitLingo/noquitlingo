@@ -1,10 +1,15 @@
 """SQL admission for indexed audiobooks; file names and progress are not grants."""
 
-from sqlalchemy import and_, false, or_, select
+from sqlalchemy import and_, false, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.audiobook_orm import AudiobookFeed, AudiobookSubscription
-from app.models.content.content_orm import ContentSource, SourceItem
+from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.content.content_upload_orm import ContentUploadAsset
 from app.services.content.core.library_entries import active_library_entry_clause
+from app.services.content.audiobook.audiobook_identity import (
+    build_local_audiobook_track_id,
+)
 
 
 BUILTIN_AUDIOBOOK_SOURCE_ID = "builtin:audiobook:local"
@@ -40,3 +45,142 @@ def indexed_audiobook_access_clause(user_id: str | None):
             and_(ContentSource.source_id == RSS_AUDIOBOOK_SOURCE_ID, subscribed),
         ),
     )
+
+
+def _local_books(user_id: str | None):
+    ready_upload = (
+        select(ContentUploadAsset.id)
+        .where(
+            ContentUploadAsset.source_item_id == SourceItem.id,
+            ContentUploadAsset.content_kind == "audiobook",
+            ContentUploadAsset.status == "ready",
+        )
+        .correlate_except(ContentUploadAsset)
+        .exists()
+    )
+    return (
+        select(SourceItem)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            ContentSource.source_id == BUILTIN_AUDIOBOOK_SOURCE_ID,
+            ContentSource.source_type == "audiobook",
+            ContentSource.status == "active",
+            SourceItem.item_type == "audiobook_book",
+            SourceItem.status == "active",
+            active_library_entry_clause(user_id),
+            or_(
+                func.coalesce(SourceItem.detail_json["ingest_origin"].as_string(), "")
+                != "user_upload",
+                ready_upload,
+            ),
+        )
+    )
+
+
+def _catalog_item(item: SourceItem) -> dict:
+    """Allowlisted public index projection; never expose paths/uploader metadata."""
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    status = str(detail.get("transcript_status") or "none")
+    return {
+        "id": item.item_id,
+        "title": item.title,
+        "canonical_id": detail.get("canonical_id"),
+        "author": detail.get("author"),
+        "narrator": detail.get("narrator"),
+        "publisher": detail.get("publisher"),
+        "language": detail.get("language"),
+        "description": detail.get("description"),
+        "track_count": max(0, int(detail.get("track_count") or 0)),
+        "has_subtitles": bool(
+            detail.get("has_subtitles", status in {"completed", "has_original"})
+        ),
+        "transcript_status": status,
+        "track_statuses": dict(detail.get("track_statuses") or {}),
+        "cover_image_url": item.cover_url,
+        "managed": detail.get("ingest_origin") == "user_upload",
+    }
+
+
+async def list_local_audiobooks(
+    db: AsyncSession, *, user_id: str | None, limit: int | None = None, offset: int = 0
+) -> tuple[list[dict], int]:
+    statement = _local_books(user_id)
+    total = int(
+        await db.scalar(select(func.count()).select_from(statement.subquery())) or 0
+    )
+    statement = statement.order_by(SourceItem.title, SourceItem.item_id).offset(
+        max(0, offset)
+    )
+    if limit is not None:
+        statement = statement.limit(max(0, limit))
+    items = await db.scalars(statement)
+    return [_catalog_item(item) for item in items], total
+
+
+async def get_local_audiobook(
+    db: AsyncSession, *, user_id: str | None, book_id: str
+) -> dict | None:
+    item = await db.scalar(_local_books(user_id).where(SourceItem.item_id == book_id))
+    return _catalog_item(item) if item is not None else None
+
+
+async def require_local_audiobook_access(
+    db: AsyncSession,
+    *,
+    user_id: str | None,
+    book_id: str,
+    track_index: int | None = None,
+) -> int:
+    """DB-only admission before any provider or file work, for operator/import alike."""
+    statement = (
+        _local_books(user_id)
+        .with_only_columns(SourceItem.id)
+        .where(SourceItem.item_id == book_id)
+    )
+    if track_index is not None:
+        statement = statement.where(
+            select(SourceItemUnit.id)
+            .where(
+                SourceItemUnit.source_item_id == SourceItem.id,
+                SourceItemUnit.source_type == "audiobook",
+                SourceItemUnit.unit_index == track_index,
+                SourceItemUnit.status == "active",
+            )
+            .correlate_except(SourceItemUnit)
+            .exists()
+        )
+    item_id = await db.scalar(statement)
+    if item_id is None:
+        raise FileNotFoundError("Audiobook not found")
+    return item_id
+
+
+async def get_local_audiobook_tracks(
+    db: AsyncSession, *, user_id: str | None, book_id: str
+) -> list[dict]:
+    item_id = await require_local_audiobook_access(db, user_id=user_id, book_id=book_id)
+    units = await db.scalars(
+        select(SourceItemUnit)
+        .where(
+            SourceItemUnit.source_item_id == item_id,
+            SourceItemUnit.source_type == "audiobook",
+            SourceItemUnit.status == "active",
+        )
+        .order_by(SourceItemUnit.unit_index)
+    )
+    tracks = []
+    for unit in units:
+        detail = unit.detail_json if isinstance(unit.detail_json, dict) else {}
+        tracks.append(
+            {
+                "index": unit.unit_index,
+                "track_id": detail.get("track_id")
+                or build_local_audiobook_track_id(book_id, unit.unit_index),
+                "display_order": detail.get("display_order", unit.unit_index),
+                "title": unit.title,
+                "has_subtitles": bool(detail.get("has_subtitles")),
+                "start_time": detail.get("start_time") or 0,
+                "end_time": detail.get("end_time"),
+            }
+        )
+    return tracks

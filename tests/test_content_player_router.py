@@ -7,7 +7,7 @@ import pytest
 from fastapi import HTTPException, Request, Response
 
 from app.api.routers.content_interfaces import content_player as router
-from app.models.content.content_schemas import SourceType
+from app.models.content.content_schemas import ContentBundle, SourceType
 
 
 class _ExecResult:
@@ -276,11 +276,41 @@ async def test_get_podcast_player_content_rebuilds_without_retaining_large_bundl
     assert "Podcast player bundle built: episode_id=21 segments=2" in caplog.text
 
 
+@pytest.fixture
+async def audio_runtime(tmp_path):
+    from tests.helpers.audiobook_access import seed_private_audiobook
+    from tests.helpers.content_upload_fixtures import create_content_upload_runtime
+
+    runtime = await create_content_upload_runtime(tmp_path)
+    try:
+        async with runtime.session_factory() as db:
+            for book_id in ("book-1", "book-2", "book-3"):
+                await seed_private_audiobook(
+                    db,
+                    book_id=book_id,
+                    owners=("u1",),
+                    track_ranges=((0, None), (0, None)),
+                )
+            await db.commit()
+        yield runtime
+    finally:
+        await runtime.close()
+
+
 @pytest.mark.asyncio
-async def test_get_audiobook_player_content_success_and_errors(monkeypatch):
+async def test_get_audiobook_player_content_success_and_errors(
+    monkeypatch, audio_runtime
+):
     class _ProviderOK:
         async def fetch(self, book_id, track_index):
-            return {"id": book_id, "track": track_index}
+            assert audio_runtime.engine.pool.checkedout() == 0
+            return ContentBundle(
+                id=book_id,
+                source_type=SourceType.AUDIOBOOK,
+                title="Book",
+                blocks=[],
+                metadata={"track": track_index},
+            )
 
     class _ProviderNotFound:
         async def fetch(self, book_id, track_index):
@@ -290,23 +320,51 @@ async def test_get_audiobook_player_content_success_and_errors(monkeypatch):
         async def fetch(self, book_id, track_index):
             raise RuntimeError("boom")
 
-    class _ProgressDB:
-        async def execute(self, _stmt):
-            return _ExecResult(scalar_value=None)
-
     import app.services.content_providers.audiobook_provider as ap
 
     monkeypatch.setattr(ap, "AudiobookProvider", _ProviderOK)
-
-    ok = await router._get_audiobook_player_content("book-1", 1, "u1", _ProgressDB())
-    assert ok["id"] == "book-1"
+    async with audio_runtime.session_factory() as db:
+        ok = await router._get_audiobook_player_content("book-1", 1, "u1", db)
+    assert ok.id == "book-1"
 
     monkeypatch.setattr(ap, "AudiobookProvider", _ProviderNotFound)
-    with pytest.raises(HTTPException) as exc:
-        await router._get_audiobook_player_content("book-2", 0, "u1", _ProgressDB())
+    async with audio_runtime.session_factory() as db:
+        with pytest.raises(HTTPException) as exc:
+            await router._get_audiobook_player_content("book-2", 0, "u1", db)
     assert exc.value.status_code == 404
 
     monkeypatch.setattr(ap, "AudiobookProvider", _ProviderErr)
-    with pytest.raises(HTTPException) as exc2:
-        await router._get_audiobook_player_content("book-3", 0, "u1", _ProgressDB())
+    async with audio_runtime.session_factory() as db:
+        with pytest.raises(HTTPException) as exc2:
+            await router._get_audiobook_player_content("book-3", 0, "u1", db)
     assert exc2.value.status_code == 500
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("withdraw", [False, True])
+async def test_unified_audiobook_player_cannot_bypass_private_entry(
+    monkeypatch, audio_runtime, withdraw
+):
+    from sqlalchemy import select
+    from app.models.orm import SourceItem
+    from app.services.content.core.library_entries import remove_library_entry
+    import app.services.content_providers.audiobook_provider as ap
+
+    if withdraw:
+        async with audio_runtime.session_factory() as db:
+            item_id = await db.scalar(
+                select(SourceItem.id).where(SourceItem.item_id == "book-1")
+            )
+            await remove_library_entry(db, user_id="u1", item_id=item_id)
+            await db.commit()
+    monkeypatch.setattr(
+        ap,
+        "AudiobookProvider",
+        lambda: pytest.fail("unadmitted player instantiated a file provider"),
+    )
+    async with audio_runtime.session_factory() as db:
+        with pytest.raises(HTTPException) as denied:
+            await router._get_audiobook_player_content(
+                "book-1", 0, "u1" if withdraw else "other", db
+            )
+    assert denied.value.status_code == 404

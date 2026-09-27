@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 import jwt
+import pytest
 
 from app.config import settings
 from app.services.content.audiobook.audiobook_playback_token_service import (
@@ -9,9 +10,10 @@ from app.services.content.audiobook.audiobook_playback_token_service import (
 )
 
 
-def test_audiobook_media_token_is_resource_scoped_without_user_identity():
+def test_audiobook_media_token_binds_account_and_resource():
     book_id = "managed-12345678-1234-4567-89ab-123456789abc"
     token, _expires_at = create_audiobook_playback_token(
+        user_id="owner",
         book_id=book_id,
         purpose="audio",
         track_index=2,
@@ -23,13 +25,14 @@ def test_audiobook_media_token_is_resource_scoped_without_user_identity():
         algorithms=[settings.ALGORITHM],
     )
     assert "sub" not in payload
-    assert "user_id" not in payload
-    assert verify_audiobook_playback_token(
+    assert payload["user_id"] == "owner"
+    claims = verify_audiobook_playback_token(
         token,
         book_id=book_id,
         purpose="audio",
         track_index=2,
     )
+    assert claims.user_id == "owner"
     assert not verify_audiobook_playback_token(
         token,
         book_id=book_id,
@@ -43,8 +46,28 @@ def test_audiobook_media_token_is_resource_scoped_without_user_identity():
     )
 
 
+@pytest.mark.parametrize("missing", ["user_id", "exp"])
+def test_audiobook_media_token_rejects_legacy_or_incomplete_grants(missing):
+    token, _ = create_audiobook_playback_token(
+        user_id="owner", book_id="book", purpose="audio"
+    )
+    payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+    del payload[missing]
+    incomplete = jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    assert (
+        verify_audiobook_playback_token(incomplete, book_id="book", purpose="audio")
+        is None
+    )
+    payload["type"] = "audiobook_playback"
+    legacy = jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    assert (
+        verify_audiobook_playback_token(legacy, book_id="book", purpose="audio") is None
+    )
+
+
 def test_audiobook_media_token_rejects_expired_token():
     token, _expires_at = create_audiobook_playback_token(
+        user_id="owner",
         book_id="managed-12345678-1234-4567-89ab-123456789abc",
         purpose="cover",
         expires_delta=timedelta(seconds=-1),

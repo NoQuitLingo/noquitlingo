@@ -27,6 +27,33 @@ from app.services.content.audiobook.audiobook_transcription_service import (
 )
 
 
+@pytest.fixture
+async def indexed_audio(tmp_path):
+    from tests.helpers.audiobook_access import seed_private_audiobook
+    from tests.helpers.content_upload_fixtures import create_content_upload_runtime
+
+    runtime = await create_content_upload_runtime(tmp_path)
+    try:
+        async with runtime.session_factory() as db:
+            await seed_private_audiobook(
+                db,
+                book_id="book-1",
+                owners=("u1", "member"),
+                track_ranges=((0, None), (0, None), (0, None)),
+            )
+            await seed_private_audiobook(
+                db,
+                book_id="range-book",
+                owners=("u1", "member"),
+                title="Range Book",
+                track_ranges=((12.5, 42.5),),
+            )
+            await db.commit()
+        yield runtime.session_factory
+    finally:
+        await runtime.close()
+
+
 def _install_provider(monkeypatch, provider):
     monkeypatch.setattr(router, "AudiobookProvider", provider.__class__)
     monkeypatch.setattr(
@@ -38,7 +65,9 @@ def _install_provider(monkeypatch, provider):
 
 
 @pytest.mark.asyncio
-async def test_get_audiobook_provider_and_list_tracks_audio(tmp_path, monkeypatch):
+async def test_get_audiobook_provider_and_list_tracks_audio(
+    tmp_path, monkeypatch, indexed_audio
+):
     audio_file = tmp_path / "track1.mp3"
     audio_file.write_bytes(b"audio")
 
@@ -57,23 +86,31 @@ async def test_get_audiobook_provider_and_list_tracks_audio(tmp_path, monkeypatc
 
     assert router.get_audiobook_provider() is provider
 
-    listed = await router.list_audiobooks()
+    listed = await router.list_audiobooks(user_id="u1", session_factory=indexed_audio)
     assert listed[0]["id"] == "book-1"
 
-    tracks = await router.get_tracks("book-1")
+    tracks = await router.get_tracks(
+        "book-1", user_id="u1", session_factory=indexed_audio
+    )
     assert tracks[0]["title"] == "Track 1"
 
-    audio_resp = await router.get_audio("book-1", track=0)
+    audio_resp = await router.get_audio(
+        "book-1", track=0, user_id="u1", session_factory=indexed_audio
+    )
     assert audio_resp.media_type == "audio/mpeg"
 
-    head_resp = await router.head_audio("book-1", track=0)
+    head_resp = await router.head_audio(
+        "book-1", track=0, user_id="u1", session_factory=indexed_audio
+    )
     assert head_resp.headers["accept-ranges"] == "bytes"
     assert head_resp.headers["content-length"] == str(audio_file.stat().st_size)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("user_id", [None, "member"])
-async def test_book_details_expose_local_chapter_playback_range(monkeypatch, user_id):
+async def test_book_details_expose_local_chapter_playback_range(
+    monkeypatch, user_id, indexed_audio
+):
     class _Provider:
         def list_audiobooks(self):
             return [
@@ -98,8 +135,15 @@ async def test_book_details_expose_local_chapter_playback_range(monkeypatch, use
     provider = _Provider()
     _install_provider(monkeypatch, provider)
 
+    if user_id is None:
+        with pytest.raises(HTTPException) as denied:
+            await router.get_audiobook_book(
+                "range-book", user_id=None, session_factory=indexed_audio
+            )
+        assert denied.value.status_code == 404
+        return
     book = await router.get_audiobook_book(
-        "range-book", user_id=user_id, session_factory=object()
+        "range-book", user_id=user_id, session_factory=indexed_audio
     )
 
     assert book.chapters[0].start_time_seconds == 12.5
@@ -129,7 +173,7 @@ def test_rss_cover_route_accepts_query_token_asset_auth():
 
 
 @pytest.mark.asyncio
-async def test_audiobook_provider_error_paths(monkeypatch):
+async def test_audiobook_provider_error_paths(monkeypatch, indexed_audio):
     monkeypatch.setattr(
         router.content_service,
         "_providers",
@@ -151,20 +195,24 @@ async def test_audiobook_provider_error_paths(monkeypatch):
     _install_provider(monkeypatch, provider)
 
     with pytest.raises(HTTPException) as exc2:
-        await router.get_tracks("book-1")
+        await router.get_tracks("missing", user_id="u1", session_factory=indexed_audio)
     assert exc2.value.status_code == 404
 
     with pytest.raises(HTTPException) as exc3:
-        await router.get_audio("book-1", track=0)
+        await router.get_audio(
+            "book-1", track=0, user_id="u1", session_factory=indexed_audio
+        )
     assert exc3.value.status_code == 404
 
     with pytest.raises(HTTPException) as exc4:
-        await router.head_audio("book-1", track=0)
+        await router.head_audio(
+            "book-1", track=0, user_id="u1", session_factory=indexed_audio
+        )
     assert exc4.value.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_get_audiobook_success_and_not_found(monkeypatch):
+async def test_get_audiobook_success_and_not_found(monkeypatch, indexed_audio):
     bundle = ContentBundle(
         id="book-1:0",
         source_type="audiobook",
@@ -178,7 +226,9 @@ async def test_get_audiobook_success_and_not_found(monkeypatch):
         return bundle
 
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
-    result = await router.get_audiobook("book-1", track=2)
+    result = await router.get_audiobook(
+        "book-1", track=2, user_id="u1", session_factory=indexed_audio
+    )
     assert result["id"] == "book-1:0"
 
     async def _missing(*_args, **_kwargs):
@@ -186,7 +236,9 @@ async def test_get_audiobook_success_and_not_found(monkeypatch):
 
     monkeypatch.setattr(router.content_service, "get_content", _missing)
     with pytest.raises(HTTPException) as exc:
-        await router.get_audiobook("book-1", track=0)
+        await router.get_audiobook(
+            "book-1", track=0, user_id="u1", session_factory=indexed_audio
+        )
     assert exc.value.status_code == 404
 
 
@@ -795,7 +847,10 @@ async def test_run_audiobook_transcription_success_and_failure(
 
 @pytest.mark.asyncio
 async def test_transcribe_audiobook_paths(
-    tmp_path, monkeypatch, audiobook_transcription_service
+    tmp_path,
+    monkeypatch,
+    audiobook_transcription_service,
+    indexed_audio,
 ):
     audio_path = tmp_path / "chapter1.mp3"
     audio_path.write_bytes(b"audio")
@@ -831,6 +886,7 @@ async def test_transcribe_audiobook_paths(
         track=0,
         req=router.TranscribeRequest(force=True, remote_url="https://r", api_key="k"),
         user_id="u1",
+        session_factory=indexed_audio,
         service=audiobook_transcription_service,
     )
     assert res.status == "pending"
@@ -851,6 +907,7 @@ async def test_transcribe_audiobook_paths(
             track=0,
             req=router.TranscribeRequest(force=False),
             user_id="u1",
+            session_factory=indexed_audio,
         )
     assert exc.value.status_code == 409
 
@@ -863,13 +920,20 @@ async def test_transcribe_audiobook_paths(
 
     with pytest.raises(HTTPException) as exc2:
         await router.transcribe_audiobook(
-            "book-1", BackgroundTasks(), track=0, req=None, user_id="u1"
+            "book-1",
+            BackgroundTasks(),
+            track=0,
+            req=None,
+            user_id="u1",
+            session_factory=indexed_audio,
         )
     assert exc2.value.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_transcribe_audiobook_rejects_unavailable_runtime(tmp_path, monkeypatch):
+async def test_transcribe_audiobook_rejects_unavailable_runtime(
+    tmp_path, monkeypatch, indexed_audio
+):
     audio_path = tmp_path / "chapter1.mp3"
     audio_path.write_bytes(b"audio")
 
@@ -902,6 +966,7 @@ async def test_transcribe_audiobook_rejects_unavailable_runtime(tmp_path, monkey
             track=0,
             req=router.TranscribeRequest(force=True),
             user_id="u1",
+            session_factory=indexed_audio,
         )
 
     assert exc.value.status_code == 503

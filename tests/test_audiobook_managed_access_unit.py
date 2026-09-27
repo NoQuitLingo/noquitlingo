@@ -1,125 +1,265 @@
-from __future__ import annotations
+"""Private indexed metadata and real HTTP byte admission, including hot tokens."""
 
-from fastapi import HTTPException, Response
+from urllib.parse import parse_qs, urlsplit
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from httpx import ASGITransport, AsyncClient
 import pytest
+from sqlalchemy import event, select
 
 from app.api.routers.content_interfaces import audiobook
+from app.models.orm import ContentProgressCursor, SourceItem
 from app.models.content.content_upload_orm import ContentUploadAsset
 from app.services.content.audiobook.audiobook_playback_token_service import (
     create_audiobook_playback_token,
 )
+from app.services.content.core.library_entries import remove_library_entry
+from tests.helpers.audiobook_access import seed_private_audiobook
 from tests.helpers.content_upload_fixtures import create_content_upload_runtime
 
 
-class _ManagedProvider:
-    def __init__(self, catalog=None):
-        self.catalog = list(catalog or [])
-
-    @staticmethod
-    def is_managed_book_id(book_id: str) -> bool:
-        return str(book_id).startswith("managed-")
-
-    def list_audiobooks(self, *, include_managed: bool = True):
-        if include_managed:
-            return list(self.catalog)
-        return [item for item in self.catalog if not item.get("managed")]
+@pytest.fixture
+async def runtime(tmp_path, monkeypatch):
+    runtime = await create_content_upload_runtime(tmp_path)
+    monkeypatch.setattr(
+        audiobook.settings, "SECRET_KEY", "private-audio-fixture-signing-key-only" * 2
+    )
+    try:
+        yield runtime
+    finally:
+        await runtime.close()
 
 
-async def _seed_asset(runtime, asset_id: str, *, status: str) -> None:
+@pytest.mark.asyncio
+async def test_catalog_details_and_tracks_are_private_index_reads_without_files(
+    runtime, monkeypatch
+):
+    ready_id = "12345678-1234-4567-89ab-123456789abc"
+    processing_id = "22345678-1234-4567-89ab-123456789abc"
     async with runtime.session_factory() as db:
+        operator = await seed_private_audiobook(
+            db, book_id="operator", title="A Operator", owners=("alice",)
+        )
+        ready = await seed_private_audiobook(
+            db,
+            book_id=f"managed-{ready_id}",
+            title="B Managed",
+            owners=("alice",),
+            asset_id=ready_id,
+        )
+        await seed_private_audiobook(
+            db,
+            book_id=f"managed-{processing_id}",
+            owners=("alice",),
+            asset_id=processing_id,
+            asset_status="indexing",
+        )
+        await seed_private_audiobook(db, book_id="unassigned", owners=())
+        await seed_private_audiobook(db, book_id="bob-book", owners=("bob",))
+        await db.commit()
+        allowed = {operator.id, ready.id}
+    monkeypatch.setattr(
+        audiobook,
+        "get_audiobook_provider",
+        lambda: pytest.fail("metadata read instantiated a file provider"),
+    )
+    assert (
+        await audiobook.list_audiobooks(
+            user_id=None, session_factory=runtime.session_factory
+        )
+        == []
+    )
+    loaded = []
+
+    def on_load(item, context):
+        loaded.append(item.id)
+
+    event.listen(SourceItem, "load", on_load)
+    try:
+        response = Response()
+        catalog = await audiobook.list_audiobooks(
+            response=response, user_id="alice", session_factory=runtime.session_factory
+        )
+        assert [item["id"] for item in catalog] == ["operator", f"managed-{ready_id}"]
+        assert all(not any(key.startswith("_") for key in item) for item in catalog)
+        assert response.headers["cache-control"] == "private, no-store"
+        page = await audiobook.get_audiobook_library(
+            Response(),
+            limit=1,
+            offset=1,
+            user_id="alice",
+            session_factory=runtime.session_factory,
+        )
+        assert page.total == 2 and [item.id for item in page.items] == [
+            f"managed-{ready_id}"
+        ]
+        assert (
+            await audiobook.get_audiobook_book(
+                "operator", user_id="alice", session_factory=runtime.session_factory
+            )
+        ).chapters[0].track_index == 0
+        assert (
+            await audiobook.get_tracks(
+                "operator", user_id="alice", session_factory=runtime.session_factory
+            )
+        )[0]["title"] == "Track 1"
+        for account in (None, "bob"):
+            with pytest.raises(HTTPException) as denied:
+                await audiobook.get_audiobook_book(
+                    "operator", user_id=account, session_factory=runtime.session_factory
+                )
+            assert denied.value.status_code == 404
+    finally:
+        event.remove(SourceItem, "load", on_load)
+    assert loaded and set(loaded) == allowed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("retire", ["entry", "asset"])
+async def test_scoped_token_checks_current_membership_and_ready_asset(runtime, retire):
+    asset_id = "12345678-1234-4567-89ab-123456789abc"
+    book_id = f"managed-{asset_id}"
+    async with runtime.session_factory() as db:
+        item = await seed_private_audiobook(
+            db, book_id=book_id, owners=("alice", "bob"), asset_id=asset_id
+        )
+        await db.commit()
+        item_id = item.id
+    token, _ = create_audiobook_playback_token(
+        user_id="alice", book_id=book_id, purpose="audio", track_index=0
+    )
+    args = dict(
+        session_factory=runtime.session_factory,
+        book_id=book_id,
+        user_id=None,
+        media_token=token,
+        purpose="audio",
+        track=0,
+    )
+    await audiobook._require_media_access(**args)
+    with pytest.raises(HTTPException) as mismatch:
+        await audiobook._require_media_access(**{**args, "user_id": "bob"})
+    assert mismatch.value.status_code == 404
+    async with runtime.session_factory() as db:
+        if retire == "entry":
+            await remove_library_entry(db, user_id="alice", item_id=item_id)
+        else:
+            asset = await db.get(ContentUploadAsset, asset_id)
+            asset.status = "removed"
+        await db.commit()
+    with pytest.raises(HTTPException) as denied:
+        await audiobook._require_media_access(**args)
+    assert denied.value.status_code == 404
+    if retire == "entry":
+        await audiobook._require_book_access(
+            session_factory=runtime.session_factory,
+            book_id=book_id,
+            user_id="bob",
+            track=0,
+        )
+
+
+@pytest.mark.asyncio
+async def test_http_audio_cover_and_later_ranges_recheck_withdrawal_without_deleting_history(
+    runtime, tmp_path, monkeypatch
+):
+    audio_path = tmp_path / "audio.mp3"
+    audio_bytes = b"0123456789abcdef"
+    audio_path.write_bytes(audio_bytes)
+    cover_path = tmp_path / "cover.png"
+    cover_path.write_bytes(b"fixture-cover")
+    async with runtime.session_factory() as db:
+        item = await seed_private_audiobook(
+            db, book_id="operator", owners=("alice", "bob")
+        )
         db.add(
-            ContentUploadAsset(
-                id=asset_id,
-                sha256=("a" if status == "ready" else "b") * 64,
-                content_kind="audiobook",
-                format="audiobook",
-                media_type="application/vnd.lumoralingo.audiobook+json",
-                size_bytes=1,
-                status=status,
+            ContentProgressCursor(
+                user_id="alice",
+                source_type="audiobook",
+                content_id="operator",
+                position_seconds=4,
+                duration_seconds=20,
             )
         )
         await db.commit()
+        item_id = item.id
 
+    calls = []
 
-@pytest.mark.asyncio
-async def test_catalog_only_exposes_ready_managed_books_to_authenticated_users(
-    tmp_path, monkeypatch
-):
-    runtime = await create_content_upload_runtime(tmp_path)
-    ready_id = "12345678-1234-4567-89ab-123456789abc"
-    processing_id = "22345678-1234-4567-89ab-123456789abc"
-    await _seed_asset(runtime, ready_id, status="ready")
-    await _seed_asset(runtime, processing_id, status="indexing")
-    provider = _ManagedProvider(
-        [
-            {"id": "operator", "managed": False},
-            {"id": f"managed-{ready_id}", "managed": True, "_private": "x"},
-            {"id": f"managed-{processing_id}", "managed": True},
-        ]
-    )
-    monkeypatch.setattr(audiobook, "get_audiobook_provider", lambda: provider)
-    try:
-        anonymous = await audiobook.list_audiobooks(
-            response=Response(),
-            user_id=None,
-            session_factory=runtime.session_factory,
-        )
-        response = Response()
-        authenticated = await audiobook.list_audiobooks(
-            response=response,
-            user_id="account-1",
-            session_factory=runtime.session_factory,
-        )
-
-        assert anonymous == [{"id": "operator", "managed": False}]
-        assert [item["id"] for item in authenticated] == [
-            "operator",
-            f"managed-{ready_id}",
-        ]
-        assert "_private" not in authenticated[1]
-        assert response.headers["cache-control"] == "private, no-store"
-        assert "Authorization" in response.headers["vary"]
-    finally:
-        await runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_managed_media_token_requires_asset_to_remain_ready(tmp_path):
-    runtime = await create_content_upload_runtime(tmp_path)
-    asset_id = "12345678-1234-4567-89ab-123456789abc"
-    book_id = f"managed-{asset_id}"
-    await _seed_asset(runtime, asset_id, status="ready")
-    provider = _ManagedProvider()
-    token, _expires_at = create_audiobook_playback_token(
-        book_id=book_id,
-        purpose="audio",
-        track_index=0,
-    )
-    try:
-        await audiobook._require_managed_media_access(
-            provider=provider,
-            session_factory=runtime.session_factory,
-            book_id=book_id,
-            user_id=None,
-            media_token=token,
-            purpose="audio",
-            track=0,
-        )
-        async with runtime.session_factory() as db:
-            asset = await db.get(ContentUploadAsset, asset_id)
-            asset.status = "removed"
-            await db.commit()
-
-        with pytest.raises(HTTPException) as removed:
-            await audiobook._require_managed_media_access(
-                provider=provider,
-                session_factory=runtime.session_factory,
-                book_id=book_id,
-                user_id=None,
-                media_token=token,
-                purpose="audio",
-                track=0,
+    class Provider:
+        def get_audio_file(self, book_id, track):
+            assert runtime.engine.pool.checkedout() == 0, (
+                "file work retained the only DB connection"
             )
-        assert removed.value.status_code == 404
-    finally:
-        await runtime.close()
+            assert book_id == "operator" and track == 0
+            calls.append("audio")
+            return audio_path, "audio/mpeg"
+
+        def get_cover_file(self, book_id):
+            assert runtime.engine.pool.checkedout() == 0
+            assert book_id == "operator"
+            calls.append("cover")
+            return cover_path, "image/png"
+
+    monkeypatch.setattr(audiobook, "get_audiobook_provider", Provider)
+    app = FastAPI()
+    app.include_router(audiobook.router)
+
+    def account(request: Request):
+        return request.headers.get("x-fixture-account")
+
+    app.dependency_overrides[audiobook.get_current_user_id] = account
+    app.dependency_overrides[audiobook.get_optional_current_user_id] = account
+    app.dependency_overrides[audiobook.get_async_session_factory] = lambda: (
+        runtime.session_factory
+    )
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://fixture"
+    ) as client:
+        capabilities = {}
+        for user in ("alice", "bob"):
+            response = await client.get(
+                "/api/content/audiobook/operator/media-access",
+                headers={"x-fixture-account": user},
+            )
+            assert response.status_code == 200
+            capabilities[user] = response.json()
+        alice_audio = capabilities["alice"]["audio_url"]
+        alice_cover = capabilities["alice"]["cover_url"]
+        token = parse_qs(urlsplit(alice_audio).query)["media_token"][0]
+        head = await client.head(alice_audio)
+        assert head.status_code == 200 and head.content == b""
+        assert int(head.headers["content-length"]) == len(audio_bytes)
+        response = await client.get(alice_audio, headers={"Range": "bytes=3-7"})
+        assert response.status_code == 206 and response.content == audio_bytes[3:8]
+        assert response.headers["cache-control"] == "private, no-store"
+        assert (await client.get(alice_cover)).content == b"fixture-cover"
+        assert (
+            await client.get(
+                f"/api/content/audiobook/operator/cover?media_token={token}"
+            )
+        ).status_code == 404
+        assert (
+            await client.get(alice_audio, headers={"x-fixture-account": "bob"})
+        ).status_code == 404
+        async with runtime.session_factory() as db:
+            await remove_library_entry(db, user_id="alice", item_id=item_id)
+            await db.commit()
+        before = len(calls)
+        for method, url in (
+            ("GET", alice_audio),
+            ("HEAD", alice_audio),
+            ("GET", alice_cover),
+            ("HEAD", alice_cover),
+        ):
+            assert (
+                await client.request(method, url, headers={"Range": "bytes=8-"})
+            ).status_code == 404
+        assert len(calls) == before
+        assert (
+            await client.get(
+                capabilities["bob"]["audio_url"], headers={"Range": "bytes=8-"}
+            )
+        ).content == audio_bytes[8:]
+    async with runtime.session_factory() as db:
+        assert (await db.scalar(select(ContentProgressCursor))).position_seconds == 4

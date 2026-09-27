@@ -8,9 +8,30 @@ from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.services.transcription import TranscriptionResult, TranscriptionSegment
 
 
+@pytest.fixture
+async def audiobook_authority(tmp_path):
+    from tests.helpers.audiobook_access import seed_private_audiobook
+    from tests.helpers.content_upload_fixtures import create_content_upload_runtime
+
+    runtime = await create_content_upload_runtime(tmp_path)
+    try:
+        async with runtime.session_factory() as db:
+            await seed_private_audiobook(
+                db, book_id="test_book", owners=("default_user",)
+            )
+            await db.commit()
+        yield runtime.session_factory
+    finally:
+        await runtime.close()
+
+
 @pytest.mark.asyncio
 async def test_transcribe_audiobook_endpoint(
-    client, tmp_path, monkeypatch, audiobook_transcription_service
+    client,
+    tmp_path,
+    monkeypatch,
+    audiobook_transcription_service,
+    audiobook_authority,
 ):
     book_dir = tmp_path / "test_book"
     book_dir.mkdir()
@@ -32,6 +53,9 @@ async def test_transcribe_audiobook_endpoint(
     monkeypatch.setattr(audiobook, "get_default_engine", lambda **_: engine)
     app.dependency_overrides[audiobook.get_audiobook_transcription_service] = lambda: (
         audiobook_transcription_service
+    )
+    app.dependency_overrides[audiobook.get_async_session_factory] = lambda: (
+        audiobook_authority
     )
 
     before = await client.get("/api/content/audiobook/test_book/transcription?track=0")

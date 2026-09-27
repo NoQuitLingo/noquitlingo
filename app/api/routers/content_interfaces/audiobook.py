@@ -56,7 +56,6 @@ from app.models.content.audiobook_schemas import (
     AudiobookTranscriptionStatusResponse,
     AudiobookUnsubscribeResponse,
 )
-from app.models.content.content_upload_orm import ContentUploadAsset
 from app.models.orm import AudiobookProgressMutation, ContentProgressCursor
 from app.services.content.audiobook.audiobook_identity import (
     AudiobookContentOrigin,
@@ -85,6 +84,12 @@ from app.services.content.audiobook.rss_transcription import (
     rss_transcription_resource_key,
 )
 from app.services.content.audiobook.audiobook_subtitles import parse_srt_segments
+from app.services.content.audiobook.audiobook_access import (
+    get_local_audiobook,
+    get_local_audiobook_tracks,
+    list_local_audiobooks,
+    require_local_audiobook_access,
+)
 from app.services.content.audiobook.audiobook_playback_token_service import (
     AudiobookMediaPurpose,
     create_audiobook_playback_token,
@@ -114,7 +119,16 @@ from app.services.transcription.job_limiter import transcription_job_limiter
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/content/audiobook", tags=["audiobook"])
+
+def _private_response(response: Response) -> None:
+    response.headers["Cache-Control"] = "private, no-store"
+
+
+router = APIRouter(
+    prefix="/api/content/audiobook",
+    tags=["audiobook"],
+    dependencies=[Depends(_private_response)],
+)
 
 
 class TranscribeRequest(BaseModel):
@@ -147,74 +161,31 @@ def get_audiobook_provider() -> AudiobookProvider:
     return provider
 
 
-def _provider_is_managed(provider: AudiobookProvider, book_id: str) -> bool:
-    checker = getattr(provider, "is_managed_book_id", None)
-    return bool(checker(book_id)) if callable(checker) else False
-
-
-def _managed_asset_id(provider: AudiobookProvider, book_id: str) -> str | None:
-    if not _provider_is_managed(provider, book_id):
-        return None
-    return str(book_id).removeprefix("managed-")
-
-
 def _resolved_user_id(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-async def _ready_managed_asset_ids(
-    session_factory: AsyncSessionFactory,
-) -> set[str]:
-    async with open_async_session(session_factory) as db:
-        return {
-            str(asset_id)
-            for asset_id in (
-                await db.scalars(
-                    select(ContentUploadAsset.id)
-                    .where(ContentUploadAsset.content_kind == "audiobook")
-                    .where(ContentUploadAsset.status == "ready")
-                )
-            ).all()
-        }
-
-
-async def _managed_book_is_ready(
-    provider: AudiobookProvider,
-    session_factory: AsyncSessionFactory,
-    book_id: str,
-) -> bool:
-    asset_id = _managed_asset_id(provider, book_id)
-    if asset_id is None:
-        return False
-    async with open_async_session(session_factory) as db:
-        return bool(
-            await db.scalar(
-                select(ContentUploadAsset.id)
-                .where(ContentUploadAsset.id == asset_id)
-                .where(ContentUploadAsset.content_kind == "audiobook")
-                .where(ContentUploadAsset.status == "ready")
-            )
-        )
-
-
-async def _require_managed_book_access(
+async def _require_book_access(
     *,
-    provider: AudiobookProvider,
     session_factory: AsyncSessionFactory,
     book_id: str,
     user_id: str | None,
+    track: int | None = None,
 ) -> None:
-    if not _provider_is_managed(provider, book_id):
-        return
-    if _resolved_user_id(user_id) is None or not await _managed_book_is_ready(
-        provider, session_factory, book_id
-    ):
-        raise HTTPException(404, "Audiobook not found")
+    try:
+        async with open_async_session(session_factory) as db:
+            await require_local_audiobook_access(
+                db,
+                user_id=_resolved_user_id(user_id),
+                book_id=book_id,
+                track_index=track,
+            )
+    except FileNotFoundError:
+        raise HTTPException(404, "Audiobook not found") from None
 
 
-async def _require_managed_media_access(
+async def _require_media_access(
     *,
-    provider: AudiobookProvider,
     session_factory: AsyncSessionFactory,
     book_id: str,
     user_id: str | None,
@@ -222,24 +193,22 @@ async def _require_managed_media_access(
     purpose: AudiobookMediaPurpose,
     track: int | None = None,
 ) -> None:
-    if not _provider_is_managed(provider, book_id):
-        return
-    ready = await _managed_book_is_ready(provider, session_factory, book_id)
-    token_valid = bool(
-        media_token
-        and verify_audiobook_playback_token(
-            media_token,
-            book_id=book_id,
-            purpose=purpose,
-            track_index=track,
+    account = _resolved_user_id(user_id)
+    if isinstance(media_token, str) and media_token:
+        claims = verify_audiobook_playback_token(
+            media_token, book_id=book_id, purpose=purpose, track_index=track
         )
+        if claims is None or (account is not None and account != claims.user_id):
+            raise HTTPException(404, "Audiobook not found")
+        account = claims.user_id
+    # A scoped capability identifies an account; it never replaces current SQL
+    # admission, including HEAD, later Range requests and operator-origin files.
+    await _require_book_access(
+        session_factory=session_factory,
+        book_id=book_id,
+        user_id=account,
+        track=track if purpose == "audio" else None,
     )
-    if not ready or (_resolved_user_id(user_id) is None and not token_valid):
-        raise HTTPException(404, "Audiobook not found")
-
-
-def _catalog_public_projection(item: dict) -> dict:
-    return {key: value for key, value in item.items() if not str(key).startswith("_")}
 
 
 def _feed_module(session_factory: AsyncSessionFactory) -> AudiobookFeedModule:
@@ -375,31 +344,22 @@ async def get_audiobook_library(
     user_id: str = Depends(get_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    provider = get_audiobook_provider()
-    list_kwargs = (
-        {"include_managed": True}
-        if callable(getattr(provider, "is_managed_book_id", None))
-        else {}
-    )
-    local_catalog = await run_in_threadpool(provider.list_audiobooks, **list_kwargs)
-    ready_asset_ids = await _ready_managed_asset_ids(session_factory)
-    local_items = [
-        _local_library_item(item)
-        for item in local_catalog
-        if not item.get("managed")
-        or _managed_asset_id(provider, str(item.get("id") or "")) in ready_asset_ids
-    ]
+    async with open_async_session(session_factory) as db:
+        local_catalog, local_total = await list_local_audiobooks(
+            db, user_id=user_id, limit=limit, offset=offset
+        )
+    local_items = [_local_library_item(item) for item in local_catalog]
     rss_items, rss_total = await _feed_module(session_factory).list_subscribed(
         user_id=user_id,
-        limit=200,
-        offset=0,
+        limit=max(0, limit - len(local_items)),
+        offset=max(0, offset - local_total),
     )
     combined = [*local_items, *rss_items]
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Vary"] = "Authorization, X-Lumora-Local-Profile-ID"
     return AudiobookLibraryResponse(
-        items=combined[offset : offset + limit],
-        total=len(local_items) + rss_total,
+        items=combined,
+        total=local_total + rss_total,
         limit=limit,
         offset=offset,
     )
@@ -761,8 +721,7 @@ async def get_audiobook_book(
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    # Operator metadata follows the existing public local bundle/catalog plane.
-    # Managed uploads and RSS memberships retain their separate auth checks.
+    # Imported/operator files use private entries; RSS retains subscriptions.
     user_id = _resolved_user_id(user_id)
     if is_rss_audiobook_book_id(book_id):
         if user_id is None:
@@ -774,30 +733,16 @@ async def get_audiobook_book(
         except AudiobookFeedModuleError as error:
             _raise_feed_error(error)
 
-    provider = get_audiobook_provider()
-    await _require_managed_book_access(
-        provider=provider,
-        session_factory=session_factory,
-        book_id=book_id,
-        user_id=user_id,
-    )
-    catalog = await run_in_threadpool(
-        provider.list_audiobooks,
-        **(
-            {"include_managed": True}
-            if callable(getattr(provider, "is_managed_book_id", None))
-            else {}
-        ),
-    )
-    item = next(
-        (candidate for candidate in catalog if candidate.get("id") == book_id), None
-    )
-    if item is None:
-        raise HTTPException(404, "Audiobook not found")
-    try:
-        tracks = await run_in_threadpool(provider.get_tracks, book_id)
-    except FileNotFoundError:
-        raise HTTPException(404, "Audiobook not found") from None
+    async with open_async_session(session_factory) as db:
+        item = await get_local_audiobook(db, user_id=user_id, book_id=book_id)
+        if item is None:
+            raise HTTPException(404, "Audiobook not found")
+        try:
+            tracks = await get_local_audiobook_tracks(
+                db, user_id=user_id, book_id=book_id
+            )
+        except FileNotFoundError:
+            raise HTTPException(404, "Audiobook not found") from None
     library_item = _local_library_item(item)
     return AudiobookBookResponse(
         **library_item.model_dump(),
@@ -878,27 +823,13 @@ async def list_audiobooks(
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    """List operator books publicly and ready managed books to signed-in users."""
-    provider = get_audiobook_provider()
-    resolved_user_id = _resolved_user_id(user_id)
-    list_kwargs = (
-        {"include_managed": resolved_user_id is not None}
-        if callable(getattr(provider, "is_managed_book_id", None))
-        else {}
-    )
-    catalog = await run_in_threadpool(provider.list_audiobooks, **list_kwargs)
-    if resolved_user_id is not None:
-        ready_asset_ids = await _ready_managed_asset_ids(session_factory)
-        catalog = [
-            item
-            for item in catalog
-            if not item.get("managed")
-            or _managed_asset_id(provider, str(item.get("id") or "")) in ready_asset_ids
-        ]
+    """Read the private indexed catalog; never scan a server directory on request."""
+    async with open_async_session(session_factory) as db:
+        catalog, _ = await list_local_audiobooks(db, user_id=_resolved_user_id(user_id))
     if response is not None:
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["Vary"] = "Authorization, X-Lumora-Local-Profile-ID"
-    return [_catalog_public_projection(item) for item in catalog]
+    return catalog
 
 
 @router.get("/{book_id}")
@@ -908,13 +839,12 @@ async def get_audiobook(
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    """Get audiobook content with subtitle segments for a specific track."""
-    provider = get_audiobook_provider()
-    await _require_managed_book_access(
-        provider=provider,
+    """Get audiobook content with subtitle segments for an admitted indexed track."""
+    await _require_book_access(
         session_factory=session_factory,
         book_id=book_id,
         user_id=user_id,
+        track=track,
     )
     try:
         bundle = await content_service.get_content(
@@ -1181,44 +1111,30 @@ async def get_audiobook_media_access(
     user_id: str = Depends(get_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    provider = get_audiobook_provider()
-    await _require_managed_book_access(
-        provider=provider,
-        session_factory=session_factory,
-        book_id=book_id,
-        user_id=user_id,
+    await _require_book_access(
+        session_factory=session_factory, book_id=book_id, user_id=user_id, track=track
     )
+    provider = get_audiobook_provider()
     audio = await run_in_threadpool(provider.get_audio_file, book_id, track)
     if audio is None:
         raise HTTPException(404, "Audiobook not found")
     encoded_book_id = quote(book_id, safe="")
-    if _provider_is_managed(provider, book_id):
-        audio_token, _expires_at = create_audiobook_playback_token(
-            book_id=book_id,
-            purpose="audio",
-            track_index=track,
+    audio_token, _expires_at = create_audiobook_playback_token(
+        user_id=user_id, book_id=book_id, purpose="audio", track_index=track
+    )
+    audio_url = (
+        f"/api/content/audiobook/{encoded_book_id}/audio?track={track}"
+        f"&media_token={quote(audio_token, safe='')}"
+    )
+    cover = await run_in_threadpool(provider.get_cover_file, book_id)
+    cover_url = None
+    if cover is not None:
+        cover_token, _cover_expires_at = create_audiobook_playback_token(
+            user_id=user_id, book_id=book_id, purpose="cover"
         )
-        audio_url = (
-            f"/api/content/audiobook/{encoded_book_id}/audio?track={track}"
-            f"&media_token={quote(audio_token, safe='')}"
-        )
-        cover = await run_in_threadpool(provider.get_cover_file, book_id)
-        cover_url = None
-        if cover is not None:
-            cover_token, _cover_expires_at = create_audiobook_playback_token(
-                book_id=book_id,
-                purpose="cover",
-            )
-            cover_url = (
-                f"/api/content/audiobook/{encoded_book_id}/cover"
-                f"?media_token={quote(cover_token, safe='')}"
-            )
-    else:
-        audio_url = f"/api/content/audiobook/{encoded_book_id}/audio?track={track}"
         cover_url = (
             f"/api/content/audiobook/{encoded_book_id}/cover"
-            if await run_in_threadpool(provider.get_cover_file, book_id)
-            else None
+            f"?media_token={quote(cover_token, safe='')}"
         )
     response.headers["Cache-Control"] = "no-store"
     return AudiobookMediaAccessResponse(
@@ -1234,15 +1150,14 @@ async def get_tracks(
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    """Get list of tracks for an audiobook."""
-    provider = get_audiobook_provider()
-    await _require_managed_book_access(
-        provider=provider,
-        session_factory=session_factory,
-        book_id=book_id,
-        user_id=user_id,
-    )
-    tracks = await run_in_threadpool(provider.get_tracks, book_id)
+    """Read admitted track metadata from the index, not from server files."""
+    try:
+        async with open_async_session(session_factory) as db:
+            tracks = await get_local_audiobook_tracks(
+                db, user_id=_resolved_user_id(user_id), book_id=book_id
+            )
+    except FileNotFoundError:
+        raise HTTPException(404, "Audiobook not found") from None
     if not tracks:
         raise HTTPException(404, "Audiobook not found")
     return tracks
@@ -1256,10 +1171,8 @@ async def get_audio(
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    """Stream the audio file for a specific track."""
-    provider = get_audiobook_provider()
-    await _require_managed_media_access(
-        provider=provider,
+    """Stream the audio file for a specific admitted track."""
+    await _require_media_access(
         session_factory=session_factory,
         book_id=book_id,
         user_id=user_id,
@@ -1267,6 +1180,7 @@ async def get_audio(
         purpose="audio",
         track=track,
     )
+    provider = get_audiobook_provider()
     result = await run_in_threadpool(provider.get_audio_file, book_id, track)
 
     if not result:
@@ -1277,7 +1191,7 @@ async def get_audio(
         audio_path,
         media_type=mime_type,
         filename=audio_path.name,
-        headers={"X-Accel-Buffering": "no"},
+        headers={"X-Accel-Buffering": "no", "Cache-Control": "private, no-store"},
     )
 
 
@@ -1289,16 +1203,15 @@ async def get_cover(
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    """Serve local audiobook cover image if available."""
-    provider = get_audiobook_provider()
-    await _require_managed_media_access(
-        provider=provider,
+    """Serve an admitted audiobook cover image if available."""
+    await _require_media_access(
         session_factory=session_factory,
         book_id=book_id,
         user_id=user_id,
         media_token=media_token,
         purpose="cover",
     )
+    provider = get_audiobook_provider()
     result = await run_in_threadpool(provider.get_cover_file, book_id)
 
     if not result:
@@ -1309,6 +1222,7 @@ async def get_cover(
         cover_path,
         media_type=mime_type,
         filename=cover_path.name,
+        headers={"Cache-Control": "private, no-store"},
     )
 
 
@@ -1320,10 +1234,8 @@ async def head_audio(
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    """HEAD request for audio file (for range request support)."""
-    provider = get_audiobook_provider()
-    await _require_managed_media_access(
-        provider=provider,
+    """HEAD uses the same current admission as each subsequent Range request."""
+    await _require_media_access(
         session_factory=session_factory,
         book_id=book_id,
         user_id=user_id,
@@ -1331,6 +1243,7 @@ async def head_audio(
         purpose="audio",
         track=track,
     )
+    provider = get_audiobook_provider()
     result = await run_in_threadpool(provider.get_audio_file, book_id, track)
 
     if not result:
@@ -1347,6 +1260,7 @@ async def head_audio(
             "Content-Length": str(file_size),
             "Accept-Ranges": "bytes",
             "X-Accel-Buffering": "no",
+            "Cache-Control": "private, no-store",
         },
     )
 
@@ -1386,13 +1300,10 @@ async def get_audiobook_transcription(
         get_audiobook_transcription_service
     ),
 ):
-    provider = get_audiobook_provider()
-    await _require_managed_book_access(
-        provider=provider,
-        session_factory=session_factory,
-        book_id=book_id,
-        user_id=user_id,
+    await _require_book_access(
+        session_factory=session_factory, book_id=book_id, user_id=user_id, track=track
     )
+    provider = get_audiobook_provider()
     try:
         target = await run_in_threadpool(
             provider.get_transcription_target, book_id, track
@@ -1427,13 +1338,10 @@ async def transcribe_audiobook(
     Trigger AI transcription for an audiobook track.
     Generates an SRT subtitle file in the book's directory.
     """
-    provider = get_audiobook_provider()
-    await _require_managed_book_access(
-        provider=provider,
-        session_factory=session_factory,
-        book_id=book_id,
-        user_id=user_id,
+    await _require_book_access(
+        session_factory=session_factory, book_id=book_id, user_id=user_id, track=track
     )
+    provider = get_audiobook_provider()
 
     try:
         target = await run_in_threadpool(
