@@ -33,6 +33,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (9, "rss-audiobook-learning-v1"),
     (10, "source-item-ownership-v1"),
     (11, "managed-object-lifecycle-v1"),
+    (12, "private-library-entries-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1030,6 +1031,16 @@ async def ensure_local_sqlite_schema(
                             connection, checkfirst=True
                         )
                     )
+            elif revision == 12:
+                from app.db.library_entries_v1 import BACKFILL_LIBRARY_ENTRIES_V1
+                from app.models.content.library_entry_orm import LibraryEntry
+
+                await conn.run_sync(
+                    lambda connection: LibraryEntry.__table__.create(
+                        connection, checkfirst=True
+                    )
+                )
+                await conn.execute(text(BACKFILL_LIBRARY_ENTRIES_V1))
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(
