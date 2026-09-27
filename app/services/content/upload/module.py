@@ -23,6 +23,12 @@ from sqlalchemy.orm import selectinload
 from app.config import Settings, settings
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.core.db import AsyncSessionFactory, open_async_session
+from app.db.pragmas import begin_sqlite_write
+from app.db.upsert import with_for_update_if_supported
+from app.services.content.core.library_entries import (
+    include_verified_item,
+    lock_imported_item,
+)
 from app.models.content.content_upload_orm import (
     ContentUploadAsset,
     ContentUploadClaim,
@@ -166,6 +172,10 @@ class ContentUploadModuleError(RuntimeError):
         self.retry_after = retry_after
         self.safe_params = dict(safe_params or {})
         super().__init__(code)
+
+
+class _UploadIdentityChanged(Exception):
+    """Retry only the short DB phase after a concurrent index attachment."""
 
 
 class _ContentUploadBusy(ContentUploadModuleError):
@@ -462,6 +472,75 @@ class ContentUploadModule:
         self._schedule_background = schedule_background
         self._session_mutation_locks: dict[str, asyncio.Lock] = {}
 
+    @asynccontextmanager
+    async def _write_session(self):
+        # Acquire SQLite's writer before checkout starts a deferred transaction.
+        async with self._session_factory() as db:
+            if db.get_bind().dialect.name == "sqlite":
+                await begin_sqlite_write(db)
+            yield db
+
+    async def _lock_asset(self, db: AsyncSession, asset_id: str):
+        return await db.scalar(
+            with_for_update_if_supported(
+                select(ContentUploadAsset)
+                .where(ContentUploadAsset.id == asset_id)
+                .execution_options(populate_existing=True),
+                db,
+            )
+        )
+
+    async def _lock_identity_asset(self, db, *, kind, format_name, fingerprint):
+        asset = await db.scalar(
+            select(ContentUploadAsset).where(
+                ContentUploadAsset.content_kind == kind,
+                ContentUploadAsset.format == format_name,
+                ContentUploadAsset.sha256 == fingerprint,
+            )
+        )
+        if asset is None:
+            return None, None
+        item_id = asset.source_item_id
+        item = await lock_imported_item(db, item_id) if item_id is not None else None
+        asset = await self._lock_asset(db, asset.id)
+        if asset is None or asset.source_item_id != item_id:
+            # Never invert item -> asset lock order if the first snapshot was
+            # taken before another worker attached the newly indexed item.
+            raise _UploadIdentityChanged
+        return asset, item
+
+    async def _include_pending(self, db, asset, item, *, claim_id=None) -> list[str]:
+        """Caller holds item then asset. Consume only current verified intake intent."""
+        await db.flush()
+        statement = (
+            select(ContentUploadClaim)
+            .where(
+                ContentUploadClaim.asset_id == asset.id,
+                ContentUploadClaim.inclusion_pending.is_(True),
+            )
+            .order_by(ContentUploadClaim.user_id)
+        )
+        if claim_id is not None:
+            statement = statement.where(ContentUploadClaim.id == claim_id)
+        users = []
+        for claim in await db.scalars(with_for_update_if_supported(statement, db)):
+            await include_verified_item(db, user_id=claim.user_id, item_id=item.id)
+            claim.inclusion_pending = False
+            users.append(claim.user_id)
+        return users
+
+    async def _include_ready_claim(self, db, asset, item, claim) -> None:
+        if asset.status != "ready":
+            return
+        if item is None or item.status != "active":
+            raise ContentUploadModuleError(
+                code="content_upload.index_failed",
+                status_code=503,
+                safe_message="This content is not available right now.",
+                retryable=True,
+            )
+        await self._include_pending(db, asset, item, claim_id=claim.id)
+
     async def _receive_to_staging(self, source: Any, *, token: str) -> StagedUpload:
         task = asyncio.create_task(
             asyncio.to_thread(
@@ -598,6 +677,9 @@ class ContentUploadModule:
                 raise
         elif outcome.reused and staged_path is not None:
             await _run_blocking_to_completion(self._store.delete_staged, staged_path)
+
+        if outcome.asset_status == "ready":
+            await _invalidate_content_users([str(user_id)])
 
         log_event(
             logger,
@@ -1723,6 +1805,8 @@ class ContentUploadModule:
                 phase = "indexing"
                 await self._resume_audiobook_indexing(outcome.asset_id, published)
             else:
+                if outcome.asset_status == "ready":
+                    await _invalidate_content_users([session_user_id])
                 await self._link_session(str(session_id), outcome.claim_id)
 
             await _run_blocking_to_completion(
@@ -1805,15 +1889,16 @@ class ContentUploadModule:
     ) -> _AudiobookClaimOutcome:
         candidate_asset_id = str(uuid4())
         for _attempt in range(3):
-            async with open_async_session(self._session_factory) as db:
+            async with self._write_session() as db:
                 try:
                     upload_session = await db.get(ContentUploadSession, str(session_id))
                     if upload_session is None or upload_session.status != "finalizing":
                         raise self._session_not_found()
-                    asset = await db.scalar(
-                        select(ContentUploadAsset).where(
-                            ContentUploadAsset.sha256 == fingerprint
-                        )
+                    asset, item = await self._lock_identity_asset(
+                        db,
+                        kind="audiobook",
+                        format_name="audiobook",
+                        fingerprint=fingerprint,
                     )
                     created_asset = asset is None
                     if asset is None:
@@ -1876,8 +1961,13 @@ class ContentUploadModule:
                         )
                         db.add(claim)
                         await db.flush()
+                    # Recovery of the same finalizing intake must not create a
+                    # new inclusion after its earlier intent was consumed/removed.
+                    if upload_session.claim_id is None:
+                        claim.inclusion_pending = True
                     upload_session.claim_id = claim.id
                     upload_session.updated_at = utc_now()
+                    await self._include_ready_claim(db, asset, item, claim)
                     await db.commit()
                     return _AudiobookClaimOutcome(
                         asset_id=asset.id,
@@ -1886,7 +1976,7 @@ class ContentUploadModule:
                         reused=not created_asset,
                         should_publish=should_publish,
                     )
-                except IntegrityError:
+                except (IntegrityError, _UploadIdentityChanged):
                     await db.rollback()
                     continue
         raise ContentUploadModuleError(
@@ -2007,9 +2097,7 @@ class ContentUploadModule:
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
             return False
 
-        invalidation_user_ids: list[str] = []
-        transition_to_ready = False
-        async with open_async_session(self._session_factory) as db:
+        async with self._write_session() as db:
             asset = await db.get(ContentUploadAsset, str(asset_id))
             if asset is None or asset.status in {"removing", "removed"}:
                 return False
@@ -2025,7 +2113,15 @@ class ContentUploadModule:
                 .where(SourceItem.source_db_id == source.id)
                 .where(SourceItem.item_id == f"managed-{asset_id}")
             )
-            if item is None or item.checksum != fingerprint:
+            if item is None:
+                return False
+            item = await lock_imported_item(db, item.id)
+            asset = await self._lock_asset(db, str(asset_id))
+            if (
+                asset is None
+                or asset.status in {"removing", "removed", "failed"}
+                or item.checksum != fingerprint
+            ):
                 return False
             detail = item.detail_json if isinstance(item.detail_json, dict) else {}
             if detail.get("index_status") != "indexed":
@@ -2040,18 +2136,6 @@ class ContentUploadModule:
             )
             if unit_count != expected_track_count:
                 return False
-            transition_to_ready = asset.status != "ready"
-            if transition_to_ready:
-                invalidation_user_ids = [
-                    str(value)
-                    for value in (
-                        await db.scalars(
-                            select(ContentUploadClaim.user_id).where(
-                                ContentUploadClaim.asset_id == str(asset_id)
-                            )
-                        )
-                    ).all()
-                ]
             item.status = "active"
             item.updated_at = utc_now()
             await db.execute(
@@ -2061,22 +2145,14 @@ class ContentUploadModule:
             )
             asset.source_item_id = item.id
             asset.public_title = asset.public_title or item.title
-            asset.updated_at = utc_now()
-            await db.commit()
-
-        if not transition_to_ready:
-            return True
-        await _invalidate_content_users(invalidation_user_ids)
-        async with open_async_session(self._session_factory) as db:
-            asset = await db.get(ContentUploadAsset, str(asset_id))
-            if asset is None or asset.status in {"removing", "removed"}:
-                return False
             asset.status = "ready"
             asset.error_code = None
             asset.error_retryable = False
             asset.processing_started_at = None
             asset.updated_at = utc_now()
+            users = await self._include_pending(db, asset, item)
             await db.commit()
+        await _invalidate_content_users(users)
         return True
 
     async def _discard_failed_audiobook_publication(
@@ -2120,12 +2196,13 @@ class ContentUploadModule:
         original_filename: str,
     ) -> _ClaimOutcome:
         for _attempt in range(3):
-            async with open_async_session(self._session_factory) as db:
+            async with self._write_session() as db:
                 try:
-                    asset = await db.scalar(
-                        select(ContentUploadAsset).where(
-                            ContentUploadAsset.sha256 == sha256
-                        )
+                    asset, item = await self._lock_identity_asset(
+                        db,
+                        kind="reading",
+                        format_name=format_name,
+                        fingerprint=sha256,
                     )
                     created_asset = asset is None
                     if asset is None:
@@ -2172,7 +2249,9 @@ class ContentUploadModule:
                         )
                         db.add(claim)
                         await db.flush()
+                    claim.inclusion_pending = True
                     retry_existing = not created_asset and asset.status == "failed"
+                    await self._include_ready_claim(db, asset, item, claim)
                     await db.commit()
                     return _ClaimOutcome(
                         asset_id=asset.id,
@@ -2182,7 +2261,7 @@ class ContentUploadModule:
                         should_process=created_asset,
                         retry_existing=retry_existing,
                     )
-                except IntegrityError:
+                except (IntegrityError, _UploadIdentityChanged):
                     await db.rollback()
                     continue
         raise ContentUploadModuleError(
@@ -2553,14 +2632,16 @@ class ContentUploadModule:
         return await self._find_managed_source_item(db, asset)
 
     async def _complete_if_indexed(self, asset_id: str) -> bool:
-        invalidation_user_ids: list[str] = []
-        transition_to_ready = False
-        async with open_async_session(self._session_factory) as db:
+        async with self._write_session() as db:
             asset = await db.get(ContentUploadAsset, asset_id)
             if asset is None or asset.status in {"removing", "removed"}:
                 return False
             item = await self._find_managed_source_item(db, asset)
             if item is None:
+                return False
+            item = await lock_imported_item(db, item.id)
+            asset = await self._lock_asset(db, asset_id)
+            if asset is None or asset.status in {"removing", "removed", "failed"}:
                 return False
             detail = item.detail_json if isinstance(item.detail_json, dict) else {}
             if detail.get("index_status") != "indexed":
@@ -2588,42 +2669,20 @@ class ContentUploadModule:
             ):
                 return False
 
-            transition_to_ready = asset.status != "ready"
-            if transition_to_ready:
-                invalidation_user_ids = [
-                    str(user_id)
-                    for user_id in (
-                        await db.scalars(
-                            select(ContentUploadClaim.user_id).where(
-                                ContentUploadClaim.asset_id == asset_id
-                            )
-                        )
-                    ).all()
-                ]
             item.status = "active"
             item.updated_at = utc_now()
             asset.source_item_id = item.id
             asset.public_title = asset.public_title or item.title
-            asset.updated_at = utc_now()
-            await db.commit()
-
-        if not transition_to_ready:
-            return True
-
-        # Retire the claimant's pre-activation source summary before `ready`
-        # becomes observable to polling clients and triggers their shelf refresh.
-        await _invalidate_content_users(invalidation_user_ids)
-
-        async with open_async_session(self._session_factory) as db:
-            asset = await db.get(ContentUploadAsset, asset_id)
-            if asset is None or asset.status in {"removing", "removed"}:
-                return False
             asset.status = "ready"
             asset.error_code = None
             asset.error_retryable = False
             asset.processing_started_at = None
             asset.updated_at = utc_now()
+            users = await self._include_pending(db, asset, item)
             await db.commit()
+        # Live membership is part of every shelf/summary cache key, so there is
+        # no stale-permission window between this commit and local invalidation.
+        await _invalidate_content_users(users)
         return True
 
     async def _file_matches_asset(
@@ -2729,6 +2788,13 @@ class ContentUploadModule:
                 item.status = "inactive"
                 item.updated_at = utc_now()
                 asset.source_item_id = item.id
+            await db.execute(
+                update(ContentUploadClaim)
+                .where(
+                    ContentUploadClaim.asset_id == asset_id,
+                )
+                .values(inclusion_pending=False)
+            )
             asset.status = "removing"
             asset.error_code = None
             asset.error_retryable = False
@@ -2831,6 +2897,13 @@ class ContentUploadModule:
                 item.status = "failed"
                 item.updated_at = utc_now()
                 asset.source_item_id = item.id
+            await db.execute(
+                update(ContentUploadClaim)
+                .where(
+                    ContentUploadClaim.asset_id == asset_id,
+                )
+                .values(inclusion_pending=False)
+            )
             asset.status = "failed"
             asset.storage_rel_path = None
             asset.error_code = error_code

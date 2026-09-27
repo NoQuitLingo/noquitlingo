@@ -114,8 +114,12 @@ def test_retirement_is_after_backfill_and_does_not_guess_one_owner(dialect):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail_after_drop", [False, True])
 async def test_full_desktop_conversion_failure_rolls_back_ownership_and_reopens(
-    tmp_path, fail_after_drop
+    tmp_path, fail_after_drop, monkeypatch
 ):
+    # This historical miniature schema qualifies revision 14, not later domains.
+    monkeypatch.setattr(
+        local_schema, "LOCAL_SCHEMA_REVISIONS", local_schema.LOCAL_SCHEMA_REVISIONS[:14]
+    )
     url = f"sqlite+aiosqlite:///{tmp_path / 'conversion.db'}"
     engine = create_async_engine(url)
     install_sqlite_pragmas(engine, database_url=url)

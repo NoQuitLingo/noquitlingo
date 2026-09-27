@@ -12,7 +12,7 @@ from app.models.content.content_upload_schemas import (
     ContentUploadSessionCreate,
     ContentUploadSessionFileCreate,
 )
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit, LibraryEntry
 from app.services.content.audiobook.audiobook_content_indexer import (
     BUILTIN_AUDIOBOOK_SOURCE_ID,
 )
@@ -164,6 +164,69 @@ async def test_resumable_audiobook_session_commits_offsets_and_becomes_ready(tmp
         assert published is not None
         manifest = json.loads(published.file_path.read_text(encoding="utf-8"))
         assert manifest["book_id"] == f"managed-{completed.upload.asset_id}"
+    finally:
+        await module.shutdown()
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_audio_intakes_include_separately_and_replayed_completion_does_not_revive(
+    tmp_path,
+):
+    from app.services.content.core.library_entries import remove_library_entry
+
+    runtime = await create_content_upload_runtime(tmp_path)
+    module = runtime.module(
+        schedule_background=False, audiobook_index_runner=_index_runner(runtime)
+    )
+    payload = _pcm_wav_bytes()
+
+    async def upload(user):
+        created = await module.create_session(
+            user_id=user, request=_create_request("fixture.wav", len(payload))
+        )
+        await module.append_session_chunk(
+            user_id=user,
+            session_id=created.session_id,
+            file_id=created.files[0].file_id,
+            offset=0,
+            payload=payload,
+        )
+        await module.complete_session(user_id=user, session_id=created.session_id)
+        await module._finalize_session(created.session_id)
+        return await module.get_session(user_id=user, session_id=created.session_id)
+
+    try:
+        alice = await upload("alice")
+        bob = await upload("bob")
+        assert alice.upload.asset_id == bob.upload.asset_id
+        async with runtime.session_factory() as db:
+            assert set(await db.scalars(select(LibraryEntry.user_id))) == {
+                "alice",
+                "bob",
+            }
+            item_id = await db.scalar(select(SourceItem.id))
+            await remove_library_entry(db, user_id="alice", item_id=item_id)
+            await db.commit()
+        repeated = await module.complete_session(
+            user_id="alice", session_id=alice.session_id
+        )
+        assert repeated.status == "linked"
+        assert await module._complete_audiobook_if_indexed(alice.upload.asset_id)
+        async with runtime.session_factory() as db:
+            assert (
+                await db.scalar(
+                    select(LibraryEntry.status).where(LibraryEntry.user_id == "alice")
+                )
+                == "removed"
+            )
+        revived = await upload("alice")
+        assert revived.upload.upload_id == alice.upload.upload_id
+        async with runtime.session_factory() as db:
+            assert list(await db.scalars(select(LibraryEntry.status))) == [
+                "active",
+                "active",
+            ]
     finally:
         await module.shutdown()
         await runtime.close()

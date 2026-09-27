@@ -469,7 +469,9 @@ async def test_successful_processing_requires_exact_indexed_item(
     assert result.title == "Public Book Title"
     assert result.item_id == "managed-book"
     assert result.source_item_id is not None
-    assert invalidation_observations == [("account-1", "indexing")]
+    # Readiness and private inclusion commit atomically; live membership cache
+    # keys prevent the previous shelf projection from surviving that commit.
+    assert invalidation_observations == [("account-1", "ready")]
     assert not store.staged_path(accepted.asset_id).exists()
     assert len(list(store.managed_root.rglob("content.epub"))) == 1
     assert publication_capacity_checks == [

@@ -49,7 +49,7 @@ CONTENT_UPLOAD_INPUT_KINDS = ("file", "zip", "folder")
 
 
 class ContentUploadAsset(Base):
-    """Canonical managed bytes shared by one or more uploader claims."""
+    """Canonical domain/package identity, separate from globally shared bytes."""
 
     __tablename__ = "content_upload_assets"
     __table_args__ = (
@@ -71,8 +71,10 @@ class ContentUploadAsset(Base):
             name="ck_content_upload_assets_positive_size",
         ),
         UniqueConstraint(
+            "content_kind",
+            "format",
             "sha256",
-            name="uq_content_upload_assets_sha256",
+            name="uq_content_upload_assets_domain_fingerprint",
         ),
         UniqueConstraint(
             "storage_rel_path",
@@ -171,6 +173,11 @@ class ContentUploadClaim(Base):
     )
     user_id: Mapped[str] = mapped_column(Text, nullable=False)
     original_filename: Mapped[str] = mapped_column(String(260), nullable=False)
+    # Set only by a newly server-received intake; atomically consumed on inclusion.
+    # Retained claim history alone never revives a removed Library Entry.
+    inclusion_pending: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     created_at: Mapped[datetime] = mapped_column(
         AppDateTime,
         nullable=False,

@@ -7,8 +7,8 @@ description: Use when changing or operating authenticated Reading or audiobook i
 
 ## Contract
 
-The upload API imports learning content into the shared Reading and Audiobook
-libraries. It is not a generic file store and does not provide an original-file
+The upload API imports learning content into private Reading and Audiobook
+Library Entries over shared canonical content. It is not a generic file store and does not provide an original-file
 download API.
 
 - Reading accepts EPUB, PDF, and DRM-free MOBI/AZW/AZW3 through the existing
@@ -18,11 +18,21 @@ download API.
   audio and ZIP, not folder selection.
 - Any authenticated account, including the trusted Desktop Local profile, may
   upload.
-- Ready content is shared with authenticated users through
-  `builtin:reading:local` or `builtin:audiobook:local`.
-- Reading deduplicates exact file SHA-256. Audiobooks use a versioned package
-  fingerprint over normalized accepted paths and bytes, so equivalent folder
-  and ZIP packages converge. Each uploader retains a private claim and name.
+- Ready content requires the account's active Library Entry through
+  `builtin:reading:local` or `builtin:audiobook:local`. Upload claims are private
+  attribution, not standing permission.
+- Reading deduplicates exact file SHA-256 within its domain and format.
+  Audiobooks use a versioned package fingerprint over normalized accepted paths
+  and bytes, so equivalent folder and ZIP packages converge. The unique upload
+  identity is `(content_kind, format, sha256)`, not a cross-domain bare hash.
+  Byte-object deduplication is a separate managed-storage concern.
+- Newly received intake records an internal pending inclusion on its claim;
+  activation consumes it with readiness and the Library Entry in one transaction.
+  A ready duplicate includes only that requesting account. Replay/recovery never
+  grants access from historical claims or revives a removed entry. Terminal
+  failure clears pending inclusion; a new server-received intake is required.
+  Audiobook session replay retains the original intent rather than creating one
+  again. No pending intentions are inferred from old rows during migration.
 - Changed accepted paths or bytes create a new immutable asset.
 - Only an admin or the trusted Desktop Local profile may remove an asset.
 - The supported runtime is one App process. Admission and rate counters are
@@ -176,8 +186,15 @@ Persistence is split deliberately:
 - `content_upload_sessions` and `content_upload_session_files` own private,
   incomplete resumable intake and committed offsets;
 - `content_upload_assets` owns canonical identity, content kind, and lifecycle;
-- `content_upload_claims` owns private uploader attribution and name;
+- `content_upload_claims` owns private uploader attribution/name and an internal,
+  one-use pending inclusion from verified intake, never a permanent access grant;
+- `library_entries` owns current account inclusion/removal;
 - `source_items` / `source_item_units` remain the shared content index.
+
+Asset readiness and inclusion lock the stable item before the asset/claims.
+Provider/validation/index waits never cross this transaction. Domain identity and
+pending-intent conversion is Alembic `d7a0b3c5e869` / Desktop ledger 15; existing
+claims start with no pending intent and existing entries/history remain intact.
 
 `ContentUploadModule` depends on the `ContentUploadStore` interface in
 `app/services/content/upload/store.py`. The only production adapter today is
@@ -230,9 +247,11 @@ controls above tab/player chrome. The Library tab remains stable while work is
 active and shows attention only for unresolved failures. Do not turn each chunk
 or poll update into a toast.
 
-The backend retires content/source-summary caches only after the indexed item is
-active and before upload status becomes `ready`. Keep that ordering so client
-completion refresh cannot race a stale pre-activation source count.
+The backend commits indexed readiness and private inclusion atomically, then
+invalidates account projections. Shelf/summary/Continue cache reads include live
+durable membership on every request, so the old pre-activation projection cannot
+survive the commit even before another process receives cache invalidation.
+Do not replace this rule with cached permission or grant from historical claims.
 
 Use the Storybook groups `Patterns/Web/Content Upload` and
 `Patterns/Mobile/Content Upload` to review every upload presentation state:

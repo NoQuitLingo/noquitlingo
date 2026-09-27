@@ -61,6 +61,16 @@ production changes. A structural downgrade cannot collapse multiple or removed
 entries into one owner; recover coordinated data from the verified backup rather
 than guessing an account.
 
+### Upload domain identity and inclusion intent
+
+`d7a0b3c5e869` / Desktop revision 15 replaces bare-hash upload uniqueness with
+`(content_kind, format, sha256)`. Package identity is not byte-object identity.
+Existing claims receive `inclusion_pending=false`; historical attribution cannot
+silently revive a removed entry. The conversion preserves child claim/session
+links, entries and content/history IDs. A downgrade refuses cross-domain equal
+hashes rather than merging or deleting distinct content; use coordinated backup
+recovery if the older schema cannot represent the data.
+
 ## Common Issues
 
 ## Desktop Local-Only SQLite
@@ -124,6 +134,13 @@ reconstructed by relabeling every historical value.
   changing a Python version string alone is not evidence of the bundled library.
   Never silently downgrade a busy existing WAL database: configuration failure
   prevents that connection from being used.
+- Startup table-replacement migrations use `sqlite_schema_transaction`, not a
+  business session. It holds the exclusive connection, disables foreign-key
+  enforcement before BEGIN (SQLite DROP TABLE would otherwise cascade), validates
+  all references before commit, and restores/verifies enforcement before returning
+  the connection. Failure/cancellation rolls back; interrupted restoration is
+  drained or the connection is invalidated. Never use this owner for application
+  writes or issue a no-op `PRAGMA foreign_keys=OFF` inside a transaction.
 - Local migrations have an ordered immutable ledger, distinct from the legacy
   human-readable schema marker. Baseline and legacy-review conversions commit
   with their ledger rows; failures roll back schema/data/version together. A

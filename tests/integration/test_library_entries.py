@@ -153,6 +153,21 @@ async def test_real_nonempty_migration(library_database):
 
 
 @pytest.mark.asyncio
+async def test_nonempty_upload_identity_conversion(library_database):
+    from app.db.sqlite_schema_transaction import sqlite_schema_transaction
+    from tests.test_upload_identity_migration import exercise_conversion
+
+    engine, _ = library_database
+    owner = (
+        sqlite_schema_transaction(engine)
+        if engine.dialect.name == "sqlite"
+        else engine.begin()
+    )
+    async with owner as conn:
+        await conn.run_sync(exercise_conversion)
+
+
+@pytest.mark.asyncio
 async def test_complete_owner_to_entry_schema_conversion(library_database):
     from tests.test_library_owner_retirement import exercise_owner_conversion
 
@@ -872,6 +887,126 @@ async def test_audiobook_final_publication_rechecks_after_withdrawal_lock_wait(
             await asyncio.gather(task, return_exceptions=True)
         staged.unlink(missing_ok=True)
         await accepted.reservation.release()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_verified_intakes_share_identity_not_private_membership(
+    library_database,
+    tmp_path,
+):
+    from app.config import settings
+    from app.models.content.content_upload_orm import (
+        ContentUploadAsset,
+        ContentUploadClaim,
+    )
+    from app.services.content.core.resource_paths import ContentResourcePaths
+    from app.services.content.upload.module import ContentUploadModule
+    from app.services.content.upload.store import FilesystemContentUploadStore
+    from tests.helpers.content_upload_fixtures import memory_upload
+
+    engine, sessions = library_database
+    async with engine.begin() as conn:
+        for model in (
+            ContentSource,
+            SourceItem,
+            SourceItemUnit,
+            LibraryEntry,
+            ContentUploadAsset,
+            ContentUploadClaim,
+        ):
+            await conn.run_sync(model.__table__.create)
+    store = FilesystemContentUploadStore(
+        ContentResourcePaths.from_root(tmp_path / "content")
+    )
+    config = settings.model_copy(update={"CONTENT_UPLOAD_MIN_FREE_BYTES": 0})
+    owners = [
+        ContentUploadModule(
+            session_factory=sessions,
+            store=store,
+            config=config,
+            schedule_background=False,
+        )
+        for _ in range(2)
+    ]
+    alice, bob = await asyncio.gather(
+        *[
+            owner.accept(
+                user_id=user,
+                upload=memory_upload("book.epub", b"identical validated input"),
+            )
+            for owner, user in zip(owners, ("alice", "bob"))
+        ]
+    )
+    assert alice.asset_id == bob.asset_id
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(LibraryEntry)) == 0
+        asset = await db.get(ContentUploadAsset, alice.asset_id)
+        source = ContentSource(
+            source_id="builtin:reading:local",
+            source_type="reading",
+            title="Books",
+            status="active",
+        )
+        db.add(source)
+        await db.flush()
+        item = SourceItem(
+            source_db_id=source.id,
+            item_id="stable",
+            title="Book",
+            item_type="book",
+            status="processing",
+            checksum=f"sha256:{asset.sha256}",
+            active_epub_artifact_key="verified-artifact",
+            detail_json={
+                "source_format": "epub",
+                "index_status": "indexed",
+                "library_rel_path": store.expected_storage_rel_path(
+                    sha256=asset.sha256, format_name="epub"
+                ),
+            },
+        )
+        db.add(item)
+        await db.flush()
+        db.add(
+            SourceItemUnit(
+                source_item_id=item.id,
+                source_id="epub:stable:0",
+                source_type="epub",
+                unit_index=0,
+                title="Chapter",
+                progress_unit="sentence",
+                status="active",
+            )
+        )
+        asset.status = "indexing"
+        await db.commit()
+        item_id = item.id
+    assert all(
+        await asyncio.gather(
+            *(owner._complete_if_indexed(alice.asset_id) for owner in owners)
+        )
+    )
+    async with sessions() as db:
+        assert set(await db.scalars(select(LibraryEntry.user_id))) == {"alice", "bob"}
+        assert not any(await db.scalars(select(ContentUploadClaim.inclusion_pending)))
+        await remove_library_entry(db, user_id="alice", item_id=item_id)
+        await db.commit()
+    assert await owners[0]._complete_if_indexed(alice.asset_id)
+    async with sessions() as db:
+        assert not await db.scalar(
+            select(active_library_entry_clause("alice", item_id=item_id))
+        )
+        assert await db.scalar(
+            select(active_library_entry_clause("bob", item_id=item_id))
+        )
+    revived = await owners[1].accept(
+        user_id="alice", upload=memory_upload("book.epub", b"identical validated input")
+    )
+    assert revived.status == "ready"
+    async with sessions() as db:
+        assert await db.scalar(
+            select(active_library_entry_clause("alice", item_id=item_id))
+        )
 
 
 @pytest.mark.asyncio

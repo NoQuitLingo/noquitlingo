@@ -11,6 +11,7 @@ from sqlalchemy import text
 
 from app.core.datetime_utils import utc_now
 from app.db.capabilities import dialect_name_from_url
+from app.db.sqlite_schema_transaction import sqlite_schema_transaction
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (12, "private-library-entries-v1"),
     (13, "content-publication-maps-v1"),
     (14, "retire-preparatory-content-owner-v1"),
+    (15, "private-upload-intent-and-domain-identity-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -766,7 +768,7 @@ async def ensure_local_sqlite_schema(
 
     applied = []
     runtime = {}
-    async with engine.begin() as conn:
+    async with sqlite_schema_transaction(engine) as conn:
         runtime = conn.info.get("sqlite_runtime", {})
         # The begin hook acquires the writer before observing version state;
         # another connection cannot race a partially applied migration.
@@ -1074,6 +1076,10 @@ async def ensure_local_sqlite_schema(
                     await conn.execute(
                         text("ALTER TABLE source_items DROP COLUMN owner_user_id")
                     )
+            elif revision == 15:
+                from app.db.upload_identity_v1 import upgrade_upload_identity_v1
+
+                await conn.run_sync(upgrade_upload_identity_v1)
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(
