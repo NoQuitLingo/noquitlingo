@@ -31,8 +31,7 @@ LumoraLingo is an AI-powered English learning platform with hybrid dictionaries,
 - Preserve user changes in a dirty worktree. Never revert unrelated edits without explicit instruction.
 - Keep `AGENTS.md` concise. Prefer playbook updates for detailed procedures.
 - Keep repository-pinned Prettier/Ruff output within the intended file scope; do not revert it as unrelated or rerun checks solely for formatting-only changes.
-- Balance between abstraction and over-engineering. Do not over-engineering!
-- **Do not follow tdd rigidly, you can write test after part of the plan is implemented, this is more efficient than small incremental red-green cycles.**
+- Prefer pragmatic abstractions and do not over-engineering! tests need not follow rigid red-green cycles.
 
 ## Common Commands
 
@@ -179,38 +178,32 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 
 ## System Ownership Map
 
-- Dictionary: runtime/resource discovery in `app/services/dictionary/resource_service.py`; source-specific parsed lookups through `app/services/dictionary/query_service.py`; compatibility route `POST /api/dictionary/lookup` stays thin. See `docs/playbooks/dictionary-runtime.md`.
-- Content protocol: stable endpoints are `/api/content/catalog/{source_type}`, `/units`, `/bundle`, `/asset`, and `/player/{source_type}/{content_id}`. See `docs/playbooks/content-protocol-epub.md`.
-- Content upload: authenticated learning-content imports are owned by `app/services/content/upload/`; `ContentUploadModule` crosses the `ContentUploadStore` seam (filesystem is the only current adapter), canonical assets are shared through `builtin:reading:local`, and uploader claims remain private. See `docs/playbooks/content-upload.md`.
-- Content notes: reading notes use the versioned `content_notes` module, typed sentence/text-range locators, optimistic concurrency, and fail-closed EPUB locator migration; PDF highlights remain separate. See `docs/playbooks/content-notes.md`.
-- Content OCR: provider selection, PaddleOCR-VL dependencies, packaged desktop behavior, CLI/Docker/self-hosted boundaries live in `docs/playbooks/content-ocr-runtime.md`.
-- Context-aware image generation: visual-aid decisions use Zhipu GLM-Image through `app/services/ai_tools/image_generation.py`, gated by `ENABLE_IMAGE_GENERATION`. See `docs/playbooks/context-aware-image-generation.md`.
-- Contextual lookup: frozen scene sessions, stateless follow-up streaming, licensed dictionary evidence, and Web/Mobile conversation parity live in `docs/playbooks/contextual-lookup.md`.
-- Source library: `/api/content/source-summary`, source item open, and persistent content index use `content_sources`, `source_items`, and `source_item_units`; scanner-managed Reading files are shared across authenticated users, while plain text and learning state remain user-private. Legacy source downloads and content-source subscriptions are removed. See `docs/playbooks/content-source-subscriptions-v1.md`.
-- Podcast: progress authority is `podcast_episode_progress`; session v2 ingest is ordered by token plus `seq`; web normal and intensive playback share `PodcastSessionTracker`. See `docs/playbooks/podcast-system-runtime.md`.
-- Audiobook: `content_progress_cursors` is the canonical progress record; casual and timeline modes share one resume cursor plus `last_mode`. See `docs/playbooks/audiobook-system.md`.
-- EPUB: provider parsing is spine-first through OPF; official TOC ranges merge converter-created spine continuations; assets resolve by normalized manifest href; new progress writes should include typed locator data. See `docs/playbooks/content-protocol-epub.md`.
-- PDF: exact indexed revisions bind bundles and assets; the worker is bundled; only backend-attested flat or bounded hierarchical page trees use the patched PDF.js fast path; full page images and versioned thumbnails remain separate assets. See `docs/playbooks/pdf-runtime.md`.
-- Comic: ZIP/CBZ, CBR/RAR through a bounded 7-Zip-style backend, and image-page EPUB under `library/comics` are supported; do not add 7z/PDF/MOBI/OCR without dependency and threat-model review. `ComicManifest` is the source of truth, and clients treat page assets as opaque `pages/{index}` paths. See `docs/playbooks/comic-content-protocol.md`.
-- Current Activity Context: running V1 exposes one `ongoing + recent` Consumer read model projected by per-domain owners. `ongoing` retains primary/companion roles; `recent` contains typed Actions and deterministic Patterns, while confirmed Facts stay internal. The Inspector defaults to “正在进行 / 刚刚发生”, and technical roles/types/payloads stay in Advanced diagnostics. Import only from `@lumoralingo/shared/current-activity`; legacy Learning Context/Event/Signal/Activity Behavior paths are removed. See `docs/plans/2026-08-24-current-activity-context-architecture.md`.
-- Analytics: factual learning behavior persists in `user_action_events`; ingestion/query logic stays separate from debug logging, and Web/Mobile persistence boundaries strip learning content, provider/backend messages, and secrets. See `docs/playbooks/analytics-tracking.md`.
-- Observability: production backend logs are structured stdout with request-ID correlation and container rotation. `logs/unified.log` is only the development frontend bridge and is never a backend or production sink; never commit it. See `docs/playbooks/log-bridge.md`.
+- [Dictionary](docs/playbooks/dictionary-runtime.md): `app/services/dictionary/resource_service.py` discovers resources; `query_service.py` owns parsed lookups. Keep the API route thin.
+- [Content protocol](docs/playbooks/content-protocol-epub.md): `/api/content/*` serves catalogs, units, bundles, assets, and players.
+- [Content upload](docs/playbooks/content-upload.md): `app/services/content/upload/` owns imports behind `ContentUploadStore`; uploader claims stay private.
+- [Content notes](docs/playbooks/content-notes.md): `content_notes` owns versioned Reading notes; PDF highlights stay separate.
+- [Content OCR](docs/playbooks/content-ocr-runtime.md): `app/services/content/ocr/` owns provider selection and scans.
+- [Context-aware image generation](docs/playbooks/context-aware-image-generation.md): visual aids go through `app/services/ai_tools/image_generation.py`, gated by `ENABLE_IMAGE_GENERATION`.
+- [Contextual lookup](docs/playbooks/contextual-lookup.md): `packages/shared/src/contextualLookup/` owns frozen sessions; `app/services/learning/contextual_lookup_service.py` owns follow-ups.
+- [Source library](docs/playbooks/content-source-subscriptions-v1.md): `content_sources`/`source_items`/`source_item_units` index sources; scanner-managed Reading files are shared, but plain text and learning state are private.
+- [Podcast](docs/playbooks/podcast-system-runtime.md): `podcast_episode_progress` owns progress; Web modes share `PodcastSessionTracker`.
+- [Audiobook](docs/playbooks/audiobook-system.md): `content_progress_cursors` owns the resume cursor across casual/timeline modes.
+- [EPUB](docs/playbooks/content-protocol-epub.md): OPF spine drives parsing; progress uses typed locators.
+- [PDF](docs/playbooks/pdf-runtime.md): indexed revisions bind bundles/assets; the PDF.js fast path requires backend-attested page trees.
+- [Comic](docs/playbooks/comic-content-protocol.md): `ComicManifest` owns pages; clients treat `pages/{index}` as opaque. New formats require dependency and threat-model review.
+- [Current Activity Context](docs/plans/2026-08-24-current-activity-context-architecture.md): per-domain owners project `ongoing + recent`; import only from `@lumoralingo/shared/current-activity`.
+- [Analytics](docs/playbooks/analytics-tracking.md): `user_action_events` stores factual behavior; client persistence excludes learning content, provider messages, and secrets.
+- [Observability](docs/playbooks/log-bridge.md): production backend logs use structured stdout; `logs/unified.log` is a dev-only frontend bridge and must not be committed.
 
 ## Operational Pitfalls
 
-- Self-host production is an internal manifest-driven single-host runtime: build App/Gateway locally, transfer one optional Docker image archive plus the Release descriptor, and install/update only through `lumora`. Ordinary deployment does not run a DIND smoke or require a clean worktree. See `docs/playbooks/self-host-release.md`.
-- Self-host HTTPS is optional: `USE_HTTPS=true` makes `lumora` include `compose.https.yml`; Gateway terminates TLS and user-owned certificates stay read-only under `TLS_CERTS_PATH`.
-- Self-host `lumora rollback` targets only local `previous`; same-revision rollback switches images directly, while cross-revision rollback creates a safety backup and runs Alembic downgrade. It never lowers the active PostgreSQL image.
-- In Self-host env files, wrap CORS/WS JSON arrays and secrets containing `$`, `#`, or spaces in outer single quotes so Compose preserves literal values. After editing `shared/.env`, recreate the affected service with `lumora compose up`; `docker restart` does not reload container environment.
-- Self-host App Releases contain only manifest/bootstrap metadata. The versioned host Runtime is independent, and persistent data defaults under `/opt/lumoralingo/shared/{data,cache,backups}`.
+- Use `lumora` to install, update, or roll back the internal single-host runtime. Rollback targets local `previous` and never downgrades the active PostgreSQL image. See `docs/playbooks/self-host-release.md`.
+- In Self-host env files, use outer single quotes for CORS/WS JSON arrays and secrets containing `$`, `#`, or spaces; recreate affected services after editing `shared/.env` rather than using `docker restart`. See `docs/playbooks/environment-configuration.md`.
 - Bump `deploy/self-host/runtime-version` whenever installed `lumora`, Compose, environment template, or backup Runtime behavior changes; installed Runtime versions are immutable.
 - Production Docker images use Debian `p7zip-full` for Visual Reading CBR/RAR support; keep final-image probes checking both `Rar` and `Rar5` support.
-- Web fullscreen pages using `AppTopNav` should use `h-safe-viewport + flex` outside and an internal `flex-1 min-h-0 overflow-y-auto overscroll-y-contain` scroll region. See `docs/playbooks/mobile-viewport-pitfalls.md`.
-- On mobile browsers, `min-h-screen` can override `h-dvh`; fullscreen learning pages often need internal scroll isolation or a fixed root container.
-- If an Android emulator/dev client wedges after it was running, close both and restart before assuming code changed. On Linux, an immediate Argent `boot-device` `SIGABRT` before ADB registration means the emulator failed during host-side startup. Do not recreate the AVD at once; follow `docs/playbooks/local-environment-troubleshooting.md` to check the display setup, KVM, snapshot health, host memory, and verbose emulator logs.
+- Web fullscreen layouts need viewport-safe sizing and isolated internal scrolling; do not pair `min-h-screen` with `h-dvh`. See `docs/playbooks/mobile-viewport-pitfalls.md`.
+- Restart a wedged Android emulator/dev client before blaming code. For failures before ADB registration, diagnose the host before recreating the AVD; see `docs/playbooks/local-environment-troubleshooting.md`.
 - Avoid `adb exec-out screencap -p > ...` in automated agent flows unless the user explicitly asks for screenshots; prefer logcat/text verification.
-- If podcast download badge and list disagree, first verify offline scope source: active account backend origin and active-account token.
-- Collocation prompt/schema changes that need full re-detection should run `uv run python scripts/clear_collocation_cache.py --yes` and restart backend to clear in-memory cache.
 
 ## Playbook Index
 
