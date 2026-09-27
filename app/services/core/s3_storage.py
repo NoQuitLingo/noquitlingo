@@ -13,7 +13,8 @@ import os
 from pathlib import Path
 import re
 import tempfile
-from typing import TYPE_CHECKING, Any, Literal
+from threading import Lock
+from typing import TYPE_CHECKING, Any, Callable, Literal
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -198,11 +199,69 @@ def _cleanup_read(body: Any, temporary: Path | None = None) -> None:
         raise S3StorageError("storage.local_io_failed") from None
 
 
+class S3ObjectStream:
+    """One closeable, bounded-memory read of an exact receipt/range.
+
+    This is blocking, single-consumer IO. Closing waits for an outstanding read;
+    async owners must drain the worker before releasing the stream. Length is
+    checked at EOF; a range is not a whole-object checksum verification.
+    """
+
+    def __init__(self, body: Any, length: int, on_close: Callable[[], None]):
+        self.length = length
+        self._remaining = length
+        self._body = body
+        self._on_close = on_close
+        self._lock = Lock()
+        self._closed = False
+
+    def __enter__(self) -> S3ObjectStream:
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.close()
+
+    def read(self, size: int = _CHUNK_BYTES) -> bytes:
+        if type(size) is not int or not 1 <= size <= _MAX_RANGE_BYTES:
+            raise S3StorageError("storage.invalid_request")
+        with self._lock:
+            if self._closed:
+                raise S3StorageError("storage.closed")
+            try:
+                chunk = self._body.read(min(size, self._remaining + 1))
+                if (
+                    not isinstance(chunk, bytes)
+                    or len(chunk) > size
+                    or len(chunk) > self._remaining
+                    or (not chunk and self._remaining)
+                ):
+                    raise S3StorageError("storage.integrity_failed")
+                self._remaining -= len(chunk)
+                return chunk
+            except (BotoCoreError, ClientError) as exc:
+                raise _provider_error(exc) from None
+            except (OSError, ValueError):
+                raise S3StorageError("storage.unavailable", retryable=True) from None
+
+    def close(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            try:
+                _cleanup_read(self._body)
+            finally:
+                self._on_close()
+
+
 class S3ObjectStore:
     """A small immutable-object interface over S3-compatible providers."""
 
     def __init__(self, config: S3StorageConfig, *, client: Any = None):
         self.config = config
+        self._lifecycle_lock = Lock()
+        self._active_streams = 0
+        self._closed = False
         try:
             self._client = (
                 client
@@ -238,10 +297,20 @@ class S3ObjectStore:
         self.close()
 
     def close(self) -> None:
-        try:
-            self._client.close()
-        except (OSError, BotoCoreError):
-            raise S3StorageError("storage.unavailable", retryable=True) from None
+        with self._lifecycle_lock:
+            if self._closed:
+                return
+            if self._active_streams:
+                raise S3StorageError("storage.busy", retryable=True)
+            self._closed = True
+            try:
+                self._client.close()
+            except (OSError, BotoCoreError):
+                raise S3StorageError("storage.unavailable", retryable=True) from None
+
+    def _release_stream(self) -> None:
+        with self._lifecycle_lock:
+            self._active_streams -= 1
 
     @staticmethod
     def new_key(namespace: str) -> str:
@@ -375,36 +444,88 @@ class S3ObjectStore:
         finally:
             _cleanup_read(body, temporary)
 
+    def open_read(
+        self,
+        reference: S3ObjectReference,
+        *,
+        start: int | None = None,
+        end: int | None = None,
+    ) -> S3ObjectStream:
+        """Open one GET, with bounded reads but no limit on the total stream size.
+
+        The caller owns close, including disconnects. Whole reads use neither a
+        temporary file nor a full in-memory body. Explicit bounds are inclusive.
+        """
+        location = self._location(reference)
+        ranged = start is not None or end is not None
+        if ranged and (
+            type(start) is not int
+            or type(end) is not int
+            or not 0 <= start <= end < reference.size_bytes
+        ):
+            raise S3StorageError("storage.invalid_range")
+        length = end - start + 1 if ranged else reference.size_bytes
+        params = {**location, "IfMatch": reference.etag}
+        if ranged:
+            params["Range"] = f"bytes={start}-{end}"
+        with self._lifecycle_lock:
+            if self._closed:
+                raise S3StorageError("storage.closed")
+            self._active_streams += 1
+        body = None
+        transferred = False
+        try:
+            response = self._client.get_object(**params)
+            body = response["Body"]
+            if (
+                response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+                != (206 if ranged else 200)
+                or response.get("ContentLength") != length
+                or (
+                    ranged
+                    and response.get("ContentRange")
+                    != f"bytes {start}-{end}/{reference.size_bytes}"
+                )
+                or response.get("ContentEncoding") not in {None, "identity"}
+                or response.get("ETag", reference.etag) != reference.etag
+                or (
+                    reference.version_id is not None
+                    and response.get("VersionId", reference.version_id)
+                    != reference.version_id
+                )
+            ):
+                raise S3StorageError("storage.integrity_failed")
+            stream = S3ObjectStream(body, length, self._release_stream)
+            transferred = True
+            return stream
+        except (BotoCoreError, ClientError) as exc:
+            raise _provider_error(exc) from None
+        except OSError:
+            raise S3StorageError("storage.unavailable", retryable=True) from None
+        except (KeyError, TypeError, AttributeError):
+            raise S3StorageError("storage.invalid_response") from None
+        finally:
+            if not transferred:
+                try:
+                    _cleanup_read(body)
+                finally:
+                    self._release_stream()
+
     def read_range(
         self, reference: S3ObjectReference, *, start: int, end: int
     ) -> bytes:
-        location = self._location(reference)
-        length = end - start + 1
-        if not 0 <= start <= end < reference.size_bytes or length > _MAX_RANGE_BYTES:
+        if (
+            type(start) is not int
+            or type(end) is not int
+            or not 0 <= start <= end < reference.size_bytes
+            or end - start + 1 > _MAX_RANGE_BYTES
+        ):
             raise S3StorageError("storage.invalid_range")
-        body = None
-        try:
-            response = self._client.get_object(
-                **location, IfMatch=reference.etag, Range=f"bytes={start}-{end}"
-            )
-            body = response["Body"]
-            if (
-                response.get("ResponseMetadata", {}).get("HTTPStatusCode") != 206
-                or response.get("ContentRange")
-                != f"bytes {start}-{end}/{reference.size_bytes}"
-                or response.get("ContentLength") != length
-            ):
-                raise S3StorageError("storage.integrity_failed")
-            payload = body.read(length + 1)
-            if len(payload) != length:
-                raise S3StorageError("storage.integrity_failed")
-            return payload
-        except (BotoCoreError, ClientError) as exc:
-            raise _provider_error(exc) from None
-        except (KeyError, TypeError):
-            raise S3StorageError("storage.invalid_response") from None
-        finally:
-            _cleanup_read(body)
+        with self.open_read(reference, start=start, end=end) as stream:
+            payload = bytearray()
+            while chunk := stream.read():
+                payload.extend(chunk)
+            return bytes(payload)
 
     def presign_read(
         self,

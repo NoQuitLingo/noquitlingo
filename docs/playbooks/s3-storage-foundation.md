@@ -20,7 +20,8 @@ experiment reports are not implementation instructions.
 
 `app/services/core/s3_storage.py` owns explicit S3-compatible configuration,
 SigV4 client construction, streamed upload/download, bounded Range reads,
-short-lived signed GET/HEAD URLs, and exact-version deletion. Callers and tests
+closeable full/Range body streams, short-lived signed GET/HEAD URLs, and
+exact-version deletion. Callers and tests
 use `S3ObjectStore`; the injected SDK client is an internal testing seam.
 
 - All operations are synchronous/blocking. Use a worker thread outside database
@@ -64,7 +65,18 @@ use `S3ObjectStore`; the injected SDK client is an internal testing seam.
 - Downloads stream to a sibling temporary file, verify byte count and SHA-256,
   then atomically replace the destination. A failed download retains the old
   destination. The caller supplies and owns the destination path.
-- Range reads are bounded to 8 MiB and validate the response's exact range.
+- `read_range` is bounded to 8 MiB. `open_read` instead opens one GET for a
+  complete object or inclusive range and returns a closeable `S3ObjectStream`.
+  Reads are individually bounded; total streamed size is not the helper's 8 MiB
+  limit. Both validate exact length/range; streaming checks truncation/overrun at
+  EOF without claiming whole-object SHA verification. Early consumer close is
+  allowed. The store refuses to close while a body/open operation is outstanding.
+- `app/services/core/storage_work.py` owns a finite blocking-worker pool and
+  bounded, deadline-limited admission. Cancellation drains actual blocking work
+  before releasing its slot/input. Acquisitions supply `discard` to close an
+  otherwise unclaimed body/lease; shutdown drains even under repeated cancel.
+  Domain owners must still close streams and retain file/client ownership for
+  their entire lifetime. This primitive does not move product reads to S3.
 - Signed read URLs expire within 15 minutes and are returned as `SecretStr` to
   discourage accidental logging. They are bearer credentials, not durable
   references. Persist neither signed URLs nor provider exception messages.
@@ -80,7 +92,7 @@ use `S3ObjectStore`; the injected SDK client is an internal testing seam.
 uv run scripts/verify_s3_access.py --write-probe
 # Alternate configuration file, consumed internally and never printed:
 uv run scripts/verify_s3_access.py --env-file .env.s3 --write-probe
-uv run pytest tests/test_verify_s3_access_unit.py tests/test_s3_storage_unit.py
+uv run pytest tests/test_verify_s3_access_unit.py tests/test_s3_storage_unit.py tests/test_storage_streaming_unit.py
 # Explicit provider-backed test of the module (synthetic object only):
 LUMORA_TEST_S3=1 uv run pytest tests/test_s3_storage_external.py -m external
 ```
