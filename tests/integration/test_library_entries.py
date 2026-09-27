@@ -528,6 +528,169 @@ async def test_shelf_projections_and_each_cache_owner_recheck_durable_membership
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["epub", "pdf", "comic", "audiobook"])
+@pytest.mark.parametrize("cache_state", ["fresh", "stale"])
+async def test_continue_checks_membership_before_projection_and_cross_worker_cache(
+    library_database, monkeypatch, kind, cache_state
+):
+    from sqlalchemy import event
+    from app.api.routers.content_interfaces import content_continue as route
+    from app.models.orm import ContentProgress, ContentProgressCursor
+    from app.models.content.audiobook_orm import AudiobookFeed, AudiobookSubscription
+    from app.models.content.podcast_orm import PodcastFeed, PodcastFeedSubscription
+    from app.services.content.core import continue_items_service as service
+
+    class Cache:
+        def __init__(self):
+            self.values = {}
+
+        async def get(self, key):
+            return (
+                (self.values[key], cache_state)
+                if key in self.values
+                else (None, "miss")
+            )
+
+        async def set(self, key, value, **kwargs):
+            self.values[key] = value
+
+        async def refresh_in_background(self, *args, **kwargs):
+            pass
+
+    engine, sessions = library_database
+    own, foreign, unassigned = await seed_runtime(engine, sessions)
+    async with engine.begin() as conn:
+        for model in (
+            ContentProgress,
+            ContentProgressCursor,
+            AudiobookFeed,
+            AudiobookSubscription,
+            PodcastFeed,
+            PodcastFeedSubscription,
+        ):
+            await conn.run_sync(model.__table__.create)
+    revision = "sha256:" + "a" * 64
+    now = utc_now()
+    source_type = {
+        "epub": "reading",
+        "pdf": "reading",
+        "comic": "visual-reading",
+        "audiobook": "audiobook",
+    }[kind]
+    async with sessions() as db:
+        source = await db.scalar(select(ContentSource))
+        source.source_id = f"builtin:{source_type}:local"
+        source.source_type = source_type
+        original_unit = await db.scalar(select(SourceItemUnit))
+        for index, item in enumerate(
+            (await db.scalars(select(SourceItem).order_by(SourceItem.id))).all()
+        ):
+            item.item_type = {"comic": "comic_book", "audiobook": "audiobook_book"}.get(
+                kind, "book"
+            )
+            item.checksum = revision
+            item.detail_json = {
+                "source_format": kind,
+                "document_revision": revision,
+                "indexed_pdf_revision": revision,
+            }
+            source_id = f"{kind}:{item.item_id}:0"
+            unit = (
+                original_unit
+                if index == 0
+                else SourceItemUnit(source_item_id=item.id, unit_index=0, title="Unit")
+            )
+            unit.source_id = source_id
+            unit.source_type = kind
+            unit.status = "active"
+            unit.progress_unit = "sentence" if kind == "epub" else "page"
+            unit.progress_total = 20
+            unit.detail_json = {"document_revision": revision}
+            db.add(unit)
+            # These are Alice's retained history, including books she no longer
+            # owns. A cursor or a same-ID file must not grant current admission.
+            for account in ("alice", "bob"):
+                db.add(
+                    ContentProgressCursor(
+                        user_id=account,
+                        source_type=kind,
+                        content_id=item.item_id if kind == "audiobook" else source_id,
+                        position_seconds=5,
+                        duration_seconds=20,
+                        is_finished=False,
+                        track_index=0,
+                        last_activity_at=now + timedelta(minutes=index),
+                    )
+                )
+                if kind != "audiobook":
+                    db.add(
+                        ContentProgress(
+                            user_id=account,
+                            source_type=kind,
+                            source_id=source_id,
+                            document_revision=revision,
+                            anchor_kind="sentence" if kind == "epub" else "page",
+                            anchor_index=4,
+                            last_activity_at=now + timedelta(minutes=index),
+                        )
+                    )
+        await db.flush()
+        await include_verified_item(db, user_id="alice", item_id=own)
+        await include_verified_item(db, user_id="bob", item_id=own)
+        await include_verified_item(db, user_id="bob", item_id=foreign)
+        await db.commit()
+
+    async def domain_items(*, db, user_id, include_device_local):
+        if kind == "audiobook":
+            item = await service._build_audiobook_continue_item(db, user_id)
+            return [item] if item else []
+        return await getattr(service, f"_build_{kind}_continue_items")(db, user_id)
+
+    # Retain the real route/cache owner and domain SQL; isolate unrelated domains.
+    monkeypatch.setattr(route, "build_continue_items", domain_items)
+    caches = [Cache(), Cache()]
+    loaded = []
+
+    def on_load(item, context):
+        loaded.append(item.id)
+
+    event.listen(SourceItem, "load", on_load)
+    try:
+        for _ in range(2):
+            for cache in caches:
+                monkeypatch.setattr(route, "swr_cache", cache)
+                async with sessions() as db:
+                    response = await route.get_continue_items(user_id="alice", db=db)
+                    assert [item["title"] for item in response["items"]] == ["Book 0"]
+    finally:
+        event.remove(SourceItem, "load", on_load)
+    assert loaded and set(loaded) == {own}
+    assert foreign not in loaded and unassigned not in loaded
+    async with sessions() as db:
+        await remove_library_entry(db, user_id="alice", item_id=own)
+        await db.commit()
+    for cache in caches:
+        monkeypatch.setattr(route, "swr_cache", cache)
+        async with sessions() as db:
+            assert (await route.get_continue_items(user_id="alice", db=db))[
+                "items"
+            ] == []
+            assert await domain_items(db=db, user_id="bob", include_device_local=False)
+            # No mutation to history or process-local version bump was necessary.
+            assert (
+                await db.scalar(select(func.count()).select_from(ContentProgressCursor))
+                == 6
+            )
+    async with sessions() as db:
+        await include_verified_item(db, user_id="alice", item_id=own)
+        await db.commit()
+    async with sessions() as db:
+        assert (
+            len((await route.get_continue_items(user_id="alice", db=db))["items"]) == 1
+        )
+
+
+@pytest.mark.asyncio
 async def test_missing_entry_and_non_imported_domain_fail_closed(library_database):
     engine, sessions = library_database
     item_id, *_ = await seed_runtime(engine, sessions)

@@ -1,3 +1,4 @@
+import hashlib
 import re
 from datetime import datetime, timedelta
 from typing import Any, Optional
@@ -6,6 +7,7 @@ from urllib.parse import quote
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.content.audiobook_orm import AudiobookFeed, AudiobookSubscription
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastEpisodeProgress,
@@ -31,6 +33,13 @@ from app.services.content.comic.comic_content_indexer import (
     BUILTIN_VISUAL_READING_SOURCE_ID,
 )
 from app.services.content.core.cover_resource_service import build_list_cover_url
+from app.services.content.core.library_entries import (
+    accessible_indexed_item_clause,
+    library_membership_cache_token,
+)
+from app.services.content.audiobook.audiobook_access import (
+    indexed_audiobook_access_clause,
+)
 from app.services.content.podcast.podcast_progress_service import (
     PODCAST_END_EPSILON_SECONDS,
     calculate_progress_percent,
@@ -41,6 +50,36 @@ from app.services.learning.progress_activity import progress_activity_at
 
 
 PODCAST_OPEN_SESSION_ACTIVE_SECONDS = 30 * 60
+
+
+async def continue_membership_cache_token(db: AsyncSession, *, user_id: str) -> str:
+    """Live membership, not a cached permission: Continue combines three domains."""
+    digest = hashlib.sha256(
+        (await library_membership_cache_token(db, user_id=user_id)).encode("ascii")
+    )
+    audiobook_rows = await db.execute(
+        select(AudiobookSubscription.feed_id, AudiobookSubscription.created_at)
+        .join(AudiobookFeed, AudiobookFeed.id == AudiobookSubscription.feed_id)
+        .join(SourceItem, SourceItem.id == AudiobookFeed.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            AudiobookSubscription.user_id == user_id,
+            SourceItem.status == "active",
+            ContentSource.status == "active",
+        )
+        .order_by(AudiobookSubscription.feed_id)
+    )
+    podcast_rows = await db.execute(
+        select(PodcastFeedSubscription.feed_id, PodcastFeedSubscription.created_at)
+        .where(PodcastFeedSubscription.user_id == user_id)
+        .order_by(PodcastFeedSubscription.feed_id)
+    )
+    for prefix, rows in (("a", audiobook_rows), ("p", podcast_rows)):
+        for feed_id, created_at in rows:
+            digest.update(
+                f"{prefix}:{feed_id}:{created_at.isoformat()};".encode("ascii")
+            )
+    return digest.hexdigest()
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -110,9 +149,28 @@ def _clean_epub_chapter_title(value: Any, unit_index: int) -> str | None:
     return title or None
 
 
+def _admitted_unit_clause(user_id: str, source_id, source_type: str):
+    return (
+        select(SourceItemUnit.id)
+        .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            SourceItemUnit.source_id == source_id,
+            SourceItemUnit.source_type == source_type,
+            SourceItemUnit.status == "active",
+            SourceItem.status == "active",
+            ContentSource.status == "active",
+            accessible_indexed_item_clause(user_id),
+        )
+        .correlate_except(SourceItemUnit, SourceItem, ContentSource)
+        .exists()
+    )
+
+
 async def _indexed_units_by_source_id(
     db: AsyncSession,
     *,
+    user_id: str,
     source_ids: list[str],
     source_type: str,
 ) -> dict[str, tuple[SourceItemUnit, SourceItem]]:
@@ -121,6 +179,10 @@ async def _indexed_units_by_source_id(
     result = await db.execute(
         select(SourceItemUnit, SourceItem)
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            ContentSource.status == "active", accessible_indexed_item_clause(user_id)
+        )
         .where(SourceItemUnit.source_id.in_(source_ids))
         .where(SourceItemUnit.source_type == source_type)
         .where(SourceItemUnit.status == "active")
@@ -166,6 +228,7 @@ async def _build_epub_next_chapter_handoff(
             ContentProgressCursor.user_id == user_id,
             ContentProgressCursor.source_type == "epub",
             ContentProgressCursor.is_finished.is_(True),
+            _admitted_unit_clause(user_id, ContentProgressCursor.content_id, "epub"),
         )
         .order_by(ContentProgressCursor.last_activity_at.desc())
         .limit(1)
@@ -175,6 +238,7 @@ async def _build_epub_next_chapter_handoff(
 
     unit_map = await _indexed_units_by_source_id(
         db,
+        user_id=user_id,
         source_ids=[finished_cursor.content_id],
         source_type="epub",
     )
@@ -284,6 +348,7 @@ async def _build_epub_continue_items(
         .where(
             ContentProgress.user_id == user_id,
             ContentProgress.source_type == "epub",
+            _admitted_unit_clause(user_id, ContentProgress.source_id, "epub"),
         )
         .order_by(ContentProgress.last_activity_at.desc())
     )
@@ -303,6 +368,7 @@ async def _build_epub_continue_items(
         .where(
             ContentProgressCursor.user_id == user_id,
             ContentProgressCursor.source_type == "epub",
+            _admitted_unit_clause(user_id, ContentProgressCursor.content_id, "epub"),
             or_(
                 ContentProgress.is_completed.is_(False),
                 and_(
@@ -322,6 +388,7 @@ async def _build_epub_continue_items(
     epub_cursor_rows = cursor_result.all()
     cursor_unit_map = await _indexed_units_by_source_id(
         db,
+        user_id=user_id,
         source_ids=[
             cursor.content_id for cursor, _ in epub_cursor_rows if cursor.content_id
         ],
@@ -401,6 +468,7 @@ async def _build_epub_continue_items(
 
         unit_map = await _indexed_units_by_source_id(
             db,
+            user_id=user_id,
             source_ids=[row.source_id for row in epub_progress_rows if row.source_id],
             source_type="epub",
         )
@@ -832,12 +900,26 @@ async def _build_audiobook_continue_item(
         ContentProgressCursor.source_type == "audiobook",
         ContentProgressCursor.is_finished.is_(False),
     )
-    if not include_device_local:
-        audiobook_query = audiobook_query.where(
-            ~ContentProgressCursor.content_id.startswith(
-                LOCAL_AUDIOBOOK_PROGRESS_PREFIX
-            )
+    admitted_remote = (
+        select(SourceItem.id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            SourceItem.item_id == ContentProgressCursor.content_id,
+            SourceItem.status == "active",
+            ContentSource.status == "active",
+            indexed_audiobook_access_clause(user_id),
         )
+        .correlate_except(SourceItem, ContentSource)
+        .exists()
+    )
+    device_local = ContentProgressCursor.content_id.startswith(
+        LOCAL_AUDIOBOOK_PROGRESS_PREFIX
+    )
+    audiobook_query = audiobook_query.where(
+        or_(device_local, admitted_remote)
+        if include_device_local
+        else and_(~device_local, admitted_remote)
+    )
     audiobook_result = await db.execute(
         audiobook_query.order_by(ContentProgressCursor.last_activity_at.desc()).limit(1)
     )
@@ -849,14 +931,19 @@ async def _build_audiobook_continue_item(
     if not identity.book_id:
         return None
 
-    source_item = await db.scalar(
-        select(SourceItem)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(ContentSource.source_type == "audiobook")
-        .where(SourceItem.item_id == identity.book_id)
-        .where(SourceItem.status == "active")
-        .limit(1)
-    )
+    source_item = None
+    if identity.origin == "remote":
+        source_item = await db.scalar(
+            select(SourceItem)
+            .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+            .where(
+                ContentSource.status == "active",
+                SourceItem.item_id == identity.book_id,
+                SourceItem.status == "active",
+                indexed_audiobook_access_clause(user_id),
+            )
+            .limit(1)
+        )
     if source_item is None and identity.origin == "remote":
         return None
 
@@ -990,6 +1077,7 @@ async def _build_page_continue_items(
         ContentProgress.user_id == user_id,
         ContentProgress.source_type == source_type,
         ContentProgress.anchor_kind == "page",
+        _admitted_unit_clause(user_id, ContentProgress.source_id, source_type),
     )
     if source_type == "comic":
         # Filter before the output limit: newer legacy, deleted or completed
@@ -1059,6 +1147,7 @@ async def _build_page_continue_items(
         progress_rows = result.scalars().all()
         unit_map = await _indexed_units_by_source_id(
             db,
+            user_id=user_id,
             source_ids=[row.source_id for row in progress_rows if row.source_id],
             source_type=source_type,
         )

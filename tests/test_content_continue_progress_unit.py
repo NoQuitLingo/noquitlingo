@@ -4,7 +4,13 @@ from typing import Any, cast
 import pytest
 
 from app.database import performance_aggregations
-from app.models.orm import ContentProgress, ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import (
+    ContentProgress,
+    ContentSource,
+    LibraryEntry,
+    SourceItem,
+    SourceItemUnit,
+)
 from app.services.content.core import continue_items_service
 
 
@@ -50,7 +56,7 @@ class _FakeDb:
 @pytest.mark.asyncio
 async def test_epub_continue_uses_content_progress_anchor(db_session, monkeypatch):
     source = ContentSource(
-        source_id="reading:indexed",
+        source_id="builtin:reading:local",
         source_type="reading",
         title="Indexed Reading",
         status="active",
@@ -68,6 +74,7 @@ async def test_epub_continue_uses_content_progress_anchor(db_session, monkeypatc
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item.id))
 
     db_session.add(
         SourceItemUnit(

@@ -3,6 +3,15 @@ import pytest
 from app.api.routers.content_interfaces import content_continue
 
 
+@pytest.fixture(autouse=True)
+def membership_snapshot(monkeypatch):
+    async def token(db, *, user_id):
+        assert db == "request-db" and user_id == "u1"
+        return "members-v1"
+
+    monkeypatch.setattr(content_continue, "continue_membership_cache_token", token)
+
+
 class _FakeCacheService:
     async def get_version(self, domain, user_id):
         assert domain == "content"
@@ -84,7 +93,7 @@ async def test_continue_swr_miss_uses_request_db_session(monkeypatch):
     assert build_calls == [("request-db", "u1", True)]
     assert swr.set_calls == [
         (
-            "content:continue:u:u1:ver:7:lim:5:device_local:1",
+            "content:continue:private-library-v1:membership:members-v1:u:u1:ver:7:lim:5:device_local:1",
             {"items": [{"id": "item-1", "updated_at": "2026-05-01T00:00:00"}]},
             30,
             900,
@@ -124,5 +133,9 @@ async def test_continue_swr_stale_refresh_uses_new_db_session(monkeypatch):
     assert response == {"items": [{"id": "cached"}]}
     assert build_calls == [("refresh-db", "u1", False)]
     assert swr.refresh_calls == [
-        ("content:continue:u:u1:ver:7:lim:5:device_local:0", 30, 900)
+        (
+            "content:continue:private-library-v1:membership:members-v1:u:u1:ver:7:lim:5:device_local:0",
+            30,
+            900,
+        )
     ]

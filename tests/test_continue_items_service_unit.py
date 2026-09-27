@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, select
 
 from app.models.content.podcast_orm import (
     PodcastEpisode,
@@ -17,6 +17,7 @@ from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
     ContentSource,
+    LibraryEntry,
     SourceItem,
     SourceItemUnit,
 )
@@ -47,7 +48,8 @@ def _provider_boom(*_args, **_kwargs):
 async def _seed_indexed_source_item(
     db_session,
     *,
-    source_id="reading:indexed",
+    user_id,
+    source_id="builtin:reading:local",
     source_type="reading",
     item_id="indexed-book.epub",
     title="Indexed Book",
@@ -63,13 +65,13 @@ async def _seed_indexed_source_item(
     unit_detail_json=None,
     existing_source=None,
 ):
-    source = existing_source or ContentSource(
-        source_id=source_id,
-        source_type=source_type,
-        title=title,
-        status="active",
+    source = existing_source or await db_session.scalar(
+        select(ContentSource).where(ContentSource.source_id == source_id)
     )
-    if existing_source is None:
+    if source is None:
+        source = ContentSource(
+            source_id=source_id, source_type=source_type, title=title, status="active"
+        )
         db_session.add(source)
         await db_session.flush()
     item = SourceItem(
@@ -90,6 +92,7 @@ async def _seed_indexed_source_item(
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id=user_id, source_item_id=item.id))
     unit = SourceItemUnit(
         source_item_id=item.id,
         source_id=unit_source_id,
@@ -115,6 +118,7 @@ async def test_epub_continue_reads_unit_index_without_provider_scan(
     source_id = "epub:indexed-book:0"
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         unit_source_id=source_id,
         title="Indexed Book",
     )
@@ -152,7 +156,7 @@ async def test_epub_continue_orders_by_user_activity_not_maintenance_time(
 
     await _seed_indexed_source_item(
         db_session,
-        source_id="reading:weird",
+        user_id=user_id,
         item_id="WIRED_2026-03-02.epub",
         title="WIRED_2026-03-02",
         unit_source_id="epub:WIRED_2026-03-02@u8:0",
@@ -160,7 +164,7 @@ async def test_epub_continue_orders_by_user_activity_not_maintenance_time(
     )
     await _seed_indexed_source_item(
         db_session,
-        source_id="reading:recent",
+        user_id=user_id,
         item_id="recent.epub",
         title="Actually Recent",
         unit_source_id="epub:recent@u8:0",
@@ -218,6 +222,7 @@ async def test_epub_completed_chapter_projects_atomic_handoff_to_next_unread(
     next_source_id = "epub:handoff-book:1"
     item, _current_unit = await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         item_id="handoff-book.epub",
         title="Handoff Book",
         unit_source_id=current_source_id,
@@ -298,6 +303,7 @@ async def test_epub_next_chapter_handoff_omits_finished_final_chapter(db_session
     source_id = "epub:finished-book:0"
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         item_id="finished-book.epub",
         title="Finished Book",
         unit_source_id=source_id,
@@ -330,6 +336,7 @@ async def test_epub_next_chapter_handoff_does_not_duplicate_active_book(
     next_source_id = "epub:active-handoff-book:1"
     item, _current_unit = await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         item_id="active-handoff-book.epub",
         title="Active Handoff Book",
         unit_source_id=current_source_id,
@@ -386,7 +393,7 @@ async def test_home_uses_current_progress_instead_of_stale_furthest_cursor(db_se
     user_id = "resume-agreement"
     source_id = "epub:resume-book:0"
     await _seed_indexed_source_item(
-        db_session, unit_source_id=source_id, progress_total=201
+        db_session, user_id=user_id, unit_source_id=source_id, progress_total=201
     )
     earlier = datetime(2026, 9, 14, 3, 4, 9, tzinfo=UTC)
     later = earlier + timedelta(seconds=15)
@@ -428,6 +435,7 @@ async def test_epub_cursor_continue_prefers_local_book_thumbnail_cover(
     source_id = "epub:thumb-book:0"
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         item_id="thumb-book.epub",
         title="Thumb Book",
         unit_source_id=source_id,
@@ -472,6 +480,7 @@ async def test_epub_progress_continue_prefers_local_book_thumbnail_cover(
     source_id = "epub:progress-thumb-book:0"
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         item_id="progress-thumb-book.epub",
         title="Progress Thumb Book",
         unit_source_id=source_id,
@@ -521,6 +530,7 @@ async def test_epub_continue_falls_back_to_original_cover_without_thumbnail(
     )
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         item_id="original-cover-book.epub",
         title="Original Cover Book",
         unit_source_id=source_id,
@@ -557,6 +567,7 @@ async def test_comic_continue_reads_unit_index_without_provider_scan(
     source_id = "comic:indexed-comic:0"
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         source_id="builtin:visual-reading:local",
         source_type="visual-reading",
         item_id="indexed-comic",
@@ -599,6 +610,7 @@ async def test_audiobook_continue_reads_index_without_provider_scan(
     user_id = "audiobook_index_continue"
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         source_id="builtin:audiobook:local",
         source_type="audiobook",
         item_id="audio-book",
@@ -638,10 +650,26 @@ async def test_audiobook_continue_reads_index_without_provider_scan(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "remote_owner", [None, "device_local_audiobook_continue", "another-account"]
+)
 async def test_device_local_audiobook_continue_keeps_origin_without_remote_index(
     db_session,
+    remote_owner,
 ):
     user_id = "device_local_audiobook_continue"
+    if remote_owner:
+        await _seed_indexed_source_item(
+            db_session,
+            user_id=remote_owner,
+            source_id="builtin:audiobook:local",
+            source_type="audiobook",
+            item_id="desk-book",
+            title="Unrelated server book",
+            unit_source_id="audiobook:desk-book:2",
+            unit_source_type="audiobook",
+            unit_index=2,
+        )
     db_session.add(
         ContentProgressCursor(
             user_id=user_id,
@@ -675,8 +703,83 @@ async def test_device_local_audiobook_continue_keeps_origin_without_remote_index
     assert item is not None
     assert item["content_id"] == "desk-book"
     assert item["source_card_id"] == "audiobook:local:desk-book"
+    assert item["title"] == "Audiobook desk-book"
+    assert item["cover_image_url"] is None
     assert item["path"] == "/audiobook/desk-book?track=2&origin=local"
     assert item["progress_percent"] == 40
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cache_state", ["fresh", "stale"])
+async def test_continue_rss_membership_cannot_be_replaced_by_a_library_entry(
+    db_session, monkeypatch, cache_state
+):
+    from app.models.content.audiobook_orm import AudiobookFeed, AudiobookSubscription
+    from app.api.routers.content_interfaces import content_continue as route
+
+    class Cache:
+        def __init__(self):
+            self.values = {}
+
+        async def get(self, key):
+            return (
+                (self.values[key], cache_state)
+                if key in self.values
+                else (None, "miss")
+            )
+
+        async def set(self, key, value, **kwargs):
+            self.values[key] = value
+
+        async def refresh_in_background(self, *args, **kwargs):
+            pass
+
+    monkeypatch.setattr(route, "swr_cache", Cache())
+    item, _ = await _seed_indexed_source_item(
+        db_session,
+        user_id="u1",
+        source_id="builtin:audiobook:rss",
+        source_type="audiobook",
+        item_id="rss-book",
+        title="Subscribed edition",
+        unit_source_type="audiobook",
+        unit_source_id="audiobook:rss-book:0",
+    )
+    feed = AudiobookFeed(
+        source_item_id=item.id,
+        canonical_url="https://example.com/book.xml",
+        request_url="https://example.com/book.xml",
+        canonical_identity="fixture",
+        title="Edition",
+        feed_revision="a" * 64,
+    )
+    db_session.add(feed)
+    db_session.add(
+        ContentProgressCursor(
+            user_id="u1",
+            source_type="audiobook",
+            content_id="rss-book",
+            position_seconds=5,
+            duration_seconds=20,
+        )
+    )
+    await db_session.commit()
+    # Even an erroneous imported-entry row cannot substitute for RSS membership.
+    assert (await route.get_continue_items(db=db_session, user_id="u1"))["items"] == []
+    subscription = AudiobookSubscription(user_id="u1", feed_id=feed.id)
+    db_session.add(subscription)
+    await db_session.commit()
+    for _ in range(2):
+        assert [
+            item["title"]
+            for item in (await route.get_continue_items(db=db_session, user_id="u1"))[
+                "items"
+            ]
+        ] == ["Subscribed edition"]
+    await db_session.delete(subscription)
+    await db_session.commit()
+    assert (await route.get_continue_items(db=db_session, user_id="u1"))["items"] == []
+    assert await db_session.scalar(select(ContentProgressCursor)) is not None
 
 
 @pytest.mark.asyncio
@@ -689,6 +792,7 @@ async def test_epub_continue_offloads_catalog_and_article_parsing(
 
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         item_id="threaded-book.epub",
         title="Threaded Book",
         unit_source_id=source_id,
@@ -1276,6 +1380,7 @@ async def test_epub_continue_uses_reading_mode_for_content_progress(
 
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         item_id="fixed-book.epub",
         title="Fixed Book",
         unit_source_id=source_id,
@@ -1316,6 +1421,7 @@ async def test_epub_continue_includes_chapter_title_when_available(
 
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         item_id="titled-book.epub",
         title="The Titled Book",
         unit_source_id=source_id,
@@ -1356,6 +1462,7 @@ async def test_epub_continue_skips_cursor_finished_by_position(db_session, monke
 
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         item_id="complete-book.epub",
         title="Complete Book",
         unit_source_id=source_id,
@@ -1393,6 +1500,7 @@ async def test_epub_continue_scans_past_filtered_recent_progress(
     user_id = "epub_continue_scan_filtered"
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         item_id="valid-book.epub",
         title="Valid Book",
         unit_source_id="epub:valid-book:0",
@@ -1437,6 +1545,7 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
 
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         source_id="builtin:visual-reading:local",
         source_type="visual-reading",
         item_id="comic-id",
@@ -1498,6 +1607,7 @@ async def test_pdf_continue_item_uses_page_progress_and_pdf_path(db_session):
 
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         source_id="builtin:reading:local",
         source_type="reading",
         item_id="design-patterns",
@@ -1566,6 +1676,7 @@ async def test_pdf_continue_hides_unversioned_or_stale_progress(
     active_revision = "sha256:" + "a" * 64
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         source_id="builtin:reading:local",
         source_type="reading",
         item_id="revision-bound",
@@ -1604,6 +1715,7 @@ async def test_comic_continue_skips_completed_page_progress(db_session, monkeypa
 
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         source_id="builtin:visual-reading:local",
         source_type="visual-reading",
         item_id="completed-comic",
@@ -1648,6 +1760,7 @@ async def test_comic_continue_skips_explicitly_completed_progress(
 
     await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         source_id="builtin:visual-reading:local",
         source_type="visual-reading",
         item_id="completed-comic",
@@ -1730,6 +1843,7 @@ async def test_comic_continue_requires_exact_active_index_without_changing_histo
         source_id = "comic:revision-bound:00"
     item, unit = await _seed_indexed_source_item(
         db_session,
+        user_id=user_id,
         source_id="builtin:visual-reading:local",
         source_type="visual-reading",
         item_id="revision-bound",
@@ -1820,6 +1934,7 @@ async def test_comic_continue_finds_three_valid_rows_past_ineligible_recent_hist
         indexed_revision = "not-a-revision" if kind == "malformed" else revision
         item, unit = await _seed_indexed_source_item(
             db_session,
+            user_id=user_id,
             existing_source=source,
             source_type="visual-reading",
             item_id=f"candidate-{index}",
