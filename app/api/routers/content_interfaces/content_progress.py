@@ -54,6 +54,7 @@ async def _resolve_visual_progress_revision(
         return await resolve_comic_progress_revision(
             db,
             source_id=source_id,
+            user_id=user_id,
             requested_revision=requested_revision,
             require_revision=require_revision,
             lock_for_write=lock_for_write,

@@ -9,9 +9,11 @@ from app.models.orm import (
     ContentOcrResultRecord,
     ContentOcrJob,
     ContentSource,
+    LibraryEntry,
     SourceItem,
 )
 from app.services.content.ocr.content_ocr_job_service import ContentOcrJobService
+from app.services.content.core.library_entries import remove_library_entry
 from app.services.content.ocr.content_ocr_service import (
     ContentOcrNotFound,
     ContentOcrRevisionChanged,
@@ -63,12 +65,13 @@ async def _seed(db, revision):
     db.add(item)
     await db.flush()
     item_id = item.id
+    db.add(LibraryEntry(user_id="u1", source_item_id=item_id))
     await db.commit()
     return item_id
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("change", [None, "replace", "delete"])
+@pytest.mark.parametrize("change", [None, "replace", "delete", "entry_removed"])
 async def test_whole_job_pins_one_document_and_stops_on_replacement(
     comic, db_session, change
 ):
@@ -90,6 +93,11 @@ async def test_whole_job_pins_one_document_and_stops_on_replacement(
                     )
                     assert path.stat().st_size == stat.st_size
                     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                elif change == "entry_removed":
+                    await remove_library_entry(
+                        db_session, user_id="u1", item_id=item_id
+                    )
+                    await db_session.commit()
                 elif change == "delete":
                     await db_session.execute(
                         update(SourceItem)
@@ -135,14 +143,56 @@ async def test_missing_index_terminates_job_without_falling_back_to_raw_files(
     jobs = ContentOcrJobService(
         schedule_background=False, comic_provider_factory=lambda: provider
     )
-    created = await jobs.start_item_job(
-        db_session, user_id="u1", source_id="comic:stable-id:0"
+    with pytest.raises(ContentOcrNotFound):
+        await jobs.start_item_job(
+            db_session, user_id="u1", source_id="comic:stable-id:0"
+        )
+    assert await db_session.scalar(select(ContentOcrJob)) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["status", "scan", "queued-job"])
+async def test_comic_withdrawal_denies_hot_ocr_and_already_queued_work(
+    comic, db_session, monkeypatch, operation
+):
+    path, provider = comic
+    item_id = await _seed(db_session, _revision(path))
+    service = ContentOcrService(
+        comic_provider_factory=lambda: provider, ocr_provider=FakeContentOcrProvider()
     )
-    result = await jobs.process_job_with_session(db_session, created.job_id)
-    assert result.status == "failed"
-    assert result.document_revision is None
-    await db_session.close()
-    assert (await db_session.get(ContentOcrJob, created.job_id)).status == "failed"
+    args = dict(
+        source_id="comic:stable-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        user_id="u1",
+        db=db_session,
+    )
+    await service.scan(**args, trigger="manual_current_target")
+    jobs = ContentOcrJobService(
+        schedule_background=False,
+        comic_provider_factory=lambda: provider,
+        ocr_service=service,
+    )
+    queued = await jobs.start_item_job(
+        db_session, user_id="u1", source_id=args["source_id"]
+    )
+    await remove_library_entry(db_session, user_id="u1", item_id=item_id)
+    await db_session.commit()
+    monkeypatch.setattr(
+        provider,
+        "get_manifest",
+        lambda *_args, **_kwargs: pytest.fail("withdrawn access inspected a file"),
+    )
+    if operation == "queued-job":
+        response = await jobs.process_job_with_session(db_session, queued.job_id)
+        assert response.status == "failed"
+        assert response.processed_targets == 0
+    else:
+        with pytest.raises(ContentOcrNotFound):
+            if operation == "status":
+                await service.get_status(**args)
+            else:
+                await service.scan(**args, trigger="manual_current_target")
+    assert len((await db_session.scalars(select(ContentOcrResultRecord))).all()) == 1
 
 
 @pytest.mark.asyncio
@@ -179,7 +229,7 @@ async def test_ocr_restart_never_reuses_previous_archive_result(comic, db_sessio
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("change", ["replace", "delete"])
+@pytest.mark.parametrize("change", ["replace", "delete", "entry_removed"])
 async def test_ocr_does_not_publish_after_source_changes_during_provider_wait(
     comic, db_session, change
 ):
@@ -192,6 +242,9 @@ async def test_ocr_does_not_publish_after_source_changes_during_provider_wait(
             assert not db_session.in_transaction()
             if change == "replace":
                 _replace_preserving_stat(path)
+            elif change == "entry_removed":
+                await remove_library_entry(db_session, user_id="u1", item_id=item_id)
+                await db_session.commit()
             else:
                 await db_session.execute(
                     update(SourceItem)

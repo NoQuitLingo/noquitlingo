@@ -134,8 +134,35 @@ class _EmptyScalarResult:
 
 
 class _DbWithNoIndexedComic:
-    async def execute(self, _stmt):
-        return _EmptyScalarResult()
+    async def scalar(self, _stmt):
+        return None
+
+
+@pytest.fixture(autouse=True)
+def explicit_comic_admission_for_unit_stubs(monkeypatch):
+    # Provider/cache unit tests use object() as an explicit DB stand-in. Keep
+    # this seam in tests, not a runtime authorization fallback. Real sessions
+    # (and the negative empty-index double) use the actual admission queries.
+    from app.services.content.ocr import content_ocr_service as module
+
+    resolve = module.resolve_indexed_comic_filename
+    lock = module.lock_indexed_comic_publication
+
+    async def resolve_stub(db, *, item_id, user_id):
+        if type(db) is object:
+            assert item_id == "comic-id" and user_id in {"u1", "u2"}
+            return "comic.cbz"
+        return await resolve(db, item_id=item_id, user_id=user_id)
+
+    async def lock_stub(db, **kwargs):
+        if type(db) is object:
+            assert kwargs["item_id"] == "comic-id"
+            assert kwargs["user_id"] in {"u1", "u2"}
+            return
+        await lock(db, **kwargs)
+
+    monkeypatch.setattr(module, "resolve_indexed_comic_filename", resolve_stub)
+    monkeypatch.setattr(module, "lock_indexed_comic_publication", lock_stub)
 
 
 async def _seed_indexed_pdf(db_session, *, revision: str = PDF_REVISION_A):

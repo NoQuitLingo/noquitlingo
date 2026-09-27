@@ -20,6 +20,14 @@ is held across the external OCR call. Replacing or removing the source during
 that call must not publish its result as current. See
 `comic-content-protocol.md` for verified snapshot ownership and limits.
 
+Comic status/scan/job requests require the caller's active Library Entry before
+file or provider work, including hot result-cache reads. Whole-item jobs recheck
+access when execution starts and at every page; withdrawal fails the job without
+publishing new results. Final scan publication locks the indexed item and freshly
+rechecks membership after any PostgreSQL lock wait. File/provider/queue waits do
+not retain the database connection. Never use provider filename discovery as an
+authorization fallback.
+
 Whole-item jobs freeze their page count and document revision when processing
 begins, persist that revision, and supply it to every page scan. Replacement or
 removal terminates the job as failed rather than counting pages from a new

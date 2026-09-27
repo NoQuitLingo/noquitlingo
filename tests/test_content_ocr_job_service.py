@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.models.content.content_orm import ContentOcrJob
 from app.models.content.content_schemas import ContentOcrTarget
-from app.models.orm import ContentSource, SourceItem
+from app.models.orm import ContentSource, LibraryEntry, SourceItem
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
 from app.services.content.ocr.content_ocr_job_service import ContentOcrJobService
 from app.services.content.ocr.content_ocr_service import (
@@ -68,15 +68,21 @@ class _MemoryResultStore:
 
 
 async def _seed_indexed_comic(db_session, *, item_id: str = "comic-id"):
-    source = ContentSource(
-        source_id="builtin:visual-reading:local",
-        source_type="visual-reading",
-        title="Local Comic Library",
-        detail_json={"provider": "builtin_local"},
-        status="active",
+    source = await db_session.scalar(
+        select(ContentSource).where(
+            ContentSource.source_id == "builtin:visual-reading:local"
+        )
     )
-    db_session.add(source)
-    await db_session.flush()
+    if source is None:
+        source = ContentSource(
+            source_id="builtin:visual-reading:local",
+            source_type="visual-reading",
+            title="Local Comic Library",
+            detail_json={"provider": "builtin_local"},
+            status="active",
+        )
+        db_session.add(source)
+        await db_session.flush()
     item = SourceItem(
         source_db_id=source.id,
         item_id=item_id,
@@ -87,6 +93,8 @@ async def _seed_indexed_comic(db_session, *, item_id: str = "comic-id"):
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item.id))
+    await db_session.commit()
     return item
 
 
@@ -145,6 +153,25 @@ class _FakeJobDB:
 
     async def refresh(self, _job):
         return None
+
+
+@pytest.fixture(autouse=True)
+async def admitted_scheduler_fixtures(db_session, monkeypatch):
+    await _seed_indexed_comic(db_session, item_id="book-one")
+    await _seed_indexed_comic(db_session, item_id="book-two")
+    from app.services.content.ocr import content_ocr_job_service as module
+
+    resolve = module.resolve_indexed_comic_filename
+
+    async def resolve_fake_db(db, *, item_id, user_id):
+        # Scheduler-only doubles explicitly stand in for the admission boundary.
+        # Real DB tests still execute actual SQL against seeded private entries.
+        if isinstance(db, _FakeJobDB):
+            assert user_id == "u1" and item_id == "book-one"
+            return "comic.cbz"
+        return await resolve(db, item_id=item_id, user_id=user_id)
+
+    monkeypatch.setattr(module, "resolve_indexed_comic_filename", resolve_fake_db)
 
 
 class _CancellingRefreshJobDB(_FakeJobDB):

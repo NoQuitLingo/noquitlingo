@@ -21,6 +21,7 @@ from app.models.content.content_schemas import (
 )
 from app.models.orm import ContentProgress, ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core.content_publication_guard import lock_content_publication
+from app.services.content.core.library_entries import accessible_indexed_item_clause
 from app.services.content.core import content_progress_service as progress_service
 from app.services.content.core.content_progress_projection import (
     project_content_progress,
@@ -129,6 +130,7 @@ async def resolve_reading_progress_state(
             .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
             .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
             .where(SourceItemUnit.id == metadata.unit_id)
+            .where(accessible_indexed_item_clause(user_id))
             .where(SourceItemUnit.status == "active")
             .where(SourceItem.status == "active")
             .where(ContentSource.status == "active")
@@ -140,16 +142,9 @@ async def resolve_reading_progress_state(
     unit, item, source = row
     if locked_item_id is not None and item.id != locked_item_id:
         _unavailable()
-    accessible = (
-        await progress_service._user_can_access_indexed_epub_item(
-            db, user_id=user_id, item=item, source=source
-        )
-        if source_type == "epub"
-        else await progress_service._user_can_access_indexed_content_item(
-            db, user_id=user_id, item=item, source=source, source_format=source_type
-        )
-    )
-    if not accessible:
+    if source_type == "epub" and not progress_service.indexed_epub_item_ready(
+        item, source
+    ):
         raise HTTPException(status_code=404, detail="Reading unit not found")
     if (
         unit.source_type != source_type

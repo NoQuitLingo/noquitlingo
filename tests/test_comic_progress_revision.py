@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.api.routers.content_interfaces import content_progress as router
 from app.models.content.content_schemas import ContentAnchor, ContentProgressRequest
 from app.models.orm import ContentProgress, ContentSource, SourceItem, SourceItemUnit
+from app.models.content.library_entry_orm import LibraryEntry
 from app.core.db import Base
 from app.db.pragmas import install_sqlite_pragmas
 from app.services.content.comic import comic_revision_service
@@ -41,6 +42,7 @@ async def db_session(tmp_path):
                             SourceItem,
                             SourceItemUnit,
                             ContentProgress,
+                            LibraryEntry,
                         )
                     ],
                 )
@@ -78,6 +80,7 @@ async def comic_progress(db_session, tmp_path, monkeypatch):
     db_session.add(item)
     await db_session.flush()
     item_id = item.id
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item_id))
     db_session.add(
         SourceItemUnit(
             source_item_id=item_id,
@@ -136,7 +139,11 @@ async def test_sqlite_publication_reserves_writer_and_preserves_semantic_timesta
     )
     await db_session.close()
     await lock_indexed_comic_publication(
-        db_session, item_id="stable", filename="comic.cbz", document_revision=revision
+        db_session,
+        item_id="stable",
+        user_id="u1",
+        filename="comic.cbz",
+        document_revision=revision,
     )
     assert (
         await db_session.scalar(
@@ -168,6 +175,7 @@ async def test_sqlite_publication_reserves_writer_and_preserves_semantic_timesta
             await lock_indexed_comic_publication(
                 db_session,
                 item_id="stable",
+                user_id="u1",
                 filename="comic.cbz",
                 document_revision=revision,
             )
@@ -347,3 +355,86 @@ async def test_two_http_clients_conditionally_sync_real_indexed_comic(
         assert (await mobile.get("/api/content/progress", params=identity)).json()[
             "anchor"
         ]["index"] == 0
+        from app.services.content.core.library_entries import remove_library_entry
+
+        async with sessions() as remover:
+            await remove_library_entry(remover, user_id="u1", item_id=comic_progress[2])
+            await remover.commit()
+        assert (
+            await web.get("/api/content/progress", params=identity)
+        ).status_code == 404
+        assert (
+            await mobile.post("/api/content/progress/sync", json=accepted_change)
+        ).status_code == 404
+        async with sessions() as observer:
+            # Withdrawal hides live content, not the user's saved learning.
+            assert (await observer.scalar(select(ContentProgress))).anchor_index == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("account", ["u2", "removed-u1"])
+async def test_comic_private_entry_is_checked_before_file_or_provider_work(
+    comic_progress, db_session, monkeypatch, account
+):
+    from fastapi import HTTPException
+    from app.api.routers.content_interfaces import content_bundle
+    from app.models.content.content_schemas import ContentOcrTarget
+    from app.services.content.core.library_entries import remove_library_entry
+    from app.services.content.ocr.content_ocr_service import (
+        ContentOcrNotFound,
+        ContentOcrService,
+    )
+    from app.services.content.ocr.content_ocr_job_service import ContentOcrJobService
+
+    _, revision, item_id = comic_progress
+    user_id = "u1" if account == "removed-u1" else account
+    if account == "removed-u1":
+        await remove_library_entry(db_session, user_id=user_id, item_id=item_id)
+        await db_session.commit()
+
+    def no_provider():
+        pytest.fail("unadmitted content must not instantiate a file provider")
+
+    monkeypatch.setattr(content_bundle, "ComicProvider", no_provider)
+    monkeypatch.setattr(comic_revision_service, "ComicProvider", no_provider)
+    with pytest.raises(HTTPException) as bundle_error:
+        await content_bundle.get_content_bundle(
+            SOURCE_ID, user_id=user_id, db=db_session
+        )
+    assert bundle_error.value.status_code == 404
+    for asset in ("pages/0", "cover-thumb"):
+        with pytest.raises(HTTPException) as asset_error:
+            await content_bundle.get_content_asset(
+                SOURCE_ID, asset, user_id=user_id, db=db_session
+            )
+        assert asset_error.value.status_code == 404
+    with pytest.raises(HTTPException) as progress_error:
+        await router.get_content_progress(
+            source_type="comic",
+            source_id=SOURCE_ID,
+            document_revision=revision,
+            user_id=user_id,
+            db=db_session,
+        )
+    assert progress_error.value.status_code == 404
+    service = ContentOcrService(comic_provider_factory=no_provider)
+    target = ContentOcrTarget(kind="page", id="0")
+    with pytest.raises(ContentOcrNotFound):
+        await service.get_status(
+            source_id=SOURCE_ID, target=target, user_id=user_id, db=db_session
+        )
+    with pytest.raises(ContentOcrNotFound):
+        await service.scan(
+            source_id=SOURCE_ID,
+            target=target,
+            user_id=user_id,
+            db=db_session,
+            trigger="manual_current_target",
+        )
+    jobs = ContentOcrJobService(
+        schedule_background=False, comic_provider_factory=no_provider
+    )
+    with pytest.raises(ContentOcrNotFound):
+        await jobs.start_item_job(db_session, user_id=user_id, source_id=SOURCE_ID)
+    with pytest.raises(ContentOcrNotFound):
+        await jobs.get_latest_item_job(db_session, user_id=user_id, source_id=SOURCE_ID)

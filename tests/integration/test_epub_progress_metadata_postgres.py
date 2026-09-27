@@ -11,14 +11,14 @@ from sqlalchemy import select, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 from app.services.content.core import content_progress_service as service
 
 pytestmark = [pytest.mark.integration, pytest.mark.external]
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("lookup_kind", ["indexed", "provider-byte-id"])
+@pytest.mark.parametrize("lookup_kind", ["indexed", "indexed-byte-alias"])
 @pytest.mark.parametrize("replace_during_parse", [True, False])
 async def test_postgres_oversized_epub_preparation_and_publication_guard(
     monkeypatch, replace_during_parse, lookup_kind
@@ -48,7 +48,9 @@ async def test_postgres_oversized_epub_preparation_and_publication_guard(
     writer_task = None
     created = False
     source_id = (
-        "epub:byte-book@u8:0" if lookup_kind == "provider-byte-id" else "epub:book@u8:0"
+        "epub:byte-book@u8:0"
+        if lookup_kind == "indexed-byte-alias"
+        else "epub:book@u8:0"
     )
     loop_thread = threading.get_ident()
 
@@ -57,7 +59,9 @@ async def test_postgres_oversized_epub_preparation_and_publication_guard(
             assert reference == "byte-book"
             assert engine.pool.checkedout() == 0
             assert threading.get_ident() != loop_thread
-            return "local-cache/book.epub"
+            raise AssertionError(
+                "Unindexed identities must not scan private provider files"
+            )
 
     from app.services.content_providers import epub_provider
 
@@ -81,7 +85,7 @@ async def test_postgres_oversized_epub_preparation_and_publication_guard(
             await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
             created = True
         async with engine.begin() as connection:
-            for model in (ContentSource, SourceItem, SourceItemUnit):
+            for model in (ContentSource, SourceItem, SourceItemUnit, LibraryEntry):
                 await connection.run_sync(model.__table__.create)
         async with sessions() as seed:
             source = ContentSource(
@@ -103,9 +107,14 @@ async def test_postgres_oversized_epub_preparation_and_publication_guard(
                     "source_format": "epub",
                     "index_status": "too_many_units",
                     "epub_filename": "local-cache/book.epub",
+                    "indexed_epub_book_id": "byte-book"
+                    if lookup_kind == "indexed-byte-alias"
+                    else "book",
                 },
             )
             seed.add(item)
+            await seed.flush()
+            seed.add(LibraryEntry(user_id="owner", source_item_id=item.id))
             await seed.commit()
             item_id = item.id
         prepare_task = asyncio.create_task(

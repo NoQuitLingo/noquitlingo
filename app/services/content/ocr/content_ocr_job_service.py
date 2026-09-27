@@ -95,6 +95,8 @@ class ContentOcrJobService:
         force: bool = False,
     ) -> ContentOcrJobResponse:
         canonical_source_id = self._validate_comic_source_id(source_id)
+        await self._require_comic_access(db, canonical_source_id, user_id=user_id)
+        await self._close_db_before_work(db)
         start_lock = await self._get_item_start_lock(user_id, canonical_source_id)
         async with start_lock:
             return await self._start_item_job_locked(
@@ -196,6 +198,7 @@ class ContentOcrJobService:
         source_id: str,
     ) -> ContentOcrJobStatusResponse:
         canonical_source_id = self._validate_comic_source_id(source_id)
+        await self._require_comic_access(db, canonical_source_id, user_id=user_id)
         job = await self._find_latest_job(
             db,
             user_id=user_id,
@@ -235,10 +238,13 @@ class ContentOcrJobService:
                 raise ContentOcrNotFound("OCR job not found")
 
             try:
+                await self._close_db_before_work(db)
                 if reservation is not None:
                     await reservation.wait_for_start()
 
-                document = await self._resolve_job_document(db, job.source_id)
+                document = await self._resolve_job_document(
+                    db, job.source_id, user_id=job.user_id
+                )
                 # Resolving the immutable manifest releases the read connection.
                 job = await db.merge(job)
                 total_targets = document.page_count
@@ -387,7 +393,28 @@ class ContentOcrJobService:
         result = await db.execute(stmt)
         return result.scalars().first()
 
-    async def _resolve_job_document(self, db, source_id: str) -> ComicJobDocument:
+    async def _close_db_before_work(self, db) -> None:
+        close = getattr(db, "close", None)
+        if callable(close):
+            result = close()
+            if inspect.isawaitable(result):
+                await result
+
+    async def _require_comic_access(self, db, source_id: str, *, user_id: str) -> str:
+        parsed = parse_strict_source_id(source_id)
+        if parsed is None:
+            raise ContentOcrBadRequest("Invalid source_id format")
+        filename = await resolve_indexed_comic_filename(
+            db, item_id=parsed.item_id, user_id=user_id
+        )
+        if not filename:
+            raise ContentOcrNotFound("Comic not found or not accessible")
+        return filename
+
+    async def _resolve_job_document(
+        self, db, source_id: str, *, user_id: str
+    ) -> ComicJobDocument:
+        filename = await self._require_comic_access(db, source_id, user_id=user_id)
         if self._page_count_resolver is not None:
             value = self._page_count_resolver(db=db, source_id=source_id)
             if inspect.isawaitable(value):
@@ -404,26 +431,8 @@ class ContentOcrJobService:
         if parsed is None:
             raise ContentOcrBadRequest("Invalid source_id format")
 
+        await self._close_db_before_work(db)
         provider = self._comic_provider_factory()
-        filename = await resolve_indexed_comic_filename(
-            db,
-            item_id=parsed.item_id,
-            provider=provider,
-        )
-        if filename is None:
-            if hasattr(db, "execute"):
-                raise ContentOcrNotFound("Comic not found or not accessible")
-            filename = await run_in_threadpool(
-                provider.resolve_item_reference, parsed.item_id
-            )
-        if not filename:
-            raise ContentOcrNotFound("Comic not found or not accessible")
-
-        close = getattr(db, "close", None)
-        if callable(close):
-            result = close()
-            if inspect.isawaitable(result):
-                await result
         manifest = await run_in_threadpool(
             provider.get_manifest, filename, item_id=parsed.item_id
         )

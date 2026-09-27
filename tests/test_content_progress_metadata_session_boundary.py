@@ -33,7 +33,7 @@ from tests.helpers.epub_fixtures import (
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("lookup_kind", ["indexed", "provider-byte-id"])
+@pytest.mark.parametrize("lookup_kind", ["indexed", "indexed-byte-alias"])
 @pytest.mark.parametrize(
     "operation",
     ["progress-read", "progress-write", "activity", "note-read", "note-create"],
@@ -44,6 +44,7 @@ from tests.helpers.epub_fixtures import (
         "none",
         "remove-item",
         "remove-source",
+        "remove-entry",
         "replace-index",
         "replace-file",
         "parse-failure",
@@ -61,7 +62,7 @@ async def test_oversized_epub_metadata_has_no_session_during_parse(
     loop_thread = threading.get_ident()
     entered = asyncio.Event()
     release = threading.Event()
-    book_id = "huge-book-bytes" if lookup_kind == "provider-byte-id" else "huge-book"
+    book_id = "huge-book-bytes" if lookup_kind == "indexed-byte-alias" else "huge-book"
     source_id = build_epub_source_id(book_id, 0)
     filename_lookups = []
 
@@ -73,7 +74,9 @@ async def test_oversized_epub_metadata_has_no_session_during_parse(
             assert engine.pool.checkedout() == 0
             assert item_reference == book_id
             filename_lookups.append(item_reference)
-            return "local-cache/huge-book.epub"
+            raise AssertionError(
+                "Requests must resolve verified DB aliases, not scan providers"
+            )
 
         def get_articles(self, filename):
             loop.call_soon_threadsafe(entered.set)
@@ -150,10 +153,14 @@ async def test_oversized_epub_metadata_has_no_session_during_parse(
                         "local_book_id": "huge-book",
                         "source_format": "epub",
                         "epub_filename": "local-cache/huge-book.epub",
+                        "indexed_epub_book_id": book_id,
                         "index_status": "too_many_units",
                     },
                 )
             )
+            await seed.flush()
+            item_id = await seed.scalar(select(SourceItem.id))
+            seed.add(LibraryEntry(user_id="fixture-reader", source_item_id=item_id))
             await seed.commit()
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
@@ -208,6 +215,15 @@ async def test_oversized_epub_metadata_has_no_session_during_parse(
                         else:
                             item.checksum = "changed-indexed-content"
                         await unrelated.commit()
+                    elif interference == "remove-entry":
+                        from app.services.content.core.library_entries import (
+                            remove_library_entry,
+                        )
+
+                        await remove_library_entry(
+                            unrelated, user_id="fixture-reader", item_id=item_id
+                        )
+                        await unrelated.commit()
                     elif interference == "remove-source":
                         source = await unrelated.scalar(select(ContentSource))
                         source.status = "inactive"
@@ -226,7 +242,7 @@ async def test_oversized_epub_metadata_has_no_session_during_parse(
                 response = await task
                 expected_status = (
                     404
-                    if interference in {"remove-item", "remove-source"}
+                    if interference in {"remove-item", "remove-source", "remove-entry"}
                     else 409
                     if interference in {"replace-index", "replace-file"}
                     else 201
@@ -235,9 +251,7 @@ async def test_oversized_epub_metadata_has_no_session_during_parse(
                 )
                 assert response.status_code == expected_status, response.text
         async with sessions() as verification:
-            assert filename_lookups == (
-                [book_id] if lookup_kind == "provider-byte-id" else []
-            )
+            assert filename_lookups == []
             if interference != "none":
                 for model in (
                     ContentProgress,

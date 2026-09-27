@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.models.orm import ContentSource, SourceItem
+from app.models.orm import ContentSource, LibraryEntry, SourceItem
 
 
 async def _seed_indexed_comic(
@@ -32,6 +32,8 @@ async def _seed_indexed_comic(
         detail_json={"cover": cover_metadata or {}},
     )
     db_session.add(item)
+    await db_session.flush()
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item.id))
     await db_session.flush()
     return item
 
@@ -68,6 +70,7 @@ async def test_get_indexed_comic_cover_thumbnail_metadata_reads_cached_cover(
     result = await get_indexed_comic_cover_thumbnail_metadata(
         db_session,
         item_id="comic-id",
+        user_id="u1",
     )
 
     assert comic_cover_service.get_comic_cover_thumbnail_asset(result) == (
@@ -105,6 +108,7 @@ async def test_get_indexed_comic_cover_thumbnail_metadata_returns_none_for_missi
     result = await get_indexed_comic_cover_thumbnail_metadata(
         db_session,
         item_id="comic-id",
+        user_id="u1",
     )
 
     assert result["thumbnail_asset_key"] == "comic/comic-id/missing-thumb.webp"
@@ -143,6 +147,7 @@ async def test_get_indexed_comic_cover_thumbnail_metadata_ignores_inactive_items
     result = await get_indexed_comic_cover_thumbnail_metadata(
         db_session,
         item_id="comic-id",
+        user_id="u1",
     )
 
     assert result is None
@@ -180,6 +185,7 @@ async def test_get_indexed_comic_cover_thumbnail_metadata_ignores_inactive_sourc
     result = await get_indexed_comic_cover_thumbnail_metadata(
         db_session,
         item_id="comic-id",
+        user_id="u1",
     )
 
     assert result is None
@@ -208,6 +214,7 @@ async def test_comic_cover_metadata_never_reads_files_or_closes_callers_session(
     result = await comic_asset_service.get_indexed_comic_cover_thumbnail_metadata(
         db_session,
         item_id="comic-id",
+        user_id="u1",
     )
 
     assert result == {"thumbnail_asset_key": "comic/comic-id/v1-thumb.webp"}

@@ -17,6 +17,7 @@ from app.models.orm import (
     ContentNote,
     ContentSource,
     DesktopLocalMutation,
+    LibraryEntry,
     SourceItem,
     SourceItemUnit,
 )
@@ -60,6 +61,7 @@ async def _seed_epub_item(
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item.id))
 
     source_ids = [build_epub_source_id(item_id, index) for index in range(2)]
     db_session.add_all(
@@ -295,6 +297,14 @@ async def test_content_notes_crud_scope_ownership_and_tombstone(db_session):
         assert (
             await other_client.get(f"/api/content/notes/{note_id}")
         ).status_code == 404
+        other_list = await other_client.get(
+            "/api/content/notes",
+            params={"source_type": "epub", "source_id": source_ids[0]},
+        )
+        assert other_list.status_code == 404
+        item_id = await db_session.scalar(select(SourceItem.id))
+        db_session.add(LibraryEntry(user_id="other", source_item_id=item_id))
+        await db_session.flush()
         other_list = await other_client.get(
             "/api/content/notes",
             params={"source_type": "epub", "source_id": source_ids[0]},

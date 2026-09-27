@@ -13,6 +13,7 @@ from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
     ContentSource,
+    LibraryEntry,
     SourceItem,
     SourceItemUnit,
 )
@@ -123,6 +124,8 @@ async def seed(db, *, plain=False):
     )
     db.add(item)
     await db.flush()
+    if not plain:
+        db.add(LibraryEntry(user_id="owner", source_item_id=item.id))
     units = [
         SourceItemUnit(
             source_item_id=item.id,
@@ -366,6 +369,9 @@ async def test_replay_does_not_overwrite_changed_basis(db_session, change):
         for unit in units:
             unit.detail_json = {**unit.detail_json, "artifact_key": "c" * 64}
         await db_session.flush()
+    elif change == "user":
+        db_session.add(LibraryEntry(user_id="different", source_item_id=item.id))
+        await db_session.flush()
     with pytest.raises(ApplicationError) as error:
         await replay_reading_progress(
             db_session,
@@ -513,6 +519,12 @@ async def test_progress_versions_and_rows_are_bound_to_the_authenticated_user(
     )
     await db_session.flush()
     owner = await resolve(db_session)
+    with pytest.raises(HTTPException) as denied:
+        await resolve(db_session, user_id="other")
+    assert denied.value.status_code == 404
+    item_id = await db_session.scalar(select(SourceItem.id))
+    db_session.add(LibraryEntry(user_id="other", source_item_id=item_id))
+    await db_session.flush()
     other = await resolve(db_session, user_id="other")
     assert owner.progress.anchor.index == 20
     assert other.progress.anchor is None
@@ -530,7 +542,9 @@ async def test_unmapped_anchor_does_not_trigger_an_index_refresh_or_provider_fal
     fallback = AsyncMock(
         side_effect=AssertionError("read-only resolution must not scan files")
     )
-    monkeypatch.setattr(progress_service, "_trigger_content_index_refresh", refresh)
+    from app.services.content.index import content_index_service
+
+    monkeypatch.setattr(content_index_service, "refresh_content_index", refresh)
     monkeypatch.setattr(
         progress_service,
         "_resolve_too_large_local_epub_provider_unit_metadata",

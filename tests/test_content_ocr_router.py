@@ -21,6 +21,31 @@ from app.services.content.ocr.providers import FakeContentOcrProvider
 from app.services import desktop_local_mutation_service
 
 
+@pytest.fixture(autouse=True)
+def admitted_route_fixture(monkeypatch):
+    from app.services.content.ocr import content_ocr_service as service_module
+
+    async def resolve(db, *, item_id, user_id):
+        assert type(db) is object
+        assert item_id == "comic-id" and user_id == "u1"
+        return "comic.cbz"
+
+    async def lock(db, **kwargs):
+        assert type(db) is object
+        assert kwargs["item_id"] == "comic-id" and kwargs["user_id"] == "u1"
+
+    # These are HTTP/schema tests with an explicit fake database, not permission
+    # acceptance. Real SQL/withdrawal tests cover admission separately.
+    monkeypatch.setattr(service_module, "resolve_indexed_comic_filename", resolve)
+    monkeypatch.setattr(service_module, "lock_indexed_comic_publication", lock)
+    monkeypatch.setattr(
+        content_ocr, "content_ocr_service", content_ocr.content_ocr_service
+    )
+    monkeypatch.setattr(
+        content_ocr, "content_ocr_job_service", content_ocr.content_ocr_job_service
+    )
+
+
 class _ComicProvider:
     def get_manifest(self, filename, *, item_id=None):
         return SimpleNamespace(

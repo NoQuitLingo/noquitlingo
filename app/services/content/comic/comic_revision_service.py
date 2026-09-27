@@ -21,6 +21,7 @@ async def resolve_comic_progress_revision(
     db: AsyncSession,
     *,
     source_id: str,
+    user_id: str,
     requested_revision: str | None,
     require_revision: bool,
     lock_for_write: bool,
@@ -34,13 +35,13 @@ async def resolve_comic_progress_revision(
             status_code=422,
             safe_message="A Comic document revision is required.",
         )
-    provider = ComicProvider()
     filename = await resolve_indexed_comic_filename(
-        db, item_id=parsed.item_id, provider=provider
+        db, item_id=parsed.item_id, user_id=user_id
     )
     await db.close()
     if filename is None:
         raise HTTPException(status_code=404, detail="Comic source not found.")
+    provider = ComicProvider()
     try:
         manifest = await run_in_threadpool(
             provider.get_manifest,
@@ -56,6 +57,7 @@ async def resolve_comic_progress_revision(
             await lock_indexed_comic_publication(
                 db,
                 item_id=parsed.item_id,
+                user_id=user_id,
                 filename=filename,
                 document_revision=revision,
             )

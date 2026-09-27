@@ -18,10 +18,12 @@ from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
     ContentSource,
+    LibraryEntry,
     SourceItem,
     SourceItemUnit,
 )
 from app.services.content.core import content_catalog_service
+from app.services.content.index import content_index_service
 from app.services.content.core import content_progress_service as service
 from app.services.content.core.content_progress_service import validate_anchor_for_unit
 from app.services.content.reading.epub_unit_migration import (
@@ -159,6 +161,7 @@ async def _seed_indexed_unit(
     word_count: int = 0,
     item_detail: dict | None = None,
     instance_library_book: bool = True,
+    owners: tuple[str, ...] = ("user-1",),
 ):
     source = ContentSource(
         source_id=content_source_id,
@@ -188,6 +191,10 @@ async def _seed_indexed_unit(
     )
     db_session.add(item)
     await db_session.flush()
+    if unit_source_type != "plain_text":
+        db_session.add_all(
+            LibraryEntry(user_id=user, source_item_id=item.id) for user in owners
+        )
 
     unit = SourceItemUnit(
         source_item_id=item.id,
@@ -448,10 +455,7 @@ async def test_resolve_legacy_epub_id_without_alias_rejects_same_ordinal_v6_unit
     )
     await db_session.commit()
 
-    async def _fake_trigger(_scope: str):
-        return None
-
-    monkeypatch.setattr(service, "_trigger_content_index_refresh", _fake_trigger)
+    monkeypatch.setattr(content_index_service, "refresh_content_index", _provider_boom)
     with pytest.raises(HTTPException) as exc:
         await service.resolve_content_unit_progress_metadata(
             db_session,
@@ -643,6 +647,10 @@ async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_read
     )
     await db_session.flush()
 
+    item_id = await db_session.scalar(select(SourceItem.id))
+    db_session.add(LibraryEntry(user_id="u_huge", source_item_id=item_id))
+    await db_session.flush()
+
     async def _trigger_content_index_refresh(*_args, **_kwargs):
         raise AssertionError("too-large Reading progress must not request reindex")
 
@@ -678,7 +686,7 @@ async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_read
         lambda *args, **kwargs: "local-cache/huge-book.epub",
     )
     monkeypatch.setattr(
-        service, "_trigger_content_index_refresh", _trigger_content_index_refresh
+        content_index_service, "refresh_content_index", _trigger_content_index_refresh
     )
     monkeypatch.setattr(epub_provider_module, "EpubProvider", _Provider)
 
@@ -1002,10 +1010,10 @@ async def test_resolve_epub_missing_index_unit_returns_index_not_ready(
     monkeypatch.setattr(service, "EpubProvider", _provider_boom, raising=False)
     scheduled_scopes = []
 
-    async def _fake_trigger(scope: str):
-        scheduled_scopes.append(scope)
+    async def _fake_trigger(*args, **kwargs):
+        scheduled_scopes.append((args, kwargs))
 
-    monkeypatch.setattr(service, "_trigger_content_index_refresh", _fake_trigger)
+    monkeypatch.setattr(content_index_service, "refresh_content_index", _fake_trigger)
 
     with pytest.raises(HTTPException) as exc:
         await service.resolve_content_unit_progress_metadata(
@@ -1017,7 +1025,7 @@ async def test_resolve_epub_missing_index_unit_returns_index_not_ready(
 
     assert exc.value.status_code == 404
     assert "index" in str(exc.value.detail).lower()
-    assert scheduled_scopes == ["reading"]
+    assert scheduled_scopes == []
 
 
 @pytest.mark.asyncio
@@ -1891,7 +1899,7 @@ async def test_save_page_based_epub_completion_does_not_enqueue_article_review(
 
 
 @pytest.mark.asyncio
-async def test_instance_book_metadata_is_shared_while_progress_rows_stay_private(
+async def test_separate_library_entries_share_metadata_not_progress(
     db_session,
 ):
     item, _unit = await _seed_indexed_unit(
@@ -1910,6 +1918,7 @@ async def test_instance_book_metadata_is_shared_while_progress_rows_stay_private
             "indexed_epub_book_id": "shared-book",
             "owner_user_id": "owner-user",
         },
+        owners=("owner-user",),
     )
     await db_session.flush()
 
@@ -1919,6 +1928,16 @@ async def test_instance_book_metadata_is_shared_while_progress_rows_stay_private
         source_type="epub",
         source_id="epub:shared-book:0",
     )
+    with pytest.raises(HTTPException) as denied:
+        await service.resolve_content_unit_progress_metadata(
+            db_session,
+            user_id="other-user",
+            source_type="epub",
+            source_id="epub:shared-book:0",
+        )
+    assert denied.value.status_code == 404
+    db_session.add(LibraryEntry(user_id="other-user", source_item_id=item.id))
+    await db_session.flush()
     other_metadata = await service.resolve_content_unit_progress_metadata(
         db_session,
         user_id="other-user",

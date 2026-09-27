@@ -101,9 +101,8 @@ def _local_book_cover_cache_control(
 
 
 def _comic_asset_cache_control(asset_path: str) -> str:
-    if asset_path == "cover-thumb":
-        return "private, max-age=31536000, immutable"
-    return "public, max-age=86400"
+    # Internal immutable caches are below admission, not a public byte grant.
+    return "private, no-store"
 
 
 def _pdf_document_etag(document_revision: str) -> str:
@@ -598,11 +597,10 @@ async def get_content_bundle(
         raise HTTPException(status_code=400, detail="Invalid source_id format")
 
     if parsed.source_type == SourceType.COMIC.value:
-        provider = ComicProvider()
         resolved = await resolve_indexed_comic_filename(
             db,
             item_id=parsed.item_id,
-            provider=provider,
+            user_id=user_id,
         )
         if not resolved:
             raise HTTPException(
@@ -879,6 +877,7 @@ async def get_content_asset(
             cover_metadata = await get_indexed_comic_cover_thumbnail_metadata(
                 db,
                 item_id=parsed.item_id,
+                user_id=user_id,
             )
             await _close_content_db_session_before_file_work(db)
             indexed_result = await run_in_threadpool(
@@ -892,17 +891,17 @@ async def get_content_asset(
                     headers={"Cache-Control": _comic_asset_cache_control(path)},
                 )
 
-        provider = ComicProvider()
         resolved = await resolve_indexed_comic_filename(
             db,
             item_id=parsed.item_id,
-            provider=provider,
+            user_id=user_id,
         )
         if not resolved:
             raise HTTPException(
                 status_code=404, detail="Comic not found or not accessible"
             )
         provider_item_id = _comic_provider_item_id(parsed.item_id, resolved)
+        provider = ComicProvider()
         if path == "cover-thumb":
             await _close_content_db_session_before_file_work(db)
             result = await run_in_threadpool(

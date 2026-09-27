@@ -4,7 +4,7 @@ import json
 from typing import Literal
 
 from fastapi import HTTPException
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -25,6 +25,10 @@ from app.models.orm import (
     SourceItemUnit,
 )
 from app.services.content.subscription import source_subscription_service
+from app.services.content.core.library_entries import (
+    accessible_indexed_item_clause,
+    active_library_entry_clause,
+)
 from app.services.core.cache_service import cache_service
 from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
@@ -205,25 +209,8 @@ def _indexed_epub_filename(item: SourceItem) -> str:
     return item.item_id
 
 
-def _indexed_epub_item_matches(item: SourceItem, item_reference: str) -> bool:
-    detail = _detail_dict(item)
-    candidates = {
-        item.item_id,
-        _indexed_epub_filename(item),
-        str(detail.get("indexed_epub_book_id") or ""),
-        str(detail.get("book_id") or ""),
-    }
-    return item_reference in {candidate for candidate in candidates if candidate}
-
-
-async def _user_can_access_indexed_epub_item(
-    db: AsyncSession,
-    *,
-    user_id: str,
-    item: SourceItem,
-    source: ContentSource,
-) -> bool:
-    del db, user_id
+def indexed_epub_item_ready(item: SourceItem, source: ContentSource) -> bool:
+    """Readiness classification only; callers must apply SQL entry admission."""
     if not is_instance_library_reading_book(source, item):
         return False
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
@@ -233,33 +220,6 @@ async def _user_can_access_indexed_epub_item(
         "failed",
         "too_many_units",
     }
-
-
-async def _user_can_access_indexed_content_item(
-    db: AsyncSession,
-    *,
-    user_id: str,
-    item: SourceItem,
-    source: ContentSource,
-    source_format: str,
-) -> bool:
-    detail = _detail_dict(item)
-    owner_user_id = detail.get("owner_user_id")
-    if source_format == SourceType.PLAIN_TEXT.value:
-        return isinstance(owner_user_id, str) and owner_user_id == user_id
-    if source.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID:
-        return is_instance_library_reading_book(source, item)
-    return (
-        source.source_id == source_subscription_service.BUILTIN_VISUAL_READING_SOURCE_ID
-    )
-
-
-async def _trigger_content_index_refresh(scope: str) -> None:
-    from app.services.content.index.content_index_service import refresh_content_index
-
-    await refresh_content_index(
-        scope=scope, wait=False, reason="progress-metadata-miss"
-    )
 
 
 def _unit_locator_context(
@@ -324,21 +284,35 @@ def _metadata_from_unit(
 async def _find_indexed_epub_item_rows(
     db: AsyncSession,
     *,
+    user_id: str,
     item_reference: str,
 ) -> list[tuple[SourceItem, ContentSource]]:
+    detail = SourceItem.detail_json
     result = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(accessible_indexed_item_clause(user_id))
+        .where(
+            or_(
+                SourceItem.item_id == item_reference,
+                *(
+                    detail[key].as_string() == item_reference
+                    for key in (
+                        "local_book_id",
+                        "indexed_epub_book_id",
+                        "book_id",
+                        "epub_filename",
+                        "filename",
+                    )
+                ),
+            )
+        )
         .where(ContentSource.source_type == "reading")
         .where(ContentSource.status == "active")
         .where(SourceItem.item_type == "book")
         .where(SourceItem.status == "active")
     )
-    return [
-        (item, source)
-        for item, source in result.all()
-        if _indexed_epub_item_matches(item, item_reference)
-    ]
+    return list(result.all())
 
 
 async def _resolve_indexed_epub_unit(
@@ -353,6 +327,7 @@ async def _resolve_indexed_epub_unit(
 ) -> tuple[IndexedUnitStatus, SourceItemUnit | None, int | None]:
     item_rows = await _find_indexed_epub_item_rows(
         db,
+        user_id=user_id,
         item_reference=item_reference,
     )
     if not item_rows:
@@ -360,12 +335,7 @@ async def _resolve_indexed_epub_unit(
 
     saw_accessible_item = False
     for item, source in item_rows:
-        if not await _user_can_access_indexed_epub_item(
-            db,
-            user_id=user_id,
-            item=item,
-            source=source,
-        ):
+        if not indexed_epub_item_ready(item, source):
             continue
         saw_accessible_item = True
         unit = await db.scalar(
@@ -432,8 +402,9 @@ async def _resolve_oversized_epub_identity(
     item_reference: str,
     chapter_index: int,
 ) -> _OversizedEpubIdentity | None:
-    del user_id  # Scanner-managed files are instance-shared, not per-user copies.
-    item_rows = await _find_indexed_epub_item_rows(db, item_reference=item_reference)
+    item_rows = await _find_indexed_epub_item_rows(
+        db, user_id=user_id, item_reference=item_reference
+    )
     return _oversized_epub_identity_from_rows(item_rows, chapter_index)
 
 
@@ -477,39 +448,19 @@ async def prepare_epub_progress_metadata(
         return None
     async with open_async_session(session_factory) as db:
         item_rows = await _find_indexed_epub_item_rows(
-            db, item_reference=parsed.item_id
+            db, user_id=user_id, item_reference=parsed.item_id
         )
         identity = _oversized_epub_identity_from_rows(item_rows, parsed.unit_index)
-        has_indexed_identity = bool(item_rows)
         del item_rows
-    # Oversized books may never have published a unit or byte-ID alias. Resolve
-    # that exceptional provider identity only after the DB session closes; a
-    # normal indexed book must not trigger a provider/library scan.
-    provider_identity_fallback = not has_indexed_identity
-    if provider_identity_fallback:
-        from app.services.content_providers.epub_provider import EpubProvider
-
-        def resolve_filename():
-            return EpubProvider().resolve_filename(parsed.item_id)
-
-        filename = await run_in_threadpool(resolve_filename)
-        if not filename:
-            return None
-        async with open_async_session(session_factory) as db:
-            identity = await _resolve_oversized_epub_identity(
-                db,
-                user_id=user_id,
-                item_reference=filename,
-                chapter_index=parsed.unit_index,
-            )
+    # Missing or unadmitted identities never trigger a provider/library scan.
+    # Verified intake/indexing must persist byte-ID aliases before exposing them.
     if identity is None:
         return None
     metadata = await run_in_threadpool(_parse_oversized_epub_metadata, identity)
-    if provider_identity_fallback and metadata is not None:
+    expected_book_id = json.loads(identity.detail).get("indexed_epub_book_id")
+    if expected_book_id and metadata is not None:
         canonical = parse_source_id(metadata.canonical_source_id)
-        if parsed.item_id != identity.filename and (
-            canonical is None or canonical.item_id != parsed.item_id
-        ):
+        if canonical is None or canonical.item_id != expected_book_id:
             raise HTTPException(
                 status_code=409, detail="EPUB changed; retry the request"
             )
@@ -602,8 +553,7 @@ async def _resolve_too_large_local_epub_provider_unit_metadata(
             raise HTTPException(
                 status_code=409, detail="EPUB changed; retry the request"
             )
-        # Revalidate through the authorized index filename even when this book
-        # never published an alias for the provider's byte-derived ID.
+        # Revalidate the same admitted item and source identity after file work.
         item_reference = prepared_epub.identity.filename
     identity = await _resolve_oversized_epub_identity(
         db,
@@ -621,11 +571,18 @@ async def _resolve_too_large_local_epub_provider_unit_metadata(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(SourceItem.id == identity.item_db_id)
+        .where(accessible_indexed_item_clause(user_id))
         .execution_options(populate_existing=True)
     )
-    row = (await db.execute(with_for_update_if_supported(stmt, db))).first()
+    row = (
+        await db.execute(with_for_update_if_supported(stmt, db, of=SourceItem))
+    ).first()
+    # Re-read membership under the item lock after any PostgreSQL lock wait.
+    still_admitted = row is not None and await db.scalar(
+        select(active_library_entry_clause(user_id, item_id=identity.item_db_id))
+    )
     if (
-        row is None
+        not still_admitted
         or row.SourceItem.status != "active"
         or row.ContentSource.status != "active"
         or not is_instance_library_reading_book(row.ContentSource, row.SourceItem)
@@ -725,8 +682,6 @@ async def resolve_content_unit_progress_metadata(
             )
         if fallback_metadata is not None:
             return fallback_metadata
-        if not indexed_only:
-            await _trigger_content_index_refresh("reading")
         raise HTTPException(status_code=404, detail="Indexed EPUB unit not ready")
     return _metadata_from_unit(
         unit,
@@ -754,6 +709,7 @@ async def _resolve_comic_unit_progress_metadata(
         .where(ContentSource.status == "active")
         .where(SourceItem.item_id == parsed.item_id)
         .where(SourceItem.status == "active")
+        .where(accessible_indexed_item_clause(user_id))
         .where(SourceItemUnit.source_type == SourceType.COMIC.value)
         .where(SourceItemUnit.unit_index == parsed.unit_index)
         .where(SourceItemUnit.status == "active")
@@ -761,17 +717,8 @@ async def _resolve_comic_unit_progress_metadata(
     )
     row = result.first()
     if row is None:
-        await _trigger_content_index_refresh("visual-reading")
         raise HTTPException(status_code=404, detail="Indexed comic unit not ready")
-    unit, item, source = row
-    if not await _user_can_access_indexed_content_item(
-        db,
-        user_id=user_id,
-        item=item,
-        source=source,
-        source_format=SourceType.COMIC.value,
-    ):
-        raise HTTPException(status_code=404, detail="Indexed comic unit not ready")
+    unit, _item, _source = row
     return _metadata_from_unit(unit)
 
 
@@ -793,6 +740,7 @@ async def _resolve_pdf_unit_progress_metadata(
         .where(SourceItem.item_type == "book")
         .where(SourceItem.item_id == parsed.item_id)
         .where(SourceItem.status == "active")
+        .where(accessible_indexed_item_clause(user_id))
         .where(SourceItemUnit.source_type == SourceType.PDF.value)
         .where(SourceItemUnit.unit_index == parsed.unit_index)
         .where(SourceItemUnit.status == "active")
@@ -800,17 +748,8 @@ async def _resolve_pdf_unit_progress_metadata(
     )
     row = result.first()
     if row is None:
-        await _trigger_content_index_refresh("reading")
         raise HTTPException(status_code=404, detail="Indexed PDF unit not ready")
-    unit, item, source = row
-    if not await _user_can_access_indexed_content_item(
-        db,
-        user_id=user_id,
-        item=item,
-        source=source,
-        source_format=SourceType.PDF.value,
-    ):
-        raise HTTPException(status_code=404, detail="Indexed PDF unit not ready")
+    unit, _item, _source = row
     return _metadata_from_unit(unit)
 
 
@@ -835,6 +774,7 @@ async def _resolve_plain_text_unit_progress_metadata(
         .where(SourceItem.item_type == "book")
         .where(SourceItem.item_id == parsed.item_id)
         .where(SourceItem.status == "active")
+        .where(accessible_indexed_item_clause(user_id))
         .where(SourceItemUnit.source_type == SourceType.PLAIN_TEXT.value)
         .where(SourceItemUnit.unit_index == parsed.unit_index)
         .where(SourceItemUnit.status == "active")
@@ -843,15 +783,7 @@ async def _resolve_plain_text_unit_progress_metadata(
     row = result.first()
     if row is None:
         raise HTTPException(status_code=404, detail="Plain text unit not found")
-    unit, item, source = row
-    if not await _user_can_access_indexed_content_item(
-        db,
-        user_id=user_id,
-        item=item,
-        source=source,
-        source_format=SourceType.PLAIN_TEXT.value,
-    ):
-        raise HTTPException(status_code=404, detail="Plain text unit not found")
+    unit, _item, _source = row
     return _metadata_from_unit(unit)
 
 

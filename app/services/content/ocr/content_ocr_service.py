@@ -231,7 +231,9 @@ class ContentOcrService:
         expected_document_revision: str | None = None,
     ) -> ContentOcrResponse:
         target = ContentOcrTarget(kind="page", id=str(page_index), index=page_index)
-        resolved = await self._resolve_comic_target(source_id, target, db)
+        resolved = await self._resolve_comic_target(
+            source_id, target, db, user_id=user_id
+        )
         self._require_expected_document_revision(resolved, expected_document_revision)
         return await self._scan_resolved_target(
             resolved,
@@ -354,29 +356,27 @@ class ContentOcrService:
             and resolved.document_revision
         ):
             current = await self._resolve_comic_target(
-                resolved.source_id, resolved.target, db
+                resolved.source_id, resolved.target, db, user_id=user_id
             )
             if current.document_revision != resolved.document_revision:
                 raise ContentOcrRevisionChanged(
                     current.document_revision or "", source_type="comic"
                 )
-            if hasattr(db, "execute"):
-                try:
-                    await lock_indexed_comic_publication(
-                        db,
-                        item_id=resolved.item_id,
-                        filename=resolved.filename,
-                        document_revision=resolved.document_revision,
-                    )
-                except ComicDocumentRevisionChanged as exc:
-                    raise ContentOcrRevisionChanged(
-                        exc.current_document_revision or "",
-                        source_type="comic",
-                    ) from exc
-                except FileNotFoundError as exc:
-                    raise ContentOcrNotFound(
-                        "Comic not found or not accessible"
-                    ) from exc
+            try:
+                await lock_indexed_comic_publication(
+                    db,
+                    item_id=resolved.item_id,
+                    user_id=user_id,
+                    filename=resolved.filename,
+                    document_revision=resolved.document_revision,
+                )
+            except ComicDocumentRevisionChanged as exc:
+                raise ContentOcrRevisionChanged(
+                    exc.current_document_revision or "",
+                    source_type="comic",
+                ) from exc
+            except FileNotFoundError as exc:
+                raise ContentOcrNotFound("Comic not found or not accessible") from exc
         if (
             resolved.source_type == SourceType.PDF.value
             and resolved.document_revision is not None
@@ -465,7 +465,9 @@ class ContentOcrService:
         if parsed is None:
             raise ContentOcrBadRequest("Invalid source_id format")
         if parsed.source_type == SourceType.COMIC.value:
-            return await self._resolve_comic_target(source_id, target, db)
+            return await self._resolve_comic_target(
+                source_id, target, db, user_id=user_id
+            )
         if parsed.source_type == SourceType.PDF.value:
             return await self._resolve_pdf_target(
                 source_id, target, db, user_id=user_id
@@ -479,6 +481,8 @@ class ContentOcrService:
         source_id: str,
         target: ContentOcrTarget,
         db,
+        *,
+        user_id: str,
     ) -> ResolvedContentOcrTarget:
         parsed = parse_strict_source_id(source_id)
         if parsed is None:
@@ -501,19 +505,11 @@ class ContentOcrService:
         if target.index is not None and target.index != page_index:
             raise ContentOcrBadRequest("Comic OCR target id/index mismatch")
 
-        provider = self._comic_provider_factory()
         resolved_filename = await resolve_indexed_comic_filename(
             db,
             item_id=parsed.item_id,
-            provider=provider,
+            user_id=user_id,
         )
-        if resolved_filename is None:
-            if hasattr(db, "execute"):
-                raise ContentOcrNotFound("Comic not found or not accessible")
-            resolved_filename = await run_in_threadpool(
-                provider.resolve_item_reference,
-                parsed.item_id,
-            )
         if not resolved_filename:
             raise ContentOcrNotFound("Comic not found or not accessible")
 
@@ -527,6 +523,7 @@ class ContentOcrService:
             parsed.item_id if parsed.item_id != resolved_filename else None
         )
         await self._close_db_before_provider_work(db)
+        provider = self._comic_provider_factory()
         try:
             manifest = await run_in_threadpool(
                 provider.get_manifest,

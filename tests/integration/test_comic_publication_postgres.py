@@ -15,7 +15,12 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.datetime_utils import utc_now
-from app.models.orm import ContentOcrResultRecord, ContentSource, SourceItem
+from app.models.orm import (
+    ContentOcrResultRecord,
+    ContentSource,
+    LibraryEntry,
+    SourceItem,
+)
 from app.services.content.comic.comic_asset_service import (
     lock_indexed_comic_publication,
 )
@@ -23,6 +28,7 @@ from app.services.content.comic.comic_content_indexer import (
     BUILTIN_VISUAL_READING_SOURCE_ID,
 )
 from app.services.content_providers.comic.revision import ComicDocumentRevisionChanged
+from app.services.content.core.library_entries import remove_library_entry
 
 pytestmark = [pytest.mark.integration, pytest.mark.external]
 REVISION = "sha256:" + "a" * 64
@@ -53,12 +59,17 @@ async def rehearsal():
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     try:
         async with engine.begin() as connection:
-            for model in (ContentSource, SourceItem, ContentOcrResultRecord):
+            for model in (
+                ContentSource,
+                SourceItem,
+                LibraryEntry,
+                ContentOcrResultRecord,
+            ):
                 await connection.run_sync(model.__table__.create)
         async with factory() as db:
             source = ContentSource(
                 source_id=BUILTIN_VISUAL_READING_SOURCE_ID,
-                source_type="comic",
+                source_type="visual-reading",
                 title="Comics",
                 status="active",
             )
@@ -73,8 +84,10 @@ async def rehearsal():
                 detail_json={"filename": "book.cbz", "document_revision": REVISION},
             )
             db.add(item)
-            await db.commit()
+            await db.flush()
             item_id = item.id
+            db.add(LibraryEntry(user_id="owner", source_item_id=item_id))
+            await db.commit()
         yield factory, item_id
     finally:
         await engine.dispose()
@@ -107,7 +120,11 @@ async def wait_for_lock(factory, pid):
 
 async def lock_publication(db):
     await lock_indexed_comic_publication(
-        db, item_id="book", filename="book.cbz", document_revision=REVISION
+        db,
+        item_id="book",
+        user_id="owner",
+        filename="book.cbz",
+        document_revision=REVISION,
     )
 
 
@@ -130,12 +147,16 @@ def result_record():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("change", ["item_deleted", "source_deleted", "replaced"])
+@pytest.mark.parametrize(
+    "change", ["item_deleted", "source_deleted", "replaced", "entry_removed"]
+)
 async def test_publication_rechecks_change_committed_while_waiting(change):
     async with rehearsal() as (factory, item_id):
         async with factory() as writer, factory() as publisher:
             pid = await publisher.scalar(text("SELECT pg_backend_pid()"))
-            if change == "source_deleted":
+            if change == "entry_removed":
+                await remove_library_entry(writer, user_id="owner", item_id=item_id)
+            elif change == "source_deleted":
                 await writer.execute(update(ContentSource).values(status="deleted"))
             elif change == "item_deleted":
                 await writer.execute(

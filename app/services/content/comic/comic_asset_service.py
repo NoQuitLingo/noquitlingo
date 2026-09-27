@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.db.capabilities import capabilities_for_session
 
+from app.db.capabilities import capabilities_for_session
 from app.models.orm import ContentSource, SourceItem
 from app.services.content.comic.comic_content_indexer import (
     BUILTIN_VISUAL_READING_SOURCE_ID,
 )
+from app.services.content.core.library_entries import active_library_entry_clause
 from app.services.content_providers.comic.revision import ComicDocumentRevisionChanged
 
 
@@ -24,59 +24,50 @@ def _indexed_filename_from_detail(detail: object) -> str | None:
     return None
 
 
+def _admitted_comic(item_id: str, user_id: str):
+    return (
+        select(SourceItem)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID,
+            ContentSource.source_type == "visual-reading",
+            ContentSource.status == "active",
+            SourceItem.item_id == item_id,
+            SourceItem.item_type == "comic_book",
+            SourceItem.status == "active",
+            active_library_entry_clause(user_id),
+        )
+        .limit(1)
+    )
+
+
 async def resolve_indexed_comic_filename(
     db: AsyncSession,
     *,
     item_id: str,
-    provider,
+    user_id: str,
 ) -> str | None:
-    if not hasattr(db, "execute"):
-        return None
-    result = await db.execute(
-        select(SourceItem)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID)
-        .where(ContentSource.status == "active")
-        .where(SourceItem.item_id == item_id)
-        .where(SourceItem.item_type == "comic_book")
-        .where(SourceItem.status == "active")
-        .limit(1)
-    )
-    item = result.scalar_one_or_none()
-    if item is None:
-        return None
+    """DB-only admission snapshot; the caller closes its session before file work.
 
-    filename = _indexed_filename_from_detail(item.detail_json)
-    if filename is None:
-        return None
-
-    resolved = await run_in_threadpool(
-        provider.repository.resolve_scoped_filepath,
-        filename,
+    Do not scan or resolve provider paths here. An unknown/unadmitted reference
+    must not inspect server files; the provider validates an admitted path later.
+    """
+    detail = await db.scalar(
+        _admitted_comic(item_id, user_id).with_only_columns(SourceItem.detail_json)
     )
-    if resolved is None:
-        return None
-    return filename
+    return _indexed_filename_from_detail(detail)
 
 
 async def lock_indexed_comic_publication(
     db: AsyncSession,
     *,
     item_id: str,
+    user_id: str,
     filename: str,
     document_revision: str,
 ) -> None:
     """Short final DB phase; caller already verified image and current source bytes."""
-    statement = (
-        select(SourceItem)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID)
-        .where(ContentSource.status == "active")
-        .where(SourceItem.item_id == item_id)
-        .where(SourceItem.item_type == "comic_book")
-        .where(SourceItem.status == "active")
-        .limit(1)
-    )
+    statement = _admitted_comic(item_id, user_id)
     if capabilities_for_session(db).dialect == "sqlite":
         # SQLite ignores FOR UPDATE. Acquire its writer before the final read;
         # preserve the semantic timestamp and never hold this across file work.
@@ -91,6 +82,12 @@ async def lock_indexed_comic_publication(
     )
     if item is None or _indexed_filename_from_detail(item.detail_json) != filename:
         raise FileNotFoundError("Comic not found or not accessible")
+    # PostgreSQL may have waited behind withdrawal with an older statement
+    # snapshot. Both owners lock SourceItem first; recheck membership under it.
+    if not await db.scalar(
+        select(active_library_entry_clause(user_id, item_id=item.id))
+    ):
+        raise FileNotFoundError("Comic not found or not accessible")
     indexed_revision = item.detail_json.get("document_revision")
     if indexed_revision is not None and indexed_revision != document_revision:
         raise ComicDocumentRevisionChanged(indexed_revision)
@@ -100,21 +97,11 @@ async def get_indexed_comic_cover_thumbnail_metadata(
     db: AsyncSession,
     *,
     item_id: str,
+    user_id: str,
 ) -> dict | None:
-    """Project the read-only index; the caller releases its session before file I/O."""
-    result = await db.execute(
-        select(SourceItem)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID)
-        .where(ContentSource.status == "active")
-        .where(SourceItem.item_id == item_id)
-        .where(SourceItem.status == "active")
-        .limit(1)
+    """Project only an admitted cover; release the session before cache/file I/O."""
+    detail = await db.scalar(
+        _admitted_comic(item_id, user_id).with_only_columns(SourceItem.detail_json)
     )
-    item = result.scalar_one_or_none()
-    if item is None:
-        return None
-
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    cover = detail.get("cover")
+    cover = detail.get("cover") if isinstance(detail, dict) else None
     return dict(cover) if isinstance(cover, dict) else None
