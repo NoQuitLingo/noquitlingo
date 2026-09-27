@@ -15,10 +15,19 @@ from app.services.content.audiobook.audiobook_subtitles import (
     subtitle_revision,
 )
 from app.services.content_providers.audiobook_provider import AudiobookProvider
+from tests.helpers.audiobook_access import seed_private_audiobook
 
 
 @pytest.fixture
-def target(tmp_path):
+async def target(tmp_path, audiobook_transcription_service):
+    async with audiobook_transcription_service.session_factory() as db:
+        await seed_private_audiobook(
+            db,
+            book_id="book",
+            owners=("u", "u2", "alice", "bob"),
+            track_ranges=((0, 1), (1, 2), (2, 3), (3, None)),
+        )
+        await db.commit()
     book = tmp_path / "book"
     book.mkdir()
     audio = book / "audio.mp3"
@@ -237,6 +246,68 @@ async def test_heartbeat_keeps_queued_job_live(
         with pytest.raises(asyncio.CancelledError):
             await task
         await blocker.release()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("phase", ["queued", "in_flight"])
+async def test_withdrawal_stops_queued_or_in_flight_asr_publication(
+    target,
+    audiobook_transcription_service,
+    phase,
+):
+    from threading import Event
+    from app.models.content.content_orm import SourceItem
+    from app.services.content.core.library_entries import remove_library_entry
+
+    service = audiobook_transcription_service
+    started, finish = Event(), Event()
+    calls = []
+
+    class Engine:
+        def transcribe(self, _):
+            calls.append(True)
+            started.set()
+            assert finish.wait(5)
+            return SimpleNamespace(
+                segments=[dict(start_time=0, end_time=1, text="new")]
+            )
+
+    blocker = service.limiter.try_reserve() if phase == "queued" else None
+    if blocker:
+        await blocker.wait_for_start()
+    accepted = await service.accept(target, "alice")
+    task = asyncio.create_task(service.run(accepted, target, Engine()))
+    try:
+        if phase == "in_flight":
+            assert await asyncio.to_thread(started.wait, 5)
+        async with service.session_factory() as db:
+            item_id = await db.scalar(
+                select(SourceItem.id).where(SourceItem.item_id == "book")
+            )
+            await remove_library_entry(db, user_id="alice", item_id=item_id)
+            await db.commit()
+        if blocker:
+            await blocker.release()
+        finish.set()
+        assert not await asyncio.wait_for(task, 5)
+        status = await service.latest(target.resource_key, user_id="alice")
+        assert (status.status, status.error_code) == ("failed", "content_unavailable")
+        assert len(calls) == (phase == "in_flight")
+        assert not target.subtitle_path.exists()
+        assert not list(target.subtitle_path.parent.glob(".lumora-subtitles-*.tmp"))
+        assert service.limiter.reserved_count == 0
+        # Another legitimate inclusion remains usable; no global revocation.
+        replacement = await service.accept(target, "bob")
+        assert await service.run(replacement, target, Engine())
+        assert "new" in target.subtitle_path.read_text()
+    finally:
+        finish.set()
+        if blocker:
+            await blocker.release()
+        if not task.done():
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
 
 
 def test_provider_revision_changes_and_generated_srt_has_priority(

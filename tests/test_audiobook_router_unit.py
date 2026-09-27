@@ -817,6 +817,11 @@ async def test_run_audiobook_transcription_success_and_failure(
             )
 
     service = audiobook_transcription_service
+    from tests.helpers.audiobook_access import seed_private_audiobook
+
+    async with service.session_factory() as db:
+        await seed_private_audiobook(db, book_id="book-1", owners=("u1",))
+        await db.commit()
     target = prepare_transcription_target(
         root=tmp_path,
         book_id="book-1",

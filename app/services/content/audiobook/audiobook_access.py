@@ -155,6 +155,31 @@ async def require_local_audiobook_access(
     return item_id
 
 
+async def lock_local_audiobook_publication(
+    db: AsyncSession, *, user_id: str, book_id: str, track_index: int
+) -> int:
+    """Serialize final derived publication against entry withdrawal, item first.
+
+    The caller starts SQLite's writer before its first read. Do not carry this
+    transaction across ASR, staging or provider work. Recheck all admission
+    predicates in a fresh statement after a PostgreSQL lock wait.
+    """
+    item_id = await db.scalar(
+        _local_books(user_id)
+        .with_only_columns(SourceItem.id)
+        .where(SourceItem.item_id == book_id)
+        .with_for_update(of=SourceItem)
+    )
+    if item_id is None:
+        raise FileNotFoundError("Audiobook not found")
+    current_id = await require_local_audiobook_access(
+        db, user_id=user_id, book_id=book_id, track_index=track_index
+    )
+    if current_id != item_id:
+        raise FileNotFoundError("Audiobook not found")
+    return item_id
+
+
 async def get_local_audiobook_tracks(
     db: AsyncSession, *, user_id: str | None, book_id: str
 ) -> list[dict]:

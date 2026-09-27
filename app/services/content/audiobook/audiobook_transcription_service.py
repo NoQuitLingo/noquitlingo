@@ -17,6 +17,10 @@ from app.core.db import AsyncSessionFactory
 from app.db.pragmas import begin_sqlite_write
 from app.models.content.audiobook_orm import AudiobookTranscriptionJob as Job
 from app.models.content.audiobook_schemas import AudiobookTranscriptionJobResponse
+from app.services.content.audiobook.audiobook_access import (
+    lock_local_audiobook_publication,
+    require_local_audiobook_access,
+)
 from app.services.content.audiobook.audiobook_subtitles import (
     AudiobookContentChangedError,
     AudiobookTranscriptionTarget,
@@ -37,6 +41,10 @@ class AudiobookTranscriptionBusy(Exception):
 
 
 class TranscriptionLeaseLost(Exception):
+    pass
+
+
+class AudiobookAccessRemoved(Exception):
     pass
 
 
@@ -243,14 +251,50 @@ class AudiobookTranscriptionService:
             )
             await session.commit()
 
+    async def _local_job_account(self, session, job_id, target) -> str:
+        owner = (
+            await session.execute(
+                select(
+                    Job.user_id,
+                    Job.book_id,
+                    Job.track_index,
+                    Job.resource_key,
+                    Job.source_kind,
+                ).where(Job.id == job_id)
+            )
+        ).one_or_none()
+        if (
+            owner is None
+            or owner.source_kind != "local"
+            or (owner.book_id, owner.track_index, owner.resource_key)
+            != (target.book_id, target.track_index, target.resource_key)
+        ):
+            raise TranscriptionLeaseLost
+        return owner.user_id
+
     async def _publish(
         self, job_id: str, target: AudiobookTranscriptionTarget, staged: Path
     ) -> None:
         async with self.session_factory() as session:
             if session.get_bind().dialect.name == "sqlite":
                 await begin_sqlite_write(session)
+            # Read attribution without a job lock, then use the common item-first
+            # lock order. A queued job/old claim is never an access grant.
+            user_id = await self._local_job_account(session, job_id, target)
+            try:
+                await lock_local_audiobook_publication(
+                    session,
+                    user_id=user_id,
+                    book_id=target.book_id,
+                    track_index=target.track_index,
+                )
+            except FileNotFoundError:
+                raise AudiobookAccessRemoved from None
             job = await session.scalar(
-                select(Job).where(Job.id == job_id).with_for_update()
+                select(Job)
+                .where(Job.id == job_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
             if (
                 not job
@@ -325,6 +369,8 @@ class AudiobookTranscriptionService:
                 if isinstance(exc, (asyncio.CancelledError, TranscriptionLeaseLost))
                 else "busy"
                 if isinstance(exc, TimeoutError)
+                else "content_unavailable"
+                if isinstance(exc, AudiobookAccessRemoved)
                 else "content_changed"
                 if isinstance(exc, AudiobookContentChangedError)
                 else "transcription_failed"
@@ -359,6 +405,22 @@ class AudiobookTranscriptionService:
         async def operation(assert_current: Callable[[], None]) -> None:
             staged = None
             try:
+                # Queue admission may have happened before withdrawal. Resolve
+                # current access only after the bounded slot is acquired, then
+                # close the connection before invoking the external engine.
+                async with self.session_factory() as session:
+                    user_id = await self._local_job_account(
+                        session, accepted.job.id, target
+                    )
+                    try:
+                        await require_local_audiobook_access(
+                            session,
+                            user_id=user_id,
+                            book_id=target.book_id,
+                            track_index=target.track_index,
+                        )
+                    except FileNotFoundError:
+                        raise AudiobookAccessRemoved from None
                 content = await transcribe_in_thread(
                     engine, AudioInput.from_file(target.audio_path)
                 )

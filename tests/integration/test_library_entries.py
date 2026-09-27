@@ -785,6 +785,96 @@ async def test_indexed_audiobook_requests_require_private_entry_and_ready_upload
 
 
 @pytest.mark.asyncio
+async def test_audiobook_final_publication_rechecks_after_withdrawal_lock_wait(
+    library_database,
+    tmp_path,
+):
+    from app.models.content.audiobook_orm import AudiobookTranscriptionJob
+    from app.models.content.content_upload_orm import ContentUploadAsset
+    from app.services.content.audiobook.audiobook_subtitles import (
+        prepare_transcription_target,
+        stage_subtitles,
+    )
+    from app.services.content.audiobook.audiobook_transcription_service import (
+        AudiobookTranscriptionService,
+        AudiobookAccessRemoved,
+    )
+    from app.services.transcription.job_limiter import BoundedJobLimiter
+    from tests.helpers.audiobook_access import seed_private_audiobook
+
+    engine, sessions = library_database
+    async with engine.begin() as conn:
+        for model in (
+            ContentSource,
+            SourceItem,
+            SourceItemUnit,
+            LibraryEntry,
+            ContentUploadAsset,
+            AudiobookTranscriptionJob,
+        ):
+            await conn.run_sync(model.__table__.create)
+    async with sessions() as db:
+        item = await seed_private_audiobook(db, book_id="book", owners=("alice", "bob"))
+        await db.commit()
+        item_id = item.id
+    audio = tmp_path / "audio.mp3"
+    audio.write_bytes(b"test audio")
+    target = prepare_transcription_target(
+        root=tmp_path,
+        book_id="book",
+        track_index=0,
+        audio_path=audio,
+        current_subtitle=None,
+    )
+    service = AudiobookTranscriptionService(
+        sessions, BoundedJobLimiter(max_concurrent=1, max_queued=1)
+    )
+    accepted = await service.accept(target, "alice")
+    await service._touch(accepted.job.id, start=True)
+    staged = stage_subtitles(target, "must not publish")
+    task = None
+    try:
+        async with sessions() as db:
+            await remove_library_entry(db, user_id="alice", item_id=item_id)
+            task = asyncio.create_task(
+                service._publish(accepted.job.id, target, staged)
+            )
+            if engine.dialect.name == "postgresql":
+                # Observe a real row-lock wait, not merely a scheduled coroutine.
+                async with sessions() as observer:
+                    for _ in range(200):
+                        waiting = await observer.scalar(
+                            text(
+                                "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() "
+                                "AND wait_event_type='Lock' AND query LIKE '%source_items%'"
+                            )
+                        )
+                        if waiting:
+                            break
+                        await observer.rollback()
+                        await asyncio.sleep(0.01)
+                    assert waiting
+            else:
+                await asyncio.sleep(0.05)
+            assert not task.done()
+            await db.commit()
+        with pytest.raises(AudiobookAccessRemoved):
+            await asyncio.wait_for(task, 5)
+        assert not target.subtitle_path.exists()
+        assert staged.exists()
+        async with sessions() as db:
+            assert await db.scalar(
+                select(active_library_entry_clause("bob", item_id=item_id))
+            )
+    finally:
+        if task and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        staged.unlink(missing_ok=True)
+        await accepted.reservation.release()
+
+
+@pytest.mark.asyncio
 async def test_missing_entry_and_non_imported_domain_fail_closed(library_database):
     engine, sessions = library_database
     item_id, *_ = await seed_runtime(engine, sessions)

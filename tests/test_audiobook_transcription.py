@@ -9,20 +9,14 @@ from app.services.transcription import TranscriptionResult, TranscriptionSegment
 
 
 @pytest.fixture
-async def audiobook_authority(tmp_path):
+async def audiobook_authority(audiobook_transcription_service):
     from tests.helpers.audiobook_access import seed_private_audiobook
-    from tests.helpers.content_upload_fixtures import create_content_upload_runtime
 
-    runtime = await create_content_upload_runtime(tmp_path)
-    try:
-        async with runtime.session_factory() as db:
-            await seed_private_audiobook(
-                db, book_id="test_book", owners=("default_user",)
-            )
-            await db.commit()
-        yield runtime.session_factory
-    finally:
-        await runtime.close()
+    sessions = audiobook_transcription_service.session_factory
+    async with sessions() as db:
+        await seed_private_audiobook(db, book_id="test_book", owners=("default_user",))
+        await db.commit()
+    return sessions
 
 
 @pytest.mark.asyncio

@@ -152,6 +152,9 @@ async def audiobook_transcription_service(tmp_path):
     """Independent short sessions, including commits and competing job workers."""
     from app.db.pragmas import install_sqlite_pragmas
     from app.models.content.audiobook_orm import AudiobookTranscriptionJob
+    from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
+    from app.models.content.library_entry_orm import LibraryEntry
+    from app.models.content.content_upload_orm import ContentUploadAsset
     from app.services.content.audiobook.audiobook_transcription_service import (
         AudiobookTranscriptionService,
     )
@@ -161,7 +164,15 @@ async def audiobook_transcription_service(tmp_path):
     engine = create_async_engine(url)
     install_sqlite_pragmas(engine, database_url=url)
     async with engine.begin() as conn:
-        await conn.run_sync(AudiobookTranscriptionJob.__table__.create)
+        for model in (
+            ContentSource,
+            SourceItem,
+            SourceItemUnit,
+            LibraryEntry,
+            ContentUploadAsset,
+            AudiobookTranscriptionJob,
+        ):
+            await conn.run_sync(model.__table__.create)
     try:
         yield AudiobookTranscriptionService(
             async_sessionmaker(engine, expire_on_commit=False),

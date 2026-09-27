@@ -39,9 +39,11 @@ Related contracts:
 - Local audio/cover capabilities bind account, book, purpose and track. Every
   GET/HEAD/Range still checks live membership; a token cannot survive removal
   or be combined with a different authenticated account. Media and personal
-  responses are private/no-store. Exact managed-revision binding and background
-  ASR publication admission remain conversion work, not guarantees of this
-  request-admission slice.
+  responses are private/no-store. Local ASR rechecks admission after its queue
+  wait and again under the shared item-first lock before final publication;
+  removal during ASR discards the staged result without changing another
+  account's entry. No DB connection spans ASR or staging. Exact managed-revision
+  binding and database transcript authority remain storage-conversion work.
 - RSS feed identity and membership are distinct. `audiobook_feeds` and aliases
   are shared source facts; `audiobook_subscriptions` is private per-user
   membership. Unsubscribe removes membership, not shared source data, retained
