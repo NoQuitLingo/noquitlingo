@@ -1,5 +1,4 @@
 import {
-  apiDelete,
   apiErrorFromResponse,
   apiGet,
   apiPost,
@@ -48,8 +47,6 @@ export type ContentUpload = components["schemas"]["ContentUploadResponse"];
 export type ContentUploadStatus = ContentUpload["status"];
 export type ContentUploadList =
   components["schemas"]["ContentUploadListResponse"];
-export type ContentUploadRemoval =
-  components["schemas"]["ContentUploadRemovalResponse"];
 export type ContentUploadError = components["schemas"]["ContentUploadError"];
 export type ContentUploadSession =
   components["schemas"]["ContentUploadSessionResponse"];
@@ -567,16 +564,6 @@ async function waitForTerminalContentUploadSession(
   );
 }
 
-async function removeContentUploadAsset(
-  assetId: string,
-  options: ContentUploadRequestOptions = {},
-): Promise<ContentUploadRemoval> {
-  return apiDelete(
-    `${CONTENT_UPLOADS_PATH}/assets/${encodeURIComponent(assetId)}`,
-    { signal: options.signal },
-  ) as Promise<ContentUploadRemoval>;
-}
-
 async function waitForTerminalContentUpload(
   uploadOrId: ContentUpload | string,
   options: ContentUploadWaitOptions = {},
@@ -625,7 +612,6 @@ export const contentUploadsApi = Object.freeze({
   create: createContentUpload,
   get: getContentUpload,
   list: listContentUploads,
-  remove: removeContentUploadAsset,
   waitForTerminal: waitForTerminalContentUpload,
   sessions: Object.freeze({
     create: createContentUploadSession,

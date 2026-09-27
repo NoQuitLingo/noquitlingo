@@ -5,7 +5,6 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   get: vi.fn(),
   list: vi.fn(),
-  remove: vi.fn(),
   waitForTerminal: vi.fn(),
   sessionCreate: vi.fn(),
   sessionList: vi.fn(),
@@ -24,7 +23,6 @@ vi.mock("@lumoralingo/api", async (importOriginal) => {
       create: mocks.create,
       get: mocks.get,
       list: mocks.list,
-      remove: mocks.remove,
       waitForTerminal: mocks.waitForTerminal,
       sessions: {
         create: mocks.sessionCreate,
@@ -44,7 +42,6 @@ import {
   createWebContentUploadFormData,
   getContentUpload,
   listContentUploads,
-  removeContentUploadAsset,
   uploadLearningContentFile,
   uploadLearningContentFileAndWait,
   uploadWebContentSourceAndWait,
@@ -304,11 +301,10 @@ describe("Web/Desktop content upload adapter", () => {
     );
   });
 
-  it("exposes status, history, removal, and standalone polling without UI state", async () => {
+  it("exposes status, history, and standalone polling without UI state", async () => {
     const signal = new AbortController().signal;
     await getContentUpload("upload-1", { signal });
     await listContentUploads({ limit: 12, cursor: "next", signal });
-    await removeContentUploadAsset("asset-1", { signal });
     await waitForTerminalContentUpload(accepted, { signal });
 
     expect(mocks.get).toHaveBeenCalledWith("upload-1", { signal });
@@ -317,7 +313,6 @@ describe("Web/Desktop content upload adapter", () => {
       cursor: "next",
       signal,
     });
-    expect(mocks.remove).toHaveBeenCalledWith("asset-1", { signal });
     expect(mocks.waitForTerminal).toHaveBeenCalledWith(accepted, { signal });
   });
 });

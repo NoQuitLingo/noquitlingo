@@ -231,6 +231,97 @@ async def test_private_entries_share_bytes_without_merging_items_or_histories(
 
 
 @pytest.mark.asyncio
+async def test_account_command_preserves_other_entries_and_retires_only_last_reference(
+    publications,
+    tmp_path,
+    monkeypatch,
+):
+    from app.models.content.content_upload_orm import (
+        ContentUploadAsset,
+        ContentUploadClaim,
+    )
+    from app.services.content.core import library_commands
+
+    files, sessions, (item_id, *_), provider = publications
+    publication, published, spec = await publish_pdf(publications, tmp_path)
+    async with sessions.kw["bind"].begin() as conn:
+        for model in (ContentUploadAsset, ContentUploadClaim):
+            await conn.run_sync(model.__table__.create)
+    async with sessions() as db:
+        await activate_content_publication(
+            db, item_id=item_id, publication_id=publication, user_id="bob"
+        )
+        item = await db.get(SourceItem, item_id)
+        opaque_id = item.item_id
+        db.add(
+            ContentUploadAsset(
+                id="upload",
+                sha256="c" * 64,
+                format="pdf",
+                content_kind="reading",
+                media_type="application/pdf",
+                size_bytes=10,
+                source_item_id=item_id,
+                status="ready",
+            )
+        )
+        await db.flush()
+        for user in ("alice", "bob"):
+            db.add(
+                ContentUploadClaim(
+                    asset_id="upload",
+                    user_id=user,
+                    original_filename="private.pdf",
+                    inclusion_pending=True,
+                )
+            )
+        await db.commit()
+    calls = list(provider.calls)
+
+    async def fail_cache(_user):
+        raise RuntimeError("optional cache bump failed")
+
+    monkeypatch.setattr(library_commands, "invalidate_content", fail_cache)
+    removed = await library_commands.remove_imported_library_entry(
+        sessions, user_id="alice", kind="reading", item_id=opaque_id
+    )
+    assert removed.learning_data_retained
+    assert (
+        await library_commands.remove_imported_library_entry(
+            sessions, user_id="alice", kind="reading", item_id=opaque_id
+        )
+        == removed
+    )
+    async with sessions() as db:
+        assert dict(
+            (
+                await db.execute(
+                    select(
+                        ContentUploadClaim.user_id, ContentUploadClaim.inclusion_pending
+                    )
+                )
+            ).all()
+        ) == {"alice": False, "bob": True}
+        assert (await db.get(ManagedObject, published.object_id)).state == "ready"
+        assert (
+            await resolve_content_resource(
+                db, user_id="bob", item_id=item_id, resource_key="document"
+            )
+        ).publication_id == publication
+    await library_commands.remove_imported_library_entry(
+        sessions, user_id="bob", kind="reading", item_id=opaque_id
+    )
+    async with sessions() as db:
+        obj = await db.get(ManagedObject, published.object_id)
+        assert obj.state == "retired"
+        assert obj.retire_after > utc_now() + timedelta(days=29)
+        assert (await db.get(SourceItem, item_id)).status == "active"
+        assert await db.scalar(select(func.count()).select_from(SourceItemUnit)) == 1
+        assert await db.scalar(text("SELECT count(*) FROM retained_learning")) == 2
+    assert provider.calls == calls  # No synchronous provider deletion or file scan.
+
+
+@pytest.mark.asyncio
 async def test_candidate_failure_and_revision_change_preserve_old_active_publication(
     publications, tmp_path
 ):

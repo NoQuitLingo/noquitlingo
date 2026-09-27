@@ -10,13 +10,14 @@ from pypdf import PdfWriter
 from sqlalchemy import func, select
 
 from app.api.routers.content_interfaces import content_uploads as upload_router
+from app.api.routers.content_interfaces import library_entries as entry_router
 from app.api.security.auth_deps import UserAccessContext
 from app.app_factory import register_exception_handlers
 from app.models.content.content_upload_orm import (
     ContentUploadAsset,
     ContentUploadClaim,
 )
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit, LibraryEntry
 from app.services.content.subscription.source_subscription_service import (
     BUILTIN_READING_SOURCE_ID,
 )
@@ -162,6 +163,10 @@ async def upload_api(tmp_path):
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(upload_router.router)
+    app.include_router(entry_router.router)
+    app.dependency_overrides[entry_router.get_async_session_factory] = lambda: (
+        runtime.session_factory
+    )
 
     async def current_user_id(
         x_test_user: str = Header(default="user-a", alias="X-Test-User"),
@@ -195,7 +200,9 @@ async def upload_api(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_epub_pdf_dedup_history_and_admin_removal(upload_api, tmp_path):
+async def test_epub_pdf_dedup_private_inclusion_and_account_removal(
+    upload_api, tmp_path
+):
     client, runtime, _module = upload_api
     epub_path = write_epub_fixture(
         tmp_path / "upload.epub",
@@ -291,28 +298,48 @@ async def test_epub_pdf_dedup_history_and_admin_removal(upload_api, tmp_path):
         f"/api/content/uploads/assets/{epub_ready['asset_id']}",
         headers={"X-Test-User": "user-a"},
     )
-    assert denied.status_code == 403
-    removed = await client.delete(
-        f"/api/content/uploads/assets/{epub_ready['asset_id']}",
-        headers={"X-Test-User": "operator", "X-Test-Admin": "true"},
-    )
+    assert denied.status_code == 404
+    removal_path = f"/api/content/library-entries/reading/{epub_ready['item_id']}"
+    assert (
+        await client.delete(
+            removal_path, headers={"X-Test-User": "operator", "X-Test-Admin": "true"}
+        )
+    ).status_code == 404
+    removed = await client.delete(removal_path, headers={"X-Test-User": "user-a"})
     assert removed.status_code == 200, removed.text
-    assert removed.json()["retained_claims"] == 2
+    assert removed.json()["status"] == "removed"
     assert removed.json()["learning_data_retained"] is True
+    assert removed.headers["cache-control"] == "private, no-store"
+    repeated = await client.delete(removal_path, headers={"X-Test-User": "user-a"})
+    assert repeated.json() == removed.json()
 
     removed_status = await client.get(
         f"/api/content/uploads/{epub_ready['upload_id']}",
         headers={"X-Test-User": "user-a"},
     )
-    assert removed_status.json()["status"] == "removed"
+    assert (
+        removed_status.json()["status"] == "ready"
+    )  # Claim history is not permission.
 
     async with runtime.session_factory() as db:
         assert await db.scalar(select(func.count(ContentUploadAsset.id))) == 2
         assert await db.scalar(select(func.count(ContentUploadClaim.id))) == 3
         removed_item = await db.get(SourceItem, epub_ready["source_item_id"])
         assert removed_item is not None
-        assert removed_item.status == "inactive"
-    assert len(list(runtime.store.managed_root.rglob("content.epub"))) == 0
+        assert (
+            removed_item.status == "active"
+        )  # Shared content is not globally retired.
+        states = dict(
+            (
+                await db.execute(
+                    select(LibraryEntry.user_id, LibraryEntry.status).where(
+                        LibraryEntry.source_item_id == epub_ready["source_item_id"]
+                    )
+                )
+            ).all()
+        )
+        assert states == {"user-a": "removed", "user-b": "active"}
+    assert len(list(runtime.store.managed_root.rglob("content.epub"))) == 1
     assert len(list(runtime.store.managed_root.rglob("content.pdf"))) == 1
 
 

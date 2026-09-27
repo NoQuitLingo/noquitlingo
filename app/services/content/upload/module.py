@@ -46,7 +46,7 @@ from app.models.content.content_upload_schemas import (
     ContentUploadSessionListResponse,
     ContentUploadSessionResponse,
 )
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit, LibraryEntry
 from app.services.content.index.content_index_service import refresh_content_index
 from app.services.content.reading.book_conversion_service import (
     is_ebook_converter_available,
@@ -524,9 +524,21 @@ class ContentUploadModule:
             statement = statement.where(ContentUploadClaim.id == claim_id)
         users = []
         for claim in await db.scalars(with_for_update_if_supported(statement, db)):
-            await include_verified_item(db, user_id=claim.user_id, item_id=item.id)
+            removed_at = await db.scalar(
+                select(LibraryEntry.removed_at).where(
+                    LibraryEntry.source_item_id == item.id,
+                    LibraryEntry.user_id == claim.user_id,
+                    LibraryEntry.status == "removed",
+                )
+            )
+            # The pending claim timestamp is its latest accepted intake instant.
+            # Also fence work whose item linkage became known only after removal.
+            if removed_at is None or ensure_utc_datetime(
+                claim.updated_at
+            ) > ensure_utc_datetime(removed_at):
+                await include_verified_item(db, user_id=claim.user_id, item_id=item.id)
+                users.append(claim.user_id)
             claim.inclusion_pending = False
-            users.append(claim.user_id)
         return users
 
     async def _include_ready_claim(self, db, asset, item, claim) -> None:
@@ -1965,6 +1977,7 @@ class ContentUploadModule:
                     # new inclusion after its earlier intent was consumed/removed.
                     if upload_session.claim_id is None:
                         claim.inclusion_pending = True
+                        claim.updated_at = utc_now()
                     upload_session.claim_id = claim.id
                     upload_session.updated_at = utc_now()
                     await self._include_ready_claim(db, asset, item, claim)
@@ -2250,6 +2263,7 @@ class ContentUploadModule:
                         db.add(claim)
                         await db.flush()
                     claim.inclusion_pending = True
+                    claim.updated_at = utc_now()
                     retry_existing = not created_asset and asset.status == "failed"
                     await self._include_ready_claim(db, asset, item, claim)
                     await db.commit()

@@ -102,7 +102,9 @@ function changeForMutation({ method, path }: Mutation): Change | null {
       (path === "/api/content/index/refresh" ||
         path === "/api/content/uploads")) ||
     (method === "DELETE" &&
-      /^\/api\/content\/uploads\/assets\/[^/]+$/.test(path)) ||
+      /^\/api\/content\/library-entries\/(?:reading|comic|audiobook)\/[^/]+$/.test(
+        path,
+      )) ||
     (/^(?:POST|DELETE)$/.test(method) &&
       /^\/api\/(?:shelf\/items\/\d+\/(?:prepare-mode|download)|downloads\/\d+(?:\/verify)?)$/.test(
         path,

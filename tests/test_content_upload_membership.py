@@ -93,6 +93,47 @@ async def test_current_intakes_activate_once_and_replay_never_revives_removed_cl
 
 
 @pytest.mark.asyncio
+async def test_intake_resolved_after_withdrawal_cannot_revive_the_old_entry(runtime):
+    from datetime import timedelta
+    from app.core.datetime_utils import utc_now
+    from app.services.content.core.library_commands import remove_imported_library_entry
+
+    async def validate(*_):
+        return _validated_epub()
+
+    async def index():
+        return await _create_indexed_item(runtime)
+
+    owner = runtime.module(
+        validation_runner=validate, index_runner=index, schedule_background=False
+    )
+    accepted = await owner.accept(
+        user_id="alice", upload=memory_upload("book.epub", b"late-map")
+    )
+    await owner._process_asset(accepted.asset_id)
+    async with runtime.session_factory() as db:
+        asset = await db.get(ContentUploadAsset, accepted.asset_id)
+        claim = await db.get(ContentUploadClaim, accepted.upload_id)
+        # A previously accepted intent whose final index association is not yet
+        # persisted cannot be located by the removal command's asset join.
+        asset.source_item_id = None
+        asset.status = "indexing"
+        claim.inclusion_pending = True
+        claim.updated_at = utc_now() - timedelta(minutes=1)
+        await db.commit()
+    await remove_imported_library_entry(
+        runtime.session_factory,
+        user_id="alice",
+        kind="reading",
+        item_id="managed-upload-book",
+    )
+    assert await owner._complete_if_indexed(accepted.asset_id)
+    assert await entry_states(runtime) == {"alice": "removed"}
+    await owner.accept(user_id="alice", upload=memory_upload("again.epub", b"late-map"))
+    assert await entry_states(runtime) == {"alice": "active"}
+
+
+@pytest.mark.asyncio
 async def test_failed_intake_does_not_grant_when_another_user_retries(runtime):
     async def reject(*_):
         return UploadValidationResult(

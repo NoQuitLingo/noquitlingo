@@ -854,7 +854,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/content/uploads/assets/{asset_id}": {
+    "/api/content/library-entries/{kind}/{item_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -864,8 +864,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove Content Upload Asset */
-        delete: operations["remove_content_upload_asset_api_content_uploads_assets__asset_id__delete"];
+        /**
+         * Remove Library Entry
+         * @description Remove only this account's inclusion; retain learning history and shared bytes.
+         */
+        delete: operations["remove_library_entry_api_content_library_entries__kind___item_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6862,23 +6865,6 @@ export interface components {
             /** Next Cursor */
             next_cursor?: string | null;
         };
-        /** ContentUploadRemovalResponse */
-        ContentUploadRemovalResponse: {
-            /** Asset Id */
-            asset_id: string;
-            /**
-             * Status
-             * @constant
-             */
-            status: "removed";
-            /** Retained Claims */
-            retained_claims: number;
-            /**
-             * Learning Data Retained
-             * @default true
-             */
-            learning_data_retained: boolean;
-        };
         /** ContentUploadResponse */
         ContentUploadResponse: {
             /** Upload Id */
@@ -8382,6 +8368,33 @@ export interface components {
             folder_prefixes?: string[];
             /** Item Ids */
             item_ids?: string[];
+        };
+        /** LibraryEntryRemovalResponse */
+        LibraryEntryRemovalResponse: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "reading" | "comic" | "audiobook";
+            /** Item Id */
+            item_id: string;
+            /**
+             * Status
+             * @default removed
+             * @constant
+             */
+            status: "removed";
+            /**
+             * Removed At
+             * Format: date-time
+             */
+            removed_at: string;
+            /**
+             * Learning Data Retained
+             * @default true
+             * @constant
+             */
+            learning_data_retained: true;
         };
         /** LibraryFolderMetadata */
         LibraryFolderMetadata: {
@@ -13894,14 +13907,15 @@ export interface operations {
             };
         };
     };
-    remove_content_upload_asset_api_content_uploads_assets__asset_id__delete: {
+    remove_library_entry_api_content_library_entries__kind___item_id__delete: {
         parameters: {
             query?: never;
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path: {
-                asset_id: string;
+                kind: "reading" | "comic" | "audiobook";
+                item_id: string;
             };
             cookie?: never;
         };
@@ -13913,7 +13927,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ContentUploadRemovalResponse"];
+                    "application/json": components["schemas"]["LibraryEntryRemovalResponse"];
                 };
             };
             /** @description Validation Error */

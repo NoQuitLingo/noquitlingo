@@ -1,6 +1,6 @@
 ---
 name: Managed Learning-Content Uploads
-description: Use when changing or operating authenticated Reading or audiobook imports, resumable sessions, validation, managed publication, recovery, deduplication, or admin removal.
+description: Use when changing or operating authenticated Reading or audiobook imports, resumable sessions, validation, managed publication, recovery, deduplication, or account-only removal.
 ---
 
 # Managed Learning-Content Uploads
@@ -34,7 +34,8 @@ download API.
   Audiobook session replay retains the original intent rather than creating one
   again. No pending intentions are inferred from old rows during migration.
 - Changed accepted paths or bytes create a new immutable asset.
-- Only an admin or the trusted Desktop Local profile may remove an asset.
+- Any included account may remove its own Library Entry. No public command
+  globally deletes a shared upload asset, including for admins or Local profiles.
 - The supported runtime is one App process. Admission and rate counters are
   process-local and are not a multi-replica quota system.
 
@@ -104,13 +105,30 @@ contains the caller's claims.
 ### Remove
 
 ```http
-DELETE /api/content/uploads/assets/{asset_id}
+DELETE /api/content/library-entries/{kind}/{item_id}
 ```
 
-Removal is admin/local-operator only and idempotent. It moves bytes out of the
-scanned tree, marks the source item inactive, refreshes the Reading index, then
-tombstones the asset. Claims and learning records remain. The same byte hash
-cannot be re-uploaded to bypass the tombstone.
+`kind` is `reading` (including PDF), `comic`, or `audiobook`; `item_id` is the
+stable domain catalog identity, not an upload asset/object ID. Removal is scoped
+to the authenticated account, idempotent, and returns the retained-learning
+contract. Admin status cannot remove somebody else's entry through this route.
+Progress, notes, reviews, claim history and other accounts' entries remain.
+
+The command cancels this account's outstanding inclusion intent under the same
+item-first lock as activation. An older accepted intake whose item association
+is resolved later cannot override a newer removal; only a new received intake
+can revive it. While pending, the claim timestamp records the latest accepted
+intake, not background retries. Do not mutate pending claim attribution outside
+that intake owner.
+
+For managed publications, only last-entry withdrawal detaches byte liveness and
+starts the 30-day retirement window. The request never scans, reparses, deletes
+provider bytes, deactivates a shared SourceItem, or deletes downloaded device
+copies. Filesystem inventory replacement/cleanup and cross-client removal UI
+remain gates in the managed-storage plan. The old global
+`DELETE /api/content/uploads/assets/{asset_id}` route and client wrappers are
+removed. Internal recovery can still reconcile already-recorded legacy global
+removals; this is not a new product deletion endpoint.
 
 ## Lifecycle and Visibility
 

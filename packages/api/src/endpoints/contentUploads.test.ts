@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  apiDelete: vi.fn(),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
   apiPostForm: vi.fn(),
@@ -27,7 +26,6 @@ vi.mock("../auth", () => ({
       this.retryable = metadata?.retryable ?? false;
     }
   },
-  apiDelete: mocks.apiDelete,
   apiErrorFromResponse: mocks.apiErrorFromResponse,
   apiGet: mocks.apiGet,
   apiPost: mocks.apiPost,
@@ -314,20 +312,13 @@ describe("contentUploadsApi", () => {
         items: [],
         next_cursor: null,
       });
-    mocks.apiDelete.mockResolvedValue({
-      asset_id: "asset one",
-      status: "removed",
-      retained_claims: 1,
-      learning_data_retained: true,
-    });
-
     await contentUploadsApi.get("upload/one", { signal });
     await contentUploadsApi.list({
       cursor: "next/cursor+",
       limit: 5_000,
       signal,
     });
-    await contentUploadsApi.remove("asset one", { signal });
+    expect(contentUploadsApi).not.toHaveProperty("remove");
 
     expect(mocks.apiGet).toHaveBeenNthCalledWith(
       1,
@@ -338,10 +329,6 @@ describe("contentUploadsApi", () => {
       2,
       "/api/content/uploads?limit=100&cursor=next%2Fcursor%2B",
       { cache: "no-store", signal },
-    );
-    expect(mocks.apiDelete).toHaveBeenCalledWith(
-      "/api/content/uploads/assets/asset%20one",
-      { signal },
     );
   });
 

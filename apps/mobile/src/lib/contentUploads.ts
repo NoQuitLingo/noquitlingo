@@ -35,7 +35,6 @@ export type {
   ContentUploadFormat,
   ContentUploadList,
   ContentUploadListOptions,
-  ContentUploadRemoval,
   ContentUploadRequestOptions,
   ContentUploadStatus,
   ContentUploadWaitOptions,
@@ -322,13 +321,6 @@ export function getContentUpload(
 
 export function listContentUploads(options?: ContentUploadListOptions) {
   return contentUploadsApi.list(options);
-}
-
-export function removeContentUploadAsset(
-  assetId: string,
-  options?: ContentUploadRequestOptions,
-) {
-  return contentUploadsApi.remove(assetId, options);
 }
 
 export function waitForTerminalContentUpload(

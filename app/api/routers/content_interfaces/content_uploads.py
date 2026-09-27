@@ -13,7 +13,6 @@ from app.core.db import AsyncSessionFactory, get_async_session_factory
 from app.models.content.content_upload_schemas import (
     ContentUploadChunkResponse,
     ContentUploadListResponse,
-    ContentUploadRemovalResponse,
     ContentUploadResponse,
     ContentUploadSessionCreate,
     ContentUploadSessionListResponse,
@@ -302,27 +301,6 @@ async def get_content_upload(
             upload_id=upload_id,
             allow_any_claim=access.is_admin_or_local,
         )
-    except ContentUploadModuleError as exc:
-        raise _application_error(exc) from exc
-
-
-@router.delete(
-    "/assets/{asset_id}",
-    response_model=ContentUploadRemovalResponse,
-)
-async def remove_content_upload_asset(
-    asset_id: Annotated[str, Path(min_length=1, max_length=64)],
-    access: UserAccessContext = Depends(get_current_user_access),
-    module: ContentUploadModule = Depends(get_content_upload_module),
-) -> ContentUploadRemovalResponse:
-    if not access.is_admin_or_local:
-        raise ApplicationError(
-            code="content_upload.admin_required",
-            status_code=403,
-            safe_message="Administrator access is required to remove managed content.",
-        )
-    try:
-        return await module.remove_asset(asset_id=asset_id)
     except ContentUploadModuleError as exc:
         raise _application_error(exc) from exc
 

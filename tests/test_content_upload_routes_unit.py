@@ -406,26 +406,19 @@ async def test_status_passes_admin_capability_and_non_owner_error_is_opaque():
 
 
 @pytest.mark.asyncio
-async def test_removal_requires_admin_or_local_operator():
+async def test_global_asset_deletion_route_is_not_exposed_even_to_admin():
     module = _FakeModule()
     async with _client(module, user_id="user-1") as client:
         denied = await client.delete("/api/content/uploads/assets/asset-1")
 
-    assert denied.status_code == 403
-    assert denied.json()["error"] == "content.upload.admin.required"
+    assert denied.status_code == 404
     assert module.removed_asset_id is None
 
     async with _client(module, user_id="admin", is_admin_or_local=True) as client:
         removed = await client.delete("/api/content/uploads/assets/asset-1")
 
-    assert removed.status_code == 200
-    assert removed.json() == {
-        "asset_id": "asset-1",
-        "status": "removed",
-        "retained_claims": 2,
-        "learning_data_retained": True,
-    }
-    assert module.removed_asset_id == "asset-1"
+    assert removed.status_code == 404
+    assert module.removed_asset_id is None
 
 
 @pytest.mark.asyncio
