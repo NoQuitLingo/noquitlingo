@@ -15,7 +15,7 @@ from app.api.routers.content_interfaces import content_bundle, content_catalog
 from app.app_factory import register_exception_handlers
 from app.core.db import Base, get_async_session_factory, get_db
 from app.db.pragmas import build_engine_pool_options, install_sqlite_pragmas
-from app.models.orm import ContentSource, SourceItem
+from app.models.orm import ContentSource, LibraryEntry, SourceItem
 from app.services.content.subscription import (
     source_subscription_service as subscriptions,
 )
@@ -36,6 +36,7 @@ from app.services.core.source_id import build_epub_source_id
         "detail",
         "cover",
         "deleted",
+        "withdrawn",
         "cancel",
     ],
 )
@@ -92,9 +93,6 @@ async def test_epub_materialization_does_not_hold_business_writer(
     async def no_cached_body(*args, **kwargs):
         return None
 
-    async def version(*args, **kwargs):
-        return 0
-
     async def bump(*args, **kwargs):
         version_bumps.append(args)
         return len(version_bumps)
@@ -105,8 +103,6 @@ async def test_epub_materialization_does_not_hold_business_writer(
         content_catalog.content_catalog_service, "_prepare_epub_articles", catalog
     )
     monkeypatch.setattr(content_bundle, "_trigger_epub_reindex", no_cached_body)
-    monkeypatch.setattr(content_catalog.cache_service, "get", no_cached_body)
-    monkeypatch.setattr(content_catalog.cache_service, "get_version", version)
     monkeypatch.setattr(subscriptions.cache_service, "bump_version", bump)
     app = FastAPI()
     register_exception_handlers(app)
@@ -154,6 +150,9 @@ async def test_epub_materialization_does_not_hold_business_writer(
                     },
                 )
             )
+            await seed.flush()
+            item_id = await seed.scalar(select(SourceItem.id))
+            seed.add(LibraryEntry(user_id="fixture-reader", source_item_id=item_id))
             await seed.commit()
         source_id = build_epub_source_id("fixture", 0)
         if operation == "asset":
@@ -200,6 +199,14 @@ async def test_epub_materialization_does_not_hold_business_writer(
                                 **item.detail_json,
                                 "cover": {"revision": "replacement"},
                             }
+                        elif interference == "withdrawn":
+                            from app.services.content.core.library_entries import (
+                                remove_library_entry,
+                            )
+
+                            await remove_library_entry(
+                                unrelated, user_id="fixture-reader", item_id=item.id
+                            )
                         else:
                             item.status = "inactive"
                         await unrelated.commit()
@@ -217,7 +224,7 @@ async def test_epub_materialization_does_not_hold_business_writer(
                     if interference
                     in {"replaced", "title", "size", "item-id", "detail", "cover"}
                     else 404
-                    if interference == "deleted"
+                    if interference in {"deleted", "withdrawn"}
                     else (422 if operation == "units" else 404)
                     if outcome == "failure"
                     else (200 if operation == "units" else 409)
@@ -328,6 +335,9 @@ async def test_parallel_epub_reads_accept_identical_materialization_publication(
                     detail_json=deepcopy(original_detail),
                 )
             )
+            await db.flush()
+            item_id = await db.scalar(select(SourceItem.id))
+            db.add(LibraryEntry(user_id="reader", source_item_id=item_id))
             await db.commit()
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"

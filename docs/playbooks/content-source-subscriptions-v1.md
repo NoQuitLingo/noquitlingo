@@ -25,8 +25,9 @@ description: Use when changing source-summary, local source library, shelf-item 
 
 - Source summary and local source library routes are in `app/api/routers/content_interfaces/source_subscriptions.py`.
 - Generic content-source subscription persistence was removed; runtime
-  ownership/access uses `content_sources`, `source_items`, `source_item_units`,
-  and `download_records`. The domain-owned `audiobook_subscriptions` table is a
+  indexed identity uses `content_sources`, `source_items`, and `source_item_units`;
+  imported-content admission uses active `library_entries`. Device/download
+  records are not permission grants. The domain-owned `audiobook_subscriptions` table is a
   narrow exception for user membership in shared RSS audiobook editions; it
   does not restore generic source subscriptions or attest device downloads.
 - Shelf mode capability tri-state is `native|derivable|unsupported`.
@@ -109,22 +110,27 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Converted local EPUB cache lives under `CONTENT_ROOT/cache/converted-epub` and uses the `local-cache/` EPUB provider prefix.
 - Desktop setting `desktopContentDownloadDir` is persisted in desktop snapshot and injected as backend `CONTENT_ROOT`; backend owns all child path layout.
 
-## Preparatory Legacy Ownership
+## Private Library Entries
 
-`source_items.owner_user_id` records explicit legacy operator adoption, independently
-of metadata rewritten by scanners. It is not yet an admission policy: current
-catalogs and direct routes intentionally retain the access rules below. The
-adoption command excludes managed uploads, private plain text, and RSS items;
-new scans/imports remain unassigned. Never assume this column alone makes content
-private. See [Database Management](database-management.md#legacy-content-ownership-preparation)
-before using it or changing the publication/read workflow.
+`library_entries` retains active/removed account membership independently of shared
+canonical bytes and learning history. The preparatory singular owner column has
+been converted and retired. Operator adoption grants explicit entries; new
+unassigned index rows, paths, hashes and old JSON owner hints grant nothing.
+See [Database Management](database-management.md#imported-content-library-entries).
+
+Use `content/core/library_entries.py` SQL predicates before metadata hydration,
+counts and file resolution. Plain text keeps its existing account-owned domain;
+RSS audiobook membership remains in its own subscription domain. These rules are
+being integrated according to the [managed-storage implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md);
+partial development commits are not independently deployable privacy rollouts.
 
 ## Access Control Rules (Critical)
 
-- Reading catalog and bundle endpoints (`/api/content/catalog/epub`, `/api/content/units/epub/{item_id}`, `/api/content/units/epub/{item_id}/with-status`, `/api/content/bundle`, `/api/content/asset`) must enforce per-user EPUB access by completed user download records or managed `local-cache/` local-book materializations.
+- Indexed EPUB/PDF/Comic catalogs and units, Reading filename/cover resolution, shelf opens, indexed source labels and Sentence Review's surrounding book context require the current account's active Library Entry. Unknown identities must not trigger provider scans to guess a private file. Retained personal review text remains available without granting access to the surrounding book.
+- Catalog/unit responses are `private, no-store`. Personalized unit status is a live SQL projection, not a process-local response-cache permission. Materialization rechecks admission and source identity under the item lock after file work; an entry withdrawn during that work must not publish or return content.
 - `/api/content/asset` supports access-token header and refresh-token cookie fallback (`get_current_user_id_with_access_or_refresh`) so authenticated `<img>` loading still respects per-user checks.
-- Shelf open guard: `/api/shelf/items/{item_db_id}/open` for `book` reading/sentence-study requires completed user-native download record.
-- Upload claims and original names are private to the claimant (or an admin inspecting a specific claim). Once ready, managed content is shared through `builtin:reading:local` or `builtin:audiobook:local` with authenticated users.
+- Shelf open guard: `/api/shelf/items/{item_db_id}/open` resolves an admitted active item before building a mode-specific route. A client download or a `local-cache/` path is not a server admission shortcut.
+- Upload claims and original names are private to the claimant (or an admin inspecting a specific claim). Shared canonical content does not imply shared library visibility. Upload entry activation, remaining summary/collection/progress paths and direct Comic/Audiobook admission must complete the linked plan before deployment.
 - Audiobook catalog/detail/tracks/media routes keep operator-owned folders available to the unauthenticated Desktop loopback plane, but managed uploads are returned only to authenticated users. Managed audio and covers may also use live, scoped media tokens issued by the authenticated media-access route.
 - RSS audiobook library, feed commands, cover, media, transcript, and prepared-
   download routes are authenticated and membership-filtered. Shared feed and

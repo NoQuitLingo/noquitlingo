@@ -20,7 +20,7 @@ from app.models.content.content_schemas import (
     ContentBundleResponse,
     ContentSentence,
 )
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 from app.services.content_providers.comic.library_repository import (
     ComicLibraryRepository,
 )
@@ -92,6 +92,8 @@ async def _seed_indexed_comic_source_item(
         resources_json={},
     )
     db_session.add(item)
+    await db_session.flush()
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item.id))
     await db_session.flush()
     return item
 
@@ -178,6 +180,7 @@ async def _seed_indexed_pdf_source_item(
             indexed_generation=1,
         )
     )
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item.id))
     await db_session.flush()
     return item
 

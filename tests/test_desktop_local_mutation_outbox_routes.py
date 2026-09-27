@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.api.security import auth_deps
 from app.api.routers.content_interfaces import podcast_feed_routes
 from app.main import app
+from app.models.content.library_entry_orm import LibraryEntry
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
@@ -65,6 +66,7 @@ async def _seed_epub_unit(db_session, *, source_id: str = "epub:outbox-book:0"):
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="default_user", source_item_id=item.id))
 
     db_session.add(
         SourceItemUnit(
@@ -116,6 +118,7 @@ async def _seed_pdf_unit(db_session, *, source_id: str = "pdf:outbox-book:0"):
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="default_user", source_item_id=item.id))
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,

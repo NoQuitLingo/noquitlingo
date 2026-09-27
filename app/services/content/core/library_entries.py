@@ -85,6 +85,32 @@ def imported_content_clause(*, source=ContentSource, item=SourceItem):
     )
 
 
+def accessible_indexed_item_clause(
+    user_id: str | None, *, source=ContentSource, item=SourceItem
+) -> ColumnElement[bool]:
+    """Imported entries plus existing private plain text, not RSS subscriptions.
+
+    Classification alone is not permission. Use this before hydrating metadata,
+    selecting aliases, counting units or resolving files. Source/item readiness
+    remains explicit in the calling query.
+    """
+    if not isinstance(user_id, str) or not user_id.strip():
+        return false()
+    return or_(
+        and_(
+            imported_content_clause(source=source, item=item),
+            active_library_entry_clause(user_id, item_id=item.id),
+        ),
+        and_(
+            source.source_id == "builtin:reading:local",
+            source.source_type == "reading",
+            item.item_type == "book",
+            func.lower(item.detail_json["source_format"].as_string()) == "plain_text",
+            item.detail_json["owner_user_id"].as_string() == user_id,
+        ),
+    )
+
+
 async def lock_imported_item(db: AsyncSession, item_id: int) -> SourceItem:
     """Common lock order for entry, publication and last-reference changes."""
     item = await db.scalar(

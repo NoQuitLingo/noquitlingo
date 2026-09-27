@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.api.routers.content_interfaces import content_annotations as router
 from app.app_factory import register_exception_handlers
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 
 
 PDF_REVISION_A = "sha256:" + "a" * 64
@@ -19,6 +19,7 @@ async def _seed_pdf_unit(
     *,
     source_id: str = "pdf:book-1:0",
     document_revision: str = PDF_REVISION_A,
+    owners: tuple[str, ...] = ("u1",),
 ):
     source = ContentSource(
         source_id="builtin:reading:local",
@@ -50,6 +51,9 @@ async def _seed_pdf_unit(
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add_all(
+        [LibraryEntry(user_id=user, source_item_id=item.id) for user in owners]
+    )
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -219,7 +223,7 @@ async def test_pdf_highlight_annotations_create_list_and_delete(db_session):
 
 @pytest.mark.asyncio
 async def test_pdf_highlight_annotations_are_owned_by_user(db_session):
-    await _seed_pdf_unit(db_session)
+    await _seed_pdf_unit(db_session, owners=("owner", "other"))
 
     async for owner_client in _annotation_client(db_session, user_id="owner"):
         created = (

@@ -1,5 +1,6 @@
 import pytest
 
+from app.models.content.library_entry_orm import LibraryEntry
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit, VocabLearningLog
 
 
@@ -32,6 +33,7 @@ async def _seed_indexed_epub(db_session, *, source_id: str) -> None:
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="default_user", source_item_id=item.id))
 
     db_session.add(
         SourceItemUnit(

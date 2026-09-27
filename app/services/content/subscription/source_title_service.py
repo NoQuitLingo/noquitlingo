@@ -6,7 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
-from app.services.content.subscription import source_subscription_service
+from app.services.content.core.library_entries import accessible_indexed_item_clause
 from app.services.core.source_id import derive_epub_artifact_key, parse_source_id
 
 
@@ -101,6 +101,7 @@ async def build_source_title_info_map(
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(SourceItemUnit.source_id.in_(source_ids))
+        .where(accessible_indexed_item_clause(user_id))
         .where(SourceItemUnit.source_type.in_(source_types))
         .where(SourceItemUnit.status == "active")
         .where(SourceItem.status == "active")
@@ -109,25 +110,11 @@ async def build_source_title_info_map(
     rows = (await db.execute(stmt)).all()
 
     title_map: Dict[Tuple[str, str], SourceTitleInfo] = {}
-    access_by_item_id: Dict[int, bool] = {}
-
-    async def can_access_item(item: SourceItem, source: ContentSource) -> bool:
-        can_access = access_by_item_id.get(item.id)
-        if can_access is None:
-            can_access = await source_subscription_service._user_can_access_source_item(
-                db,
-                user_id=user_id,
-                item=item,
-                source=source,
-            )
-            access_by_item_id[item.id] = can_access
-        return can_access
-
     for source_id_value, source_type_value, chapter_title, item, source in rows:
         source_id = str(source_id_value)
         source_type = str(source_type_value)
         key = (source_type, source_id)
-        if key not in normalized_keys or not await can_access_item(item, source):
+        if key not in normalized_keys:
             continue
 
         info = SourceTitleInfo(
@@ -170,6 +157,7 @@ async def build_source_title_info_map(
             .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
             .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
             .where(or_(*source_id_predicates))
+            .where(accessible_indexed_item_clause(user_id))
             .where(SourceItemUnit.source_type == "epub")
             .where(SourceItemUnit.status == "active")
             .where(SourceItem.status == "active")
@@ -191,8 +179,6 @@ async def build_source_title_info_map(
             )
             source_title = (item.title or "").strip() or None
             if not target_keys or not source_title:
-                continue
-            if not await can_access_item(item, source):
                 continue
             for target_key in target_keys:
                 title_map.setdefault(

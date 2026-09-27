@@ -46,10 +46,13 @@ from app.services.content.reading.local_book_library import (
 )
 from app.services.content.reading.instance_library_access import (
     is_instance_library_reading_book,
-    user_can_access_reading_source_item,
+    source_item_format,
+)
+from app.services.content.core.library_entries import (
+    accessible_indexed_item_clause,
+    active_library_entry_clause,
 )
 from app.services.content_providers.epub.artifact import current_epub_schema_identity
-from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content import source_item_refresh as refresh_ops
 from app.services.core.cache_service import cache_service
 from app.services.core.observability import ApplicationError
@@ -402,6 +405,7 @@ async def get_source_item_for_user_or_raise(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(SourceItem.id == item_db_id)
+        .where(accessible_indexed_item_clause(user_id))
         .where(SourceItem.status == "active")
         .where(ContentSource.status == "active")
     )
@@ -409,29 +413,13 @@ async def get_source_item_for_user_or_raise(
     row = result.first()
     if row is None:
         raise ValueError("Shelf item not found")
-    item, source = row
-    if not await _user_can_access_source_item(
-        db, user_id=user_id, item=item, source=source
+    if (
+        row.ContentSource.source_type == "reading"
+        and source_item_format(row.SourceItem) != "plain_text"
+        and not is_instance_library_reading_book(row.ContentSource, row.SourceItem)
     ):
         raise ValueError("Shelf item not found")
-    return item
-
-
-async def _user_can_access_source_item(
-    db: AsyncSession,
-    *,
-    user_id: str,
-    item: SourceItem,
-    source: ContentSource,
-) -> bool:
-    del db
-    if source.source_type == DiscoverSourceType.READING.value:
-        return user_can_access_reading_source_item(
-            source,
-            item,
-            user_id=user_id,
-        )
-    return _is_builtin_local_source(source)
+    return row.SourceItem
 
 
 async def get_accessible_local_book_source_item(
@@ -444,6 +432,7 @@ async def get_accessible_local_book_source_item(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(SourceItem.item_id == local_book_id)
+        .where(accessible_indexed_item_clause(user_id))
         .where(SourceItem.item_type == "book")
         .where(SourceItem.status == "active")
         .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
@@ -463,6 +452,8 @@ async def get_accessible_local_book_source_item(
 async def _find_accessible_local_book_by_identity(
     db: AsyncSession,
     item_reference: str,
+    *,
+    user_id: str,
 ) -> tuple[SourceItem, ContentSource] | None:
     detail = SourceItem.detail_json
     identity_predicates = (
@@ -483,6 +474,7 @@ async def _find_accessible_local_book_by_identity(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(or_(*identity_predicates))
+        .where(accessible_indexed_item_clause(user_id))
         .where(SourceItem.item_type == "book")
         .where(SourceItem.status == "active")
         .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
@@ -502,12 +494,15 @@ async def _find_accessible_local_book_by_identity(
 async def _find_accessible_local_book_by_source_id(
     db: AsyncSession,
     source_id: str,
+    *,
+    user_id: str,
 ) -> tuple[SourceItem, ContentSource] | None:
     result = await db.execute(
         select(SourceItem, ContentSource)
         .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(SourceItemUnit.source_id == source_id)
+        .where(accessible_indexed_item_clause(user_id))
         .where(SourceItemUnit.status == "active")
         .where(SourceItem.item_type == "book")
         .where(SourceItem.status == "active")
@@ -530,34 +525,31 @@ async def resolve_user_accessible_epub_filename(
     *,
     source_id: str | None = None,
 ) -> Optional[str]:
-    async def read_plan(reference: str):
+    async def read_plan():
         async with open_async_session(session_factory) as db:
             row = (
-                await _find_accessible_local_book_by_source_id(db, source_id)
+                await _find_accessible_local_book_by_source_id(
+                    db, source_id, user_id=user_id
+                )
                 if source_id
                 else None
             )
             if row is None:
-                row = await _find_accessible_local_book_by_identity(db, reference)
+                row = await _find_accessible_local_book_by_identity(
+                    db, item_reference, user_id=user_id
+                )
             if row is None:
-                return False, None
+                return None
             item, _source = row
             detail = item.detail_json if isinstance(item.detail_json, dict) else {}
             if _local_book_index_blocks_reading(
                 detail, has_active_artifact=bool(item.active_epub_artifact_key)
             ):
-                return True, None
-            return True, local_book_epub_materialization(item)
+                return None
+            return local_book_epub_materialization(item)
 
-    matched, plan = await read_plan(item_reference)
-    if not matched and not is_local_epub_filename(item_reference):
-
-        def resolve_filename():
-            return EpubProvider().resolve_filename(item_reference)
-
-        filename = await run_in_threadpool(resolve_filename)
-        if filename and is_local_epub_filename(filename):
-            _, plan = await read_plan(filename)
+    # No provider scan/hash to guess a private identity that the DB did not admit.
+    plan = await read_plan()
     if plan is None:
         return None
     try:
@@ -879,10 +871,18 @@ async def materialize_local_book_epub_in_sessions(
             select(SourceItem, ContentSource)
             .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
             .where(SourceItem.id == plan.item_db_id)
+            .where(accessible_indexed_item_clause(user_id))
         )
-        row = (await db.execute(with_for_update_if_supported(statement, db))).first()
+        row = (
+            await db.execute(with_for_update_if_supported(statement, db, of=SourceItem))
+        ).first()
+        # A PostgreSQL item-lock wait may outlive the statement's membership
+        # snapshot. Removal uses the same lock; read admission again under it.
+        still_admitted = row is not None and await db.scalar(
+            select(active_library_entry_clause(user_id, item_id=plan.item_db_id))
+        )
         if (
-            row is None
+            not still_admitted
             or row.SourceItem.status != "active"
             or row.ContentSource.status != "active"
             or not is_instance_library_reading_book(row.ContentSource, row.SourceItem)

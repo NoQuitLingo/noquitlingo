@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 import pytest
 
 from app.api.routers.content_interfaces import content_catalog
+from app.models.content.library_entry_orm import LibraryEntry
 from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
@@ -123,6 +124,12 @@ async def _seed_nav_index(db_session, user_id: str):
     )
     db_session.add_all([reading_item, comic_item, audiobook_item])
     await db_session.flush()
+    db_session.add_all(
+        [
+            LibraryEntry(user_id=user_id, source_item_id=item.id)
+            for item in (reading_item, comic_item, audiobook_item)
+        ]
+    )
     db_session.add_all(
         [
             SourceItemUnit(

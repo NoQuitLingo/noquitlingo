@@ -1,6 +1,10 @@
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+
+from app.models.content.library_entry_orm import LibraryEntry
+from app.models.orm import SourceItem
 
 from app.api.routers.content_interfaces import content_bundle, content_catalog
 from app.models.content.content_schemas import SourceType
@@ -109,6 +113,8 @@ async def test_comic_content_endpoints_serve_indexed_cbz_and_epub_files(
     stats = await index_comic_content(
         db_session, generation=100, books=await scan_comic_content()
     )
+    for item_id in await db_session.scalars(select(SourceItem.id)):
+        db_session.add(LibraryEntry(user_id="u1", source_item_id=item_id))
     await db_session.commit()
 
     catalog_response = await _request_content_api(
@@ -181,6 +187,9 @@ async def test_comic_catalog_endpoint_returns_problem_item_for_unavailable_rar_b
         db_session, generation=101, books=await scan_comic_content()
     )
 
+    item_id = await db_session.scalar(select(SourceItem.id))
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item_id))
+    await db_session.flush()
     response = await _request_content_api(
         db_session,
         path="/api/content/catalog/comic",

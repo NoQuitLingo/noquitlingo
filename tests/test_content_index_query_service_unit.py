@@ -1,10 +1,17 @@
 import pytest
 from fastapi import HTTPException
 
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from sqlalchemy import select
+from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 from app.services.content.index import content_index_query_service
 from app.services.content.subscription import source_subscription_service
 from tests.helpers.session_factories import borrowed_session_factory
+
+
+async def _grant(db, item_id: str):
+    item = await db.scalar(select(SourceItem.id).where(SourceItem.item_id == item_id))
+    db.add(LibraryEntry(user_id="user-a", source_item_id=item, status="active"))
+    await db.flush()
 
 
 @pytest.mark.asyncio
@@ -36,6 +43,7 @@ async def test_resolve_indexed_epub_artifact_key_uses_database_active_pointer(
     db_session.add(item)
     await db_session.flush()
 
+    await _grant(db_session, "local-book")
     assert (
         await content_index_query_service.resolve_indexed_epub_artifact_key(
             db_session,
@@ -103,6 +111,7 @@ async def test_resolve_current_epub_migration_blocker_is_terminal(db_session):
     )
     await db_session.flush()
 
+    await _grant(db_session, "blocked-book")
     blocker = await content_index_query_service.resolve_indexed_epub_migration_blocker(
         db_session,
         user_id="user-a",
@@ -205,6 +214,8 @@ async def test_active_artifact_keeps_local_book_readable_during_failed_rebuild(
     )
     await db_session.flush()
 
+    await _grant(db_session, "local-book")
+
     async def _materialize(*_args, **_kwargs):
         return "local-cache/local-book.epub"
 
@@ -214,17 +225,14 @@ async def test_active_artifact_keeps_local_book_readable_during_failed_rebuild(
         _materialize,
     )
 
-    class _ProviderMustNotResolveLocalBookId:
-        def resolve_filename(self, _item_reference):
-            raise AssertionError(
-                "database-owned local-book ids must not scan provider files"
-            )
+    from app.services.content_providers.epub_provider import EpubProvider
 
-    monkeypatch.setattr(
-        source_subscription_service,
-        "EpubProvider",
-        _ProviderMustNotResolveLocalBookId,
-    )
+    def _forbid_resolution(*_args, **_kwargs):
+        raise AssertionError(
+            "database-owned local-book ids must not scan provider files"
+        )
+
+    monkeypatch.setattr(EpubProvider, "resolve_filename", _forbid_resolution)
 
     assert (
         await content_index_query_service.resolve_indexed_epub_filename(
@@ -293,6 +301,7 @@ async def test_resolve_indexed_epub_filename_blocks_failed_local_book_with_cache
     )
     await db_session.flush()
 
+    await _grant(db_session, "drm-book")
     with pytest.raises(HTTPException) as exc_info:
         await content_index_query_service.resolve_indexed_epub_filename(
             borrowed_session_factory(db_session),
@@ -334,6 +343,7 @@ async def test_resolve_indexed_epub_filename_blocks_failed_local_book_without_er
     )
     await db_session.flush()
 
+    await _grant(db_session, "failed-book")
     with pytest.raises(HTTPException) as exc_info:
         await content_index_query_service.resolve_indexed_epub_filename(
             borrowed_session_factory(db_session),
@@ -390,6 +400,7 @@ async def test_list_indexed_units_blocks_failed_local_book_with_stale_units(
     )
     await db_session.flush()
 
+    await _grant(db_session, "failed-book")
     with pytest.raises(HTTPException) as exc_info:
         await content_index_query_service.list_indexed_units(
             db_session,
@@ -427,6 +438,7 @@ async def test_resolve_indexed_epub_filename_rejects_unverifiable_local_cache(
     )
     await db_session.flush()
 
+    await _grant(db_session, "legacy-book")
     resolved = await content_index_query_service.resolve_indexed_epub_filename(
         borrowed_session_factory(db_session),
         user_id="user-a",
@@ -476,6 +488,7 @@ async def test_list_indexed_units_rejects_unverifiable_local_cache_with_stale_un
     )
     await db_session.flush()
 
+    await _grant(db_session, "legacy-book")
     with pytest.raises(HTTPException) as exc_info:
         await content_index_query_service.list_indexed_units(
             db_session,
@@ -533,6 +546,7 @@ async def test_list_indexed_units_blocks_too_large_local_book_with_stale_units(
     )
     await db_session.flush()
 
+    await _grant(db_session, "huge-book")
     with pytest.raises(HTTPException) as exc_info:
         await content_index_query_service.list_indexed_units(
             db_session,
@@ -620,6 +634,7 @@ async def test_resolve_indexed_pdf_resource_uses_exact_item_lookup(
     )
     await db_session.flush()
 
+    await _grant(db_session, item.item_id)
     alias_resource = await content_index_query_service.resolve_indexed_pdf_resource(
         db_session,
         user_id="user-a",

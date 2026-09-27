@@ -53,19 +53,5 @@ def is_instance_library_reading_book(source: Any, item: Any) -> bool:
     )
 
 
-def user_can_access_reading_source_item(
-    source: Any,
-    item: Any,
-    *,
-    user_id: str,
-) -> bool:
-    """Apply the complete Reading file/plain-text access rule."""
-
-    if is_instance_library_reading_book(source, item):
-        return True
-
-    if source_item_format(item) != PLAIN_TEXT_SOURCE_FORMAT:
-        return False
-
-    owner_user_id = _clean_string(source_item_detail(item).get("owner_user_id"))
-    return owner_user_id == user_id
+# Classification is not authorization. Runtime queries must use the SQL
+# membership/plain-text predicate in content.core.library_entries.

@@ -5,12 +5,13 @@ import threading
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.routers.content_interfaces import content_bundle
 from app.core.db import Base
 from app.db.pragmas import build_engine_pool_options, install_sqlite_pragmas
+from app.models.content.library_entry_orm import LibraryEntry
 from app.models.orm import ContentSource, SourceItem
 
 
@@ -88,6 +89,9 @@ async def test_cached_cover_releases_real_sqlite_before_file_read(
                     },
                 )
             )
+            await seed.flush()
+            item = await seed.scalar(select(SourceItem))
+            seed.add(LibraryEntry(user_id="fixture-user", source_item_id=item.id))
             await seed.commit()
         async with sessions() as request_db:
             task = asyncio.create_task(

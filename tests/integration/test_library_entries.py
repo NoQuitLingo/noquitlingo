@@ -21,6 +21,7 @@ from app.models.content.library_entry_orm import LibraryEntry
 from app.services.content.core.library_entries import (
     LibraryEntryError,
     active_library_entry_clause,
+    accessible_indexed_item_clause,
     imported_content_clause,
     include_verified_item,
     remove_library_entry,
@@ -263,6 +264,79 @@ async def test_owner_sql_counts_aliases_removal_and_reimport(library_database):
             ).all()
         ) == [("alice", "epub:stable@u8:0", 12), ("bob", "epub:stable@u8:0", 45)]
         assert await db.scalar(select(func.count()).select_from(LibraryEntry)) == 3
+
+
+@pytest.mark.asyncio
+async def test_plain_text_keeps_its_private_domain_without_granting_file_access(
+    library_database,
+):
+    engine, sessions = library_database
+    plain, file, historical = await seed_runtime(engine, sessions)
+    async with sessions() as db:
+        item = await db.get(SourceItem, plain)
+        item.detail_json = {"source_format": "plain_text", "owner_user_id": "alice"}
+        await db.flush()
+        for user, expected in (("alice", [plain]), ("bob", []), (None, [])):
+            query = (
+                select(SourceItem.id)
+                .join(ContentSource)
+                .where(accessible_indexed_item_clause(user))
+                .order_by(SourceItem.id)
+            )
+            assert list((await db.scalars(query)).all()) == expected
+        await include_verified_item(db, user_id="bob", item_id=file)
+        assert list(
+            (
+                await db.scalars(
+                    select(SourceItem.id)
+                    .join(ContentSource)
+                    .where(accessible_indexed_item_clause("bob"))
+                )
+            ).all()
+        ) == [file]
+        assert historical != file
+        await db.rollback()
+
+
+@pytest.mark.asyncio
+async def test_titles_and_historical_aliases_recheck_membership(library_database):
+    from app.services.content.subscription.source_title_service import (
+        build_source_title_info_map,
+    )
+
+    engine, sessions = library_database
+    item_id, *_ = await seed_runtime(engine, sessions)
+    direct = ("epub", "epub:64d50c7705d006b6@u8:0")
+    historical = ("epub", "epub:64d50c7705d006b6@u7:0")
+    async with sessions() as db:
+        unit = await db.scalar(select(SourceItemUnit))
+        unit.source_id = direct[1]
+        await db.flush()
+        await include_verified_item(db, user_id="alice", item_id=item_id)
+        await db.commit()
+    async with sessions() as db:
+        for user in ("bob", "mallory"):
+            assert (
+                await build_source_title_info_map(
+                    db, user_id=user, source_keys={direct, historical}
+                )
+                == {}
+            )
+        titles = await build_source_title_info_map(
+            db, user_id="alice", source_keys={direct, historical}
+        )
+        assert titles[direct].chapter_title == "Chapter"
+        assert titles[historical].source_title == "Book 0"
+        assert titles[historical].chapter_title is None
+        await remove_library_entry(db, user_id="alice", item_id=item_id)
+        await db.commit()
+    async with sessions() as db:
+        assert (
+            await build_source_title_info_map(
+                db, user_id="alice", source_keys={direct, historical}
+            )
+            == {}
+        )
 
 
 @pytest.mark.asyncio

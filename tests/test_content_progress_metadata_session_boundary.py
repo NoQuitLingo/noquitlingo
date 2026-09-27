@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.api.routers.content_interfaces import content_notes, content_progress
 from app.core.db import Base, get_async_session_factory, get_db
 from app.db.pragmas import build_engine_pool_options, install_sqlite_pragmas
+from app.models.content.library_entry_orm import LibraryEntry
 from app.models.orm import (
     ContentActivityDaily,
     ContentNote,
@@ -310,6 +311,8 @@ async def test_oversized_epub_real_provider_regenerates_cache_and_serves_notes(
         "source_format": "epub",
         "library_rel_path": "reading/fixture.epub",
         "index_status": "too_many_units",
+        # Explicit intake persists the verified identity, never a request-time scan.
+        "indexed_epub_book_id": epub_provider._compute_book_id(source_file),
     }
     record = subscriptions.local_book_record_from_metadata(
         detail=detail, title="Fixture", size_bytes=source_file.stat().st_size
@@ -356,6 +359,9 @@ async def test_oversized_epub_real_provider_regenerates_cache_and_serves_notes(
                     detail_json=detail,
                 )
             )
+            await seed.flush()
+            item_id = await seed.scalar(select(SourceItem.id))
+            seed.add(LibraryEntry(user_id="fixture-reader", source_item_id=item_id))
             await seed.commit()
         assert not paths.converted_epub_cache.exists()
         async with AsyncClient(
@@ -395,8 +401,8 @@ async def test_oversized_epub_real_provider_regenerates_cache_and_serves_notes(
                     )
                     assert resolved == detail["epub_filename"]
                 assert bumps == [("content", "fixture-reader")]
-            # Units returned by the real provider use byte-derived IDs, not the
-            # scanner's local-book ID; oversized items may have no indexed alias.
+            # Units use byte-derived IDs. The verified intake alias must resolve
+            # them without scanning or hashing other users' files.
             identity = {"source_type": "epub", "source_id": canonical}
             created = await client.post(
                 "/api/content/notes",

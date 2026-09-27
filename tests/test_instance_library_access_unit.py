@@ -5,7 +5,6 @@ from app.core.db import Base
 import app.models.orm  # noqa: F401  # Register all ORM models.
 from app.services.content.reading.instance_library_access import (
     is_instance_library_reading_book,
-    user_can_access_reading_source_item,
 )
 
 
@@ -30,15 +29,14 @@ def _item(
     return SimpleNamespace(item_type=item_type, detail_json=detail)
 
 
-def test_instance_file_book_ignores_legacy_owner():
+def test_book_classification_is_independent_of_historical_owner_metadata():
     source = _source()
     item = _item(owner_user_id="user-a")
 
     assert is_instance_library_reading_book(source, item) is True
-    assert user_can_access_reading_source_item(source, item, user_id="user-b") is True
 
 
-def test_instance_pdf_is_shared():
+def test_pdf_is_classified_as_an_imported_book_not_an_access_grant():
     assert is_instance_library_reading_book(_source(), _item(source_format="PDF"))
 
 
@@ -62,15 +60,12 @@ def test_plain_text_remains_owner_scoped_and_is_not_an_instance_book():
     )
 
     assert is_instance_library_reading_book(source, item) is False
-    assert user_can_access_reading_source_item(source, item, user_id="user-a") is True
-    assert user_can_access_reading_source_item(source, item, user_id="user-b") is False
 
 
-def test_non_instance_non_plain_text_reading_item_is_inaccessible():
-    assert not user_can_access_reading_source_item(
+def test_remote_reading_item_is_not_an_imported_library_book():
+    assert not is_instance_library_reading_book(
         _source(source_id="reading:remote"),
         _item(),
-        user_id="user-a",
     )
 
 

@@ -38,7 +38,7 @@ async def get_sentence_review_context(
             raise SentenceReviewItemNotFoundError("Sentence Review item not found")
         source_id, sentence_index, sentence_text = row
         resource = (
-            await resolve_indexed_epub_unit_resource(db, source_id)
+            await resolve_indexed_epub_unit_resource(db, source_id, user_id=user_id)
             if parse_epub_source_id(source_id)
             else None
         )

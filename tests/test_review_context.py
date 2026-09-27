@@ -10,7 +10,8 @@ from app.models.content.content_schemas import (
     ContentBundle,
     SourceType,
 )
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.core.datetime_utils import utc_now
+from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 from app.services.content.index.content_index_query_service import (
     IndexedEpubResource,
     resolve_indexed_epub_unit_resource,
@@ -71,6 +72,8 @@ def context_dependencies(monkeypatch):
         "invalid_key",
         "missing_filename",
         "missing_unit",
+        "not_owned",
+        "removed_entry",
     ],
 )
 async def test_exact_index_resource_requires_accessible_active_file(
@@ -107,6 +110,15 @@ async def test_exact_index_resource_requires_accessible_active_file(
     )
     db_session.add(book)
     await db_session.flush()
+    if invalid != "not_owned":
+        db_session.add(
+            LibraryEntry(
+                user_id="u1",
+                source_item_id=book.id,
+                status="removed" if invalid == "removed_entry" else "active",
+                removed_at=utc_now() if invalid == "removed_entry" else None,
+            )
+        )
     db_session.add(
         SourceItemUnit(
             source_item_id=book.id,
@@ -121,7 +133,9 @@ async def test_exact_index_resource_requires_accessible_active_file(
     )
     await db_session.flush()
     resource = await resolve_indexed_epub_unit_resource(
-        db_session, "epub:missing@u8:1" if invalid == "missing_unit" else SOURCE_ID
+        db_session,
+        "epub:missing@u8:1" if invalid == "missing_unit" else SOURCE_ID,
+        user_id="u1",
     )
     if invalid:
         assert resource is None
@@ -146,7 +160,7 @@ async def test_get_review_context_epub(context_dependencies):
     assert response.next_sentence == "After."
     assert response.source_title == "A book"
     assert response.chapter_title == "A chapter"
-    resource.assert_awaited_once_with(db, SOURCE_ID)
+    resource.assert_awaited_once_with(db, SOURCE_ID, user_id="u1")
     content.assert_awaited_once_with(
         source_type=SourceType.EPUB,
         filename="local-cache/book.epub",

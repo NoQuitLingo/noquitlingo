@@ -1,17 +1,21 @@
 from typing import Annotated, Any, Optional
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
 from app.models.content.content_schemas import SourceType
-from app.services.core.cache_service import cache_service
 from app.services.content.core import content_catalog_service
 from app.services.content.index import content_index_query_service
 
-router = APIRouter()
+
+def _private_response(response: Response) -> None:
+    response.headers["Cache-Control"] = "private, no-store"
+
+
+router = APIRouter(dependencies=[Depends(_private_response)])
 
 READING_UNIT_SUMMARY_FIELDS = {
     "index",
@@ -157,29 +161,9 @@ async def _list_content_units_with_status_response(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
         )
 
-    content_ver = await cache_service.get_version("content", user_id)
-    cache_key = cache_service.namespaced(
-        "content",
-        "units_status",
-        "u",
-        user_id,
-        "ver",
-        str(content_ver),
-        "st",
-        source_type,
-        "item",
-        item_id,
-        "mode",
-        mode or "",
-        "limit",
-        str(limit or ""),
-        "offset",
-        str(offset or 0),
-    )
-    cached = await cache_service.get(cache_key)
-    if cached is not None:
-        return _normalize_units_response(cached) if isinstance(cached, dict) else cached
-
+    # Personal status and permission are live SQL projections. A process-local
+    # cache version cannot authorize an old response after another worker removes
+    # a Library Entry. Immutable content caching belongs below this boundary.
     try:
         response = await content_index_query_service.list_indexed_units(
             db=db,
@@ -216,7 +200,6 @@ async def _list_content_units_with_status_response(
             offset=offset,
             lightweight=mode == "reading",
         )
-    await cache_service.set(cache_key, response, ttl_seconds=60)
     return response
 
 

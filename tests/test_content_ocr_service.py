@@ -12,6 +12,7 @@ from app.models.content.content_schemas import (
 from app.models.orm import (
     ContentOcrResultRecord,
     ContentSource,
+    LibraryEntry,
     SourceItem,
     SourceItemUnit,
 )
@@ -187,6 +188,7 @@ async def _seed_indexed_pdf(db_session, *, revision: str = PDF_REVISION_A):
         indexed_generation=1,
     )
     db_session.add(unit)
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item.id))
     await db_session.commit()
     return item, unit
 

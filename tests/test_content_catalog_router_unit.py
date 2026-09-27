@@ -6,10 +6,12 @@ from typing import Any, cast
 import pytest
 from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 from app.api.routers.content_interfaces import content_catalog as router
 from app.models.orm import (
     ContentSource,
     ContentProgress,
+    LibraryEntry,
     SourceItem,
     SourceItemUnit,
 )
@@ -65,7 +67,6 @@ def _stub_instance_book_materialization(monkeypatch):
 
 
 async def _seed_indexed_epub(db_session, *, user_id="u1", include_unit=True):
-    del user_id
     source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -90,6 +91,7 @@ async def _seed_indexed_epub(db_session, *, user_id="u1", include_unit=True):
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id=user_id, source_item_id=item.id))
     if include_unit:
         db_session.add(
             SourceItemUnit(
@@ -119,7 +121,6 @@ async def _seed_indexed_epub_with_item_id(
     stable_book_id: str,
     user_id: str = "u1",
 ):
-    del user_id
     source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -143,6 +144,7 @@ async def _seed_indexed_epub_with_item_id(
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id=user_id, source_item_id=item.id))
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -212,6 +214,7 @@ async def _seed_indexed_comic(db_session):
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item.id))
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -260,6 +263,7 @@ async def _seed_indexed_pdf(db_session):
     )
     db_session.add(item)
     await db_session.flush()
+    db_session.add(LibraryEntry(user_id="u1", source_item_id=item.id))
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -987,6 +991,9 @@ async def test_get_content_units_with_status_resolves_local_book_before_legacy_f
     async def _refresh_content_index(*, scope: str, wait: bool, reason: str):
         return {"status": "completed", "stats": {"indexed_units": 0}}
 
+    db_session.add(LibraryEntry(user_id="u_local_fallback", source_item_id=item.id))
+    await db_session.flush()
+
     async def _materialize_local_book_epub(db, materialized_item, **_kwargs):
         assert callable(db)
         assert materialized_item.item_id == "local-book-7455be1153417bc4"
@@ -1077,6 +1084,9 @@ async def test_get_content_units_with_status_reading_mode_falls_back_for_too_lar
     db_session.add(item)
     await db_session.flush()
     fallback_calls = []
+
+    db_session.add(LibraryEntry(user_id="u_huge", source_item_id=item.id))
+    await db_session.flush()
 
     async def _materialize_local_book_epub(db, materialized_item, **_kwargs):
         assert callable(db)
@@ -1190,6 +1200,9 @@ async def test_units_query_endpoint_paginates_lightweight_legacy_reading_fallbac
     db_session.add(item)
     await db_session.flush()
 
+    db_session.add(LibraryEntry(user_id="u_huge_page", source_item_id=item.id))
+    await db_session.flush()
+
     async def _materialize_local_book_epub(db, materialized_item, **_kwargs):
         assert callable(db)
         assert materialized_item.item_id == "huge-book-page"
@@ -1290,6 +1303,12 @@ async def test_get_content_units_with_status_reports_failed_local_book_conversio
 
     async def _refresh_content_index(*_args, **_kwargs):
         raise AssertionError("with-status must not run a blocking full index scan")
+
+    item = await db_session.scalar(
+        select(SourceItem).where(SourceItem.item_id == "local-book-drm")
+    )
+    db_session.add(LibraryEntry(user_id="u_local_failed", source_item_id=item.id))
+    await db_session.flush()
 
     async def _legacy_articles_with_status(*_args, **_kwargs):
         raise AssertionError("failed local conversion should not call EPUB parser")
@@ -1770,7 +1789,7 @@ async def test_get_article_status_success_and_errors(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_instance_library_epub_catalog_and_units_are_shared_across_users(
+async def test_epub_catalog_and_units_require_independent_private_entries(
     db_session,
 ):
     item = await _seed_indexed_epub(db_session, user_id="owner-user")
@@ -1782,14 +1801,44 @@ async def test_instance_library_epub_catalog_and_units_are_shared_across_users(
     owner_units = await router.get_content_units(
         "epub", "book-1.epub", "owner-user", db_session
     )
+    assert other_catalog["items"] == []
+    with pytest.raises(HTTPException) as denied:
+        await router.get_content_units("epub", "book-1.epub", "other-user", db_session)
+    assert denied.value.status_code == 404
+    db_session.add(LibraryEntry(user_id="other-user", source_item_id=item.id))
+    await db_session.flush()
     other_units = await router.get_content_units(
         "epub", "book-1.epub", "other-user", db_session
     )
-
-    assert owner_catalog == other_catalog
     assert owner_catalog["items"][0]["id"] == item.item_id
     assert owner_units == other_units
     assert owner_units["units"][0]["source_id"] == "epub:stable-book:0"
+
+    status_response = await _request_catalog_router(
+        db_session,
+        user_id="owner-user",
+        path="/api/content/units/epub",
+        params={"item_id": "book-1.epub", "include_status": "true"},
+    )
+    assert status_response.status_code == 200
+    assert status_response.headers["cache-control"] == "private, no-store"
+
+    from app.services.content.core.library_entries import remove_library_entry
+
+    await remove_library_entry(db_session, user_id="owner-user", item_id=item.id)
+    assert (await router.get_content_catalog("epub", "owner-user", db_session))[
+        "items"
+    ] == []
+    assert (await router.get_content_catalog("epub", "other-user", db_session))[
+        "items"
+    ] == owner_catalog["items"]
+    withdrawn_response = await _request_catalog_router(
+        db_session,
+        user_id="owner-user",
+        path="/api/content/units/epub",
+        params={"item_id": "book-1.epub", "include_status": "true"},
+    )
+    assert withdrawn_response.status_code == 404
 
 
 @pytest.mark.asyncio

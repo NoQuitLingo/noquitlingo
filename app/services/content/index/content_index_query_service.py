@@ -23,6 +23,7 @@ from app.services.content_providers.pdf.source_identity import (
     validate_pdf_source_identity,
 )
 from app.services.content.core.pdf_revision_mutation import lock_pdf_source_item
+from app.services.content.core.library_entries import accessible_indexed_item_clause
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     ensure_shelf_cover_resource,
@@ -176,10 +177,10 @@ def _current_epub_migration_blocker(item: SourceItem) -> dict[str, Any] | None:
 async def _indexed_epub_items(
     db: AsyncSession, user_id: str
 ) -> list[tuple[SourceItem, ContentSource]]:
-    del user_id
     result = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(accessible_indexed_item_clause(user_id))
         .where(ContentSource.source_type == "reading")
         .where(ContentSource.status == "active")
         .where(SourceItem.item_type == "book")
@@ -196,6 +197,8 @@ async def _indexed_epub_items(
 async def resolve_indexed_epub_unit_resource(
     db: AsyncSession,
     source_id: str,
+    *,
+    user_id: str,
 ) -> IndexedEpubResource | None:
     """Snapshot one accessible active unit without file scans or conversion."""
 
@@ -205,6 +208,7 @@ async def resolve_indexed_epub_unit_resource(
             .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
             .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
             .where(SourceItemUnit.source_id == source_id)
+            .where(accessible_indexed_item_clause(user_id))
             .where(SourceItemUnit.source_type == "epub")
             .where(SourceItemUnit.status == "active")
             .where(SourceItem.status == "active")
@@ -427,6 +431,11 @@ async def _indexed_plain_text_items(
     result = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(accessible_indexed_item_clause(user_id))
+        .where(
+            func.lower(SourceItem.detail_json["source_format"].as_string())
+            == PLAIN_TEXT_SOURCE_FORMAT
+        )
         .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
         .where(ContentSource.source_type == "reading")
         .where(ContentSource.status == "active")
@@ -447,10 +456,11 @@ async def _indexed_plain_text_items(
 async def _indexed_pdf_items(
     db: AsyncSession, user_id: str
 ) -> list[tuple[SourceItem, ContentSource]]:
-    del user_id
     result = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(accessible_indexed_item_clause(user_id))
+        .where(func.lower(SourceItem.detail_json["source_format"].as_string()) == "pdf")
         .where(ContentSource.source_type == "reading")
         .where(ContentSource.status == "active")
         .where(SourceItem.item_type == "book")
@@ -470,6 +480,8 @@ async def _indexed_pdf_items(
 async def _exact_indexed_pdf_item(
     db: AsyncSession,
     item_reference: str,
+    *,
+    user_id: str,
 ) -> tuple[SourceItem, ContentSource] | None:
     """Resolve the canonical item id without materializing the whole shelf.
 
@@ -485,6 +497,7 @@ async def _exact_indexed_pdf_item(
         .where(ContentSource.status == "active")
         .where(SourceItem.item_type == "book")
         .where(SourceItem.item_id == item_reference)
+        .where(accessible_indexed_item_clause(user_id))
         .where(SourceItem.status == "active")
     )
     row = result.one_or_none()
@@ -562,7 +575,7 @@ async def resolve_indexed_pdf_resource(
     user_id: str,
     item_reference: str,
 ) -> IndexedPdfResource | None:
-    exact_match = await _exact_indexed_pdf_item(db, item_reference)
+    exact_match = await _exact_indexed_pdf_item(db, item_reference, user_id=user_id)
     if exact_match is not None:
         matches = [exact_match]
     else:
@@ -666,7 +679,7 @@ async def lock_indexed_pdf_revision(
 ) -> IndexedPdfResource:
     """Lock the source row and revalidate one short PDF mutation phase."""
 
-    exact_match = await _exact_indexed_pdf_item(db, item_reference)
+    exact_match = await _exact_indexed_pdf_item(db, item_reference, user_id=user_id)
     if exact_match is not None:
         matches = [exact_match[0]]
     else:
@@ -875,6 +888,8 @@ async def list_indexed_units(
             select(SourceItem)
             .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
             .where(ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID)
+            .where(ContentSource.status == "active")
+            .where(accessible_indexed_item_clause(user_id))
             .where(SourceItem.item_id == item_id)
             .where(SourceItem.status == "active")
             .limit(1)
@@ -1018,6 +1033,8 @@ async def list_indexed_comic_catalog(
         select(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID)
+        .where(ContentSource.status == "active")
+        .where(accessible_indexed_item_clause(user_id))
         .where(SourceItem.status == "active")
         .order_by(SourceItem.title.asc(), SourceItem.id.asc())
     )

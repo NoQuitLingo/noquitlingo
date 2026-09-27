@@ -15,6 +15,7 @@ from app.models.content.content_schemas import (
     ContentBundle,
     SourceType,
 )
+from app.models.content.library_entry_orm import LibraryEntry
 from app.models.orm import (
     ContentSource,
     ReviewSchedule,
@@ -45,6 +46,7 @@ async def test_context_reads_exact_active_artifact_without_holding_connection(
         for model in (
             ContentSource,
             SourceItem,
+            LibraryEntry,
             SourceItemUnit,
             ReviewSchedule,
             SentenceReviewItem,
@@ -74,6 +76,7 @@ async def test_context_reads_exact_active_artifact_without_holding_connection(
         )
         db.add(book)
         await db.flush()
+        db.add(LibraryEntry(user_id="u1", source_item_id=book.id))
         db.add(
             SourceItemUnit(
                 source_item_id=book.id,

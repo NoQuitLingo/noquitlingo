@@ -40,7 +40,8 @@ class _IndexedTitleDb:
             detail_json={"provider": "builtin_local"},
         )
 
-    async def execute(self, _stmt):
+    async def execute(self, stmt):
+        assert "library_entries" in str(stmt)
         return _RowsResult(
             [
                 (
@@ -79,7 +80,7 @@ async def test_resolve_epub_source_title_from_persisted_index():
 
 
 @pytest.mark.asyncio
-async def test_resolve_epub_source_title_ignores_legacy_instance_book_owner():
+async def test_admitted_epub_title_does_not_use_legacy_json_owner():
     title = await source_title_service.resolve_source_title(
         db=_IndexedTitleDb(owner_user_id="u2"),
         user_id="u1",
