@@ -100,6 +100,24 @@ Callers should not access private EPUB internals outside the provider:
   response handling and retirement of the old sidecar plane are subsequent gates
   in the [implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md).
 
+### Import-qualified image members
+
+`content/core/zip_members.py` is the shared import-time ZIP mapping owner. Given
+an immutable worker input and domain limits, it checks archive paths, duplicate
+names, encryption, symlinks, expansion limits, local/central header agreement,
+ZIP64 local sizes and signed/unsigned data descriptors. A selected stored or
+raw-deflate member is fully decoded with bounded output and its existing ZIP CRC
+before its exact compressed extent can be persisted against the source receipt.
+The delivery decoder enforces exact compressed/decoded lengths, EOF and CRC; it
+does not hash the entire source or introduce another range-checksum scheme.
+
+Qualified members leave no extracted original. Already-supported alternate ZIP
+codecs use a bounded, newly owned prepared file instead; corrupt input never
+falls back. The caller owns scratch reservation, image/domain validation and
+managed publication. No archive name becomes a filesystem destination. These
+primitives do not yet switch live image routes or importers; RAR preparation stays
+with the existing Comic archive owner.
+
 ### Indexed-gzip access sidecars
 
 - The canonical `<artifact-key>.json.gz` remains the sole content authority. Its bytes, key, envelope, schemas, active database pointer, logical units, locators, and learning references do not depend on random access.

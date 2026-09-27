@@ -221,6 +221,16 @@ const imageUrl = resolveBackendResourceUrl(
 
 Use the actual relative import path for the caller. Do not hardcode relative `/api/content/asset?...` strings directly in views or components.
 
+### Managed import preparation
+
+The shared import-time ZIP extent/decoder contract is documented in
+[EPUB: import-qualified image members](content-protocol-epub.md#import-qualified-image-members).
+It supports exact stored/deflate page mappings and bounded prepared-file fallback
+for already-supported alternate ZIP codecs. RAR/CBR still uses the existing
+bounded 7-Zip owner. This infrastructure does not independently switch current
+Comic imports or assets; activation must bind every opaque `pages/{index}` to the
+complete source revision and preserve original image fidelity for OCR.
+
 ## Progress
 
 Endpoints:
