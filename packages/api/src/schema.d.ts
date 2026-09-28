@@ -13133,6 +13133,8 @@ export interface operations {
             };
             header?: {
                 Range?: string | null;
+                "If-None-Match"?: string | null;
+                "If-Range"?: string | null;
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path?: never;
@@ -13174,6 +13176,8 @@ export interface operations {
             };
             header?: {
                 Range?: string | null;
+                "If-None-Match"?: string | null;
+                "If-Range"?: string | null;
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path?: never;

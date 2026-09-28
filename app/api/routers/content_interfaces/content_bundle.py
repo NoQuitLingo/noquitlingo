@@ -15,6 +15,10 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
+from app.api.deps.content_runtime import get_managed_files
+from app.services.core.managed_files import ManagedFiles
+from app.services.content.core.managed_byte_response import managed_byte_response
+from app.services.content.reading import managed_pdf_read
 from app.api.security.auth_deps import get_current_user_id_with_access_or_refresh
 from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
 from app.models.content.content_schemas import ContentBundleResponse, SourceType
@@ -590,6 +594,8 @@ async def get_content_bundle(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
+    response: Response = None,
 ):
     """Return normalized content bundle with learning overlays."""
     parsed = parse_source_id(source_id)
@@ -640,6 +646,35 @@ async def get_content_bundle(
             resource,
             document_revision,
         )
+        if resource.managed_item_id is not None:
+            document = await managed_pdf_read.resolve_pdf_resource(
+                db,
+                user_id=user_id,
+                item_id=resource.managed_item_id,
+                revision=resource.document_revision,
+            )
+            directory = await managed_pdf_read.resolve_pdf_resource(
+                db,
+                user_id=user_id,
+                item_id=resource.managed_item_id,
+                revision=resource.document_revision,
+                key="resources",
+            )
+            await _close_content_db_session_before_file_work(db)
+            try:
+                bundle = await managed_pdf_read.pdf_bundle(
+                    managed_files,
+                    document,
+                    directory,
+                    include_text_layer=include_text_layer,
+                    min_page=text_layer_min_page,
+                    max_page=text_layer_max_page,
+                )
+            except PdfRuntimeBusyError as exc:
+                raise _pdf_runtime_busy(exc) from exc
+            if response is not None:
+                response.headers["Cache-Control"] = "private, no-store"
+            return _build_core_bundle_payload(bundle, include_sentences=False)
         provider_item_id = _pdf_provider_item_id(parsed.item_id, resource.filename)
         content_params = {
             "filename": resource.filename,
@@ -865,6 +900,9 @@ async def get_content_asset(
     db: AsyncSession = Depends(get_db),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
     is_head: bool = False,
+    if_none_match: str | None = Header(default=None, alias="If-None-Match"),
+    if_range: str | None = Header(default=None, alias="If-Range"),
+    managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
 ):
     """Return asset bytes for a source item (image/audio dependent on provider)."""
     parsed = parse_source_id(source_id)
@@ -961,6 +999,40 @@ async def get_content_asset(
             resource,
             document_revision,
         )
+        if resource.managed_item_id is not None:
+            document = await managed_pdf_read.resolve_pdf_resource(
+                db,
+                user_id=user_id,
+                item_id=resource.managed_item_id,
+                revision=resource.document_revision,
+            )
+            await _close_content_db_session_before_file_work(db)
+            files = managed_pdf_read.require_pdf_files(managed_files)
+            if path == "document":
+                return await managed_byte_response(
+                    document,
+                    files,
+                    method="HEAD" if is_head else "GET",
+                    range_header=normalized_range_header,
+                    if_none_match=if_none_match
+                    if isinstance(if_none_match, str)
+                    else None,
+                    if_range=if_range if isinstance(if_range, str) else None,
+                )
+            try:
+                image_data, content_type = await managed_pdf_read.pdf_page_image(
+                    files, document, path=path, page_count=resource.page_count
+                )
+            except PdfRuntimeBusyError as exc:
+                raise _pdf_runtime_busy(exc) from exc
+            return Response(
+                content=b"" if is_head else image_data,
+                media_type=content_type,
+                headers={
+                    "Cache-Control": "private, no-store",
+                    "Content-Length": str(len(image_data)),
+                },
+            )
         provider_item_id = _pdf_provider_item_id(parsed.item_id, resource.filename)
         await _close_content_db_session_before_file_work(db)
         if path == "document":
@@ -1101,6 +1173,9 @@ async def head_content_asset(
     user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     db: AsyncSession = Depends(get_db),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    if_none_match: str | None = Header(default=None, alias="If-None-Match"),
+    if_range: str | None = Header(default=None, alias="If-Range"),
+    managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
 ):
     return await get_content_asset(
         source_id,
@@ -1111,6 +1186,9 @@ async def head_content_asset(
         db=db,
         is_head=True,
         session_factory=session_factory,
+        if_none_match=if_none_match,
+        if_range=if_range,
+        managed_files=managed_files,
     )
 
 

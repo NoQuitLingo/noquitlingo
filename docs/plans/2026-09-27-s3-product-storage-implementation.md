@@ -151,8 +151,18 @@ stream and 64 KiB chunks without materialization or cold hashing. Actual ASGI
 fixtures cover disconnect, truncated/extra bytes, failed sends, AnyIO/repeated
 cancellation, revocation and pool-size-one session release. Managed streams now
 reserve finite teardown ownership before opening, so saturation or a foreground
-queue deadline cannot skip body close. This is not PDF/audio product-route,
-native-player, Cloudflare or full reader acceptance.
+queue deadline cannot skip body close. This is not native-player, Cloudflare or full reader acceptance.
+
+**PDF product-route cutover implemented for managed publications:** existing
+bundle/asset endpoints resolve current private membership and publication before
+closing SQL. Metadata uses the imported bounded directory; document HEAD/304 do
+not open bytes, and whole/Range GET streams its exact receipt. Explicit native
+text-window and page/thumbnail requests alone lease materialized source bytes,
+without a second snapshot/hash. Actual HTTP upload-to-read tests cover both SQL
+engines and byte adapters, warm-cache withdrawal, stale revision denial and
+file-only cleanup. Legacy mutable sources retain their verification. OCR and
+other remaining file-only consumers, actual client/native stream qualification,
+live providers and data migration still gate complete PDF acceptance.
 
 - [ ] Resolve an authorized DB content/publication snapshot, close the session, then perform storage/file work. Recheck the publication where activation/derived writes require it.
 - [ ] Update Reading, Comic, PDF, and Audiobook providers/read services to consume storage-backed content/resource references instead of discovering files by path. Preserve exact active artifact/document revision checks.

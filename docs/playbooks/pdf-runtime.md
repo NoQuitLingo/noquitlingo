@@ -10,21 +10,23 @@ PDF UI, or the Mobile PDF WebView.
 
 ## Ownership Map
 
-| Concern                                            | Owner                                                           |
-| -------------------------------------------------- | --------------------------------------------------------------- |
-| PDF metadata, page rendering, and bundle page refs | `app/services/content_providers/pdf/provider.py`                |
-| PDF source identity compatibility API              | `app/services/content_providers/pdf/source_identity.py`         |
-| Shared immutable source snapshots (PDF/EPUB)       | `app/services/content/core/source_snapshot.py`                  |
-| Flat/hierarchical page-tree attestation            | `app/services/content_providers/pdf/page_tree_policy.py`        |
-| Serialized/bounded PDFium work                     | `app/services/content_providers/pdf/runtime.py`                 |
-| Authenticated bundle and asset HTTP boundary       | `app/api/routers/content_interfaces/content_bundle.py`          |
-| PDF.js worker and document options                 | `apps/web/src/views/pdf/pdfDocumentLoader.ts`                   |
-| PDF.js compatibility worker entry                  | `apps/web/src/views/pdf/pdfWorkerCompat.mjs`                    |
-| Lumora PDF.js patch                                | `patches/pdfjs-dist@*.patch`                                    |
-| Worker/patch release contract                      | `apps/web/scripts/check-pdf-worker-bundle.mjs`                  |
-| Desktop/Web reader                                 | `apps/web/src/views/pdf/PdfReaderView.tsx`                      |
-| Native reading-time owner                          | `apps/mobile/src/features/pdf-webview/usePdfReadingActivity.ts` |
-| Mobile WebView reader                              | `apps/web/src/views/pdf/MobilePdfReaderView.tsx`                |
+| Concern                                                     | Owner                                                           |
+| ----------------------------------------------------------- | --------------------------------------------------------------- |
+| PDF metadata, page rendering, and bundle page refs          | `app/services/content_providers/pdf/provider.py`                |
+| PDF source identity compatibility API                       | `app/services/content_providers/pdf/source_identity.py`         |
+| Shared immutable source snapshots (legacy mutable PDF/EPUB) | `app/services/content/core/source_snapshot.py`                  |
+| Managed PDF directory and file-only jobs                    | `app/services/content/reading/managed_pdf_read.py`              |
+| Managed whole/Range/HEAD byte delivery                      | `app/services/content/core/managed_byte_response.py`            |
+| Flat/hierarchical page-tree attestation                     | `app/services/content_providers/pdf/page_tree_policy.py`        |
+| Serialized/bounded PDFium work                              | `app/services/content_providers/pdf/runtime.py`                 |
+| Authenticated bundle and asset HTTP boundary                | `app/api/routers/content_interfaces/content_bundle.py`          |
+| PDF.js worker and document options                          | `apps/web/src/views/pdf/pdfDocumentLoader.ts`                   |
+| PDF.js compatibility worker entry                           | `apps/web/src/views/pdf/pdfWorkerCompat.mjs`                    |
+| Lumora PDF.js patch                                         | `patches/pdfjs-dist@*.patch`                                    |
+| Worker/patch release contract                               | `apps/web/scripts/check-pdf-worker-bundle.mjs`                  |
+| Desktop/Web reader                                          | `apps/web/src/views/pdf/PdfReaderView.tsx`                      |
+| Native reading-time owner                                   | `apps/mobile/src/features/pdf-webview/usePdfReadingActivity.ts` |
+| Mobile WebView reader                                       | `apps/web/src/views/pdf/MobilePdfReaderView.tsx`                |
 
 ## Reader Boundaries
 
@@ -212,8 +214,9 @@ describe:
 - `document_revision` is the immutable SHA-256 asset identity exposed to clients.
 - Bundle and asset requests resolve the accessible indexed PDF first and require
   the requested revision to match the current indexed resource.
-- Backend file work uses a verified snapshot so source replacement cannot mix old
-  metadata with new bytes.
+- Legacy mutable-path work uses a verified snapshot so replacement cannot mix old
+  metadata with new bytes. Managed publications instead bind immutable receipts
+  validated during import; ordinary byte reads do not rehash/copy the whole PDF.
 - The bundle's `page_count`, `pdf_load_policy`, page refs, and asset revision must
   come from the same source identity.
 - Backend origin, account scope, source ID, and revision must agree; never combine
@@ -250,11 +253,31 @@ intact. This path removes obsolete mutable stat hints only from its own managed
 index; the remaining legacy path still needs snapshot verification.
 
 `content/core/file_preparation.py` owns shared EPUB/PDF component intent lifetimes,
-receipt checks and cancellation-safe release. Import orchestration/workspace and
-application lifespan wiring, managed HTTP bundle/Range routes, materialized text/
-raster jobs and migration remain unchecked gates in the
+receipt checks and cancellation-safe release. App-owned Reading intake now uses
+that path with a shared-budget native workspace. Managed items route through the
+existing bundle and asset endpoints, not a second public API:
+
+- A bundle reads only its bounded imported directory and uses the existing PDF
+  projection. Actual page-tree attestation comes from import, not a request-time
+  source inspection. Warm directory bytes remain below live authorization.
+- Document GET uses one exact whole/range stream with known length and bounded
+  chunks. HEAD/conditional responses use SQL receipt metadata without a provider
+  body. Managed responses are private/no-store; conditional and new Range requests
+  still perform live membership and revision admission.
+- Explicit text windows and page/thumbnail raster jobs acquire a managed
+  materialization lease, retain existing PDFium limits, and release it after work
+  drains. Immutable local objects need no second snapshot/hash; S3 file-only work
+  may download the complete original once into the shared bounded cache. This
+  cost is separate from ordinary PDF.js byte delivery.
+- Missing publication/runtime/receipt never falls back to a mutable file or
+  another revision. Legacy paths retain their old source verification.
+
+SQLite/PostgreSQL × local/deterministic-S3 HTTP tests cover upload, metadata,
+HEAD/Range/conditional bytes, warm-cache revocation, text windows and thumbnails.
+Migration, remaining OCR/file-only consumers, actual PDF.js/native terminal-event
+qualification, CF and live providers remain gates in the
 [managed-storage plan](../plans/2026-09-27-s3-product-storage-implementation.md).
-Service-level exact Range tests are not PDF.js/native or live-provider acceptance.
+These synthetic HTTP tests are not native or live-provider acceptance.
 
 ## Client Directory Cache And Resume
 

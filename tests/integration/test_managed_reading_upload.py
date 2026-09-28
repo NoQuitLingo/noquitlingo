@@ -42,7 +42,10 @@ from app.services.core.managed_storage import (
     ManagedStorage,
     StorageError,
 )
-from app.services.core.storage_materialization import DiskBudget
+from app.services.core.storage_materialization import (
+    DiskBudget,
+    StorageMaterializations,
+)
 from app.services.core.storage_workspace import StorageWorkspaces
 from tests.helpers.managed_storage import fake_s3
 from tests.integration.test_library_entries import library_database  # noqa: F401
@@ -68,7 +71,15 @@ async def reading_upload(library_database, request, tmp_path, monkeypatch):
     scratch = root / ".work"
     scratch.mkdir()
     budget = DiskBudget(scratch, total_bytes=4 * 1024**3, min_free_bytes=0)
-    files.workspaces = StorageWorkspaces(scratch / "preparation", budget, files.work)
+    files.materializations = StorageMaterializations(
+        scratch / "materializations", budget, files.storage, files.work
+    )
+    files.workspaces = StorageWorkspaces(
+        scratch / "preparation",
+        budget,
+        files.work,
+        materializations=files.materializations,
+    )
     config = Settings(
         _env_file=None,
         CONTENT_ROOT=str(root),

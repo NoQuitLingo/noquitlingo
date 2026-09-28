@@ -73,6 +73,7 @@ class IndexedPdfResource:
     source_mtime_ns: int | None
     page_count: int
     pdf_load_policy: dict[str, Any] | None = None
+    managed_item_id: int | None = None
 
 
 def _normalize_pdf_document_revision(value: object) -> str | None:
@@ -667,6 +668,7 @@ async def resolve_indexed_pdf_resource(
         source_mtime_ns=source_mtime_ns,
         page_count=page_count,
         pdf_load_policy=pdf_load_policy,
+        managed_item_id=item.id if detail.get("storage_mode") == "managed" else None,
     )
 
 
