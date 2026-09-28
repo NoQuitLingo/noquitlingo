@@ -140,7 +140,9 @@ existing product files, assign library access or expose a new public object API.
   needs no cache copy; normal streams/ranges need no disk-cache slot.
 - `StorageWorkspaces.acquire(ceiling)` reserves an owned preparation directory
   across parsing/native work and publication. Only idle materializations can be
-  evicted to admit it, never another job or active lease. Cleanup drains before
+  evicted to admit it, never another job or active lease. Creation also reserves
+  `StorageWork.resource` teardown ownership: foreground queue saturation/deadlines
+  cannot skip removal, even under repeated cancellation. Cleanup drains before
   releasing capacity; failed removal retains its reservation. All preparation
   reservations stay conservatively unwritten while native work can grow.
   Reading one-shot intake now reserves the shared budget before reception;

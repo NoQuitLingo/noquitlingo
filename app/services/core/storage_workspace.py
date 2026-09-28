@@ -9,7 +9,7 @@ work can still grow; this service does not claim to impose an OS disk quota.
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 import shutil
 from uuid import uuid4
@@ -81,40 +81,33 @@ class StorageWorkspaces:
             raise StorageError("storage.closed")
         self._users += 1
         self._idle.clear()
-        workspace = None
         try:
-            try:
-                workspace = await self.work.run(
-                    self._create, max_bytes, discard=self._delete
-                )
-            except StorageError as exc:
-                if (
-                    exc.code != "storage.capacity_exhausted"
-                    or self._materializations is None
-                ):
-                    raise
-                # Only idle cache files are disposable. Never evict another
-                # preparation/intake or a leased file to admit this job.
-                await self._materializations.evict_idle()
-                workspace = await self.work.run(
-                    self._create, max_bytes, discard=self._delete
-                )
-            yield workspace
-        finally:
-            try:
-                if workspace is not None:
-                    cleanup = asyncio.create_task(
-                        self.work.run(self._delete, workspace)
+            async with AsyncExitStack() as owners:
+
+                async def acquire():
+                    return await owners.enter_async_context(
+                        self.work.resource(self._create, max_bytes, close=self._delete)
                     )
-                    try:
-                        await asyncio.shield(cleanup)
-                    except asyncio.CancelledError:
-                        await drain_task(cleanup)
+
+                try:
+                    workspace = await acquire()
+                except StorageError as exc:
+                    if (
+                        exc.code != "storage.capacity_exhausted"
+                        or self._materializations is None
+                    ):
                         raise
-            finally:
-                self._users -= 1
-                if self._users == 0:
-                    self._idle.set()
+                    # Only idle caches may be evicted; foreground/preparation
+                    # leases stay protected. Retry acquisition, never the job.
+                    await self._materializations.evict_idle()
+                    workspace = await acquire()
+                # Teardown capacity was reserved before creating the directory.
+                # A saturated foreground queue cannot abandon its bytes/budget.
+                yield workspace
+        finally:
+            self._users -= 1
+            if self._users == 0:
+                self._idle.set()
 
     async def _stop(self) -> None:
         await self._idle.wait()

@@ -161,6 +161,62 @@ async def test_cancellation_during_workspace_cleanup_drains_and_remains_canceled
 
 
 @pytest.mark.asyncio
+async def test_saturated_worker_cannot_abandon_workspace_cleanup(tmp_path, monkeypatch):
+    budget = DiskBudget(tmp_path, total_bytes=1024, min_free_bytes=0)
+    worker_entered, release_worker = Event(), Event()
+    prepared, exit_scope, cleanup_waiting = (asyncio.Event() for _ in range(3))
+    async with StorageWork(workers=1, queued=0, queue_timeout=0.01) as work:
+        spaces = StorageWorkspaces(tmp_path / "work", budget, work)
+        original_close = work._close_owned
+
+        async def observed_close(*args):
+            cleanup_waiting.set()
+            await original_close(*args)
+
+        monkeypatch.setattr(work, "_close_owned", observed_close)
+        workspace = None
+
+        async def prepare():
+            nonlocal workspace
+            async with spaces.acquire(512) as workspace:
+                (workspace.root / "candidate").write_bytes(b"candidate")
+                prepared.set()
+                await exit_scope.wait()
+
+        def occupy():
+            worker_entered.set()
+            assert release_worker.wait(5)
+
+        task = asyncio.create_task(prepare())
+        blocker = None
+        try:
+            await asyncio.wait_for(prepared.wait(), 5)
+            blocker = asyncio.create_task(work.run(occupy))
+            assert await asyncio.to_thread(worker_entered.wait, 5)
+            exit_scope.set()
+            await asyncio.wait_for(cleanup_waiting.wait(), 5)
+            task.cancel()
+            await asyncio.sleep(0)
+            task.cancel()
+            await asyncio.sleep(0.03)  # Past the foreground queue deadline.
+            assert not task.done()
+            assert workspace.root.exists() and budget.used_bytes == 512
+            release_worker.set()
+            await blocker
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert not workspace.root.exists() and budget.used_bytes == 0
+            assert work._resources == 0
+        finally:
+            exit_scope.set()
+            release_worker.set()
+            await asyncio.gather(
+                task, *([blocker] if blocker else []), return_exceptions=True
+            )
+            await spaces.aclose()
+
+
+@pytest.mark.asyncio
 async def test_failed_cleanup_does_not_release_bytes_and_shutdown_retries(
     tmp_path, monkeypatch
 ):
