@@ -79,8 +79,17 @@ def test_candidate_preserves_order_identity_metadata_without_eager_page_copies(
         source, output, item_id="stable-id", filename=f"stable.{format_name}"
     )
     assert len(pickle.dumps(summary)) < 1024
-    assert list(output.iterdir()) == [output / importer.COMIC_CANDIDATE_NAME]
+    assert {p.name for p in output.iterdir()} == {
+        importer.COMIC_CANDIDATE_NAME,
+        "cover-thumb.webp",
+        "cover-large.webp",
+    }
     candidate = importer.load_comic_import_candidate(output, summary)
+    for key, image in candidate.metadata.cover_variants.images():
+        payload = (output / f"{key}.webp").read_bytes()
+        assert image.sha256 == hashlib.sha256(payload).hexdigest()
+        assert image.size_bytes == len(payload)
+        assert payload not in entries.values()  # No extracted-original copy.
     assert candidate.metadata.source_id == "comic:stable-id:0"
     assert (
         candidate.metadata.revision
@@ -230,7 +239,11 @@ def test_real_rar_listing_and_bounded_original_extraction(tmp_path):
             assert prepared.dimensions == (42, 30)
         finally:
             prepared.close()
-    assert list(output.iterdir()) == [output / importer.COMIC_CANDIDATE_NAME]
+    assert {p.name for p in output.iterdir()} == {
+        importer.COMIC_CANDIDATE_NAME,
+        "cover-thumb.webp",
+        "cover-large.webp",
+    }
 
 
 def test_changed_source_and_foreign_directory_are_not_silently_reused(

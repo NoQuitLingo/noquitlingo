@@ -133,7 +133,7 @@ async def test_retained_original_and_attested_directory_survive_preparation_remo
         )
         item = await db.get(SourceItem, ids[1])
         assert "source_mtime_ns" not in item.detail_json
-        assert await db.scalar(select(func.count()).select_from(ManagedObject)) == 2
+        assert await db.scalar(select(func.count()).select_from(ManagedObject)) == 4
         snapshot = await resolve_content_resource(
             db, user_id="alice", item_id=ids[1], source_id=unit.source_id
         )
@@ -156,7 +156,7 @@ async def test_retained_original_and_attested_directory_survive_preparation_remo
         await withdraw_content_entry(db, item_id=ids[1], user_id="alice")
         await db.commit()
     assert await files.collect(now=utc_now() + timedelta(days=29)) == 0
-    assert await files.collect(now=utc_now() + timedelta(days=31)) == 2
+    assert await files.collect(now=utc_now() + timedelta(days=31)) == 4
     async with sessions() as db:
         assert (
             await db.scalar(

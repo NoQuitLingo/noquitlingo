@@ -19,7 +19,11 @@ from app.api.deps.auth import get_current_user_id
 from app.api.deps.content_runtime import get_content_read_stack, get_managed_files
 from app.services.core.managed_files import ManagedFiles
 from app.services.content.core.managed_byte_response import managed_byte_response
-from app.services.content.reading import managed_epub_read, managed_pdf_read
+from app.services.content.reading import (
+    managed_cover_read,
+    managed_epub_read,
+    managed_pdf_read,
+)
 from app.services.content.core.managed_resource_read import decoded_size
 from app.services.content_providers.epub.delivery_manifest import image_resource_key
 from app.api.security.auth_deps import get_current_user_id_with_access_or_refresh
@@ -981,6 +985,17 @@ async def get_content_asset(
                 path=path,
             )
             await _close_content_db_session_before_file_work(db)
+            if path in {"cover-thumb", "cover-large"}:
+                return await managed_byte_response(
+                    read.image,
+                    managed_files,
+                    method="HEAD" if is_head else "GET",
+                    range_header=normalized_range_header,
+                    if_none_match=if_none_match
+                    if isinstance(if_none_match, str)
+                    else None,
+                    if_range=if_range if isinstance(if_range, str) else None,
+                )
             async with AsyncExitStack() as temporary:
                 payload, media_type = await managed_comic_read.comic_image(
                     managed_files,
@@ -1184,6 +1199,20 @@ async def get_content_asset(
         if item is None:
             raise HTTPException(status_code=404, detail="Local book cover not found")
         detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+        if detail.get("storage_mode") == "managed":
+            cover = await managed_cover_read.resolve_book_cover(
+                db, user_id=user_id, item=item, path=path, revision=document_revision
+            )
+            await _close_content_db_session_before_file_work(db)
+            return await managed_cover_read.book_cover_response(
+                managed_files,
+                cover,
+                is_head=is_head,
+                stack=read_stack,
+                range_header=normalized_range_header,
+                if_none_match=if_none_match if isinstance(if_none_match, str) else None,
+                if_range=if_range if isinstance(if_range, str) else None,
+            )
         cover_metadata = (
             dict(detail["cover"]) if isinstance(detail.get("cover"), dict) else None
         )

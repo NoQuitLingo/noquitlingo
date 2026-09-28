@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.content.content_publication_schemas import SHA256
 from app.models.content.pdf_load_policy import PdfLoadPolicy
+from app.models.content.cover_variant_schemas import PreparedCoverVariants
 from app.services.content_providers.pdf.types import PdfMetadata
 
 
@@ -20,6 +21,7 @@ class PdfDeliveryManifest(BaseModel):
     build_fingerprint: SHA256
     metadata: PdfMetadata
     pdf_load_policy: PdfLoadPolicy | None = None
+    cover_variants: PreparedCoverVariants | None = None
 
     @model_validator(mode="after")
     def complete_directory(self):

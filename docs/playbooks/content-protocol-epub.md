@@ -105,8 +105,14 @@ Callers should not access private EPUB internals outside the provider:
 - `epub_import_publication.py` verifies metadata binding and publishes the exact
   source/render/packed/map/resource set through `ManagedFiles`. Original and
   converted representations remain separate when their bytes differ; an EPUB
-  source/render alias shares one object. Cover aliases share the mapped original
-  image rather than another duplicate. Component intent precedes PUT and every
+  source/render alias shares one object. The original cover aliases its image.
+  `content/core/cover_preparation.py` also prepares small `cover-thumb` and
+  `cover-large` WebP variants in the admitted import worker. Their strict recipe,
+  dimensions and digests live in the resource manifest; complete receipts precede
+  activation of shelf metadata. Equal derivatives reuse the same physical bytes.
+  Unsupported/over-budget cover pixels omit optional variants, not the book or
+  original; disk/publication failures still fail the candidate.
+  Component intent precedes PUT and every
   receipt must match its candidate identity. A caller-owned operation key is
   replayable, not a request to retry terminally failed uploads.
 - `activate_managed_epub_index` targets only the locked item, compares expected
@@ -132,12 +138,17 @@ Callers should not access private EPUB internals outside the provider:
   against the same qualified extent/object, preserving existing resolution
   precedence without another byte copy. Managed image GET reads only the selected
   member/prepared original; HEAD uses admitted lengths with no byte fetch.
+- `reading/managed_cover_read.py` serves the existing `local-book` cover aliases
+  through live entry/publication admission. Prepared cover HEAD/304 is metadata
+  only; GET streams the exact small object without decoding pixels, reopening an
+  EPUB/PDF, or consulting mutable cover caches. Withdrawal applies even to
+  conditional requests. The original EPUB cover keeps its original member map.
 - Decoded byte/model/serialization reservations stay alive through response
   teardown via the request read stack. Capacity failure is a safe 503, not a new
   corrupt/unsupported-book category. The current in-process lane still requires
   oversized-unit/image qualification and a bounded alternative before release;
   it must not silently reduce previously supported logical chapter sizes.
-  Forward-only read-ahead, complete alias/cover-owner cutover, file-only consumers
+  Forward-only read-ahead, remaining non-unit alias cutover, file-only consumers
   and legacy-sidecar retirement also remain gates in the
   [implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md).
 

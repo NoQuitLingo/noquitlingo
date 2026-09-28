@@ -5,6 +5,7 @@ import re
 from io import BytesIO
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 from zipfile import ZipFile
 
 from PIL import Image, ImageOps
@@ -63,9 +64,16 @@ def generate_comic_cover_metadata(manifest: ComicManifest) -> dict[str, Any] | N
     }
 
 
+def build_comic_cover_asset_url(item_id: str, path="cover", version=None) -> str:
+    suffix = f"&v={quote(version, safe='')}" if version else ""
+    return (
+        f"/api/content/asset?source_id=comic:{quote(item_id, safe='')}:0"
+        f"&path={path}{suffix}"
+    )
+
+
 def build_comic_cover_thumbnail_url(item_id: str, version: str | None) -> str:
-    suffix = f"&v={version}" if version else ""
-    return f"/api/content/asset?source_id=comic:{item_id}:0&path={COMIC_COVER_THUMB_ASSET_PATH}{suffix}"
+    return build_comic_cover_asset_url(item_id, COMIC_COVER_THUMB_ASSET_PATH, version)
 
 
 def get_comic_cover_thumbnail_asset(

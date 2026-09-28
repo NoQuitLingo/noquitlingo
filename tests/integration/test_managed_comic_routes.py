@@ -1,6 +1,8 @@
 # ruff: noqa: F811 -- shared parameterized fixture owners
 """Existing Comic product endpoints use private managed maps, not source archives."""
 
+import hashlib
+
 from httpx import ASGITransport, AsyncClient
 import pytest
 from sqlalchemy import select
@@ -66,12 +68,27 @@ async def test_managed_comic_bundle_and_images_through_live_product_routes(
             assert head.status_code == 200 and not head.content
             assert int(head.headers["content-length"]) == len(image)
             assert len(calls) == before  # Warm compressed bytes, no source re-open.
-        cover = await client.get(
-            "/api/content/asset", params={**query, "path": "cover-thumb"}
-        )
-        assert cover.status_code == 200, cover.text
-        assert cover.headers["content-type"] == "image/webp"
-        assert cover.content[:4] == b"RIFF"
+        for key, image in manifest.metadata.cover_variants.images():
+            cover_query = {**query, "path": key}
+            before = len(calls)
+            head = await client.head("/api/content/asset", params=cover_query)
+            assert head.status_code == 200 and not head.content
+            assert int(head.headers["content-length"]) == image.size_bytes
+            assert len(calls) == before  # Cold cover HEAD is SQL metadata only.
+            cover = await client.get("/api/content/asset", params=cover_query)
+            assert cover.status_code == 200, cover.text
+            assert cover.headers["content-type"] == "image/webp"
+            assert hashlib.sha256(cover.content).hexdigest() == image.sha256
+            assert calls[before:] == [
+                ("stream", image.sha256, {"start": None, "end": None})
+            ]
+            before = len(calls)
+            unchanged = await client.get(
+                "/api/content/asset",
+                params=cover_query,
+                headers={"If-None-Match": cover.headers["etag"]},
+            )
+            assert unchanged.status_code == 304 and len(calls) == before
         before = len(calls)
         for endpoint in ("/api/content/bundle", "/api/content/asset"):
             stale = await client.get(
@@ -108,6 +125,15 @@ async def test_managed_comic_bundle_and_images_through_live_product_routes(
                 method, endpoint, params={**query, "path": "pages/0"}
             )
             assert removed.status_code == 404, removed.text
+        for method in ("GET", "HEAD"):
+            for key in ("cover-thumb", "cover-large"):
+                removed = await client.request(
+                    method,
+                    "/api/content/asset",
+                    params={**query, "path": key},
+                    headers={"If-None-Match": "*"},
+                )
+                assert removed.status_code == 404
         assert len(calls) == before
     assert not files._readers and files.read_cache._users == 0
     assert files.read_cache.used_bytes == files.read_cache._retained

@@ -148,7 +148,8 @@ async def test_complete_private_publication_survives_removal_of_all_preparation_
     )
     candidate_input_map = importer.load_comic_import_candidate(output, summary)
     expected_pages = [images[p.entry_name] for p in candidate_input_map.pages]
-    expected_count = 5 if kind in {"prepared", "rar"} else 2
+    # Tiny cover variants are byte-identical and share one additional object.
+    expected_count = 6 if kind in {"prepared", "rar"} else 3
     publish = files.storage.publish
     seen_page_files = []
 
@@ -163,7 +164,7 @@ async def test_complete_private_publication_survives_removal_of_all_preparation_
     async with publish_scope(publications, source, output, summary) as candidate:
         publication_id = await activate(sessions, ids[1], candidate)
         manifest, spec = candidate.manifest, candidate.spec
-    assert max(seen_page_files) == (1 if expected_count == 5 else 0)
+    assert max(seen_page_files) == (1 if kind in {"prepared", "rar"} else 0)
     puts = len([call for call in provider.calls if call[0] == "put"])
     async with publish_scope(publications, source, output, summary) as repeated:
         assert (
@@ -182,10 +183,12 @@ async def test_complete_private_publication_survives_removal_of_all_preparation_
             == expected_count
         )
         item = await db.get(SourceItem, ids[1])
+        assert "source_mtime_ns" not in item.detail_json
         assert (
-            "source_mtime_ns" not in item.detail_json
-            and "cover" not in item.detail_json
+            item.detail_json["cover"]
+            == manifest.metadata.cover_variants.shelf_metadata()
         )
+        assert "path=cover-large" in item.cover_url
         unit = await db.scalar(
             select(SourceItemUnit).where(SourceItemUnit.source_item_id == ids[1])
         )
@@ -222,6 +225,14 @@ async def test_complete_private_publication_survives_removal_of_all_preparation_
         )
         assert cover.resource.object_id == page.resource.object_id
         assert cover.resource.delivery == page.resource.delivery
+        thumb = await resolve_content_resource(
+            db, user_id="alice", item_id=ids[1], resource_key="cover-thumb"
+        )
+        large = await resolve_content_resource(
+            db, user_id="alice", item_id=ids[1], resource_key="cover-large"
+        )
+        assert thumb.resource.object_id == large.resource.object_id
+        assert thumb.resource.object_id != cover.resource.object_id
         await withdraw_content_entry(db, item_id=ids[1], user_id="alice")
         await db.commit()
     assert await files.collect(now=utc_now() + timedelta(days=31)) == 0

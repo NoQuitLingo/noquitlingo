@@ -5,6 +5,7 @@ import json
 import pickle
 
 import pytest
+from pypdf import PdfWriter
 from pypdf.generic import ArrayObject, NameObject
 
 from app.services.content.reading import pdf_import as importer
@@ -51,7 +52,11 @@ def test_pdf_candidate_uses_exact_input_and_real_attestation_without_copy_or_dis
         title="Validated title",
     )
     assert len(pickle.dumps(summary)) < 1024
-    assert list(output.iterdir()) == [output / importer.PDF_MANIFEST_NAME]
+    assert {p.name for p in output.iterdir()} == {
+        importer.PDF_MANIFEST_NAME,
+        "cover-thumb.webp",
+        "cover-large.webp",
+    }
     assert (
         summary.revision == "sha256:" + hashlib.sha256(source.read_bytes()).hexdigest()
     )
@@ -68,6 +73,23 @@ def test_pdf_candidate_uses_exact_input_and_real_attestation_without_copy_or_dis
     assert str(tmp_path) not in (output / importer.PDF_MANIFEST_NAME).read_text(
         encoding="utf-8"
     )
+
+
+def test_cover_raster_is_bounded_before_loading_large_valid_page_geometry(tmp_path):
+    source = tmp_path / "large-page.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(width=100000, height=100000)
+    _write(writer, source)
+    output = tmp_path / "candidate"
+    summary = importer.build_pdf_import_candidate(
+        source, output, item_id="stable", filename="alias.pdf", title="Large page"
+    )
+    manifest = importer.load_pdf_import_candidate(output, summary)
+    assert manifest.metadata.pages[0].width == 100000
+    assert manifest.cover_variants is not None
+    assert manifest.cover_variants.large.width <= 768
+    assert manifest.cover_variants.large.height <= 1152
+    assert manifest.cover_variants.large.size_bytes < 2 * 1024**2
 
 
 @pytest.mark.parametrize(

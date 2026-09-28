@@ -8,6 +8,7 @@ index/private inclusion with the typed map in one short transaction.
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import hashlib
+from io import BytesIO
 from pathlib import Path
 import shutil
 
@@ -15,6 +16,14 @@ from pydantic import ValidationError
 from sqlalchemy import update
 
 from app.core.datetime_utils import utc_now
+from app.models.content.cover_variant_schemas import COVER_VARIANT_RECIPE
+from app.services.content.core.cover_preparation import (
+    build_cover_variants,
+    publish_cover_variants,
+)
+from app.services.content.core.cover_resource_service import (
+    build_local_book_cover_asset_url,
+)
 from app.services.content.core.file_preparation import prepare_content_files
 from app.services.content.core.library_entries import lock_imported_item
 from app.models.content.content_orm import SourceItemUnit
@@ -38,7 +47,7 @@ from app.services.core.managed_storage import fingerprint
 PDF_MANIFEST_NAME = "resources.json"
 PDF_MANIFEST_MAX_BYTES = 8 * 1024 * 1024
 # Bump for changes to directory/attestation semantics; source identity is separate.
-PDF_IMPORT_BUILD_VERSION = 1
+PDF_IMPORT_BUILD_VERSION = 2
 
 
 class PdfImportError(ValueError):
@@ -84,11 +93,24 @@ def build_pdf_import_candidate(
         policy = inspect_verified_pdf_page_tree(
             source, expected_page_count=metadata.page_count
         )
+        # Raster presentation is optional; unavailable cover pixels must not
+        # reject an otherwise valid document. Writing prepared files is outside
+        # this fallback: disk/publication failures cannot leave dangling aliases.
+        try:
+            cover_bytes = provider.render_input_cover(source)
+        except Exception:
+            cover_bytes = None
+        covers = None
+        if cover_bytes is not None:
+            with BytesIO(cover_bytes) as image:
+                covers = build_cover_variants(image, output_dir)
+            del cover_bytes
         build_fingerprint = hashlib.sha256(
             canonical_json_bytes(
                 {
                     "source": identity.sha256,
                     "import_version": PDF_IMPORT_BUILD_VERSION,
+                    "cover_recipe": COVER_VARIANT_RECIPE,
                     "unit_model_version": PDF_UNIT_MODEL_VERSION,
                 }
             )
@@ -99,6 +121,7 @@ def build_pdf_import_candidate(
             build_fingerprint=build_fingerprint,
             metadata=metadata,
             pdf_load_policy=policy,
+            cover_variants=covers,
         )
         encoded = canonical_json_bytes(manifest.model_dump(mode="json"))
         if len(encoded) > PDF_MANIFEST_MAX_BYTES:
@@ -165,6 +188,11 @@ async def publish_pdf_candidate(
             summary.manifest_sha256,
             summary.manifest_size,
         )
+        covers = await publish_cover_variants(
+            publish, output_dir, manifest.cover_variants
+        )
+        if covers:
+            covers += (covers[-1].model_copy(update={"key": "cover"}),)
         spec = ContentPublicationSpec(
             kind="pdf",
             revision=manifest.revision,
@@ -184,6 +212,7 @@ async def publish_pdf_candidate(
                     media_type="application/json",
                     delivery=WholeObjectDelivery(),
                 ),
+                *covers,
             ),
             units=(
                 ContentUnitSpec(
@@ -256,6 +285,11 @@ async def activate_managed_pdf_index(
     # transplant this removal to the remaining legacy mutable-path runtime.
     detail.pop("source_mtime_ns", None)
     detail.pop("index_error", None)
+    detail.pop("cover", None)
+    item.cover_url = None
+    if manifest.cover_variants is not None:
+        detail["cover"] = manifest.cover_variants.shelf_metadata()
+        item.cover_url = build_local_book_cover_asset_url(item.item_id)
     detail.update(
         {
             "filename": metadata.filename,

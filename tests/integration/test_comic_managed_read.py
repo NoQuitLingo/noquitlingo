@@ -294,14 +294,17 @@ async def test_display_and_cover_transforms_keep_original_ocr_fidelity(
             "image/webp",
         )
 
-    def fail(*args):
-        raise RuntimeError("private provider /workspace/private/cover.png")
+    def fail(*args, **kwargs):
+        pytest.fail("prepared covers must not enter native pixel work")
 
-    monkeypatch.setattr(reader, "_build_thumbnail_bytes", fail)
-    async with AsyncExitStack() as stack:
-        with pytest.raises(ApplicationError) as exc:
-            await reader.comic_image(files, cover, stack)
-        _safe_error(exc, "content.resource.unavailable", 502)
+    monkeypatch.setattr(reader, "_image_working_bytes", fail)
+    monkeypatch.setattr(reader, "_display_image", fail)
+    monkeypatch.setattr(reader.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True)
+    for key in ("cover-thumb", "cover-large"):
+        cover = await _resolve(publications, path=key)
+        async with AsyncExitStack() as stack:
+            payload, media_type = await reader.comic_image(files, cover, stack)
+            assert media_type == "image/webp" and payload.startswith(b"RIFF")
     assert not files._readers and files.read_cache._users == 0
 
 
@@ -599,7 +602,7 @@ async def test_single_connection_is_free_while_io_waits_and_cancellation_drains(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("pressure", ["model", "pixels", "worker", "memory"])
-async def test_capacity_errors_are_retryable_and_release_owned_memory(
+async def test_capacity_errors_and_prepared_covers_release_owned_memory(
     publications, tmp_path, monkeypatch, pressure
 ):
     files, _, _, _ = publications
@@ -624,9 +627,13 @@ async def test_capacity_errors_are_retryable_and_release_owned_memory(
     async with AsyncExitStack() as stack:
         if pressure == "model":
             stack.enter_context(files.read_cache.reserve(64 * 1024**2))
-        with pytest.raises(ApplicationError) as exc:
-            await reader.comic_image(files, read, stack)
-        _safe_error(exc, "content.resource.busy", 503, retryable=True)
+        if pressure == "pixels":
+            payload, media_type = await reader.comic_image(files, read, stack)
+            assert media_type == "image/webp" and payload.startswith(b"RIFF")
+        else:
+            with pytest.raises(ApplicationError) as exc:
+                await reader.comic_image(files, read, stack)
+            _safe_error(exc, "content.resource.busy", 503, retryable=True)
     assert not files._readers and files.read_cache.used_bytes == 0
     if pressure in {"model", "worker", "memory"}:
         assert calls == []

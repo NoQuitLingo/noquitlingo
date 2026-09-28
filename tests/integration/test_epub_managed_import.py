@@ -99,6 +99,8 @@ async def activate(
             expected_artifact_key=previous,
             expected_source_checksum="sha256:" + candidate.index.render_sha256,
             build_fingerprint=candidate.spec.build_fingerprint,
+            cover_variants=candidate.cover_variants,
+            has_cover=candidate.has_cover,
         )
         publication_id = await prepare_content_publication(
             db,
@@ -156,7 +158,7 @@ async def test_targeted_import_has_private_exact_reads_after_all_preparation_is_
     async with sessions() as db:
         assert await db.scalar(
             select(func.count()).select_from(ManagedObject)
-        ) == 4 + int(alternate_codec)
+        ) == 5 + int(alternate_codec)  # Equal tiny cover variants share one object.
         assert set(await db.scalars(select(ManagedObjectPublication.state))) == {
             "released"
         }
@@ -231,7 +233,7 @@ async def test_targeted_import_has_private_exact_reads_after_all_preparation_is_
         await withdraw_content_entry(db, item_id=ids[1], user_id="bob")
         await db.commit()
     assert await files.collect(now=utc_now() + timedelta(days=29)) == 0
-    assert await files.collect(now=utc_now() + timedelta(days=31)) == 4 + int(
+    assert await files.collect(now=utc_now() + timedelta(days=31)) == 5 + int(
         alternate_codec
     )
     async with sessions() as db:
@@ -332,8 +334,10 @@ async def test_original_and_exact_converted_input_are_distinct_recoverable_resou
         assert all(
             resource.object_id == resources["render"].object_id
             for resource in candidate.spec.resources
-            if resource.role in {"image", "cover"}
+            if resource.role == "image" or resource.key == "cover"
         )
+        assert resources["cover-thumb"].object_id == resources["cover-large"].object_id
+        assert resources["cover-thumb"].object_id != resources["render"].object_id
         assert (
             await files.read_range(
                 resources["source"].object_id, start=0, end=original.stat().st_size - 1
@@ -347,7 +351,7 @@ async def test_original_and_exact_converted_input_are_distinct_recoverable_resou
             == render.read_bytes()
         )
     async with sessions() as db:
-        assert await db.scalar(select(func.count()).select_from(ManagedObject)) == 5
+        assert await db.scalar(select(func.count()).select_from(ManagedObject)) == 6
         assert set(await db.scalars(select(ManagedObject.state))) == {"retired"}
 
 

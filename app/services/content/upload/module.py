@@ -3714,6 +3714,8 @@ class ContentUploadModule:
                     expected_artifact_key=target.previous_artifact,
                     expected_source_checksum=f"sha256:{target.identity.sha256}",
                     build_fingerprint=candidate.spec.build_fingerprint,
+                    cover_variants=candidate.cover_variants,
+                    has_cover=candidate.has_cover,
                 )
             item.title = title
             item.detail_json = {**(item.detail_json or {}), "storage_mode": "managed"}

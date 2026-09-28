@@ -177,8 +177,8 @@ parity, exact cold spans, warm reuse, original removal, HEAD and warm revocation
 The shared budget currently rejects oversized in-process projections with safe
 503; **a bounded large-unit/image alternative and qualification remain release
 gates**, not a new supported-book limit. Forward-only read-ahead, non-unit aliases,
-cover owners, file-only consumers and real client/provider qualification are also
-pending. No full EPUB acceptance is claimed by this slice.
+file-only consumers and real client/provider qualification are also
+pending; prepared shelf-cover delivery is implemented below. No full EPUB acceptance is claimed by this slice.
 
 **Managed Comic service and product-route cutover implemented:** the existing
 bundle and page/cover GET/HEAD endpoints use freshly admitted publication maps,
@@ -186,13 +186,29 @@ shared bounded directory/member reads and existing pure display transforms.
 Original OCR bytes have an explicit service path, now used by the App-owned OCR
 service and batch scheduler. No archive snapshot/hash/materialization is needed for ordinary
 pages. Optional page optimization skips unadmittable pixel work and returns the
-already-admitted original; required thumbnails and decoding fail safely under
-capacity pressure. SQLite/PostgreSQL × local/fake-S3 tests exercise real product
+already-admitted original; required original decoding fails safely under
+capacity pressure. Prepared cover routes now stream their import-time variants
+without native pixel work. SQLite/PostgreSQL × local/fake-S3 tests exercise real product
 routes, full-directory projection parity, stored/deflate/prepared bytes, exact
 revision/bounds, missing inputs, warm revocation, single-connection separation
-and canceled read cleanup. Large-page/native-thumbnail alternate transport,
+and canceled read cleanup. Large-original-page alternate transport,
 client/live-provider qualification and remaining file-only consumers
 still gate complete acceptance.
+
+**Prepared shelf covers implemented for EPUB/PDF/Comic:** the admitted native
+import worker produces optional bounded thumbnail/large WebP derivatives. Strict
+recipe/dimension/digest metadata is included in the immutable directory; all
+prepared receipts precede atomic index/shelf activation. Original EPUB/Comic
+cover aliases retain their original image/member without another full-size copy;
+PDF page-zero rasterization is dimension-bounded before allocation. Equal small
+variants share physical bytes. Unsupported/over-budget optional cover pixels do
+not reject an otherwise valid item; failed writes/publication cannot activate
+incomplete aliases. Existing local-book/Comic cover routes perform live admission
+and stream exact prepared objects, with metadata-only cold HEAD/304 and no
+source hydration, native pixel work or mutable cover cache. Tests cover cleanup,
+private withdrawal/conditionals, SQL-free IO and retained originals. Remaining
+non-unit EPUB aliases, large originals and actual client/provider qualification
+still gate complete reader acceptance.
 
 **OCR owner integration implemented:** managed Comic status and batch jobs read
 the imported directory; page scans send exact original member/prepared bytes to

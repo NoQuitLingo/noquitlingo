@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote
 
 from app.models.content.source_subscription_schemas import CoverResource
 from app.services.content.comic.comic_cover_service import (
@@ -11,6 +12,14 @@ from app.services.content.comic.comic_cover_service import (
 LOCAL_BOOK_ASSET_SOURCE_TYPE = "local-book"
 COVER_THUMB_ASSET_PATH = "cover-thumb"
 COVER_LARGE_ASSET_PATH = "cover-large"
+
+
+def build_local_book_cover_asset_url(item_id: str, path="cover", version=None):
+    suffix = f"&v={quote(version, safe='')}" if version else ""
+    return (
+        f"/api/content/asset?source_id={LOCAL_BOOK_ASSET_SOURCE_TYPE}:"
+        f"{quote(item_id, safe='')}:0&path={path}{suffix}"
+    )
 
 
 def build_shelf_cover_resource(
@@ -109,10 +118,8 @@ def _build_local_book_thumbnail_url(
     if local_book_id is None:
         return None
 
-    suffix = f"&v={version}" if version else ""
-    return (
-        f"/api/content/asset?source_id={LOCAL_BOOK_ASSET_SOURCE_TYPE}:{local_book_id}:0"
-        f"&path={COVER_THUMB_ASSET_PATH}{suffix}"
+    return build_local_book_cover_asset_url(
+        local_book_id, COVER_THUMB_ASSET_PATH, version
     )
 
 
@@ -138,10 +145,8 @@ def _build_local_book_large_url(
     if local_book_id is None:
         return None
 
-    suffix = f"&v={version}" if version else ""
-    return (
-        f"/api/content/asset?source_id={LOCAL_BOOK_ASSET_SOURCE_TYPE}:{local_book_id}:0"
-        f"&path={COVER_LARGE_ASSET_PATH}{suffix}"
+    return build_local_book_cover_asset_url(
+        local_book_id, COVER_LARGE_ASSET_PATH, version
     )
 
 

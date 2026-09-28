@@ -14,7 +14,9 @@ _URL_OR_DRIVE_PATH_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 def resolve_document_href(document_base_path: str, href: str) -> str:
     href_without_fragment = href.split("#", 1)[0].split("?", 1)[0]
-    decoded_href = _decode_epub_path(href_without_fragment, "resource href", allow_parent=True)
+    decoded_href = _decode_epub_path(
+        href_without_fragment, "resource href", allow_parent=True
+    )
     _validate_relative_path(document_base_path, "document base path")
     joined = posixpath.normpath(posixpath.join(document_base_path, decoded_href))
     return _validate_relative_path(joined, "resource href")
@@ -32,7 +34,29 @@ def read_resource_bytes(epub_path: str | Path, resource_path: str) -> bytes:
             raise FileNotFoundError(safe_resource_path) from exc
 
 
-def get_resource_media_type(package: EpubPackage | None, resource_path: str) -> str | None:
+def select_cover_resource(package: EpubPackage):
+    """Prefer the declared cover, then the existing named/first-image fallback."""
+    images = [
+        resource
+        for resource in package.manifest.values()
+        if resource.media_type and resource.media_type.lower().startswith("image/")
+    ]
+    if not images:
+        return None
+    declared = package.manifest.get(package.cover_resource_id or "")
+    if declared in images:
+        return declared
+    tokens = ("cover", "front", "title", "folder", "poster", "thumbnail")
+    for resource in images:
+        name = f"{resource.item_id} {resource.href} {resource.normalized_path}".lower()
+        if any(token in name for token in tokens):
+            return resource
+    return images[0]
+
+
+def get_resource_media_type(
+    package: EpubPackage | None, resource_path: str
+) -> str | None:
     if package is None:
         return None
     resource = package.resources_by_path.get(resource_path)
@@ -50,7 +74,11 @@ def _decode_epub_path(path: str, label: str, *, allow_parent: bool = False) -> s
     encoded_parent = decoded != path and ".." in decoded_parts
     if _URL_OR_DRIVE_PATH_RE.match(decoded):
         raise ValueError(f"Unsafe EPUB {label}: {path}")
-    if "\\" in decoded or encoded_parent or (not allow_parent and ".." in decoded_parts):
+    if (
+        "\\" in decoded
+        or encoded_parent
+        or (not allow_parent and ".." in decoded_parts)
+    ):
         raise ValueError(f"Unsafe EPUB {label}: {path}")
     return decoded
 

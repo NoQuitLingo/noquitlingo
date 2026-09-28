@@ -15,6 +15,7 @@ from app.models.content.content_schemas import (
     ContentBundle,
     SourceType,
 )
+from app.models.content.cover_variant_schemas import COVER_VARIANT_SIZES
 from app.services.content.core.resource_paths import content_paths
 from app.services.content.ocr.capabilities import describe_content_ocr_capability
 from app.services.content_providers.base import BaseContentProvider
@@ -364,6 +365,7 @@ class PdfProvider(BaseContentProvider):
         page_index: int,
         *,
         thumbnail: bool,
+        cover: bool = False,
     ) -> bytes:
         try:
             document = self._open_pdf_document(pdf_path)
@@ -381,19 +383,26 @@ class PdfProvider(BaseContentProvider):
             page = document[page_index]
             try:
                 width, height = self._page_size(page)
+                target_size = (
+                    COVER_VARIANT_SIZES["cover-large"]
+                    if cover
+                    else _PAGE_THUMBNAIL_MAX_SIZE
+                )
                 render_scale = (
                     min(
-                        1.0,
-                        _PAGE_THUMBNAIL_MAX_SIZE[0] / width,
-                        _PAGE_THUMBNAIL_MAX_SIZE[1] / height,
+                        1.5 if cover else 1.0,
+                        target_size[0] / width,
+                        target_size[1] / height,
                     )
-                    if thumbnail
+                    if thumbnail or cover
                     else _DEFAULT_RENDER_SCALE
                 )
                 rendered_width = math.ceil(width * render_scale)
                 rendered_height = math.ceil(height * render_scale)
                 max_pixels = (
-                    _MAX_PAGE_THUMBNAIL_RENDERED_PIXELS
+                    (target_size[0] + 1) * (target_size[1] + 1)
+                    if cover
+                    else _MAX_PAGE_THUMBNAIL_RENDERED_PIXELS
                     if thumbnail
                     else _MAX_RENDERED_PIXELS
                 )
@@ -831,6 +840,17 @@ class PdfProvider(BaseContentProvider):
             title=source_path.stem,
             page_count=page_count,
             pages=pages,
+        )
+
+    def render_input_cover(self, pdf_path: Path) -> bytes:
+        """Rasterize only page zero at cover size from a worker-owned input.
+
+        This is import preparation, never a request-time source resolver/cache.
+        Native rendering is bounded before allocating pixels, even for giant
+        valid page geometry. The input owner supplies admission and identity.
+        """
+        return pdf_runtime.run_serialized_pdfium(
+            self._render_page_image, pdf_path, 0, thumbnail=False, cover=True
         )
 
     def inspect_input(

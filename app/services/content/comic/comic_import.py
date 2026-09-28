@@ -8,11 +8,12 @@ import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import hashlib
+from io import BytesIO
 from pathlib import Path
 import shutil
 import tempfile
 from typing import Literal
-from zipfile import is_zipfile
+from zipfile import ZipFile, is_zipfile
 
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 from sqlalchemy import update
@@ -27,7 +28,13 @@ from app.models.content.content_publication_schemas import (
     WholeObjectDelivery,
     ZipMemberDelivery,
 )
+from app.models.content.cover_variant_schemas import COVER_VARIANT_RECIPE
+from app.services.content.comic.comic_cover_service import build_comic_cover_asset_url
 from app.services.content.core.content_publications import ContentPublicationError
+from app.services.content.core.cover_preparation import (
+    build_cover_variants,
+    publish_cover_variants,
+)
 from app.services.content.core.file_preparation import prepare_content_files
 from app.services.content.core.library_entries import lock_imported_item
 from app.services.content.core.zip_members import ZipMemberArchive, ZipMemberLimits
@@ -67,7 +74,7 @@ from app.services.content_providers.epub.artifact_codec import canonical_json_by
 from app.services.core.managed_storage import fingerprint
 from app.services.core.storage_work import drain_task
 
-COMIC_IMPORT_BUILD_VERSION = 1
+COMIC_IMPORT_BUILD_VERSION = 2
 COMIC_CANDIDATE_NAME = "candidate.json"
 COMIC_MANIFEST_NAME = "resources.json"
 COMIC_DIRECTORY_MAX_BYTES = 8 * 1024 * 1024
@@ -251,6 +258,24 @@ def build_comic_import_candidate(
                         entry_name=page.entry_name,
                     )
                 )
+        cover_page = next(
+            page for page in pages if page.asset_path == manifest.cover_asset_path
+        )
+        if container == "zip":
+            with ZipFile(source) as archive:
+                with archive.open(cover_page.entry_name) as image:
+                    covers = build_cover_variants(image, output_dir)
+        else:
+            cover_bytes, _ = read_rar_page_bytes(
+                source,
+                cover_page.entry_name,
+                tool_command=tool.command,
+                timeout_seconds=settings.COMIC_ARCHIVE_TIMEOUT_SECONDS,
+                max_page_bytes=settings.COMIC_ARCHIVE_MAX_PAGE_BYTES,
+            )
+            with BytesIO(cover_bytes) as image:
+                covers = build_cover_variants(image, output_dir)
+            del cover_bytes
         if (
             manifest.fingerprint.document_revision != f"sha256:{identity.sha256}"
             or fingerprint(source) != identity
@@ -272,6 +297,7 @@ def build_comic_import_candidate(
                     {
                         "source": identity.sha256,
                         "import_version": COMIC_IMPORT_BUILD_VERSION,
+                        "cover_recipe": COVER_VARIANT_RECIPE,
                         "format": format_name,
                         "container": container,
                     }
@@ -280,6 +306,7 @@ def build_comic_import_candidate(
             page_count=len(pages),
             cover_asset_path=manifest.cover_asset_path,
             comic_metadata=manifest.metadata,
+            cover_variants=covers,
         )
         candidate = ComicImportCandidate(
             container=container, metadata=metadata, pages=tuple(pages)
@@ -471,6 +498,9 @@ async def publish_comic_candidate(
             metadata.source_size,
         ):
             raise ComicImportError("content.source_changed")
+        resources.extend(
+            await publish_cover_variants(publish, output_dir, metadata.cover_variants)
+        )
         manifest = ComicDeliveryManifest(metadata=metadata, pages=tuple(pages))
         path, digest, size = await files.work.run(
             _write_directory, output_dir, manifest
@@ -560,12 +590,17 @@ async def activate_managed_comic_index(
         detail.pop(obsolete, None)
     detail.update(unit_detail)
     detail.update(index_fingerprint=metadata.build_fingerprint, indexed_units=1)
+    if metadata.cover_variants is not None:
+        detail["cover"] = metadata.cover_variants.shelf_metadata()
     item.detail_json = detail
     item.title = metadata.title
     item.summary = f"{metadata.page_count} pages"
-    # Do not retain a stale mutable thumbnail. The admitted resource route resolves
-    # this page/cover against the same active publication (client URL assembly stays central).
-    item.cover_url = None
+    # The original cover aliases its page; small variants are separate receipts.
+    item.cover_url = build_comic_cover_asset_url(
+        item.item_id,
+        "cover-large" if metadata.cover_variants else "cover",
+        (detail.get("cover") or {}).get("version"),
+    )
     item.capabilities_json = capabilities
     item.status = "active"
     item.size_bytes = metadata.source_size

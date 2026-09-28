@@ -14,7 +14,9 @@ import hashlib
 import mimetypes
 from pathlib import Path
 import shutil
+from zipfile import ZipFile
 
+from app.services.content.core.cover_preparation import build_cover_variants
 from app.services.content.core.zip_members import ZipMemberArchive, ZipMemberLimits
 from app.services.content.reading.epub_index_builder import (
     build_epub_artifact_index_candidate,
@@ -24,6 +26,7 @@ from app.services.content_providers.epub.artifact import (
     compute_source_item_id,
 )
 from app.services.content_providers.epub.artifact_codec import canonical_json_bytes
+from app.services.content_providers.epub.asset_service import select_cover_resource
 from app.services.content_providers.epub.artifact_pack import write_packed_artifact
 from app.services.content_providers.epub.delivery_manifest import (
     EpubDeliveryManifest,
@@ -154,10 +157,15 @@ def build_epub_import_candidate(
                         prepared=prepared,
                     )
                 )
-        cover = package.manifest.get(package.cover_resource_id or "")
+        cover = select_cover_resource(package)
         cover_key = image_resource_key(cover.normalized_path) if cover else None
         if cover_key not in {image.key for image in images}:
             cover_key = None
+        cover_variants = None
+        if cover_key is not None:
+            with ZipFile(render_path) as archive:
+                with archive.open(cover.normalized_path) as image:
+                    cover_variants = build_cover_variants(image, output_dir)
         resources = EpubDeliveryManifest(
             artifact_key=artifact.artifact_key,
             source_item_id=artifact.source_item_id,
@@ -170,6 +178,7 @@ def build_epub_import_candidate(
             ),
             images=tuple(images),
             cover_key=cover_key,
+            cover_variants=cover_variants,
         )
         resources_sha256 = _write_metadata(
             output_dir / RESOURCE_NAME,

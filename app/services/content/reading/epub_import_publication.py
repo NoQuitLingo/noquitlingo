@@ -22,6 +22,8 @@ from app.models.content.content_publication_schemas import (
     GzipMemberDelivery,
     WholeObjectDelivery,
 )
+from app.models.content.cover_variant_schemas import PreparedCoverVariants
+from app.services.content.core.cover_preparation import publish_cover_variants
 from app.services.content.core.file_preparation import prepare_content_files
 from app.services.content.reading.epub_import_builder import (
     EpubImportError,
@@ -76,6 +78,8 @@ class PreparedEpubCandidate:
 class PublishedEpubCandidate:
     index: EpubImportIndex
     spec: ContentPublicationSpec
+    cover_variants: PreparedCoverVariants | None = None
+    has_cover: bool = False
 
 
 def _read_metadata(path, maximum):
@@ -269,10 +273,15 @@ async def publish_epub_candidate(
                 resources.append(
                     by_key[target_key].model_copy(update={"key": alias_key})
                 )
+        resources.extend(
+            await publish_cover_variants(publish, output_dir, context.cover_variants)
+        )
         spec = ContentPublicationSpec(
             kind="epub",
             revision=index.artifact_key,
-            build_fingerprint=packed.build_fingerprint,
+            build_fingerprint=hashlib.sha256(
+                f"{packed.build_fingerprint}:{index.resources_sha256}".encode()
+            ).hexdigest(),
             resources=tuple(resources),
             units=tuple(
                 ContentUnitSpec(
@@ -283,4 +292,6 @@ async def publish_epub_candidate(
                 for entry in index.entries
             ),
         )
-        yield PublishedEpubCandidate(index, spec)
+        yield PublishedEpubCandidate(
+            index, spec, context.cover_variants, context.cover_key is not None
+        )

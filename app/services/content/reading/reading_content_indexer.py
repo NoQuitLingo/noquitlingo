@@ -15,6 +15,10 @@ from app.config import settings
 
 from app.core.datetime_utils import utc_now
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.content.cover_variant_schemas import PreparedCoverVariants
+from app.services.content.core.cover_resource_service import (
+    build_local_book_cover_asset_url,
+)
 from app.services.content.core.content_publication_guard import lock_content_publication
 from app.services.content.index.content_index_repository import (
     cleanup_stale_units,
@@ -869,6 +873,8 @@ async def activate_managed_epub_index(
     expected_artifact_key: str | None,
     expected_source_checksum: str,
     build_fingerprint: str,
+    cover_variants: PreparedCoverVariants | None = None,
+    has_cover: bool = False,
 ) -> None:
     """Target one imported item after bounded preparation, in the caller's TX.
 
@@ -959,6 +965,12 @@ async def activate_managed_epub_index(
     )
     detail = _detail_dict(item)
     detail.pop("epub_artifact_candidate", None)
+    detail.pop("cover", None)
+    if cover_variants is not None:
+        detail["cover"] = cover_variants.shelf_metadata()
+    item.cover_url = (
+        build_local_book_cover_asset_url(item.item_id) if has_cover else None
+    )
     detail["epub_artifact_activation"] = _artifact_activation_report(
         old_key=expected_artifact_key,
         new_key=candidate.artifact_key,

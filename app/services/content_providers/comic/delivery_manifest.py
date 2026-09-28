@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.content.content_publication_schemas import SHA256, ZipMemberDelivery
+from app.models.content.cover_variant_schemas import PreparedCoverVariants
 from app.services.content_providers.comic.types import ComicMetadata
 
 
@@ -27,6 +28,7 @@ class ComicDirectoryMetadata(_Frozen):
     page_count: int = Field(gt=0, le=10_000)
     cover_asset_path: str
     comic_metadata: ComicMetadata
+    cover_variants: PreparedCoverVariants | None = None
 
     @property
     def revision(self) -> str:

@@ -194,7 +194,11 @@ Originals, exact converted EPUBs, packed canonical members and image maps are
 published before Ready. Catalog/unit identities survive a later byte rebuild.
 Current pending inclusion is consumed atomically; withdrawal during preparation
 does not restore access, and an unclaimed complete publication retires its bytes.
-Ordinary product readers still require their separate managed-reference cutover.
+EPUB/PDF cover preparation runs in that same worker and publishes small bounded
+thumbnail/large variants before shelf metadata activation; original EPUB images
+keep their member mappings. Optional unavailable raster work does not reject the
+book, while failed derivative writes/publication cannot leave live aliases.
+Ordinary product readers use their separate managed-reference owners.
 
 Audiobook intake also publishes validated components directly. A directory-only
 ZIP preflight admits expanded and copied preparation bytes plus bounded metadata
@@ -213,7 +217,10 @@ worker builds the complete page directory; qualified ZIP pages retain exact
 member mappings while alternate-codec ZIP/RAR originals are prepared and released
 one page at a time. No extraction tree or scanned publication is retained. The
 source, all required page/cover mappings and directory receipts precede Ready.
-The shared workspace covers bounded page scratch and metadata; the original
+Small thumbnail/large cover derivatives are prepared in the native worker and
+published independently of the original cover-page alias. Their metadata and
+receipts activate atomically with the shelf entry.
+The shared workspace covers bounded page scratch, covers and metadata; the original
 session input retains its separate reservation. Current reader routes can serve
 the publication after every receiving/preparation file is deleted. Replay cannot
 restore a removed entry, and fresh intake can reattach/rebuild stable identities.

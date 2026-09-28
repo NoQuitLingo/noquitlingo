@@ -254,9 +254,14 @@ prepared, verified, published and removed **one original page at a time**. RAR
 uses the existing bounded 7-Zip subprocess owner, with literal selection
 (`-spd --`), existing CRC validation, size/time/output limits and no extraction
 paths derived from entry names. Ambiguous, linked or encrypted selected entries
-are rejected. Cover mappings alias the same original bytes, not another image
-set; display optimization and thumbnails remain separate. Every required page
-must have a verified receipt before the complete publication can activate.
+are rejected. The original cover aliases the same page bytes, not another
+original set. The admitted import worker also prepares small `cover-thumb` and
+`cover-large` WebP derivatives through `content/core/cover_preparation.py`.
+Their recipe, dimensions and digests bind the directory and shelf projection;
+equal derivatives share one physical object. Unsupported/over-budget raster
+work omits optional variants while preserving the original. File/publication
+failures cannot activate dangling variants. Every required page and prepared
+cover must have a verified receipt before the complete publication can activate.
 
 SQLite/PostgreSQL with local/deterministic-S3 tests cover replay, rollback,
 private inclusions/withdrawal, byte fidelity after removing preparation inputs,
@@ -273,10 +278,13 @@ Decoded directory, image and transform memory share App admission and remain
 reserved through response completion. OCR callers can request exact original
 bytes (`original=True`); display uses existing optional optimization. If optional
 page optimization cannot admit its pixel working set, the already-admitted
-original remains available. Required thumbnail/model/decode capacity failures
-return retryable 503, not an empty result or a false unsupported-content error.
-Large-page/thumbnail/native-image qualification and its bounded alternate lane
-remain release gates; the service does not promise arbitrary in-process images.
+original remains available. Prepared cover GET/HEAD/conditional routes resolve
+live SQL admission and exact object metadata, without reading the directory,
+original page or pixels. HEAD/304 opens no provider body; GET streams only the
+small derivative. Model/decode capacity failures return retryable 503, not an
+empty result or a false unsupported-content error. Large-original-page/native
+image qualification and its bounded alternate lane remain release gates; the
+service does not promise arbitrary in-process images.
 
 Service and real HTTP tests cover both SQL engines and byte adapters, original
 removal, exact page/cover output, projection parity, stale binding, warm-cache
