@@ -209,10 +209,17 @@ in chunks; parent links avoid a depth-sized Python stack, and token copies use
 at most 64 KiB writes. Sorted decoded-Unicode keys, finite canonical numbers,
 escaping, ignored fields and EOF remain validation gates. Index-page capacity is
 explicit and retryable; preexisting files are never adopted or removed. This
-primitive is **not yet wired to managed HTTP projection**. Block/model/TOC parity,
-large-context traversal and streamed account decorations still require their
-owners. Indexed reader bootstrap now bypasses unused whole-TOC flattening when
-its authoritative SQL neighbors are already present.
+primitive is **not yet wired to managed HTTP projection**. The subsequent
+`epub/block_projection.py` stage now emits validated block/sentence arrays and
+small progress facts from spans, sharing the ordinary explicit block field set.
+Tests compare core/bundle defaults, coercions, nulls, range checks, anchors, page
+indexes and empty sentences; >20 MiB scalar/attribute fixtures and large arrays
+stay under 4 MiB traced Python memory. Numeric string fallback is differential-
+tested against pinned Pydantic. Output quotas fail retryably before exceeding
+reservation. Full TOC/metadata/context projection and streamed account/HTTP
+ownership are still incomplete; this is not large-chapter route acceptance.
+Indexed reader bootstrap bypasses unused whole-TOC flattening when authoritative
+SQL neighbors are already present.
 
 **Bounded original-image HTTP alternative implemented:** the shared member
 response spools one exact compressed member into an admitted temporary file,

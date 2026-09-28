@@ -19,6 +19,9 @@ from app.api.deps.auth import get_current_user_id
 from app.api.deps.content_runtime import get_content_read_stack, get_managed_files
 from app.services.core.managed_files import ManagedFiles
 from app.services.content.core.managed_byte_response import managed_byte_response
+from app.services.content.core.bundle_projection import (
+    build_core_bundle_payload as _build_core_bundle_payload,
+)
 from app.services.content.reading import (
     managed_cover_read,
     managed_epub_read,
@@ -348,79 +351,6 @@ async def _close_content_db_session_before_file_work(db: object) -> None:
     result = close()
     if inspect.isawaitable(result):
         await result
-
-
-def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
-    payload = {
-        "id": bundle.id,
-        "source_type": bundle.source_type.value
-        if hasattr(bundle.source_type, "value")
-        else str(bundle.source_type),
-        "title": bundle.title,
-        "full_text": bundle.full_text,
-        "metadata": bundle.metadata,
-        "highlights": [],
-        "study_highlights": [],
-        "blocks": [
-            {
-                "type": block.type.value,
-                "block_id": block.block_id,
-                "anchor_id": block.anchor_id,
-                "source_fragment": block.source_fragment,
-                "page_index": block.page_index,
-                "image_width": block.image_width,
-                "image_height": block.image_height,
-                "text": block.text,
-                "sentences": block.sentences,
-                "sentence_spans": [
-                    span.model_dump(mode="json") for span in block.sentence_spans
-                ],
-                "inline_spans": [
-                    span.model_dump(mode="json") for span in block.inline_spans
-                ],
-                "semantic_role": block.semantic_role,
-                "white_space": block.white_space,
-                "list_kind": (
-                    block.list_kind.value if block.list_kind is not None else None
-                ),
-                "list_level": block.list_level,
-                "list_index": block.list_index,
-                "image_path": block.image_path,
-                "alt": block.alt,
-                "caption": block.caption,
-                "level": block.level,
-            }
-            for block in bundle.blocks
-        ],
-    }
-
-    sentences = []
-    if bundle.blocks:
-        for block in bundle.blocks:
-            if block.type.value == "paragraph" and block.sentences:
-                for i, sentence in enumerate(block.sentences):
-                    sentence_payload = {"index": len(sentences), "text": sentence}
-                    if block.block_id:
-                        sentence_payload.update(
-                            {
-                                "anchor_id": f"{bundle.id}#{block.block_id}:s{i}",
-                                "block_id": block.block_id,
-                                "block_sentence_index": i,
-                            }
-                        )
-                    sentences.append(sentence_payload)
-    else:
-        for i, sentence in enumerate(getattr(bundle, "sentences", []) or []):
-            text = (
-                sentence if isinstance(sentence, str) else getattr(sentence, "text", "")
-            )
-            sentences.append({"index": i, "text": text})
-
-    payload["sentence_count"] = len(sentences)
-    if include_sentences:
-        payload["sentences"] = sentences
-
-    return payload
 
 
 def _get_progress_total_from_bundle_payload(payload: dict) -> int:

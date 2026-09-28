@@ -398,13 +398,13 @@ def test_copy_has_bounded_io_and_rejects_bad_spans_or_short_destination(
             reads.append(size)
             return self.source.read(size)
 
+    def checked(path, mode="r", *args, **kwargs):
+        source = original(path, mode, *args, **kwargs)
+        return Checked(source) if path == owner.source and mode == "rb" else source
+
+    monkeypatch.setattr(Path, "open", checked)
     with owner as index:
-
-        def checked(path, mode="r", *args, **kwargs):
-            source = original(path, mode, *args, **kwargs)
-            return Checked(source) if path == owner.source and mode == "rb" else source
-
-        monkeypatch.setattr(Path, "open", checked)
+        reads.clear()
         index.copy(index.root, Sink())
         assert len(reads) > 1
         with pytest.raises(EpubArtifactCodecError):

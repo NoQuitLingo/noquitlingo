@@ -184,8 +184,18 @@ This is not a complete large-unit reader or a new canonical format. The semantic
 projection must still preserve the codec/ContentBlock contracts, exact TOC policy,
 core versus bundle serialization and separate live account decorations. Normal
 managed chapter routes still use the bounded in-process lane until that cutover
-is complete. When SQL indexed navigation is supplied to reader bootstrap, the
-bootstrap owner skips whole-TOC flattening rather than hydrating unused context.
+is complete. `epub/block_projection.py` now projects validated block spans into
+bounded JSON block/paragraph-sentence arrays, retaining defaults, coercions,
+range validation, stable anchors, page renumbering and empty sentence positions.
+Giant text, individual sentences, inline attributes and array collections are
+never assembled. Core output omits model-null fields; bundle output retains them.
+`content/core/bundle_projection.py` owns the shared explicit block field set and
+ordinary payload projection. These pieces still require full package/TOC,
+metadata, account-overlay and HTTP preparation integration; they do not establish
+large-chapter route acceptance. Output/index capacity is workspace admission,
+not a new valid-content limit. When SQL indexed navigation is supplied to reader
+bootstrap, its owner skips whole-TOC flattening rather than hydrating unused
+context.
 
 ### Import-qualified image members
 

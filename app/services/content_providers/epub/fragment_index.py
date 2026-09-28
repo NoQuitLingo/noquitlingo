@@ -424,15 +424,46 @@ class CanonicalFragmentIndex:
         finally:
             self._release(cursor)
 
-    def copy(self, span: JsonSpan, destination: BinaryIO) -> None:
-        """Copy one original canonical token without normalizing/assembling it."""
+    def entries(self, parent: JsonSpan) -> Iterator[tuple[JsonSpan, JsonSpan]]:
+        """Iterate object key/value tokens without decoding even a giant key."""
+        if parent.kind != "object":
+            raise _invalid()
+        cursor = self.connection.execute(
+            "SELECT id, kind, start, end, key_start, key_end FROM nodes WHERE parent=? ORDER BY ordinal",
+            (parent.id,),
+        )
+        self._handles.append(cursor)
+        try:
+            for row in cursor:
+                yield JsonSpan(row[0], "string", row[4], row[5]), JsonSpan(*row[:4])
+        finally:
+            self._release(cursor)
+
+    def child_count(self, parent: JsonSpan) -> int:
+        return self.connection.execute(
+            "SELECT children FROM nodes WHERE id=?", (parent.id,)
+        ).fetchone()[0]
+
+    def string_chunks(self, span: JsonSpan) -> Iterator[str]:
+        if span.kind != "string" or self.root is None or span.end > self.root.end:
+            raise _invalid()
+        yield from self._key_chunks(span.start, span.end)
+
+    def raw_chunks(self, span: JsonSpan) -> Iterator[bytes]:
+        """Reuse the owned handle; interleaved iterators have independent offsets."""
         if self.root is None or span.end > self.root.end:
             raise _invalid()
-        with self.source.open("rb", buffering=0) as source:
-            source.seek(span.start)
-            remaining = span.size
-            while remaining:
-                chunk = source.read(min(_CHUNK, remaining))
-                if not chunk or destination.write(chunk) != len(chunk):
-                    raise StorageError("storage.local_io_failed")
-                remaining -= len(chunk)
+        position = span.start
+        while position < span.end:
+            self._compare.seek(position)
+            chunk = self._compare.read(min(_CHUNK, span.end - position))
+            if not chunk:
+                raise StorageError("storage.local_io_failed")
+            position += len(chunk)
+            yield chunk
+
+    def copy(self, span: JsonSpan, destination: BinaryIO) -> None:
+        """Copy one original canonical token without normalizing/assembling it."""
+        for chunk in self.raw_chunks(span):
+            if destination.write(chunk) != len(chunk):
+                raise StorageError("storage.local_io_failed")
