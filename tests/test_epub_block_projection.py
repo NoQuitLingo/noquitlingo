@@ -24,6 +24,7 @@ from app.services.content_providers.epub.artifact_codec import (
 from app.services.content_providers.epub.block_projection import (
     _integer,
     _ignored_float,
+    inspect_article_blocks,
     project_article_blocks,
 )
 from app.services.content_providers.epub.fragment_index import CanonicalFragmentIndex
@@ -79,11 +80,81 @@ def project(
             sentences=JsonWriter(sentences, maximum=maximum) if include else None,
             core=core,
         )
+        assert (
+            inspect_article_blocks(index, bundle_id=BUNDLE_ID, progress_unit=progress)
+            == facts
+        )
     return (
         json.loads(blocks.getvalue()),
         json.loads(sentences.getvalue()) if include else None,
         facts,
     )
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        {"type": "unknown"},
+        {"type": "paragraph", "sentences": [None]},
+        {"type": "paragraph", "sentence_spans": [{"start": -1, "end": 2}]},
+        {
+            "type": "paragraph",
+            "inline_spans": [
+                {"start": 0, "end": 1, "kind": "x", "attributes": {"key": 1}}
+            ],
+        },
+        {"type": "paragraph", "start_time": {}},
+        {"type": "paragraph", "list_level": "bad"},
+    ],
+)
+def test_facts_only_still_consumes_nested_and_omitted_field_validators(tmp_path, block):
+    source = tmp_path / "chapter.json"
+    source.write_bytes(canonical_json_bytes({"blocks": [block]}))
+    with CanonicalFragmentIndex(
+        source, tmp_path / "index.sqlite", max_index_bytes=1024**2
+    ) as index:
+        with pytest.raises(EpubArtifactCodecError):
+            inspect_article_blocks(index, bundle_id=BUNDLE_ID, progress_unit="sentence")
+
+
+def test_facts_only_never_copies_large_validated_text_tokens(tmp_path, monkeypatch):
+    source = tmp_path / "chapter.json"
+    source.write_bytes(
+        canonical_json_bytes(
+            {
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "long text " * 50000,
+                        "sentences": ["long sentence " * 50000, ""],
+                        "inline_spans": [
+                            {
+                                "start": 0,
+                                "end": 1,
+                                "kind": "kind" * 50000,
+                                "attributes": {"key" * 50000: "value" * 50000},
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    with CanonicalFragmentIndex(
+        source, tmp_path / "index.sqlite", max_index_bytes=1024**2
+    ) as index:
+
+        def forbidden(*args, **kwargs):
+            raise AssertionError("facts inspection must not copy content values")
+
+        monkeypatch.setattr(index, "copy", forbidden)
+        facts = inspect_article_blocks(
+            index, bundle_id=BUNDLE_ID, progress_unit="sentence"
+        )
+        assert facts.sentence_count == 2 and facts.block_count == 1
+        assert (
+            facts.progress_total(progress_unit="sentence", content_profile="prose") == 2
+        )
 
 
 @pytest.mark.parametrize(

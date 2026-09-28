@@ -19,12 +19,21 @@ from app.services.content_providers.epub.artifact_codec import (
     EpubArtifactCodecError,
     canonical_json_bytes,
 )
-from app.services.content_providers.epub.block_projection import project_article_blocks
+from app.services.content_providers.epub.block_projection import (
+    BlockFacts,
+    inspect_article_blocks,
+    project_article_blocks,
+)
+from app.services.content_providers.epub.fragment_index import JsonSpan
 from app.services.content_providers.epub.manifest_spans import (
+    ManifestSpans,
     bind_article_descriptor,
     validate_manifest,
 )
-from app.services.content_providers.epub.package_spans import validate_package
+from app.services.content_providers.epub.package_spans import (
+    PackageSpans,
+    validate_package,
+)
 from app.services.content_providers.epub.span_json import (
     EncodedJson,
     JsonWriter,
@@ -128,6 +137,149 @@ class ArticleFacts:
     sentence_count: int
     progress_total: int
     page_progress: bool
+    collocation_eligible: bool
+
+
+def _normalized_control(value):
+    """Match str(value or '').strip().lower() against small reader keywords.
+
+    Non-string JSON values cannot spell one of those keywords. A huge whitespace
+    suffix is tracked by a flag, never retained as a pending string.
+    """
+    if not isinstance(value, Ref):
+        return value.strip().lower()
+    if value.span.kind != "string":
+        return None
+    text = ""
+    trailing = False
+    with closing(value.index.string_chunks(value.span)) as chunks:
+        for chunk in chunks:
+            for char in chunk.lower():
+                if char.isspace():
+                    trailing = trailing or bool(text)
+                elif trailing or len(text) == len("fixed_layout"):
+                    return None
+                else:
+                    text += char
+    return text
+
+
+@dataclass(frozen=True)
+class _ArticleInput:
+    manifest: ManifestSpans
+    package: PackageSpans
+    title: JsonSpan
+    full_text: JsonSpan
+    source_id: str
+    profile: str | Ref
+    progress: str | Ref
+
+    @property
+    def page_progress(self):
+        return _equals(self.progress, "page")
+
+    def facts(self, blocks: BlockFacts) -> ArticleFacts:
+        return ArticleFacts(
+            self.source_id,
+            self.manifest.artifact_key,
+            blocks.sentence_count,
+            blocks.progress_total(
+                progress_unit="page" if self.page_progress else "sentence",
+                content_profile="fixed_layout"
+                if _equals(self.profile, "fixed_layout")
+                else "other",
+            ),
+            self.page_progress,
+            _normalized_control(self.progress) not in {"page", "region"}
+            and _normalized_control(self.profile)
+            not in {"image_pages", "fixed_layout"},
+        )
+
+
+def _admit_article(
+    directory,
+    package,
+    article,
+    *,
+    chapter_index,
+    artifact_key,
+    source_id,
+    core,
+    classification_sentence_count,
+):
+    manifest = validate_manifest(directory)
+    context = validate_package(package)
+    bind_article_descriptor(
+        directory,
+        manifest,
+        article,
+        chapter_index=chapter_index,
+        artifact_key=artifact_key,
+    )
+    title = article.field(article.root, "title")
+    full_text = article.field(article.root, "full_text")
+    if full_text is None or full_text.kind not in (
+        {"string"} if core else {"string", "null"}
+    ):
+        raise _invalid()
+    version = article.field(article.root, "unit_model_version")
+    version_number = _small(article, version) if version is not None else None
+    canonical_id = build_epub_source_id(
+        manifest.source_item_id,
+        chapter_index,
+        unit_model_version=int(version_number or EPUB_UNIT_MODEL_VERSION),
+    )
+    if canonical_id != source_id:
+        raise _invalid()
+    profile = _profile(
+        article, classification_sentence_count=classification_sentence_count
+    )
+    progress = article.field(article.root, "progress_unit")
+    progress = (
+        Ref(article, progress)
+        if _truthy(article, progress)
+        else (
+            "page"
+            if _equals(profile, "fixed_layout") or _equals(profile, "image_pages")
+            else "sentence"
+        )
+    )
+    return _ArticleInput(
+        manifest, context, title, full_text, canonical_id, profile, progress
+    )
+
+
+def inspect_article(
+    directory,
+    package,
+    article,
+    *,
+    chapter_index,
+    artifact_key,
+    source_id,
+    classification_sentence_count=None,
+) -> ArticleFacts:
+    """Validate the bundle contract and count state facts, without output/TOC work.
+
+    Complete canonical/context validation and exact descriptor binding still run.
+    State uses authoritative indexed neighbors, so no rendered TOC is needed.
+    """
+    admitted = _admit_article(
+        directory,
+        package,
+        article,
+        chapter_index=chapter_index,
+        artifact_key=artifact_key,
+        source_id=source_id,
+        core=False,
+        classification_sentence_count=classification_sentence_count,
+    )
+    blocks = inspect_article_blocks(
+        article,
+        bundle_id=admitted.source_id,
+        progress_unit="page" if admitted.page_progress else "sentence",
+    )
+    return admitted.facts(blocks)
 
 
 def project_article(
@@ -157,41 +309,20 @@ def project_article(
     may be delivered until this call and the caller's final admission succeed.
     All intermediate writers must target distinct, readable private handles.
     """
-    manifest = validate_manifest(directory)
-    context = validate_package(package)
-    bind_article_descriptor(
+    admitted = _admit_article(
         directory,
-        manifest,
+        package,
         article,
         chapter_index=chapter_index,
         artifact_key=artifact_key,
+        source_id=source_id,
+        core=core,
+        classification_sentence_count=classification_sentence_count,
     )
-    title = article.field(article.root, "title")  # Binding required a string title.
-    full_text = article.field(article.root, "full_text")
-    if full_text is None or full_text.kind not in (
-        {"string"} if core else {"string", "null"}
-    ):
-        raise _invalid()
-    version = article.field(article.root, "unit_model_version")
-    version_number = _small(article, version) if version is not None else None
-    canonical_id = build_epub_source_id(
-        manifest.source_item_id,
-        chapter_index,
-        unit_model_version=int(version_number or EPUB_UNIT_MODEL_VERSION),
-    )
-    if canonical_id != source_id:
-        raise _invalid()
-    profile = _profile(
-        article, classification_sentence_count=classification_sentence_count
-    )
-    fixed_layout = _equals(profile, "fixed_layout")
-    progress = article.field(article.root, "progress_unit")
-    progress = (
-        Ref(article, progress)
-        if _truthy(article, progress)
-        else ("page" if fixed_layout or _equals(profile, "image_pages") else "sentence")
-    )
-    page_progress = _equals(progress, "page")
+    manifest, context = admitted.manifest, admitted.package
+    title, full_text = admitted.title, admitted.full_text
+    profile, progress = admitted.profile, admitted.progress
+    canonical_id, page_progress = admitted.source_id, admitted.page_progress
     facts = project_article_blocks(
         article,
         bundle_id=canonical_id,
@@ -258,13 +389,4 @@ def project_article(
             yield "study_highlights", []
 
     output.value(Object(payload()))
-    return ArticleFacts(
-        canonical_id,
-        artifact_key,
-        facts.sentence_count,
-        facts.progress_total(
-            progress_unit="page" if page_progress else "sentence",
-            content_profile="fixed_layout" if fixed_layout else "other",
-        ),
-        page_progress,
-    )
+    return admitted.facts(facts)

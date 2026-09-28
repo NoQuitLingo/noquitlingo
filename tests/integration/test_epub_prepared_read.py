@@ -118,6 +118,35 @@ async def test_prepared_json_matches_small_reader_and_keeps_only_output_until_ex
 
 
 @pytest.mark.asyncio
+async def test_state_facts_validate_without_creating_content_output_or_toc_tables(
+    prepared_book, monkeypatch
+):
+    book = prepared_book
+    async with prepared.prepare_epub_content(
+        book.files,
+        book.read,
+        requested_source_id=book.source_ids[0],
+        core=False,
+        include_sentences=True,
+    ) as content:
+        expected = content.facts
+    assert_released(book)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("state facts must not generate content or TOC output")
+
+    monkeypatch.setattr(prepared, "project_article", forbidden)
+    monkeypatch.setattr(prepared, "JsonWriter", forbidden)
+    monkeypatch.setattr(
+        "app.services.content_providers.epub.article_projection.project_toc", forbidden
+    )
+    actual = await prepared.prepare_epub_facts(book.files, book.read)
+    assert actual == expected
+    assert_released(book)
+    assert book.files.read_cache.used_bytes == 0
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("stage", ["body-capacity", "projection"])
 async def test_preparation_failure_reclaims_all_partial_files_and_reservations(
     prepared_book, monkeypatch, stage
@@ -156,7 +185,7 @@ async def test_preparation_failure_reclaims_all_partial_files_and_reservations(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("stage", ["_measure", "_project"])
+@pytest.mark.parametrize("stage", ["_measure", "_project", "_inspect"])
 async def test_repeated_cancellation_drains_blocking_work_before_reclaiming_workspace(
     prepared_book, monkeypatch, stage
 ):
@@ -172,6 +201,9 @@ async def test_repeated_cancellation_drains_blocking_work_before_reclaiming_work
     monkeypatch.setattr(prepared, stage, blocked)
 
     async def consume():
+        if stage == "_inspect":
+            await prepared.prepare_epub_facts(book.files, book.read)
+            pytest.fail("a canceled request cannot publish detached facts")
         async with prepared.prepare_epub_content(
             book.files,
             book.read,

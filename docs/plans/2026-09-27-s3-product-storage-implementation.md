@@ -251,6 +251,10 @@ retain the existing byte-cache/model lane. Real local/fake-S3 × SQLite/PostgreS
 tests cover complete decoded parity, exact three-resource reads, canonical and
 legacy/book aliases, conditional withdrawal, canceled preparation, final-send
 ownership and an imported giant-sentence chapter with a 20 MiB read-RAM budget.
+Facts-only inspection now shares complete context/descriptor/block validation and
+returns detached identity, progress totals and collocation eligibility without
+serializing chapter content or TOC. Its preparation releases raw/index/RAM owners
+before returning; callers must still re-admit and own separate account snapshots.
 Oversized state/decorated bundle, private overlay byte bounds and native/client/
 live-provider qualification remain open; this is not complete large-reader
 acceptance.

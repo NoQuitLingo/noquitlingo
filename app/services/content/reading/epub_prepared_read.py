@@ -14,6 +14,7 @@ from app.services.content.core.managed_resource_read import decoded_size, write_
 from app.services.content.reading.managed_epub_read import EpubRead
 from app.services.content_providers.epub.article_projection import (
     ArticleFacts,
+    inspect_article,
     project_article,
 )
 from app.services.content_providers.epub.fragment_index import (
@@ -165,6 +166,33 @@ async def prepare_epub_content(
     by StorageWork before scratch/raw/output reservations can be reclaimed.
     Errors do not retry providers or open a mutable legacy representation.
     """
+    async with AsyncExitStack() as final:
+        async with _verified_inputs(files, read) as (raw, sizes):
+            plan = preparation_plan(
+                sizes, source_id=read.source_id, include_sentences=include_sentences
+            )
+            async with files.workspaces.acquire(plan.scratch_bytes) as scratch:
+                output = await final.enter_async_context(
+                    files.workspaces.acquire(plan.body_bytes)
+                )
+                prepared = await files.work.run(
+                    _project,
+                    read,
+                    raw,
+                    scratch.root,
+                    output.root / "body",
+                    plan,
+                    requested_source_id=requested_source_id,
+                    core=core,
+                    include_sentences=include_sentences,
+                )
+        # Closed and removed: raw inputs, all indexes/intermediate JSON/scratch,
+        # projection RAM. Only the completed output's admitted workspace remains.
+        yield prepared
+
+
+@asynccontextmanager
+async def _verified_inputs(files, read):
     if files.workspaces is None:
         raise StorageError("storage.workspace_unconfigured")
     resources = (read.directory, read.package, read.chapter)
@@ -175,41 +203,53 @@ async def prepare_epub_content(
     ):
         raise StorageError("storage.integrity_failed")
     lengths = tuple(decoded_size(resource) for resource in resources)
-    async with AsyncExitStack() as final:
-        async with AsyncExitStack() as inputs:
-            raw = await inputs.enter_async_context(
-                files.workspaces.acquire(max(1, sum(lengths)))
+    async with AsyncExitStack() as inputs:
+        raw = await inputs.enter_async_context(
+            files.workspaces.acquire(max(1, sum(lengths)))
+        )
+        for name, resource, size in zip(_NAMES, resources, lengths, strict=True):
+            if (
+                await write_resource(files, resource, raw.root / name, maximum=size)
+                != size
+            ):
+                raise StorageError("storage.integrity_failed")
+        # No projection RAM retained during provider waits. The fixed reservation
+        # is shared by complete JSON preparation and facts-only inspection.
+        inputs.enter_context(files.read_cache.reserve(_PROJECT_RAM))
+        sizes = await files.work.run(_measure, raw.root)
+        yield raw.root, sizes
+
+
+def _inspect(read, raw, scratch, sizes):
+    with ExitStack() as owners:
+        indexes = [
+            owners.enter_context(
+                CanonicalFragmentIndex(
+                    raw / name,
+                    scratch / (name + ".sqlite"),
+                    max_index_bytes=size.index_bytes,
+                )
             )
-            for name, resource, size in zip(_NAMES, resources, lengths, strict=True):
-                if (
-                    await write_resource(files, resource, raw.root / name, maximum=size)
-                    != size
-                ):
-                    raise StorageError("storage.integrity_failed")
-            # Fixed RAM is admitted only for local sizing/projection, not held
-            # across provider waits. Workspace teardown keeps its own close slot.
-            inputs.enter_context(files.read_cache.reserve(_PROJECT_RAM))
-            sizes = await files.work.run(_measure, raw.root)
-            plan = preparation_plan(
-                sizes, source_id=read.source_id, include_sentences=include_sentences
-            )
-            scratch = await inputs.enter_async_context(
-                files.workspaces.acquire(plan.scratch_bytes)
-            )
-            output = await final.enter_async_context(
-                files.workspaces.acquire(plan.body_bytes)
-            )
-            prepared = await files.work.run(
-                _project,
-                read,
-                raw.root,
-                scratch.root,
-                output.root / "body",
-                plan,
-                requested_source_id=requested_source_id,
-                core=core,
-                include_sentences=include_sentences,
-            )
-        # Closed and removed: raw inputs, all indexes/intermediate JSON/scratch,
-        # projection RAM. Only the completed output's admitted workspace remains.
-        yield prepared
+            for name, size in zip(_NAMES, sizes, strict=True)
+        ]
+        return inspect_article(
+            *indexes,
+            chapter_index=read.indexed.chapter_index,
+            artifact_key=read.chapter.revision,
+            source_id=read.source_id,
+            classification_sentence_count=read.indexed.classification_sentence_count,
+        )
+
+
+async def prepare_epub_facts(files, read: EpubRead) -> ArticleFacts:
+    """Validate state inputs without generating/discarding a complete content body.
+
+    All files/indexes/RAM are reclaimed before returning detached facts. The
+    caller must re-admit the exact read before using them with live user state.
+    This does not make account overlays or SQL neighbor titles byte-bounded.
+    """
+    async with _verified_inputs(files, read) as (raw, sizes):
+        async with files.workspaces.acquire(
+            sum(size.index_bytes for size in sizes)
+        ) as scratch:
+            return await files.work.run(_inspect, read, raw, scratch.root, sizes)

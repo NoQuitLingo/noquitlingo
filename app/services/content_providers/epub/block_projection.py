@@ -302,6 +302,35 @@ class BlockFacts:
         return max(pages, 0)
 
 
+class _ValidationSink:
+    """Consume semantic validators, but never copy already-canonical Ref bytes."""
+
+    def write(self, encoded):
+        return len(encoded)
+
+    def value(self, value):
+        if isinstance(value, Array):
+            for item in value.values:
+                self.value(item)
+        elif isinstance(value, Object):
+            for _key, item in value.entries:
+                self.value(item)
+        # Ref syntax/string shape was already validated by the index/caller;
+        # plain controls come from ContentBlock's Pydantic validation.
+
+
+def inspect_article_blocks(index, *, bundle_id: str, progress_unit: str) -> BlockFacts:
+    """Validate all block fields/arrays and count progress without serializing text."""
+    return project_article_blocks(
+        index,
+        bundle_id=bundle_id,
+        progress_unit=progress_unit,
+        blocks=_ValidationSink(),
+        sentences=None,
+        core=False,
+    )
+
+
 def project_article_blocks(
     index: CanonicalFragmentIndex,
     *,

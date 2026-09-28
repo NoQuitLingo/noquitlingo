@@ -231,6 +231,14 @@ giant output; the weak ETag describes decoded JSON. Small core requests keep the
 existing immutable byte-cache lane. Requested aliases remain separate from the
 canonical payload/anchor identity.
 
+`inspect_article` / `prepare_epub_facts` reuse complete canonical, context,
+selected-descriptor and nested-block validation without generating a discarded
+chapter body or rendered TOC. They return only canonical identity, revision,
+progress counts and collocation eligibility; all input/index/RAM owners exit
+before the return. Exact page-anchor semantics remain separate from normalized
+collocation eligibility. This is a prerequisite for state, not an authorization
+snapshot or a byte bound on account data and SQL neighbor titles.
+
 Oversized `/reading/state`, decorated `/bundle`, optional account overlays and
 native/client/provider qualification remain open; core transport alone is not
 large-reader acceptance. Output/index capacity is workspace admission, not a new

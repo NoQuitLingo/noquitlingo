@@ -18,7 +18,10 @@ from app.services.content.reading.epub_index_builder import (
 from app.services.content_providers.epub.article_metadata import (
     count_epub_article_sentences,
 )
-from app.services.content_providers.epub.article_projection import project_article
+from app.services.content_providers.epub.article_projection import (
+    inspect_article,
+    project_article,
+)
 from app.services.content_providers.epub.artifact_codec import (
     EpubArtifactCodecError,
     artifact_article_from_payload,
@@ -146,6 +149,16 @@ def project(
             maximum_path_bytes=16 * 1024**2,
             classification_sentence_count=count,
         )
+        assert (
+            inspect_article(
+                *indexes,
+                chapter_index=0,
+                artifact_key=REVISION,
+                source_id=SOURCE,
+                classification_sentence_count=count,
+            )
+            == facts
+        )
         size, digest = writers[0].size, writers[0].digest.hexdigest()
     encoded = (tmp_path / "body.out").read_bytes()
     assert size == len(encoded)
@@ -160,6 +173,13 @@ def project(
         chapter_index=0,
     )
     expected = build_core_bundle_payload(expected_bundle, include_sentences)
+    metadata = expected["metadata"]
+    assert facts.collocation_eligible == (
+        str(metadata.get("progress_unit") or "").strip().lower()
+        not in {"page", "region"}
+        and str(metadata.get("content_profile") or "").strip().lower()
+        not in {"image_pages", "fixed_layout"}
+    )
     if core:
         expected = project_reading_core(expected, REQUESTED).model_dump(
             mode="json", exclude_none=True
@@ -181,6 +201,7 @@ def project(
         {"content_profile": "prose", "progress_unit": "sentence"},
         {"content_profile": "fixed_layout", "blocks": []},
         {"content_profile": "mixed", "progress_unit": "region"},
+        {"content_profile": " Image_Pages ", "progress_unit": " ReGiOn "},
         {"content_profile": {"unknown": [1, None]}, "progress_unit": ["page"]},
         {"content_profile": False, "progress_unit": False},
         {"blocks": [], "raw_images": ["cover.png"]},
@@ -231,6 +252,17 @@ def test_complete_projection_matches_provider_and_core_models(
         assert (
             facts.progress_total == 10
         )  # Surviving non-image page coordinates count too.
+
+
+def test_facts_reader_control_keywords_trim_without_retaining_long_whitespace_runs(
+    tmp_path,
+):
+    facts = project(
+        tmp_path,
+        {**chapter(), "progress_unit": " " * 100000 + "PaGe" + chr(9) * 100000},
+    )
+    assert not facts.page_progress  # Anchor assignment does not normalize this field.
+    assert not facts.collocation_eligible  # The existing optional-overlay policy does.
 
 
 def test_text_only_classification_uses_real_index_count_not_empty_wire_count(tmp_path):
