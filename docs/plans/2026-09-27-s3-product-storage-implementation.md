@@ -202,6 +202,18 @@ reads, saturated workers, shutdown and final workspace reclamation. This does
 **not** complete oversized EPUB projection: giant records/shared context and
 account overlays still need incremental projection and streamed HTTP ownership.
 
+**Incremental canonical indexing prerequisite:**
+`content_providers/epub/fragment_index.py` validates canonical member files into a
+private request-workspace SQLite span index. Giant strings and keys are scanned
+in chunks; parent links avoid a depth-sized Python stack, and token copies use
+at most 64 KiB writes. Sorted decoded-Unicode keys, finite canonical numbers,
+escaping, ignored fields and EOF remain validation gates. Index-page capacity is
+explicit and retryable; preexisting files are never adopted or removed. This
+primitive is **not yet wired to managed HTTP projection**. Block/model/TOC parity,
+large-context traversal and streamed account decorations still require their
+owners. Indexed reader bootstrap now bypasses unused whole-TOC flattening when
+its authoritative SQL neighbors are already present.
+
 **Bounded original-image HTTP alternative implemented:** the shared member
 response spools one exact compressed member into an admitted temporary file,
 validates it before headers and streams <=64 KiB worker reads. Whole objects

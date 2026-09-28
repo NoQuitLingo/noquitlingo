@@ -130,20 +130,22 @@ def build_reader_bootstrap(
 ) -> dict[str, Any]:
     """Build bounded navigation and lookup metadata without another query."""
 
-    metadata = payload.get("metadata")
-    toc = metadata.get("toc") if isinstance(metadata, dict) else None
-    navigable = _flatten_navigable_toc(toc)
-    normalized_source_id = str(payload.get("id") or source_id).strip()
-    active_index = next(
-        (
-            index
-            for index, item in enumerate(navigable)
-            if item["source_id"] == normalized_source_id
-        ),
-        -1,
-    )
     navigation = indexed_navigation
     if navigation is None:
+        # Indexed neighbors are already authoritative and bounded. Do not walk
+        # or hydrate a potentially giant TOC merely to discard that projection.
+        metadata = payload.get("metadata")
+        toc = metadata.get("toc") if isinstance(metadata, dict) else None
+        navigable = _flatten_navigable_toc(toc)
+        normalized_source_id = str(payload.get("id") or source_id).strip()
+        active_index = next(
+            (
+                index
+                for index, item in enumerate(navigable)
+                if item["source_id"] == normalized_source_id
+            ),
+            -1,
+        )
         navigation = {
             "previous": navigable[active_index - 1] if active_index > 0 else None,
             "next": (

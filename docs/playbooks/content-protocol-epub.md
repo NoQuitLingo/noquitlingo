@@ -168,6 +168,25 @@ Callers should not access private EPUB internals outside the provider:
   also remain gates in the
   [implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md).
 
+### Incremental reader projection prerequisite
+
+`epub/fragment_index.py` validates an already verified, workspace-owned canonical
+fragment without assembling its strings, keys or containers. Its private SQLite
+index records spans/child order and uses disk parent links for parser state. It
+checks canonical UTF-8/escaping/numbers, sorted unique decoded keys, ignored
+values and EOF. Whole-token copies remain bounded at 64 KiB. An explicit SQLite
+page ceiling belongs to the caller's disk reservation; exhaustion is retryable
+capacity, not unsupported content. Index creation is exclusive and cleanup never
+removes a preexisting path. Keep the entire context in one blocking worker
+operation; do not share its live handles across threads or return them over IPC.
+
+This is not a complete large-unit reader or a new canonical format. The semantic
+projection must still preserve the codec/ContentBlock contracts, exact TOC policy,
+core versus bundle serialization and separate live account decorations. Normal
+managed chapter routes still use the bounded in-process lane until that cutover
+is complete. When SQL indexed navigation is supplied to reader bootstrap, the
+bootstrap owner skips whole-TOC flattening rather than hydrating unused context.
+
 ### Import-qualified image members
 
 `content/core/zip_members.py` is the shared import-time ZIP mapping owner. Given
