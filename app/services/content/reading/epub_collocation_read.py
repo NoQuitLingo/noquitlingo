@@ -2,8 +2,9 @@
 
 Missing cached sentences never need text decoding or tokenization. Cache hits
 use the existing Sentence Study normalization under separate memory admission,
-not unchecked stored JSON. This still uses the ordinary tokenizer for admitted
-hits; unadmittable giant cached sentences need a separate incremental lane.
+not unchecked stored JSON. Refused sentence-sized working sets use bounded token
+spans and actual count/replay admission; cached-row and result admission stay
+separate from the immutable sentence extent.
 """
 
 from contextlib import AsyncExitStack
@@ -17,6 +18,9 @@ from app.services.content.core.reader_sql_snapshot import (
     read_reader_rows,
 )
 from app.services.content.reading.epub_state_inputs import prepare_epub_sentence_window
+from app.services.content.reading.epub_collocation_spans import (
+    normalize_spanned_collocations,
+)
 from app.services.content_providers.epub.artifact_codec import EpubArtifactCodecError
 from app.services.core.managed_storage import StorageError
 from app.services.core.observability import log_event
@@ -174,8 +178,19 @@ async def read_epub_collocation_snapshot(files, prepared, *, session_factory, ow
             continue
         copies = sum(item.cache_key == sentence.cache_key for item in window.sentences)
         charge = await files.work.run(_working_bytes, sentence, cached, copies)
-        owners.enter_context(files.read_cache.reserve(charge))
-        results[sentence.cache_key] = await files.work.run(
-            _normalize, prepared.path, sentence, cached
+        try:
+            owners.enter_context(files.read_cache.reserve(charge))
+        except StorageError as exc:
+            if exc.code != "storage.busy":
+                raise
+        else:
+            results[sentence.cache_key] = await files.work.run(
+                _normalize, prepared.path, sentence, cached
+            )
+            continue
+        # Only pre-tokenization RAM refusal changes the plan. Corruption, worker
+        # failure and started normalization never trigger an alternate read.
+        results[sentence.cache_key] = await normalize_spanned_collocations(
+            files, prepared.path, sentence, cached, copies=copies, owners=owners
         )
     return await files.work.run(_snapshot, window, results)

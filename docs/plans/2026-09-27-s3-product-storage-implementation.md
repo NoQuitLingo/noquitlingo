@@ -306,8 +306,17 @@ SQL result order. An initial ID high-water bounds concurrent inserts; short page
 observe live mastery/sequence policy, not an invented durable inventory revision.
 Both SQL engines/storage adapters cover parity, adaptive page admission, partial
 failure retirement, cancellation, exact three provider reads and final revocation.
-Nonempty giant cache hits that cannot fit the existing tokenizer, alternatives for
-unadmittable account/neighbor/wordbook values and native/client/live-provider
+Nonempty cached hits with giant sentence/token text now have a bounded alternative:
+stream exact UTF-8 extents, preserve original regex ordinals and whole-token Unicode
+lowercase with candidate-bounded state, count actual pre-nested candidates, then
+admit and replay their shared normalization policy. Raw-token Latin/CJK eligibility
+still observes giant suffixes after a dotted-I normalized prefix has ended. Explicit
+matches/nearest repairs are selected before eligibility; overlaps and earlier-start
+ties remain unchanged. All repeated snapshot positions contribute to output RAM.
+Integrity validation includes unmatched tails and invalid cached-item sets; no SQL
+session or file handle crosses worker phases. This is not an arbitrary-output
+streaming guarantee: alternatives for unadmittable cached JSON, large intermediate
+candidate/final result sets, account/neighbor/wordbook values and native/client/live-provider
 qualification remain open; this is not complete large-reader acceptance.
 Indexed reader bootstrap bypasses unused whole-TOC flattening when authoritative
 SQL neighbors are already present.

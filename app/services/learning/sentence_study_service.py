@@ -11,6 +11,7 @@ import json
 import logging
 import re
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import closing
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Dict, List, Optional
@@ -44,6 +45,11 @@ from app.services.learning.sentence_study_prompts import (
     IMAGE_DETECTION_PROMPT,
 )
 from app.services.learning import sentence_study_diagnosis as diagnosis_ops
+from app.services.learning.collocation_tokens import (
+    WORD_TOKEN_REGEX,
+    LATIN_LETTER_REGEX,
+    CJK_TOKEN_REGEX,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -111,11 +117,6 @@ class ExplanationCacheIdentity:
     prompt_version: int
 
 
-WORD_TOKEN_REGEX = re.compile(r"[^\W_]+(?:['’-][^\W_]+)*", flags=re.UNICODE)
-LATIN_LETTER_REGEX = re.compile(r"[A-Za-z]")
-CJK_TOKEN_REGEX = re.compile(
-    r"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\U00020000-\U0002CEAF]"
-)
 LOW_VALUE_PHRASE_STARTERS = {
     "a",
     "an",
@@ -815,12 +816,7 @@ class SentenceStudyService:
             self._normalize_word_token(w) for w in phrase_tokens
         ]
         normalized_phrase_tokens = [w for w in normalized_phrase_tokens if w]
-        if len(normalized_phrase_tokens) < 2:
-            return None
-        if (
-            normalized_phrase_tokens[-2] == "to"
-            and normalized_phrase_tokens[-1] in DANGLING_TO_MODIFIERS
-        ):
+        if not self._is_supported_collocation_phrase(normalized_phrase_tokens):
             return None
 
         def _span_matches_phrase(start: int, end: int) -> bool:
@@ -853,6 +849,18 @@ class SentenceStudyService:
         ):
             return None
 
+        return self._project_resolved_collocation(
+            item, text, span_words, start_idx, end_idx
+        )
+
+    @staticmethod
+    def _is_supported_collocation_phrase(tokens) -> bool:
+        return len(tokens) >= 2 and not (
+            tokens[-2] == "to" and tokens[-1] in DANGLING_TO_MODIFIERS
+        )
+
+    def _project_resolved_collocation(self, item, text, span_words, start_idx, end_idx):
+        """Shared policy after exact span resolution and raw English eligibility."""
         reasoning = " ".join(str(item.get("reasoning") or "").strip().split())
         if not reasoning:
             reasoning = (
@@ -940,6 +948,48 @@ class SentenceStudyService:
                     normalized.append(fixed)
         return self._remove_nested_collocation_noise(normalized)
 
+    def iter_cached_collocations_for_spans(self, items, resolve):
+        """Project admitted cached items through an injected bounded span source.
+
+        ``resolve(normalized_tokens, requested_span=...)`` yields original-index
+        spans with raw-token English facts. Preserve cached-item/occurrence order;
+        the caller owns full consumption, candidate admission and the final shared
+        nested-noise pass. This performs no generation or cache mutation.
+        """
+        if not isinstance(items, list):
+            return
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            text = str(item.get("text") or "").strip()
+            if not text or self._contains_cjk_token(text):
+                continue
+            start, end = item.get("start_word_idx"), item.get("end_word_idx")
+            requested = None
+            if start is not None and end is not None:
+                try:
+                    requested = int(start), int(end)
+                except (TypeError, ValueError):
+                    continue
+            tokens = [
+                token
+                for word in self._tokenize_sentence_words(text)
+                if (token := self._normalize_word_token(word))
+            ]
+            if not self._is_supported_collocation_phrase(tokens):
+                continue
+            with closing(resolve(tokens, requested_span=requested)) as spans:
+                for span in spans:
+                    # Selection precedes eligibility; a rejected explicit/nearest
+                    # match must not repair itself to another English occurrence.
+                    if not span.english:
+                        continue
+                    fixed = self._project_resolved_collocation(
+                        item, text, tokens, span.start, span.end
+                    )
+                    if not self._is_low_value_phrase_tokens(fixed, tokens):
+                        yield fixed
+
     def _remove_nested_collocation_noise(
         self, items: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
@@ -1006,6 +1056,10 @@ class SentenceStudyService:
             return False
         tokens = [self._normalize_word_token(word) for word in words[start : end + 1]]
         tokens = [token for token in tokens if token]
+        return self._is_low_value_phrase_tokens(item, tokens)
+
+    @staticmethod
+    def _is_low_value_phrase_tokens(item, tokens) -> bool:
         if len(tokens) < 2:
             return False
         if tokens[0] not in LOW_VALUE_PHRASE_STARTERS:

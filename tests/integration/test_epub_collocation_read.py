@@ -153,7 +153,7 @@ async def test_giant_missing_or_cached_empty_sentence_needs_no_text_read(
 
 
 @pytest.mark.asyncio
-async def test_giant_nonempty_hit_requires_admission_before_open_not_a_fake_cache_miss(
+async def test_giant_nonempty_result_needs_admission_not_a_fake_cache_miss(
     publications, tmp_path, monkeypatch
 ):
     files, sessions, _, _ = publications
@@ -169,7 +169,7 @@ async def test_giant_nonempty_hit_requires_admission_before_open_not_a_fake_cach
     )
 
     def forbidden(*args, **kwargs):
-        raise AssertionError("unadmitted text may not be opened or normalized")
+        raise AssertionError("unadmitted text cannot use the whole-sentence tokenizer")
 
     monkeypatch.setattr(reader, "_normalize", forbidden)
     async with AsyncExitStack() as owners:

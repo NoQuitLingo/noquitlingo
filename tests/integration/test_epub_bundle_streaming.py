@@ -56,7 +56,7 @@ def make_response(book, *, optional=False):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("include_sentences", [True, False])
-@pytest.mark.parametrize("optional", [True, False])
+@pytest.mark.parametrize("optional", [True, False, "spans"])
 async def test_bundle_matches_ordinary_projection_without_hydration_and_with_exact_reads(
     state_book, monkeypatch, include_sentences, optional
 ):
@@ -96,7 +96,7 @@ async def test_bundle_matches_ordinary_projection_without_hydration_and_with_exa
         query = {
             "source_id": book.source_ids[0],
             "include_sentences": str(include_sentences).lower(),
-            "include_collocation_bootstrap": str(optional).lower(),
+            "include_collocation_bootstrap": str(bool(optional)).lower(),
             "collocation_anchor_index": 1,
         }
         expected = await client.get("/api/content/bundle", params=query)
@@ -117,6 +117,20 @@ async def test_bundle_matches_ordinary_projection_without_hydration_and_with_exa
             total_bytes=20 * 1024**2, retained_bytes=0
         )
         monkeypatch.setattr(epub_core_response, "_SMALL_PROJECTION_BYTES", 0)
+        span_calls = []
+        if optional == "spans":
+            original_spanned = epub_collocation_read.normalize_spanned_collocations
+
+            async def spanned(*args, **kwargs):
+                span_calls.append(True)
+                return await original_spanned(*args, **kwargs)
+
+            monkeypatch.setattr(
+                epub_collocation_read, "_working_bytes", lambda *args: 1 << 40
+            )
+            monkeypatch.setattr(
+                epub_collocation_read, "normalize_spanned_collocations", spanned
+            )
 
         def forbidden(*args, **kwargs):
             raise AssertionError("bundle must not hydrate a whole chapter or source")
@@ -146,6 +160,7 @@ async def test_bundle_matches_ordinary_projection_without_hydration_and_with_exa
         )
         assert actual.status_code == 200, actual.text
         assert actual.json() == expected.json()
+        assert bool(span_calls) == (optional == "spans")
         assert actual.headers["content-encoding"] == "identity"
         assert actual.headers["cache-control"] == "private, no-store"
         assert "etag" not in actual.headers

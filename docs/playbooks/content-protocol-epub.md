@@ -275,6 +275,21 @@ cached JSON as normalized collocations or starts generation. Temporary files are
 removed before headers; output/account reservations remain through final send.
 Capacity can omit the optional snapshot under its existing fail-open contract,
 not fabricate a cached empty result; integrity errors still fail the response.
+Before ordinary sentence tokenization, refused RAM admission selects
+`epub_collocation_spans.py`: count actual normalized candidates over immutable
+UTF-8 sentence extents, admit their complete working/wire multiplicity, then
+replay and run the existing nested-noise policy. The shared token scanner keeps
+original word ordinals and complete raw Latin/CJK facts without buffering giant
+words. Candidate-bounded comparison preserves whole-token lowercase, including
+dotted-I expansion and contextual sigma across arbitrary ignorable runs; never
+substitute independent chunk lowercase. Span resolution retains overlaps, exact
+explicit offsets, nearest-start repairs and earlier ties, selecting before raw
+English eligibility. Existing reasoning/key-word/difficulty/confidence and
+low-value/nested filtering remain shared with the ordinary normalizer. Missing
+extent tails/invalid UTF-8 still fail even after an early match or when all cached
+items are rejected. Worker frames drain and retire before scanner RAM is released.
+Cached JSON and actual pre-nested candidate/results still need separate admission;
+this does not yet handle a huge intermediate set that only later filters small.
 
 `reading/epub_bundle_response.py` now composes oversized decorated `/bundle`
 responses from the same three verified raw files and separately admitted live
@@ -315,9 +330,9 @@ scan. Each short SQL phase applies current mastery/sequence predicates; this is
 not a cross-session frozen wordbook snapshot or a durable mutation revision.
 Individual unadmittable values/results still require their remaining alternative.
 
-Nonempty giant cache hits that cannot enter the ordinary tokenizer, alternative
-handling for unadmittable account/neighbor/wordbook values, and native/client/provider
-qualification remain open; these slices are not large-reader acceptance. Output/index capacity is workspace admission, not a new
+Alternative handling for unadmittable cached JSON/intermediate results,
+account/neighbor/wordbook values, and native/client/provider qualification remain
+open; these slices are not large-reader acceptance. Output/index capacity is workspace admission, not a new
 valid-content limit. When SQL indexed navigation is supplied to reader
 bootstrap, its owner skips whole-TOC flattening rather than hydrating unused
 context.

@@ -10,6 +10,7 @@ import pytest
 
 from app.services.content.core.reader_sql_snapshot import ReaderSqlAdmissionError
 from app.services.content.reading import epub_collocation_read as collocations
+from app.services.content.reading import epub_collocation_spans as collocation_spans
 from app.services.content.reading import epub_wordbook_read as wordbooks
 from app.services.content.reading import epub_wordbook_pages as pages
 from app.services.content.reading.epub_state_inputs import (
@@ -17,6 +18,7 @@ from app.services.content.reading.epub_state_inputs import (
     prepare_epub_sentence_window,
 )
 from app.services.core.managed_storage import StorageError
+from app.services.core.storage_read_cache import StorageReadCache
 from app.services.learning.sentence_study_service import sentence_study_service
 from tests.integration.test_content_publications import publications  # noqa: F401
 from tests.integration.test_epub_collocation_read import cache_rows
@@ -34,16 +36,22 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("kind", ["wordbook", "paged", "collocation"])
+@pytest.mark.parametrize(
+    "kind", ["wordbook", "paged", "collocation", "collocation_spans"]
+)
 @pytest.mark.parametrize("automatic_gc", [False, True])
 async def test_canceled_failed_worker_releases_payload_before_optional_ram_reuse(
     wordbook, monkeypatch, kind, automatic_gc
 ):
     book = wordbook
+    # Failed foreground admission may evict idle shared entries. Measure only
+    # request ownership, not whether incidental retained cache bytes survive.
+    await book.files.read_cache.aclose()
+    book.files.read_cache = StorageReadCache(retained_bytes=0)
     baseline = book.files.read_cache.used_bytes
     started, release = threading.Event(), threading.Event()
     async with prepare_epub_state_inputs(book.files, book.read) as inputs:
-        if kind == "collocation":
+        if kind.startswith("collocation"):
             async with prepare_epub_sentence_window(
                 book.files,
                 inputs,
@@ -86,11 +94,15 @@ async def test_canceled_failed_worker_releases_payload_before_optional_ram_reuse
             # Retained Future/exception frames include these exact arguments.
             raise StorageError("storage.busy", retryable=True)
 
-        monkeypatch.setattr(module, method, failing_worker)
+        if kind == "collocation_spans":
+            monkeypatch.setattr(collocations, "_working_bytes", lambda *args: 1 << 40)
+            monkeypatch.setattr(collocation_spans, "_measure", failing_worker)
+        else:
+            monkeypatch.setattr(module, method, failing_worker)
 
         async def consume():
             async with AsyncExitStack() as owners:
-                if kind == "collocation":
+                if kind.startswith("collocation"):
                     await collocations.attach_epub_collocation_snapshot(
                         book.files,
                         inputs,
