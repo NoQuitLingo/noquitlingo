@@ -71,6 +71,15 @@ links, entries and content/history IDs. A downgrade refuses cross-domain equal
 hashes rather than merging or deleting distinct content; use coordinated backup
 recovery if the older schema cannot represent the data.
 
+`e8b1c4d6f970` / Desktop revision 16 adds nullable, uniquely indexed
+`content_upload_assets.processing_id` for operation-owned staging/components.
+It does not infer a new intake or replay terminal failures: existing rows retain
+NULL, with all claim/session/entry/history links unchanged. The direct managed
+upload owner must supply and fence this identity; adding the column alone does
+not change the old upload pipeline. A structural downgrade refuses populated
+operation identities rather than losing the ownership of staged or published
+work; recover coordinated data from the verified backup instead.
+
 ## Common Issues
 
 ## Desktop Local-Only SQLite

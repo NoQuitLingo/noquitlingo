@@ -81,6 +81,11 @@ class ContentUploadAsset(Base):
             name="uq_content_upload_assets_storage_path",
         ),
         Index(
+            "uq_content_upload_assets_processing_id",
+            "processing_id",
+            unique=True,
+        ),
+        Index(
             "idx_content_upload_assets_status_updated",
             "status",
             "updated_at",
@@ -122,6 +127,9 @@ class ContentUploadAsset(Base):
         default=False,
         server_default=text("false"),
     )
+    # An explicit new intake owns its staging/components. Late work from an old
+    # generation must not update or delete the new generation's preparation.
+    processing_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     processing_started_at: Mapped[datetime | None] = mapped_column(
         AppDateTime, nullable=True
     )

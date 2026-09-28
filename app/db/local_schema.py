@@ -38,6 +38,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (13, "content-publication-maps-v1"),
     (14, "retire-preparatory-content-owner-v1"),
     (15, "private-upload-intent-and-domain-identity-v1"),
+    (16, "upload-processing-identity-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1080,6 +1081,10 @@ async def ensure_local_sqlite_schema(
                 from app.db.upload_identity_v1 import upgrade_upload_identity_v1
 
                 await conn.run_sync(upgrade_upload_identity_v1)
+            elif revision == 16:
+                from app.db.upload_processing_v1 import upgrade_upload_processing_v1
+
+                await conn.run_sync(upgrade_upload_processing_v1)
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

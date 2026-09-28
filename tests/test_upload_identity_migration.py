@@ -255,7 +255,7 @@ async def test_desktop_identity_conversion_rollback_reopen_and_replay(tmp_path, 
                 await conn.scalar(
                     sa.text("SELECT max(revision) FROM local_schema_migrations")
                 )
-                == 15
+                == local_schema.LOCAL_SCHEMA_REVISIONS[-1][0]
             )
     finally:
         await engine.dispose()

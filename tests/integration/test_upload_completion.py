@@ -196,6 +196,21 @@ async def test_cancel_and_complete_have_one_canonical_winner(intake):
 
 
 @pytest.mark.asyncio
+async def test_nonempty_processing_identity_conversion(library_database):
+    from app.db.sqlite_schema_transaction import sqlite_schema_transaction
+    from tests.test_upload_processing_migration import exercise_conversion
+
+    engine, _ = library_database
+    owner = (
+        sqlite_schema_transaction(engine)
+        if engine.dialect.name == "sqlite"
+        else engine.begin()
+    )
+    async with owner as connection:
+        await connection.run_sync(exercise_conversion)
+
+
+@pytest.mark.asyncio
 async def test_foreign_completion_never_observes_or_schedules_intake(intake):
     _, sessions, _, owners, created, scheduled = intake
     with pytest.raises(ContentUploadModuleError) as error:
