@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+from weakref import WeakValueDictionary
 
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -491,7 +492,11 @@ class ContentUploadModule:
             ),
         }
         self._schedule_background = schedule_background
-        self._session_mutation_locks: dict[str, asyncio.Lock] = {}
+        # Each active/waiting request retains a strong local reference. Completed
+        # sessions must not accumulate locks in the App-lived upload module.
+        self._session_mutation_locks: WeakValueDictionary[str, asyncio.Lock] = (
+            WeakValueDictionary()
+        )
 
     @asynccontextmanager
     async def _write_session(self):
@@ -1188,12 +1193,16 @@ class ContentUploadModule:
         lock = self._session_mutation_locks.setdefault(str(session_id), asyncio.Lock())
         should_schedule = False
         async with lock:
-            async with open_async_session(self._session_factory) as db:
+            async with self._write_session() as db:
                 upload_session = await db.scalar(
-                    select(ContentUploadSession)
-                    .options(selectinload(ContentUploadSession.files))
-                    .where(ContentUploadSession.id == str(session_id))
-                    .where(ContentUploadSession.user_id == str(user_id))
+                    with_for_update_if_supported(
+                        select(ContentUploadSession)
+                        .options(selectinload(ContentUploadSession.files))
+                        .where(ContentUploadSession.id == str(session_id))
+                        .where(ContentUploadSession.user_id == str(user_id))
+                        .execution_options(populate_existing=True),
+                        db,
+                    )
                 )
                 if upload_session is None:
                     raise self._session_not_found()
@@ -1228,7 +1237,11 @@ class ContentUploadModule:
                     await db.commit()
                     should_schedule = True
                 elif upload_session.status == "finalizing":
-                    should_schedule = True
+                    # The committed transition is the durable processing intent.
+                    # Only its winner schedules; restart reconciliation resumes
+                    # an interrupted intent. Repeated HTTP completion is a read,
+                    # not permission to start another validator/publication.
+                    pass
                 elif upload_session.status not in {"linked", "failed"}:
                     raise ContentUploadModuleError(
                         code="content_upload.session_not_receiving",
@@ -1253,12 +1266,16 @@ class ContentUploadModule:
     ) -> ContentUploadSessionResponse:
         lock = self._session_mutation_locks.setdefault(str(session_id), asyncio.Lock())
         async with lock:
-            async with open_async_session(self._session_factory) as db:
+            async with self._write_session() as db:
                 upload_session = await db.scalar(
-                    select(ContentUploadSession)
-                    .options(selectinload(ContentUploadSession.files))
-                    .where(ContentUploadSession.id == str(session_id))
-                    .where(ContentUploadSession.user_id == str(user_id))
+                    with_for_update_if_supported(
+                        select(ContentUploadSession)
+                        .options(selectinload(ContentUploadSession.files))
+                        .where(ContentUploadSession.id == str(session_id))
+                        .where(ContentUploadSession.user_id == str(user_id))
+                        .execution_options(populate_existing=True),
+                        db,
+                    )
                 )
                 if upload_session is None:
                     raise self._session_not_found()

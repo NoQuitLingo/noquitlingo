@@ -93,8 +93,16 @@ Create a session with `content_kind="audiobook"`, `input_kind` of
 size declarations. Append chunks with
 `Content-Type: application/offset+octet-stream` and `Upload-Offset`; chunks are
 bounded to 4 MiB and the response returns the next committed offset. Completion
-requires every declared byte, then validates, fingerprints, publishes, and
-links the session to the canonical upload claim.
+requires every server-committed byte, then validates, fingerprints, publishes,
+and links the session to the canonical upload claim. The row-locked
+`receiving -> finalizing` transaction is the durable processing intent; only its
+winner schedules work, after releasing the DB session. Repeated completion reads
+canonical state without starting another validator. Startup reconciliation can
+resume that same intent if the process stopped before task creation. Cancellation
+uses the same row lock, so it cannot remove an intake that won completion.
+App-lived per-session mutexes are weakly retained while requests wait/use them,
+not accumulated forever for completed session IDs. These HTTP admission rules
+are not a claim of exactly-once provider execution across different intakes.
 
 Receiving sessions expire 12 hours after the last committed chunk. Active
 session discovery lets a client recover after restart; because the browser or
