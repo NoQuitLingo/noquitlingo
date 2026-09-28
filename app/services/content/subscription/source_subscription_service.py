@@ -481,6 +481,7 @@ async def _find_accessible_local_book_by_identity(
         .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
         .where(ContentSource.status == "active")
         .order_by(identity_rank, SourceItem.id)
+        .execution_options(populate_existing=True)
     )
     return next(
         (
@@ -490,6 +491,23 @@ async def _find_accessible_local_book_by_identity(
         ),
         None,
     )
+
+
+async def find_accessible_local_book_by_identity(
+    db: AsyncSession,
+    item_reference: str,
+    *,
+    user_id: str,
+) -> SourceItem | None:
+    """SQL-only live admission using the local-book owner's identity ranking.
+
+    The returned ORM row belongs to the caller's short SQL phase; copy needed
+    values before leaving it. This lookup never discovers or materializes files.
+    """
+    row = await _find_accessible_local_book_by_identity(
+        db, item_reference, user_id=user_id
+    )
+    return row[0] if row is not None else None
 
 
 async def _find_accessible_local_book_by_source_id(

@@ -1,0 +1,238 @@
+# ruff: noqa: F811 -- shared parameterized SQL/publication fixtures
+"""Existing HTTP routes retain canonical units and live private alias admission."""
+
+from types import SimpleNamespace
+
+from httpx import ASGITransport, AsyncClient
+import pytest
+import pytest_asyncio
+from sqlalchemy import select
+
+from app.api.routers.content_interfaces import content_bundle
+from app.core.db import Base
+from app.models.content.content_orm import SourceItem, SourceItemUnit
+from app.models.content.content_publication_orm import ContentPublicationResource
+from app.services.content.core.content_publications import withdraw_content_entry
+from app.services.content.reading.epub_unit_migration import (
+    build_epub_unit_alias_payload,
+)
+from app.services.content_providers.epub_provider import EpubProvider
+from app.services.core.source_id import build_epub_source_id
+from tests.integration.test_content_publications import publications  # noqa: F401
+from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.integration.test_managed_epub_aliases import managed_book  # noqa: F401
+from tests.integration.test_managed_pdf_routes import product_app
+
+pytestmark = pytest.mark.integration
+
+ENDPOINTS = (
+    "/api/content/reading/core",
+    "/api/content/bundle",
+    "/api/content/reading/state",
+)
+
+
+@pytest_asyncio.fixture(loop_scope="function")
+async def alias_routes(managed_book, monkeypatch):
+    book = managed_book
+    engine = book.sessions.kw["bind"]
+    # The publication fixture owns content SQL; real routes also need the actual
+    # account overlay/bootstrap tables. Do not replace these with route mocks.
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("managed aliases must not consult legacy files/providers")
+
+    for name in ("resolve_filename", "_load_epub", "_load_access_epub"):
+        monkeypatch.setattr(EpubProvider, name, forbidden)
+    monkeypatch.setattr(content_bundle, "get_epub_image", forbidden)
+    monkeypatch.setattr(book.files, "materialize", forbidden)
+    monkeypatch.setattr("app.services.core.managed_storage.fingerprint", forbidden)
+    reads = []
+    for method in ("read_range", "open_read"):
+        original = getattr(book.files.storage, method)
+
+        def checked(*args, _original=original, **kwargs):
+            assert engine.pool.checkedout() == 0
+            reads.append((args[0].sha256, kwargs))
+            return _original(*args, **kwargs)
+
+        monkeypatch.setattr(book.files.storage, method, checked)
+    async with AsyncClient(
+        transport=ASGITransport(app=product_app(None, book.files, book.sessions)),
+        base_url="http://test",
+    ) as client:
+        yield SimpleNamespace(book=book, client=client, reads=reads)
+    assert not book.files._readers and book.files.read_cache._users == 0
+
+
+@pytest.mark.asyncio
+async def test_alias_routes_project_canonical_units_without_losing_requested_identity(
+    alias_routes,
+):
+    book, client = alias_routes.book, alias_routes.client
+    target = book.entries[1]
+    canonical = target["source_id"]
+    legacy = build_epub_source_id(book.item_reference, 0, unit_model_version=2)
+    async with book.sessions() as db:
+        item = await db.get(SourceItem, book.item_id)
+        item.detail_json = {
+            **item.detail_json,
+            "epub_unit_aliases": build_epub_unit_alias_payload(
+                [{**target, "source_id": legacy, "unit_index": 0}], list(book.entries)
+            ),
+        }
+        await db.commit()
+    expected = {}
+    for endpoint in ENDPOINTS:
+        response = await client.get(endpoint, params={"source_id": canonical})
+        assert response.status_code == 200, response.text
+        expected[endpoint] = response.json()
+    before = len(alias_routes.reads)
+    requested_ids = dict.fromkeys(
+        [build_epub_source_id(ref, target["unit_index"]) for ref in book.references]
+        + [legacy]
+    )
+    for requested in requested_ids:
+        for endpoint in ENDPOINTS:
+            response = await client.get(endpoint, params={"source_id": requested})
+            assert response.status_code == 200, (requested, response.text)
+            payload = response.json()
+            assert payload["id"] == canonical != book.source_ids[0]
+            if endpoint != "/api/content/bundle":
+                assert payload.pop("requested_source_id") == requested
+                oracle = dict(expected[endpoint])
+                oracle.pop("requested_source_id")
+            else:
+                oracle = expected[endpoint]
+            assert payload == oracle
+        core = await client.get(ENDPOINTS[0], params={"source_id": requested})
+        unchanged = await client.get(
+            ENDPOINTS[0],
+            params={"source_id": requested},
+            headers={"If-None-Match": core.headers["etag"]},
+        )
+        assert unchanged.status_code == 304
+    assert len(alias_routes.reads) == before  # Aliases reuse only immutable bytes.
+
+
+@pytest.mark.asyncio
+async def test_image_aliases_need_no_chapter_and_all_routes_recheck_membership(
+    alias_routes,
+):
+    book, client = alias_routes.book, alias_routes.client
+    canonical = book.source_ids[0]
+    core = await client.get(ENDPOINTS[0], params={"source_id": canonical})
+    assert core.status_code == 200, core.text
+    image_path = next(
+        block["image_path"]
+        for block in core.json()["blocks"]
+        if block.get("image_path")
+    )
+    image_query = {
+        "path": image_path,
+        "document_revision": book.artifact_key,
+    }
+    canonical_image = await client.get(
+        "/api/content/asset", params={**image_query, "source_id": canonical}
+    )
+    assert canonical_image.status_code == 200, canonical_image.text
+    before = len(alias_routes.reads)
+    for ref in dict.fromkeys(book.references):
+        # A nonexistent/old chapter may still name this book's image. It must
+        # never be mistaken for chapter zero or another ordinal on a core route.
+        for requested in (
+            build_epub_source_id(ref, 999),
+            build_epub_source_id(ref, 0, unit_model_version=1),
+            build_epub_source_id(ref, 0, unit_model_version=2),
+        ):
+            for method in ("GET", "HEAD"):
+                image = await client.request(
+                    method,
+                    "/api/content/asset",
+                    params={**image_query, "source_id": requested},
+                )
+                assert image.status_code == 200, (requested, image.text)
+                assert image.content == (
+                    canonical_image.content if method == "GET" else b""
+                )
+                assert (
+                    image.headers["content-length"]
+                    == canonical_image.headers["content-length"]
+                )
+            for endpoint in ENDPOINTS:
+                denied = await client.get(endpoint, params={"source_id": requested})
+                assert denied.status_code == 404, (requested, denied.text)
+    assert len(alias_routes.reads) == before
+    good_alias = build_epub_source_id(book.filename, 0)
+    queries = [(endpoint, {"source_id": good_alias}) for endpoint in ENDPOINTS] + [
+        ("/api/content/asset", {**image_query, "source_id": good_alias})
+    ]
+    for endpoint, query in queries:
+        foreign = await client.get(endpoint, params=query, headers={"x-user": "bob"})
+        assert foreign.status_code == 404, foreign.text
+    stale = await client.get(
+        "/api/content/asset",
+        params={**image_query, "source_id": good_alias, "document_revision": "f" * 64},
+    )
+    assert stale.status_code == 409
+    async with book.sessions() as db:
+        await withdraw_content_entry(db, item_id=book.item_id, user_id="alice")
+        await db.commit()
+    for endpoint, query in queries:
+        revoked = await client.get(
+            endpoint, params=query, headers={"If-None-Match": core.headers["etag"]}
+        )
+        assert revoked.status_code == 404, revoked.text
+    for user in ("alice", "bob"):
+        head = await client.head(
+            "/api/content/asset",
+            params={**image_query, "source_id": good_alias},
+            headers={"x-user": user, "If-None-Match": "*"},
+        )
+        assert head.status_code == 404
+    assert len(alias_routes.reads) == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("missing", ["artifact", "unit", "package"])
+async def test_incomplete_managed_aliases_never_fall_back_to_legacy_readers(
+    alias_routes, monkeypatch, missing
+):
+    book, client = alias_routes.book, alias_routes.client
+    async with book.sessions() as db:
+        if missing == "artifact":
+            item = await db.get(SourceItem, book.item_id)
+            item.active_epub_artifact_key = None
+        elif missing == "unit":
+            unit = await db.scalar(
+                select(SourceItemUnit).where(
+                    SourceItemUnit.source_id == book.source_ids[0]
+                )
+            )
+            unit.status = "inactive"
+        else:
+            resource = await db.scalar(
+                select(ContentPublicationResource).where(
+                    ContentPublicationResource.publication_id == book.publication_id,
+                    ContentPublicationResource.resource_key == "package",
+                )
+            )
+            await db.delete(resource)
+        await db.commit()
+
+    async def forbidden(*args, **kwargs):
+        raise AssertionError("known managed data must not enter legacy resolution")
+
+    monkeypatch.setattr(
+        content_bundle.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        forbidden,
+    )
+    for requested in (book.source_ids[0], build_epub_source_id(book.filename, 0)):
+        for endpoint in ENDPOINTS:
+            response = await client.get(endpoint, params={"source_id": requested})
+            assert response.status_code == 404, response.text
+            assert response.headers["cache-control"] == "private, no-store"
+    assert not alias_routes.reads

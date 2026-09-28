@@ -130,6 +130,16 @@ Callers should not access private EPUB internals outside the provider:
   Ordinary chapters fetch only directory, package and selected member, never the
   source, whole canonical, parse report or native seek index. Raw immutable bytes
   share the App cache; decoded models are not retained in the old core cache.
+- Managed aliases resolve exact indexed units first, then the existing ranked
+  SQL local-book identity lookup. Image aliases retain only a book snapshot, not
+  an invented chapter zero. Chapter/core/state aliases reuse indexed-only progress
+  metadata resolution and its persisted old-unit aliases; unversioned/older units
+  must never be guessed by ordinal. The inner projection and personal overlays use
+  the canonical unit ID, while core/state responses preserve the requested ID.
+  A recognized managed book with missing unit, identity or publication fails
+  closed rather than consulting legacy files. SQL and HTTP tests cover filename/
+  book aliases, old-unit remapping, warm withdrawal and incomplete maps on both
+  databases/storage adapters.
 - Managed projection reuses `EpubProvider.project_admitted_article` and the
   canonical codec. An explicit admitted identity prevents mutable-file fallback.
   Personal overlays stay backend-owned. Exact source IDs, block/sentence anchors,
@@ -148,8 +158,8 @@ Callers should not access private EPUB internals outside the provider:
   corrupt/unsupported-book category. The current in-process lane still requires
   oversized-unit/image qualification and a bounded alternative before release;
   it must not silently reduce previously supported logical chapter sizes.
-  Forward-only read-ahead, remaining non-unit alias cutover, file-only consumers
-  and legacy-sidecar retirement also remain gates in the
+  Forward-only read-ahead, file-only consumers and legacy-sidecar retirement
+  also remain gates in the
   [implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md).
 
 ### Import-qualified image members

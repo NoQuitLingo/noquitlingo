@@ -14,7 +14,7 @@ from app.models.orm import (
     SourceItemUnit,
 )
 from app.services.core.observability import ApplicationError
-from app.services.core.source_id import parse_source_id
+from app.services.core.source_id import parse_source_id, parse_strict_source_id
 from app.services.content_providers.pdf.page_tree_policy import (
     normalize_verified_pdf_load_policy,
 )
@@ -37,7 +37,9 @@ from app.services.content.reading.epub_unit_migration import (
 )
 from app.services.content.reading.instance_library_access import (
     is_instance_library_reading_book,
+    source_item_format,
 )
+from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS
 from app.services.content.reading.visual_reading_library_service import (
     _derive_card_state,
     _problem_label,
@@ -63,6 +65,15 @@ class IndexedEpubResource:
     chapter_index: int
     source_title: str
     chapter_title: str
+    managed_item_id: int | None = None
+
+
+@dataclass(frozen=True)
+class IndexedEpubAssetResource:
+    """Book-level identity only; an image alias does not authorize a chapter."""
+
+    filename: str
+    artifact_key: str
     managed_item_id: int | None = None
 
 
@@ -216,6 +227,7 @@ async def resolve_indexed_epub_unit_resource(
             .where(SourceItem.status == "active")
             .where(ContentSource.status == "active")
             .limit(1)
+            .execution_options(populate_existing=True)
         )
     ).first()
     if row is None:
@@ -223,6 +235,35 @@ async def resolve_indexed_epub_unit_resource(
     item, source, unit = row
     if not is_instance_library_reading_book(source, item):
         return None
+    managed = _detail(item).get("storage_mode") == "managed"
+    identity = _epub_resource_identity(item)
+    if identity is None or (
+        managed and source_item_format(item) not in {"epub", *CONVERTIBLE_FORMATS}
+    ):
+        if managed:
+            raise _incomplete_epub_resource_error()
+        return None
+    filename, artifact_key = identity
+    return IndexedEpubResource(
+        filename=filename,
+        artifact_key=artifact_key,
+        chapter_index=unit.unit_index,
+        source_title=item.title,
+        chapter_title=unit.title,
+        managed_item_id=item.id if managed else None,
+    )
+
+
+def _incomplete_epub_resource_error() -> ApplicationError:
+    return ApplicationError(
+        code="content.incomplete_publication",
+        status_code=404,
+        safe_message="This book is unavailable. Reopen it and try again.",
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+def _epub_resource_identity(item: SourceItem) -> tuple[str, str] | None:
     artifact_key = str(item.active_epub_artifact_key or "").strip().lower()
     if len(artifact_key) != 64 or any(
         c not in "0123456789abcdef" for c in artifact_key
@@ -239,13 +280,50 @@ async def resolve_indexed_epub_unit_resource(
     )
     if not filename:
         return None
-    return IndexedEpubResource(
+    return filename, artifact_key
+
+
+async def resolve_indexed_epub_asset_resource(
+    db: AsyncSession,
+    source_id: str,
+    *,
+    user_id: str,
+) -> IndexedEpubResource | IndexedEpubAssetResource | None:
+    """Admit an exact unit first, then a book alias without guessing its chapter."""
+    indexed = await resolve_indexed_epub_unit_resource(db, source_id, user_id=user_id)
+    if indexed is not None:
+        return indexed
+    parsed = parse_strict_source_id(source_id)
+    if parsed is None or parsed.source_type != "epub" or parsed.unit_index < 0:
+        return None
+
+    # The subscription owner also serves legacy filename resolution. Keep its
+    # SQL identity precedence rather than adding another alias/scan policy here.
+    from app.services.content.subscription.source_subscription_service import (
+        find_accessible_local_book_by_identity,
+    )
+
+    item = await find_accessible_local_book_by_identity(
+        db, parsed.item_id, user_id=user_id
+    )
+    if item is None:
+        return None
+    managed = _detail(item).get("storage_mode") == "managed"
+    identity = (
+        _epub_resource_identity(item)
+        if source_item_format(item) in {"epub", *CONVERTIBLE_FORMATS}
+        else None
+    )
+    if identity is None:
+        if managed:
+            # A recognized managed item must never escape into filesystem repair.
+            raise _incomplete_epub_resource_error()
+        return None
+    filename, artifact_key = identity
+    return IndexedEpubAssetResource(
         filename=filename,
         artifact_key=artifact_key,
-        chapter_index=unit.unit_index,
-        source_title=item.title,
-        chapter_title=unit.title,
-        managed_item_id=item.id if detail.get("storage_mode") == "managed" else None,
+        managed_item_id=item.id if managed else None,
     )
 
 

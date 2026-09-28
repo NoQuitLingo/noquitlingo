@@ -1249,7 +1249,7 @@ async def get_content_asset(
         raise HTTPException(status_code=400, detail="Invalid EPUB asset path") from None
 
     if managed_files is not None:
-        indexed = await content_index_query_service.resolve_indexed_epub_unit_resource(
+        indexed = await content_index_query_service.resolve_indexed_epub_asset_resource(
             db, source_id, user_id=user_id
         )
         if indexed is not None and indexed.managed_item_id is not None:
@@ -1361,9 +1361,21 @@ async def get_article_content(
 ):
     """Get full article content by source_id."""
     try:
+        managed_read = (
+            await managed_epub_read.resolve_managed_epub_read(
+                db, user_id=user_id, source_id=source_id
+            )
+            if managed_files is not None
+            else None
+        )
+        if managed_read is not None:
+            # Keep request identity in the outer core/state endpoint, but project
+            # and overlay only the persisted canonical unit chosen by its owner.
+            source_id = managed_read.source_id
         requested = parse_source_id(source_id)
         if (
-            requested is not None
+            managed_read is None
+            and requested is not None
             and requested.source_type == SourceType.EPUB.value
             and "@u" in source_id
             and int(requested.unit_model_version or 1) < EPUB_UNIT_MODEL_VERSION
@@ -1386,20 +1398,9 @@ async def get_article_content(
 
         filename, chapter_index = parsed
 
-        managed_read = None
-        indexed = (
-            await content_index_query_service.resolve_indexed_epub_unit_resource(
-                db, source_id, user_id=user_id
-            )
-            if managed_files is not None
-            else None
-        )
-        if indexed is not None and indexed.managed_item_id is not None:
-            managed_read = await managed_epub_read.resolve_epub_read(
-                db, user_id=user_id, indexed=indexed, source_id=source_id
-            )
-            resolved = indexed.filename
-            active_artifact_key = indexed.artifact_key
+        if managed_read is not None:
+            resolved = managed_read.indexed.filename
+            active_artifact_key = managed_read.indexed.artifact_key
             await _close_content_db_session_before_file_work(db)
         else:
             await _close_content_db_session_before_file_work(db)

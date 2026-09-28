@@ -176,9 +176,20 @@ SQLite/PostgreSQL × local/fake-S3 HTTP tests cover full-canonical projection
 parity, exact cold spans, warm reuse, original removal, HEAD and warm revocation.
 The shared budget currently rejects oversized in-process projections with safe
 503; **a bounded large-unit/image alternative and qualification remain release
-gates**, not a new supported-book limit. Forward-only read-ahead, non-unit aliases,
-file-only consumers and real client/provider qualification are also
-pending; prepared shelf-cover delivery is implemented below. No full EPUB acceptance is claimed by this slice.
+gates**, not a new supported-book limit. Forward-only read-ahead, file-only
+consumers and real client/provider qualification are also pending; prepared
+shelf-cover delivery is implemented below. No full EPUB acceptance is claimed
+by this slice.
+
+**Managed EPUB alias cutover implemented:** image routes resolve book/filename
+aliases through the existing ranked SQL admission without inventing a chapter.
+Bundle/core/state routes use the indexed-only progress owner's canonicalization
+and persisted legacy aliases, never a guessed old ordinal. Canonical IDs drive
+projection/overlays; requested IDs remain in core/state responses. Known managed
+missing identities/units/maps fail closed instead of entering mutable readers.
+SQLite/PostgreSQL × local/fake-S3 service and HTTP tests cover the alias set,
+nonzero legacy remapping, forbidden ordinal guesses, incomplete publications,
+metadata-only image HEAD, stale revisions, warm reuse and live withdrawal.
 
 **Bounded member-to-file prerequisite implemented:** `managed_resource_read.py`
 shares exact gzip/ZIP/whole-object validation across byte and file sinks.

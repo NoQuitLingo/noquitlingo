@@ -10,7 +10,9 @@ from contextlib import AsyncExitStack
 from dataclasses import dataclass
 import json
 
+from fastapi import HTTPException
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.content.core.content_publications import (
     ContentPublicationError,
@@ -21,7 +23,11 @@ from app.services.content.core.managed_resource_read import (
     decoded_size,
     read_resource_bytes,
 )
-from app.services.content.index.content_index_query_service import IndexedEpubResource
+from app.services.content.index.content_index_query_service import (
+    IndexedEpubResource,
+    resolve_indexed_epub_asset_resource,
+    resolve_indexed_epub_unit_resource,
+)
 from app.services.content.reading.epub_import_builder import MAX_RESOURCE_BYTES
 from app.services.content_providers.epub.artifact_codec import (
     EpubArtifactCodecError,
@@ -95,6 +101,54 @@ async def resolve_epub_read(db, *, user_id, indexed, source_id):
     ):
         raise epub_error("content.revision_changed", 409)
     return EpubRead(indexed, source_id, chapter, package, directory)
+
+
+async def resolve_managed_epub_read(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    source_id: str,
+) -> EpubRead | None:
+    """Resolve live managed maps, preserving requested vs canonical unit identity.
+
+    Only absent/non-managed identities return None. A known managed book cannot
+    fall through to legacy files when its unit or publication is unavailable.
+    """
+    resource = await resolve_indexed_epub_asset_resource(db, source_id, user_id=user_id)
+    if resource is None or resource.managed_item_id is None:
+        return None
+    if isinstance(resource, IndexedEpubResource):
+        return await resolve_epub_read(
+            db, user_id=user_id, indexed=resource, source_id=source_id
+        )
+
+    from app.services.content.core import content_progress_service
+
+    try:
+        metadata = (
+            await content_progress_service.resolve_content_unit_progress_metadata(
+                db,
+                user_id=user_id,
+                source_type="epub",
+                source_id=source_id,
+                indexed_only=True,
+            )
+        )
+    except HTTPException as exc:
+        if exc.status_code != 404:
+            raise
+        raise epub_error("content.not_found", 404) from None
+    canonical_source_id = metadata.canonical_source_id
+    indexed = await resolve_indexed_epub_unit_resource(
+        db, canonical_source_id, user_id=user_id
+    )
+    if indexed is None or indexed.managed_item_id != resource.managed_item_id:
+        raise epub_error("content.not_found", 404)
+    if indexed.artifact_key != resource.artifact_key:
+        raise epub_error("content.revision_changed", 409)
+    return await resolve_epub_read(
+        db, user_id=user_id, indexed=indexed, source_id=canonical_source_id
+    )
 
 
 def _json_fragment(encoded):
