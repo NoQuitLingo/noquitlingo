@@ -183,6 +183,17 @@ async def test_capacity_is_admitted_before_any_provider_io():
         await files.close()
 
 
+@pytest.mark.parametrize("kind", ["epub", "pdf"])
+@pytest.mark.parametrize("status", [400, 404, 409, 502, 503])
+def test_managed_read_error_retries_only_temporary_unavailability(kind, status):
+    from app.services.content.reading.managed_epub_read import epub_error
+    from app.services.content.reading.managed_pdf_read import managed_pdf_error
+
+    error = (epub_error if kind == "epub" else managed_pdf_error)(status=status)
+    assert error.retryable is (status == 503)
+    assert error.headers["Cache-Control"] == "private, no-store"
+
+
 def test_image_aliases_preserve_exact_then_opf_relative_then_unique_basename():
     images = [
         SimpleNamespace(path=path, key=str(i))

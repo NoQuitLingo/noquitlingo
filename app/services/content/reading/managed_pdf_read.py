@@ -30,6 +30,7 @@ def managed_pdf_error(code="content.resource.unavailable", status=503):
         code=code,
         status_code=status,
         safe_message="This PDF is unavailable. Reopen it and try again.",
+        retryable=status == 503,
         headers={"Cache-Control": "private, no-store"},
     )
 
