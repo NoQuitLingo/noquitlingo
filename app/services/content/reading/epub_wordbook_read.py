@@ -1,7 +1,8 @@
 """Optional wordbook highlights from raw full-text spans and admitted SQL rows.
 
-Keep wordbook/mastery/sequence policy with its domain owner. This removes chapter
-size from matching memory, not the separate account/wordbook admission contract.
+Keep wordbook/mastery/sequence policy with its domain owner. The fast snapshot
+lane falls back on pre-hydration RAM refusal to disk tokens and byte-gated SQL
+pages. Required result memory still has separate response-lifetime ownership.
 """
 
 from contextlib import AsyncExitStack, closing
@@ -12,10 +13,14 @@ from sqlalchemy import select
 from app.core.db import open_async_session
 from app.models.orm import WordBook
 from app.services.content.core.reader_sql_snapshot import (
+    ReaderSqlAdmissionError,
     discard_reader_failure_frames,
     read_reader_rows,
 )
 from app.services.content.reading import epub_prepared_read as preparation
+from app.services.content.reading.epub_wordbook_pages import (
+    read_paged_wordbook_highlights,
+)
 from app.services.content_providers.epub.artifact_codec import EpubArtifactCodecError
 from app.services.content_providers.epub.fragment_index import CanonicalFragmentIndex
 from app.services.core.managed_storage import StorageError
@@ -61,29 +66,54 @@ async def read_epub_wordbook_highlights(
     session or ORM entity crosses full-text indexing/matching. Retain the result
     reservation through bundle serialization and final send.
     """
-    async with open_async_session(session_factory) as db:
-        book_id = await db.scalar(select(WordBook.id).where(WordBook.code == book_code))
-        if book_id is None:
-            return []
-        candidates = await read_reader_rows(
-            db,
-            wordbook_entries_statement(
-                book_id,
-                user_id,
-                min_sequence=min_sequence,
-                max_sequence=max_sequence,
-            ),
-            read_cache=files.read_cache,
-            owners=owners,
-        )
-    if not candidates.rows:
-        return []
-    size = inputs.sizes[2].index_bytes
-    async with files.workspaces.acquire(size) as scratch:
-        with files.read_cache.reserve(preparation._PROJECT_RAM):
+    snapshot = await owners.enter_async_context(AsyncExitStack())
+    async with AsyncExitStack() as working:
+        try:
+            async with open_async_session(session_factory) as db:
+                book_id = await db.scalar(
+                    select(WordBook.id).where(WordBook.code == book_code)
+                )
+                if book_id is None:
+                    return []
+                # Leave room for the actual matcher before admitting its inputs.
+                # This is synchronous RAM admission, not a queue/file wait in SQL.
+                working.enter_context(
+                    files.read_cache.reserve(preparation._PROJECT_RAM)
+                )
+                candidates = await read_reader_rows(
+                    db,
+                    wordbook_entries_statement(
+                        book_id,
+                        user_id,
+                        min_sequence=min_sequence,
+                        max_sequence=max_sequence,
+                    ),
+                    read_cache=files.read_cache,
+                    owners=snapshot,
+                )
+        except ReaderSqlAdmissionError as exc:
+            # No payload has reached the driver. Do not switch lanes on a raced
+            # data query, worker/integrity failure, or cancellation.
+            discard_reader_failure_frames(exc)
+        else:
+            if not candidates.rows:
+                return []
+            size = inputs.sizes[2].index_bytes
+            scratch = await working.enter_async_context(files.workspaces.acquire(size))
             return await files.work.run(
                 _match, inputs.raw, scratch.root, size, candidates
             )
+    await snapshot.aclose()
+    return await read_paged_wordbook_highlights(
+        files,
+        inputs,
+        book_id=book_id,
+        user_id=user_id,
+        session_factory=session_factory,
+        owners=owners,
+        min_sequence=min_sequence,
+        max_sequence=max_sequence,
+    )
 
 
 async def optional_epub_wordbook_highlights(files, inputs, *, owners, **kwargs):
@@ -96,13 +126,20 @@ async def optional_epub_wordbook_highlights(files, inputs, *, owners, **kwargs):
             )
             owners.push_async_callback(optional.pop_all().aclose)
             return highlights
-        except EpubArtifactCodecError:
-            raise
-        except Exception as exc:
-            if isinstance(exc, StorageError) and exc.code == "storage.integrity_failed":
-                raise
+        except BaseException as exc:
             highlights = None
             discard_reader_failure_frames(exc)
+            # StorageWork has drained even a repeatedly canceled worker. Its
+            # failed Future can remain in CancelledError's hidden context chain;
+            # retire those inputs before releasing optional RAM, then preserve
+            # cancellation/integrity semantics rather than turning them empty.
+            if (
+                not isinstance(exc, Exception)
+                or isinstance(exc, EpubArtifactCodecError)
+                or isinstance(exc, StorageError)
+                and exc.code == "storage.integrity_failed"
+            ):
+                raise
             log_event(
                 logger,
                 "content.highlight_identification.unavailable",

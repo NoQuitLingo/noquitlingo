@@ -178,7 +178,7 @@ The shared budget currently rejects oversized in-process projections with safe
 503; **complete incremental large-unit/shared-context reader integration and
 qualification remain release gates**, not a new supported-book limit. Oversized
 Reading core/state and decorated bundles have the alternate lanes detailed below;
-unadmittable wordbook/account/cache-hit alternatives are still incomplete. Image transport now has
+unadmittable individual wordbook/account/cache-hit alternatives are still incomplete. Image transport now has
 the alternate HTTP lane described below. Forward-only read-ahead, file-only
 consumers and real client/provider qualification are also pending; prepared
 shelf-cover delivery is implemented below. No full EPUB acceptance is claimed
@@ -296,6 +296,16 @@ Python lowercase/Unicode-boundary semantics, exact stored-word matching and row
 multiplicity without a chapter-sized token set or giant unmatched-token buffer.
 SQLite/PostgreSQL tests retain optional-highlight failure semantics and ownership;
 an actual giant import preserves selected highlights within the 20 MiB read budget.
+Large aggregate wordbook inventories now have a disk-token/keyset-page alternative:
+preflight RAM refusal alone changes the read plan, each SQL page has a separate
+byte gate, and only selected hits retain memory across pages. A private fixed-record
+index verifies actual token bytes rather than trusting hash equality, includes
+provisional invalidated prefixes in disk admission, and closes native handles
+before SQL. Keyset progress uses the maximum selected ID, not incidental guarded
+SQL result order. An initial ID high-water bounds concurrent inserts; short pages
+observe live mastery/sequence policy, not an invented durable inventory revision.
+Both SQL engines/storage adapters cover parity, adaptive page admission, partial
+failure retirement, cancellation, exact three provider reads and final revocation.
 Nonempty giant cache hits that cannot fit the existing tokenizer, alternatives for
 unadmittable account/neighbor/wordbook values and native/client/live-provider
 qualification remain open; this is not complete large-reader acceptance.

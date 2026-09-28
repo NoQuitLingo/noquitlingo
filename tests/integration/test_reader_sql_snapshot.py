@@ -23,7 +23,10 @@ from app.services.content.core.content_bundle_overlay_service import (
     exclude_mastered_study_highlights,
     project_study_overlay,
 )
-from app.services.content.core.reader_sql_snapshot import read_reader_rows
+from app.services.content.core.reader_sql_snapshot import (
+    ReaderSqlAdmissionError,
+    read_reader_rows,
+)
 from app.services.core.managed_storage import StorageError
 from app.services.core.storage_read_cache import StorageReadCache
 from tests.integration.test_library_entries import library_database  # noqa: F401
@@ -149,6 +152,7 @@ async def test_growth_after_preflight_never_reaches_the_driver(snapshot_db, grow
                 session, statement, read_cache=cache, owners=owners, json_columns=(1,)
             )
         assert error.value.code == "storage.busy"
+        assert not isinstance(error.value, ReaderSqlAdmissionError)
         assert error.value.retryable
         assert session.calls == 2
         assert len(hydrated) <= 3
@@ -180,6 +184,7 @@ async def test_capacity_refusal_does_not_execute_the_data_query(snapshot_db):
                 read_cache=cache,
                 owners=owners,
             )
+        assert isinstance(error.value, ReaderSqlAdmissionError)
         assert error.value.code == "storage.busy"
     assert cache.used_bytes == 0
     await cache.aclose()

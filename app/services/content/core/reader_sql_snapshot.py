@@ -26,8 +26,9 @@ from app.services.core.managed_storage import StorageError
 def discard_reader_failure_frames(error: BaseException) -> None:
     """Release unwound payload references before retiring optional reservations.
 
-    Use only for a swallowed request-owned failure AFTER blocking work/inner
-    resources have drained. Worker Futures can retain traceback frames long after
+    Use only when retiring request-owned failure data AFTER blocking work/inner
+    resources have drained, including cancellation that will be re-raised. Worker
+    Futures can retain traceback frames long after
     an exception was caught. Clearing only the outer local or suppressing context
     is insufficient; walk both explicit and implicit chains. Executing frames are
     left alone by clear_frames, so the current owner must also drop its own data.
@@ -61,6 +62,14 @@ def _sqlite_length(element, compiler, **kw):
 def _postgres_length(element, compiler, **kw):
     value = next(iter(element.clauses))
     return compiler.process(func.octet_length(value), **kw)
+
+
+class ReaderSqlAdmissionError(StorageError):
+    """Preflight RAM refusal, before any payload reaches the driver.
+
+    A caller with a bounded alternative may change its read plan on this error.
+    Do not confuse it with a changed SQL snapshot, worker or provider failure.
+    """
 
 
 @dataclass(frozen=True)
@@ -127,7 +136,12 @@ async def read_reader_rows(
     count, byte_count = int(planned[0]), int(planned[1])
     # Count also bounds empty/null rows and duplicated count/size driver scalars.
     charge = 64 * 1024 + count * (1024 + len(columns) * 256) + byte_count * expansion
-    owners.enter_context(read_cache.reserve(charge))
+    try:
+        owners.enter_context(read_cache.reserve(charge))
+    except StorageError as exc:
+        if exc.code == "storage.busy":
+            raise ReaderSqlAdmissionError(exc.code, retryable=True) from None
+        raise
 
     numbered = select(
         *(value.label(f"value_{index}") for index, value in enumerate(values)),

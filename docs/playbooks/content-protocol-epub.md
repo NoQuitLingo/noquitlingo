@@ -299,7 +299,21 @@ semantics across chunks, including lowercase expansion and final sigma. It retai
 only candidate/result data and a token bounded by the longest eligible admitted
 wordbook value, not all chapter tokens; duplicate SQL words remain duplicates.
 Highlighting keeps its existing optional-failure policy and independent ownership.
-It does not make arbitrarily large wordbook rows fit an ordinary RAM snapshot.
+If the complete inventory cannot be RAM-admitted before hydration,
+`epub_wordbook_pages.py` builds a private disk token index from the same raw
+full-text spans and uses independently byte-gated keyset SQL pages. Only that
+preflight refusal may switch lanes or halve a page; changed snapshots, worker
+failures and corruption never trigger a read retry. Fixed-width digest/offset
+records and bounded exact token comparisons preserve duplicates and actual
+membership even on hash collisions. Reserve provisional ASCII prefixes too,
+since a later Unicode word character can invalidate them after they were written.
+No native index/file handle spans a worker return or SQL phase on success.
+Only selected hits retain RAM across pages and through response teardown; an
+optional failure discards the complete result, never publishes a partial list.
+The initial numeric ID high-water prevents concurrent inserts extending the
+scan. Each short SQL phase applies current mastery/sequence predicates; this is
+not a cross-session frozen wordbook snapshot or a durable mutation revision.
+Individual unadmittable values/results still require their remaining alternative.
 
 Nonempty giant cache hits that cannot enter the ordinary tokenizer, alternative
 handling for unadmittable account/neighbor/wordbook values, and native/client/provider

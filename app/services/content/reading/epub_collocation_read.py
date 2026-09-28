@@ -56,13 +56,19 @@ async def attach_epub_collocation_snapshot(
             if snapshot is not None:
                 payload["collocation_bootstrap"] = snapshot
                 owners.push_async_callback(optional.pop_all().aclose)
-        except EpubArtifactCodecError:
-            raise
-        except Exception as exc:
-            if isinstance(exc, StorageError) and exc.code == "storage.integrity_failed":
-                raise
+        except BaseException as exc:
             snapshot = None
             discard_reader_failure_frames(exc)
+            # Cancellation can carry a drained worker failure retaining decoded
+            # cache rows. Release its unwound frames before optional RAM retires,
+            # without weakening cancellation or content-integrity propagation.
+            if (
+                not isinstance(exc, Exception)
+                or isinstance(exc, EpubArtifactCodecError)
+                or isinstance(exc, StorageError)
+                and exc.code == "storage.integrity_failed"
+            ):
+                raise
             log_event(
                 logger,
                 "content.collocation_bootstrap.unavailable",

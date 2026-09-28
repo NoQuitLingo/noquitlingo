@@ -13,7 +13,9 @@ import pytest_asyncio
 from sqlalchemy import event
 
 from app.models.orm import WordBook, WordBookEntry, UserMasteredLexicalItem
+from app.services.content.core.reader_sql_snapshot import ReaderSqlAdmissionError
 from app.services.content.reading import epub_wordbook_read as reader
+from app.services.content.reading import epub_wordbook_pages as pages
 from app.services.content.reading import (
     epub_bundle_response,
     epub_core_response,
@@ -78,9 +80,10 @@ async def wordbook(state_book):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("lane", ["snapshot", "paged"])
 @pytest.mark.parametrize("limits", [(None, None), (1, 3), (2, 2), (4, 2)])
 async def test_selected_words_match_existing_mastery_duplicates_and_sequence_policy(
-    wordbook, monkeypatch, limits
+    wordbook, monkeypatch, limits, lane
 ):
     book = wordbook
     minimum, maximum = limits
@@ -93,8 +96,18 @@ async def test_selected_words_match_existing_mastery_duplicates_and_sequence_pol
             min_sequence=minimum,
             max_sequence=maximum,
         )
-    original = reader._match
+    target, method = (
+        (reader, "_match") if lane == "snapshot" else (pages, "_match_page")
+    )
+    original = getattr(target, method)
     calls = []
+    if lane == "paged":
+
+        async def refused(*args, **kwargs):
+            raise ReaderSqlAdmissionError("storage.busy", retryable=True)
+
+        monkeypatch.setattr(reader, "read_reader_rows", refused)
+        monkeypatch.setattr(pages, "_PAGE_ROWS", 2)
 
     def checked(*args):
         assert book.sessions.kw["bind"].pool.checkedout() == 0
@@ -105,7 +118,7 @@ async def test_selected_words_match_existing_mastery_duplicates_and_sequence_pol
         assert "word_books.name" not in statement
         assert "word_books.description" not in statement
 
-    monkeypatch.setattr(reader, "_match", checked)
+    monkeypatch.setattr(target, method, checked)
     engine = book.sessions.kw["bind"].sync_engine
     baseline = book.files.read_cache.used_bytes
     event.listen(engine, "before_cursor_execute", narrow)
@@ -161,7 +174,7 @@ async def test_missing_book_does_not_index_or_hydrate_unused_wordbook_text(
 
 
 @pytest.mark.asyncio
-async def test_optional_wordbook_pressure_omits_only_highlights_before_match(
+async def test_large_wordbook_uses_byte_admitted_pages_instead_of_omitting_highlights(
     wordbook, monkeypatch, caplog
 ):
     book = wordbook
@@ -177,8 +190,27 @@ async def test_optional_wordbook_pressure_omits_only_highlights_before_match(
     book.files.read_cache = StorageReadCache(total_bytes=20 * 1024**2, retained_bytes=0)
 
     def forbidden(*args, **kwargs):
-        raise AssertionError("unadmitted wordbook cannot index or match content")
+        raise AssertionError("unadmitted whole wordbook cannot enter the small matcher")
 
+    original_match = pages._match_page
+    original_rows = pages.read_reader_rows
+    counts, refusals = [], []
+
+    def checked_match(database, text, candidates):
+        assert book.sessions.kw["bind"].pool.checkedout() == 0
+        counts.append(len(candidates.rows))
+        assert 0 < len(candidates.rows) <= 64
+        return original_match(database, text, candidates)
+
+    async def checked_rows(*args, **kwargs):
+        try:
+            return await original_rows(*args, **kwargs)
+        except ReaderSqlAdmissionError:
+            refusals.append(True)
+            raise
+
+    monkeypatch.setattr(pages, "_match_page", checked_match)
+    monkeypatch.setattr(pages, "read_reader_rows", checked_rows)
     monkeypatch.setattr(reader, "_match", forbidden)
     baseline = book.files.read_cache.used_bytes
     async with prepare_epub_state_inputs(book.files, book.read) as inputs:
@@ -191,13 +223,14 @@ async def test_optional_wordbook_pressure_omits_only_highlights_before_match(
                 session_factory=book.sessions,
                 owners=owners,
             )
-            assert value == []
-            assert book.files.read_cache.used_bytes == baseline
+            assert Counter(value) == Counter([*book.words[1:], book.words[1]])
+            # Only selected matches, not cumulative page reservations, survive.
+            assert baseline < book.files.read_cache.used_bytes < 256 * 1024
+    assert len(counts) >= 8 and refusals
     records = [record for record in caplog.records if record.name == reader.__name__]
-    assert len(records) == 1
-    assert records[0].exc_info is None
-    assert records[0].event == "content.highlight_identification.unavailable"
+    assert records == []
     assert_released(book)
+    assert book.files.read_cache.used_bytes == baseline
 
 
 @pytest.mark.asyncio
