@@ -246,10 +246,13 @@ extents in caller-owned output, so even a selected giant sentence need not becom
 a Python string. Sentence Study's chunked cache-key method preserves the exact
 existing sorted compact JSON digest, including controls, Unicode and untrimmed
 direct requests. This preparation primitive does not itself authorize a request,
-load cached results, normalize collocations, or complete optional state delivery.
+load cached results or normalize collocations. `reading/epub_state_inputs.py`
+retains only the three verified raw files across caller-owned SQL; an optional
+window gets its own final workspace, with indexes/RAM released before yield.
+No live SQLite index/file handle crosses threads or SQL phases.
 
 `reading/epub_state_response.py` now uses these facts for oversized
-`/reading/state` requests without optional collocation bootstrap. Account rows
+`/reading/state` requests. Account rows
 are independently byte-admitted through `content/core/reader_sql_snapshot.py`:
 measure serialized UTF-8, reserve shared RAM, and gate the actual SQL projection
 with count/byte checks so concurrent growth cannot bypass admission. JSON remains
@@ -260,10 +263,21 @@ cache, preserves indexed neighbor titles and exact resume totals, rechecks the
 unit/publication again before headers, and owns all account reservations through
 final send/cancellation. Insufficient account admission is a retryable failure,
 never empty successful state. A row/window count alone is not a byte bound.
+Optional collocations reuse the same raw spool and the existing anchor policy.
+`epub_collocation_read.py` reads only the selected durable cache rows, not the
+legacy process cache, with guarded JSON admission and off-loop normalization.
+Missing/cached-empty sentences need no text load or tokenization. Nonempty hits
+use the existing Sentence Study normalizer under a separate charge for tokens,
+possible occurrence expansion and repeated phrase output. It never returns raw
+cached JSON as normalized collocations or starts generation. Temporary files are
+removed before headers; output/account reservations remain through final send.
+Capacity can omit the optional snapshot under its existing fail-open contract,
+not fabricate a cached empty result; integrity errors still fail the response.
 
-Complete oversized `/reading/state` with collocations, decorated `/bundle`,
-alternative handling for unadmittable account/neighbor values, and native/client/
-provider qualification remain open; these slices are not large-reader acceptance. Output/index capacity is workspace admission, not a new
+Nonempty giant cache hits that cannot enter the ordinary tokenizer, decorated
+`/bundle`, alternative handling for unadmittable account/neighbor values, and
+native/client/provider qualification remain open; these slices are not
+large-reader acceptance. Output/index capacity is workspace admission, not a new
 valid-content limit. When SQL indexed navigation is supplied to reader
 bootstrap, its owner skips whole-TOC flattening rather than hydrating unused
 context.

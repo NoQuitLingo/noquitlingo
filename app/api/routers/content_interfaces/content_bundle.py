@@ -897,7 +897,6 @@ async def get_reading_state(
         managed_files is not None
         and parsed is not None
         and parsed.source_type == "epub"
-        and not include_collocation_bootstrap
     ):
         admitted_epub_read = await managed_epub_read.resolve_managed_epub_read(
             db, user_id=user_id, source_id=source_id
@@ -912,6 +911,8 @@ async def get_reading_state(
                 requested_source_id=source_id,
                 user_id=user_id,
                 session_factory=session_factory,
+                include_collocation_bootstrap=include_collocation_bootstrap,
+                collocation_anchor_index=collocation_anchor_index,
             )
     payload = await _read_reading_projection_source(
         source_id=source_id,

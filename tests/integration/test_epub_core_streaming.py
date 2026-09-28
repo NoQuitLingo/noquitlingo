@@ -574,6 +574,7 @@ async def test_actual_oversized_import_selects_file_lane_without_small_model_rea
             VocabLearningLog,
         )
         from app.models.learning.lexical_mastery_orm import UserMasteredLexicalItem
+        from app.models.orm import SentenceCollocationCache
 
         async with sessions.kw["bind"].begin() as connection:
             for model in (
@@ -581,6 +582,7 @@ async def test_actual_oversized_import_selects_file_lane_without_small_model_rea
                 SentenceLearningRecord,
                 VocabLearningLog,
                 UserMasteredLexicalItem,
+                SentenceCollocationCache,
             ):
                 await connection.run_sync(model.__table__.create, checkfirst=True)
         state = await client.get(
@@ -593,5 +595,17 @@ async def test_actual_oversized_import_selects_file_lane_without_small_model_rea
         assert state.json()["reader_bootstrap"]["navigation"] == {}
         assert "full_text" not in state.json() and "blocks" not in state.json()
         assert len(state.content) < 2048
+        optional = await client.get(
+            "/api/content/reading/state",
+            params={"source_id": source_id, "include_collocation_bootstrap": "true"},
+        )
+        assert optional.status_code == 200, optional.text[:200]
+        bootstrap = optional.json()["collocation_bootstrap"]
+        assert bootstrap["cache_hit_count"] == 0
+        assert bootstrap["cache_miss_count"] == bootstrap["requested_sentence_count"]
+        assert bootstrap["requested_sentence_count"] == len(
+            [sentence for sentence in expected["sentences"] if sentence["text"].strip()]
+        )
+        assert len(optional.content) < 4096
     assert_released(SimpleNamespace(files=files, budget=budget))
     assert files.read_cache.used_bytes == 0

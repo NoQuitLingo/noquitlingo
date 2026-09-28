@@ -177,8 +177,8 @@ parity, exact cold spans, warm reuse, original removal, HEAD and warm revocation
 The shared budget currently rejects oversized in-process projections with safe
 503; **complete incremental large-unit/shared-context reader integration and
 qualification remain release gates**, not a new supported-book limit. Oversized
-Reading core has the bounded alternate lane detailed below; state and decorated
-bundle still need their integration. Image transport now has
+Reading core/state have the alternate lanes detailed below; decorated bundles
+and the remaining account/cache-hit alternatives are still incomplete. Image transport now has
 the alternate HTTP lane described below. Forward-only read-ahead, file-only
 consumers and real client/provider qualification are also pending; prepared
 shelf-cover delivery is implemented below. No full EPUB acceptance is claimed
@@ -219,7 +219,7 @@ in chunks; parent links avoid a depth-sized Python stack, and token copies use
 at most 64 KiB writes. Sorted decoded-Unicode keys, finite canonical numbers,
 escaping, ignored fields and EOF remain validation gates. Index-page capacity is
 explicit and retryable; preexisting files are never adopted or removed. This
-primitive is **not yet wired to managed HTTP projection**. The subsequent
+primitive underlies the file-backed core/state paths described below. The subsequent
 `epub/block_projection.py` stage now emits validated block/sentence arrays and
 small progress facts from spans, sharing the ordinary explicit block field set.
 Tests compare core/bundle defaults, coercions, nulls, range checks, anchors, page
@@ -255,8 +255,7 @@ Facts-only inspection now shares complete context/descriptor/block validation an
 returns detached identity, progress totals and collocation eligibility without
 serializing chapter content or TOC. Its preparation releases raw/index/RAM owners
 before returning; callers must still re-admit and own separate account snapshots.
-Oversized state without optional collocation bootstrap now consumes those facts
-instead of hydrating discarded content. Account snapshots have separate shared
+Oversized state now consumes those facts instead of hydrating discarded content. Account snapshots have separate shared
 RAM admission based on SQL-serialized UTF-8 and row/container overhead. The data
 statement independently gates actual bytes/row count before driver hydration,
 including preflight growth races and SQLite NUL text. Blocking JSON decoding,
@@ -265,10 +264,21 @@ Unicode expansion is charged through the repeated normalization peak. State
 bypasses the legacy overlay cache, preserves canonical/requested identities,
 indexed navigation and resume totals, rechecks after all preparation, and retains
 reservations through final send/cancel. Insufficient account admission fails
-retryably rather than returning empty state. Complete optional collocations,
-decorated bundles, alternatives for unadmittable account/neighbor values and
-native/client/live-provider qualification remain open; this is not complete
-large-reader acceptance.
+retryably rather than returning empty state. Optional collocation bootstrap now
+reuses those three raw files: filtered/stripped sentence ordinals and the existing
+anchor policy select at most 24 disk-owned text extents. Incremental cache hashing
+preserves existing identity. Only selected durable cache rows are byte-admitted;
+misses/cached-empty results never hydrate/tokenize text. Nonempty hits reuse the
+ordinary normalizer with additional token/occurrence/output admission. Raw/window
+files are released before headers, retained response ownership survives final
+send, and final authorization still applies after optional work. Capacity omits
+only the optional snapshot (not a fake empty cache hit); integrity errors do not
+fail open. SQLite/PostgreSQL × local/fake-S3 tests include complete state parity,
+three reads total, independent account state, withdrawal/replacement, cancellation
+and a real imported giant sentence with 20 MiB read RAM. Nonempty giant cache hits
+that cannot fit the existing tokenizer, decorated bundles, alternatives for
+unadmittable account/neighbor values and native/client/live-provider qualification
+remain open; this is not complete large-reader acceptance.
 Indexed reader bootstrap bypasses unused whole-TOC flattening when authoritative
 SQL neighbors are already present.
 

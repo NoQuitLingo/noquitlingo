@@ -175,17 +175,18 @@ async def prepare_epub_content(
                 output = await final.enter_async_context(
                     files.workspaces.acquire(plan.body_bytes)
                 )
-                prepared = await files.work.run(
-                    _project,
-                    read,
-                    raw,
-                    scratch.root,
-                    output.root / "body",
-                    plan,
-                    requested_source_id=requested_source_id,
-                    core=core,
-                    include_sentences=include_sentences,
-                )
+                with files.read_cache.reserve(_PROJECT_RAM):
+                    prepared = await files.work.run(
+                        _project,
+                        read,
+                        raw,
+                        scratch.root,
+                        output.root / "body",
+                        plan,
+                        requested_source_id=requested_source_id,
+                        core=core,
+                        include_sentences=include_sentences,
+                    )
         # Closed and removed: raw inputs, all indexes/intermediate JSON/scratch,
         # projection RAM. Only the completed output's admitted workspace remains.
         yield prepared
@@ -213,10 +214,10 @@ async def _verified_inputs(files, read):
                 != size
             ):
                 raise StorageError("storage.integrity_failed")
-        # No projection RAM retained during provider waits. The fixed reservation
-        # is shared by complete JSON preparation and facts-only inspection.
-        inputs.enter_context(files.read_cache.reserve(_PROJECT_RAM))
-        sizes = await files.work.run(_measure, raw.root)
+        # Keep projection RAM only during blocking CPU work, never through a
+        # consumer's SQL phase between facts inspection and an optional window.
+        with files.read_cache.reserve(_PROJECT_RAM):
+            sizes = await files.work.run(_measure, raw.root)
         yield raw.root, sizes
 
 
@@ -252,4 +253,5 @@ async def prepare_epub_facts(files, read: EpubRead) -> ArticleFacts:
         async with files.workspaces.acquire(
             sum(size.index_bytes for size in sizes)
         ) as scratch:
-            return await files.work.run(_inspect, read, raw, scratch.root, sizes)
+            with files.read_cache.reserve(_PROJECT_RAM):
+                return await files.work.run(_inspect, read, raw, scratch.root, sizes)

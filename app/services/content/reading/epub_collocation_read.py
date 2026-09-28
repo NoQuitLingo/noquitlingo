@@ -1,0 +1,120 @@
+"""Cache-only bootstrap from prepared text extents; no whole-chapter hydration.
+
+Missing cached sentences never need text decoding or tokenization. Cache hits
+use the existing Sentence Study normalization under separate memory admission,
+not unchecked stored JSON. This still uses the ordinary tokenizer for admitted
+hits; unadmittable giant cached sentences need a separate incremental lane.
+"""
+
+from app.core.db import open_async_session
+from app.models.content.content_schemas import CollocationBootstrapSnapshot
+from app.models.orm import SentenceCollocationCache
+from app.services.content.core.reader_sql_snapshot import read_reader_rows
+from app.services.core.managed_storage import StorageError
+from app.services.learning.sentence_study_service import sentence_study_service
+from sqlalchemy import select
+
+
+def _working_bytes(sentence, cached, copies=1):
+    # A result with explicit offsets yields at most one repaired occurrence.
+    # Legacy unlocated phrases can expand across every input token. Account for
+    # all candidates and nested-noise bookkeeping, not just the final survivors.
+    output_bytes = 0
+    if isinstance(cached, list):
+        for item in cached:
+            if not isinstance(item, dict):
+                continue
+            candidates = (
+                1
+                if item.get("start_word_idx") is not None
+                and item.get("end_word_idx") is not None
+                else sentence.size + 1
+            )
+            # Giant punctuation/ignored material in the phrase can repeat in
+            # every wire occurrence despite a short token match. Charge that
+            # cross-product before normalization/serialization, too.
+            text_bytes = len(str(item.get("text") or "").encode("utf-8"))
+            output_bytes += candidates * (
+                8192
+                + 64 * text_bytes
+                # Normalization is shared by cache key, but both bootstrap and
+                # final state models/JSON project every selected position again.
+                + (copies - 1) * (4096 + 32 * text_bytes)
+            )
+    return 64 * 1024 + sentence.size * 128 + output_bytes
+
+
+def _normalize(path, sentence, cached):
+    with path.open("rb", buffering=0) as source:
+        source.seek(sentence.offset)
+        text = source.read(sentence.size)
+        if len(text) != sentence.size:
+            raise StorageError("storage.integrity_failed")
+    return sentence_study_service.normalize_cached_collocations(
+        text.decode("utf-8"), cached
+    )
+
+
+def _snapshot(window, results):
+    entries = [
+        {
+            "sentence_index": sentence.sentence_index,
+            "collocations": results[sentence.cache_key],
+        }
+        for sentence in window.sentences
+        if sentence.cache_key in results
+    ]
+    return CollocationBootstrapSnapshot(
+        anchor_index=window.anchor_index,
+        anchor_source=window.anchor_source,
+        start_index=window.start_index,
+        end_index=window.end_index,
+        requested_sentence_count=len(window.sentences),
+        cache_hit_count=len(entries),
+        cache_miss_count=len(window.sentences) - len(entries),
+        entries=entries,
+    ).model_dump(mode="json", exclude_none=True)
+
+
+async def read_epub_collocation_snapshot(files, prepared, *, session_factory, owners):
+    """The caller owns live admission and fail-open optional-bootstrap policy.
+
+    Read durable cached publications only. The legacy process cache is not a
+    permission or persistence authority and is not populated with private/large
+    response objects here. All output reservations stay with response owners.
+    """
+    window = prepared.window
+    if window is None:
+        return None
+    async with open_async_session(session_factory) as db:
+        raw = await read_reader_rows(
+            db,
+            select(
+                SentenceCollocationCache.sentence_hash,
+                SentenceCollocationCache.collocations,
+            ).where(
+                SentenceCollocationCache.sentence_hash.in_(
+                    {sentence.cache_key for sentence in window.sentences}
+                )
+            ),
+            read_cache=files.read_cache,
+            owners=owners,
+            json_columns=(1,),
+        )
+    rows = await files.work.run(raw.decode)
+    cached_by_key = dict(rows)
+    results = {}
+    for sentence in window.sentences:
+        if sentence.cache_key not in cached_by_key or sentence.cache_key in results:
+            continue
+        cached = cached_by_key[sentence.cache_key]
+        if not isinstance(cached, list) or not cached:
+            results[sentence.cache_key] = []
+            continue
+        copies = sum(item.cache_key == sentence.cache_key for item in window.sentences)
+        charge = await files.work.run(_working_bytes, sentence, cached, copies)
+        owners.enter_context(files.read_cache.reserve(charge))
+        results[sentence.cache_key] = await files.work.run(
+            _normalize, prepared.path, sentence, cached
+        )
+    return await files.work.run(_snapshot, window, results)
