@@ -87,7 +87,10 @@ def _indexed_revision_clause():
             SourceItem.detail_json["document_revision"].as_string()
             == Publication.revision,
         ),
-        Publication.kind == "audiobook",
+        and_(
+            Publication.kind == "audiobook",
+            SourceItem.checksum == Publication.revision,
+        ),
     )
 
 
@@ -103,7 +106,11 @@ def _indexed_unit_revision_clause():
             SourceItemUnit.detail_json["document_revision"].as_string()
             == Publication.revision,
         ),
-        Publication.kind == "audiobook",
+        and_(
+            Publication.kind == "audiobook",
+            SourceItemUnit.detail_json["package_fingerprint"].as_string()
+            == Publication.revision,
+        ),
     )
 
 

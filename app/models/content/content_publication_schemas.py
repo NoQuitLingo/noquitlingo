@@ -171,6 +171,10 @@ class ContentPublicationSpec(_Frozen):
                     and resource.object_id != canonical.object_id
                 ):
                     raise ValueError("canonical fragments must share the packed object")
+        if self.kind == "audiobook" and not re.fullmatch(
+            r"[0-9a-f]{64}", self.revision
+        ):
+            raise ValueError("audiobook revision must bind its accepted package")
         if self.kind in {"comic", "audiobook"} and "resource_manifest" not in roles:
             raise ValueError("package requires a durable resource manifest")
         # Distinct independently compressed fragments cannot overlap. Whole-file

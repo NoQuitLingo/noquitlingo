@@ -47,6 +47,22 @@ from app.services.content.audiobook.audiobook_subtitles import (
 logger = logging.getLogger(__name__)
 
 
+def build_audiobook_capabilities() -> dict[str, bool]:
+    return {
+        "has_catalog": True,
+        "has_units": True,
+        "has_text": False,
+        "has_segments": True,
+        "has_audio": True,
+        "has_images": False,
+        "has_timeline": True,
+        "has_region_alignment": False,
+        "supports_tts_fallback": False,
+        "supports_highlight": True,
+        "supports_sentence_study": True,
+    }
+
+
 class AudiobookProvider(BaseContentProvider):
     """
     Audiobook content provider.
@@ -64,7 +80,8 @@ class AudiobookProvider(BaseContentProvider):
         r"^managed-(?P<asset>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
         r"[0-9a-f]{4}-[0-9a-f]{12})$"
     )
-    MAX_MANAGED_MANIFEST_BYTES = 1024 * 1024
+    # Includes bounded per-component publication evidence for up to 4096 tracks.
+    MAX_MANAGED_MANIFEST_BYTES = 8 * 1024 * 1024
     MAX_MANAGED_TRACKS = 4096
 
     @property
@@ -76,19 +93,7 @@ class AudiobookProvider(BaseContentProvider):
         self.MANAGED_DIR = content_paths.managed_audiobook_uploads
 
     def get_capabilities(self) -> dict[str, bool]:
-        return {
-            "has_catalog": True,
-            "has_units": True,
-            "has_text": False,
-            "has_segments": True,
-            "has_audio": True,
-            "has_images": False,
-            "has_timeline": True,
-            "has_region_alignment": False,
-            "supports_tts_fallback": False,
-            "supports_highlight": True,
-            "supports_sentence_study": True,
-        }
+        return build_audiobook_capabilities()
 
     def is_managed_book_id(self, book_id: str) -> bool:
         return bool(self.MANAGED_ID_RE.fullmatch(str(book_id or "")))

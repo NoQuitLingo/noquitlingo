@@ -88,6 +88,8 @@ class ValidatedAudiobookPackage:
     description: str | None
     track_count: int
     physical_audio_count: int
+    manifest_sha256: str | None = None
+    manifest_size: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -708,24 +710,46 @@ def _consistent(values: list[str | None]) -> str | None:
     return present[0] if len(folded) == 1 else None
 
 
-def _fingerprint(entries: list[_SourceEntry]) -> str:
+def _fingerprint(entries: list[_SourceEntry]) -> tuple[str, dict[str, dict[str, Any]]]:
     digest = hashlib.sha256()
     digest.update(_FINGERPRINT_DOMAIN)
+    identities = {}
     for entry in sorted(entries, key=lambda item: item.path):
         path_bytes = entry.path.encode("utf-8")
         digest.update(len(path_bytes).to_bytes(8, "big"))
         digest.update(path_bytes)
         digest.update(int(entry.size_bytes).to_bytes(8, "big"))
+        file_digest = hashlib.sha256()
+        size = 0
         with entry.physical_path.open("rb") as stream:
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                size += len(chunk)
+                if size > entry.size_bytes:
+                    raise AudiobookPackageError(
+                        "content_upload.invalid_audiobook_package"
+                    )
                 digest.update(chunk)
-    return digest.hexdigest()
+                file_digest.update(chunk)
+        if size != entry.size_bytes:
+            raise AudiobookPackageError("content_upload.invalid_audiobook_package")
+        identities[entry.path] = {"sha256": file_digest.hexdigest(), "size_bytes": size}
+    return digest.hexdigest(), identities
 
 
-def _copy(source: Path, destination: Path) -> None:
+def _copy(source: Path, destination: Path, *, expected: dict[str, Any]) -> None:
+    """Bind worker output to the bytes that determined the accepted package identity."""
     destination.parent.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
+    size = 0
     with source.open("rb") as input_stream, destination.open("xb") as output_stream:
-        shutil.copyfileobj(input_stream, output_stream, length=1024 * 1024)
+        while chunk := input_stream.read(1024 * 1024):
+            size += len(chunk)
+            if size > expected["size_bytes"]:
+                raise AudiobookPackageError("content_upload.invalid_audiobook_package")
+            digest.update(chunk)
+            output_stream.write(chunk)
+    if size != expected["size_bytes"] or digest.hexdigest() != expected["sha256"]:
+        raise AudiobookPackageError("content_upload.invalid_audiobook_package")
 
 
 def validate_audiobook_package(
@@ -816,8 +840,24 @@ def validate_audiobook_package(
                 raise AudiobookPackageError("content_upload.unmatched_subtitle")
             if audio_path in subtitle_by_audio:
                 raise AudiobookPackageError("content_upload.unmatched_subtitle")
-            _validate_subtitle(subtitle)
             subtitle_by_audio[audio_path] = subtitle
+
+        accepted_entries = [*audio_entries, *subtitle_by_audio.values()]
+        if metadata_entry is not None:
+            accepted_entries.append(metadata_entry)
+        if cover_entry is not None:
+            accepted_entries.append(cover_entry)
+        accepted_entries = list(
+            {entry.path: entry for entry in accepted_entries}.values()
+        )
+        accepted_size = sum(entry.size_bytes for entry in accepted_entries)
+        if accepted_size <= 0 or accepted_size > max_bytes:
+            raise AudiobookPackageError("content_upload.too_large")
+        # Fingerprint before media inspection. Every later copy must match these
+        # bytes, so a changed input cannot combine old probe facts with new audio.
+        fingerprint, identities = _fingerprint(accepted_entries)
+        for subtitle in subtitle_by_audio.values():
+            _validate_subtitle(subtitle)
 
         infos = [_inspect_audio(entry) for entry in audio_entries]
         root_metadata = _metadata(metadata_entry)
@@ -855,25 +895,25 @@ def validate_audiobook_package(
                     selected_cover_bytes = info.cover_bytes
                     break
 
-        accepted_entries = [*audio_entries, *subtitle_by_audio.values()]
-        if metadata_entry is not None:
-            accepted_entries.append(metadata_entry)
-        if cover_entry is not None:
-            accepted_entries.append(cover_entry)
-        accepted_by_path = {entry.path: entry for entry in accepted_entries}
-        accepted_entries = list(accepted_by_path.values())
-        accepted_size = sum(entry.size_bytes for entry in accepted_entries)
-        if accepted_size <= 0 or accepted_size > max_bytes:
-            raise AudiobookPackageError("content_upload.too_large")
-        fingerprint = _fingerprint(accepted_entries)
-
+        # Internal component evidence for managed publication; never a public
+        # filesystem contract or authority to import a caller-supplied hash.
+        components: dict[str, dict[str, Any]] = {}
         manifest_tracks: list[dict[str, Any]] = []
         for physical_index, (entry, info) in enumerate(
             zip(audio_entries, infos, strict=True), start=1
         ):
             extension = PurePosixPath(entry.path).suffix.casefold()
             media_rel = f"media/{physical_index:06d}{extension}"
-            _copy(entry.physical_path, work / media_rel)
+            _copy(
+                entry.physical_path, work / media_rel, expected=identities[entry.path]
+            )
+            components[media_rel] = {
+                **identities[entry.path],
+                "kind": "audio",
+                "media_type": info.media_type,
+                "duration": info.duration,
+                "codec": info.codec,
+            }
             subtitle_rel = None
             subtitle = subtitle_by_audio.get(entry.path)
             if subtitle is not None:
@@ -881,7 +921,20 @@ def validate_audiobook_package(
                 subtitle_rel = (
                     f"source-subtitles/{physical_index:06d}{subtitle_extension}"
                 )
-                _copy(subtitle.physical_path, work / subtitle_rel)
+                _copy(
+                    subtitle.physical_path,
+                    work / subtitle_rel,
+                    expected=identities[subtitle.path],
+                )
+                components[subtitle_rel] = {
+                    **identities[subtitle.path],
+                    "kind": "subtitle",
+                    "media_type": {
+                        ".srt": "application/x-subrip",
+                        ".vtt": "text/vtt",
+                        ".lrc": "text/plain",
+                    }[subtitle_extension],
+                }
             logical_parts = info.chapters or (
                 {
                     "title": _safe_text(PurePosixPath(entry.path).stem, max_length=200)
@@ -910,10 +963,44 @@ def validate_audiobook_package(
         if selected_cover_extension:
             cover_rel = f"cover/cover{selected_cover_extension}"
             if selected_cover_source is not None:
-                _copy(selected_cover_source, work / cover_rel)
+                _copy(
+                    selected_cover_source,
+                    work / cover_rel,
+                    expected=identities[cover_entry.path],
+                )
             elif selected_cover_bytes is not None:
                 (work / cover_rel).parent.mkdir(parents=True, exist_ok=True)
                 (work / cover_rel).write_bytes(selected_cover_bytes)
+            cover_identity = (
+                identities[cover_entry.path]
+                if cover_entry is not None
+                else {
+                    "sha256": hashlib.sha256(selected_cover_bytes).hexdigest(),
+                    "size_bytes": len(selected_cover_bytes),
+                }
+            )
+            components[cover_rel] = {
+                **cover_identity,
+                "kind": "cover",
+                "embedded": cover_entry is None,
+                "media_type": {
+                    ".jpg": "image/jpeg",
+                    ".png": "image/png",
+                    ".webp": "image/webp",
+                }[selected_cover_extension],
+            }
+        if metadata_entry is not None:
+            metadata_rel = "source-metadata/metadata.json"
+            _copy(
+                metadata_entry.physical_path,
+                work / metadata_rel,
+                expected=identities[metadata_entry.path],
+            )
+            components[metadata_rel] = {
+                **identities[metadata_entry.path],
+                "kind": "metadata",
+                "media_type": "application/json",
+            }
 
         manifest = {
             "version": _MANIFEST_VERSION,
@@ -928,11 +1015,14 @@ def validate_audiobook_package(
             "accepted_size_bytes": accepted_size,
             "physical_audio_count": len(audio_entries),
             "tracks": manifest_tracks,
+            "components": components,
         }
-        (work / "manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
-        )
+        encoded_manifest = json.dumps(
+            manifest, ensure_ascii=False, separators=(",", ":")
+        ).encode("utf-8")
+        if len(encoded_manifest) > 8 * 1024 * 1024:
+            raise AudiobookPackageError("content_upload.invalid_audiobook_package")
+        (work / "manifest.json").write_bytes(encoded_manifest)
         shutil.rmtree(work / ".source", ignore_errors=True)
         (work / ".embedded-cover").unlink(missing_ok=True)
         return AudiobookPackageValidationResult(
@@ -945,6 +1035,8 @@ def validate_audiobook_package(
                 description=description,
                 track_count=len(manifest_tracks),
                 physical_audio_count=len(audio_entries),
+                manifest_sha256=hashlib.sha256(encoded_manifest).hexdigest(),
+                manifest_size=len(encoded_manifest),
             )
         )
     except AudiobookPackageError as exc:

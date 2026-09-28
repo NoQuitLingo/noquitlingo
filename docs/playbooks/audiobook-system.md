@@ -56,6 +56,40 @@ Related contracts:
   survives source changes. Client-computed SHA-256 identifies only the downloaded
   local file; do not present it as verification of a transcription provider's input.
 
+## Managed file preparation (runtime cutover pending)
+
+`audiobook_import.py` and `delivery_manifest.py` prepare immutable accepted-package
+publications. The existing bounded upload validator remains the codec, protection,
+subtitle matching, natural-order and M4B chapter authority; it now fingerprints
+accepted inputs before inspection and verifies each copied component against
+those bytes. Its small result binds the completed manifest by digest/size. A
+metadata-only step attaches the resolved stable book ID without re-probing media.
+
+The managed publication retains accepted audio, original supplied subtitles,
+selected cover, supplied metadata and one bounded directory. The ZIP is an intake
+wrapper, not another permanent audio archive. Original audio and playback share
+the same object; M4B logical chapters retain clipping times and refer to one
+physical recording, never separate chapter files. Extracted embedded covers are
+explicitly distinguished from supplied bytes in package-size evidence. Worker
+metadata is bounded to 8 MiB for the existing 2,048-media/4,096-track limits;
+private component paths/hashes are not public API fields.
+
+The shared component owner verifies receipts before the complete publication can
+activate. Item-locked SQL activation preserves local track/source IDs, rejects
+unreviewed ordinal/recording/clipping changes, and commits with typed maps and
+private inclusion. Typed audio reads bind both the item's accepted-package
+fingerprint and its indexed unit revision. Historical/operator migration must
+use frozen identity evidence, not reinterpret old ordering with a new upload.
+
+SQLite/PostgreSQL and local/deterministic-S3 tests cover exact bytes after deleting
+preparation inputs, replay, private withdrawal, rollback, stale revisions and
+last-reference retirement. Generated MP3/AAC/M4B fixtures also exercise real
+validation; multi-chapter publication keeps one recording. These are service
+boundaries, **not the upload/player cutover**. Shared workspace admission,
+lifespan/jobs, streamed product routes and normalized database transcripts remain
+implementation-plan gates. Audio delivery stays server-owned in V1, including
+when its durable bytes use S3.
+
 ## RSS Feed Lifecycle
 
 `app/services/content/audiobook/feed_module.py` owns preview, subscribe,
