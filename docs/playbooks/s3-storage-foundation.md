@@ -148,8 +148,13 @@ existing product files, assign library access or expose a new public object API.
   Reading one-shot intake now reserves the shared budget before reception;
   `DiskReservation.finish(size)` shrinks it once to measured immutable bytes.
   Its direct native preparation holds a separate 2 GiB workspace through managed
-  publication. Resumable session/Audiobook scratch accounting remains pending;
-  merely constructing this owner does not account those old paths.
+  publication. Resumable sessions reserve declared input bytes across transfer and
+  preparation. Durable offsets reduce only pending-write free-space accounting,
+  never the logical reservation; restart restores existing bytes without charging
+  a second physical copy. All retained inputs are admitted before jobs/startup
+  upload admission. A reduced budget fails closed without deleting valid input.
+  Audiobook workspaces reserve bounded expanded/copied bytes plus metadata/cover
+  overhead. Failed cleanup retains capacity; only actual deletion releases it.
 - Pass the admitted `ProcessWorkspace` into `run_in_fresh_process`. It routes
   Python/native/SQLite temporary data and cwd inside that worker, without
   changing the API process environment. Managed EPUB scratch uses explicit,

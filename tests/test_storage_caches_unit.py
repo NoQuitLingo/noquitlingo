@@ -163,6 +163,50 @@ def test_disk_reservations_include_unwritten_scratch_and_free_space(tmp_path):
     assert budget.used_bytes == 0
 
 
+def test_restore_written_intake_needs_no_second_copy_of_free_space(tmp_path):
+    budget = DiskBudget(
+        tmp_path, total_bytes=100, min_free_bytes=20, free_bytes=lambda _: 20
+    )
+    received = budget.reserve(100, written_bytes=100)
+    assert budget.used_bytes == 100
+    with pytest.raises(StorageError, match="storage.capacity_exhausted"):
+        budget.reserve(1)
+    received.release()
+    assert budget.used_bytes == budget._unwritten == 0
+
+
+def test_incremental_written_accounting_keeps_full_capacity_and_no_double_free_charge(
+    tmp_path,
+):
+    free = 200
+    budget = DiskBudget(
+        tmp_path, total_bytes=250, min_free_bytes=20, free_bytes=lambda _: free
+    )
+    session = budget.reserve(100)
+    free -= 60
+    session.account_written(60)
+    session.account_written(60)
+    assert budget.used_bytes == 100
+    workspace = budget.reserve(80)
+    with pytest.raises(StorageError, match="storage.capacity_exhausted"):
+        budget.reserve(1)
+    with pytest.raises(StorageError, match="storage.invalid_request"):
+        session.account_written(59)
+    with pytest.raises(StorageError, match="storage.invalid_request"):
+        session.account_written(101)
+    session.release()
+    workspace.release()
+    assert budget.used_bytes == budget._unwritten == 0
+
+
+@pytest.mark.parametrize("written", [-1, 101, True])
+def test_restore_rejects_invalid_written_amounts(tmp_path, written):
+    budget = DiskBudget(tmp_path, total_bytes=200, min_free_bytes=0)
+    with pytest.raises(StorageError, match="storage.invalid_request"):
+        budget.reserve(100, written_bytes=written)
+    assert budget.used_bytes == 0
+
+
 def prepared(tmp_path):
     s3, provider = fake_s3()
     store = ManagedStorage(

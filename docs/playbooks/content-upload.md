@@ -103,8 +103,13 @@ canonical state without starting another validator. Startup reconciliation can
 resume that same intent if the process stopped before task creation. Cancellation
 uses the same row lock, so it cannot remove an intake that won completion.
 App-lived per-session mutexes are weakly retained while requests wait/use them,
-not accumulated forever for completed session IDs. These HTTP admission rules
-are not a claim of exactly-once provider execution across different intakes.
+not accumulated forever for completed session IDs. Creation and completion drain
+their committed operation even if the HTTP caller cancels. An ambiguous chunk
+commit never truncates against an old offset: the next request or restart first
+reads the canonical SQL offset and removes only uncommitted surplus. Expiry waits
+for the same session mutex and rechecks the deadline before deleting input.
+These HTTP admission rules are not a claim of exactly-once provider execution
+across different intakes.
 
 Receiving sessions expire 12 hours after the last committed chunk. Active
 session discovery lets a client recover after restart; because the browser or
@@ -230,8 +235,7 @@ locks drain the prior publisher before a successor. Managed recovery resumes onl
 the original finalizing session and rechecks its durable received input; it never
 looks for a scanned publication directory. A fresh intake may reattach retained
 receipts or rebuild deleted bytes against the same item/unit IDs. This is not
-multi-process exactly-once execution. Receiving-session capacity and ambiguous
-provider-journal reconciliation remain separate requirements.
+multi-process exactly-once execution. Ambiguous provider-journal reconciliation remains a separate requirement.
 
 ## Storage and Persistence
 
@@ -289,9 +293,20 @@ One-shot reception reserves its maximum bytes before writing, shrinks to measure
 received bytes after completion, and retains that reservation until its own input
 is deleted or the App stops. Native work reserves a 2 GiB workspace separately
 from that input, sharing the materialization budget and free-space headroom. Only
-idle cache entries may be evicted; overload fails safely. These are conservative
-portable limits, not OS quotas. Session/Audiobook intake accounting remains a
-tracked cutover requirement, not covered by this Reading reservation.
+idle cache entries may be evicted; overload fails safely. Resumable sessions reserve
+their entire declared size before initialization, retain it across chunk transfer
+and preparation, and release it only after actual input deletion or App shutdown.
+Committed offsets account already-written bytes without freeing the logical
+reservation. Audiobook preparation independently admits its expanded/copied size
+plus bounded overhead. These are conservative portable limits, not OS quotas.
+
+Startup restores all durable intake reservations before scheduling jobs or opening
+upload admission. Already-written bytes do not require a second copy's free space.
+Reducing the configured budget below retained input fails startup closed; restore
+adequate capacity instead of deleting valid sessions automatically. Initialization
+failure cleans partial directories; an attempted commit with an uncertain outcome
+retains input until SQL-driven restart reconciliation. Failed deletion retains its
+reservation. Periodic orphan/provider-journal maintenance remains a separate gate.
 
 Do not directly rename managed directories or edit these rows during normal
 operation. Use the upload module so filesystem and database transitions remain

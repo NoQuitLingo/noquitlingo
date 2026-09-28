@@ -549,6 +549,7 @@ class ContentUploadModule:
     ) -> None:
         self._files = managed_files
         self._intake_reservations = {}
+        self._session_reservations = {}
         self._session_factory = session_factory
         self._store = store
         self._config = config
@@ -719,27 +720,61 @@ class ContentUploadModule:
         path = self._store.staged_path(token)
         if path in self._intake_reservations:
             return self._intake_reservations[path]
-        workspaces = self._files.workspaces
-        if workspaces is None:
+        reservation = await self._reserve_capacity(
+            size, written_bytes=size if received else 0
+        )
+        self._intake_reservations[path] = reservation
+        return reservation
+
+    async def _reserve_capacity(self, size: int, *, written_bytes: int = 0):
+        files = self._files
+        assert files is not None
+        if files.workspaces is None:
             raise StorageError("storage.materialization_unconfigured")
-        try:
-            reservation = await self._files.work.run(
-                workspaces.budget.reserve, size, discard=lambda value: value.release()
+
+        async def reserve():
+            return await files.work.run(
+                files.workspaces.budget.reserve,
+                size,
+                written_bytes=written_bytes,
+                discard=lambda value: value.release(),
             )
+
+        try:
+            return await reserve()
         except StorageError as exc:
             if (
                 exc.code != "storage.capacity_exhausted"
-                or self._files.materializations is None
+                or files.materializations is None
             ):
                 raise
-            await self._files.materializations.evict_idle()
-            reservation = await self._files.work.run(
-                workspaces.budget.reserve, size, discard=lambda value: value.release()
-            )
-        if received:
-            reservation.finish(size)
-        self._intake_reservations[path] = reservation
+            await files.materializations.evict_idle()
+            return await reserve()
+
+    async def _reserve_session(self, session_id: str, total: int, received: int = 0):
+        if self._files is None:
+            return None
+        reservation = self._session_reservations.get(session_id)
+        if reservation is None:
+            reservation = await self._reserve_capacity(total, written_bytes=received)
+            self._session_reservations[session_id] = reservation
+        else:
+            reservation.account_written(received)
         return reservation
+
+    async def _delete_session_intake(self, session_id: str) -> None:
+        async def remove():
+            await _run_blocking_to_completion(self._store.delete_session, session_id)
+            reservation = self._session_reservations.pop(session_id, None)
+            if reservation is not None:
+                reservation.release()
+
+        task = asyncio.create_task(remove())
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            await drain_task(task)
+            raise
 
     async def _receive_to_staging(self, source: Any, *, token: str) -> StagedUpload:
         reservation = await self._reserve_intake(
@@ -1017,51 +1052,28 @@ class ContentUploadModule:
         expires_at = utc_now() + timedelta(
             seconds=self._config.CONTENT_UPLOAD_SESSION_TTL_SECONDS
         )
-        initialized = False
         async with self._admission.reserve(str(user_id)):
             try:
-                await _run_blocking_to_completion(
-                    self._store.ensure_capacity,
-                    required_bytes=total_size,
-                    min_free_bytes=self._config.CONTENT_UPLOAD_MIN_FREE_BYTES,
-                )
-                await _run_blocking_to_completion(
-                    self._store.initialize_session,
-                    session_id=session_id,
-                    file_ids=file_ids,
-                )
-                initialized = True
-                async with open_async_session(self._session_factory) as db:
-                    upload_session = ContentUploadSession(
-                        id=session_id,
+                await self._reserve_session(session_id, total_size)
+                task = asyncio.create_task(
+                    self._initialize_received_session(
+                        session_id=session_id,
+                        file_ids=file_ids,
+                        normalized_files=normalized_files,
                         user_id=str(user_id),
-                        content_kind="audiobook",
                         input_kind=request.input_kind,
                         original_name=original_name,
-                        status="receiving",
-                        total_size_bytes=total_size,
-                        received_size_bytes=0,
-                        file_count=len(normalized_files),
+                        total_size=total_size,
                         expires_at=expires_at,
                     )
-                    db.add(upload_session)
-                    db.add_all(
-                        [
-                            ContentUploadSessionFile(
-                                id=file_id,
-                                session_id=session_id,
-                                ordinal=ordinal,
-                                relative_path=relative_path,
-                                size_bytes=size_bytes,
-                                received_size_bytes=0,
-                            )
-                            for ordinal, (
-                                file_id,
-                                (relative_path, size_bytes),
-                            ) in enumerate(zip(file_ids, normalized_files, strict=True))
-                        ]
-                    )
-                    await db.commit()
+                )
+                try:
+                    await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    # Drain before returning cancellation: a committed session
+                    # remains discoverable, and never loses its staging directory.
+                    await drain_task(task)
+                    raise
             except ContentUploadInsufficientStorageError as exc:
                 raise ContentUploadModuleError(
                     code="content_upload.insufficient_storage",
@@ -1069,19 +1081,19 @@ class ContentUploadModule:
                     safe_message="The server does not have enough free space for this upload.",
                     retryable=True,
                 ) from exc
-            except ContentUploadStoreError as exc:
+            except (ContentUploadStoreError, StorageError) as exc:
+                capacity = (
+                    isinstance(exc, StorageError)
+                    and exc.code == "storage.capacity_exhausted"
+                )
                 raise ContentUploadModuleError(
-                    code="content_upload.storage_failed",
-                    status_code=503,
+                    code="content_upload.insufficient_storage"
+                    if capacity
+                    else "content_upload.storage_failed",
+                    status_code=507 if capacity else 503,
                     safe_message="The audiobook upload could not be prepared. Try again.",
                     retryable=True,
                 ) from exc
-            except BaseException:
-                if initialized:
-                    await _run_blocking_to_completion(
-                        self._store.delete_session, session_id
-                    )
-                raise
 
         log_event(
             logger,
@@ -1094,6 +1106,68 @@ class ContentUploadModule:
             },
         )
         return await self.get_session(user_id=str(user_id), session_id=session_id)
+
+    async def _initialize_received_session(
+        self,
+        *,
+        session_id,
+        file_ids,
+        normalized_files,
+        user_id,
+        input_kind,
+        original_name,
+        total_size,
+        expires_at,
+    ) -> None:
+        commit_attempted = False
+        try:
+            await _run_blocking_to_completion(
+                self._store.ensure_capacity,
+                required_bytes=total_size,
+                min_free_bytes=self._config.CONTENT_UPLOAD_MIN_FREE_BYTES,
+            )
+            await _run_blocking_to_completion(
+                self._store.initialize_session, session_id=session_id, file_ids=file_ids
+            )
+            async with open_async_session(self._session_factory) as db:
+                db.add(
+                    ContentUploadSession(
+                        id=session_id,
+                        user_id=user_id,
+                        content_kind="audiobook",
+                        input_kind=input_kind,
+                        original_name=original_name,
+                        status="receiving",
+                        total_size_bytes=total_size,
+                        received_size_bytes=0,
+                        file_count=len(normalized_files),
+                        expires_at=expires_at,
+                    )
+                )
+                db.add_all(
+                    [
+                        ContentUploadSessionFile(
+                            id=file_id,
+                            session_id=session_id,
+                            ordinal=ordinal,
+                            relative_path=relative_path,
+                            size_bytes=size_bytes,
+                            received_size_bytes=0,
+                        )
+                        for ordinal, (
+                            file_id,
+                            (relative_path, size_bytes),
+                        ) in enumerate(zip(file_ids, normalized_files, strict=True))
+                    ]
+                )
+                commit_attempted = True
+                await db.commit()
+        except BaseException:
+            if not commit_attempted:
+                await self._delete_session_intake(session_id)
+            # Once COMMIT is attempted, preserve bytes and reservation even if
+            # its acknowledgement is lost. SQL-driven recovery reconciles them.
+            raise
 
     async def get_session(
         self, *, user_id: str, session_id: str
@@ -1217,10 +1291,10 @@ class ContentUploadModule:
                 status_value = upload_session.status
                 expected_offset = int(upload_file.received_size_bytes)
                 declared_size = int(upload_file.size_bytes)
+                total_size = int(upload_session.total_size_bytes)
+                received_size = int(upload_session.received_size_bytes)
             if expired:
-                await _run_blocking_to_completion(
-                    self._store.delete_session, str(session_id)
-                )
+                await self._delete_session_intake(str(session_id))
                 raise ContentUploadModuleError(
                     code="content_upload.session_expired",
                     status_code=410,
@@ -1251,6 +1325,9 @@ class ContentUploadModule:
                 session_id=str(session_id), file_id=str(file_id)
             )
             try:
+                reservation = await self._reserve_session(
+                    str(session_id), total_size, received_size
+                )
                 physical_size = await asyncio.to_thread(lambda: path.stat().st_size)
                 if physical_size > expected_offset:
                     await _run_blocking_to_completion(
@@ -1278,10 +1355,16 @@ class ContentUploadModule:
                     safe_message="The server does not have enough free space for this upload.",
                     retryable=True,
                 ) from exc
-            except (OSError, ContentUploadStoreError) as exc:
+            except (OSError, ContentUploadStoreError, StorageError) as exc:
+                capacity = (
+                    isinstance(exc, StorageError)
+                    and exc.code == "storage.capacity_exhausted"
+                )
                 raise ContentUploadModuleError(
-                    code="content_upload.storage_failed",
-                    status_code=503,
+                    code="content_upload.insufficient_storage"
+                    if capacity
+                    else "content_upload.storage_failed",
+                    status_code=507 if capacity else 503,
                     safe_message="The audiobook chunk could not be stored. Try again.",
                     retryable=True,
                 ) from exc
@@ -1336,13 +1419,12 @@ class ContentUploadModule:
                         safe_params={"expected_offset": expected_offset},
                     )
             except BaseException:
-                await _run_blocking_to_completion(
-                    self._store.truncate_session_file,
-                    session_id=str(session_id),
-                    file_id=str(file_id),
-                    size_bytes=expected_offset,
-                )
+                # COMMIT may have succeeded without an acknowledgement. Never
+                # truncate against the old offset here. The next request/restart
+                # reads SQL again and removes only bytes beyond its durable offset.
                 raise
+            if reservation is not None:
+                reservation.account_written(received_size + len(payload))
 
             log_event(
                 logger,
@@ -1365,6 +1447,20 @@ class ContentUploadModule:
             )
 
     async def complete_session(
+        self, *, user_id: str, session_id: str
+    ) -> ContentUploadSessionResponse:
+        task = asyncio.create_task(
+            self._complete_received_session(user_id=user_id, session_id=session_id)
+        )
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            # A disappearing HTTP caller must not strand the committed winner
+            # between finalizing admission and scheduling its one logical job.
+            await drain_task(task)
+            raise
+
+    async def _complete_received_session(
         self, *, user_id: str, session_id: str
     ) -> ContentUploadSessionResponse:
         lock = self._session_mutation_locks.setdefault(str(session_id), asyncio.Lock())
@@ -1426,9 +1522,7 @@ class ContentUploadModule:
                         safe_message="This upload cannot be completed.",
                     )
         if expired:
-            await _run_blocking_to_completion(
-                self._store.delete_session, str(session_id)
-            )
+            await self._delete_session_intake(str(session_id))
             raise ContentUploadModuleError(
                 code="content_upload.session_expired",
                 status_code=410,
@@ -1468,7 +1562,7 @@ class ContentUploadModule:
                         status_code=409,
                         safe_message="This upload can no longer be canceled.",
                     )
-        await _run_blocking_to_completion(self._store.delete_session, str(session_id))
+        await self._delete_session_intake(str(session_id))
         return await self.get_session(user_id=str(user_id), session_id=str(session_id))
 
     async def get(
@@ -1571,6 +1665,40 @@ class ContentUploadModule:
                     )
                 ).all()
             )
+        if self._files is not None:
+            # Restore all durable input capacity before scheduling any preparation
+            # or accepting new HTTP transfers. A reduced budget fails startup
+            # closed rather than deleting valid received input to make room.
+            await self._expire_overdue_sessions()
+            async with open_async_session(self._session_factory) as db:
+                received_sessions = list(
+                    (
+                        await db.execute(
+                            select(
+                                ContentUploadSession.id,
+                                ContentUploadSession.total_size_bytes,
+                                ContentUploadSession.received_size_bytes,
+                            ).where(
+                                ContentUploadSession.status.in_(
+                                    ("receiving", "finalizing")
+                                )
+                            )
+                        )
+                    ).all()
+                )
+            for received in received_sessions:
+                await self._reserve_session(
+                    str(received.id),
+                    int(received.total_size_bytes),
+                    int(received.received_size_bytes),
+                )
+            for row in rows:
+                if row.content_kind == "reading" and row.status != "removing":
+                    await self._reserve_intake(
+                        str(row.processing_id or row.id),
+                        int(row.size_bytes),
+                        received=True,
+                    )
         owned_asset_ids = {str(row.id) for row in rows} | {
             str(row.processing_id) for row in rows if row.processing_id is not None
         }
@@ -1682,9 +1810,7 @@ class ContentUploadModule:
                         stored.error_retryable = False
                         stored.updated_at = utc_now()
                         await db.commit()
-                await _run_blocking_to_completion(
-                    self._store.delete_session, session_id
-                )
+                await self._delete_session_intake(session_id)
                 active_ids.discard(session_id)
                 continue
 
@@ -1717,9 +1843,7 @@ class ContentUploadModule:
                     "content_upload.storage_failed",
                     retryable=True,
                 )
-                await _run_blocking_to_completion(
-                    self._store.delete_session, session_id
-                )
+                await self._delete_session_intake(session_id)
                 active_ids.discard(session_id)
                 continue
             if upload_session.status == "finalizing":
@@ -1727,9 +1851,7 @@ class ContentUploadModule:
 
         physical_ids = await asyncio.to_thread(self._store.session_ids)
         for stale_session_id in physical_ids - active_ids:
-            await _run_blocking_to_completion(
-                self._store.delete_session, stale_session_id
-            )
+            await self._delete_session_intake(stale_session_id)
         return scheduled
 
     async def _resume_pending_asset(self, row: Any) -> bool:
@@ -1949,9 +2071,10 @@ class ContentUploadModule:
         try:
             await self._tasks.cancel_all()
         finally:
-            for reservation in self._intake_reservations.values():
-                reservation.release()
-            self._intake_reservations.clear()
+            for reservations in (self._intake_reservations, self._session_reservations):
+                for reservation in reservations.values():
+                    reservation.release()
+                reservations.clear()
 
     async def remove_asset(self, *, asset_id: str) -> ContentUploadRemovalResponse:
         retained_claims = await self._begin_removal(str(asset_id))
@@ -2128,9 +2251,7 @@ class ContentUploadModule:
                     # A replay of a joined intake is not a new validator or a
                     # fresh inclusion, even after another intake became owner.
                     await self._link_session(str(session_id), str(previous.id))
-                    await _run_blocking_to_completion(
-                        self._store.delete_session, str(session_id)
-                    )
+                    await self._delete_session_intake(str(session_id))
                     return
 
             files = [
@@ -2147,6 +2268,10 @@ class ContentUploadModule:
             ]
             started_at = time.monotonic()
             if self._files is not None:
+                received_size = sum(item.size_bytes for item in files)
+                await self._reserve_session(
+                    str(session_id), received_size, received_size
+                )
                 work_dir, result = await self._prepare_managed_audiobook(
                     files, input_kind, workspace_scope
                 )
@@ -2274,9 +2399,7 @@ class ContentUploadModule:
                     await _invalidate_content_users([session_user_id])
                 await self._link_session(str(session_id), outcome.claim_id)
 
-            await _run_blocking_to_completion(
-                self._store.delete_session, str(session_id)
-            )
+            await self._delete_session_intake(str(session_id))
             log_event(
                 logger,
                 "content.upload.session_completed",
@@ -2356,9 +2479,7 @@ class ContentUploadModule:
                     "canceled",
                     "expired",
                 }:
-                    await _run_blocking_to_completion(
-                        self._store.delete_session, str(session_id)
-                    )
+                    await self._delete_session_intake(str(session_id))
             finally:
                 try:
                     await workspace_scope.aclose()
@@ -4160,30 +4281,46 @@ class ContentUploadModule:
     async def _expire_overdue_sessions(
         self, *, user_id: str | None = None, session_id: str | None = None
     ) -> int:
-        now = utc_now()
         async with open_async_session(self._session_factory) as db:
             stmt = (
-                select(ContentUploadSession)
+                select(ContentUploadSession.id)
                 .where(ContentUploadSession.status == "receiving")
-                .where(ContentUploadSession.expires_at <= now)
+                .where(ContentUploadSession.expires_at <= utc_now())
             )
             if user_id is not None:
                 stmt = stmt.where(ContentUploadSession.user_id == str(user_id))
             if session_id is not None:
                 stmt = stmt.where(ContentUploadSession.id == str(session_id))
-            expired_sessions = list((await db.scalars(stmt)).all())
-            for upload_session in expired_sessions:
-                upload_session.status = "expired"
-                upload_session.error_code = "content_upload.session_expired"
-                upload_session.error_retryable = False
-                upload_session.updated_at = now
-            if expired_sessions:
-                await db.commit()
-        for upload_session in expired_sessions:
-            await _run_blocking_to_completion(
-                self._store.delete_session, str(upload_session.id)
+            candidates = list(await db.scalars(stmt))
+        expired = 0
+        for candidate in candidates:
+            lock = self._session_mutation_locks.setdefault(
+                str(candidate), asyncio.Lock()
             )
-        return len(expired_sessions)
+            async with lock:
+                async with self._write_session() as db:
+                    upload_session = await db.scalar(
+                        with_for_update_if_supported(
+                            select(ContentUploadSession).where(
+                                ContentUploadSession.id == candidate
+                            ),
+                            db,
+                        )
+                    )
+                    # A chunk/completion may have won while expiry waited. Never
+                    # delete its input based on the earlier candidate snapshot.
+                    if upload_session is None or not self._session_has_expired(
+                        upload_session
+                    ):
+                        continue
+                    upload_session.status = "expired"
+                    upload_session.error_code = "content_upload.session_expired"
+                    upload_session.error_retryable = False
+                    upload_session.updated_at = utc_now()
+                    await db.commit()
+                await self._delete_session_intake(str(candidate))
+                expired += 1
+        return expired
 
     @staticmethod
     def _session_not_found() -> ContentUploadModuleError:

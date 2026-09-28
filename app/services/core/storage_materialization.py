@@ -26,39 +26,53 @@ from app.services.core.storage_work import StorageWork, drain_task
 
 
 class DiskReservation:
-    def __init__(self, budget: DiskBudget, size: int):
+    def __init__(self, budget: DiskBudget, size: int, written_bytes: int = 0):
         self._budget = budget
         self.size = size
-        self._written = False
+        self._written_bytes = written_bytes
+        self._finished = False
         self._released = False
+
+    def account_written(self, size: int) -> None:
+        """Account monotonic durable transfer progress without releasing capacity."""
+        with self._budget._lock:
+            if (
+                self._released
+                or type(size) is not int
+                or not self._written_bytes <= size <= self.size
+            ):
+                raise StorageError("storage.invalid_request")
+            self._budget._unwritten -= size - self._written_bytes
+            self._written_bytes = size
 
     def mark_written(self) -> None:
         with self._budget._lock:
-            if not self._written and not self._released:
-                self._budget._unwritten -= self.size
-                self._written = True
+            if not self._released:
+                self._budget._unwritten -= self.size - self._written_bytes
+                self._written_bytes = self.size
+                self._finished = True
 
     def finish(self, size: int) -> None:
         """Shrink a completed intake reservation to its immutable measured bytes."""
         with self._budget._lock:
             if (
                 self._released
-                or self._written
+                or self._finished
                 or type(size) is not int
-                or not 0 <= size <= self.size
+                or not self._written_bytes <= size <= self.size
             ):
                 raise StorageError("storage.invalid_request")
-            self._budget._unwritten -= self.size
+            self._budget._unwritten -= self.size - self._written_bytes
             self._budget._used -= self.size - size
             self.size = size
-            self._written = True
+            self._written_bytes = size
+            self._finished = True
 
     def release(self) -> None:
         with self._budget._lock:
             if not self._released:
                 self._budget._used -= self.size
-                if not self._written:
-                    self._budget._unwritten -= self.size
+                self._budget._unwritten -= self.size - self._written_bytes
                 self._released = True
 
     def __enter__(self):
@@ -71,9 +85,10 @@ class DiskReservation:
 class DiskBudget:
     """Shared physical-volume allowance, including pending writes and scratch.
 
-    reserve() stats the filesystem and must run in a worker. Mark a reservation
-    written only after the complete file exists. Partial writes remain fully
-    reserved: free-space accounting is deliberately conservative during fills.
+    reserve() stats the filesystem and must run in a worker. Complete files and
+    durable session offsets may account already-written bytes; their full logical
+    capacity stays reserved. Uncommitted partial writes remain conservative.
+    Restart restores existing bytes without requiring a second copy's free space.
     """
 
     def __init__(
@@ -99,8 +114,12 @@ class DiskBudget:
         with self._lock:
             return self._used
 
-    def reserve(self, size: int) -> DiskReservation:
-        if type(size) is not int or size < 0:
+    def reserve(self, size: int, *, written_bytes: int = 0) -> DiskReservation:
+        if (
+            type(size) is not int
+            or type(written_bytes) is not int
+            or not 0 <= written_bytes <= size
+        ):
             raise StorageError("storage.invalid_request")
         with self._lock:
             try:
@@ -109,12 +128,12 @@ class DiskBudget:
                 raise StorageError("storage.local_io_failed") from None
             if (
                 size + self._used > self.total_bytes
-                or free < self.min_free_bytes + self._unwritten + size
+                or free < self.min_free_bytes + self._unwritten + size - written_bytes
             ):
                 raise StorageError("storage.capacity_exhausted", retryable=True)
             self._used += size
-            self._unwritten += size
-            return DiskReservation(self, size)
+            self._unwritten += size - written_bytes
+            return DiskReservation(self, size, written_bytes)
 
 
 @dataclass
