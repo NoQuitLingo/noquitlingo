@@ -175,8 +175,10 @@ full-path/OPF-relative/unique-basename precedence without duplicate bytes. Real
 SQLite/PostgreSQL × local/fake-S3 HTTP tests cover full-canonical projection
 parity, exact cold spans, warm reuse, original removal, HEAD and warm revocation.
 The shared budget currently rejects oversized in-process projections with safe
-503; **an incremental large-unit/shared-context alternative and qualification
-remain release gates**, not a new supported-book limit. Image transport now has
+503; **complete incremental large-unit/shared-context reader integration and
+qualification remain release gates**, not a new supported-book limit. Oversized
+Reading core has the bounded alternate lane detailed below; state and decorated
+bundle still need their integration. Image transport now has
 the alternate HTTP lane described below. Forward-only read-ahead, file-only
 consumers and real client/provider qualification are also pending; prepared
 shelf-cover delivery is implemented below. No full EPUB acceptance is claimed
@@ -241,8 +243,17 @@ work. `reading/epub_prepared_read.py` coordinates exact three-resource spooling,
 token-sized index admission, intermediate projection and a separately retained
 output workspace. Raw/index/scratch/RAM owners exit before yielding the completed
 file; partial failures and repeated cancellation drain workers before cleanup.
-Streamed account/HTTP ownership is still incomplete; this is not large-chapter
-route acceptance.
+Oversized Reading core now uses this file-backed representation through a lazy
+ASGI owner. The exact item/unit/publication is re-admitted after preparation and
+before either 200 or 304; output ownership survives final send, send failure and
+disconnect. Core uses identity encoding to avoid event-loop gzip. Small cores
+retain the existing byte-cache/model lane. Real local/fake-S3 × SQLite/PostgreSQL
+tests cover complete decoded parity, exact three-resource reads, canonical and
+legacy/book aliases, conditional withdrawal, canceled preparation, final-send
+ownership and an imported giant-sentence chapter with a 20 MiB read-RAM budget.
+Oversized state/decorated bundle, private overlay byte bounds and native/client/
+live-provider qualification remain open; this is not complete large-reader
+acceptance.
 Indexed reader bootstrap bypasses unused whole-TOC flattening when authoritative
 SQL neighbors are already present.
 

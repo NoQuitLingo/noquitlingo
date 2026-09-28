@@ -190,9 +190,9 @@ operation; do not share its live handles across threads or return them over IPC.
 
 This is not a complete large-unit reader or a new canonical format. The semantic
 projection must still preserve the codec/ContentBlock contracts, exact TOC policy,
-core versus bundle serialization and separate live account decorations. Normal
-managed chapter routes still use the bounded in-process lane until that cutover
-is complete. `epub/block_projection.py` now projects validated block spans into
+core versus bundle serialization and separate live account decorations. Small
+managed projections retain the in-process lane; oversized state/decorated bundle
+integration remains incomplete. `epub/block_projection.py` now projects validated block spans into
 bounded JSON block/paragraph-sentence arrays, retaining defaults, coercions,
 range validation, stable anchors, page renumbering and empty sentence positions.
 Giant text, individual sentences, inline attributes and array collections are
@@ -222,9 +222,19 @@ file survives preparation; raw inputs, indexes, intermediate JSON and projection
 RAM are released first. Its caller must re-admit the read and retain the output
 context through final send/304/disconnect. Local/fake-S3 and both SQL dialects
 cover byte parity, exact reads, partial failure and repeatedly canceled workers.
-Account-overlay and HTTP integration are still required; these helpers do not
-establish large-chapter route acceptance. Output/index capacity is workspace
-admission, not a new valid-content limit. When SQL indexed navigation is supplied to reader
+`reading/epub_core_response.py` now connects oversized `/reading/core` requests
+to this owner. It acquires lazily, prepares before headers, re-admits the same
+unit/publication in a fresh short SQL phase, and retains the output through final
+send, failed sends and disconnects. Conditional reads perform the same validation
+and live recheck before 304. Identity encoding avoids event-loop compression of
+giant output; the weak ETag describes decoded JSON. Small core requests keep the
+existing immutable byte-cache lane. Requested aliases remain separate from the
+canonical payload/anchor identity.
+
+Oversized `/reading/state`, decorated `/bundle`, optional account overlays and
+native/client/provider qualification remain open; core transport alone is not
+large-reader acceptance. Output/index capacity is workspace admission, not a new
+valid-content limit. When SQL indexed navigation is supplied to reader
 bootstrap, its owner skips whole-TOC flattening rather than hydrating unused
 context.
 

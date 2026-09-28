@@ -23,6 +23,7 @@ from app.services.content.core.bundle_projection import (
     build_core_bundle_payload as _build_core_bundle_payload,
 )
 from app.services.content.reading import (
+    epub_core_response,
     managed_cover_read,
     managed_epub_read,
     managed_pdf_read,
@@ -726,6 +727,7 @@ async def _read_reading_projection_source(
     collocation_anchor_index: int | None = None,
     managed_files: ManagedFiles | None = None,
     read_stack: AsyncExitStack | None = None,
+    admitted_epub_read: managed_epub_read.EpubRead | None = None,
 ) -> dict:
     parsed = parse_source_id(source_id)
     if parsed is None or parsed.source_type not in {"epub", "plain_text"}:
@@ -744,6 +746,11 @@ async def _read_reading_projection_source(
             session_factory=session_factory,
             managed_files=managed_files,
             read_stack=read_stack,
+            **(
+                {"admitted_epub_read": admitted_epub_read}
+                if admitted_epub_read is not None
+                else {}
+            ),
         )
     payload = await get_plain_text_bundle(
         db, user_id=user_id, source_id=source_id, include_sentences=include_sentences
@@ -803,6 +810,29 @@ async def get_reading_core(
     managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
     read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
 ):
+    admitted_epub_read = None
+    parsed = parse_source_id(source_id)
+    if (
+        managed_files is not None
+        and parsed is not None
+        and parsed.source_type == "epub"
+    ):
+        admitted_epub_read = await managed_epub_read.resolve_managed_epub_read(
+            db, user_id=user_id, source_id=source_id
+        )
+        if admitted_epub_read is not None and epub_core_response.needs_prepared_core(
+            admitted_epub_read
+        ):
+            await _close_content_db_session_before_file_work(db)
+            return epub_core_response.epub_core_response(
+                managed_files,
+                admitted_epub_read,
+                requested_source_id=source_id,
+                include_sentences=include_sentences,
+                if_none_match=if_none_match,
+                session_factory=session_factory,
+                user_id=user_id,
+            )
     payload = await _read_reading_projection_source(
         source_id=source_id,
         user_id=user_id,
@@ -812,6 +842,7 @@ async def get_reading_core(
         session_factory=session_factory,
         managed_files=managed_files,
         read_stack=read_stack,
+        admitted_epub_read=admitted_epub_read,
     )
     await _close_content_db_session_before_file_work(db)
 
@@ -1269,10 +1300,11 @@ async def get_article_content(
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
     managed_files: ManagedFiles | None = None,
     read_stack: AsyncExitStack | None = None,
+    admitted_epub_read: managed_epub_read.EpubRead | None = None,
 ):
     """Get full article content by source_id."""
     try:
-        managed_read = (
+        managed_read = admitted_epub_read or (
             await managed_epub_read.resolve_managed_epub_read(
                 db, user_id=user_id, source_id=source_id
             )
