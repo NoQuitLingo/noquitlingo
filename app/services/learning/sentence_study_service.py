@@ -368,6 +368,15 @@ class SentenceStudyService:
         return hashlib.md5(encoded).hexdigest()
 
     def get_collocation_cache_key(self, sentence: str) -> str:
+        return self.get_collocation_cache_key_chunks((sentence,))
+
+    def get_collocation_cache_key_chunks(self, chunks) -> str:
+        """Same cache identity for bounded decoded-text chunks; never strip here.
+
+        Bootstrap owns trimming/filtering. Direct Sentence Study preserves the
+        supplied text. JSON string escaping is character-local, so chunking does
+        not change the exact sorted compact UTF-8 JSON hashed by existing rows.
+        """
         provider = str(getattr(self.llm, "provider", "unknown") or "unknown").strip()
         model = self._get_model_signature()
         payload = {
@@ -375,15 +384,31 @@ class SentenceStudyService:
             "schema_version": COLLOCATION_CACHE_SCHEMA_VERSION,
             "prompt_version": COLLOCATION_PROMPT_VERSION,
             "model_signature": f"{provider}:{model}",
-            "sentence": sentence,
+            "sentence": None,
         }
-        encoded = json.dumps(
-            payload,
-            sort_keys=True,
-            ensure_ascii=False,
-            separators=(",", ":"),
-        ).encode()
-        return hashlib.md5(encoded).hexdigest()
+        digest = hashlib.md5()
+        digest.update(b"{")
+        for ordinal, (key, value) in enumerate(sorted(payload.items())):
+            if ordinal:
+                digest.update(b",")
+            digest.update(json.dumps(key).encode() + b":")
+            if key == "sentence":
+                digest.update(b'"')
+                for chunk in chunks:
+                    for offset in range(0, len(chunk), 16384):
+                        encoded = json.dumps(
+                            chunk[offset : offset + 16384], ensure_ascii=False
+                        )[1:-1].encode("utf-8")
+                        digest.update(encoded)
+                digest.update(b'"')
+            else:
+                digest.update(
+                    json.dumps(
+                        value, ensure_ascii=False, separators=(",", ":")
+                    ).encode()
+                )
+        digest.update(b"}")
+        return digest.hexdigest()
 
     def get_image_suitability_cache_key(self, word: str, sentence: str) -> str:
         return hashlib.md5(f"{word}|{sentence}|image_check".encode()).hexdigest()
@@ -1734,6 +1759,12 @@ class SentenceStudyService:
     # -------------------------------------------------------------------------
     # Collocation Detection
     # -------------------------------------------------------------------------
+
+    def normalize_cached_collocations(self, sentence: str, cached: Any):
+        """Pure cache-hit projection; the caller owns SQL and working-memory admission."""
+        return self._normalize_collocation_list(
+            cached, self._tokenize_sentence_words(sentence)
+        )
 
     def get_collocations_from_memory(
         self, sentence: str

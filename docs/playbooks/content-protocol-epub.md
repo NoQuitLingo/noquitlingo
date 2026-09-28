@@ -239,6 +239,15 @@ before the return. Exact page-anchor semantics remain separate from normalized
 collocation eligibility. This is a prerequisite for state, not an authorization
 snapshot or a byte bound on account data and SQL neighbor titles.
 
+`epub/sentence_window.py` selects the existing optional collocation window from
+validated paragraph spans, preserving stripped/nonblank bootstrap ordinals (not
+unfiltered wire indexes) and anchor policy. At most 24 descriptors name UTF-8
+extents in caller-owned output, so even a selected giant sentence need not become
+a Python string. Sentence Study's chunked cache-key method preserves the exact
+existing sorted compact JSON digest, including controls, Unicode and untrimmed
+direct requests. This preparation primitive does not itself authorize a request,
+load cached results, normalize collocations, or complete optional state delivery.
+
 `reading/epub_state_response.py` now uses these facts for oversized
 `/reading/state` requests without optional collocation bootstrap. Account rows
 are independently byte-admitted through `content/core/reader_sql_snapshot.py`:
