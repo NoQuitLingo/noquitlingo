@@ -26,19 +26,30 @@ MAX_CAPTURED_STDERR_BYTES = 64 * 1024
 
 
 def _natural_key(value: str) -> list[object]:
-    return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", value)]
+    return [
+        int(part) if part.isdigit() else part.lower()
+        for part in re.split(r"(\d+)", value)
+    ]
 
 
 def _normalize_entry_name(name: str) -> str:
     if any(ord(ch) < 32 for ch in name):
-        raise ComicArchiveError("Unsafe archive entry path", diagnostic_code="unsafe_entry_path")
+        raise ComicArchiveError(
+            "Unsafe archive entry path", diagnostic_code="unsafe_entry_path"
+        )
     if "\\" in name:
-        raise ComicArchiveError("Unsafe archive entry path", diagnostic_code="unsafe_entry_path")
+        raise ComicArchiveError(
+            "Unsafe archive entry path", diagnostic_code="unsafe_entry_path"
+        )
     if not name or name.startswith("/") or re.match(r"^[A-Za-z]:", name):
-        raise ComicArchiveError("Unsafe archive entry path", diagnostic_code="unsafe_entry_path")
+        raise ComicArchiveError(
+            "Unsafe archive entry path", diagnostic_code="unsafe_entry_path"
+        )
     normalized = posixpath.normpath(name)
     if normalized in {".", ""} or normalized.startswith("../") or normalized == "..":
-        raise ComicArchiveError("Unsafe archive entry path", diagnostic_code="unsafe_entry_path")
+        raise ComicArchiveError(
+            "Unsafe archive entry path", diagnostic_code="unsafe_entry_path"
+        )
     return normalized
 
 
@@ -159,7 +170,22 @@ def list_rar_pages(
             continue
         if _media_type_for_entry(normalized) is None:
             continue
-        entries.setdefault(normalized, _parse_optional_int(block.get("Size")))
+        if block.get("Encrypted") == "+":
+            raise ComicArchiveError(
+                "Encrypted comic archive", diagnostic_code="archive_encrypted"
+            )
+        if (
+            normalized in entries
+            or block.get("Symbolic Link")
+            or block.get("Hard Link")
+        ):
+            raise ComicArchiveError(
+                "Ambiguous comic page entry", diagnostic_code="unsafe_entry_path"
+            )
+        size = _parse_optional_int(block.get("Size"))
+        if size is not None and size < 0:
+            raise ComicArchiveError("Invalid comic page size")
+        entries[normalized] = size
 
     names = sorted(entries, key=_natural_key)
     if max_pages is not None and len(names) > max_pages:
@@ -197,7 +223,9 @@ def read_rar_page_bytes(
         )
     active_runner = runner or SevenZipArchiveRunner()
     data = active_runner.run_bytes(
-        [tool_command, "x", "-so", str(archive_path), normalized],
+        # Treat the selected archive name literally: neither wildcards nor a
+        # leading '-' may select another page or become a native tool option.
+        [tool_command, "x", "-so", "-spd", "--", str(archive_path), normalized],
         timeout_seconds=timeout_seconds,
         max_output_bytes=max_page_bytes,
     )

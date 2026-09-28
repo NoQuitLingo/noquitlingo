@@ -36,7 +36,13 @@ def test_list_zip_pages_filters_junk_and_natural_sorts(tmp_path):
 
 @pytest.mark.parametrize(
     "entry_name",
-    ["../secret.jpg", "/abs.jpg", "C:/abs.jpg", "folder/../../secret.jpg", "folder\\page.jpg"],
+    [
+        "../secret.jpg",
+        "/abs.jpg",
+        "C:/abs.jpg",
+        "folder/../../secret.jpg",
+        "folder\\page.jpg",
+    ],
 )
 def test_list_zip_pages_rejects_unsafe_entries(tmp_path, entry_name):
     archive = write_comic_zip_fixture(tmp_path / "bad.cbz", {entry_name: b"bad"})
@@ -65,9 +71,13 @@ def test_read_zip_page_bytes_rejects_invalid_asset_path(tmp_path):
 
 
 class FakeRunner(SevenZipArchiveRunner):
-    def __init__(self, text_output: str | None = None, byte_output: bytes = b"image-bytes"):
+    def __init__(
+        self, text_output: str | None = None, byte_output: bytes = b"image-bytes"
+    ):
         self.calls = []
-        self.text_output = text_output or """
+        self.text_output = (
+            text_output
+            or """
 Path = cover.jpg
 Folder = -
 Size = 10
@@ -80,6 +90,7 @@ Path = ../bad.jpg
 Folder = -
 Size = 30
 """
+        )
         self.byte_output = byte_output
 
     def run_text(self, args, *, timeout_seconds, max_output_bytes):
@@ -122,7 +133,15 @@ def test_read_rar_page_bytes_extracts_selected_entry(tmp_path):
 
     assert data == b"image-bytes"
     assert media_type == "image/png"
-    assert runner.calls[-1][-1] == "pages/002.png"
+    assert runner.calls[-1] == [
+        "7z",
+        "x",
+        "-so",
+        "-spd",
+        "--",
+        str(archive),
+        "pages/002.png",
+    ]
 
 
 def test_read_rar_page_bytes_rejects_unsafe_entry(tmp_path):

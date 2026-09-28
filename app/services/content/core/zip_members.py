@@ -254,6 +254,58 @@ class ZipMemberArchive:
         direct = method in {0, 8} and not (flags & ~(0x800 | 8 | 6))
         return offset, direct
 
+    def _info(self, name: str):
+        if self._zip is None:
+            raise RuntimeError("ZIP inspection is closed")
+        info = self._infos.get(_safe_name(name))
+        if info is None or info.is_dir():
+            raise ZipMemberError()
+        return info
+
+    def declared_size(self, name: str) -> int:
+        """Bounded directory claim; bytes are not verified until qualify/prepare."""
+        return self._info(name).file_size
+
+    def qualify(self, name: str) -> ZipMemberDelivery | None:
+        """Verify a direct member, without eagerly extracting alternate codecs.
+
+        None is an *unprepared* member, not permission to publish it as ready.
+        Its caller must later prepare and verify the standalone original. This
+        permits a sequential page-sized workspace rather than an expanded book.
+        """
+        info = self._info(name)
+        try:
+            offset, direct = self._extent(info)
+            if not direct:
+                return None
+            if info.compress_type == 0 and info.compress_size != info.file_size:
+                raise ZipMemberError()
+            delivery = ZipMemberDelivery(
+                method="stored" if info.compress_type == 0 else "deflate",
+                offset=offset,
+                length=info.compress_size,
+                decoded_length=info.file_size,
+                crc32=info.CRC,
+            )
+            assert self._zip is not None and self._zip.fp is not None
+            stream = self._zip.fp
+            stream.seek(offset)
+
+            def chunks():
+                remaining = info.compress_size
+                while remaining:
+                    chunk = stream.read(min(_CHUNK, remaining))
+                    if not chunk:
+                        raise ZipMemberError()
+                    remaining -= len(chunk)
+                    yield chunk
+
+            for _ in iter_zip_member_bytes(chunks(), delivery):
+                pass
+            return delivery
+        except (BadZipFile, NotImplementedError, UnicodeError, RuntimeError, EOFError):
+            raise ZipMemberError() from None
+
     def prepare(self, name: str, *, fallback_path: Path) -> ZipMemberDelivery | None:
         """Verify selected bytes; write fallback only if no direct mapping qualifies.
 
@@ -262,40 +314,13 @@ class ZipMemberArchive:
         owns its capacity reservation/publication. Corrupt/unsafe input never
         falls back; a supported alternate ZIP codec is not archive corruption.
         """
-        if self._zip is None:
-            raise RuntimeError("ZIP inspection is closed")
-        info = self._infos.get(_safe_name(name))
-        if info is None or info.is_dir():
-            raise ZipMemberError()
+        delivery = self.qualify(name)
+        if delivery is not None:
+            return delivery
+        info = self._info(name)
+        assert self._zip is not None
         owned = False
         try:
-            offset, direct = self._extent(info)
-            if direct:
-                if info.compress_type == 0 and info.compress_size != info.file_size:
-                    raise ZipMemberError()
-                delivery = ZipMemberDelivery(
-                    method="stored" if info.compress_type == 0 else "deflate",
-                    offset=offset,
-                    length=info.compress_size,
-                    decoded_length=info.file_size,
-                    crc32=info.CRC,
-                )
-                assert self._zip.fp is not None
-                stream = self._zip.fp
-                stream.seek(offset)
-
-                def chunks():
-                    remaining = info.compress_size
-                    while remaining:
-                        chunk = stream.read(min(_CHUNK, remaining))
-                        if not chunk:
-                            raise ZipMemberError()
-                        remaining -= len(chunk)
-                        yield chunk
-
-                for _ in iter_zip_member_bytes(chunks(), delivery):
-                    pass
-                return delivery
             with fallback_path.open("xb") as output:
                 owned = True
                 size = 0

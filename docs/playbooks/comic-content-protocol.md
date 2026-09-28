@@ -226,10 +226,34 @@ Use the actual relative import path for the caller. Do not hardcode relative `/a
 The shared import-time ZIP extent/decoder contract is documented in
 [EPUB: import-qualified image members](content-protocol-epub.md#import-qualified-image-members).
 It supports exact stored/deflate page mappings and bounded prepared-file fallback
-for already-supported alternate ZIP codecs. RAR/CBR still uses the existing
-bounded 7-Zip owner. This infrastructure does not independently switch current
-Comic imports or assets; activation must bind every opaque `pages/{index}` to the
-complete source revision and preserve original image fidelity for OCR.
+for already-supported alternate ZIP codecs. `qualify` can record an unprepared
+fallback without extracting it; only `prepare` verifies its standalone bytes.
+An unprepared member is never an activatable page.
+
+`content/comic/comic_import.py` now owns targeted candidate building, component
+publication and item-locked index activation. The bounded candidate worker keeps
+existing natural/spine ordering, metadata, IDs and opaque `pages/{index}` paths.
+It validates ZIP directory/extent limits before metadata reads and rejects a
+non-RAR container disguised as CBR/RAR (existing ZIP-under-CBR acceptance remains).
+No source snapshot, library scan or expanded-page directory is needed here.
+
+Publication retains the source and a path-free durable directory. Qualified ZIP
+pages reference original archive spans; alternate-codec ZIP and RAR pages are
+prepared, verified, published and removed **one original page at a time**. RAR
+uses the existing bounded 7-Zip subprocess owner, with literal selection
+(`-spd --`), existing CRC validation, size/time/output limits and no extraction
+paths derived from entry names. Ambiguous, linked or encrypted selected entries
+are rejected. Cover mappings alias the same original bytes, not another image
+set; display optimization and thumbnails remain separate. Every required page
+must have a verified receipt before the complete publication can activate.
+
+SQLite/PostgreSQL with local/deterministic-S3 tests cover replay, rollback,
+private inclusions/withdrawal, byte fidelity after removing preparation inputs,
+partial failure, cancellation cleanup and last-reference retirement. Synthetic
+RAR4 fixtures also exercise actual 7-Zip listing, literal selection and CRC errors.
+These are service boundaries, **not yet the HTTP upload/runtime cutover**:
+intake workspace admission, product readers/OCR, live providers and full native
+RAR5/platform qualification remain implementation-plan gates.
 
 ## Progress
 

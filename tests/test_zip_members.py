@@ -109,6 +109,9 @@ def test_already_supported_non_direct_codec_prepares_original_once(
     path = write_zip(tmp_path / "source.zip", method=method, descriptor=descriptor)
     output = tmp_path / "original-image"
     with ZipMemberArchive(path, limits=LIMITS) as archive:
+        assert archive.declared_size("images/中文.png") == len(IMAGE)
+        assert archive.qualify("images/中文.png") is None
+        assert not output.exists()
         assert archive.prepare("images/中文.png", fallback_path=output) is None
         assert output.read_bytes() == IMAGE
         with pytest.raises(FileExistsError):
