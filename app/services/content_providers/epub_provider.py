@@ -1731,6 +1731,24 @@ class EpubProvider(BaseContentProvider):
             metadata=metadata,
         )
 
+    def project_admitted_article(
+        self, load_result: EpubLoadResult, *, chapter_index: int
+    ) -> ContentBundle:
+        """Pure managed-reader projection; never resolve or reopen source bytes.
+
+        The caller has decoded an exact admitted chapter plus shared navigation.
+        Explicit identity prevents the legacy mutable-file fallback in projection.
+        """
+        article = load_result.articles[chapter_index]
+        if not article.get("source_item_id") or not article.get("artifact_key"):
+            raise EpubArtifactConsistencyError("Managed EPUB identity is missing")
+        return self._bundle_from_load_result(
+            load_result,
+            file_ref=load_result.filename,
+            requested_filename=load_result.filename,
+            chapter_index=chapter_index,
+        )
+
     def fetch_sync(
         self, filename: Optional[str] = None, **kwargs: Any
     ) -> ContentBundle:

@@ -142,7 +142,7 @@ SQLite/PostgreSQL × local/deterministic-S3 tests cover exact reads after deleti
 
 ### Phase 4 — Authorized reads independent of permanent local sources
 
-**Whole-object server response primitive implemented, domain route cutover pending:**
+**Whole-object server response primitive implemented, remaining domain cutovers pending:**
 `content/core/managed_byte_response.py` accepts a freshly authorized resource
 snapshot, after its SQL session is closed. It serves whole/single/suffix/open-ended
 GET/HEAD, revision-bound validators and safe 416 responses with private/no-store
@@ -163,6 +163,22 @@ engines and byte adapters, warm-cache withdrawal, stale revision denial and
 file-only cleanup. Legacy mutable sources retain their verification. OCR and
 other remaining file-only consumers, actual client/native stream qualification,
 live providers and data migration still gate complete PDF acceptance.
+
+**Managed EPUB ordinary-route cutover implemented for the bounded projection lane:**
+existing bundle, Reading core/state and image endpoints admit exact maps, close
+SQL and fetch only shared directory/package plus the requested gzip member, or
+one qualified/prepared image. They reuse the canonical codec/provider projection
+and backend personal overlays; no source/archive/full-canonical read, native seek
+index, reparse or decoded legacy core cache is used. Request-scoped reservations
+include decoding/model/serialization lifetime. Import-time image aliases retain
+full-path/OPF-relative/unique-basename precedence without duplicate bytes. Real
+SQLite/PostgreSQL × local/fake-S3 HTTP tests cover full-canonical projection
+parity, exact cold spans, warm reuse, original removal, HEAD and warm revocation.
+The shared budget currently rejects oversized in-process projections with safe
+503; **a bounded large-unit/image alternative and qualification remain release
+gates**, not a new supported-book limit. Forward-only read-ahead, non-unit aliases,
+cover owners, file-only consumers and real client/provider qualification are also
+pending. No full EPUB/Comic acceptance is claimed by this slice.
 
 - [ ] Resolve an authorized DB content/publication snapshot, close the session, then perform storage/file work. Recheck the publication where activation/derived writes require it.
 - [ ] Update Reading, Comic, PDF, and Audiobook providers/read services to consume storage-backed content/resource references instead of discovering files by path. Preserve exact active artifact/document revision checks.

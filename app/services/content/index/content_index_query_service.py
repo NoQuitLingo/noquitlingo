@@ -63,6 +63,7 @@ class IndexedEpubResource:
     chapter_index: int
     source_title: str
     chapter_title: str
+    managed_item_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -244,6 +245,7 @@ async def resolve_indexed_epub_unit_resource(
         chapter_index=unit.unit_index,
         source_title=item.title,
         chapter_title=unit.title,
+        managed_item_id=item.id if detail.get("storage_mode") == "managed" else None,
     )
 
 

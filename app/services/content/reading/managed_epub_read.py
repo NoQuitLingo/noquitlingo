@@ -1,0 +1,202 @@
+"""Exact admitted EPUB chapters/images, independent of permanent local files.
+
+SQL supplies one immutable revision's maps. Only its shared context and selected
+chapter are fetched. No canonical/source scan, parser, native seek index, repair
+or personal overlay cache lives here. Large-unit transport qualification remains
+separate from this byte-bounded in-process projection lane.
+"""
+
+from contextlib import AsyncExitStack
+from dataclasses import dataclass
+import json
+
+from pydantic import ValidationError
+
+from app.services.content.core.content_publications import (
+    ContentPublicationError,
+    ContentResourceRead,
+    resolve_content_resource,
+)
+from app.services.content.core.managed_resource_read import (
+    decoded_size,
+    read_resource_bytes,
+)
+from app.services.content.index.content_index_query_service import IndexedEpubResource
+from app.services.content.reading.epub_import_builder import MAX_RESOURCE_BYTES
+from app.services.content_providers.epub.artifact_codec import (
+    EpubArtifactCodecError,
+    artifact_article_from_payload,
+    canonical_json_bytes,
+    epub_package_from_payload,
+)
+from app.services.content_providers.epub.delivery_manifest import (
+    EpubDeliveryManifest,
+    article_descriptor,
+)
+from app.services.content_providers.epub_provider import EpubLoadResult, EpubProvider
+from app.services.core.managed_files import ManagedFiles
+from app.services.core.managed_storage import StorageError
+from app.services.core.observability import ApplicationError
+
+MAX_FRAGMENT_BYTES = 256 * 1024 * 1024  # Existing canonical fragment bound.
+
+
+def epub_error(code="content.resource.unavailable", status=503):
+    return ApplicationError(
+        code=code,
+        status_code=status,
+        safe_message="This book is unavailable. Reopen it and try again.",
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@dataclass(frozen=True)
+class EpubRead:
+    indexed: IndexedEpubResource
+    source_id: str
+    chapter: ContentResourceRead
+    package: ContentResourceRead
+    directory: ContentResourceRead
+
+
+async def resolve_epub_resource(db, *, user_id, indexed, key=None, source_id=None):
+    try:
+        resource = await resolve_content_resource(
+            db,
+            user_id=user_id,
+            item_id=indexed.managed_item_id,
+            resource_key=key,
+            source_id=source_id,
+            expected_revision=indexed.artifact_key,
+        )
+        if resource.kind != "epub":
+            raise ContentPublicationError("content.invalid_publication")
+        return resource
+    except ContentPublicationError as exc:
+        raise epub_error(
+            exc.code, 409 if exc.code == "content.revision_changed" else 404
+        ) from None
+
+
+async def resolve_epub_read(db, *, user_id, indexed, source_id):
+    chapter = await resolve_epub_resource(
+        db, user_id=user_id, indexed=indexed, source_id=source_id
+    )
+    package = await resolve_epub_resource(
+        db, user_id=user_id, indexed=indexed, key="package"
+    )
+    directory = await resolve_epub_resource(
+        db, user_id=user_id, indexed=indexed, key="resources"
+    )
+    if (
+        len({chapter.publication_id, package.publication_id, directory.publication_id})
+        != 1
+    ):
+        raise epub_error("content.revision_changed", 409)
+    return EpubRead(indexed, source_id, chapter, package, directory)
+
+
+def _json_fragment(encoded):
+    value = json.loads(encoded)
+    if not isinstance(value, dict) or canonical_json_bytes(value) != encoded:
+        raise ValueError("Invalid canonical fragment")
+    return value
+
+
+def _project(read, directory_bytes, package_bytes, article_bytes):
+    try:
+        directory = EpubDeliveryManifest.model_validate_json(directory_bytes)
+        if directory.artifact_key != read.chapter.revision:
+            raise ValueError("Revision changed")
+        package = epub_package_from_payload(_json_fragment(package_bytes))
+        article = artifact_article_from_payload(
+            _json_fragment(article_bytes), artifact_key=read.chapter.revision
+        )
+        index = read.indexed.chapter_index
+        expected = directory.articles[index]
+        if (
+            article_descriptor(
+                article, unit_model_version=expected["unit_model_version"]
+            )
+            != expected
+        ):
+            raise ValueError("Chapter identity changed")
+        article["source_item_id"] = directory.source_item_id
+        articles = tuple(
+            article if ordinal == index else descriptor
+            for ordinal, descriptor in enumerate(directory.articles)
+        )
+        result = EpubProvider().project_admitted_article(
+            EpubLoadResult(read.indexed.filename, package, articles, {}),
+            chapter_index=index,
+        )
+        if result.id != read.source_id:
+            raise ValueError("Unit identity changed")
+        return result
+    except (
+        ValidationError,
+        EpubArtifactCodecError,
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+    ):
+        raise epub_error("content.resource.integrity.failed", 502) from None
+
+
+async def epub_bundle(files: ManagedFiles, read: EpubRead, stack: AsyncExitStack):
+    if not isinstance(files, ManagedFiles):
+        raise epub_error()
+    if (
+        read.chapter.resource.delivery.kind != "gzip_member"
+        or read.package.resource.delivery.kind != "gzip_member"
+        or read.directory.resource.delivery.kind != "object"
+    ):
+        raise epub_error("content.resource.integrity.failed", 502)
+    try:
+        # Charge decoded model/projection/serialization working memory to the same
+        # App budget. The request stack retains it through HTTP response teardown.
+        # This is admission, not an unbounded per-book decoded cache.
+        size = sum(
+            decoded_size(resource)
+            for resource in (read.chapter, read.package, read.directory)
+        )
+        stack.enter_context(files.read_cache.reserve(12 * size + 128 * 1024))
+        async with AsyncExitStack() as raw:
+            directory = await raw.enter_async_context(
+                read_resource_bytes(files, read.directory, maximum=MAX_RESOURCE_BYTES)
+            )
+            package = await raw.enter_async_context(
+                read_resource_bytes(files, read.package, maximum=MAX_FRAGMENT_BYTES)
+            )
+            article = await raw.enter_async_context(
+                read_resource_bytes(files, read.chapter, maximum=MAX_FRAGMENT_BYTES)
+            )
+            return await files.work.run(_project, read, directory, package, article)
+    except StorageError as exc:
+        integrity = exc.code == "storage.integrity_failed"
+        raise epub_error(
+            "content.resource.integrity.failed"
+            if integrity
+            else "content.resource.unavailable",
+            502 if integrity else 503,
+        ) from None
+
+
+async def epub_image(files, resource, stack):
+    if not isinstance(files, ManagedFiles):
+        raise epub_error()
+    if resource.resource.role not in {"image", "cover"}:
+        raise epub_error("content.not_found", 404)
+    try:
+        return await stack.enter_async_context(
+            read_resource_bytes(files, resource, maximum=64 * 1024 * 1024)
+        )
+    except StorageError as exc:
+        integrity = exc.code == "storage.integrity_failed"
+        raise epub_error(
+            "content.resource.integrity.failed"
+            if integrity
+            else "content.resource.unavailable",
+            502 if integrity else 503,
+        ) from None

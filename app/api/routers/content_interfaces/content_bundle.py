@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 from collections.abc import Iterator
+from contextlib import AsyncExitStack
 import inspect
 import logging
 import os
@@ -15,10 +16,12 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
-from app.api.deps.content_runtime import get_managed_files
+from app.api.deps.content_runtime import get_content_read_stack, get_managed_files
 from app.services.core.managed_files import ManagedFiles
 from app.services.content.core.managed_byte_response import managed_byte_response
-from app.services.content.reading import managed_pdf_read
+from app.services.content.reading import managed_epub_read, managed_pdf_read
+from app.services.content.core.managed_resource_read import decoded_size
+from app.services.content_providers.epub.delivery_manifest import image_resource_key
 from app.api.security.auth_deps import get_current_user_id_with_access_or_refresh
 from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
 from app.models.content.content_schemas import ContentBundleResponse, SourceType
@@ -596,6 +599,7 @@ async def get_content_bundle(
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
     managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
     response: Response = None,
+    read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
 ):
     """Return normalized content bundle with learning overlays."""
     parsed = parse_source_id(source_id)
@@ -728,6 +732,8 @@ async def get_content_bundle(
             detail=f"Unsupported source_type for bundle endpoint: {parsed.source_type}",
         )
 
+    if response is not None:
+        response.headers["Cache-Control"] = "private, no-store"
     return await get_article_content(
         source_id=source_id,
         include_sentences=include_sentences,
@@ -740,6 +746,8 @@ async def get_content_bundle(
         db=db,
         session_factory=session_factory,
         release_read_session=True,
+        managed_files=managed_files,
+        read_stack=read_stack,
     )
 
 
@@ -753,6 +761,8 @@ async def _read_reading_projection_source(
     include_sentences: bool = True,
     include_collocation_bootstrap: bool = False,
     collocation_anchor_index: int | None = None,
+    managed_files: ManagedFiles | None = None,
+    read_stack: AsyncExitStack | None = None,
 ) -> dict:
     parsed = parse_source_id(source_id)
     if parsed is None or parsed.source_type not in {"epub", "plain_text"}:
@@ -769,6 +779,8 @@ async def _read_reading_projection_source(
             strict_state=state,
             release_read_session=True,
             session_factory=session_factory,
+            managed_files=managed_files,
+            read_stack=read_stack,
         )
     payload = await get_plain_text_bundle(
         db, user_id=user_id, source_id=source_id, include_sentences=include_sentences
@@ -825,6 +837,8 @@ async def get_reading_core(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
+    read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
 ):
     payload = await _read_reading_projection_source(
         source_id=source_id,
@@ -833,6 +847,8 @@ async def get_reading_core(
         state=False,
         include_sentences=include_sentences,
         session_factory=session_factory,
+        managed_files=managed_files,
+        read_stack=read_stack,
     )
     await _close_content_db_session_before_file_work(db)
 
@@ -849,7 +865,9 @@ async def get_reading_core(
     body, etag = await run_in_threadpool(serialize_core)
     headers = {
         "ETag": etag,
-        "Cache-Control": "private, no-cache",
+        "Cache-Control": "private, no-store"
+        if managed_files is not None
+        else "private, no-cache",
         "Vary": "Authorization, Accept-Encoding",
     }
     candidates = [
@@ -874,6 +892,8 @@ async def get_reading_state(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
+    read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
 ):
     response.headers["Cache-Control"] = "no-store"
     payload = await _read_reading_projection_source(
@@ -885,6 +905,8 @@ async def get_reading_state(
         include_collocation_bootstrap=include_collocation_bootstrap,
         collocation_anchor_index=collocation_anchor_index,
         session_factory=session_factory,
+        managed_files=managed_files,
+        read_stack=read_stack,
     )
     await _close_content_db_session_before_file_work(db)
     return await run_in_threadpool(project_reading_state, payload, source_id)
@@ -903,6 +925,7 @@ async def get_content_asset(
     if_none_match: str | None = Header(default=None, alias="If-None-Match"),
     if_range: str | None = Header(default=None, alias="If-Range"),
     managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
+    read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
 ):
     """Return asset bytes for a source item (image/audio dependent on provider)."""
     parsed = parse_source_id(source_id)
@@ -1131,8 +1154,42 @@ async def get_content_asset(
 
     try:
         asset_path = resolve_document_href("", path)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid EPUB asset path") from None
+
+    if managed_files is not None:
+        indexed = await content_index_query_service.resolve_indexed_epub_unit_resource(
+            db, source_id, user_id=user_id
+        )
+        if indexed is not None and indexed.managed_item_id is not None:
+            if (
+                document_revision is not None
+                and document_revision != indexed.artifact_key
+            ):
+                raise managed_epub_read.epub_error("content.revision_changed", 409)
+            resource = await managed_epub_read.resolve_epub_resource(
+                db, user_id=user_id, indexed=indexed, key=image_resource_key(asset_path)
+            )
+            await _close_content_db_session_before_file_work(db)
+            async with AsyncExitStack() as temporary:
+                payload = (
+                    b""
+                    if is_head
+                    else await managed_epub_read.epub_image(
+                        managed_files,
+                        resource,
+                        read_stack if read_stack is not None else temporary,
+                    )
+                )
+                return Response(
+                    content=payload,
+                    media_type=resource.resource.media_type,
+                    headers={
+                        "Cache-Control": "private, no-store",
+                        "Content-Length": str(decoded_size(resource)),
+                        "X-Content-Type-Options": "nosniff",
+                    },
+                )
 
     await _close_content_db_session_before_file_work(db)
     resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
@@ -1176,6 +1233,7 @@ async def head_content_asset(
     if_none_match: str | None = Header(default=None, alias="If-None-Match"),
     if_range: str | None = Header(default=None, alias="If-Range"),
     managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
+    read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
 ):
     return await get_content_asset(
         source_id,
@@ -1189,6 +1247,7 @@ async def head_content_asset(
         if_none_match=if_none_match,
         if_range=if_range,
         managed_files=managed_files,
+        read_stack=read_stack,
     )
 
 
@@ -1206,6 +1265,8 @@ async def get_article_content(
     strict_state: bool = False,
     release_read_session: bool = False,
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    managed_files: ManagedFiles | None = None,
+    read_stack: AsyncExitStack | None = None,
 ):
     """Get full article content by source_id."""
     try:
@@ -1234,27 +1295,42 @@ async def get_article_content(
 
         filename, chapter_index = parsed
 
-        await _close_content_db_session_before_file_work(db)
-        resolved = (
-            await source_subscription_service.resolve_user_accessible_epub_filename(
-                session_factory,
-                user_id=user_id,
-                item_reference=filename,
-                source_id=source_id,
+        managed_read = None
+        indexed = (
+            await content_index_query_service.resolve_indexed_epub_unit_resource(
+                db, source_id, user_id=user_id
             )
+            if managed_files is not None
+            else None
         )
-        if not resolved:
-            raise HTTPException(
-                status_code=404, detail="EPUB not found or not accessible"
+        if indexed is not None and indexed.managed_item_id is not None:
+            managed_read = await managed_epub_read.resolve_epub_read(
+                db, user_id=user_id, indexed=indexed, source_id=source_id
             )
-
-        active_artifact_key = (
-            await content_index_query_service.resolve_indexed_epub_artifact_key(
-                db,
-                user_id=user_id,
-                item_reference=filename,
+            resolved = indexed.filename
+            active_artifact_key = indexed.artifact_key
+            await _close_content_db_session_before_file_work(db)
+        else:
+            await _close_content_db_session_before_file_work(db)
+            resolved = (
+                await source_subscription_service.resolve_user_accessible_epub_filename(
+                    session_factory,
+                    user_id=user_id,
+                    item_reference=filename,
+                    source_id=source_id,
+                )
             )
-        )
+            if not resolved:
+                raise HTTPException(
+                    status_code=404, detail="EPUB not found or not accessible"
+                )
+            active_artifact_key = (
+                await content_index_query_service.resolve_indexed_epub_artifact_key(
+                    db,
+                    user_id=user_id,
+                    item_reference=filename,
+                )
+            )
         if not active_artifact_key:
             migration_blocker = await content_index_query_service.resolve_indexed_epub_migration_blocker(
                 db,
@@ -1297,14 +1373,29 @@ async def get_article_content(
         )
         if release_read_session:
             await _close_content_db_session_before_file_work(db)
-        core_cached = await _build_epub_core_bundle_payload(
-            core_cache_key=core_cache_key,
-            resolved_filename=resolved,
-            chapter_index=chapter_index,
-            include_sentences=include_sentences,
-            can_use_cache=can_use_cache,
-            expected_artifact_key=active_artifact_key,
-        )
+        if managed_read is not None:
+            # No unaccounted decoded cache: exact compressed reads share the App
+            # byte budget; request memory stays admitted through response teardown.
+            async with AsyncExitStack() as temporary:
+                bundle = await managed_epub_read.epub_bundle(
+                    managed_files,
+                    managed_read,
+                    read_stack if read_stack is not None else temporary,
+                )
+                core_cached = await managed_files.work.run(
+                    _build_core_bundle_payload,
+                    bundle,
+                    include_sentences=include_sentences,
+                )
+        else:
+            core_cached = await _build_epub_core_bundle_payload(
+                core_cache_key=core_cache_key,
+                resolved_filename=resolved,
+                chapter_index=chapter_index,
+                include_sentences=include_sentences,
+                can_use_cache=can_use_cache,
+                expected_artifact_key=active_artifact_key,
+            )
 
         result = dict(core_cached)
 

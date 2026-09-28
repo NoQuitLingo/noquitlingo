@@ -161,6 +161,7 @@ def build_epub_import_candidate(
         resources = EpubDeliveryManifest(
             artifact_key=artifact.artifact_key,
             source_item_id=artifact.source_item_id,
+            opf_dir=package.opf_dir,
             articles=tuple(
                 article_descriptor(
                     article, unit_model_version=artifact.unit_model_version

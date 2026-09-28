@@ -116,9 +116,29 @@ Callers should not access private EPUB internals outside the provider:
   replacement leaves the active publication and learning references intact.
   Publisher scope cleanup drains cancellation and releases preparation references;
   typed domain references retain successfully activated bytes.
-- These service owners do not independently switch live uploads/readers.
-  Workspace admission, upload-job/lifespan wiring, ordinary remote routes,
-  oversized response handling and old-sidecar retirement remain gates in the
+- Reading intake now connects this pipeline to the App-owned runtime and a
+  targeted atomic publication; it no longer writes a scanner-serving copy.
+  `reading/managed_epub_read.py` connects managed publications to the existing
+  bundle, Reading core/state and image routes. Every request resolves live SQL
+  membership and exact maps before byte work, including warm/conditional reads.
+  Ordinary chapters fetch only directory, package and selected member, never the
+  source, whole canonical, parse report or native seek index. Raw immutable bytes
+  share the App cache; decoded models are not retained in the old core cache.
+- Managed projection reuses `EpubProvider.project_admitted_article` and the
+  canonical codec. An explicit admitted identity prevents mutable-file fallback.
+  Personal overlays stay backend-owned. Exact source IDs, block/sentence anchors,
+  TOC and decoded core are parity-tested against full canonical projection.
+- Image publication freezes full-path, OPF-relative and unique-basename aliases
+  against the same qualified extent/object, preserving existing resolution
+  precedence without another byte copy. Managed image GET reads only the selected
+  member/prepared original; HEAD uses admitted lengths with no byte fetch.
+- Decoded byte/model/serialization reservations stay alive through response
+  teardown via the request read stack. Capacity failure is a safe 503, not a new
+  corrupt/unsupported-book category. The current in-process lane still requires
+  oversized-unit/image qualification and a bounded alternative before release;
+  it must not silently reduce previously supported logical chapter sizes.
+  Forward-only read-ahead, complete alias/cover-owner cutover, file-only consumers
+  and legacy-sidecar retirement also remain gates in the
   [implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md).
 
 ### Import-qualified image members
@@ -136,9 +156,10 @@ Qualified members leave no extracted original. Already-supported alternate ZIP
 codecs use a bounded, newly owned prepared file instead; corrupt input never
 falls back. The caller owns scratch reservation, image/domain validation and
 managed publication. No archive name becomes a filesystem destination. These
-primitives now feed the targeted EPUB candidate owner; live image routes and
-upload orchestration are not switched yet. RAR preparation stays with the
-existing Comic archive owner.
+primitives feed the targeted EPUB candidate owner and managed Reading image
+routes. Import-managed originals never require a whole archive download to serve
+one qualified image. Remaining legacy images retain snapshot checks. RAR
+preparation stays with the existing Comic archive owner.
 
 ### Indexed-gzip access sidecars
 

@@ -36,6 +36,8 @@ from app.services.content.reading.epub_import_builder import (
 from app.services.content_providers.epub.artifact_pack import EpubPackedArtifactMap
 from app.services.content_providers.epub.delivery_manifest import (
     EpubDeliveryManifest,
+    image_aliases,
+    image_resource_key,
     prepared_image_name,
 )
 from app.services.core.managed_files import ManagedFiles
@@ -259,6 +261,13 @@ async def publish_epub_candidate(
             if image.key == context.cover_key:
                 resources.append(
                     resource.model_copy(update={"key": "cover", "role": "cover"})
+                )
+        by_key = {resource.key: resource for resource in resources}
+        for path, target_key in image_aliases(context.images, context.opf_dir).items():
+            alias_key = image_resource_key(path)
+            if alias_key not in by_key:
+                resources.append(
+                    by_key[target_key].model_copy(update={"key": alias_key})
                 )
         spec = ContentPublicationSpec(
             kind="epub",

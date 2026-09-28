@@ -6,6 +6,7 @@ Articles here are lightweight navigation descriptors, not another chapter copy.
 
 import copy
 import hashlib
+import posixpath
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -40,6 +41,27 @@ def image_resource_key(path: str) -> str:
     # Preserve full logical Unicode paths, without using them as a provider key,
     # filesystem destination or public permission. Same basenames stay distinct.
     return "images/" + hashlib.sha256(path.encode("utf-8")).hexdigest()
+
+
+def image_aliases(images, opf_dir: str):
+    """Freeze the existing full-path, OPF-relative, unique-basename lookup order.
+
+    Aliases name the same qualified extent/object, never duplicate image bytes.
+    Compute once at import so image requests need no archive or shared-context IO.
+    """
+    exact = {image.path: image.key for image in images}
+    aliases = dict(exact)
+    for image in images:
+        if opf_dir and image.path.startswith(opf_dir + "/"):
+            aliases.setdefault(image.path[len(opf_dir) + 1 :], image.key)
+    basenames = {}
+    for image in images:
+        name = posixpath.basename(image.path)
+        basenames.setdefault(name, []).append(image.key)
+    for name, matches in basenames.items():
+        if len(matches) == 1:
+            aliases.setdefault(name, matches[0])
+    return aliases
 
 
 def prepared_image_name(key: str) -> str:
@@ -81,9 +103,17 @@ class EpubDeliveryManifest(BaseModel):
     format_version: Literal[1] = 1
     artifact_key: SHA256
     source_item_id: str = Field(min_length=1, max_length=512)
+    opf_dir: str = Field(default="", max_length=65535)
     articles: tuple[dict[str, Any], ...] = Field(max_length=10000)
     images: tuple[EpubImageResource, ...] = Field(max_length=10000)
     cover_key: str | None = None
+
+    @field_validator("opf_dir")
+    @classmethod
+    def safe_opf_dir(cls, value):
+        if value and _validate_relative_path(value, "OPF directory") != value:
+            raise ValueError("non-canonical OPF directory")
+        return value
 
     @field_validator("articles")
     @classmethod
