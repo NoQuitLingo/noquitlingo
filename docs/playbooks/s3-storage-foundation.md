@@ -136,8 +136,11 @@ existing product files, assign library access or expose a new public object API.
   evicted to admit it, never another job or active lease. Cleanup drains before
   releasing capacity; failed removal retains its reservation. All preparation
   reservations stay conservatively unwritten while native work can grow.
-  Application intake and legacy domain scratch still require their direct-job
-  cutover; merely constructing this owner does not account those old paths.
+  Reading one-shot intake now reserves the shared budget before reception;
+  `DiskReservation.finish(size)` shrinks it once to measured immutable bytes.
+  Its direct native preparation holds a separate 2 GiB workspace through managed
+  publication. Resumable session/Audiobook scratch accounting remains pending;
+  merely constructing this owner does not account those old paths.
 - Pass the admitted `ProcessWorkspace` into `run_in_fresh_process`. It routes
   Python/native/SQLite temporary data and cwd inside that worker, without
   changing the API process environment. Managed EPUB scratch uses explicit,

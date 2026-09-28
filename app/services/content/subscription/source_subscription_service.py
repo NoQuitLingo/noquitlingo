@@ -285,6 +285,7 @@ async def _refresh_source_items_for_source(
         for key, item in existing_items.items()
         if key not in active_item_ids
         and item.status != "inactive"
+        and (item.detail_json or {}).get("storage_mode") != "managed"
         and not (
             source.source_type == DiscoverSourceType.READING.value
             and str(

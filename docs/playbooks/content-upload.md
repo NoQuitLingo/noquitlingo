@@ -49,9 +49,11 @@ HTTP dependencies reuse the startup module, never construct a module per request
 Until database checks and upload recovery succeed, upload routes fail closed.
 The outer lifespan stops admission and drains owned upload/native work before
 closing managed storage, including later startup failure or repeated shutdown
-cancellation. There are no import-time global upload task registries. Domain
-managed-publication and ordinary-reader cutover remain tracked in the feature
-plan; constructing this runtime alone does not switch upload bytes to S3.
+cancellation. There are no import-time global upload task registries. The runtime
+injects this same managed-file owner into Reading intake; local/S3 publication
+uses `CONTENT_STORAGE_BACKEND`. Audiobook/Comic intake and ordinary-reader cutover
+remain tracked in the feature plan. These incremental changes are not an
+independently deployable storage rollout.
 
 ## HTTP API
 
@@ -169,11 +171,19 @@ receiving -> finalizing -> linked
 map them to `validating` and `removed` respectively. A linked session follows
 its upload claim while the client polls.
 
-Managed files are recognized only at canonical managed-upload paths. Newly
-scanned managed items start as `processing`; the matching Reading or Audiobook
-indexer can privately index that state only when canonical upload provenance is
-present. Normal catalog, source-library, unit, bundle, and media reads continue
-to require an `active` item.
+Reading intake no longer publishes into a scanned folder. Its received generation
+owns a bounded native preparation job, complete managed component receipts, and
+a targeted index/publication transaction. `SourceItem.detail_json.storage_mode`
+is `managed`; legacy scans may neither overwrite nor deactivate these items.
+Originals, exact converted EPUBs, packed canonical members and image maps are
+published before Ready. Catalog/unit identities survive a later byte rebuild.
+Current pending inclusion is consumed atomically; withdrawal during preparation
+does not restore access, and an unclaimed complete publication retires its bytes.
+Ordinary product readers still require their separate managed-reference cutover.
+
+The still-legacy Audiobook path uses canonical managed-upload directories and a
+scanner-owned `processing` item with verified upload provenance. Normal catalog,
+source-library, unit, bundle, and media reads require an `active` item.
 
 The module activates a source item only after all applicable ready checks pass:
 
@@ -184,9 +194,12 @@ The module activates a source item only after all applicable ready checks pass:
 - an audiobook manifest resolves only bounded managed media, cover, subtitle,
   and derived-transcript paths and its indexed track count matches.
 
-A failed item is marked failed and its published bytes are removed from the
-shared tree. A retry is an explicit re-upload of the same file; there is no
-separate retry endpoint.
+A failed Reading candidate releases its component preparation references and
+workspace without replacing a previous active publication. Partial provider
+publication is a terminal upload failure, not an automatic retry queue. An
+explicit new upload can reuse retained bytes or rebuild deleted bytes against
+the same domain IDs. The legacy Audiobook path still removes failed published
+bytes from its shared tree. There is no separate upload-retry endpoint.
 
 Reading assigns a unique `processing_id` when received bytes win a new attempt.
 An explicit re-upload of a failed asset preserves the asset/claim identities but
@@ -204,14 +217,14 @@ fence alone is not an exactly-once storage guarantee.
 
 ## Storage and Persistence
 
-Owned filesystem layout:
+Reading durable bytes are managed local objects or immutable S3 receipts. Local
+preparation is temporary, not readiness or inventory. The remaining Audiobook
+layout is transitional:
 
 ```text
 CONTENT_ROOT/
-├── library/books/managed-uploads/
-│   └── <digest-prefix>/<digest>/
-│       ├── content.epub | content.pdf | content.mobi | content.azw | content.azw3
-│       └── metadata.opf
+├── .managed-objects/   # local immutable objects; S3 receipts live in SQL
+├── .managed-work/      # bounded leased preparation and file-only read cache
 ├── library/audiobooks/managed-uploads/
 │   └── <asset-prefix>/<asset-id>/
 │       ├── manifest.json
@@ -226,10 +239,10 @@ CONTENT_ROOT/
     └── removed/
 ```
 
-Client filenames are never used as publication paths. Reading `metadata.opf`
-and audiobook `manifest.json` are backend-generated and contain bounded public
-metadata plus deterministic managed identity. Do not put uploader IDs or
-private original names into the shared tree or `SourceItem.detail_json`.
+Client filenames are never used as publication paths. Reading preparation uses
+generated logical aliases and non-private fallback titles. Audiobook
+`manifest.json` is backend-generated. Do not put uploader IDs or private original
+names into shared publications or `SourceItem.detail_json`.
 
 Persistence is split deliberately:
 
@@ -246,16 +259,21 @@ Provider/validation/index waits never cross this transaction. Domain identity an
 pending-intent conversion is Alembic `d7a0b3c5e869` / Desktop ledger 15; existing
 claims start with no pending intent and existing entries/history remain intact.
 
-`ContentUploadModule` depends on the `ContentUploadStore` interface in
-`app/services/content/upload/store.py`. The only production adapter today is
-`FilesystemContentUploadStore`, selected by `get_default_content_upload_store`.
-The interface deliberately includes local staging/materialization paths because
-bounded validators and the current Reading/Audiobook indexers consume local
-files. Domain differences stay behind the small adapters in
-`app/services/content/upload/adapters.py`. A future OSS/S3 adapter must own local
-materialization plus durable object lifecycle behind the same store interface;
-do not add provider branches to routers or claim remote publication works before
-scanner/indexing integration is complete.
+`ContentUploadModule` uses `ContentUploadStore` for reception and legacy session
+staging; `ManagedFiles` owns new Reading durable bytes and receipt/reference
+lifecycle. Do not add provider branches to routers. `reading_preparation.py`
+runs validation/conversion and exact candidate construction in one fresh bounded
+worker. It keeps originals and the exact converted EPUB, not another persistent
+conversion cache; neither a library-wide refresh nor a second semantic parse is
+part of activation.
+
+One-shot reception reserves its maximum bytes before writing, shrinks to measured
+received bytes after completion, and retains that reservation until its own input
+is deleted or the App stops. Native work reserves a 2 GiB workspace separately
+from that input, sharing the materialization budget and free-space headroom. Only
+idle cache entries may be evicted; overload fails safely. These are conservative
+portable limits, not OS quotas. Session/Audiobook intake accounting remains a
+tracked cutover requirement, not covered by this Reading reservation.
 
 Do not directly rename managed directories or edit these rows during normal
 operation. Use the upload module so filesystem and database transitions remain
@@ -431,10 +449,13 @@ Product errors must remain stable and safe. Do not return `str(exc)`.
 
 ## Backup and Restore
 
-Final files are durable data under
-`CONTENT_ROOT/library/{books,audiobooks}/managed-uploads`. Upload/session rows are
-in PostgreSQL (or Desktop Local SQLite). These must be backed up as one
-coordinated logical point.
+Reading durable data is in managed object receipts (local `.managed-objects` or
+S3); legacy Audiobook bytes still live under
+`CONTENT_ROOT/library/audiobooks/managed-uploads`. Historical Reading acquisition
+folders must remain until the explicit migration is qualified. Upload/session,
+publication and entry rows live in PostgreSQL (or Desktop Local SQLite). Back up
+SQL and all referenced durable objects as one coordinated logical point; temporary
+workspaces are not the backup authority.
 
 - Self-host `lumora backup` does **not** include managed upload bytes.
 - Desktop Local recovery archives do **not** include managed upload bytes.

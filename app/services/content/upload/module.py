@@ -10,6 +10,7 @@ from collections import defaultdict, deque
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -25,7 +26,30 @@ from app.config import Settings, settings
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.core.db import AsyncSessionFactory, open_async_session
 from app.db.pragmas import begin_sqlite_write
-from app.db.upsert import with_for_update_if_supported
+from app.db.upsert import insert_for_session, with_for_update_if_supported
+from app.models.content.content_publication_orm import (
+    ContentPublication,
+    ContentPublicationResource,
+)
+from app.models.core.managed_storage_orm import ManagedObject
+from app.services.content.core.content_publications import (
+    activate_content_publication,
+    prepare_content_publication,
+)
+from app.services.content.reading.epub_import_publication import publish_epub_candidate
+from app.services.content.reading.pdf_import import (
+    publish_pdf_candidate,
+    activate_managed_pdf_index,
+)
+from app.services.content.reading.reading_content_indexer import (
+    activate_managed_epub_index,
+)
+from app.services.content.upload.reading_preparation import (
+    READING_PREPARATION_BYTES,
+    prepare_reading_generation,
+)
+from app.services.core.managed_files import ManagedFiles
+from app.services.core.managed_storage import FileIdentity, StorageError
 from app.services.content.core.library_entries import (
     include_verified_item,
     lock_imported_item,
@@ -387,6 +411,18 @@ class _SessionProjection:
     upload: _UploadProjection | None
 
 
+@dataclass(frozen=True)
+class _ReadingTarget:
+    item_db_id: int
+    item_id: str
+    epub_item_id: str
+    filename: str
+    format_name: str
+    identity: FileIdentity
+    previous_artifact: str | None
+    previous_index: str | None
+
+
 ValidationRunner = Callable[[Path, str], Awaitable[UploadValidationResult]]
 AudiobookValidationRunner = Callable[
     [list[AudiobookPackageFile], str, str, Path, int],
@@ -488,7 +524,10 @@ class ContentUploadModule:
         index_runner: IndexRunner | None = None,
         audiobook_index_runner: IndexRunner | None = None,
         schedule_background: bool = True,
+        managed_files: ManagedFiles | None = None,
     ) -> None:
+        self._files = managed_files
+        self._intake_reservations = {}
         self._session_factory = session_factory
         self._store = store
         self._config = config
@@ -588,6 +627,36 @@ class ContentUploadModule:
             claim.inclusion_pending = False
         return users
 
+    async def _managed_rebuild_needed(self, db, asset) -> bool:
+        if (
+            self._files is None
+            or asset.status != "ready"
+            or asset.content_kind != "reading"
+        ):
+            return False
+        publication = await db.scalar(
+            select(ContentPublication.id).where(
+                ContentPublication.source_item_id == asset.source_item_id,
+                ContentPublication.state == "active",
+            )
+        )
+        if publication is None:
+            return True
+        return bool(
+            await db.scalar(
+                select(ContentPublicationResource.object_id)
+                .join(
+                    ManagedObject,
+                    ManagedObject.id == ContentPublicationResource.object_id,
+                )
+                .where(
+                    ContentPublicationResource.publication_id == publication,
+                    ManagedObject.state.not_in(("ready", "retired")),
+                )
+                .limit(1)
+            )
+        )
+
     async def _include_ready_claim(self, db, asset, item, claim) -> None:
         if asset.status != "ready":
             return
@@ -598,9 +667,57 @@ class ContentUploadModule:
                 safe_message="This content is not available right now.",
                 retryable=True,
             )
-        await self._include_pending(db, asset, item, claim_id=claim.id)
+        users = await self._include_pending(db, asset, item, claim_id=claim.id)
+        if self._files is not None and users and asset.content_kind == "reading":
+            publication_id = await db.scalar(
+                select(ContentPublication.id).where(
+                    ContentPublication.source_item_id == item.id,
+                    ContentPublication.state == "active",
+                )
+            )
+            if publication_id is not None:
+                await activate_content_publication(
+                    db, item_id=item.id, publication_id=publication_id, user_id=users[0]
+                )
+
+    async def _delete_intake(self, path: Path) -> None:
+        await _run_blocking_to_completion(self._store.delete_staged, path)
+        reservation = self._intake_reservations.pop(path, None)
+        if reservation is not None:
+            reservation.release()
+
+    async def _reserve_intake(self, token: str, size: int, *, received=False):
+        if self._files is None:
+            return None
+        path = self._store.staged_path(token)
+        if path in self._intake_reservations:
+            return self._intake_reservations[path]
+        workspaces = self._files.workspaces
+        if workspaces is None:
+            raise StorageError("storage.materialization_unconfigured")
+        try:
+            reservation = await self._files.work.run(
+                workspaces.budget.reserve, size, discard=lambda value: value.release()
+            )
+        except StorageError as exc:
+            if (
+                exc.code != "storage.capacity_exhausted"
+                or self._files.materializations is None
+            ):
+                raise
+            await self._files.materializations.evict_idle()
+            reservation = await self._files.work.run(
+                workspaces.budget.reserve, size, discard=lambda value: value.release()
+            )
+        if received:
+            reservation.finish(size)
+        self._intake_reservations[path] = reservation
+        return reservation
 
     async def _receive_to_staging(self, source: Any, *, token: str) -> StagedUpload:
+        reservation = await self._reserve_intake(
+            token, self._config.CONTENT_UPLOAD_MAX_BYTES
+        )
         task = asyncio.create_task(
             asyncio.to_thread(
                 self._store.receive,
@@ -611,17 +728,21 @@ class ContentUploadModule:
             )
         )
         try:
-            return await asyncio.shield(task)
+            result = await asyncio.shield(task)
+            if reservation is not None:
+                reservation.finish(result.size_bytes)
+            return result
         except asyncio.CancelledError:
             try:
-                result = await drain_task(task)
+                await drain_task(task)
             except Exception:
-                raise asyncio.CancelledError from None
+                pass
             await drain_task(
-                asyncio.create_task(
-                    _run_blocking_to_completion(self._store.delete_staged, result.path)
-                )
+                asyncio.create_task(self._delete_intake(self._store.staged_path(token)))
             )
+            raise
+        except BaseException:
+            await self._delete_intake(self._store.staged_path(token))
             raise
 
     async def accept(self, *, user_id: str, upload: Any) -> ContentUploadResponse:
@@ -663,6 +784,8 @@ class ContentUploadModule:
 
         candidate_asset_id = str(uuid4())
         staged_path: Path | None = None
+        claim_task = None
+        outcome = None
         async with self._admission.reserve(str(user_id)):
             try:
                 staged = await self._receive_to_staging(
@@ -670,14 +793,27 @@ class ContentUploadModule:
                     token=candidate_asset_id,
                 )
                 staged_path = staged.path
-                outcome = await self._claim_received(
-                    user_id=str(user_id),
-                    candidate_asset_id=candidate_asset_id,
-                    sha256=staged.sha256,
-                    size_bytes=staged.size_bytes,
-                    format_name=format_name,
-                    original_filename=original_filename,
+                claim_task = asyncio.create_task(
+                    self._claim_received(
+                        user_id=str(user_id),
+                        candidate_asset_id=candidate_asset_id,
+                        sha256=staged.sha256,
+                        size_bytes=staged.size_bytes,
+                        format_name=format_name,
+                        original_filename=original_filename,
+                    )
                 )
+                try:
+                    outcome = await asyncio.shield(claim_task)
+                except asyncio.CancelledError:
+                    outcome = await drain_task(claim_task)
+                    if outcome.should_process:
+                        self._schedule(
+                            outcome.asset_id,
+                            processing_id=outcome.processing_id,
+                            after_current=True,
+                        )
+                    raise
             except ContentUploadTooLargeError as exc:
                 raise ContentUploadModuleError(
                     code="content_upload.too_large",
@@ -697,25 +833,32 @@ class ContentUploadModule:
                     safe_message="The server does not have enough free space for this upload.",
                     retryable=True,
                 ) from exc
-            except ContentUploadStoreError as exc:
+            except (ContentUploadStoreError, StorageError) as exc:
+                capacity = (
+                    isinstance(exc, StorageError)
+                    and exc.code == "storage.capacity_exhausted"
+                )
                 raise ContentUploadModuleError(
-                    code="content_upload.storage_failed",
-                    status_code=503,
+                    code="content_upload.insufficient_storage"
+                    if capacity
+                    else "content_upload.storage_failed",
+                    status_code=507 if capacity else 503,
                     safe_message="The content file could not be stored. Try again.",
                     retryable=True,
                 ) from exc
             except BaseException:
-                if staged_path is not None:
-                    await _run_blocking_to_completion(
-                        self._store.delete_staged, staged_path
-                    )
+                # An ambiguous commit may own this immutable input. Do not erase
+                # it: restart reconciles the SQL intent or later stale orphan.
+                if staged_path is not None and (
+                    claim_task is None
+                    or (outcome is not None and not outcome.should_process)
+                ):
+                    await self._delete_intake(staged_path)
                 raise
 
         if outcome.asset_status in {"removing", "removed"}:
             if staged_path is not None:
-                await _run_blocking_to_completion(
-                    self._store.delete_staged, staged_path
-                )
+                await self._delete_intake(staged_path)
             raise ContentUploadModuleError(
                 code="content_upload.removed_by_admin",
                 status_code=409,
@@ -723,7 +866,7 @@ class ContentUploadModule:
             )
 
         if outcome.reused and not outcome.should_process and staged_path is not None:
-            await _run_blocking_to_completion(self._store.delete_staged, staged_path)
+            await self._delete_intake(staged_path)
 
         if outcome.asset_status == "ready":
             await _invalidate_content_users([str(user_id)])
@@ -1564,6 +1707,34 @@ class ContentUploadModule:
             return self._schedule_removal(asset_id)
         if str(row.content_kind) == "audiobook":
             return await self._resume_pending_audiobook_asset(row)
+        if self._files is not None:
+            staged = self._store.staged_path(processing_id)
+            if not await self._file_matches_asset(
+                staged, sha256=str(row.sha256), size_bytes=int(row.size_bytes)
+            ):
+                await self._mark_failed(
+                    asset_id,
+                    "content_upload.storage_failed",
+                    retryable=True,
+                    processing_id=processing_id,
+                )
+                await self._delete_intake(staged)
+                return False
+            await self._reserve_intake(
+                processing_id, int(row.size_bytes), received=True
+            )
+            async with self._write_session() as db:
+                asset = await self._lock_asset(db, asset_id)
+                if (
+                    asset is None
+                    or asset.status not in _ACTIVE_ASSET_STATUSES
+                    or not _matches_processing(asset, processing_id)
+                ):
+                    return False
+                asset.status = "queued"
+                asset.updated_at = utc_now()
+                await db.commit()
+            return self._schedule(asset_id, processing_id=processing_id)
 
         published = self._store.find_published(
             sha256=str(row.sha256),
@@ -1674,7 +1845,12 @@ class ContentUploadModule:
         return False
 
     async def shutdown(self) -> None:
-        await self._tasks.cancel_all()
+        try:
+            await self._tasks.cancel_all()
+        finally:
+            for reservation in self._intake_reservations.values():
+                reservation.release()
+            self._intake_reservations.clear()
 
     async def remove_asset(self, *, asset_id: str) -> ContentUploadRemovalResponse:
         retained_claims = await self._begin_removal(str(asset_id))
@@ -2342,7 +2518,10 @@ class ContentUploadModule:
                         await db.flush()
                     claim.inclusion_pending = True
                     claim.updated_at = utc_now()
-                    retry_existing = not created_asset and asset.status == "failed"
+                    retry_existing = not created_asset and (
+                        asset.status == "failed"
+                        or await self._managed_rebuild_needed(db, asset)
+                    )
                     if retry_existing:
                         # This already-received, immutable staging token owns the
                         # new attempt. Never replace an earlier worker's path.
@@ -2373,6 +2552,239 @@ class ContentUploadModule:
             retryable=True,
         )
 
+    async def _managed_reading_target(self, asset_id, processing_id):
+        async with self._write_session() as db:
+            snapshot = await db.get(ContentUploadAsset, asset_id)
+            if snapshot is None:
+                return None
+            item = (
+                await lock_imported_item(db, snapshot.source_item_id)
+                if snapshot.source_item_id
+                else None
+            )
+            asset = await self._lock_asset(db, asset_id)
+            if (
+                asset is None
+                or asset.status != "validating"
+                or not _matches_processing(asset, processing_id)
+            ):
+                return None
+            if item is None:
+                await db.execute(
+                    insert_for_session(db, ContentSource)
+                    .values(
+                        source_id=BUILTIN_READING_SOURCE_ID,
+                        source_type="reading",
+                        title="Local Reading Library",
+                        status="active",
+                        detail_json={"provider": "builtin_local"},
+                    )
+                    .on_conflict_do_nothing(index_elements=[ContentSource.source_id])
+                )
+                source_id = await db.scalar(
+                    select(ContentSource.id).where(
+                        ContentSource.source_id == BUILTIN_READING_SOURCE_ID
+                    )
+                )
+                item = SourceItem(
+                    source_db_id=source_id,
+                    item_id=f"managed-{asset.id}",
+                    title="Document",
+                    item_type="book",
+                    status="processing",
+                    checksum=f"sha256:{asset.sha256}",
+                    size_bytes=asset.size_bytes,
+                    capabilities_json={"reading": "native", "sentence_study": "native"},
+                    detail_json={
+                        "local_book_id": f"managed-{asset.id}",
+                        "source_format": asset.format,
+                        "ingest_origin": "user_upload",
+                        "upload_asset_sha256": asset.sha256,
+                        "storage_mode": "managed",
+                        "index_status": "pending",
+                    },
+                )
+                db.add(item)
+                await db.flush()
+                asset.source_item_id = item.id
+            detail = dict(item.detail_json or {})
+            if (
+                item.checksum != f"sha256:{asset.sha256}"
+                or detail.get("source_format") != asset.format
+            ):
+                raise StorageError("storage.operation_conflict")
+            target = _ReadingTarget(
+                item.id,
+                item.item_id,
+                str(detail.get("indexed_epub_book_id") or item.item_id),
+                str(
+                    detail.get("epub_filename" if asset.format != "pdf" else "filename")
+                    or f"{item.item_id}.{'pdf' if asset.format == 'pdf' else 'epub'}"
+                ),
+                asset.format,
+                FileIdentity(sha256=asset.sha256, size_bytes=asset.size_bytes),
+                item.active_epub_artifact_key,
+                detail.get("index_fingerprint"),
+            )
+            # A rebuild does not hide an existing valid publication while native
+            # or provider work is running. Stable IDs/learning stay untouched.
+            if item.status != "active":
+                item.status = "processing"
+            await db.commit()
+            return target
+
+    async def _activate_managed_reading(
+        self, asset_id, processing_id, target, candidate, title
+    ):
+        async with self._write_session() as db:
+            item = await lock_imported_item(db, target.item_db_id)
+            asset = await self._lock_asset(db, asset_id)
+            if (
+                asset is None
+                or asset.status != "publishing"
+                or asset.source_item_id != item.id
+                or not _matches_processing(asset, processing_id)
+            ):
+                return False
+            if candidate.spec.kind == "pdf":
+                await activate_managed_pdf_index(
+                    db,
+                    item_id=item.id,
+                    candidate=candidate,
+                    expected_index_fingerprint=target.previous_index,
+                )
+            else:
+                await activate_managed_epub_index(
+                    db,
+                    item_id=item.id,
+                    candidate=candidate.index,
+                    expected_artifact_key=target.previous_artifact,
+                    expected_source_checksum=f"sha256:{target.identity.sha256}",
+                    build_fingerprint=candidate.spec.build_fingerprint,
+                )
+            item.title = title
+            item.detail_json = {**(item.detail_json or {}), "storage_mode": "managed"}
+            publication_id = await prepare_content_publication(
+                db,
+                item_id=item.id,
+                operation_key=f"upload:{processing_id}",
+                spec=candidate.spec,
+            )
+            users = await self._include_pending(db, asset, item)
+            await activate_content_publication(
+                db, item_id=item.id, publication_id=publication_id, user_id=None
+            )
+            asset.status, asset.public_title = "ready", title
+            asset.error_code, asset.error_retryable = None, False
+            asset.storage_rel_path, asset.processing_started_at = None, None
+            asset.updated_at = utc_now()
+            await db.commit()
+        await _invalidate_content_users(users)
+        return True
+
+    async def _process_managed_reading(self, asset_id: str, processing_id: str) -> None:
+        files = self._files
+        assert files is not None
+        path = self._store.staged_path(processing_id)
+        interrupted = False
+        try:
+            target = await self._managed_reading_target(asset_id, processing_id)
+            if target is None:
+                return
+            await self._reserve_intake(
+                processing_id, target.identity.size_bytes, received=True
+            )
+            if files.workspaces is None:
+                raise StorageError("storage.materialization_unconfigured")
+            async with files.workspaces.acquire(READING_PREPARATION_BYTES) as workspace:
+                result = await run_in_fresh_process(
+                    partial(
+                        prepare_reading_generation,
+                        identity=target.identity,
+                        format_name=target.format_name,
+                        item_id=target.item_id,
+                        epub_item_id=target.epub_item_id,
+                        filename=target.filename,
+                        converter_binary=self._config.EBOOK_CONVERT_BINARY,
+                        converter_timeout=self._config.EBOOK_CONVERT_TIMEOUT_SECONDS,
+                    ),
+                    path,
+                    workspace.root,
+                    timeout_seconds=max(
+                        _VALIDATION_TIMEOUT_SECONDS,
+                        self._config.EBOOK_CONVERT_TIMEOUT_SECONDS + 120,
+                    ),
+                    max_rss_bytes=_VALIDATION_MAX_RSS_BYTES,
+                    workspace=workspace,
+                )
+                if result.error_code:
+                    await self._mark_failed(
+                        asset_id,
+                        result.error_code,
+                        retryable=result.retryable,
+                        processing_id=processing_id,
+                    )
+                    return
+                if not await self._set_asset_status(
+                    asset_id, "publishing", processing_id=processing_id
+                ):
+                    return
+                original = workspace.root / f"original.{target.format_name}"
+                output = workspace.root / "candidate"
+                if target.format_name == "pdf":
+                    publication = publish_pdf_candidate(
+                        files,
+                        self._session_factory,
+                        operation_key=f"upload:{processing_id}",
+                        source=original,
+                        output_dir=output,
+                        summary=result.summary,
+                    )
+                else:
+                    publication = publish_epub_candidate(
+                        files,
+                        self._session_factory,
+                        operation_key=f"upload:{processing_id}",
+                        original_path=original,
+                        original_identity=target.identity,
+                        original_media_type=upload_media_type(target.format_name),
+                        render_path=original
+                        if target.format_name == "epub"
+                        else workspace.root / "render.epub",
+                        output_dir=output,
+                    )
+                async with publication as candidate:
+                    await self._activate_managed_reading(
+                        asset_id, processing_id, target, candidate, result.title
+                    )
+        except asyncio.CancelledError:
+            # Shutdown has stopped/drained native and provider owners. Preserve
+            # this received intent for restart, never invent a new operation.
+            interrupted = True
+            raise
+        except Exception as exc:
+            code = "content_upload.storage_failed"
+            if (
+                isinstance(exc, StorageError)
+                and exc.code == "storage.capacity_exhausted"
+            ) or (
+                isinstance(exc, FreshProcessLimitError)
+                and exc.limit_kind in {"disk", "free_disk"}
+            ):
+                code = "content_upload.insufficient_storage"
+            log_event(
+                logger,
+                "content.upload.processing_failed",
+                level=logging.WARNING,
+                fields={"exception_class": type(exc).__name__, "error_code": code},
+            )
+            await self._mark_failed(
+                asset_id, code, retryable=True, processing_id=processing_id
+            )
+        finally:
+            if not interrupted:
+                await self._delete_intake(path)
+
     async def _process_asset(
         self, asset_id: str, *, processing_id: str | None = None
     ) -> None:
@@ -2380,6 +2792,9 @@ class ContentUploadModule:
         if owned is None:
             return
         original_filename, processing_id = owned
+        if self._files is not None:
+            await self._process_managed_reading(asset_id, processing_id)
+            return
         staged_path = self._store.staged_path(processing_id)
         phase = "validation"
         published: PublishedUpload | None = None
@@ -3089,7 +3504,18 @@ class ContentUploadModule:
             ):
                 return
             if item is not None:
-                item.status = "failed"
+                active_publication = (
+                    await db.scalar(
+                        select(ContentPublication.id).where(
+                            ContentPublication.source_item_id == item.id,
+                            ContentPublication.state == "active",
+                        )
+                    )
+                    if self._files is not None
+                    else None
+                )
+                if active_publication is None:
+                    item.status = "failed"
                 item.updated_at = utc_now()
                 asset.source_item_id = item.id
             await db.execute(
@@ -3332,7 +3758,10 @@ class ContentUploadModule:
 
 
 def build_content_upload_module(
-    session_factory: AsyncSessionFactory, *, config: Settings = settings
+    session_factory: AsyncSessionFactory,
+    *,
+    config: Settings = settings,
+    managed_files: ManagedFiles | None = None,
 ) -> ContentUploadModule:
     """Construct once in the App runtime's worker, never per HTTP request."""
     from app.services.content.core.resource_paths import ContentResourcePaths
@@ -3343,4 +3772,5 @@ def build_content_upload_module(
             ContentResourcePaths.from_root(config.content_root)
         ),
         config=config,
+        managed_files=managed_files,
     )

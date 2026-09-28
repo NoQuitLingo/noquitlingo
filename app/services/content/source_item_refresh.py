@@ -712,6 +712,15 @@ async def refresh_reading_source_items(
             summary["skipped_invalid_item_id"] += 1
             continue
         item_id: str = item_id_raw.strip()
+        existing = existing_items.get(item_id)
+        if (
+            existing is not None
+            and (existing.detail_json or {}).get("storage_mode") == "managed"
+        ):
+            # Explicit import/publication owns this item even if an old acquisition
+            # copy still exists. Scans cannot replace its immutable index pointers.
+            active_item_ids.add(item_id)
+            continue
         summary["valid"] += 1
         title: str = item_id
         title_raw = entry.get("title")

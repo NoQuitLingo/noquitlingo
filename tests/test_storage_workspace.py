@@ -34,6 +34,28 @@ from tests.helpers.workspace_worker_fixtures import (
 )
 
 
+def test_completed_intake_shrinks_once_and_preserves_shared_free_space_accounting(
+    tmp_path,
+):
+    budget = DiskBudget(
+        tmp_path, total_bytes=100, min_free_bytes=10, free_bytes=lambda _: 110
+    )
+    intake = budget.reserve(80)
+    with pytest.raises(StorageError, match="storage.invalid_request"):
+        intake.finish(81)
+    assert budget.used_bytes == 80
+    intake.finish(12)
+    assert intake.size == budget.used_bytes == 12
+    with pytest.raises(StorageError, match="storage.invalid_request"):
+        intake.finish(12)
+    other = budget.reserve(88)
+    assert budget.used_bytes == 100
+    other.release()
+    intake.release()
+    intake.release()
+    assert budget.used_bytes == 0
+
+
 @pytest.mark.asyncio
 async def test_preparation_and_materialization_share_budget_and_evict_only_idle(
     tmp_path,

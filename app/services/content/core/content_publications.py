@@ -291,9 +291,14 @@ async def activate_content_publication(
     *,
     item_id: int,
     publication_id: str,
-    user_id: str,
+    user_id: str | None,
 ) -> None:
-    """Commit with the domain's index activation; old publication survives rollback."""
+    """Commit with index activation; old publication survives rollback.
+
+    None grants nobody: intake orchestration can consume its independently fenced
+    pending claims in the same transaction before activating. With no remaining
+    entries, the complete publication stays recorded but bytes retire normally.
+    """
     item = await lock_imported_item(db, item_id)
     publication = await db.scalar(
         select(Publication)
@@ -376,7 +381,14 @@ async def activate_content_publication(
     publication.state = "active"
     publication.activated_at = publication.activated_at or instant
     await db.flush()
-    await include_verified_item(db, user_id=user_id, item_id=item_id)
+    if user_id is not None:
+        await include_verified_item(db, user_id=user_id, item_id=item_id)
+    elif not await db.scalar(
+        select(LibraryEntry.source_item_id)
+        .where(LibraryEntry.source_item_id == item_id, LibraryEntry.status == "active")
+        .limit(1)
+    ):
+        await _detach_objects(db, publication_id)
 
 
 async def withdraw_content_entry(db: AsyncSession, *, item_id: int, user_id: str):

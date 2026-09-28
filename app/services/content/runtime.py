@@ -33,7 +33,10 @@ class ContentRuntime:
         files = await create_managed_files(config, session_factory)
         try:
             uploads = await files.work.run(
-                build_content_upload_module, session_factory, config=config
+                build_content_upload_module,
+                session_factory,
+                config=config,
+                managed_files=files,
             )
             return cls(files, uploads)
         except BaseException:

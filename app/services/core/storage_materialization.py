@@ -38,6 +38,21 @@ class DiskReservation:
                 self._budget._unwritten -= self.size
                 self._written = True
 
+    def finish(self, size: int) -> None:
+        """Shrink a completed intake reservation to its immutable measured bytes."""
+        with self._budget._lock:
+            if (
+                self._released
+                or self._written
+                or type(size) is not int
+                or not 0 <= size <= self.size
+            ):
+                raise StorageError("storage.invalid_request")
+            self._budget._unwritten -= self.size
+            self._budget._used -= self.size - size
+            self.size = size
+            self._written = True
+
     def release(self) -> None:
         with self._budget._lock:
             if not self._released:

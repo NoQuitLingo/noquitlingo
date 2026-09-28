@@ -1012,6 +1012,7 @@ async def index_reading_content(
         (item, source)
         for item, source in rows.all()
         if is_instance_library_reading_book(source, item)
+        and _detail_dict(item).get("storage_mode") != "managed"
         and (
             item.status == "active"
             or (item.status == "processing" and is_managed_upload_reading_book(item))
