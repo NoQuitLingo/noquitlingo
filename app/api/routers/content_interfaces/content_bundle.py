@@ -707,13 +707,9 @@ async def get_content_bundle(
         if managed_files is not None
         else None
     )
-    if (
-        admitted_epub_read is not None
-        and not book_code
-        and epub_core_response.needs_prepared_core(admitted_epub_read)
+    if admitted_epub_read is not None and epub_core_response.needs_prepared_core(
+        admitted_epub_read
     ):
-        # Wordbook highlighting still needs its bounded full-text matcher. Do not
-        # silently discard that requested decoration by taking this lane early.
         await _close_content_db_session_before_file_work(db)
         return epub_bundle_response.epub_bundle_response(
             managed_files,
@@ -721,6 +717,9 @@ async def get_content_bundle(
             include_sentences=include_sentences,
             include_collocation_bootstrap=include_collocation_bootstrap,
             collocation_anchor_index=collocation_anchor_index,
+            book_code=book_code,
+            min_sequence=min_sequence,
+            max_sequence=max_sequence,
             session_factory=session_factory,
             user_id=user_id,
         )

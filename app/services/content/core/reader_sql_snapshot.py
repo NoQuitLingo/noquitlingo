@@ -13,6 +13,7 @@ and response teardown; never insert these personal snapshots into shared caches.
 
 from dataclasses import dataclass
 import json
+import traceback
 
 from sqlalchemy import LargeBinary, Text, case, cast, func, select
 from sqlalchemy.ext.compiler import compiles
@@ -20,6 +21,28 @@ from sqlalchemy.sql.functions import FunctionElement
 from sqlalchemy.types import BigInteger
 
 from app.services.core.managed_storage import StorageError
+
+
+def discard_reader_failure_frames(error: BaseException) -> None:
+    """Release unwound payload references before retiring optional reservations.
+
+    Use only for a swallowed request-owned failure AFTER blocking work/inner
+    resources have drained. Worker Futures can retain traceback frames long after
+    an exception was caught. Clearing only the outer local or suppressing context
+    is insufficient; walk both explicit and implicit chains. Executing frames are
+    left alone by clear_frames, so the current owner must also drop its own data.
+    This deliberately does not change error propagation or cancel active work.
+    """
+    pending, seen = [error], set()
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        traceback.clear_frames(current.__traceback__)
+        for chained in (current.__cause__, current.__context__):
+            if chained is not None:
+                pending.append(chained)
 
 
 class _Utf8Length(FunctionElement):

@@ -7,7 +7,6 @@ import weakref
 from httpx import ASGITransport, AsyncClient
 import pytest
 
-from app.api.routers.content_interfaces import content_bundle
 from app.services.content.reading import (
     epub_collocation_read,
     epub_core_response,
@@ -106,8 +105,8 @@ async def test_failed_workspace_future_cannot_retain_uncharged_optional_decorati
     class Tracked(dict):
         pass
 
-    def project_decorations(payload):
-        value, size = original_decorations(payload)
+    def project_decorations(payload, **kwargs):
+        value, size = original_decorations(payload, **kwargs)
         value = Tracked(value)
         refs.append(weakref.ref(value))
         if len(refs) == 1:
@@ -155,18 +154,18 @@ async def test_failed_workspace_future_cannot_retain_uncharged_optional_decorati
 
 
 @pytest.mark.asyncio
-async def test_wordbook_option_is_preserved_until_the_bounded_matcher_exists(
+async def test_wordbook_options_reach_the_bounded_full_text_owner(
     state_book, monkeypatch
 ):
     book = state_book
     monkeypatch.setattr(epub_core_response, "_SMALL_PROJECTION_BYTES", 0)
     called = []
 
-    async def ordinary(**kwargs):
-        called.append(kwargs)
-        return {"id": kwargs["admitted_epub_read"].source_id, "highlights": ["example"]}
+    async def highlights(files, inputs, **kwargs):
+        called.append((inputs.facts, kwargs))
+        return ["example"]
 
-    monkeypatch.setattr(content_bundle, "get_article_content", ordinary)
+    monkeypatch.setattr(delivery, "optional_epub_wordbook_highlights", highlights)
     app = product_app(None, book.files, book.sessions)
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
@@ -183,8 +182,8 @@ async def test_wordbook_option_is_preserved_until_the_bounded_matcher_exists(
     assert actual.status_code == 200, actual.text
     assert actual.json()["highlights"] == ["example"]
     assert len(called) == 1
-    assert called[0]["book_code"] == "cet4"
-    assert called[0]["min_sequence"] == 3
-    assert called[0]["max_sequence"] == 7
-    assert called[0]["admitted_epub_read"].source_id == book.read.source_id
+    assert called[0][1]["book_code"] == "cet4"
+    assert called[0][1]["min_sequence"] == 3
+    assert called[0][1]["max_sequence"] == 7
+    assert called[0][0].source_id == book.read.source_id
     assert_released(book)

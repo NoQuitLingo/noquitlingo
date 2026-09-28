@@ -12,7 +12,10 @@ import logging
 from app.core.db import open_async_session
 from app.models.content.content_schemas import CollocationBootstrapSnapshot
 from app.models.orm import SentenceCollocationCache
-from app.services.content.core.reader_sql_snapshot import read_reader_rows
+from app.services.content.core.reader_sql_snapshot import (
+    discard_reader_failure_frames,
+    read_reader_rows,
+)
 from app.services.content.reading.epub_state_inputs import prepare_epub_sentence_window
 from app.services.content_providers.epub.artifact_codec import EpubArtifactCodecError
 from app.services.core.managed_storage import StorageError
@@ -34,8 +37,9 @@ async def attach_epub_collocation_snapshot(
     """
     if not inputs.facts.collocation_eligible:
         return
-    try:
-        async with AsyncExitStack() as optional:
+    async with AsyncExitStack() as optional:
+        snapshot = None
+        try:
             async with prepare_epub_sentence_window(
                 files,
                 inputs,
@@ -52,18 +56,18 @@ async def attach_epub_collocation_snapshot(
             if snapshot is not None:
                 payload["collocation_bootstrap"] = snapshot
                 owners.push_async_callback(optional.pop_all().aclose)
-    except StorageError as exc:
-        if exc.code == "storage.integrity_failed":
+        except EpubArtifactCodecError:
             raise
-        log_event(
-            logger, "content.collocation_bootstrap.unavailable", level=logging.WARNING
-        )
-    except EpubArtifactCodecError:
-        raise
-    except Exception:
-        log_event(
-            logger, "content.collocation_bootstrap.unavailable", level=logging.WARNING
-        )
+        except Exception as exc:
+            if isinstance(exc, StorageError) and exc.code == "storage.integrity_failed":
+                raise
+            snapshot = None
+            discard_reader_failure_frames(exc)
+            log_event(
+                logger,
+                "content.collocation_bootstrap.unavailable",
+                level=logging.WARNING,
+            )
 
 
 def _working_bytes(sentence, cached, copies=1):

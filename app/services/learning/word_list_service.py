@@ -8,6 +8,32 @@ from app.core.db import AsyncSessionLocal
 from app.models.orm import UserMasteredLexicalItem, WordBook, WordBookEntry
 
 
+def wordbook_entries_statement(
+    book_id,
+    user_id,
+    *,
+    min_sequence=None,
+    max_sequence=None,
+    tokens=None,
+):
+    """Shared exact-match/mastery/sequence policy; callers own byte admission."""
+    mastered = select(UserMasteredLexicalItem.canonical_text).where(
+        UserMasteredLexicalItem.user_id == user_id,
+        UserMasteredLexicalItem.item_type == "word",
+    )
+    filters = [
+        WordBookEntry.book_id == book_id,
+        WordBookEntry.word.not_in(mastered),
+    ]
+    if tokens is not None:
+        filters.append(WordBookEntry.word.in_(tokens))
+    if min_sequence is not None:
+        filters.append(WordBookEntry.sequence >= min_sequence)
+    if max_sequence is not None:
+        filters.append(WordBookEntry.sequence <= max_sequence)
+    return select(WordBookEntry.word).where(and_(*filters))
+
+
 class WordListService:
     def __init__(self):
         pass
@@ -172,26 +198,13 @@ class WordListService:
         if not book:
             return []
 
-        # 3. Subquery for explicitly mastered words
-        mastered_stmt = select(UserMasteredLexicalItem.canonical_text).where(
-            UserMasteredLexicalItem.user_id == user_id,
-            UserMasteredLexicalItem.item_type == "word",
+        stmt = wordbook_entries_statement(
+            book.id,
+            user_id,
+            tokens=tokens,
+            min_sequence=min_sequence,
+            max_sequence=max_sequence,
         )
-
-        # 4. Query DB for these tokens within the specific book
-        filters = [
-            WordBookEntry.book_id == book.id,
-            WordBookEntry.word.in_(tokens),
-            WordBookEntry.word.not_in(mastered_stmt),
-        ]
-
-        if min_sequence is not None:
-            filters.append(WordBookEntry.sequence >= min_sequence)
-
-        if max_sequence is not None:
-            filters.append(WordBookEntry.sequence <= max_sequence)
-
-        stmt = select(WordBookEntry.word).where(and_(*filters))
 
         result = await session.execute(stmt)
         found_words = result.scalars().all()

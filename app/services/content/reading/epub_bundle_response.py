@@ -23,6 +23,9 @@ from app.services.content.reading.epub_prepared_read import (
 )
 from app.services.content.reading.epub_state_inputs import prepare_epub_state_inputs
 from app.services.content.reading.epub_state_read import read_epub_state_data
+from app.services.content.reading.epub_wordbook_read import (
+    optional_epub_wordbook_highlights,
+)
 from app.services.content.reading.managed_epub_read import (
     epub_error,
     recheck_managed_epub_read,
@@ -42,6 +45,9 @@ class _BundleBody:
         include_sentences,
         include_collocation_bootstrap,
         collocation_anchor_index,
+        book_code,
+        min_sequence,
+        max_sequence,
         session_factory,
         user_id,
     ):
@@ -49,6 +55,8 @@ class _BundleBody:
         self.include_sentences = include_sentences
         self.include_collocation_bootstrap = include_collocation_bootstrap
         self.collocation_anchor_index = collocation_anchor_index
+        self.book_code = book_code
+        self.min_sequence, self.max_sequence = min_sequence, max_sequence
         self.session_factory, self.user_id = session_factory, user_id
         self.response = None
         self.owners = AsyncExitStack()
@@ -81,6 +89,23 @@ class _BundleBody:
                 session_factory=self.session_factory,
                 owners=self.owners,
             )
+            wordbook = await self.owners.enter_async_context(AsyncExitStack())
+            highlights = (
+                await optional_epub_wordbook_highlights(
+                    self.files,
+                    inputs,
+                    book_code=self.book_code,
+                    user_id=self.user_id,
+                    session_factory=self.session_factory,
+                    min_sequence=self.min_sequence,
+                    max_sequence=self.max_sequence,
+                    owners=wordbook,
+                )
+                if self.book_code
+                else []
+            )
+            if not highlights:
+                await wordbook.aclose()
             optional = await self.owners.enter_async_context(AsyncExitStack())
             if self.include_collocation_bootstrap:
                 await attach_epub_collocation_snapshot(
@@ -93,7 +118,7 @@ class _BundleBody:
                 )
             while True:
                 decorations, size = await self.files.work.run(
-                    project_bundle_decorations, payload
+                    project_bundle_decorations, payload, highlights=highlights
                 )
                 try:
                     return await self.owners.enter_async_context(
@@ -107,15 +132,20 @@ class _BundleBody:
                         )
                     )
                 except EpubOutputAdmissionError:
-                    if "collocation_bootstrap" not in payload:
+                    if "collocation_bootstrap" not in payload and not highlights:
                         raise
-                # Admission failed BEFORE projection. Retire optional memory,
-                # not mandatory learning state or bytes, and try once more.
+                # Admission failed BEFORE projection. Retire each optional
+                # layer at most once (collocations before wordbook highlights).
                 # No provider reread, projection/integrity retry or fallback.
                 del decorations
-                payload.pop("collocation_bootstrap")
-                await optional.aclose()
-                logger.warning("content.collocation_bootstrap.unavailable")
+                if "collocation_bootstrap" in payload:
+                    payload.pop("collocation_bootstrap")
+                    await optional.aclose()
+                    logger.warning("content.collocation_bootstrap.unavailable")
+                else:
+                    highlights = []
+                    await wordbook.aclose()
+                    logger.warning("content.highlight_identification.unavailable")
 
     async def _bytes(self):
         try:
@@ -149,8 +179,11 @@ def epub_bundle_response(
     user_id,
     include_collocation_bootstrap=False,
     collocation_anchor_index=None,
+    book_code=None,
+    min_sequence=None,
+    max_sequence=None,
 ):
-    """Lazy transport after initial SQL admission; never use for wordbook requests.
+    """Lazy transport after initial SQL admission, including optional wordbook text.
 
     Bundle IDs and anchors remain canonical even when the request used an alias.
     Account/snapshot/output reservations survive final send and every ASGI exit.
@@ -162,6 +195,9 @@ def epub_bundle_response(
         include_sentences=include_sentences,
         include_collocation_bootstrap=include_collocation_bootstrap,
         collocation_anchor_index=collocation_anchor_index,
+        book_code=book_code,
+        min_sequence=min_sequence,
+        max_sequence=max_sequence,
         session_factory=session_factory,
         user_id=user_id,
     )

@@ -192,8 +192,8 @@ This is not a complete large-unit reader or a new canonical format. The semantic
 projection must still preserve the codec/ContentBlock contracts, exact TOC policy,
 core versus bundle serialization and separate live account decorations. Small
 managed projections retain the in-process lane; oversized core/state and bundles
-without wordbook highlighting have file-backed alternatives below. Remaining
-account/wordbook/cache-hit and client qualification gates still apply.
+have file-backed alternatives below. Remaining account/wordbook/cache-hit
+admission alternatives and client qualification gates still apply.
 `epub/block_projection.py` now projects validated block spans into
 bounded JSON block/paragraph-sentence arrays, retaining defaults, coercions,
 range validation, stable anchors, page renumbering and empty sentence positions.
@@ -285,16 +285,25 @@ replacing immutable identity/TOC fields or decorating content-only core. Raw,
 index and scratch files close before headers; only the final private JSON file
 and account reservations survive final send/disconnect. Recheck the exact
 publication after all preparation. Optional collocation ownership is separate:
-output admission may retire that snapshot and retry admission once, but a started
-projection, integrity failure or provider error is never retried. Required state
+output admission may retire that snapshot first and optional wordbook highlights
+second, at most once each, but a started projection, integrity failure or provider
+error is never retried. Required state
 must not become an empty success under pressure. Bundle responses remain
 private/no-store, identity-encoded and without shared validators.
 
-Requests with `book_code` still use the existing matcher/ordinary lane; never
-silently drop their requested highlights. Its bounded full-text matcher, nonempty
-giant cache hits that cannot enter the ordinary tokenizer, alternative handling
-for unadmittable account/neighbor values, and native/client/provider qualification
-remain open; these slices are not large-reader acceptance. Output/index capacity is workspace admission, not a new
+Requests with `book_code` use `reading/epub_wordbook_read.py` to select byte-admitted
+wordbook rows under the existing exact word/mastery/inclusive-sequence policy,
+then match the canonical `full_text` stream off-loop with no SQL session held.
+`learning/wordbook_text.py` preserves `text.lower()` plus ASCII-word/Unicode-boundary
+semantics across chunks, including lowercase expansion and final sigma. It retains
+only candidate/result data and a token bounded by the longest eligible admitted
+wordbook value, not all chapter tokens; duplicate SQL words remain duplicates.
+Highlighting keeps its existing optional-failure policy and independent ownership.
+It does not make arbitrarily large wordbook rows fit an ordinary RAM snapshot.
+
+Nonempty giant cache hits that cannot enter the ordinary tokenizer, alternative
+handling for unadmittable account/neighbor/wordbook values, and native/client/provider
+qualification remain open; these slices are not large-reader acceptance. Output/index capacity is workspace admission, not a new
 valid-content limit. When SQL indexed navigation is supplied to reader
 bootstrap, its owner skips whole-TOC flattening rather than hydrating unused
 context.

@@ -628,5 +628,39 @@ async def test_actual_oversized_import_selects_file_lane_without_small_model_rea
         assert len(decorated.content) > 2 * 1024**2
         assert decorated.headers["content-encoding"] == "identity"
         assert decorated.headers["cache-control"] == "private, no-store"
+        from app.models.orm import WordBook, WordBookEntry
+
+        async with sessions.kw["bind"].begin() as connection:
+            for model in (WordBook, WordBookEntry):
+                await connection.run_sync(model.__table__.create, checkfirst=True)
+        async with sessions() as db:
+            vocabulary = WordBook(code="large-test", name="Synthetic")
+            db.add(vocabulary)
+            await db.flush()
+            db.add_all(
+                [
+                    WordBookEntry(book_id=vocabulary.id, word=word, sequence=index)
+                    for index, word in enumerate(("second", "third", "word"), start=1)
+                ]
+            )
+            db.add(
+                UserMasteredLexicalItem(
+                    user_id="alice", item_type="word", canonical_text="third"
+                )
+            )
+            await db.commit()
+        highlighted = await client.get(
+            "/api/content/bundle",
+            params={
+                "source_id": source_id,
+                "include_collocation_bootstrap": "true",
+                "book_code": "large-test",
+                "min_sequence": 1,
+                "max_sequence": 3,
+            },
+        )
+        assert highlighted.status_code == 200, highlighted.text[:200]
+        assert highlighted.json() == {**expected_decorated, "highlights": ["second"]}
+        assert highlighted.headers["content-encoding"] == "identity"
     assert_released(SimpleNamespace(files=files, budget=budget))
     assert files.read_cache.used_bytes == 0
