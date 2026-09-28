@@ -5,6 +5,7 @@ import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
 import gzip
 import json
+from pathlib import Path
 import threading
 from types import SimpleNamespace
 
@@ -33,6 +34,7 @@ from app.services.content.reading.managed_epub_read import (
 from app.services.content_providers.epub.artifact_codec import artifact_from_envelope
 from app.services.content_providers.epub_provider import EpubLoadResult, EpubProvider
 from app.services.core.managed_storage import fingerprint
+from app.services.core.observability import ApplicationError
 from app.services.core.source_id import build_epub_source_id
 from app.services.core.storage_materialization import DiskBudget
 from app.services.core.storage_read_cache import StorageReadCache
@@ -220,16 +222,159 @@ async def test_withdrawal_during_preparation_is_denied_before_200_or_304(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("failure", ["send", "cancel", "disconnect"])
-async def test_completed_output_remains_owned_through_final_send_and_all_asgi_exits(
-    prepared_book, failure
+@pytest.mark.parametrize("conditional", [None, "*"])
+async def test_artifact_replacement_after_preparation_is_denied_before_200_or_304(
+    prepared_book, monkeypatch, conditional
 ):
     book = prepared_book
-    response = make_response(book)
-    assert_released(book)  # Construction owns no resources, even if never sent.
-    final, release, disconnect = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    force_stream(monkeypatch)
+    original = delivery.prepare_epub_content
+    outputs = []
+
+    @asynccontextmanager
+    async def replace_artifact(*args, **kwargs):
+        async with original(*args, **kwargs) as value:
+            assert value.path.is_file()
+            assert book.budget.used_bytes > 0
+            outputs.append(value.path)
+            async with book.sessions() as db:
+                item = await db.get(SourceItem, book.item_id)
+                assert item.active_epub_artifact_key == book.artifact_key
+                assert book.artifact_key != "f" * 64
+                item.active_epub_artifact_key = "f" * 64
+                await db.commit()
+            yield value
+
+    monkeypatch.setattr(delivery, "prepare_epub_content", replace_artifact)
+    app = product_app(None, book.files, book.sessions)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get(
+            "/api/content/reading/core",
+            params={"source_id": book.source_ids[0]},
+            headers={"If-None-Match": conditional} if conditional else {},
+        )
+        assert response.status_code == 409, response.text
+        assert "etag" not in response.headers
+    assert len(outputs) == 1
+    assert not outputs[0].exists()
+    assert_released(book)
+    assert book.files.read_cache.used_bytes == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("phase", ["open", "first_read", "late_read"])
+async def test_private_output_io_failures_abort_safely_without_fallback_and_release_owners(
+    prepared_book, monkeypatch, phase
+):
+    book = prepared_book
+    monkeypatch.setattr(delivery, "_CHUNK", 64)
+    original_open = Path.open
+    original_storage_open = book.files.storage.open_read
+    outputs, handles, reads, resource_opens, fallbacks, sent = [], [], [], [], [], []
+
+    def open_resource(*args, **kwargs):
+        resource_opens.append((args, kwargs))
+        return original_storage_open(*args, **kwargs)
+
+    def forbidden_fallback(*args, **kwargs):
+        fallbacks.append(True)
+        raise AssertionError("failed prepared output must not fall back to a provider")
+
+    def open_output(path, mode="r", *args, **kwargs):
+        if not (
+            mode == "rb"
+            and path.name == "body"
+            and path.is_relative_to(book.files.workspaces.root)
+        ):
+            return original_open(path, mode, *args, **kwargs)
+        outputs.append(path)
+        assert path.stat().st_size > delivery._CHUNK
+        private_error = f"synthetic private prepared output: {path}"
+        if phase == "open":
+            raise OSError(private_error)
+        source = original_open(path, mode, *args, **kwargs)
+        handles.append(source)
+
+        def read(size):
+            reads.append(size)
+            if len(reads) == (1 if phase == "first_read" else 2):
+                raise OSError(private_error)
+            return source.read(size)
+
+        return SimpleNamespace(read=read, close=source.close)
+
+    monkeypatch.setattr(Path, "open", open_output)
+    monkeypatch.setattr(book.files.storage, "open_read", open_resource)
+    for name in (
+        "fetch_sync",
+        "_load_epub",
+        "_load_access_epub",
+        "project_admitted_article",
+    ):
+        monkeypatch.setattr(EpubProvider, name, forbidden_fallback)
 
     async def send(message):
+        sent.append(message)
+
+    with pytest.raises(ApplicationError) as error:
+        await run_response(make_response(book), send=send)
+    assert error.value.status_code == 503
+    assert error.value.code == "content.resource.unavailable"
+    assert error.value.retryable
+    assert error.value.safe_params == {}
+    assert error.value.__suppress_context__
+    assert len(outputs) == 1
+    for private in ("synthetic private prepared output", str(outputs[0])):
+        assert private not in str(error.value)
+        assert private not in str(error.value.headers)
+        assert private not in str(sent)
+    if phase == "late_read":
+        assert [message["type"] for message in sent] == [
+            "http.response.start",
+            "http.response.body",
+        ]
+        assert sent[0]["status"] == 200
+        assert len(sent[1]["body"]) == delivery._CHUNK
+        assert sent[1]["more_body"] is True
+        assert int(dict(sent[0]["headers"])[b"content-length"]) > len(sent[1]["body"])
+    else:
+        assert sent == []
+    assert (
+        reads == [delivery._CHUNK] * {"open": 0, "first_read": 1, "late_read": 2}[phase]
+    )
+    assert len(handles) == (0 if phase == "open" else 1)
+    assert all(handle.closed for handle in handles)
+    assert not outputs[0].exists()
+    assert len(resource_opens) == 3
+    assert not fallbacks
+    assert_released(book)
+    assert book.files.read_cache.used_bytes == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "conditional,failure",
+    [
+        (None, "send"),
+        (None, "cancel"),
+        (None, "disconnect"),
+        ("*", "send"),
+        ("*", "cancel"),
+    ],
+)
+async def test_completed_output_remains_owned_through_final_send_and_all_asgi_exits(
+    prepared_book, conditional, failure
+):
+    book = prepared_book
+    response = make_response(book, conditional)
+    assert_released(book)  # Construction owns no resources, even if never sent.
+    final, release, disconnect = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    sent = []
+
+    async def send(message):
+        sent.append(message)
         if message["type"] == "http.response.body" and not message.get(
             "more_body", False
         ):
@@ -247,7 +392,19 @@ async def test_completed_output_remains_owned_through_final_send_and_all_asgi_ex
     task = asyncio.create_task(run_response(response, send=send, receive=receive))
     try:
         await asyncio.wait_for(final.wait(), 10)
+        assert not task.done()
         assert book.budget.used_bytes > 0
+        assert sent[0]["status"] == (304 if conditional else 200)
+        if conditional:
+            assert len(sent) == 2
+            assert sent[1] == {
+                "type": "http.response.body",
+                "body": b"",
+                "more_body": False,
+            }
+            headers = dict(sent[0]["headers"])
+            assert b"content-length" not in headers
+            assert b"content-type" not in headers
         if failure == "cancel":
             task.cancel()
             await asyncio.sleep(0)
