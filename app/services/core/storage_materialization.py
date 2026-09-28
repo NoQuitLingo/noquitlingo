@@ -161,6 +161,10 @@ class StorageMaterializations:
         if entry.removed:
             return
         if entry.removal is None:
+            # Detach synchronously, before scheduling unlink can yield. A new
+            # consumer must join a new fill, never lease the pending victim.
+            if self._entries.get(entry.receipt) is entry:
+                del self._entries[entry.receipt]
             entry.removal = asyncio.create_task(self._unlink(entry))
         try:
             await asyncio.shield(entry.removal)

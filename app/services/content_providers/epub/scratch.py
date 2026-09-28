@@ -1,21 +1,28 @@
 """Private, disposable disk-backed values for one EPUB worker.
 
-SQLite's empty filename creates an OS-managed temporary database: it is not a
-cache, cannot be reopened, and is deleted when the worker's handle closes (also
-on termination). Pickle is used only for values created by this worker, never
-for EPUB bytes, canonical artifacts, or any externally supplied file.
+Managed workers use explicit temporary database files on their admitted volume,
+visible to workspace supervision. The connection owns normal cleanup; the
+workspace owns termination cleanup. Legacy callers retain SQLite's anonymous,
+OS-cleaned temporary database. Neither is a reusable cache. Pickle is used only
+for values created by this worker, never for externally supplied EPUB bytes or
+canonical artifacts.
 """
 
 from __future__ import annotations
 
 import copyreg
 import io
+import os
+from pathlib import Path
 import pickle
 import sqlite3
+import tempfile
 import threading
 from collections.abc import Iterable, Iterator, Sequence
 from types import MappingProxyType
 from typing import Any, Generic, TypeVar, overload
+
+from app.services.core.process_workspace import worker_temporary_directory
 
 T = TypeVar("T")
 
@@ -37,9 +44,44 @@ def _encode(value: Any) -> bytes:
     return stream.getvalue()
 
 
+class _ScratchConnection(sqlite3.Connection):
+    owned_path: Path | None = None
+
+    def close(self):
+        super().close()
+        if self.owned_path is not None:
+            self.owned_path.unlink(missing_ok=True)
+            self.owned_path = None
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass  # the enclosing worker workspace retains failed cleanup ownership
+
+
+def open_scratch_database() -> sqlite3.Connection:
+    """Generated private file only; never open a caller-supplied SQLite/pickle DB."""
+    directory = worker_temporary_directory()
+    if directory is None:
+        return sqlite3.connect("", check_same_thread=False)
+    descriptor, name = tempfile.mkstemp(prefix="epub-", suffix=".sqlite", dir=directory)
+    os.close(descriptor)
+    path = Path(name)
+    try:
+        connection = sqlite3.connect(
+            path, check_same_thread=False, factory=_ScratchConnection
+        )
+        connection.owned_path = path
+        return connection
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
 class EpubScratch:
     def __init__(self) -> None:
-        self.connection = sqlite3.connect("", check_same_thread=False)
+        self.connection = open_scratch_database()
         self.lock = threading.RLock()
         self.connection.executescript("""
             PRAGMA journal_mode=OFF;
@@ -71,7 +113,10 @@ class EpubScratch:
     def __del__(self):
         connection = getattr(self, "connection", None)
         if connection is not None:
-            connection.close()
+            try:
+                connection.close()
+            except Exception:
+                pass  # the enclosing worker workspace retains failed cleanup ownership
 
 
 class DiskSequence(Sequence[T], Generic[T]):

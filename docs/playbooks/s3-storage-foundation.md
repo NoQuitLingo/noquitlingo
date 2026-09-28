@@ -125,15 +125,34 @@ existing product files, assign library access or expose a new public object API.
   bounded foreground reads. Speculation has separate count/byte limits, cannot
   evict foreground entries, and reserves a foreground fill slot. This primitive
   does not itself decide to prefetch; navigation gating belongs to reader owners.
-- `DiskBudget` is shared by materialization and future intake/parser scratch
-  reservations. It accounts pending writes, total owned bytes and physical free
-  space. `StorageMaterializations` verifies downloads, shares equal misses and
-  evicts idle owned files only. A leased local managed input needs no cache copy.
-  Normal streams/ranges do not require this disk cache. Existing domain scratch
-  paths must migrate to the shared budget with their owner; they are not already
-  integrated merely because the primitive exists.
-- `create_managed_files` is an explicit runtime factory; the owning lifespan must
-  await `aclose`. It validates locally and makes no remote startup request.
+- `DiskBudget` is shared by `StorageMaterializations` and `StorageWorkspaces`.
+  It accounts pending writes, total reserved bytes and physical free space.
+  Materialization verifies downloads, shares equal misses and evicts idle files
+  only. Eviction detaches a victim before asynchronous unlink, so a new reader
+  cannot acquire a lease on the pending deletion. A leased local managed input
+  needs no cache copy; normal streams/ranges need no disk-cache slot.
+- `StorageWorkspaces.acquire(ceiling)` reserves an owned preparation directory
+  across parsing/native work and publication. Only idle materializations can be
+  evicted to admit it, never another job or active lease. Cleanup drains before
+  releasing capacity; failed removal retains its reservation. All preparation
+  reservations stay conservatively unwritten while native work can grow.
+  Application intake and legacy domain scratch still require their direct-job
+  cutover; merely constructing this owner does not account those old paths.
+- Pass the admitted `ProcessWorkspace` into `run_in_fresh_process`. It routes
+  Python/native/SQLite temporary data and cwd inside that worker, without
+  changing the API process environment. Managed EPUB scratch uses explicit,
+  private SQLite files there; legacy callers retain anonymous OS-cleaned DBs.
+  The supervisor observes byte/entry limits and free space off the event loop,
+  stops the entire native tree on failure, and checks again after it stops before
+  accepting a result. This is **not an OS sandbox or hard filesystem quota**:
+  output can grow between observations; unlinked native temporary files may not
+  appear in directory totals, so physical free-space headroom remains required.
+  On Windows, stat each path rather than trusting `DirEntry.stat` enumeration
+  sizes, which can miss growth while a native writer keeps its handle open.
+- `create_managed_files` is an explicit runtime factory owned by
+  `content/runtime.py`; the outer App lifespan awaits its cancellation-safe
+  shutdown after upload workers. It validates locally and makes no remote startup
+  request.
   `CONTENT_STORAGE_BACKEND=local|s3` selects new managed publication (default
   `local`), not a migration. Work/cache budgets are controlled by
   `CONTENT_STORAGE_WORK_BYTES` (4 GiB), `CONTENT_STORAGE_MIN_FREE_BYTES` (2 GiB),

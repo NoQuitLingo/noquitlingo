@@ -15,6 +15,7 @@ from app.services.core.storage_materialization import (
 )
 from app.services.core.storage_read_cache import StorageReadCache
 from app.services.core.storage_work import StorageWork
+from app.services.core.storage_workspace import StorageWorkspaces
 
 
 async def create_managed_files(
@@ -40,12 +41,14 @@ async def create_managed_files(
     work = StorageWork()
     storage = None
     materializations = None
+    workspaces = None
 
     def build():
         root = settings.content_root
         local = FilesystemObjectStore(root / ".managed-objects")
         s3 = S3ObjectStore(s3_config) if s3_config is not None else None
         storage = ManagedStorage(local, s3=s3, default=settings.CONTENT_STORAGE_BACKEND)
+        materializations = None
         try:
             scratch_root = root / ".managed-work"
             scratch_root.mkdir(parents=True, exist_ok=True)
@@ -60,36 +63,62 @@ async def create_managed_files(
                 storage,
                 work,
             )
-            return storage, materializations
+            workspaces = StorageWorkspaces(
+                scratch_root / "preparations",
+                budget,
+                work,
+                materializations=materializations,
+            )
+            return storage, materializations, workspaces
         except BaseException:
-            storage.close()
+            try:
+                if materializations is not None:
+                    materializations.root.rmdir()
+            finally:
+                storage.close()
             raise
 
     try:
         # Setup itself is an owned task: cancellation cannot orphan a newly
         # constructed SDK client or private cache directory.
-        storage, materializations = await work.run(build, discard=_discard_setup)
+        storage, materializations, workspaces = await work.run(
+            build, discard=_discard_setup
+        )
         return ManagedFiles(
             session_factory,
             storage,
             work=work,
             materializations=materializations,
+            workspaces=workspaces,
             read_cache=StorageReadCache(
                 total_bytes=settings.CONTENT_STORAGE_MEMORY_BYTES,
                 retained_bytes=settings.CONTENT_STORAGE_READ_CACHE_BYTES,
             ),
         )
     except BaseException:
-        if materializations is not None:
-            await materializations.aclose()
-        if storage is not None:
-            await work.run(storage.close)
-        await work.aclose()
+        try:
+            if workspaces is not None:
+                await workspaces.aclose()
+        finally:
+            try:
+                if materializations is not None:
+                    await materializations.aclose()
+            finally:
+                try:
+                    if storage is not None:
+                        await work.run(storage.close)
+                finally:
+                    await work.aclose()
         raise
 
 
 def _discard_setup(result) -> None:
-    storage, materializations = result
+    storage, materializations, workspaces = result
     # No cache operations/leases exist before construction returns.
-    materializations.root.rmdir()
-    storage.close()
+    try:
+        workspaces.root.rmdir()
+    finally:
+        try:
+            materializations.root.rmdir()
+        finally:
+            storage.close()

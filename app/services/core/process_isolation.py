@@ -10,6 +10,12 @@ from multiprocessing.connection import Connection
 from typing import Any, TypeVar
 
 from app.services.core.process_tree import ProcessTree, enter_worker_session
+from app.services.core.process_workspace import (
+    ProcessWorkspace,
+    WorkspaceLimitError,
+    configure_worker_workspace,
+    inspect_workspace,
+)
 
 _ProcessResult = TypeVar("_ProcessResult")
 _SPAWN_CONTEXT = multiprocessing.get_context("spawn")
@@ -17,7 +23,7 @@ _BOUNDED_POLL_INTERVAL_SECONDS = 0.1
 
 
 class FreshProcessLimitError(RuntimeError):
-    """A bounded worker exceeded its configured RSS or wall-clock limit."""
+    """A bounded worker exceeded its RSS, wall-clock or workspace allowance."""
 
     def __init__(
         self,
@@ -35,10 +41,15 @@ class FreshProcessLimitError(RuntimeError):
                 f"observed={int(observed_value)} bytes "
                 f"limit={int(limit_value)} bytes"
             )
-        else:
+        elif limit_kind == "time":
             message = (
                 "fresh process exceeded time limit: "
                 f"observed={observed_value:.2f}s limit={limit_value:.2f}s"
+            )
+        else:
+            message = (
+                f"fresh process exceeded {limit_kind} limit: "
+                f"observed={int(observed_value)} limit={int(limit_value)}"
             )
         super().__init__(message)
 
@@ -52,6 +63,7 @@ def _bounded_worker_entry(
     start_gate,
     func: Callable[..., _ProcessResult],
     args: tuple[Any, ...],
+    workspace: ProcessWorkspace | None,
 ) -> None:
     try:
         enter_worker_session()
@@ -59,6 +71,8 @@ def _bounded_worker_entry(
         # Bind the process that will actually execute work, before it can spawn.
         connection.send(("started", os.getpid()))
         start_gate.wait()  # parent owns the complete native tree before user work
+        if workspace is not None:
+            configure_worker_workspace(workspace)
         result = func(*args)
     except BaseException as exc:
         try:
@@ -118,12 +132,36 @@ def _cleanup_bounded_process(process, tree) -> None:
         process.close()
 
 
+async def _check_workspace(workspace: ProcessWorkspace) -> None:
+    check = asyncio.create_task(asyncio.to_thread(inspect_workspace, workspace))
+    try:
+        await asyncio.shield(check)
+    except asyncio.CancelledError:
+        while not check.done():
+            try:
+                await asyncio.shield(check)
+            except asyncio.CancelledError:
+                continue
+            except Exception:
+                break
+        if not check.cancelled():
+            check.exception()
+        raise
+    except WorkspaceLimitError as exc:
+        raise FreshProcessLimitError(
+            limit_kind=exc.kind, limit_value=exc.limit, observed_value=exc.observed
+        ) from None
+    except (OSError, ValueError):
+        raise FreshProcessWorkerError("Invalid worker workspace") from None
+
+
 async def _run_in_bounded_process(
     func: Callable[..., _ProcessResult],
     args: tuple[Any, ...],
     *,
     timeout_seconds: float | None,
     max_rss_bytes: int | None,
+    workspace: ProcessWorkspace | None,
 ) -> _ProcessResult:
     if max_rss_bytes is not None:
         try:
@@ -137,7 +175,7 @@ async def _run_in_bounded_process(
     start_gate = _SPAWN_CONTEXT.Event()
     process = _SPAWN_CONTEXT.Process(
         target=_bounded_worker_entry,
-        args=(child_connection, start_gate, func, args),
+        args=(child_connection, start_gate, func, args, workspace),
         daemon=True,
     )
     tree = None
@@ -199,6 +237,9 @@ async def _run_in_bounded_process(
                         observed_value=observed_rss,
                     )
 
+            if workspace is not None:
+                await _check_workspace(workspace)
+
             await asyncio.sleep(_BOUNDED_POLL_INTERVAL_SECONDS)
     finally:
         parent_connection.close()
@@ -222,6 +263,7 @@ async def run_in_fresh_process(
     *args: Any,
     timeout_seconds: float | None = None,
     max_rss_bytes: int | None = None,
+    workspace: ProcessWorkspace | None = None,
 ) -> _ProcessResult:
     """Run CPU-heavy work in a spawned process and recycle it after one call.
 
@@ -229,7 +271,7 @@ async def run_in_fresh_process(
     process. The legacy executor path remains unchanged for existing callers.
     """
 
-    if timeout_seconds is None and max_rss_bytes is None:
+    if timeout_seconds is None and max_rss_bytes is None and workspace is None:
         executor = ProcessPoolExecutor(max_workers=1, mp_context=_SPAWN_CONTEXT)
         try:
             loop = asyncio.get_running_loop()
@@ -242,9 +284,17 @@ async def run_in_fresh_process(
     if max_rss_bytes is not None and max_rss_bytes <= 0:
         raise ValueError("max_rss_bytes must be positive")
 
-    return await _run_in_bounded_process(
+    if workspace is not None:
+        await _check_workspace(workspace)
+    result = await _run_in_bounded_process(
         func,
         args,
         timeout_seconds=timeout_seconds,
         max_rss_bytes=max_rss_bytes,
+        workspace=workspace,
     )
+    # A fast worker may return before the first periodic observation. Check again
+    # after the complete native tree has stopped, before accepting its candidate.
+    if workspace is not None:
+        await _check_workspace(workspace)
+    return result

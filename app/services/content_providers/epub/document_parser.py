@@ -5,7 +5,6 @@ import io
 from array import array
 import posixpath
 import re
-import sqlite3
 import unicodedata
 import warnings as warnings_module
 from bisect import bisect_left, bisect_right
@@ -20,7 +19,10 @@ from bs4 import BeautifulSoup, NavigableString, Tag, XMLParsedAsHTMLWarning
 from bs4.element import Comment, Declaration, Doctype, ProcessingInstruction
 from lxml import etree
 
-from app.services.content_providers.epub.scratch import EpubScratch
+from app.services.content_providers.epub.scratch import (
+    EpubScratch,
+    open_scratch_database,
+)
 from app.services.content_providers.epub.disk_dom import (
     EPUB_DISK_DOM_THRESHOLD_BYTES,
     iter_tags,
@@ -438,7 +440,7 @@ def _ordered_unique_sentence_pairs(
 def _disk_ordered_unique_sentence_pairs(previous, current, scratch):
     """The same forward/backward uniqueness test, with indexed disk lookups."""
     pairs = scratch.sequence()
-    with closing(sqlite3.connect("")) as db:
+    with closing(open_scratch_database()) as db:
         db.executescript("""
             PRAGMA journal_mode=OFF;
             PRAGMA synchronous=OFF;

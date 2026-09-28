@@ -261,6 +261,50 @@ async def test_concurrent_materialization_and_cancel_do_not_delete_another_lease
 
 
 @pytest.mark.asyncio
+async def test_idle_eviction_detaches_victim_before_async_unlink(tmp_path, monkeypatch):
+    store, _, (receipt, _, _) = prepared(tmp_path)
+    budget = DiskBudget(tmp_path, total_bytes=8, min_free_bytes=0)
+    async with StorageWork() as work:
+        cache = StorageMaterializations(tmp_path / "cache", budget, store, work)
+        async with cache.acquire(receipt) as old_path:
+            pass
+        entered, release, leased, finish = (asyncio.Event() for _ in range(4))
+        unlink = cache._unlink
+
+        async def blocked_unlink(entry):
+            entered.set()
+            await release.wait()
+            await unlink(entry)
+
+        monkeypatch.setattr(cache, "_unlink", blocked_unlink)
+        eviction = asyncio.create_task(cache.evict_idle())
+        await entered.wait()
+
+        async def consumer():
+            async with cache.acquire(receipt) as path:
+                assert path != old_path
+                leased.set()
+                await finish.wait()
+                assert path.read_bytes() == b"aaaa"
+
+        request = asyncio.create_task(consumer())
+        try:
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            assert not leased.is_set()
+            release.set()
+            await eviction
+            await asyncio.wait_for(leased.wait(), 5)
+            assert not old_path.exists()
+        finally:
+            release.set()
+            finish.set()
+            await asyncio.gather(eviction, request)
+            await cache.aclose()
+    store.close()
+
+
+@pytest.mark.asyncio
 async def test_low_disk_prevents_download_and_retains_no_file(tmp_path):
     store, provider, (receipt, _, _) = prepared(tmp_path)
     budget = DiskBudget(

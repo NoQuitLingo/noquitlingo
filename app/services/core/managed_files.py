@@ -39,6 +39,7 @@ from app.services.core.managed_storage import (
 from app.services.core.storage_work import StorageWork, drain_task
 from app.services.core.storage_read_cache import StorageReadCache
 from app.services.core.storage_materialization import StorageMaterializations
+from app.services.core.storage_workspace import StorageWorkspaces
 
 OwnerKind = Literal[
     "content_publication", "user_avatar", "podcast_review_audio", "generated_image"
@@ -107,6 +108,7 @@ class ManagedFiles:
         max_publications: int = 16,
         read_cache: StorageReadCache | None = None,
         materializations: StorageMaterializations | None = None,
+        workspaces: StorageWorkspaces | None = None,
     ):
         if pending_timeout <= 0 or max_publications < 1:
             raise ValueError("Invalid publication limits")
@@ -115,6 +117,7 @@ class ManagedFiles:
         self.work = work or StorageWork()
         self.read_cache = read_cache or StorageReadCache()
         self.materializations = materializations
+        self.workspaces = workspaces
         self._pending_timeout = pending_timeout
         self._max_publications = max_publications
         self._publications: set[asyncio.Task] = set()
@@ -662,11 +665,21 @@ class ManagedFiles:
         async with self._reader_lock:
             pass
         await self._readers_idle.wait()
-        await self.read_cache.aclose()
-        if self.materializations is not None:
-            await self.materializations.aclose()
-        await self.work.run(self.storage.close)
-        await self.work.aclose()
+        try:
+            await self.read_cache.aclose()
+        finally:
+            try:
+                if self.workspaces is not None:
+                    await self.workspaces.aclose()
+            finally:
+                try:
+                    if self.materializations is not None:
+                        await self.materializations.aclose()
+                finally:
+                    try:
+                        await self.work.run(self.storage.close)
+                    finally:
+                        await self.work.aclose()
 
     async def aclose(self) -> None:
         self._closed = True

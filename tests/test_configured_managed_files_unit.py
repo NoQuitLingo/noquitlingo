@@ -35,8 +35,12 @@ async def test_local_is_default_and_needs_no_s3_credentials(tmp_path):
     assert files.storage.s3 is None
     assert root.exists()
     assert files.materializations.budget.used_bytes == 0
+    assert files.workspaces.budget is files.materializations.budget
+    workspace_root = files.workspaces.root
+    assert workspace_root.exists()
     await files.aclose()
     assert not root.exists()
+    assert not workspace_root.exists()
 
 
 @pytest.mark.asyncio
