@@ -50,9 +50,9 @@ Until database checks and upload recovery succeed, upload routes fail closed.
 The outer lifespan stops admission and drains owned upload/native work before
 closing managed storage, including later startup failure or repeated shutdown
 cancellation. There are no import-time global upload task registries. The runtime
-injects this same managed-file owner into Reading intake; local/S3 publication
-uses `CONTENT_STORAGE_BACKEND`. Audiobook/Comic intake and ordinary-reader cutover
-remain tracked in the feature plan. These incremental changes are not an
+injects this same managed-file owner into Reading and Audiobook intake; local/S3
+publication uses `CONTENT_STORAGE_BACKEND`. Comic intake and remaining ordinary
+reader cutovers remain tracked in the feature plan. These incremental changes are not an
 independently deployable storage rollout.
 
 ## HTTP API
@@ -181,9 +181,16 @@ Current pending inclusion is consumed atomically; withdrawal during preparation
 does not restore access, and an unclaimed complete publication retires its bytes.
 Ordinary product readers still require their separate managed-reference cutover.
 
-The still-legacy Audiobook path uses canonical managed-upload directories and a
-scanner-owned `processing` item with verified upload provenance. Normal catalog,
-source-library, unit, bundle, and media reads require an `active` item.
+Audiobook intake also publishes validated components directly. A directory-only
+ZIP preflight admits expanded and copied preparation bytes plus bounded metadata
+and cover overhead into the shared workspace budget. The validator runs once;
+its package fingerprint and component evidence bind the immutable audio, original
+subtitles, metadata, cover and directory. Logical M4B chapters reference the same
+recording, not separate audio copies. Activation commits the targeted index,
+typed publication, current private inclusions and linked session together.
+Transitional scans cannot overwrite or deactivate these managed items/units.
+Normal catalog, source-library, unit, bundle, and media reads require an `active`
+item; their remaining managed-reader cutovers are separate acceptance gates.
 
 The module activates a source item only after all applicable ready checks pass:
 
@@ -198,8 +205,9 @@ A failed Reading candidate releases its component preparation references and
 workspace without replacing a previous active publication. Partial provider
 publication is a terminal upload failure, not an automatic retry queue. An
 explicit new upload can reuse retained bytes or rebuild deleted bytes against
-the same domain IDs. The legacy Audiobook path still removes failed published
-bytes from its shared tree. There is no separate upload-retry endpoint.
+the same domain IDs. Audiobook component scopes follow the same receipt/reference
+cleanup rule, without publishing into the legacy scanner tree. There is no
+separate upload-retry endpoint.
 
 Reading assigns a unique `processing_id` when received bytes win a new attempt.
 An explicit re-upload of a failed asset preserves the asset/claim identities but
@@ -217,17 +225,19 @@ Audiobook generations use the accepted session ID. Different sessions for the
 same package join the current operation; they do not become another publisher.
 Only a fresh received session can replace failed ownership. Historical replay
 cannot create new inclusion intent or restart a terminal failure. Publication,
-indexing, failure, cleanup and startup recovery check the token. Until direct
-managed publication replaces the legacy shared path, App-local weak locks keep
-its publisher/cleanup drained before a successor touches that path. This is not
-multi-process exactly-once execution or audio S3 cutover. Component receipts,
-session capacity admission and removal of scanner publication remain pending.
+indexing, failure, cleanup and startup recovery check the token. App-local weak
+locks drain the prior publisher before a successor. Managed recovery resumes only
+the original finalizing session and rechecks its durable received input; it never
+looks for a scanned publication directory. A fresh intake may reattach retained
+receipts or rebuild deleted bytes against the same item/unit IDs. This is not
+multi-process exactly-once execution. Receiving-session capacity and ambiguous
+provider-journal reconciliation remain separate requirements.
 
 ## Storage and Persistence
 
-Reading durable bytes are managed local objects or immutable S3 receipts. Local
-preparation is temporary, not readiness or inventory. The remaining Audiobook
-layout is transitional:
+Reading and Audiobook durable bytes are managed local objects or immutable S3
+receipts. Local preparation is temporary, not readiness or inventory. Previously
+published Audiobook directories remain only until explicit migration:
 
 ```text
 CONTENT_ROOT/
@@ -268,7 +278,7 @@ pending-intent conversion is Alembic `d7a0b3c5e869` / Desktop ledger 15; existin
 claims start with no pending intent and existing entries/history remain intact.
 
 `ContentUploadModule` uses `ContentUploadStore` for reception and legacy session
-staging; `ManagedFiles` owns new Reading durable bytes and receipt/reference
+staging; `ManagedFiles` owns new Reading/Audiobook durable bytes and receipt/reference
 lifecycle. Do not add provider branches to routers. `reading_preparation.py`
 runs validation/conversion and exact candidate construction in one fresh bounded
 worker. It keeps originals and the exact converted EPUB, not another persistent

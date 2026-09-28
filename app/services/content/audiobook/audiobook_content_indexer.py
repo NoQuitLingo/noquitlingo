@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
@@ -88,6 +88,10 @@ async def _cleanup_stale_source_items(
     result = await db.execute(
         update(SourceItem)
         .where(SourceItem.source_db_id == source_db_id)
+        .where(
+            func.coalesce(SourceItem.detail_json["storage_mode"].as_string(), "")
+            != "managed"
+        )
         .where(SourceItem.status != "inactive")
         .where(SourceItem.item_id.not_in(active_item_ids or {"__none__"}))
         .values(status="inactive", updated_at=utc_now())
@@ -168,6 +172,15 @@ async def index_audiobook_content(
 
     for book, tracks in scan.books:
         item_id = book["id"]
+        item = existing_items.get(item_id)
+        if (
+            item is not None
+            and (item.detail_json or {}).get("storage_mode") == "managed"
+        ):
+            # Explicit publication owns both the item and its stable units, even
+            # if a legacy acquisition directory happens to have the same ID.
+            active_item_ids.add(item_id)
+            continue
         managed = bool(book.get("managed"))
         managed_fingerprint = (
             str(book.get("_managed_fingerprint") or "") if managed else None
@@ -197,7 +210,6 @@ async def index_audiobook_content(
                 else {}
             ),
         }
-        item = existing_items.get(item_id)
         desired_status = (
             "active"
             if not managed or (item is not None and item.status == "active")

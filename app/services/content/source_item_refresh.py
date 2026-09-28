@@ -980,6 +980,13 @@ async def refresh_audiobook_source_items(
         if not isinstance(item_id_raw, str) or not item_id_raw.strip():
             continue
         item_id = item_id_raw.strip()
+        existing = existing_items.get(item_id)
+        if (
+            existing is not None
+            and (existing.detail_json or {}).get("storage_mode") == "managed"
+        ):
+            active_item_ids.add(item_id)
+            continue
         title_raw = book.get("title")
         title: str = item_id
         if isinstance(title_raw, str):
@@ -1010,7 +1017,6 @@ async def refresh_audiobook_source_items(
         payload_resources: Dict[str, List[Dict[str, object]]] = {"native": []}
         payload_capabilities = _audiobook_mode_capabilities()
 
-        existing = existing_items.get(item_id)
         if existing is None:
             db.add(
                 SourceItem(

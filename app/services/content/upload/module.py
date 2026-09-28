@@ -8,7 +8,7 @@ import logging
 import time
 from collections import defaultdict, deque
 from collections.abc import Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
 from datetime import UTC, datetime, timedelta
@@ -79,6 +79,16 @@ from app.services.content.reading.book_conversion_service import (
 from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS
 from app.services.content.audiobook.audiobook_content_indexer import (
     BUILTIN_AUDIOBOOK_SOURCE_ID,
+    _audiobook_mode_capabilities,
+)
+from app.services.content.audiobook.audiobook_import import (
+    activate_managed_audiobook_index,
+    build_audiobook_import_candidate,
+    publish_audiobook_candidate,
+)
+from app.services.content.upload.audiobook_preparation import (
+    AUDIOBOOK_PREPARATION_OVERHEAD,
+    audiobook_preparation_size,
 )
 from app.services.content.subscription.source_subscription_service import (
     BUILTIN_READING_SOURCE_ID,
@@ -405,6 +415,13 @@ class _AudiobookClaimOutcome:
     processing_id: str | None = None
 
 
+@dataclass(frozen=True)
+class _AudiobookTarget:
+    item_db_id: int
+    book_id: str
+    previous_index: str | None
+
+
 @dataclass(frozen=True, slots=True)
 class _SessionProjection:
     session: ContentUploadSession
@@ -470,6 +487,8 @@ async def _default_audiobook_validation_runner(
     original_name: str,
     work_dir: Path,
     max_bytes: int,
+    *,
+    workspace=None,
 ) -> AudiobookPackageValidationResult:
     return await run_in_fresh_process(
         _validate_audiobook_in_worker,
@@ -480,6 +499,7 @@ async def _default_audiobook_validation_runner(
         max_bytes,
         timeout_seconds=_AUDIOBOOK_VALIDATION_TIMEOUT_SECONDS,
         max_rss_bytes=_AUDIOBOOK_VALIDATION_MAX_RSS_BYTES,
+        workspace=workspace,
     )
 
 
@@ -1582,11 +1602,14 @@ class ContentUploadModule:
                         await _run_blocking_to_completion(
                             self._store.delete_staged, staged
                         )
-                    await self._discard_expected_publication(
-                        str(row.id),
-                        sha256=str(row.sha256),
-                        format_name=str(row.format),
-                    )
+                    if not (
+                        self._files is not None and row.content_kind == "audiobook"
+                    ):
+                        await self._discard_expected_publication(
+                            str(row.id),
+                            sha256=str(row.sha256),
+                            format_name=str(row.format),
+                        )
                 except Exception as cleanup_exc:
                     log_event(
                         logger,
@@ -1834,6 +1857,8 @@ class ContentUploadModule:
             )
 
     async def _resume_pending_audiobook_asset(self, row: Any) -> bool:
+        if self._files is not None:
+            return await self._resume_pending_managed_audiobook(row)
         asset_id = str(row.id)
         processing_id = str(row.processing_id or row.id)
         async with self._audiobook_work_lock(asset_id):
@@ -2049,6 +2074,7 @@ class ContentUploadModule:
         published: PublishedUpload | None = None
         outcome: _AudiobookClaimOutcome | None = None
         publication_lock: asyncio.Lock | None = None
+        workspace_scope = AsyncExitStack()
         phase = "validation"
         try:
             async with open_async_session(self._session_factory) as db:
@@ -2119,22 +2145,27 @@ class ContentUploadModule:
                 )
                 for file_id, relative_path, size_bytes in session_files
             ]
-            await _run_blocking_to_completion(
-                self._store.ensure_capacity,
-                required_bytes=sum(item.size_bytes for item in files),
-                min_free_bytes=self._config.CONTENT_UPLOAD_MIN_FREE_BYTES,
-            )
-            work_dir = await _run_blocking_to_completion(
-                self._store.create_audiobook_work_dir, str(session_id)
-            )
             started_at = time.monotonic()
-            result = await self._audiobook_validation_runner(
-                files,
-                input_kind,
-                original_name,
-                work_dir,
-                self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES,
-            )
+            if self._files is not None:
+                work_dir, result = await self._prepare_managed_audiobook(
+                    files, input_kind, workspace_scope
+                )
+            else:
+                await _run_blocking_to_completion(
+                    self._store.ensure_capacity,
+                    required_bytes=sum(item.size_bytes for item in files),
+                    min_free_bytes=self._config.CONTENT_UPLOAD_MIN_FREE_BYTES,
+                )
+                work_dir = await _run_blocking_to_completion(
+                    self._store.create_audiobook_work_dir, str(session_id)
+                )
+                result = await self._audiobook_validation_runner(
+                    files,
+                    input_kind,
+                    original_name,
+                    work_dir,
+                    self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES,
+                )
             log_event(
                 logger,
                 "content.upload.validation_completed",
@@ -2187,30 +2218,57 @@ class ContentUploadModule:
                     outcome.asset_id, str(session_id), statuses={"publishing"}
                 ):
                     return
-                await _run_blocking_to_completion(
-                    self._store.finalize_audiobook_manifest,
-                    work_dir,
-                    asset_id=outcome.asset_id,
-                    fingerprint=package.fingerprint,
-                )
-                published = await _run_blocking_to_completion(
-                    self._store.publish_audiobook,
-                    work_dir,
-                    asset_id=outcome.asset_id,
-                    fingerprint=package.fingerprint,
-                )
-                work_dir = None
-                if not await self._begin_audiobook_indexing(
-                    session_id=str(session_id),
-                    asset_id=outcome.asset_id,
-                    published=published,
-                    title=package.title,
-                ):
-                    return
-                phase = "indexing"
-                await self._resume_audiobook_indexing(
-                    outcome.asset_id, published, processing_id=str(session_id)
-                )
+                if self._files is not None:
+                    target = await self._managed_audiobook_target(
+                        outcome.asset_id, str(session_id)
+                    )
+                    if target is None:
+                        return
+                    # The validator-bound manifest must remain unchanged. Only the
+                    # metadata builder binds the stable domain ID; no second probe.
+                    summary = await self._files.work.run(
+                        build_audiobook_import_candidate,
+                        work_dir,
+                        book_id=target.book_id,
+                        package=package,
+                    )
+                    async with publish_audiobook_candidate(
+                        self._files,
+                        self._session_factory,
+                        operation_key=f"upload:{session_id}",
+                        work_dir=work_dir,
+                        summary=summary,
+                    ) as candidate:
+                        phase = "indexing"
+                        if not await self._activate_managed_audiobook(
+                            outcome.asset_id, str(session_id), target, candidate
+                        ):
+                            return
+                else:
+                    await _run_blocking_to_completion(
+                        self._store.finalize_audiobook_manifest,
+                        work_dir,
+                        asset_id=outcome.asset_id,
+                        fingerprint=package.fingerprint,
+                    )
+                    published = await _run_blocking_to_completion(
+                        self._store.publish_audiobook,
+                        work_dir,
+                        asset_id=outcome.asset_id,
+                        fingerprint=package.fingerprint,
+                    )
+                    work_dir = None
+                    if not await self._begin_audiobook_indexing(
+                        session_id=str(session_id),
+                        asset_id=outcome.asset_id,
+                        published=published,
+                        title=package.title,
+                    ):
+                        return
+                    phase = "indexing"
+                    await self._resume_audiobook_indexing(
+                        outcome.asset_id, published, processing_id=str(session_id)
+                    )
             else:
                 if outcome.asset_status == "ready":
                     await _invalidate_content_users([session_user_id])
@@ -2236,11 +2294,25 @@ class ContentUploadModule:
                 "content_upload.insufficient_storage",
                 retryable=True,
             )
-        except (FreshProcessLimitError, FreshProcessWorkerError):
+        except StorageError as exc:
             await self._mark_session_failed(
                 str(session_id),
-                "content_upload.invalid_audiobook_package",
-                retryable=False,
+                "content_upload.insufficient_storage"
+                if exc.code == "storage.capacity_exhausted"
+                else "content_upload.storage_failed",
+                retryable=True,
+            )
+        except (FreshProcessLimitError, FreshProcessWorkerError) as exc:
+            capacity = isinstance(exc, FreshProcessLimitError) and exc.limit_kind in {
+                "disk",
+                "free_disk",
+            }
+            await self._mark_session_failed(
+                str(session_id),
+                "content_upload.insufficient_storage"
+                if capacity
+                else "content_upload.invalid_audiobook_package",
+                retryable=capacity,
             )
         except Exception as exc:
             log_event(
@@ -2271,7 +2343,7 @@ class ContentUploadModule:
                     await self._discard_failed_audiobook_publication(
                         outcome.asset_id, published, processing_id=str(session_id)
                     )
-                if work_dir is not None:
+                if work_dir is not None and self._files is None:
                     try:
                         await _run_blocking_to_completion(
                             self._store.delete_audiobook_work_dir, work_dir
@@ -2288,8 +2360,246 @@ class ContentUploadModule:
                         self._store.delete_session, str(session_id)
                     )
             finally:
-                if publication_lock is not None:
-                    publication_lock.release()
+                try:
+                    await workspace_scope.aclose()
+                finally:
+                    if publication_lock is not None:
+                        publication_lock.release()
+
+    async def _prepare_managed_audiobook(self, inputs, input_kind, scope):
+        files = self._files
+        assert files is not None
+        if files.workspaces is None:
+            raise StorageError("storage.materialization_unconfigured")
+        # Directory-only preflight has no extraction and a bounded native owner.
+        # Receiving bytes remain a separate session-admission responsibility.
+        async with files.workspaces.acquire(AUDIOBOOK_PREPARATION_OVERHEAD) as probe:
+            size = await run_in_fresh_process(
+                audiobook_preparation_size,
+                inputs,
+                input_kind,
+                self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES,
+                timeout_seconds=_VALIDATION_TIMEOUT_SECONDS,
+                max_rss_bytes=_AUDIOBOOK_VALIDATION_MAX_RSS_BYTES,
+                workspace=probe,
+            )
+        if size.error_code:
+            return None, AudiobookPackageValidationResult(error_code=size.error_code)
+        workspace = await scope.enter_async_context(
+            files.workspaces.acquire(size.max_bytes)
+        )
+        runner = self._audiobook_validation_runner
+        kwargs = (
+            {"workspace": workspace}
+            if runner is _default_audiobook_validation_runner
+            else {}
+        )
+        result = await runner(
+            inputs,
+            input_kind,
+            "Audiobook",
+            workspace.root,
+            self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES,
+            **kwargs,
+        )
+        return workspace.root, result
+
+    async def _managed_audiobook_rebuild_needed(self, db, asset) -> bool:
+        if self._files is None or asset.status != "ready":
+            return False
+        publication = await db.scalar(
+            select(ContentPublication.id).where(
+                ContentPublication.source_item_id == asset.source_item_id,
+                ContentPublication.state == "active",
+            )
+        )
+        if publication is None:
+            return True
+        return bool(
+            await db.scalar(
+                select(ContentPublicationResource.object_id)
+                .join(
+                    ManagedObject,
+                    ManagedObject.id == ContentPublicationResource.object_id,
+                )
+                .where(
+                    ContentPublicationResource.publication_id == publication,
+                    ManagedObject.state.not_in(("ready", "retired")),
+                )
+                .limit(1)
+            )
+        )
+
+    async def _managed_audiobook_target(self, asset_id, session_id):
+        async with self._write_session() as db:
+            snapshot = await db.get(ContentUploadAsset, asset_id)
+            if snapshot is None:
+                return None
+            prior_item_id = snapshot.source_item_id
+            item = (
+                await lock_imported_item(db, prior_item_id)
+                if prior_item_id is not None
+                else None
+            )
+            asset = await self._lock_asset(db, asset_id)
+            upload_session = await db.scalar(
+                with_for_update_if_supported(
+                    select(ContentUploadSession).where(
+                        ContentUploadSession.id == session_id
+                    ),
+                    db,
+                )
+            )
+            if (
+                asset is None
+                or asset.content_kind != "audiobook"
+                or asset.status != "publishing"
+                or asset.source_item_id != prior_item_id
+                or not _matches_processing(asset, session_id)
+                or upload_session is None
+                or upload_session.status != "finalizing"
+            ):
+                return None
+            if item is None:
+                await db.execute(
+                    insert_for_session(db, ContentSource)
+                    .values(
+                        source_id=BUILTIN_AUDIOBOOK_SOURCE_ID,
+                        source_type="audiobook",
+                        title="Audiobook Library",
+                        status="active",
+                        detail_json={"provider": "builtin_local"},
+                    )
+                    .on_conflict_do_nothing(index_elements=[ContentSource.source_id])
+                )
+                source_id = await db.scalar(
+                    select(ContentSource.id).where(
+                        ContentSource.source_id == BUILTIN_AUDIOBOOK_SOURCE_ID
+                    )
+                )
+                item = SourceItem(
+                    source_db_id=source_id,
+                    item_id=f"managed-{asset.id}",
+                    title="Audiobook",
+                    item_type="audiobook_book",
+                    status="processing",
+                    checksum=asset.sha256,
+                    size_bytes=asset.size_bytes,
+                    capabilities_json=_audiobook_mode_capabilities(),
+                    detail_json={"index_status": "pending"},
+                )
+                db.add(item)
+                await db.flush()
+                asset.source_item_id = item.id
+            source_key = await db.scalar(
+                select(ContentSource.source_id).where(
+                    ContentSource.id == item.source_db_id
+                )
+            )
+            if (
+                item.item_type != "audiobook_book"
+                or item.checksum != asset.sha256
+                or source_key != BUILTIN_AUDIOBOOK_SOURCE_ID
+            ):
+                raise StorageError("storage.operation_conflict")
+            detail = dict(item.detail_json or {})
+            target = _AudiobookTarget(
+                item.id, item.item_id, detail.get("index_fingerprint")
+            )
+            item.detail_json = {
+                **detail,
+                "book_id": item.item_id,
+                "storage_mode": "managed",
+                "ingest_origin": "user_upload",
+                "upload_asset_sha256": asset.sha256,
+            }
+            # Rebuild bytes against the same domain identity without hiding a
+            # previous valid publication or changing anyone's private membership.
+            if item.status != "active":
+                item.status = "processing"
+            await db.commit()
+            return target
+
+    async def _activate_managed_audiobook(
+        self, asset_id, session_id, target, candidate
+    ):
+        async with self._write_session() as db:
+            item = await lock_imported_item(db, target.item_db_id)
+            asset = await self._lock_asset(db, asset_id)
+            upload_session = await db.scalar(
+                with_for_update_if_supported(
+                    select(ContentUploadSession).where(
+                        ContentUploadSession.id == session_id
+                    ),
+                    db,
+                )
+            )
+            if (
+                asset is None
+                or asset.status != "publishing"
+                or asset.source_item_id != item.id
+                or not _matches_processing(asset, session_id)
+                or upload_session is None
+                or upload_session.status != "finalizing"
+            ):
+                return False
+            await activate_managed_audiobook_index(
+                db,
+                item_id=item.id,
+                candidate=candidate,
+                expected_index_fingerprint=target.previous_index,
+            )
+            publication_id = await prepare_content_publication(
+                db,
+                item_id=item.id,
+                operation_key=f"upload:{session_id}",
+                spec=candidate.spec,
+            )
+            users = await self._include_pending(db, asset, item)
+            await activate_content_publication(
+                db, item_id=item.id, publication_id=publication_id, user_id=None
+            )
+            asset.status, asset.public_title = "ready", candidate.manifest.title
+            asset.error_code, asset.error_retryable = None, False
+            asset.storage_rel_path, asset.processing_started_at = None, None
+            asset.updated_at = utc_now()
+            upload_session.status = "linked"
+            upload_session.error_code, upload_session.error_retryable = None, False
+            upload_session.updated_at = utc_now()
+            await db.commit()
+        await _invalidate_content_users(users)
+        return True
+
+    async def _resume_pending_managed_audiobook(self, row):
+        asset_id = str(row.id)
+        session_id = str(row.processing_id or row.id)
+        async with self._audiobook_work_lock(asset_id):
+            if not await self._audiobook_generation_active(asset_id, session_id):
+                return False
+            async with open_async_session(self._session_factory) as db:
+                owner_id = await db.scalar(
+                    select(ContentUploadSession.id)
+                    .join(
+                        ContentUploadClaim,
+                        ContentUploadClaim.id == ContentUploadSession.claim_id,
+                    )
+                    .where(
+                        ContentUploadSession.id == session_id,
+                        ContentUploadSession.status == "finalizing",
+                        ContentUploadClaim.asset_id == asset_id,
+                    )
+                )
+            if owner_id is not None:
+                # Only the original received intent is resumable. The validator
+                # rechecks durable input, never a scanned canonical directory.
+                return self._schedule_session(str(owner_id))
+            await self._mark_failed(
+                asset_id,
+                "content_upload.storage_failed",
+                retryable=True,
+                processing_id=session_id,
+            )
+            return False
 
     async def _claim_audiobook_package(
         self,
@@ -2368,9 +2678,12 @@ class ContentUploadModule:
                         raise self._session_not_found()
                     fresh_intake = upload_session.claim_id is None
                     if (
-                        asset.status == "failed"
-                        and fresh_intake
+                        fresh_intake
                         and asset.processing_id != str(session_id)
+                        and (
+                            asset.status == "failed"
+                            or await self._managed_audiobook_rebuild_needed(db, asset)
+                        )
                     ):
                         asset.processing_id = str(session_id)
                         asset.status = "publishing"
@@ -2420,6 +2733,22 @@ class ContentUploadModule:
                     elif upload_session.claim_id != claim.id:
                         raise self._session_not_found()
                     await self._include_ready_claim(db, asset, item, claim)
+                    if self._files is not None and asset.status == "ready":
+                        publication_id = await db.scalar(
+                            select(ContentPublication.id).where(
+                                ContentPublication.source_item_id == item.id,
+                                ContentPublication.state == "active",
+                            )
+                        )
+                        if publication_id is not None:
+                            # Reattach retained bytes only to live entries. Never
+                            # infer membership from this or historical claims.
+                            await activate_content_publication(
+                                db,
+                                item_id=item.id,
+                                publication_id=publication_id,
+                                user_id=None,
+                            )
                     if not should_publish and asset.status != "failed":
                         # A joiner has no remaining publication work. Link it in
                         # the same transaction as its accepted inclusion intent;
@@ -2508,6 +2837,9 @@ class ContentUploadModule:
     async def _resume_audiobook_indexing(
         self, asset_id: str, published: PublishedUpload, *, processing_id: str
     ) -> None:
+        # Managed generations must resume their received session, never a scan.
+        if self._files is not None:
+            return
         # The session publisher or recovered asset task owns the audiobook work
         # lock through refresh, failure recording and filesystem teardown.
         started_at = time.monotonic()
@@ -2574,6 +2906,8 @@ class ContentUploadModule:
     async def _complete_audiobook_if_indexed(
         self, asset_id: str, *, processing_id: str
     ) -> bool:
+        if self._files is not None:
+            return False
         async with open_async_session(self._session_factory) as db:
             asset = await db.get(ContentUploadAsset, str(asset_id))
             if (
@@ -2673,6 +3007,10 @@ class ContentUploadModule:
         *,
         processing_id: str,
     ) -> None:
+        if self._files is not None:
+            # Managed component scopes own receipt/reference cleanup, not the
+            # scanner's quarantine tree (including recovery/stale callbacks).
+            return
         # Called inside the App's serialized publication lane. A new claim may
         # replace SQL ownership while this thread drains, but its publication
         # cannot start until we release the lane. Late stale callbacks do nothing.
