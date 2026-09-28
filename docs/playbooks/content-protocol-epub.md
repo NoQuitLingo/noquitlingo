@@ -139,7 +139,15 @@ Callers should not access private EPUB internals outside the provider:
   A recognized managed book with missing unit, identity or publication fails
   closed rather than consulting legacy files. SQL and HTTP tests cover filename/
   book aliases, old-unit remapping, warm withdrawal and incomplete maps on both
-  databases/storage adapters.
+  databases/storage adapters. Exact managed-unit and book-asset admission use
+  scalar SQL snapshots, not whole item/unit JSON or title TEXT. Title-bearing
+  learning-context lookups keep their existing separate projection. Ranked book
+  alias collisions are read in bounded batches and their cursor closes on every
+  exit. Chapter/core/state reads re-admit the exact canonical item, unit, revision
+  and resource maps after file work, before core 200/304 or personal overlays;
+  withdrawal or replacement cannot select a new alias or a broad shelf scan.
+  The recheck SQL session closes before further non-SQL work. Legacy chapter-alias
+  canonicalization still uses the progress owner's persisted-alias policy.
 - Managed projection reuses `EpubProvider.project_admitted_article` and the
   canonical codec. An explicit admitted identity prevents mutable-file fallback.
   Personal overlays stay backend-owned. Exact source IDs, block/sentence anchors,

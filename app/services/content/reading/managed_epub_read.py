@@ -27,9 +27,9 @@ from app.services.content.core.managed_resource_response import (
     managed_resource_response,
 )
 from app.services.content.index.content_index_query_service import (
-    IndexedEpubResource,
+    IndexedEpubUnitIdentity,
     resolve_indexed_epub_asset_resource,
-    resolve_indexed_epub_unit_resource,
+    resolve_indexed_epub_unit_identity,
 )
 from app.services.content.reading.epub_import_builder import MAX_RESOURCE_BYTES
 from app.services.content_providers.epub.artifact_codec import (
@@ -62,7 +62,7 @@ def epub_error(code="content.resource.unavailable", status=503):
 
 @dataclass(frozen=True)
 class EpubRead:
-    indexed: IndexedEpubResource
+    indexed: IndexedEpubUnitIdentity
     source_id: str
     chapter: ContentResourceRead
     package: ContentResourceRead
@@ -120,7 +120,7 @@ async def resolve_managed_epub_read(
     resource = await resolve_indexed_epub_asset_resource(db, source_id, user_id=user_id)
     if resource is None or resource.managed_item_id is None:
         return None
-    if isinstance(resource, IndexedEpubResource):
+    if isinstance(resource, IndexedEpubUnitIdentity):
         return await resolve_epub_read(
             db, user_id=user_id, indexed=resource, source_id=source_id
         )
@@ -142,7 +142,7 @@ async def resolve_managed_epub_read(
             raise
         raise epub_error("content.not_found", 404) from None
     canonical_source_id = metadata.canonical_source_id
-    indexed = await resolve_indexed_epub_unit_resource(
+    indexed = await resolve_indexed_epub_unit_identity(
         db, canonical_source_id, user_id=user_id
     )
     if indexed is None or indexed.managed_item_id != resource.managed_item_id:
@@ -152,6 +152,43 @@ async def resolve_managed_epub_read(
     return await resolve_epub_read(
         db, user_id=user_id, indexed=indexed, source_id=canonical_source_id
     )
+
+
+async def recheck_managed_epub_read(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    read: EpubRead,
+) -> None:
+    """Re-admit the exact canonical read after file work, never a shelf scan.
+
+    The caller owns this short SQL phase. Do not resolve the requested alias
+    again: it may now point to a different item or unit.
+    """
+    with db.no_autoflush:
+        indexed = await resolve_indexed_epub_unit_identity(
+            db, read.source_id, user_id=user_id
+        )
+        if (
+            indexed is None
+            or indexed.managed_item_id is None
+            or indexed.managed_item_id != read.indexed.managed_item_id
+        ):
+            raise epub_error("content.not_found", 404)
+        if (
+            indexed.artifact_key != read.indexed.artifact_key
+            or indexed.chapter_index != read.indexed.chapter_index
+        ):
+            raise epub_error("content.revision_changed", 409)
+        current = await resolve_epub_read(
+            db, user_id=user_id, indexed=indexed, source_id=read.source_id
+        )
+        if (current.chapter, current.package, current.directory) != (
+            read.chapter,
+            read.package,
+            read.directory,
+        ):
+            raise epub_error("content.revision_changed", 409)
 
 
 def _json_fragment(encoded):

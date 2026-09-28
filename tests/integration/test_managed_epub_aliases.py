@@ -26,7 +26,7 @@ from app.services.content.core import content_progress_service
 from app.services.content.core.content_publications import withdraw_content_entry
 from app.services.content.index.content_index_query_service import (
     IndexedEpubAssetResource,
-    IndexedEpubResource,
+    IndexedEpubUnitIdentity,
     resolve_indexed_epub_asset_resource,
     resolve_indexed_epub_unit_resource,
 )
@@ -214,7 +214,18 @@ async def test_exact_and_current_book_and_filename_aliases_bind_canonical_maps(
             asset = await resolve_indexed_epub_asset_resource(
                 db, canonical, user_id="alice"
             )
-            assert isinstance(asset, IndexedEpubResource) and asset == exact
+            assert isinstance(asset, IndexedEpubUnitIdentity)
+            assert (
+                asset.filename,
+                asset.artifact_key,
+                asset.chapter_index,
+                asset.managed_item_id,
+            ) == (
+                exact.filename,
+                exact.artifact_key,
+                exact.chapter_index,
+                exact.managed_item_id,
+            )
             expected = await resolve_managed_epub_read(
                 db, user_id="alice", source_id=canonical
             )

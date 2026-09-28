@@ -191,6 +191,14 @@ missing identities/units/maps fail closed instead of entering mutable readers.
 SQLite/PostgreSQL × local/fake-S3 service and HTTP tests cover the alias set,
 nonzero legacy remapping, forbidden ordinal guesses, incomplete publications,
 metadata-only image HEAD, stale revisions, warm reuse and live withdrawal.
+Exact managed units and book-asset aliases now use narrow live SQL snapshots;
+unused item/unit JSON and title TEXT stay out of these reads, and ranked alias
+collisions use a closed, batched cursor. All managed chapter/core/state responses
+re-admit the original canonical item/unit and complete resource map after file
+work, before returning core 200/304 or attaching overlays, without the broad
+artifact/library lookup. HTTP tests cover withdrawal, revision and unit changes
+during file work. Legacy chapter-alias canonicalization still belongs to the
+progress owner; this slice does not establish bounded whole-reader acceptance.
 
 **Bounded member-to-file prerequisite implemented:** `managed_resource_read.py`
 shares exact gzip/ZIP/whole-object validation across byte and file sinks.

@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 from fastapi.concurrency import run_in_threadpool
@@ -450,12 +451,19 @@ async def get_accessible_local_book_source_item(
     return item
 
 
-async def _find_accessible_local_book_by_identity(
-    db: AsyncSession,
-    item_reference: str,
-    *,
-    user_id: str,
-) -> tuple[SourceItem, ContentSource] | None:
+@dataclass(frozen=True)
+class LocalBookIdentitySnapshot:
+    """Small live identity, never an ORM row or an item metadata payload."""
+
+    id: int
+    active_epub_artifact_key: str | None
+    source_format: str | None
+    epub_filename: str | None
+    filename: str | None
+    storage_mode: str | None
+
+
+def _accessible_local_book_identity_query(item_reference: str, *, user_id: str):
     detail = SourceItem.detail_json
     identity_predicates = (
         SourceItem.item_id == item_reference,
@@ -471,8 +479,9 @@ async def _find_accessible_local_book_by_identity(
         (identity_predicates[2], 2),
         else_=3,
     )
-    result = await db.execute(
+    return (
         select(SourceItem, ContentSource)
+        .select_from(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(or_(*identity_predicates))
         .where(accessible_indexed_item_clause(user_id))
@@ -483,6 +492,17 @@ async def _find_accessible_local_book_by_identity(
         .order_by(identity_rank, SourceItem.id)
         .execution_options(populate_existing=True)
     )
+
+
+async def _find_accessible_local_book_by_identity(
+    db: AsyncSession,
+    item_reference: str,
+    *,
+    user_id: str,
+) -> tuple[SourceItem, ContentSource] | None:
+    result = await db.execute(
+        _accessible_local_book_identity_query(item_reference, user_id=user_id)
+    )
     return next(
         (
             (item, source)
@@ -491,6 +511,62 @@ async def _find_accessible_local_book_by_identity(
         ),
         None,
     )
+
+
+async def find_accessible_local_book_identity_snapshot(
+    db: AsyncSession,
+    item_reference: str,
+    *,
+    user_id: str,
+) -> LocalBookIdentitySnapshot | None:
+    """Use the same ranked identities and classification without hydrating books."""
+    detail = SourceItem.detail_json
+    rows = await db.stream(
+        _accessible_local_book_identity_query(item_reference, user_id=user_id)
+        .with_only_columns(
+            SourceItem.id,
+            SourceItem.active_epub_artifact_key,
+            SourceItem.item_type,
+            ContentSource.source_id,
+            ContentSource.source_type,
+            # JSON key projections preserve scalar types on both databases. Text
+            # casts would turn malformed numeric metadata into valid strings.
+            detail["local_book_id"].label("local_book_id"),
+            detail["source_format"].label("source_format"),
+            detail["epub_filename"].label("epub_filename"),
+            detail["filename"].label("filename"),
+            detail["storage_mode"].label("storage_mode"),
+        )
+        .execution_options(autoflush=False, yield_per=16)
+    )
+    try:
+        # A shared filename can match many admitted books. Keep the same ranked
+        # first-valid policy without fetching that entire collision set into RAM.
+        async for row in rows:
+            classification = SimpleNamespace(
+                item_type=row.item_type,
+                detail_json={
+                    "local_book_id": row.local_book_id,
+                    "source_format": row.source_format,
+                },
+            )
+            if not is_instance_library_reading_book(row, classification):
+                continue
+            return LocalBookIdentitySnapshot(
+                id=row.id,
+                active_epub_artifact_key=row.active_epub_artifact_key,
+                source_format=source_item_format(classification),
+                epub_filename=row.epub_filename
+                if isinstance(row.epub_filename, str)
+                else None,
+                filename=row.filename if isinstance(row.filename, str) else None,
+                storage_mode=row.storage_mode
+                if isinstance(row.storage_mode, str)
+                else None,
+            )
+        return None
+    finally:
+        await rows.close()
 
 
 async def find_accessible_local_book_by_identity(

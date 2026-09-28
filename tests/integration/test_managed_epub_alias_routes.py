@@ -6,12 +6,14 @@ from types import SimpleNamespace
 from httpx import ASGITransport, AsyncClient
 import pytest
 import pytest_asyncio
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.api.routers.content_interfaces import content_bundle
 from app.core.db import Base
+from app.core.datetime_utils import utc_now
 from app.models.content.content_orm import SourceItem, SourceItemUnit
 from app.models.content.content_publication_orm import ContentPublicationResource
+from app.models.content.library_entry_orm import LibraryEntry
 from app.services.content.core.content_publications import withdraw_content_entry
 from app.services.content.reading.epub_unit_migration import (
     build_epub_unit_alias_payload,
@@ -193,6 +195,86 @@ async def test_image_aliases_need_no_chapter_and_all_routes_recheck_membership(
         )
         assert head.status_code == 404
     assert len(alias_routes.reads) == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "change,status", [("withdraw", 404), ("artifact", 409), ("unit", 404)]
+)
+async def test_all_managed_chapter_responses_readmit_after_file_work(
+    alias_routes, monkeypatch, change, status
+):
+    book, client = alias_routes.book, alias_routes.client
+    canonical = book.source_ids[0]
+    original = content_bundle.managed_epub_read.epub_bundle
+
+    def no_library_hydration(*args, **kwargs):
+        raise AssertionError("post-file managed recheck must not hydrate all books")
+
+    monkeypatch.setattr(
+        content_bundle.content_index_query_service,
+        "_indexed_epub_items",
+        no_library_hydration,
+    )
+    initial = await client.get(ENDPOINTS[0], params={"source_id": canonical})
+    assert initial.status_code == 200, initial.text
+    etag = initial.headers["etag"]
+
+    async def mutate(*, restore=False):
+        async with book.sessions() as db:
+            if change == "withdraw":
+                statement = (
+                    update(LibraryEntry)
+                    .where(
+                        LibraryEntry.source_item_id == book.item_id,
+                        LibraryEntry.user_id == "alice",
+                    )
+                    .values(
+                        status="active" if restore else "removed",
+                        removed_at=None if restore else utc_now(),
+                    )
+                )
+            elif change == "artifact":
+                statement = (
+                    update(SourceItem)
+                    .where(SourceItem.id == book.item_id)
+                    .values(
+                        active_epub_artifact_key=book.artifact_key
+                        if restore
+                        else "f" * 64
+                    )
+                )
+            else:
+                statement = (
+                    update(SourceItemUnit)
+                    .where(SourceItemUnit.source_id == canonical)
+                    .values(status="active" if restore else "inactive")
+                )
+            await db.execute(statement)
+            await db.commit()
+
+    async def interrupted_read(*args, **kwargs):
+        payload = await original(*args, **kwargs)
+        assert book.sessions.kw["bind"].pool.checkedout() == 0
+        await mutate()
+        return payload
+
+    monkeypatch.setattr(
+        content_bundle.managed_epub_read, "epub_bundle", interrupted_read
+    )
+    for endpoint, conditional in [(path, False) for path in ENDPOINTS] + [
+        (ENDPOINTS[0], True)
+    ]:
+        try:
+            response = await client.get(
+                endpoint,
+                params={"source_id": canonical},
+                headers={"If-None-Match": etag} if conditional else {},
+            )
+            assert response.status_code == status, response.text
+            assert response.headers["cache-control"] == "private, no-store"
+        finally:
+            await mutate(restore=True)
 
 
 @pytest.mark.asyncio

@@ -1402,10 +1402,19 @@ async def get_article_content(
 
         result = dict(core_cached)
 
+        if managed_read is not None:
+            # File work may outlive withdrawal or index activation. Re-admit this
+            # exact item/canonical unit/publication before any core 200/304 or
+            # personal overlay; never hydrate the whole accessible library here.
+            await managed_epub_read.recheck_managed_epub_read(
+                db, user_id=user_id, read=managed_read
+            )
+            await _close_content_db_session_before_file_work(db)
+
         if not include_learning_state:
             return result
 
-        if release_read_session:
+        if release_read_session and managed_read is None:
             # Index activation may have happened during the artifact read. Never
             # attach migrated progress/learning state to another generation's text.
             current_key = (
