@@ -180,6 +180,16 @@ gates**, not a new supported-book limit. Forward-only read-ahead, non-unit alias
 file-only consumers and real client/provider qualification are also
 pending; prepared shelf-cover delivery is implemented below. No full EPUB acceptance is claimed by this slice.
 
+**Bounded member-to-file prerequisite implemented:** `managed_resource_read.py`
+shares exact gzip/ZIP/whole-object validation across byte and file sinks.
+`write_resource` uses one exact contiguous stream, fixed 384 KiB RAM admission,
+exclusive output creation and drained worker/file teardown. The caller retains
+an admitted workspace through request completion, including cancellation after
+validated output closes. Tests cover oversized output, corruption, short/extra
+reads, saturated workers, shutdown and final workspace reclamation. This does
+**not** complete oversized EPUB projection: giant records/shared context and
+account overlays still need incremental projection and streamed HTTP ownership.
+
 **Managed Comic service and product-route cutover implemented:** the existing
 bundle and page/cover GET/HEAD endpoints use freshly admitted publication maps,
 shared bounded directory/member reads and existing pure display transforms.

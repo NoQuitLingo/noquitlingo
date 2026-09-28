@@ -2,13 +2,14 @@
 
 ## Scope
 
-The SDK and managed-file lifecycle are implemented infrastructure, not yet a
-product-domain cutover. Configuring S3 does not change the existing uploads,
-parsing, indexers, readers or library admission until those owners are integrated.
-`CONTENT_ROOT` remains authoritative for their current paths. Do not delete local
-originals or assume product S3 integration from these primitives alone.
+The SDK and managed-file lifecycle are implemented infrastructure. Selected
+domain intake/readers now integrate them; the implementation plan records the
+remaining cutovers and release gates. Configuring S3 alone neither migrates
+legacy files nor assigns library access. `CONTENT_ROOT` remains authoritative
+for unmigrated paths. Do not delete local originals or assume complete product
+S3 integration from these primitives alone.
 
-For the future feature, read the [target design](../plans/2026-09-27-s3-product-storage-design.md),
+For the complete feature, read the [target design](../plans/2026-09-27-s3-product-storage-design.md),
 then the [implementation/migration plan](../plans/2026-09-27-s3-product-storage-implementation.md).
 They define managed local/S3 storage, private libraries, member-packed book artifacts,
 forward-navigation read-ahead, and optional CF book/image/comic/PDF delivery.
@@ -27,9 +28,9 @@ use `S3ObjectStore`; the injected SDK client is an internal testing seam.
 
 - All operations are synchronous/blocking. Use a worker thread outside database
   transactions when calling from async code. The caller owns the store lifecycle
-  and must let in-flight workers finish before closing it. The foundation has no
-  product request callers yet; retain the synchronous SDK rather than introducing
-  an async dependency without a demonstrated concurrency need. `async def` alone
+  and must let in-flight workers finish before closing it. Retain the synchronous
+  SDK behind the shared worker owner rather than introducing an async dependency
+  without a demonstrated concurrency need. `async def` alone
   would not make SDK calls or file hashing non-blocking.
 - Credentials are server-only. Construction is explicit and lazy with respect to
   application startup; there is no global store or automatic provider fallback.
@@ -179,14 +180,39 @@ existing product files, assign library access or expose a new public object API.
   measured user-capacity guarantees. Credentials remain the existing `AWS_*`
   settings. CF delivery configuration is still a later implementation slice.
 
+### Exact resource decoding and temporary files
+
+`content/core/managed_resource_read.py` decodes freshly admitted whole objects,
+gzip members and qualified ZIP members. Byte and file sinks share exact input /
+output counts, compressed EOF, the existing gzip fragment digest and ZIP CRC.
+Neither adds whole-source hashing or a new per-range checksum layer.
+
+- `read_resource_bytes` retains its output under shared RAM admission. Its lease
+  must span model projection/serialization; it is not an unlimited chapter reader.
+- `write_resource(files, admitted, destination, maximum=...)` writes a new file
+  through one contiguous mapped provider stream, with at most 64 KiB writes and
+  a fixed 384 KiB decoder/transport reservation. It does not fill the RAM cache,
+  materialize the whole source, or issue one provider GET per output chunk.
+- The caller must own an admitted workspace/disk reservation and close SQL first.
+  File/provider operations run in bounded workers. Failed partial files are
+  removed only after writes and close drain, including repeated cancellation,
+  saturated queues and shutdown. An existing destination is never overwritten or
+  deleted. A fully validated closed file belongs to the caller's workspace even
+  if cancellation interrupts the final return; request teardown must reclaim that
+  workspace. This lifetime is tested at the final ownership-release boundary too.
+- This sink is a prerequisite, **not complete oversized EPUB HTTP delivery**.
+  Incremental projection of large records/context, account overlays, streamed
+  responses and product qualification remain separate reader gates. Moving a
+  whole `json.loads` into another process is not equivalent to that work.
+
 ### Typed content maps and membership
 
 `content/core/library_entries.py` owns the new imported-content membership
 primitive and reusable SQL predicate. `content/core/content_publications.py`
 owns immutable content-to-object maps and their transaction-owned activation.
-These are implemented service boundaries, **not yet a replacement for existing
-product routes/importers**; the full private-library conversion is required
-before deployment. See the canonical implementation plan for integration status.
+These service boundaries do not independently prove the complete product
+conversion; all private-library/storage gates are required before deployment.
+See the canonical implementation plan for domain integration status.
 
 - Library Entry identity is `(account, SourceItem)`, not the upload claim or
   digest. Removal/reimport preserves the entry and learning linkage. Explicit
