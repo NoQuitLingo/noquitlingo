@@ -1,17 +1,15 @@
 """Local-book cover aliases over current private immutable publications."""
 
-from contextlib import AsyncExitStack
-
-from starlette.responses import Response
-
 from app.models.content.content_publication_schemas import WholeObjectDelivery
 from app.services.content.core.content_publications import (
     ContentPublicationError,
     resolve_content_resource,
 )
 from app.services.content.core.managed_byte_response import managed_byte_response
-from app.services.content.core.managed_resource_read import decoded_size
-from app.services.content.reading.managed_epub_read import epub_error, epub_image
+from app.services.content.reading.managed_epub_read import (
+    epub_error,
+    epub_image_response,
+)
 from app.services.core.managed_files import ManagedFiles
 
 
@@ -63,20 +61,6 @@ async def book_cover_response(
             if_none_match=if_none_match,
             if_range=if_range,
         )
-    async with AsyncExitStack() as temporary:
-        payload = (
-            b""
-            if is_head
-            else await epub_image(
-                files, resource, stack if stack is not None else temporary
-            )
-        )
-        return Response(
-            content=payload,
-            media_type=resource.resource.media_type,
-            headers={
-                "Cache-Control": "private, no-store",
-                "Content-Length": str(decoded_size(resource)),
-                "X-Content-Type-Options": "nosniff",
-            },
-        )
+    return await epub_image_response(
+        files, resource, is_head=is_head, if_none_match=if_none_match
+    )

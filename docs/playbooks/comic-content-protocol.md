@@ -281,10 +281,15 @@ page optimization cannot admit its pixel working set, the already-admitted
 original remains available. Prepared cover GET/HEAD/conditional routes resolve
 live SQL admission and exact object metadata, without reading the directory,
 original page or pixels. HEAD/304 opens no provider body; GET streams only the
-small derivative. Model/decode capacity failures return retryable 503, not an
-empty result or a false unsupported-content error. Large-original-page/native
-image qualification and its bounded alternate lane remain release gates; the
-service does not promise arbitrary in-process images.
+small derivative. If original-byte RAM admission is refused, HTTP page/original
+cover delivery exits the failed model/byte lease and uses the bounded member
+response: one verified temporary file for compressed members, or diskless
+streaming for prepared whole objects. It never allocates native pixels on that
+fallback. Corruption/provider failures do not select another representation.
+Remaining workspace/worker/RAM pressure returns retryable 503, not an empty result
+or unsupported-content error. The OCR bytes service retains its separate bounded
+in-memory contract; this HTTP alternative does not claim oversized OCR support.
+Native/client and live-provider qualification remain release gates.
 
 Service and real HTTP tests cover both SQL engines and byte adapters, original
 removal, exact page/cover output, projection parity, stale binding, warm-cache

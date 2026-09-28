@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable
+from contextlib import ExitStack
 import hashlib
 import json
 import re
@@ -29,6 +30,7 @@ from app.services.core.managed_storage import (
     StorageError,
 )
 from app.services.core.observability import ApplicationError
+from app.services.core.storage_read_cache import StorageReadCache
 from app.services.core.storage_work import drain_task
 
 _CHUNK_BYTES = 64 * 1024
@@ -172,7 +174,7 @@ async def _finish(operation: Awaitable[T]) -> T:
             raise
 
 
-async def _bytes(
+async def managed_byte_iterator(
     files: ManagedFiles,
     admitted: ContentResourceRead,
     *,
@@ -180,6 +182,11 @@ async def _bytes(
     end: int | None,
     length: int,
 ) -> AsyncIterator[bytes]:
+    """Lazy, receipt-checked byte stream; the response owner must drain ``aclose``.
+
+    Reuse for diskless whole-object fallback without constructing a second HTTP
+    response. Bounds/length come from the freshly admitted immutable resource.
+    """
     context = files.stream(admitted.resource.object_id, start=start, end=end)
     try:
         stream = await context.__aenter__()
@@ -206,13 +213,34 @@ async def _bytes(
         raise _storage_error(exc) from None
 
 
-class _ManagedByteResponse(StreamingResponse):
-    def __init__(self, content: AsyncIterator[bytes], **kwargs):
+class ManagedStreamingResponse(StreamingResponse):
+    """Single-use lazy body; drain ``aclose`` after final send or any ASGI exit.
+
+    The iterator must acquire its resources lazily and own their teardown in
+    ``aclose``. Construction alone must never acquire bytes or workspace leases.
+    """
+
+    def __init__(
+        self,
+        content: AsyncIterator[bytes],
+        *,
+        buffer_budget: StorageReadCache | None = None,
+        **kwargs,
+    ):
         super().__init__(content, **kwargs)
         self.body_iterator = content
+        self.buffer_budget = buffer_budget
 
     async def stream_response(self, send: Send) -> None:
+        buffers = ExitStack()
         try:
+            if self.buffer_budget is not None:
+                # First sent chunk, current yield and pending provider read. Keep
+                # this charge through final send, not just the iterator's EOF.
+                try:
+                    buffers.enter_context(self.buffer_budget.reserve(3 * _CHUNK_BYTES))
+                except StorageError as exc:
+                    raise _storage_error(exc) from None
             # Acquisition, receipt validation and first read precede headers so
             # ordinary open failures still have the safe ApplicationError shape.
             first = await anext(self.body_iterator, b"")
@@ -235,7 +263,13 @@ class _ManagedByteResponse(StreamingResponse):
         finally:
             # A failed send leaves an async generator suspended at yield. Merely
             # canceling the response or awaiting a background task does not close it.
-            await _finish(self.body_iterator.aclose())
+            # Drop held chunks before a body owner releases its RAM reservation;
+            # its remaining file/workspace teardown may still block in a worker.
+            first = chunk = b""
+            try:
+                await _finish(self.body_iterator.aclose())
+            finally:
+                buffers.close()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         # Listen even on ASGI 2.4: a disconnect can arrive while an upstream read
@@ -331,8 +365,9 @@ async def managed_byte_response(
         return Response(
             status_code=status, headers=headers, media_type=admitted.resource.media_type
         )
-    return _ManagedByteResponse(
-        _bytes(files, admitted, start=start, end=end, length=length),
+    return ManagedStreamingResponse(
+        managed_byte_iterator(files, admitted, start=start, end=end, length=length),
+        buffer_budget=files.read_cache,
         status_code=status,
         headers=headers,
         media_type=admitted.resource.media_type,

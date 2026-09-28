@@ -15,6 +15,7 @@ import re
 
 from PIL import Image
 from pydantic import ValidationError
+from starlette.responses import Response
 
 from app.config import settings
 from app.models.content.cover_variant_schemas import COVER_VARIANT_MAX_BYTES
@@ -29,6 +30,9 @@ from app.services.content.core.content_publications import (
     resolve_content_resource,
 )
 from app.services.content.core.managed_resource_read import read_resource_bytes
+from app.services.content.core.managed_resource_response import (
+    managed_resource_response,
+)
 from app.services.content_providers.comic.delivery_manifest import ComicDeliveryManifest
 from app.services.content_providers.comic.manifest_builder import (
     build_comic_bundle_from_manifest,
@@ -279,6 +283,47 @@ def _display_image(payload, media_type, *, config):
         # Display optimization is optional; originals remain intact for OCR.
         pass
     return payload, media_type
+
+
+async def comic_image_response(
+    files: ManagedFiles,
+    read: ComicRead,
+    stack: AsyncExitStack,
+    *,
+    is_head: bool = False,
+    if_none_match: str | None = None,
+):
+    """Keep optional small display transforms; stream originals on RAM pressure.
+
+    No corruption/provider error selects another representation. A retryable RAM
+    refusal exits the bytes/model lease before bounded original delivery begins.
+    Admission and immutable source/directory/image binding remain request-owned.
+    """
+    _validate_read(read)
+    if read.image is None:
+        raise comic_error("comic.invalid.request", 400)
+    try:
+        payload, media_type = await comic_image(files, read, stack)
+    except ApplicationError as exc:
+        if exc.code != "content.resource.busy":
+            raise
+    else:
+        return Response(
+            content=b"" if is_head else payload,
+            media_type=media_type,
+            headers={
+                "Cache-Control": "private, no-store",
+                "Content-Length": str(len(payload)),
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+    return await managed_resource_response(
+        read.image,
+        files,
+        method="HEAD" if is_head else "GET",
+        maximum=_MAX_ORIGINAL_BYTES,
+        if_none_match=if_none_match,
+    )
 
 
 async def comic_image(

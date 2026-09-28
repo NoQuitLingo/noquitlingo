@@ -24,7 +24,6 @@ from app.services.content.reading import (
     managed_epub_read,
     managed_pdf_read,
 )
-from app.services.content.core.managed_resource_read import decoded_size
 from app.services.content_providers.epub.delivery_manifest import image_resource_key
 from app.api.security.auth_deps import get_current_user_id_with_access_or_refresh
 from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
@@ -997,19 +996,14 @@ async def get_content_asset(
                     if_range=if_range if isinstance(if_range, str) else None,
                 )
             async with AsyncExitStack() as temporary:
-                payload, media_type = await managed_comic_read.comic_image(
+                return await managed_comic_read.comic_image_response(
                     managed_files,
                     read,
                     read_stack if read_stack is not None else temporary,
-                )
-                return Response(
-                    content=b"" if is_head else payload,
-                    media_type=media_type,
-                    headers={
-                        "Cache-Control": "private, no-store",
-                        "Content-Length": str(len(payload)),
-                        "X-Content-Type-Options": "nosniff",
-                    },
+                    is_head=is_head,
+                    if_none_match=if_none_match
+                    if isinstance(if_none_match, str)
+                    else None,
                 )
         if path == "cover-thumb":
             cover_metadata = await get_indexed_comic_cover_thumbnail_metadata(
@@ -1262,25 +1256,12 @@ async def get_content_asset(
                 db, user_id=user_id, indexed=indexed, key=image_resource_key(asset_path)
             )
             await _close_content_db_session_before_file_work(db)
-            async with AsyncExitStack() as temporary:
-                payload = (
-                    b""
-                    if is_head
-                    else await managed_epub_read.epub_image(
-                        managed_files,
-                        resource,
-                        read_stack if read_stack is not None else temporary,
-                    )
-                )
-                return Response(
-                    content=payload,
-                    media_type=resource.resource.media_type,
-                    headers={
-                        "Cache-Control": "private, no-store",
-                        "Content-Length": str(decoded_size(resource)),
-                        "X-Content-Type-Options": "nosniff",
-                    },
-                )
+            return await managed_epub_read.epub_image_response(
+                managed_files,
+                resource,
+                is_head=is_head,
+                if_none_match=if_none_match if isinstance(if_none_match, str) else None,
+            )
 
     await _close_content_db_session_before_file_work(db)
     resolved = await source_subscription_service.resolve_user_accessible_epub_filename(

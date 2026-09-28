@@ -147,7 +147,12 @@ Callers should not access private EPUB internals outside the provider:
 - Image publication freezes full-path, OPF-relative and unique-basename aliases
   against the same qualified extent/object, preserving existing resolution
   precedence without another byte copy. Managed image GET reads only the selected
-  member/prepared original; HEAD uses admitted lengths with no byte fetch.
+  member/prepared original; HEAD/304 uses admitted metadata with no byte fetch.
+  `epub_image_response` retains shared-byte caching for small images, but uses
+  the common bounded member response when RAM admission refuses them or they
+  exceed the small lane. One verified request-workspace file replaces output-sized
+  memory for compressed originals; standalone originals stream without disk.
+  Original local-book covers use this same path. No image pixels are decoded.
 - `reading/managed_cover_read.py` serves the existing `local-book` cover aliases
   through live entry/publication admission. Prepared cover HEAD/304 is metadata
   only; GET streams the exact small object without decoding pixels, reopening an
@@ -155,9 +160,10 @@ Callers should not access private EPUB internals outside the provider:
   conditional requests. The original EPUB cover keeps its original member map.
 - Decoded byte/model/serialization reservations stay alive through response
   teardown via the request read stack. Capacity failure is a safe 503, not a new
-  corrupt/unsupported-book category. The current in-process lane still requires
-  oversized-unit/image qualification and a bounded alternative before release;
-  it must not silently reduce previously supported logical chapter sizes.
+  corrupt/unsupported-book category. Image transport now has a bounded alternate
+  lane; native/client and live-provider qualification still gates acceptance.
+  Chapter/shared-context projection still requires its incremental alternative
+  before release; it must not reduce previously supported logical chapter sizes.
   Forward-only read-ahead, file-only consumers and legacy-sidecar retirement
   also remain gates in the
   [implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md).

@@ -23,6 +23,9 @@ from app.services.content.core.managed_resource_read import (
     decoded_size,
     read_resource_bytes,
 )
+from app.services.content.core.managed_resource_response import (
+    managed_resource_response,
+)
 from app.services.content.index.content_index_query_service import (
     IndexedEpubResource,
     resolve_indexed_epub_asset_resource,
@@ -236,6 +239,22 @@ async def epub_bundle(files: ManagedFiles, read: EpubRead, stack: AsyncExitStack
             else "content.resource.unavailable",
             502 if integrity else 503,
         ) from None
+
+
+async def epub_image_response(files, resource, *, is_head=False, if_none_match=None):
+    """Own small cached or bounded streamed originals through the final HTTP send."""
+    if not isinstance(files, ManagedFiles):
+        raise epub_error()
+    if resource.resource.role not in {"image", "cover"}:
+        raise epub_error("content.not_found", 404)
+    return await managed_resource_response(
+        resource,
+        files,
+        method="HEAD" if is_head else "GET",
+        maximum=64 * 1024 * 1024,  # Existing expanded EPUB entry boundary.
+        if_none_match=if_none_match,
+        cache_small=True,
+    )
 
 
 async def epub_image(files, resource, stack):

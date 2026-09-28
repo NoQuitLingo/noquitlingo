@@ -175,8 +175,9 @@ full-path/OPF-relative/unique-basename precedence without duplicate bytes. Real
 SQLite/PostgreSQL × local/fake-S3 HTTP tests cover full-canonical projection
 parity, exact cold spans, warm reuse, original removal, HEAD and warm revocation.
 The shared budget currently rejects oversized in-process projections with safe
-503; **a bounded large-unit/image alternative and qualification remain release
-gates**, not a new supported-book limit. Forward-only read-ahead, file-only
+503; **an incremental large-unit/shared-context alternative and qualification
+remain release gates**, not a new supported-book limit. Image transport now has
+the alternate HTTP lane described below. Forward-only read-ahead, file-only
 consumers and real client/provider qualification are also pending; prepared
 shelf-cover delivery is implemented below. No full EPUB acceptance is claimed
 by this slice.
@@ -201,19 +202,33 @@ reads, saturated workers, shutdown and final workspace reclamation. This does
 **not** complete oversized EPUB projection: giant records/shared context and
 account overlays still need incremental projection and streamed HTTP ownership.
 
+**Bounded original-image HTTP alternative implemented:** the shared member
+response spools one exact compressed member into an admitted temporary file,
+validates it before headers and streams <=64 KiB worker reads. Whole objects
+remain diskless; small EPUB images keep shared-byte warm reuse. HEAD/304 uses
+admitted metadata only. The common response owner retains files/workspaces and
+RAM through final send, including disconnect, repeated/AnyIO cancellation and
+saturated-worker teardown. EPUB image/original-cover routes use this owner;
+Comic original-byte RAM refusal exits its small-lane leases before selecting it,
+without retrying integrity/provider failures or allocating pixels. Real HTTP
+fixtures cover local/fake-S3 on both databases with 384 KiB RAM admission and
+larger exact original images, removed inputs, one image GET, conditional/live
+withdrawal and no workspace residue. This does not complete giant chapter/context
+projection, oversized OCR, real provider or native/client acceptance.
+
 **Managed Comic service and product-route cutover implemented:** the existing
 bundle and page/cover GET/HEAD endpoints use freshly admitted publication maps,
 shared bounded directory/member reads and existing pure display transforms.
 Original OCR bytes have an explicit service path, now used by the App-owned OCR
 service and batch scheduler. No archive snapshot/hash/materialization is needed for ordinary
 pages. Optional page optimization skips unadmittable pixel work and returns the
-already-admitted original; required original decoding fails safely under
-capacity pressure. Prepared cover routes now stream their import-time variants
+already-admitted original; HTTP original RAM refusal uses the bounded streaming
+alternative above. OCR's bytes consumer retains its separate admission contract. Prepared cover routes now stream their import-time variants
 without native pixel work. SQLite/PostgreSQL × local/fake-S3 tests exercise real product
 routes, full-directory projection parity, stored/deflate/prepared bytes, exact
 revision/bounds, missing inputs, warm revocation, single-connection separation
-and canceled read cleanup. Large-original-page alternate transport,
-client/live-provider qualification and remaining file-only consumers
+and canceled read cleanup. Native/client/live-provider qualification and
+remaining file-only consumers
 still gate complete acceptance.
 
 **Prepared shelf covers implemented for EPUB/PDF/Comic:** the admitted native

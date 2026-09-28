@@ -200,7 +200,15 @@ Neither adds whole-source hashing or a new per-range checksum layer.
   deleted. A fully validated closed file belongs to the caller's workspace even
   if cancellation interrupts the final return; request teardown must reclaim that
   workspace. This lifetime is tested at the final ownership-release boundary too.
-- This sink is a prerequisite, **not complete oversized EPUB HTTP delivery**.
+- `managed_resource_response.py` owns decoded image/member HTTP delivery. Small
+  images may keep the shared immutable-byte cache; refusal selects bounded
+  uncached delivery, not an unsupported-content error. Larger compressed members
+  use one exact stream and a request-workspace file, validated before headers,
+  then unbuffered worker reads of at most 64 KiB. Whole objects remain diskless.
+  The common `ManagedStreamingResponse` keeps RAM, file and workspace owners
+  through the final send and drains them on disconnect/send failure/cancellation.
+  Metadata-only HEAD/304 opens neither a provider body nor a workspace.
+- This sink is a prerequisite, **not complete oversized EPUB chapter delivery**.
   Incremental projection of large records/context, account overlays, streamed
   responses and product qualification remain separate reader gates. Moving a
   whole `json.loads` into another process is not equivalent to that work.
