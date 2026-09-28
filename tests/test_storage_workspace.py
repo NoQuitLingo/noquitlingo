@@ -4,6 +4,7 @@ import asyncio
 from pathlib import Path
 import os
 import tempfile
+from threading import Event
 
 import psutil
 import pytest
@@ -96,6 +97,44 @@ async def test_shutdown_waits_for_preparation_and_rejects_new_work(tmp_path):
             await close
         assert not workspace.root.exists()
         assert not spaces.root.exists()
+        assert budget.used_bytes == 0
+
+
+@pytest.mark.asyncio
+async def test_cancellation_during_workspace_cleanup_drains_and_remains_canceled(
+    tmp_path, monkeypatch
+):
+    budget = DiskBudget(tmp_path, total_bytes=1024, min_free_bytes=0)
+    entered, release = Event(), Event()
+    async with StorageWork() as work:
+        spaces = StorageWorkspaces(tmp_path / "work", budget, work)
+        delete = spaces._delete
+
+        def blocked_delete(workspace):
+            entered.set()
+            assert release.wait(5)
+            delete(workspace)
+
+        monkeypatch.setattr(spaces, "_delete", blocked_delete)
+
+        async def prepare():
+            async with spaces.acquire(512):
+                pass
+
+        task = asyncio.create_task(prepare())
+        try:
+            assert await asyncio.to_thread(entered.wait, 5)
+            task.cancel()
+            await asyncio.sleep(0)
+            task.cancel()
+            await asyncio.sleep(0)
+            assert not task.done()
+            assert budget.used_bytes == 512
+        finally:
+            release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            await spaces.aclose()
         assert budget.used_bytes == 0
 
 

@@ -103,9 +103,14 @@ class StorageWorkspaces:
         finally:
             try:
                 if workspace is not None:
-                    await drain_task(
-                        asyncio.create_task(self.work.run(self._delete, workspace))
+                    cleanup = asyncio.create_task(
+                        self.work.run(self._delete, workspace)
                     )
+                    try:
+                        await asyncio.shield(cleanup)
+                    except asyncio.CancelledError:
+                        await drain_task(cleanup)
+                        raise
             finally:
                 self._users -= 1
                 if self._users == 0:
