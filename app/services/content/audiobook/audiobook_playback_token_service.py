@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 import jwt
+import re
 
 from app.config import settings
 
@@ -18,6 +19,7 @@ AudiobookMediaPurpose = Literal["audio", "cover"]
 @dataclass(frozen=True)
 class AudiobookPlaybackClaims:
     user_id: str
+    package_revision: str | None = None
 
 
 class RssAudiobookPlaybackClaims(tuple):
@@ -40,6 +42,7 @@ def create_audiobook_playback_token(
     book_id: str,
     purpose: AudiobookMediaPurpose,
     track_index: int | None = None,
+    package_revision: str | None = None,
     expires_delta: timedelta | None = None,
 ) -> tuple[str, datetime]:
     expires_at = datetime.now(timezone.utc) + (
@@ -57,6 +60,12 @@ def create_audiobook_playback_token(
     }
     if purpose == "audio":
         payload["track"] = max(0, int(track_index or 0))
+    if package_revision is not None:
+        if not isinstance(package_revision, str) or not re.fullmatch(
+            r"[0-9a-f]{64}", package_revision
+        ):
+            raise ValueError("Audiobook token requires an exact package revision")
+        payload["package_revision"] = package_revision
     token = jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     return token, expires_at
 
@@ -147,6 +156,13 @@ def verify_audiobook_playback_token(
         user_id = payload["user_id"]
         if not isinstance(user_id, str) or not user_id.strip():
             return None
-        return AudiobookPlaybackClaims(user_id=user_id)
+        revision = payload.get("package_revision")
+        if "package_revision" in payload and (
+            not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{64}", revision)
+        ):
+            return None
+        # Absence is only syntactic legacy compatibility. The reader must reject
+        # such grants whenever the admitted record has managed-storage evidence.
+        return AudiobookPlaybackClaims(user_id=user_id, package_revision=revision)
     except (TypeError, ValueError, KeyError, jwt.InvalidTokenError):
         return None

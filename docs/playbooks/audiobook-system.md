@@ -29,21 +29,22 @@ Related contracts:
 - Podcast keeps `podcast_episode_progress`, session-v2 ingest, downloads, cache
   identity, clip review, and Live CC. Do not write audiobook facts into Podcast
   rows or construct fake `PodcastEpisode` objects.
-- `builtin:audiobook:local` remains scanner-owned for operator folders and
-  managed uploads until the direct-import conversion. Both require a current
-  private Library Entry. Catalog/detail/tracks read the SQL index without file
+- `builtin:audiobook:local` contains legacy operator folders and directly
+  published managed uploads. Scanners cannot overwrite/deactivate managed items
+  or units. Both require a current private Library Entry. Catalog/detail/tracks read the SQL index without file
   discovery; uploaded items also require a linked ready upload asset. Unified
   player, media and transcription requests check admission before file work.
   RSS editions live under `builtin:audiobook:rss`; local scans must never
   deactivate RSS books or chapters.
-- Local audio/cover capabilities bind account, book, purpose and track. Every
-  GET/HEAD/Range still checks live membership; a token cannot survive removal
-  or be combined with a different authenticated account. Media and personal
+- Local audio/cover capabilities bind account, book, purpose and track; managed
+  capabilities additionally bind the exact accepted-package revision. Every
+  GET/HEAD/Range/conditional request checks live membership; a token cannot
+  survive removal or be combined with a different authenticated account. Media and personal
   responses are private/no-store. Local ASR rechecks admission after its queue
   wait and again under the shared item-first lock before final publication;
   removal during ASR discards the staged result without changing another
-  account's entry. No DB connection spans ASR or staging. Exact managed-revision
-  binding and database transcript authority remain storage-conversion work.
+  account's entry. No DB connection spans ASR or staging. Managed ASR inputs and
+  normalized database transcript authority remain storage-conversion work.
 - RSS feed identity and membership are distinct. `audiobook_feeds` and aliases
   are shared source facts; `audiobook_subscriptions` is private per-user
   membership. Unsubscribe removes membership, not shared source data, retained
@@ -56,7 +57,7 @@ Related contracts:
   survives source changes. Client-computed SHA-256 identifies only the downloaded
   local file; do not present it as verification of a transcription provider's input.
 
-## Managed file preparation (runtime cutover pending)
+## Managed import and server media delivery
 
 `audiobook_import.py` and `delivery_manifest.py` prepare immutable accepted-package
 publications. The existing bounded upload validator remains the codec, protection,
@@ -84,10 +85,24 @@ use frozen identity evidence, not reinterpret old ordering with a new upload.
 SQLite/PostgreSQL and local/deterministic-S3 tests cover exact bytes after deleting
 preparation inputs, replay, private withdrawal, rollback, stale revisions and
 last-reference retirement. Generated MP3/AAC/M4B fixtures also exercise real
-validation; multi-chapter publication keeps one recording. These are service
-boundaries, **not the upload/player cutover**. Shared workspace admission,
-lifespan/jobs, streamed product routes and normalized database transcripts remain
-implementation-plan gates. Audio delivery stays server-owned in V1, including
+validation; multi-chapter publication keeps one recording. Received sessions now
+use shared intake/workspace capacity and generation-fenced direct publication,
+without a scanned output folder. See [uploads](content-upload.md).
+
+`managed_audiobook_read.py` resolves current SQL admission and typed whole-object
+receipts for ordinary audio/cover/media-access routes. SQL closes before byte
+work. Audio/cover GET and Range use the shared managed streaming response; HEAD
+and 304 open no provider body or directory. There is no full-file materialization,
+cold hash/probe, or per-chunk provider GET. Capability creation reads only bounded
+package metadata and never probes audio/cover paths. Missing managed publications
+cannot fall back to legacy discovery; old unversioned grants are legacy-only.
+HTTP tests cover input removal, exact ranges/validators, warm revocation, stale
+capabilities, pool-size-one separation and disconnected stream cleanup on both SQL
+engines and byte adapters.
+
+Unified bundle/transcript reads, managed ASR, normalized database transcript
+publications, live-provider/native-client qualification and operator migration
+remain implementation gates. Audio delivery stays server-owned in V1, including
 when its durable bytes use S3.
 
 ## RSS Feed Lifecycle

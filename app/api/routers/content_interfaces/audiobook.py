@@ -14,9 +14,10 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse
 from fastapi.concurrency import run_in_threadpool
+from contextlib import AsyncExitStack
 from datetime import datetime
 import hashlib
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from urllib.parse import quote
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
@@ -30,6 +31,7 @@ from app.api.deps.auth import (
     get_current_user_id_with_access_or_refresh,
     get_optional_current_user_id,
 )
+from app.api.deps.content_runtime import get_content_read_stack, get_managed_files
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.core.db import (
     AsyncSessionFactory,
@@ -64,6 +66,9 @@ from app.services.content.audiobook.audiobook_identity import (
     build_local_audiobook_track_id,
     is_rss_audiobook_book_id,
 )
+from app.services.content.audiobook import managed_audiobook_read
+from app.services.content.core.managed_byte_response import managed_byte_response
+from app.services.core.managed_files import ManagedFiles
 from app.services.content.audiobook.prepared_transcript_service import (
     AudiobookPreparedTranscriptService,
 )
@@ -192,22 +197,49 @@ async def _require_media_access(
     media_token: str | None,
     purpose: AudiobookMediaPurpose,
     track: int | None = None,
-) -> None:
+    include_cover: bool = False,
+) -> managed_audiobook_read.AudiobookMediaRead | None:
     account = _resolved_user_id(user_id)
-    if isinstance(media_token, str) and media_token:
+    claims = None
+    if isinstance(media_token, str):
         claims = verify_audiobook_playback_token(
             media_token, book_id=book_id, purpose=purpose, track_index=track
         )
         if claims is None or (account is not None and account != claims.user_id):
-            raise HTTPException(404, "Audiobook not found")
+            raise HTTPException(
+                404,
+                "Audiobook not found",
+                headers={"Cache-Control": "private, no-store"},
+            )
         account = claims.user_id
-    # A scoped capability identifies an account; it never replaces current SQL
-    # admission, including HEAD, later Range requests and operator-origin files.
-    await _require_book_access(
-        session_factory=session_factory,
-        book_id=book_id,
-        user_id=account,
-        track=track if purpose == "audio" else None,
+    # Resolve anew even on HEAD/304/Range. Neither cached bytes nor a scoped
+    # capability replace live SQL admission or exact managed-package identity.
+    try:
+        async with open_async_session(session_factory) as db:
+            return await managed_audiobook_read.resolve_audiobook_media(
+                db,
+                user_id=account,
+                book_id=book_id,
+                purpose=purpose,
+                track_index=track,
+                claims=claims,
+                include_cover=include_cover,
+            )
+    except FileNotFoundError:
+        raise HTTPException(
+            404, "Audiobook not found", headers={"Cache-Control": "private, no-store"}
+        ) from None
+
+
+async def _managed_media_response(read, files, request: Request | None, *, method):
+    headers = request.headers if request is not None else {}
+    return await managed_byte_response(
+        read.media,
+        managed_audiobook_read.require_audiobook_files(files),
+        method=method,
+        range_header=headers.get("range"),
+        if_none_match=headers.get("if-none-match"),
+        if_range=headers.get("if-range"),
     )
 
 
@@ -1110,33 +1142,60 @@ async def get_audiobook_media_access(
     track: int = Query(0, ge=0),
     user_id: str = Depends(get_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
+    read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
 ):
-    await _require_book_access(
-        session_factory=session_factory, book_id=book_id, user_id=user_id, track=track
+    read = await _require_media_access(
+        session_factory=session_factory,
+        book_id=book_id,
+        user_id=user_id,
+        track=track,
+        media_token=None,
+        purpose="audio",
+        include_cover=True,
     )
-    provider = get_audiobook_provider()
-    audio = await run_in_threadpool(provider.get_audio_file, book_id, track)
-    if audio is None:
-        raise HTTPException(404, "Audiobook not found")
+    revision = None
+    if read is not None:
+        async with AsyncExitStack() as temporary:
+            await managed_audiobook_read.validate_media_access(
+                managed_files, read, read_stack if read_stack is not None else temporary
+            )
+        revision = read.directory.revision
+        has_cover = read.cover is not None
+    else:
+        provider = get_audiobook_provider()
+        audio = await run_in_threadpool(provider.get_audio_file, book_id, track)
+        if audio is None:
+            raise HTTPException(
+                404,
+                "Audiobook not found",
+                headers={"Cache-Control": "private, no-store"},
+            )
+        has_cover = (
+            await run_in_threadpool(provider.get_cover_file, book_id) is not None
+        )
     encoded_book_id = quote(book_id, safe="")
     audio_token, _expires_at = create_audiobook_playback_token(
-        user_id=user_id, book_id=book_id, purpose="audio", track_index=track
+        user_id=user_id,
+        book_id=book_id,
+        purpose="audio",
+        track_index=track,
+        package_revision=revision,
     )
     audio_url = (
         f"/api/content/audiobook/{encoded_book_id}/audio?track={track}"
         f"&media_token={quote(audio_token, safe='')}"
     )
-    cover = await run_in_threadpool(provider.get_cover_file, book_id)
     cover_url = None
-    if cover is not None:
+    if has_cover:
         cover_token, _cover_expires_at = create_audiobook_playback_token(
-            user_id=user_id, book_id=book_id, purpose="cover"
+            user_id=user_id, book_id=book_id, purpose="cover", package_revision=revision
         )
         cover_url = (
             f"/api/content/audiobook/{encoded_book_id}/cover"
             f"?media_token={quote(cover_token, safe='')}"
         )
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = "private, no-store"
     return AudiobookMediaAccessResponse(
         audio_url=audio_url,
         cover_url=cover_url,
@@ -1170,9 +1229,11 @@ async def get_audio(
     media_token: str | None = Query(None),
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    request: Request = None,
+    managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
 ):
     """Stream the audio file for a specific admitted track."""
-    await _require_media_access(
+    read = await _require_media_access(
         session_factory=session_factory,
         book_id=book_id,
         user_id=user_id,
@@ -1180,11 +1241,15 @@ async def get_audio(
         purpose="audio",
         track=track,
     )
+    if read is not None:
+        return await _managed_media_response(read, managed_files, request, method="GET")
     provider = get_audiobook_provider()
     result = await run_in_threadpool(provider.get_audio_file, book_id, track)
 
     if not result:
-        raise HTTPException(404, "Audiobook not found")
+        raise HTTPException(
+            404, "Audiobook not found", headers={"Cache-Control": "private, no-store"}
+        )
 
     audio_path, mime_type = result
     return FileResponse(
@@ -1202,20 +1267,28 @@ async def get_cover(
     media_token: str | None = Query(None),
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    request: Request = None,
+    managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
 ):
     """Serve an admitted audiobook cover image if available."""
-    await _require_media_access(
+    read = await _require_media_access(
         session_factory=session_factory,
         book_id=book_id,
         user_id=user_id,
         media_token=media_token,
         purpose="cover",
     )
+    if read is not None:
+        return await _managed_media_response(
+            read, managed_files, request, method=request.method if request else "GET"
+        )
     provider = get_audiobook_provider()
     result = await run_in_threadpool(provider.get_cover_file, book_id)
 
     if not result:
-        raise HTTPException(404, "Audiobook not found")
+        raise HTTPException(
+            404, "Audiobook not found", headers={"Cache-Control": "private, no-store"}
+        )
 
     cover_path, mime_type = result
     return FileResponse(
@@ -1233,9 +1306,11 @@ async def head_audio(
     media_token: str | None = Query(None),
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    request: Request = None,
+    managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
 ):
     """HEAD uses the same current admission as each subsequent Range request."""
-    await _require_media_access(
+    read = await _require_media_access(
         session_factory=session_factory,
         book_id=book_id,
         user_id=user_id,
@@ -1243,11 +1318,17 @@ async def head_audio(
         purpose="audio",
         track=track,
     )
+    if read is not None:
+        return await _managed_media_response(
+            read, managed_files, request, method="HEAD"
+        )
     provider = get_audiobook_provider()
     result = await run_in_threadpool(provider.get_audio_file, book_id, track)
 
     if not result:
-        raise HTTPException(404, "Audiobook not found")
+        raise HTTPException(
+            404, "Audiobook not found", headers={"Cache-Control": "private, no-store"}
+        )
 
     audio_path, mime_type = result
     file_stat = await run_in_threadpool(audio_path.stat)

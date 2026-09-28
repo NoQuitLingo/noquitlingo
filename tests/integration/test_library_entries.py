@@ -720,6 +720,7 @@ async def test_indexed_audiobook_requests_require_private_entry_and_ready_upload
         create_audiobook_playback_token,
     )
     from tests.helpers.audiobook_access import seed_private_audiobook
+    from app.models.content.content_publication_orm import ContentPublication
 
     engine, sessions = library_database
     async with engine.begin() as conn:
@@ -729,6 +730,7 @@ async def test_indexed_audiobook_requests_require_private_entry_and_ready_upload
             SourceItemUnit,
             LibraryEntry,
             ContentUploadAsset,
+            ContentPublication,
         ):
             await conn.run_sync(model.__table__.create)
     asset_id = str(uuid4())

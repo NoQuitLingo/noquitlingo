@@ -205,6 +205,17 @@ warm revocation, queue/provider-wait withdrawal, PDF rasterization, batch work a
 repeated cancellation with deterministic OCR providers. External OCR/native
 large-image qualification remains separate.
 
+**Managed Audiobook audio/cover/media-capability cutover implemented:** ordinary
+routes now resolve current membership and typed receipt maps before closing SQL.
+Whole/Range GET uses one contiguous stream; HEAD/304 performs no byte/directory
+read. Capabilities bind account/book/track/purpose plus exact package revision;
+unversioned grants remain legacy-only, and missing managed data cannot fall back
+to scanner paths. Capability creation reads bounded immutable metadata only.
+SQLite/PostgreSQL × local/fake-S3 HTTP tests cover received upload, input removal,
+ranges/validators, withdrawal/stale grants, no path/hash/materialization work and
+disconnect cleanup. Managed ASR/transcripts, unified bundles, native clients and
+live-provider qualification remain pending. Audio remains server-delivered in V1.
+
 - [ ] Resolve an authorized DB content/publication snapshot, close the session, then perform storage/file work. Recheck the publication where activation/derived writes require it.
 - [ ] Update Reading, Comic, PDF, and Audiobook providers/read services to consume storage-backed content/resource references instead of discovering files by path. Preserve exact active artifact/document revision checks.
 - [ ] Read the requested EPUB member and necessary shared package data through the exact published receipt/offset mapping. First opens/resumes/jumps stay exact. Only a real move to the next logical chapter in the same active reading flow/revision may enable a small adjacent batch on a foreground cache miss; serve hits without forcing more reads. Retain extra members compressed within optional admission limits, and decode/check each before its eventual delivery. Oversized required chapters fall back to an individual bounded read, not a speculative-budget error. Reuse canonical projection plus existing fragment checks; personal overlays stay outside shared content. Do not re-hash the whole gzip, import a native seek index, or read every article for this normal path. Missing maps/objects fail explicitly; no request-time full-index rebuild, reparse, or whole-book hydration.
