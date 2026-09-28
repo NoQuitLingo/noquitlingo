@@ -14,21 +14,27 @@ from app.services.learning.lexical_item import (
 )
 
 
+def mastered_lexical_keys_statement(user_id: str):
+    return select(
+        UserMasteredLexicalItem.item_type,
+        UserMasteredLexicalItem.canonical_text,
+    ).where(UserMasteredLexicalItem.user_id == user_id)
+
+
+def project_mastered_lexical_keys(rows) -> set[LexicalItemKey]:
+    return {
+        (item_type, canonical_text)
+        for item_type, canonical_text in rows
+        if item_type in {"word", "phrase"} and canonical_text
+    }
+
+
 async def get_mastered_lexical_item_keys(
     db: AsyncSession,
     user_id: str,
 ) -> set[LexicalItemKey]:
-    result = await db.execute(
-        select(
-            UserMasteredLexicalItem.item_type,
-            UserMasteredLexicalItem.canonical_text,
-        ).where(UserMasteredLexicalItem.user_id == user_id)
-    )
-    return {
-        (item_type, canonical_text)
-        for item_type, canonical_text in result.all()
-        if item_type in {"word", "phrase"} and canonical_text
-    }
+    result = await db.execute(mastered_lexical_keys_statement(user_id))
+    return project_mastered_lexical_keys(result.all())
 
 
 async def get_mastered_lexical_items(

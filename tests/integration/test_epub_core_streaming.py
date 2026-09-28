@@ -568,5 +568,30 @@ async def test_actual_oversized_import_selects_file_lane_without_small_model_rea
         ).model_dump(mode="json", exclude_none=True)
         assert response.json() == expected
         assert len(response.content) > 2 * 1024**2
+        from app.models.learning.learning_orm import (
+            ContentProgress,
+            SentenceLearningRecord,
+            VocabLearningLog,
+        )
+        from app.models.learning.lexical_mastery_orm import UserMasteredLexicalItem
+
+        async with sessions.kw["bind"].begin() as connection:
+            for model in (
+                ContentProgress,
+                SentenceLearningRecord,
+                VocabLearningLog,
+                UserMasteredLexicalItem,
+            ):
+                await connection.run_sync(model.__table__.create, checkfirst=True)
+        state = await client.get(
+            "/api/content/reading/state", params={"source_id": source_id}
+        )
+        assert state.status_code == 200, state.text[:200]
+        assert state.json()["core_revision"] == expected["core_revision"]
+        assert state.json()["id"] == state.json()["requested_source_id"] == source_id
+        assert state.json()["study_highlights"] == []
+        assert state.json()["reader_bootstrap"]["navigation"] == {}
+        assert "full_text" not in state.json() and "blocks" not in state.json()
+        assert len(state.content) < 2048
     assert_released(SimpleNamespace(files=files, budget=budget))
     assert files.read_cache.used_bytes == 0

@@ -191,8 +191,8 @@ operation; do not share its live handles across threads or return them over IPC.
 This is not a complete large-unit reader or a new canonical format. The semantic
 projection must still preserve the codec/ContentBlock contracts, exact TOC policy,
 core versus bundle serialization and separate live account decorations. Small
-managed projections retain the in-process lane; oversized state/decorated bundle
-integration remains incomplete. `epub/block_projection.py` now projects validated block spans into
+managed projections retain the in-process lane; complete oversized state and
+decorated-bundle integration remain incomplete. `epub/block_projection.py` now projects validated block spans into
 bounded JSON block/paragraph-sentence arrays, retaining defaults, coercions,
 range validation, stable anchors, page renumbering and empty sentence positions.
 Giant text, individual sentences, inline attributes and array collections are
@@ -239,9 +239,22 @@ before the return. Exact page-anchor semantics remain separate from normalized
 collocation eligibility. This is a prerequisite for state, not an authorization
 snapshot or a byte bound on account data and SQL neighbor titles.
 
-Oversized `/reading/state`, decorated `/bundle`, optional account overlays and
-native/client/provider qualification remain open; core transport alone is not
-large-reader acceptance. Output/index capacity is workspace admission, not a new
+`reading/epub_state_response.py` now uses these facts for oversized
+`/reading/state` requests without optional collocation bootstrap. Account rows
+are independently byte-admitted through `content/core/reader_sql_snapshot.py`:
+measure serialized UTF-8, reserve shared RAM, and gate the actual SQL projection
+with count/byte checks so concurrent growth cannot bypass admission. JSON remains
+text until the session closes; domain normalization/mastery and final model
+serialization run in the bounded worker. Unicode expansion and repeated mastery
+normalization belong in the charge. The response bypasses the legacy overlay
+cache, preserves indexed neighbor titles and exact resume totals, rechecks the
+unit/publication again before headers, and owns all account reservations through
+final send/cancellation. Insufficient account admission is a retryable failure,
+never empty successful state. A row/window count alone is not a byte bound.
+
+Complete oversized `/reading/state` with collocations, decorated `/bundle`,
+alternative handling for unadmittable account/neighbor values, and native/client/
+provider qualification remain open; these slices are not large-reader acceptance. Output/index capacity is workspace admission, not a new
 valid-content limit. When SQL indexed navigation is supplied to reader
 bootstrap, its owner skips whole-TOC flattening rather than hydrating unused
 context.

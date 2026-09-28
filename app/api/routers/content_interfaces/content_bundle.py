@@ -24,6 +24,7 @@ from app.services.content.core.bundle_projection import (
 )
 from app.services.content.reading import (
     epub_core_response,
+    epub_state_response,
     managed_cover_read,
     managed_epub_read,
     managed_pdf_read,
@@ -890,6 +891,28 @@ async def get_reading_state(
     read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
 ):
     response.headers["Cache-Control"] = "no-store"
+    admitted_epub_read = None
+    parsed = parse_source_id(source_id)
+    if (
+        managed_files is not None
+        and parsed is not None
+        and parsed.source_type == "epub"
+        and not include_collocation_bootstrap
+    ):
+        admitted_epub_read = await managed_epub_read.resolve_managed_epub_read(
+            db, user_id=user_id, source_id=source_id
+        )
+        if admitted_epub_read is not None and epub_core_response.needs_prepared_core(
+            admitted_epub_read
+        ):
+            await _close_content_db_session_before_file_work(db)
+            return epub_state_response.epub_state_response(
+                managed_files,
+                admitted_epub_read,
+                requested_source_id=source_id,
+                user_id=user_id,
+                session_factory=session_factory,
+            )
     payload = await _read_reading_projection_source(
         source_id=source_id,
         user_id=user_id,
@@ -901,6 +924,7 @@ async def get_reading_state(
         session_factory=session_factory,
         managed_files=managed_files,
         read_stack=read_stack,
+        admitted_epub_read=admitted_epub_read,
     )
     await _close_content_db_session_before_file_work(db)
     return await run_in_threadpool(project_reading_state, payload, source_id)

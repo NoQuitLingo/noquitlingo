@@ -255,9 +255,20 @@ Facts-only inspection now shares complete context/descriptor/block validation an
 returns detached identity, progress totals and collocation eligibility without
 serializing chapter content or TOC. Its preparation releases raw/index/RAM owners
 before returning; callers must still re-admit and own separate account snapshots.
-Oversized state/decorated bundle, private overlay byte bounds and native/client/
-live-provider qualification remain open; this is not complete large-reader
-acceptance.
+Oversized state without optional collocation bootstrap now consumes those facts
+instead of hydrating discarded content. Account snapshots have separate shared
+RAM admission based on SQL-serialized UTF-8 and row/container overhead. The data
+statement independently gates actual bytes/row count before driver hydration,
+including preflight growth races and SQLite NUL text. Blocking JSON decoding,
+Unicode normalization/mastery and wire serialization run only after SQL closes;
+Unicode expansion is charged through the repeated normalization peak. State
+bypasses the legacy overlay cache, preserves canonical/requested identities,
+indexed navigation and resume totals, rechecks after all preparation, and retains
+reservations through final send/cancel. Insufficient account admission fails
+retryably rather than returning empty state. Complete optional collocations,
+decorated bundles, alternatives for unadmittable account/neighbor values and
+native/client/live-provider qualification remain open; this is not complete
+large-reader acceptance.
 Indexed reader bootstrap bypasses unused whole-TOC flattening when authoritative
 SQL neighbors are already present.
 
