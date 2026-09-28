@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import multiprocessing
+import os
 import time
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing.connection import Connection
 from typing import Any, TypeVar
+
+from app.services.core.process_tree import ProcessTree, enter_worker_session
 
 _ProcessResult = TypeVar("_ProcessResult")
 _SPAWN_CONTEXT = multiprocessing.get_context("spawn")
@@ -46,10 +49,16 @@ class FreshProcessWorkerError(RuntimeError):
 
 def _bounded_worker_entry(
     connection: Connection,
+    start_gate,
     func: Callable[..., _ProcessResult],
     args: tuple[Any, ...],
 ) -> None:
     try:
+        enter_worker_session()
+        # Windows venv launchers can have a different PID from the interpreter.
+        # Bind the process that will actually execute work, before it can spawn.
+        connection.send(("started", os.getpid()))
+        start_gate.wait()  # parent owns the complete native tree before user work
         result = func(*args)
     except BaseException as exc:
         try:
@@ -96,7 +105,17 @@ def _terminate_process(process: multiprocessing.Process) -> None:
     process.join(timeout=1.0)
     if process.is_alive():
         process.kill()
-        process.join(timeout=1.0)
+        process.join()
+
+
+def _cleanup_bounded_process(process, tree) -> None:
+    try:
+        if tree is not None:
+            tree.stop()
+    finally:
+        if process.pid is not None:
+            _terminate_process(process)
+        process.close()
 
 
 async def _run_in_bounded_process(
@@ -115,18 +134,37 @@ async def _run_in_bounded_process(
             ) from exc
 
     parent_connection, child_connection = _SPAWN_CONTEXT.Pipe(duplex=False)
+    start_gate = _SPAWN_CONTEXT.Event()
     process = _SPAWN_CONTEXT.Process(
         target=_bounded_worker_entry,
-        args=(child_connection, func, args),
+        args=(child_connection, start_gate, func, args),
         daemon=True,
     )
-    process.start()
-    child_connection.close()
+    tree = None
     started = time.monotonic()
     try:
+        process.start()
+        child_connection.close()
         while True:
-            if parent_connection.poll():
-                message_kind, payload = parent_connection.recv()
+            try:
+                available = parent_connection.poll()
+            except (EOFError, BrokenPipeError):
+                raise FreshProcessWorkerError(
+                    "fresh process exited without returning a result"
+                ) from None
+            if available:
+                try:
+                    message_kind, payload = parent_connection.recv()
+                except (EOFError, BrokenPipeError):
+                    raise FreshProcessWorkerError(
+                        "fresh process exited without returning a result"
+                    ) from None
+                if message_kind == "started":
+                    if tree is not None:
+                        raise FreshProcessWorkerError("worker started twice")
+                    tree = ProcessTree(payload)
+                    start_gate.set()
+                    continue
                 if message_kind == "result":
                     return payload
                 if message_kind == "error":
@@ -134,8 +172,11 @@ async def _run_in_bounded_process(
                 raise FreshProcessWorkerError(str(payload))
 
             if not process.is_alive():
-                if parent_connection.poll(0.05):
-                    continue
+                try:
+                    if parent_connection.poll(0.05):
+                        continue
+                except (EOFError, BrokenPipeError):
+                    pass
                 raise FreshProcessWorkerError(
                     "fresh process exited without returning a result: "
                     f"exit_code={process.exitcode}"
@@ -143,7 +184,6 @@ async def _run_in_bounded_process(
 
             elapsed_seconds = time.monotonic() - started
             if timeout_seconds is not None and elapsed_seconds >= timeout_seconds:
-                await asyncio.to_thread(_terminate_process, process)
                 raise FreshProcessLimitError(
                     limit_kind="time",
                     limit_value=timeout_seconds,
@@ -153,7 +193,6 @@ async def _run_in_bounded_process(
             if max_rss_bytes is not None:
                 observed_rss = _process_tree_rss_bytes(process.pid)
                 if observed_rss > max_rss_bytes:
-                    await asyncio.to_thread(_terminate_process, process)
                     raise FreshProcessLimitError(
                         limit_kind="rss",
                         limit_value=max_rss_bytes,
@@ -163,11 +202,19 @@ async def _run_in_bounded_process(
             await asyncio.sleep(_BOUNDED_POLL_INTERVAL_SECONDS)
     finally:
         parent_connection.close()
-        if process.is_alive():
-            await asyncio.to_thread(_terminate_process, process)
-        else:
-            await asyncio.to_thread(process.join)
-        process.close()
+        child_connection.close()
+        cleanup = asyncio.create_task(
+            asyncio.to_thread(_cleanup_bounded_process, process, tree)
+        )
+        canceled = False
+        while not cleanup.done():
+            try:
+                await asyncio.shield(cleanup)
+            except asyncio.CancelledError:
+                canceled = True
+        cleanup.result()
+        if canceled:
+            raise asyncio.CancelledError
 
 
 async def run_in_fresh_process(

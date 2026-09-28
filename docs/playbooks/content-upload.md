@@ -283,6 +283,19 @@ render the production presentation components rather than copied markup.
 Reception streams bounded chunks and never holds a database session while
 reading, hashing, extracting, probing, copying, or indexing bytes. Validation
 runs outside database sessions in a fresh process with timeout and RSS bounds.
+Native descendants (for example 7-Zip/Calibre) belong to that bounded worker too:
+establish a POSIX process group or Windows kill-on-close Job before invoking
+user work, terminate the whole owned tree on success/error/timeout/cancellation,
+and drain teardown even under repeated cancellation before releasing input or
+workspace leases. `process_isolation.py` and `process_tree.py` own this boundary.
+The child handshake supplies its actual interpreter PID: a Windows venv launcher
+PID may be different. Windows teardown also waits on native process handles,
+not only Job accounting, before releasing files. A worker result does not
+authorize leaving a native child behind. Use resolved native tool executables,
+not Windows App Execution Alias/broker delegation; a process group/Job is not a
+security sandbox for deliberately detached work. Do not replace this ownership
+with a one-time PID-tree snapshot or kill unrelated processes by executable name. The legacy unbounded executor path is
+separate and must not be used for admitted upload preparation.
 
 The backend treats extension, client MIME, metadata, and relative paths as
 untrusted. It rejects empty, mismatched, corrupt, encrypted/password-protected,
