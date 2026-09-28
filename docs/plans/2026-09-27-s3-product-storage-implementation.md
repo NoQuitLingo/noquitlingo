@@ -319,7 +319,12 @@ streaming guarantee: alternatives for unadmittable cached JSON, large intermedia
 candidate/final result sets, account/neighbor/wordbook values and native/client/live-provider
 qualification remain open; this is not complete large-reader acceptance.
 Indexed reader bootstrap bypasses unused whole-TOC flattening when authoritative
-SQL neighbors are already present.
+SQL neighbors are already present. Managed state mastery reads now select only
+exact typed keys consumed by the overlay's existing second normalization, in
+bounded bind batches with independent byte gates. They do not load unrelated
+mastery inventories, conflate words/phrases or change factual lookup counts.
+Empty candidates issue no mastery query. Individual selected values and the
+remaining account/alias/neighbor snapshots retain their separate open gates.
 
 **Bounded original-image HTTP alternative implemented:** the shared member
 response spools one exact compressed member into an admitted temporary file,

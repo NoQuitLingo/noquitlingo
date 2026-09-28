@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,11 +14,24 @@ from app.services.learning.lexical_item import (
 )
 
 
-def mastered_lexical_keys_statement(user_id: str):
-    return select(
+def mastered_lexical_keys_statement(user_id: str, *, keys=None):
+    """Exact persisted keys; an optional candidate set never broadens an empty set.
+
+    Callers bound parameter batches and result bytes. Do not normalize database
+    values here: mastery identity already compares these exact canonical keys.
+    """
+    statement = select(
         UserMasteredLexicalItem.item_type,
         UserMasteredLexicalItem.canonical_text,
     ).where(UserMasteredLexicalItem.user_id == user_id)
+    if keys is not None:
+        statement = statement.where(
+            tuple_(
+                UserMasteredLexicalItem.item_type,
+                UserMasteredLexicalItem.canonical_text,
+            ).in_(keys)
+        )
+    return statement
 
 
 def project_mastered_lexical_keys(rows) -> set[LexicalItemKey]:

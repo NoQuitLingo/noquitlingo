@@ -154,15 +154,23 @@ def project_study_overlay(
     }
 
 
-def exclude_mastered_study_highlights(overlay, mastered_keys):
+def study_highlight_lexical_keys(overlay):
+    """The exact second-pass normalization used by mastery exclusion."""
+    return tuple(
+        identity.key
+        for identity in canonicalize_unique_lexical_items(overlay["study_highlights"])
+    )
+
+
+def exclude_mastered_study_highlights(overlay, mastered_keys, *, candidate_keys=None):
     """Keep lookup count factual; only the visible study highlights are filtered."""
+    if candidate_keys is None:
+        candidate_keys = study_highlight_lexical_keys(overlay)
     overlay["study_highlights"] = list(
         {
-            identity.canonical_text
-            for identity in canonicalize_unique_lexical_items(
-                overlay["study_highlights"]
-            )
-            if identity.key not in mastered_keys
+            text
+            for item_type, text in candidate_keys
+            if (item_type, text) not in mastered_keys
         }
     )
     return overlay

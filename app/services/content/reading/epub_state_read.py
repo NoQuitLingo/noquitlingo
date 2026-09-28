@@ -19,14 +19,20 @@ from app.services.learning.lexical_mastery_service import (
     project_mastered_lexical_keys,
 )
 
+_MASTERY_KEYS_PER_QUERY = 128
+
 
 def _project_study(snapshots):
     return overlays.project_study_overlay(*(rows.decode() for rows in snapshots))
 
 
-def _exclude_mastered(overlay, snapshot):
+def _exclude_mastered(overlay, snapshots, candidate_keys):
     return overlays.exclude_mastered_study_highlights(
-        overlay, project_mastered_lexical_keys(snapshot.decode())
+        overlay,
+        project_mastered_lexical_keys(
+            row for snapshot in snapshots for row in snapshot.decode()
+        ),
+        candidate_keys=candidate_keys,
     )
 
 
@@ -107,19 +113,32 @@ async def read_epub_state_data(files, read, facts, *, user_id, session_factory, 
     overlay = await files.work.run(_project_study, records)
     del records
 
+    candidate_keys = await files.work.run(
+        overlays.study_highlight_lexical_keys, overlay
+    )
+    # Only exact keys that exclusion can consume are relevant. Bound SQL bind
+    # count independently of bytes, and retain each guarded result reservation.
+    # An unrelated giant mastery inventory must not become reader working data.
+    mastered = []
     async with open_async_session(session_factory) as db:
-        if overlay["study_highlights"]:
-            mastered = await snapshot(db, mastered_lexical_keys_statement(user_id))
-        else:
-            mastered = None
+        for offset in range(0, len(candidate_keys), _MASTERY_KEYS_PER_QUERY):
+            mastered.append(
+                await snapshot(
+                    db,
+                    mastered_lexical_keys_statement(
+                        user_id,
+                        keys=candidate_keys[offset : offset + _MASTERY_KEYS_PER_QUERY],
+                    ),
+                )
+            )
         resume = await snapshot(
             db, overlays.resume_overlay_statement(user_id, read.source_id)
         )
         navigation = await snapshot(
             db, bootstrap.indexed_reader_navigation_statement(read.source_id)
         )
-    if mastered is not None:
-        await files.work.run(_exclude_mastered, overlay, mastered)
+    if candidate_keys:
+        await files.work.run(_exclude_mastered, overlay, mastered, candidate_keys)
     content_version = await cache_service.get_version("content", user_id)
     return await files.work.run(
         _payload, read, facts, overlay, resume, navigation, content_version

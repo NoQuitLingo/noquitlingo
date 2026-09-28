@@ -260,7 +260,12 @@ measure serialized UTF-8, reserve shared RAM, and gate the actual SQL projection
 with count/byte checks so concurrent growth cannot bypass admission. JSON remains
 text until the session closes; domain normalization/mastery and final model
 serialization run in the bounded worker. Unicode expansion and repeated mastery
-normalization belong in the charge. The response bypasses the legacy overlay
+normalization belong in the charge. Mastery exclusion derives the exact second-pass
+candidate keys through the overlay owner, queries only those typed keys in bounded
+bind batches, and reuses that normalization during filtering. An unrelated large
+mastery inventory never becomes reader data; empty candidates perform no mastery
+query, and factual lookup counts stay unchanged. Each result still has its byte gate.
+The response bypasses the legacy overlay
 cache, preserves indexed neighbor titles and exact resume totals, rechecks the
 unit/publication again before headers, and owns all account reservations through
 final send/cancellation. Insufficient account admission is a retryable failure,
