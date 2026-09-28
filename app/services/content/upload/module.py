@@ -49,7 +49,7 @@ from app.services.content.upload.reading_preparation import (
     prepare_reading_generation,
 )
 from app.services.core.managed_files import ManagedFiles
-from app.services.core.managed_storage import FileIdentity, StorageError
+from app.services.core.managed_storage import FileIdentity, StorageError, fingerprint
 from app.services.content.core.library_entries import (
     include_verified_item,
     lock_imported_item,
@@ -89,6 +89,20 @@ from app.services.content.audiobook.audiobook_import import (
 from app.services.content.upload.audiobook_preparation import (
     AUDIOBOOK_PREPARATION_OVERHEAD,
     audiobook_preparation_size,
+)
+from app.services.content.upload.comic_preparation import (
+    COMIC_UPLOAD_FORMATS,
+    prepare_comic_generation,
+)
+from app.services.content.comic.comic_import import (
+    activate_managed_comic_index,
+    publish_comic_candidate,
+)
+from app.services.content.comic.comic_content_indexer import (
+    BUILTIN_VISUAL_READING_SOURCE_ID,
+)
+from app.services.content_providers.comic.manifest_builder import (
+    build_comic_capabilities,
 )
 from app.services.content.subscription.source_subscription_service import (
     BUILTIN_READING_SOURCE_ID,
@@ -416,7 +430,7 @@ class _AudiobookClaimOutcome:
 
 
 @dataclass(frozen=True)
-class _AudiobookTarget:
+class _ManagedSessionTarget:
     item_db_id: int
     book_id: str
     previous_index: str | None
@@ -973,11 +987,17 @@ class ContentUploadModule:
                 status_code=503,
                 safe_message="Content uploads are not enabled on this server.",
             )
-        if request.content_kind != "audiobook":
+        if request.content_kind not in {"audiobook", "comic"}:
             raise ContentUploadModuleError(
                 code="content_upload.unsupported_format",
                 status_code=415,
                 safe_message="Choose a supported audiobook file.",
+            )
+        if request.content_kind == "comic" and self._files is None:
+            raise ContentUploadModuleError(
+                code="content_upload.disabled",
+                status_code=503,
+                safe_message="Comic uploads are not available on this server.",
             )
         if len(request.files) > _MAX_SESSION_FILES:
             raise ContentUploadModuleError(
@@ -1017,7 +1037,12 @@ class ContentUploadModule:
                 status_code=422,
                 safe_message="The selected audiobook is empty.",
             )
-        if total_size > self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES:
+        maximum = (
+            min(self._config.COMIC_ARCHIVE_MAX_BYTES, 2 * 1024**3)
+            if request.content_kind == "comic"
+            else self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES
+        )
+        if total_size > maximum:
             raise ContentUploadModuleError(
                 code="content_upload.too_large",
                 status_code=413,
@@ -1029,7 +1054,19 @@ class ContentUploadModule:
                 status_code=422,
                 safe_message="Choose one audiobook file or one ZIP package.",
             )
-        if request.input_kind == "file":
+        if request.content_kind == "comic":
+            if (
+                request.input_kind != "file"
+                or len(normalized_files) != 1
+                or Path(normalized_files[0][0]).suffix.lower().lstrip(".")
+                not in COMIC_UPLOAD_FORMATS
+            ):
+                raise ContentUploadModuleError(
+                    code="content_upload.unsupported_format",
+                    status_code=415,
+                    safe_message="Choose one CBZ, CBR, ZIP, RAR or image-page EPUB comic.",
+                )
+        elif request.input_kind == "file":
             extension = Path(normalized_files[0][0]).suffix.lower()
             if extension not in _AUDIOBOOK_DIRECT_EXTENSIONS:
                 raise ContentUploadModuleError(
@@ -1061,6 +1098,7 @@ class ContentUploadModule:
                         file_ids=file_ids,
                         normalized_files=normalized_files,
                         user_id=str(user_id),
+                        content_kind=request.content_kind,
                         input_kind=request.input_kind,
                         original_name=original_name,
                         total_size=total_size,
@@ -1099,7 +1137,7 @@ class ContentUploadModule:
             logger,
             "content.upload.session_created",
             fields={
-                "content_kind": "audiobook",
+                "content_kind": request.content_kind,
                 "input_kind": request.input_kind,
                 "byte_size_bucket": _byte_size_bucket(total_size),
                 "file_count": len(normalized_files),
@@ -1114,6 +1152,7 @@ class ContentUploadModule:
         file_ids,
         normalized_files,
         user_id,
+        content_kind,
         input_kind,
         original_name,
         total_size,
@@ -1134,7 +1173,7 @@ class ContentUploadModule:
                     ContentUploadSession(
                         id=session_id,
                         user_id=user_id,
-                        content_kind="audiobook",
+                        content_kind=content_kind,
                         input_kind=input_kind,
                         original_name=original_name,
                         status="receiving",
@@ -1293,6 +1332,7 @@ class ContentUploadModule:
                 declared_size = int(upload_file.size_bytes)
                 total_size = int(upload_session.total_size_bytes)
                 received_size = int(upload_session.received_size_bytes)
+                content_kind = upload_session.content_kind
             if expired:
                 await self._delete_session_intake(str(session_id))
                 raise ContentUploadModuleError(
@@ -1430,7 +1470,7 @@ class ContentUploadModule:
                 logger,
                 "content.upload.chunk_committed",
                 fields={
-                    "content_kind": "audiobook",
+                    "content_kind": content_kind,
                     "byte_size_bucket": _byte_size_bucket(len(payload)),
                 },
             )
@@ -1731,7 +1771,8 @@ class ContentUploadModule:
                             self._store.delete_staged, staged
                         )
                     if not (
-                        self._files is not None and row.content_kind == "audiobook"
+                        self._files is not None
+                        and row.content_kind in {"audiobook", "comic"}
                     ):
                         await self._discard_expected_publication(
                             str(row.id),
@@ -1863,6 +1904,8 @@ class ContentUploadModule:
             return self._schedule_removal(asset_id)
         if str(row.content_kind) == "audiobook":
             return await self._resume_pending_audiobook_asset(row)
+        if str(row.content_kind) == "comic" and self._files is not None:
+            return await self._resume_pending_managed_audiobook(row)
         if self._files is not None:
             staged = self._store.staged_path(processing_id)
             if not await self._file_matches_asset(
@@ -1967,13 +2010,18 @@ class ContentUploadModule:
         return self._audiobook_work_locks.setdefault(key, asyncio.Lock())
 
     async def _audiobook_generation_active(
-        self, asset_id: str, processing_id: str, *, statuses=_ACTIVE_ASSET_STATUSES
+        self,
+        asset_id: str,
+        processing_id: str,
+        *,
+        statuses=_ACTIVE_ASSET_STATUSES,
+        content_kind="audiobook",
     ) -> bool:
         async with open_async_session(self._session_factory) as db:
             asset = await db.get(ContentUploadAsset, asset_id)
             return bool(
                 asset is not None
-                and asset.content_kind == "audiobook"
+                and asset.content_kind == content_kind
                 and asset.status in statuses
                 and _matches_processing(asset, processing_id)
             )
@@ -2190,7 +2238,193 @@ class ContentUploadModule:
 
     async def _finalize_session(self, session_id: str) -> None:
         async with self._audiobook_work_lock(f"session:{session_id}"):
-            await self._finalize_audiobook_session(session_id)
+            async with open_async_session(self._session_factory) as db:
+                kind = await db.scalar(
+                    select(ContentUploadSession.content_kind).where(
+                        ContentUploadSession.id == session_id
+                    )
+                )
+            if kind == "comic":
+                await self._finalize_comic_session(session_id)
+            elif kind == "audiobook":
+                await self._finalize_audiobook_session(session_id)
+
+    async def _finalize_comic_session(self, session_id: str) -> None:
+        """One received Comic archive, never a filesystem inventory scan."""
+        phase = "validation"
+        files = self._files
+        try:
+            if files is None or files.workspaces is None:
+                raise StorageError("storage.materialization_unconfigured")
+            projection = await self._get_session_projection_by_id(session_id)
+            if projection is None or projection.session.status != "finalizing":
+                return
+            received = projection.session
+            prior = projection.upload
+            if prior is not None:
+                if prior.asset.status in {"failed", "removed", "removing"}:
+                    await self._mark_session_failed(
+                        session_id,
+                        prior.asset.error_code or "content_upload.storage_failed",
+                        retryable=prior.asset.error_retryable,
+                    )
+                    return
+                if prior.asset.status == "ready" or (
+                    prior.asset.processing_id is not None
+                    and prior.asset.processing_id != session_id
+                ):
+                    await self._link_session(session_id, prior.claim.id)
+                    await self._delete_session_intake(session_id)
+                    return
+            if len(projection.files) != 1:
+                raise ContentUploadStoreError("Invalid received comic component count")
+            component = projection.files[0]
+            size = int(received.total_size_bytes)
+            await self._reserve_session(
+                session_id, size, int(received.received_size_bytes)
+            )
+            source = self._store.session_file_path(
+                session_id=session_id, file_id=component.id
+            )
+            identity = await files.work.run(fingerprint, source)
+            format_name = Path(component.relative_path).suffix.lower().lstrip(".")
+            if identity.size_bytes != size or size != int(
+                component.received_size_bytes
+            ):
+                raise ContentUploadStoreError("Received comic input changed")
+            media_type = (
+                "application/epub+zip"
+                if format_name == "epub"
+                else "application/vnd.rar"
+                if format_name in {"rar", "cbr"}
+                else "application/zip"
+            )
+            outcome = await self._claim_session_package(
+                session_id=session_id,
+                user_id=received.user_id,
+                fingerprint=identity.sha256,
+                size_bytes=size,
+                title="Comic",
+                original_name=received.original_name,
+                content_kind="comic",
+                format_name=format_name,
+                media_type=media_type,
+            )
+            if outcome.asset_status in {"failed", "removed", "removing"}:
+                await self._mark_session_failed(
+                    session_id, "content_upload.storage_failed", retryable=True
+                )
+                return
+            if not outcome.should_publish:
+                if outcome.asset_status == "ready":
+                    await _invalidate_content_users([received.user_id])
+                await self._link_session(session_id, outcome.claim_id)
+                await self._delete_session_intake(session_id)
+                return
+            async with self._audiobook_work_lock(outcome.asset_id):
+                target = await self._managed_session_target(
+                    outcome.asset_id, session_id, content_kind="comic"
+                )
+                if target is None:
+                    return
+                # No archive extraction tree: at most one fallback original page,
+                # native scratch and two bounded candidate/directory envelopes.
+                ceiling = 2 * self._config.COMIC_ARCHIVE_MAX_PAGE_BYTES + 64 * 1024**2
+                async with files.workspaces.acquire(ceiling) as workspace:
+                    limits = {
+                        name: getattr(self._config, name)
+                        for name in type(self._config).model_fields
+                        if name.startswith("COMIC_ARCHIVE_")
+                    }
+                    prepared = await run_in_fresh_process(
+                        partial(
+                            prepare_comic_generation,
+                            identity=identity,
+                            item_id=target.book_id,
+                            format_name=format_name,
+                            limits=limits,
+                        ),
+                        source,
+                        workspace.root,
+                        timeout_seconds=_VALIDATION_TIMEOUT_SECONDS,
+                        max_rss_bytes=_VALIDATION_MAX_RSS_BYTES,
+                        workspace=workspace,
+                    )
+                    if prepared.summary is None:
+                        await self._mark_session_failed(
+                            session_id,
+                            prepared.error_code
+                            or "content_upload.invalid_comic_package",
+                            retryable=False,
+                        )
+                        return
+                    phase = "publication"
+                    async with publish_comic_candidate(
+                        files,
+                        self._session_factory,
+                        operation_key=f"upload:{session_id}",
+                        source=source,
+                        output_dir=workspace.root / "candidate",
+                        summary=prepared.summary,
+                    ) as candidate:
+                        phase = "indexing"
+                        if not await self._activate_managed_session(
+                            outcome.asset_id, session_id, target, candidate
+                        ):
+                            return
+            await self._delete_session_intake(session_id)
+        except asyncio.CancelledError:
+            raise
+        except (StorageError, ContentUploadInsufficientStorageError) as exc:
+            capacity = (
+                isinstance(exc, ContentUploadInsufficientStorageError)
+                or exc.code == "storage.capacity_exhausted"
+            )
+            await self._mark_session_failed(
+                session_id,
+                "content_upload.insufficient_storage"
+                if capacity
+                else "content_upload.storage_failed",
+                retryable=True,
+            )
+        except (FreshProcessLimitError, FreshProcessWorkerError) as exc:
+            capacity = isinstance(exc, FreshProcessLimitError) and exc.limit_kind in {
+                "disk",
+                "free_disk",
+            }
+            await self._mark_session_failed(
+                session_id,
+                "content_upload.insufficient_storage"
+                if capacity
+                else "content_upload.invalid_comic_package",
+                retryable=capacity,
+            )
+        except Exception as exc:
+            log_event(
+                logger,
+                "content.upload.processing_failed",
+                level=logging.WARNING,
+                fields={
+                    "content_kind": "comic",
+                    "phase": phase,
+                    "exception_class": type(exc).__name__,
+                },
+            )
+            await self._mark_session_failed(
+                session_id,
+                "content_upload.invalid_comic_package"
+                if phase == "validation"
+                else "content_upload.storage_failed",
+                retryable=phase != "validation",
+            )
+        finally:
+            projection = await self._get_session_projection_by_id(session_id)
+            if projection is not None and projection.session.status in {
+                "failed",
+                "canceled",
+                "expired",
+            }:
+                await self._delete_session_intake(session_id)
 
     async def _finalize_audiobook_session(self, session_id: str) -> None:
         work_dir: Path | None = None
@@ -2552,6 +2786,25 @@ class ContentUploadModule:
         )
 
     async def _managed_audiobook_target(self, asset_id, session_id):
+        return await self._managed_session_target(
+            asset_id, session_id, content_kind="audiobook"
+        )
+
+    async def _managed_session_target(self, asset_id, session_id, *, content_kind):
+        if content_kind not in {"audiobook", "comic"}:
+            raise StorageError("storage.invalid_request")
+        is_comic = content_kind == "comic"
+        source_key_expected = (
+            BUILTIN_VISUAL_READING_SOURCE_ID
+            if is_comic
+            else BUILTIN_AUDIOBOOK_SOURCE_ID
+        )
+        source_type = "visual-reading" if is_comic else "audiobook"
+        item_type = "comic_book" if is_comic else "audiobook_book"
+        fallback = "Comic" if is_comic else "Audiobook"
+        capabilities = (
+            build_comic_capabilities() if is_comic else _audiobook_mode_capabilities()
+        )
         async with self._write_session() as db:
             snapshot = await db.get(ContentUploadAsset, asset_id)
             if snapshot is None:
@@ -2573,7 +2826,7 @@ class ContentUploadModule:
             )
             if (
                 asset is None
-                or asset.content_kind != "audiobook"
+                or asset.content_kind != content_kind
                 or asset.status != "publishing"
                 or asset.source_item_id != prior_item_id
                 or not _matches_processing(asset, session_id)
@@ -2581,13 +2834,14 @@ class ContentUploadModule:
                 or upload_session.status != "finalizing"
             ):
                 return None
+            expected_checksum = f"sha256:{asset.sha256}" if is_comic else asset.sha256
             if item is None:
                 await db.execute(
                     insert_for_session(db, ContentSource)
                     .values(
-                        source_id=BUILTIN_AUDIOBOOK_SOURCE_ID,
-                        source_type="audiobook",
-                        title="Audiobook Library",
+                        source_id=source_key_expected,
+                        source_type=source_type,
+                        title=f"{fallback} Library",
                         status="active",
                         detail_json={"provider": "builtin_local"},
                     )
@@ -2595,18 +2849,18 @@ class ContentUploadModule:
                 )
                 source_id = await db.scalar(
                     select(ContentSource.id).where(
-                        ContentSource.source_id == BUILTIN_AUDIOBOOK_SOURCE_ID
+                        ContentSource.source_id == source_key_expected
                     )
                 )
                 item = SourceItem(
                     source_db_id=source_id,
                     item_id=f"managed-{asset.id}",
-                    title="Audiobook",
-                    item_type="audiobook_book",
+                    title=fallback,
+                    item_type=item_type,
                     status="processing",
-                    checksum=asset.sha256,
+                    checksum=expected_checksum,
                     size_bytes=asset.size_bytes,
-                    capabilities_json=_audiobook_mode_capabilities(),
+                    capabilities_json=capabilities,
                     detail_json={"index_status": "pending"},
                 )
                 db.add(item)
@@ -2618,13 +2872,13 @@ class ContentUploadModule:
                 )
             )
             if (
-                item.item_type != "audiobook_book"
-                or item.checksum != asset.sha256
-                or source_key != BUILTIN_AUDIOBOOK_SOURCE_ID
+                item.item_type != item_type
+                or item.checksum != expected_checksum
+                or source_key != source_key_expected
             ):
                 raise StorageError("storage.operation_conflict")
             detail = dict(item.detail_json or {})
-            target = _AudiobookTarget(
+            target = _ManagedSessionTarget(
                 item.id, item.item_id, detail.get("index_fingerprint")
             )
             item.detail_json = {
@@ -2644,6 +2898,24 @@ class ContentUploadModule:
     async def _activate_managed_audiobook(
         self, asset_id, session_id, target, candidate
     ):
+        return await self._activate_managed_session(
+            asset_id, session_id, target, candidate
+        )
+
+    async def _activate_managed_session(self, asset_id, session_id, target, candidate):
+        kind = candidate.spec.kind
+        if kind not in {"audiobook", "comic"}:
+            raise StorageError("storage.invalid_request")
+        activate_index = (
+            activate_managed_comic_index
+            if kind == "comic"
+            else activate_managed_audiobook_index
+        )
+        title = (
+            candidate.manifest.metadata.title
+            if kind == "comic"
+            else candidate.manifest.title
+        )
         async with self._write_session() as db:
             item = await lock_imported_item(db, target.item_db_id)
             asset = await self._lock_asset(db, asset_id)
@@ -2659,12 +2931,14 @@ class ContentUploadModule:
                 asset is None
                 or asset.status != "publishing"
                 or asset.source_item_id != item.id
+                or asset.content_kind != kind
                 or not _matches_processing(asset, session_id)
                 or upload_session is None
+                or upload_session.content_kind != kind
                 or upload_session.status != "finalizing"
             ):
                 return False
-            await activate_managed_audiobook_index(
+            await activate_index(
                 db,
                 item_id=item.id,
                 candidate=candidate,
@@ -2680,7 +2954,9 @@ class ContentUploadModule:
             await activate_content_publication(
                 db, item_id=item.id, publication_id=publication_id, user_id=None
             )
-            asset.status, asset.public_title = "ready", candidate.manifest.title
+            # Upload status has a compact title field; the domain publication
+            # keeps its complete validated metadata independently.
+            asset.status, asset.public_title = "ready", title[:200]
             asset.error_code, asset.error_retryable = None, False
             asset.storage_rel_path, asset.processing_started_at = None, None
             asset.updated_at = utc_now()
@@ -2695,7 +2971,9 @@ class ContentUploadModule:
         asset_id = str(row.id)
         session_id = str(row.processing_id or row.id)
         async with self._audiobook_work_lock(asset_id):
-            if not await self._audiobook_generation_active(asset_id, session_id):
+            if not await self._audiobook_generation_active(
+                asset_id, session_id, content_kind=str(row.content_kind)
+            ):
                 return False
             async with open_async_session(self._session_factory) as db:
                 owner_id = await db.scalar(
@@ -2732,17 +3010,47 @@ class ContentUploadModule:
         title: str,
         original_name: str,
     ) -> _AudiobookClaimOutcome:
+        return await self._claim_session_package(
+            session_id=session_id,
+            user_id=user_id,
+            fingerprint=fingerprint,
+            size_bytes=size_bytes,
+            title=title,
+            original_name=original_name,
+            content_kind="audiobook",
+            format_name="audiobook",
+            media_type=_AUDIOBOOK_MEDIA_TYPE,
+        )
+
+    async def _claim_session_package(
+        self,
+        *,
+        session_id,
+        user_id,
+        fingerprint,
+        size_bytes,
+        title,
+        original_name,
+        content_kind,
+        format_name,
+        media_type,
+    ) -> _AudiobookClaimOutcome:
+        """One accepted session owns publication; domains retain distinct identities."""
         candidate_asset_id = str(uuid4())
         for _attempt in range(3):
             async with self._write_session() as db:
                 try:
                     upload_session = await db.get(ContentUploadSession, str(session_id))
-                    if upload_session is None or upload_session.status != "finalizing":
+                    if (
+                        upload_session is None
+                        or upload_session.status != "finalizing"
+                        or upload_session.content_kind != content_kind
+                    ):
                         raise self._session_not_found()
                     asset, item = await self._lock_identity_asset(
                         db,
-                        kind="audiobook",
-                        format_name="audiobook",
+                        kind=content_kind,
+                        format_name=format_name,
                         fingerprint=fingerprint,
                     )
                     created_asset = asset is None
@@ -2750,9 +3058,9 @@ class ContentUploadModule:
                         asset = ContentUploadAsset(
                             id=candidate_asset_id,
                             sha256=fingerprint,
-                            content_kind="audiobook",
-                            format="audiobook",
-                            media_type=_AUDIOBOOK_MEDIA_TYPE,
+                            content_kind=content_kind,
+                            format=format_name,
+                            media_type=media_type,
                             size_bytes=int(size_bytes),
                             status="publishing",
                             processing_id=str(session_id),
@@ -2761,7 +3069,7 @@ class ContentUploadModule:
                         )
                         db.add(asset)
                         await db.flush()
-                    elif asset.content_kind != "audiobook":
+                    elif asset.content_kind != content_kind:
                         await db.rollback()
                         raise ContentUploadModuleError(
                             code="content_upload.format_mismatch",
@@ -2891,7 +3199,7 @@ class ContentUploadModule:
         raise ContentUploadModuleError(
             code="content_upload.storage_failed",
             status_code=503,
-            safe_message="The audiobook upload could not be recorded. Try again.",
+            safe_message="The content upload could not be recorded. Try again.",
             retryable=True,
         )
 
@@ -3164,7 +3472,7 @@ class ContentUploadModule:
         async with open_async_session(self._session_factory) as db:
             asset_id = await db.scalar(
                 select(ContentUploadAsset.id).where(
-                    ContentUploadAsset.content_kind == "audiobook",
+                    ContentUploadAsset.content_kind.in_(("audiobook", "comic")),
                     ContentUploadAsset.processing_id == str(session_id),
                     ContentUploadAsset.status.in_(_ACTIVE_ASSET_STATUSES),
                 )
@@ -3955,6 +4263,16 @@ class ContentUploadModule:
     ) -> SourceItem | None:
         if asset.content_kind == "audiobook":
             return await self._find_audiobook_source_item(db, asset)
+        if asset.content_kind == "comic":
+            return await db.scalar(
+                select(SourceItem)
+                .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+                .where(
+                    ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID,
+                    SourceItem.item_id == f"managed-{asset.id}",
+                    SourceItem.item_type == "comic_book",
+                )
+            )
         return await self._find_managed_source_item(db, asset)
 
     async def _complete_if_indexed(

@@ -166,7 +166,12 @@ def _bounded_json(value) -> bytes:
 
 
 def build_comic_import_candidate(
-    source: Path, output_dir: Path, *, item_id: str, filename: str
+    source: Path,
+    output_dir: Path,
+    *,
+    item_id: str,
+    filename: str,
+    fallback_title: str | None = None,
 ) -> ComicImportSummary:
     """Validate direct pages, record fallback work, and return only small IPC data.
 
@@ -254,7 +259,11 @@ def build_comic_import_candidate(
         metadata = ComicDirectoryMetadata(
             item_id=item_id,
             filename=filename,
-            title=manifest.title,
+            title=(
+                fallback_title
+                if fallback_title and manifest.title == Path(filename).stem
+                else manifest.title
+            ),
             format=format_name,
             source_sha256=identity.sha256,
             source_size=identity.size_bytes,

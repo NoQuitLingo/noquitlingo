@@ -1,7 +1,7 @@
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
@@ -96,6 +96,10 @@ async def _cleanup_stale_source_items(
     result = await db.execute(
         update(SourceItem)
         .where(SourceItem.source_db_id == source_db_id)
+        .where(
+            func.coalesce(SourceItem.detail_json["storage_mode"].as_string(), "")
+            != "managed"
+        )
         .where(SourceItem.status != "inactive")
         .where(SourceItem.item_id.not_in(active_item_ids or {"__none__"}))
         .values(status="inactive", updated_at=utc_now())
@@ -134,6 +138,12 @@ async def index_comic_content(
         book = dict(raw_book)
         item_id = _comic_item_id(book, index)
         active_item_ids.add(item_id)
+        item = existing_items.get(item_id)
+        if (
+            item is not None
+            and (item.detail_json or {}).get("storage_mode") == "managed"
+        ):
+            continue
         filename = (
             book.get("filename") if isinstance(book.get("filename"), str) else None
         )
@@ -167,7 +177,6 @@ async def index_comic_content(
         if problem_reason:
             detail_json["problem_reason"] = problem_reason
 
-        item = existing_items.get(item_id)
         if item is None:
             item = SourceItem(
                 source_db_id=source.id,

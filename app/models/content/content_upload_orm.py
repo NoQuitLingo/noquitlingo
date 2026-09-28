@@ -36,7 +36,7 @@ CONTENT_UPLOAD_ASSET_STATUSES = (
     "removing",
     "removed",
 )
-CONTENT_UPLOAD_KINDS = ("reading", "audiobook")
+CONTENT_UPLOAD_KINDS = ("reading", "audiobook", "comic")
 CONTENT_UPLOAD_SESSION_STATUSES = (
     "receiving",
     "finalizing",
@@ -59,7 +59,7 @@ class ContentUploadAsset(Base):
             name="ck_content_upload_assets_status",
         ),
         CheckConstraint(
-            "content_kind IN ('reading', 'audiobook')",
+            "content_kind IN ('reading', 'audiobook', 'comic')",
             name="ck_content_upload_assets_content_kind",
         ),
         CheckConstraint(
@@ -211,7 +211,7 @@ class ContentUploadSession(Base):
     __tablename__ = "content_upload_sessions"
     __table_args__ = (
         CheckConstraint(
-            "content_kind IN ('reading', 'audiobook')",
+            "content_kind IN ('reading', 'audiobook', 'comic')",
             name="ck_content_upload_sessions_content_kind",
         ),
         CheckConstraint(

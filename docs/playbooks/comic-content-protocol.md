@@ -237,6 +237,17 @@ It validates ZIP directory/extent limits before metadata reads and rejects a
 non-RAR container disguised as CBR/RAR (existing ZIP-under-CBR acceptance remains).
 No source snapshot, library scan or expanded-page directory is needed here.
 
+Authenticated HTTP intake uses the shared resumable session API with explicit
+`content_kind="comic"`, `input_kind="file"` and one CBZ/CBR/ZIP/RAR/image-page EPUB.
+`upload/comic_preparation.py` runs inside a supervised leased workspace. The
+received input keeps its declared shared reservation until deletion; page scratch
+and metadata have separate bounded workspace admission. A generation-fenced
+transaction activates the complete maps, index and current private inclusions.
+No scanned copy is published, and legacy scans cannot overwrite/deactivate managed
+items. Received restart, fresh reimport and retirement/rebuild preserve stable
+item/unit IDs; historical completion never revives a removed entry. See
+[upload contract](content-upload.md#resumable-comic-and-audiobook-sessions).
+
 Publication retains the source and a path-free durable directory. Qualified ZIP
 pages reference original archive spans; alternate-codec ZIP and RAR pages are
 prepared, verified, published and removed **one original page at a time**. RAR
@@ -273,9 +284,10 @@ withdrawal, single-connection separation, cancellation and one contiguous provid
 stream for compressed spans above the small-range helper's bound. The App-owned
 OCR service and batch scheduler also consume this directory and exact original
 page path, with fresh admission after queue waits and final publication rechecks;
-see [Content OCR](content-ocr-runtime.md#managed-locals3-inputs). Comic HTTP intake,
-live providers and full native RAR5/platform qualification remain implementation-plan
-gates.
+see [Content OCR](content-ocr-runtime.md#managed-locals3-inputs). Actual received
+upload-to-bundle/page tests also cover CBZ, alternate-codec ZIP, image-page EPUB
+and RAR4. Client UI, live providers and full native RAR5/platform qualification
+remain implementation-plan gates.
 
 ## Progress
 

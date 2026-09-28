@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.datetime_utils import utc_now
 from app.models.content.content_upload_orm import (
+    CONTENT_UPLOAD_KINDS,
     ContentUploadAsset,
     ContentUploadClaim,
     ContentUploadSession,
@@ -116,6 +117,63 @@ async def test_content_upload_session_and_files_round_trip(db_session):
         "Disc 1/01 Intro.mp3",
         "Disc 1/02 Story.mp3",
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["reading", "audiobook", "comic"])
+async def test_explicit_upload_domain_persists_in_asset_and_session(db_session, kind):
+    assert kind in CONTENT_UPLOAD_KINDS
+    asset = ContentUploadAsset(
+        content_kind=kind,
+        sha256="c" * 64,
+        format="epub" if kind != "audiobook" else "audiobook",
+        media_type="application/zip",
+        size_bytes=120,
+    )
+    session = ContentUploadSession(
+        user_id="account-1",
+        content_kind=kind,
+        input_kind="file",
+        original_name="private.epub",
+        total_size_bytes=120,
+        received_size_bytes=7,
+        file_count=1,
+        expires_at=utc_now() + timedelta(hours=12),
+    )
+    db_session.add_all([asset, session])
+    await db_session.flush()
+    await db_session.refresh(asset)
+    await db_session.refresh(session)
+    assert asset.content_kind == session.content_kind == kind
+    assert session.received_size_bytes == 7
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", [ContentUploadAsset, ContentUploadSession])
+async def test_upload_domain_checks_reject_unknown_kinds(db_session, model):
+    nested = await db_session.begin_nested()
+    if model is ContentUploadAsset:
+        row = model(
+            content_kind="unknown",
+            sha256="d" * 64,
+            format="epub",
+            media_type="application/zip",
+            size_bytes=120,
+        )
+    else:
+        row = model(
+            user_id="account-1",
+            content_kind="unknown",
+            input_kind="file",
+            original_name="book.zip",
+            total_size_bytes=120,
+            file_count=1,
+            expires_at=utc_now() + timedelta(hours=12),
+        )
+    db_session.add(row)
+    with pytest.raises(IntegrityError):
+        await db_session.flush()
+    await nested.rollback()
 
 
 @pytest.mark.asyncio

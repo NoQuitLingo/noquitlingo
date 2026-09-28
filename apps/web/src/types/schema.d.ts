@@ -6876,7 +6876,7 @@ export interface components {
              * @default reading
              * @enum {string}
              */
-            content_kind: "reading" | "audiobook";
+            content_kind: "reading" | "audiobook" | "comic";
             /**
              * Status
              * @enum {string}
@@ -6915,9 +6915,9 @@ export interface components {
         ContentUploadSessionCreate: {
             /**
              * Content Kind
-             * @constant
+             * @enum {string}
              */
-            content_kind: "audiobook";
+            content_kind: "audiobook" | "comic";
             /**
              * Input Kind
              * @enum {string}
@@ -6961,7 +6961,7 @@ export interface components {
              * Content Kind
              * @enum {string}
              */
-            content_kind: "reading" | "audiobook";
+            content_kind: "reading" | "audiobook" | "comic";
             /**
              * Input Kind
              * @enum {string}

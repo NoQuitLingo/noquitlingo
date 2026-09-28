@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 ContentUploadStatus = Literal[
@@ -14,8 +14,10 @@ ContentUploadStatus = Literal[
     "failed",
     "removed",
 ]
-ContentUploadFormat = Literal["azw", "azw3", "epub", "mobi", "pdf", "audiobook"]
-ContentUploadKind = Literal["reading", "audiobook"]
+ContentUploadFormat = Literal[
+    "azw", "azw3", "epub", "mobi", "pdf", "audiobook", "cbz", "cbr", "zip", "rar"
+]
+ContentUploadKind = Literal["reading", "audiobook", "comic"]
 ContentUploadInputKind = Literal["file", "zip", "folder"]
 ContentUploadSessionStatus = Literal[
     "receiving",
@@ -60,10 +62,20 @@ class ContentUploadSessionFileCreate(BaseModel):
 
 
 class ContentUploadSessionCreate(BaseModel):
-    content_kind: Literal["audiobook"]
+    content_kind: Literal["audiobook", "comic"]
     input_kind: ContentUploadInputKind
     name: str = Field(min_length=1, max_length=260)
     files: list[ContentUploadSessionFileCreate] = Field(min_length=1, max_length=2048)
+
+    @model_validator(mode="after")
+    def validate_comic_archive_declaration(self) -> Self:
+        # ZIP/EPUB overlap is resolved by the explicit destination, not by the
+        # audiobook ZIP/folder package heuristics. Bytes are validated by intake.
+        if self.content_kind == "comic" and (
+            self.input_kind != "file" or len(self.files) != 1
+        ):
+            raise ValueError("Comic uploads require one archive file")
+        return self
 
 
 class ContentUploadSessionFileResponse(BaseModel):

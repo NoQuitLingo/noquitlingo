@@ -191,7 +191,14 @@ async def test_nonempty_sqlite_domain_conversion_preserves_children(tmp_path):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail", [False, True])
-async def test_desktop_identity_conversion_rollback_reopen_and_replay(tmp_path, fail):
+async def test_desktop_identity_conversion_rollback_reopen_and_replay(
+    tmp_path, fail, monkeypatch
+):
+    # This intentionally minimal historical fixture ends at ledger 15. The
+    # Comic conversion has its own complete nonempty ledger-16 fixture.
+    monkeypatch.setattr(
+        local_schema, "LOCAL_SCHEMA_REVISIONS", local_schema.LOCAL_SCHEMA_REVISIONS[:15]
+    )
     url = f"sqlite+aiosqlite:///{tmp_path / 'desktop.db'}"
     engine = create_async_engine(url)
     install_sqlite_pragmas(engine, database_url=url)

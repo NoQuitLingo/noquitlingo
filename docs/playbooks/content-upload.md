@@ -1,13 +1,13 @@
 ---
 name: Managed Learning-Content Uploads
-description: Use when changing or operating authenticated Reading or audiobook imports, resumable sessions, validation, managed publication, recovery, deduplication, or account-only removal.
+description: Use when changing or operating authenticated Reading, Comic or audiobook imports, resumable sessions, validation, managed publication, recovery, deduplication, or account-only removal.
 ---
 
 # Managed Learning-Content Uploads
 
 ## Contract
 
-The upload API imports learning content into private Reading and Audiobook
+The upload API imports learning content into private Reading, Comic and Audiobook
 Library Entries over shared canonical content. It is not a generic file store and does not provide an original-file
 download API.
 
@@ -16,10 +16,13 @@ download API.
 - Audiobook sessions accept MP3, AAC-in-M4A/M4B, compatible uncompressed PCM
   WAV, ZIP packages, and Web/Desktop folder manifests. Mobile supports direct
   audio and ZIP, not folder selection.
+- Comic sessions accept one CBZ, CBR, ZIP, RAR or image-page EPUB archive. The
+  explicit Comic destination is independent of overlapping Reading EPUB and
+  Audiobook ZIP inputs; folders, 7z and PDF-as-comic are not accepted.
 - Any authenticated account, including the trusted Desktop Local profile, may
   upload.
 - Ready content requires the account's active Library Entry through
-  `builtin:reading:local` or `builtin:audiobook:local`. Upload claims are private
+  `builtin:reading:local`, `builtin:visual-reading:local` or `builtin:audiobook:local`. Upload claims are private
   attribution, not standing permission.
 - Reading deduplicates exact file SHA-256 within its domain and format.
   Audiobooks use a versioned package fingerprint over normalized accepted paths
@@ -50,9 +53,9 @@ Until database checks and upload recovery succeed, upload routes fail closed.
 The outer lifespan stops admission and drains owned upload/native work before
 closing managed storage, including later startup failure or repeated shutdown
 cancellation. There are no import-time global upload task registries. The runtime
-injects this same managed-file owner into Reading and Audiobook intake; local/S3
-publication uses `CONTENT_STORAGE_BACKEND`. Comic intake and remaining ordinary
-reader cutovers remain tracked in the feature plan. These incremental changes are not an
+injects this same managed-file owner into Reading, Comic and Audiobook intake;
+local/S3 publication uses `CONTENT_STORAGE_BACKEND`. Remaining reader/client
+cutovers and qualification stay tracked in the feature plan. These incremental changes are not an
 independently deployable storage rollout.
 
 ## HTTP API
@@ -79,7 +82,7 @@ The API never returns the content hash, storage path, uploader ID, parser
 exception, or document body. `item_id` and `source_item_id` appear only after
 the asset is ready.
 
-### Resumable audiobook sessions
+### Resumable Comic and audiobook sessions
 
 ```http
 POST   /api/content/uploads/sessions
@@ -110,6 +113,13 @@ reads the canonical SQL offset and removes only uncommitted surplus. Expiry wait
 for the same session mutex and rechecks the deadline before deleting input.
 These HTTP admission rules are not a claim of exactly-once provider execution
 across different intakes.
+
+For Comic, use `content_kind="comic"`, `input_kind="file"` and exactly one archive
+file declaration, including for ZIP/EPUB. The same chunk/completion contract and
+shared capacity owner apply. Content sniffing and the existing Comic parsers must
+find valid image pages; an incompatible file never silently changes destination.
+The schema boundary is Alembic `f9c2d5e7a081` / Desktop ledger 17. It preserves
+existing rows and refuses downgrade while any Comic asset or session exists.
 
 Receiving sessions expire 12 hours after the last committed chunk. Active
 session discovery lets a client recover after restart; because the browser or
@@ -197,6 +207,17 @@ Transitional scans cannot overwrite or deactivate these managed items/units.
 Normal catalog, source-library, unit, bundle, and media reads require an `active`
 item; their remaining managed-reader cutovers are separate acceptance gates.
 
+Comic sessions fingerprint their received immutable archive and use the same
+generation-fenced package claim/activation boundary as Audiobook. A supervised
+worker builds the complete page directory; qualified ZIP pages retain exact
+member mappings while alternate-codec ZIP/RAR originals are prepared and released
+one page at a time. No extraction tree or scanned publication is retained. The
+source, all required page/cover mappings and directory receipts precede Ready.
+The shared workspace covers bounded page scratch and metadata; the original
+session input retains its separate reservation. Current reader routes can serve
+the publication after every receiving/preparation file is deleted. Replay cannot
+restore a removed entry, and fresh intake can reattach/rebuild stable identities.
+
 The module activates a source item only after all applicable ready checks pass:
 
 - source checksum/fingerprint and managed identity match the asset;
@@ -239,7 +260,7 @@ multi-process exactly-once execution. Ambiguous provider-journal reconciliation 
 
 ## Storage and Persistence
 
-Reading and Audiobook durable bytes are managed local objects or immutable S3
+Reading, Comic and Audiobook durable bytes are managed local objects or immutable S3
 receipts. Local preparation is temporary, not readiness or inventory. Previously
 published Audiobook directories remain only until explicit migration:
 
@@ -282,7 +303,7 @@ pending-intent conversion is Alembic `d7a0b3c5e869` / Desktop ledger 15; existin
 claims start with no pending intent and existing entries/history remain intact.
 
 `ContentUploadModule` uses `ContentUploadStore` for reception and legacy session
-staging; `ManagedFiles` owns new Reading/Audiobook durable bytes and receipt/reference
+staging; `ManagedFiles` owns new Reading/Comic/Audiobook durable bytes and receipt/reference
 lifecycle. Do not add provider branches to routers. `reading_preparation.py`
 runs validation/conversion and exact candidate construction in one fresh bounded
 worker. It keeps originals and the exact converted EPUB, not another persistent

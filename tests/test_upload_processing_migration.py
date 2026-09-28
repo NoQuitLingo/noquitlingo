@@ -96,7 +96,14 @@ async def test_nonempty_sqlite_processing_conversion(tmp_path):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail", [False, True])
-async def test_desktop_processing_conversion_reopen_rollback_and_replay(tmp_path, fail):
+async def test_desktop_processing_conversion_reopen_rollback_and_replay(
+    tmp_path, fail, monkeypatch
+):
+    # Pin the historical conversion; its minimal fixture predates the complete
+    # upload CHECK/session schema exercised by the dedicated Comic conversion.
+    monkeypatch.setattr(
+        local_schema, "LOCAL_SCHEMA_REVISIONS", local_schema.LOCAL_SCHEMA_REVISIONS[:16]
+    )
     url = f"sqlite+aiosqlite:///{tmp_path / 'desktop.db'}"
     engine = create_async_engine(url)
     install_sqlite_pragmas(engine, database_url=url)
