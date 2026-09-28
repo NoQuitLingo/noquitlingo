@@ -58,6 +58,17 @@ async def resolve_indexed_comic_filename(
     return _indexed_filename_from_detail(detail)
 
 
+async def resolve_managed_comic_item_id(
+    db: AsyncSession, *, item_id: str, user_id: str
+) -> int | None:
+    """Select managed serving without consulting an archive or granting access."""
+    return await db.scalar(
+        _admitted_comic(item_id, user_id)
+        .with_only_columns(SourceItem.id)
+        .where(SourceItem.detail_json["storage_mode"].as_string() == "managed")
+    )
+
+
 async def lock_indexed_comic_publication(
     db: AsyncSession,
     *,

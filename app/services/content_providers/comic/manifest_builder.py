@@ -6,6 +6,7 @@ from app.models.content.content_schemas import (
     ContentBundle,
     SourceType,
 )
+from app.services.content_providers.comic.delivery_manifest import ComicDeliveryManifest
 from app.services.content_providers.comic.manifest import build_comic_manifest
 from app.services.content_providers.comic.types import ComicManifest
 
@@ -27,18 +28,23 @@ def build_comic_capabilities() -> dict[str, bool]:
 
 
 def build_comic_bundle_from_manifest(
-    manifest: ComicManifest,
+    manifest: ComicManifest | ComicDeliveryManifest,
     *,
     title_override: str | None = None,
 ) -> ContentBundle:
-    source_id = f"comic:{manifest.item_id}:0"
+    """Project either directory without archive IO; managed pages have no locator."""
+    managed = isinstance(manifest, ComicDeliveryManifest)
+    header = manifest.metadata if managed else manifest
+    metadata = header.comic_metadata if managed else manifest.metadata
+    revision = header.revision if managed else manifest.fingerprint.document_revision
+    source_id = f"comic:{header.item_id}:0"
     page_refs = [
         {
             "page_id": f"{source_id}#p{page.index}",
             "index": page.index,
             "source_id": source_id,
             "kind": "archive_entry",
-            "locator": page.entry_name,
+            **({} if managed else {"locator": page.entry_name}),
             "media_type": page.media_type,
             "asset_path": page.asset_path,
             "byte_size": page.byte_size,
@@ -62,19 +68,19 @@ def build_comic_bundle_from_manifest(
     return ContentBundle(
         id=source_id,
         source_type=SourceType.COMIC,
-        title=title_override or manifest.title,
+        title=title_override or header.title,
         blocks=blocks,
         sentences=[],
         full_text="",
         metadata={
-            "filename": manifest.filename,
+            "filename": header.filename,
             "content_profile": "image_pages",
             "progress_unit": "page",
-            "page_count": manifest.page_count,
-            "document_revision": manifest.fingerprint.document_revision,
-            "cover_asset_path": manifest.cover_asset_path,
-            "reading_direction": manifest.metadata.reading_direction,
-            "comic_metadata": manifest.metadata.to_dict(),
+            "page_count": header.page_count,
+            "document_revision": revision,
+            "cover_asset_path": header.cover_asset_path,
+            "reading_direction": metadata.reading_direction,
+            "comic_metadata": metadata.to_dict(),
             "capabilities": build_comic_capabilities(),
             "page_refs": page_refs,
         },

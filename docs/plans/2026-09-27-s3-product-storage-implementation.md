@@ -178,7 +178,21 @@ The shared budget currently rejects oversized in-process projections with safe
 503; **a bounded large-unit/image alternative and qualification remain release
 gates**, not a new supported-book limit. Forward-only read-ahead, non-unit aliases,
 cover owners, file-only consumers and real client/provider qualification are also
-pending. No full EPUB/Comic acceptance is claimed by this slice.
+pending. No full EPUB acceptance is claimed by this slice.
+
+**Managed Comic service and product-route cutover implemented:** the existing
+bundle and page/cover GET/HEAD endpoints use freshly admitted publication maps,
+shared bounded directory/member reads and existing pure display transforms.
+Original OCR bytes have an explicit service path; actual OCR/job-owner wiring is
+still pending. No archive snapshot/hash/materialization is needed for ordinary
+pages. Optional page optimization skips unadmittable pixel work and returns the
+already-admitted original; required thumbnails and decoding fail safely under
+capacity pressure. SQLite/PostgreSQL × local/fake-S3 tests exercise real product
+routes, full-directory projection parity, stored/deflate/prepared bytes, exact
+revision/bounds, missing inputs, warm revocation, single-connection separation
+and canceled read cleanup. Comic intake, large-page/native-thumbnail alternate
+transport, client/live-provider qualification and remaining file-only consumers
+still gate complete acceptance.
 
 - [ ] Resolve an authorized DB content/publication snapshot, close the session, then perform storage/file work. Recheck the publication where activation/derived writes require it.
 - [ ] Update Reading, Comic, PDF, and Audiobook providers/read services to consume storage-backed content/resource references instead of discovering files by path. Preserve exact active artifact/document revision checks.

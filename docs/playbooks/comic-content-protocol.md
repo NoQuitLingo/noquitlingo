@@ -251,9 +251,28 @@ SQLite/PostgreSQL with local/deterministic-S3 tests cover replay, rollback,
 private inclusions/withdrawal, byte fidelity after removing preparation inputs,
 partial failure, cancellation cleanup and last-reference retirement. Synthetic
 RAR4 fixtures also exercise actual 7-Zip listing, literal selection and CRC errors.
-These are service boundaries, **not yet the HTTP upload/runtime cutover**:
-intake workspace admission, product readers/OCR, live providers and full native
-RAR5/platform qualification remain implementation-plan gates.
+`managed_comic_read.py` now serves activated managed publications through the
+existing bundle and image GET/HEAD endpoints. Each request resolves current
+membership, exact unit/revision and typed maps before closing SQL. Metadata reads
+one bounded directory; pages fetch only their qualified ZIP span or prepared
+original, never an archive snapshot, central directory or full-source hash.
+Bundles preserve page IDs/anchors/metadata and omit optional archive locators.
+
+Decoded directory, image and transform memory share App admission and remain
+reserved through response completion. OCR callers can request exact original
+bytes (`original=True`); display uses existing optional optimization. If optional
+page optimization cannot admit its pixel working set, the already-admitted
+original remains available. Required thumbnail/model/decode capacity failures
+return retryable 503, not an empty result or a false unsupported-content error.
+Large-page/thumbnail/native-image qualification and its bounded alternate lane
+remain release gates; the service does not promise arbitrary in-process images.
+
+Service and real HTTP tests cover both SQL engines and byte adapters, original
+removal, exact page/cover output, projection parity, stale binding, warm-cache
+withdrawal, single-connection separation, cancellation and one contiguous provider
+stream for compressed spans above the small-range helper's bound. Comic HTTP
+intake, OCR/job-owner wiring, live providers and full native RAR5/platform
+qualification remain implementation-plan gates.
 
 ## Progress
 

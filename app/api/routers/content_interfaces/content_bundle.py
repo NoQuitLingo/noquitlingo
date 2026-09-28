@@ -50,7 +50,9 @@ from app.services.content.reading.local_book_cover_service import (
 from app.services.content.comic.comic_asset_service import (
     get_indexed_comic_cover_thumbnail_metadata,
     resolve_indexed_comic_filename,
+    resolve_managed_comic_item_id,
 )
+from app.services.content.comic import managed_comic_read
 from app.services.content.comic.comic_cover_service import (
     get_comic_cover_thumbnail_asset,
 )
@@ -607,6 +609,34 @@ async def get_content_bundle(
         raise HTTPException(status_code=400, detail="Invalid source_id format")
 
     if parsed.source_type == SourceType.COMIC.value:
+        managed_id = (
+            await resolve_managed_comic_item_id(
+                db, item_id=parsed.item_id, user_id=user_id
+            )
+            if managed_files is not None
+            else None
+        )
+        if managed_id is not None:
+            read = await managed_comic_read.resolve_comic_read(
+                db,
+                user_id=user_id,
+                item_id=managed_id,
+                source_id=source_id,
+                revision=document_revision,
+            )
+            await _close_content_db_session_before_file_work(db)
+            async with AsyncExitStack() as temporary:
+                bundle = await managed_comic_read.comic_bundle(
+                    managed_files,
+                    read,
+                    read_stack if read_stack is not None else temporary,
+                )
+                payload = await managed_files.work.run(
+                    _build_core_bundle_payload, bundle, include_sentences=False
+                )
+            if response is not None:
+                response.headers["Cache-Control"] = "private, no-store"
+            return payload
         resolved = await resolve_indexed_comic_filename(
             db,
             item_id=parsed.item_id,
@@ -934,6 +964,38 @@ async def get_content_asset(
     normalized_range_header = range_header if isinstance(range_header, str) else None
 
     if parsed.source_type == SourceType.COMIC.value:
+        managed_id = (
+            await resolve_managed_comic_item_id(
+                db, item_id=parsed.item_id, user_id=user_id
+            )
+            if managed_files is not None
+            else None
+        )
+        if managed_id is not None:
+            read = await managed_comic_read.resolve_comic_read(
+                db,
+                user_id=user_id,
+                item_id=managed_id,
+                source_id=source_id,
+                revision=document_revision,
+                path=path,
+            )
+            await _close_content_db_session_before_file_work(db)
+            async with AsyncExitStack() as temporary:
+                payload, media_type = await managed_comic_read.comic_image(
+                    managed_files,
+                    read,
+                    read_stack if read_stack is not None else temporary,
+                )
+                return Response(
+                    content=b"" if is_head else payload,
+                    media_type=media_type,
+                    headers={
+                        "Cache-Control": "private, no-store",
+                        "Content-Length": str(len(payload)),
+                        "X-Content-Type-Options": "nosniff",
+                    },
+                )
         if path == "cover-thumb":
             cover_metadata = await get_indexed_comic_cover_thumbnail_metadata(
                 db,
