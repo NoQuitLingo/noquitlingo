@@ -211,9 +211,17 @@ received generation waits behind it in the App registry. HTTP duplicates do not
 replace that continuation; shutdown drops local callbacks, not the durable queued
 intent. Startup protects tracked generation paths from stale-file cleanup and
 resumes only nonterminal intent. The nullable identity was added without replaying
-historical rows by Alembic `e8b1c4d6f970` / Desktop ledger 16. Audiobook component
-ownership and removal of shared filesystem publication remain cutover work; this
-fence alone is not an exactly-once storage guarantee.
+historical rows by Alembic `e8b1c4d6f970` / Desktop ledger 16.
+
+Audiobook generations use the accepted session ID. Different sessions for the
+same package join the current operation; they do not become another publisher.
+Only a fresh received session can replace failed ownership. Historical replay
+cannot create new inclusion intent or restart a terminal failure. Publication,
+indexing, failure, cleanup and startup recovery check the token. Until direct
+managed publication replaces the legacy shared path, App-local weak locks keep
+its publisher/cleanup drained before a successor touches that path. This is not
+multi-process exactly-once execution or audio S3 cutover. Component receipts,
+session capacity admission and removal of scanner publication remain pending.
 
 ## Storage and Persistence
 

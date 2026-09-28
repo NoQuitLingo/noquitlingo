@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import wave
@@ -53,9 +54,15 @@ def _index_runner(runtime):
                 )
             )
             assert asset is not None
-            published = runtime.store.find_published_audiobook(asset_id=asset.id)
-            assert published is not None
-            manifest = json.loads(published.file_path.read_text(encoding="utf-8"))
+            asset_id, fingerprint = asset.id, asset.sha256
+        published = await asyncio.to_thread(
+            runtime.store.find_published_audiobook, asset_id=asset_id
+        )
+        assert published is not None
+        manifest = json.loads(
+            await asyncio.to_thread(published.file_path.read_text, encoding="utf-8")
+        )
+        async with runtime.session_factory() as db:
             source = await db.scalar(
                 select(ContentSource).where(
                     ContentSource.source_id == BUILTIN_AUDIOBOOK_SOURCE_ID
@@ -74,16 +81,16 @@ def _index_runner(runtime):
             item = await db.scalar(
                 select(SourceItem).where(
                     SourceItem.source_db_id == source.id,
-                    SourceItem.item_id == f"managed-{asset.id}",
+                    SourceItem.item_id == f"managed-{asset_id}",
                 )
             )
             if item is None:
                 item = SourceItem(
                     source_db_id=source.id,
-                    item_id=f"managed-{asset.id}",
+                    item_id=f"managed-{asset_id}",
                     title=manifest["title"],
                     item_type="audiobook_book",
-                    checksum=asset.sha256,
+                    checksum=fingerprint,
                     status="processing",
                     capabilities_json={"audiobook_casual": "native"},
                     detail_json={"index_status": "indexed"},
@@ -96,7 +103,7 @@ def _index_runner(runtime):
                         SourceItemUnit(
                             source_item_id=item.id,
                             source_id=(
-                                f"audiobook:managed-{asset.id}:{track['index']}"
+                                f"audiobook:managed-{asset_id}:{track['index']}"
                             ),
                             source_type="audiobook",
                             unit_index=track["index"],
@@ -212,7 +219,9 @@ async def test_audio_intakes_include_separately_and_replayed_completion_does_not
             user_id="alice", session_id=alice.session_id
         )
         assert repeated.status == "linked"
-        assert await module._complete_audiobook_if_indexed(alice.upload.asset_id)
+        assert await module._complete_audiobook_if_indexed(
+            alice.upload.asset_id, processing_id=alice.session_id
+        )
         async with runtime.session_factory() as db:
             assert (
                 await db.scalar(
@@ -291,5 +300,56 @@ async def test_cancel_is_owner_scoped_and_removes_staging(tmp_path):
         assert canceled.status == "canceled"
         assert runtime.store.session_ids() == set()
     finally:
+        await module.shutdown()
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_audiobook_refresh_releases_single_connection_pool(tmp_path):
+    runtime = await create_content_upload_runtime(tmp_path)
+    entered, release = asyncio.Event(), asyncio.Event()
+    index = _index_runner(runtime)
+
+    async def paused_index():
+        entered.set()
+        await release.wait()
+        return await index()
+
+    module = runtime.module(
+        schedule_background=False, audiobook_index_runner=paused_index
+    )
+    payload = _pcm_wav_bytes()
+    task = None
+    try:
+        created = await module.create_session(
+            user_id="alice", request=_create_request("fixture.wav", len(payload))
+        )
+        await module.append_session_chunk(
+            user_id="alice",
+            session_id=created.session_id,
+            file_id=created.files[0].file_id,
+            offset=0,
+            payload=payload,
+        )
+        await module.complete_session(user_id="alice", session_id=created.session_id)
+        task = asyncio.create_task(module._finalize_session(created.session_id))
+        await asyncio.wait_for(entered.wait(), 10)
+        assert runtime.engine.pool.checkedout() == 0
+
+        async def unrelated_query():
+            async with runtime.session_factory() as db:
+                return await db.scalar(select(ContentUploadAsset.status))
+
+        assert await asyncio.wait_for(unrelated_query(), 1) == "indexing"
+        release.set()
+        await asyncio.wait_for(task, 5)
+        result = await module.get_session(
+            user_id="alice", session_id=created.session_id
+        )
+        assert result.upload.status == "ready"
+    finally:
+        release.set()
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
         await module.shutdown()
         await runtime.close()
