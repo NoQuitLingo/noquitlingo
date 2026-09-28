@@ -38,6 +38,7 @@ def _project_epub_unit_index_entries(
     *,
     articles: list[dict[str, Any]],
     provider_parse_report: Mapping[str, Any],
+    include_migration_texts: bool = True,
 ) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
     for article in _build_valid_epub_articles(
@@ -45,6 +46,7 @@ def _project_epub_unit_index_entries(
         filename,
         include_index_metadata=True,
         articles_payload=articles,
+        include_migration_texts=include_migration_texts,
     ):
         word_count = int(article.get("word_count") or count_article_words(article))
         article_parse_report = article.get("parse_report") or provider_parse_report
@@ -114,7 +116,9 @@ def _artifact_source_item_id(
     return source_item_id
 
 
-def build_epub_index_candidate(provider: Any, filename: str) -> EpubIndexCandidate:
+def build_epub_index_candidate(
+    provider: Any, filename: str, *, include_migration_texts: bool = True
+) -> EpubIndexCandidate:
     """Build and validate the production EPUB index projection."""
 
     indexing_loader = getattr(provider, "get_articles_for_indexing", None)
@@ -152,6 +156,7 @@ def build_epub_index_candidate(provider: Any, filename: str) -> EpubIndexCandida
         filename,
         articles=articles,
         provider_parse_report=parse_report,
+        include_migration_texts=include_migration_texts,
     )
     for entry in entries:
         parsed = parse_source_id(str(entry.get("source_id") or ""))
@@ -180,6 +185,36 @@ def build_epub_index_candidate(provider: Any, filename: str) -> EpubIndexCandida
         entries=tuple(entries),
         parse_quality_status=parse_quality_status,
         parse_report=parse_report,
+    )
+
+
+def build_epub_artifact_index_candidate(
+    artifact, *, filename: str, include_migration_texts: bool = False
+) -> EpubIndexCandidate:
+    """Project the already parsed artifact; no provider, discovery, or second parse."""
+    from app.services.content_providers.epub.artifact import project_artifact_articles
+    from app.services.content_providers.epub.article_metadata import (
+        count_epub_article_sentences,
+        split_epub_sentences,
+    )
+
+    class ArtifactView:
+        # The existing index projection also serves legacy file providers. Supply
+        # only its pure metadata operations, never construct a file provider/store.
+        get_block_sentence_count = staticmethod(count_epub_article_sentences)
+        split_sentences = staticmethod(split_epub_sentences)
+
+        def get_articles(self, _):
+            return project_artifact_articles(artifact, for_indexing=True)
+
+        def get_book_id(self, _):
+            return artifact.source_item_id
+
+        def get_parse_report(self, _):
+            return artifact.parse_report
+
+    return build_epub_index_candidate(
+        ArtifactView(), filename, include_migration_texts=include_migration_texts
     )
 
 

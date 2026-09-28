@@ -224,6 +224,7 @@ def _build_valid_epub_articles(
     *,
     include_index_metadata: bool = False,
     articles_payload: list[dict] | None = None,
+    include_migration_texts: bool = True,
 ) -> list[dict]:
     if articles_payload is None:
         articles_payload = provider.get_articles(filename)
@@ -299,9 +300,10 @@ def _build_valid_epub_articles(
             for field in EPUB_UNIT_INDEX_METADATA_FIELDS:
                 if field in article:
                     payload[field] = article.get(field)
-            migration_sentence_texts = _article_migration_sentence_texts(article)
-            if len(migration_sentence_texts) == sentence_count:
-                payload["_migration_sentence_texts"] = migration_sentence_texts
+            if include_migration_texts:
+                migration_sentence_texts = _article_migration_sentence_texts(article)
+                if len(migration_sentence_texts) == sentence_count:
+                    payload["_migration_sentence_texts"] = migration_sentence_texts
             # The final candidate crosses IPC and is persisted as JSON. This
             # includes anchors nested in document_spans, not just top-level maps.
             from app.services.content_providers.epub.artifact_codec import _json_value

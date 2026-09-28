@@ -428,6 +428,27 @@ class ManagedFiles:
             await db.flush()
         await _retire_if_unused(db, row, now or utc_now())
 
+    @staticmethod
+    async def abandon_publication(db: AsyncSession, operation_key: str) -> None:
+        """Release one failed/canceled domain preparation after its workers drain.
+
+        Missing intent is harmless (failure may precede reservation). Do not fail
+        a shared byte object or another operation. Ambiguous provider writes stay
+        journaled for explicit reconciliation, never automatic upload retry.
+        Caller must own this operation; it is not an account permission command.
+        """
+        pub = await db.get(Publication, operation_key)
+        if pub is None:
+            return
+        row = await _locked_object(db, pub.object_id)
+        await db.refresh(pub)
+        if pub.state == "pending":
+            pub.state = "failed"
+        elif pub.state == "ready":
+            pub.state = "released"
+        await db.flush()
+        await _retire_if_unused(db, row, utc_now())
+
     @asynccontextmanager
     async def lease(self, object_id: str) -> AsyncIterator[ObjectReceipt]:
         if self._closed:

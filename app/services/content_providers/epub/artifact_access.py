@@ -30,6 +30,10 @@ from app.services.content_providers.epub.artifact_codec import (
     canonical_json_bytes,
     epub_package_from_payload,
 )
+from app.services.content_providers.epub.delivery_manifest import (
+    ARTICLE_DESCRIPTOR_FIELDS as _ARTICLE_DESCRIPTOR_FIELDS,
+    article_descriptor as _article_descriptor,
+)
 from app.services.content_providers.epub.rich_content import ParsedEpubArtifact
 from app.services.content_providers.epub.types import EpubPackage
 
@@ -58,16 +62,6 @@ EPUB_ACCESS_MAX_ARTICLES = 10_000
 
 _SHA256_PATTERN = r"^[0-9a-f]{64}$"
 _ACCESS_ENTRY_NAMES = frozenset({"manifest.json", "seek.gzidx"})
-_ARTICLE_DESCRIPTOR_FIELDS = (
-    "title",
-    "source_id",
-    "document_path",
-    "href",
-    "toc_href",
-    "start_fragment",
-    "end_fragment",
-    "unit_model_version",
-)
 
 
 class EpubArtifactAccessError(RuntimeError):
@@ -246,19 +240,6 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
-
-
-def _article_descriptor(
-    article: Mapping[str, Any], *, unit_model_version: int
-) -> dict[str, Any]:
-    descriptor = {
-        field: copy.deepcopy(article[field])
-        for field in _ARTICLE_DESCRIPTOR_FIELDS
-        if field in article and article[field] is not None
-    }
-    descriptor.setdefault("title", str(article.get("title") or ""))
-    descriptor.setdefault("unit_model_version", unit_model_version)
-    return descriptor
 
 
 def _build_manifest(

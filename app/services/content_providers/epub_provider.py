@@ -56,10 +56,10 @@ from app.services.content.core.source_snapshot import (
     SourceSnapshotSizeLimitError,
     acquire_verified_source_snapshot,
 )
-from app.services.content_providers.epub.document_parser import (
-    normalize_text as normalize_epub_text,
-    parse_epub_document,
-    split_sentence_spans,
+from app.services.content_providers.epub.document_parser import parse_epub_document
+from app.services.content_providers.epub.article_metadata import (
+    count_epub_article_sentences,
+    split_epub_sentences,
 )
 from app.services.content_providers.epub.logical_units import (
     _LogicalUnitPlanner,
@@ -775,17 +775,9 @@ class EpubProvider(BaseContentProvider):
         Uses cached value from EPUB loading for performance and falls back
         to on-demand parsing for backward compatibility.
         """
-        if "block_sentence_count" in article:
-            return article["block_sentence_count"]
-
-        blocks = article.get("blocks") or []
-        if blocks:
-            return sum(
-                len(block.sentences or [])
-                for block in blocks
-                if block.type == BlockType.PARAGRAPH
-            )
-        return len(self._split_sentences_lenient(article.get("full_text", "")))
+        return count_epub_article_sentences(
+            article, split_sentences=self._split_sentences_lenient
+        )
 
     def split_sentences(self, text: str) -> List[str]:
         """Public sentence splitter used by routers/services."""
@@ -1623,12 +1615,7 @@ class EpubProvider(BaseContentProvider):
 
     def _split_sentences_lenient(self, text: str) -> List[str]:
         """Project exact sentence spans from the canonical sentence policy."""
-        normalized = normalize_epub_text(text)
-        normalized = re.sub(r"^([A-Z])\s+([A-Z]+)", r"\1\2", normalized)
-        return [
-            normalized[span.start : span.end]
-            for span in split_sentence_spans(normalized)
-        ]
+        return split_epub_sentences(text)
 
     def _assign_stable_anchors(
         self,

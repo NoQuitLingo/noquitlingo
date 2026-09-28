@@ -1,0 +1,206 @@
+"""Targeted EPUB candidate construction for a bounded, fresh import worker.
+
+The input is already received/validated (or the exact converted EPUB). There is
+no discovery, provider cache, native seek index, DB or cloud work here. The caller
+owns input/workspace admission and must keep them alive until the worker exits.
+Only compact index/context files cross into the parent; chapter/rich bodies stay
+in the one complete member-packed canonical object.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+import mimetypes
+from pathlib import Path
+import shutil
+
+from app.services.content.core.zip_members import ZipMemberArchive, ZipMemberLimits
+from app.services.content.reading.epub_index_builder import (
+    build_epub_artifact_index_candidate,
+)
+from app.services.content_providers.epub.artifact import (
+    build_parsed_epub_artifact,
+    compute_source_item_id,
+)
+from app.services.content_providers.epub.artifact_codec import canonical_json_bytes
+from app.services.content_providers.epub.artifact_pack import write_packed_artifact
+from app.services.content_providers.epub.delivery_manifest import (
+    EpubDeliveryManifest,
+    EpubImageResource,
+    EpubPreparedImage,
+    article_descriptor,
+    image_resource_key,
+    prepared_image_name,
+)
+from app.services.content_providers.epub.package_reader import (
+    MAX_EPUB_COMPRESSION_RATIO,
+    MAX_EPUB_ENTRY_BYTES,
+    MAX_EPUB_ENTRY_COUNT,
+    MAX_EPUB_EXPANDED_BYTES,
+    read_epub_package,
+)
+from app.services.core.managed_storage import fingerprint
+
+PACK_NAME = "canonical.json.gz"
+MAP_NAME = "canonical.map.json"
+RESOURCE_NAME = "resources.json"
+INDEX_NAME = "index.json"
+# Compact metadata only, not a new logical chapter/body size restriction. The
+# existing index accepts at most 5,000 useful units. Large-unit transport remains
+# a separate reader gate; do not put chapter bodies into this IPC manifest.
+MAX_INDEX_BYTES = 64 * 1024 * 1024
+MAX_RESOURCE_BYTES = 32 * 1024 * 1024
+MAX_UNITS = 5000
+
+
+class EpubImportError(ValueError):
+    def __init__(self, code="content.invalid_candidate"):
+        self.code = code
+        super().__init__(code)
+
+
+@dataclass(frozen=True)
+class EpubImportSummary:
+    artifact_key: str
+    source_item_id: str
+    unit_count: int
+
+
+def _write_metadata(path, payload, *, max_bytes):
+    encoded = canonical_json_bytes(payload)
+    if len(encoded) > max_bytes:
+        raise EpubImportError("content.candidate_metadata_limit")
+    with path.open("xb") as output:
+        output.write(encoded)
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def build_epub_import_candidate(
+    render_path: Path,
+    output_dir: Path,
+    *,
+    filename: str,
+    source_item_id: str | None = None,
+    include_migration_texts: bool = False,
+) -> EpubImportSummary:
+    """Parse once, pack once, qualify every image, then write complete metadata.
+
+    ``filename`` is an existing logical alias, not the temporary worker path.
+    A supplied source_item_id preserves an operator-approved existing identity;
+    new items use the same source-byte identity as the current EPUB provider.
+    The newly owned output directory is removed on any failed candidate.
+    """
+    output_dir = output_dir.resolve()
+    render_path = render_path.resolve()
+    if render_path.is_relative_to(output_dir):
+        raise EpubImportError()
+    output_dir.mkdir(exist_ok=False)
+    try:
+        identity = fingerprint(render_path)
+        package = read_epub_package(render_path)
+        artifact = build_parsed_epub_artifact(
+            package,
+            source_sha256=identity.sha256,
+            source_item_id=source_item_id or compute_source_item_id(render_path),
+            spill_documents=True,
+        )
+        index = build_epub_artifact_index_candidate(
+            artifact, filename=filename, include_migration_texts=include_migration_texts
+        )
+        if not index.entries or index.parse_quality_status == "failed":
+            raise EpubImportError("content.no_readable_units")
+        if len(index.entries) > MAX_UNITS:
+            raise EpubImportError("content.too_many_units")
+        packed = write_packed_artifact(
+            artifact,
+            packed_path=output_dir / PACK_NAME,
+            map_path=output_dir / MAP_NAME,
+        )
+        images = []
+        limits = ZipMemberLimits(
+            max_entries=MAX_EPUB_ENTRY_COUNT,
+            max_entry_bytes=MAX_EPUB_ENTRY_BYTES,
+            max_expanded_bytes=MAX_EPUB_EXPANDED_BYTES,
+            max_ratio=MAX_EPUB_COMPRESSION_RATIO,
+        )
+        with ZipMemberArchive(render_path, limits=limits) as archive:
+            for resource in package.resources_by_path.values():
+                media_type = (
+                    resource.media_type
+                    or mimetypes.guess_type(resource.normalized_path)[0]
+                    or ""
+                ).lower()
+                if not media_type.startswith("image/"):
+                    continue
+                key = image_resource_key(resource.normalized_path)
+                image_path = output_dir / prepared_image_name(key)
+                member = archive.prepare(
+                    resource.normalized_path, fallback_path=image_path
+                )
+                prepared = None
+                if member is None:
+                    prepared_identity = fingerprint(image_path)
+                    prepared = EpubPreparedImage(
+                        sha256=prepared_identity.sha256,
+                        size_bytes=prepared_identity.size_bytes,
+                    )
+                images.append(
+                    EpubImageResource(
+                        path=resource.normalized_path,
+                        key=key,
+                        media_type=media_type,
+                        member=member,
+                        prepared=prepared,
+                    )
+                )
+        cover = package.manifest.get(package.cover_resource_id or "")
+        cover_key = image_resource_key(cover.normalized_path) if cover else None
+        if cover_key not in {image.key for image in images}:
+            cover_key = None
+        resources = EpubDeliveryManifest(
+            artifact_key=artifact.artifact_key,
+            source_item_id=artifact.source_item_id,
+            articles=tuple(
+                article_descriptor(
+                    article, unit_model_version=artifact.unit_model_version
+                )
+                for article in artifact.articles
+            ),
+            images=tuple(images),
+            cover_key=cover_key,
+        )
+        resources_sha256 = _write_metadata(
+            output_dir / RESOURCE_NAME,
+            resources.model_dump(mode="json"),
+            max_bytes=MAX_RESOURCE_BYTES,
+        )
+        if fingerprint(render_path) != identity:
+            raise EpubImportError("content.source_changed")
+        _write_metadata(
+            output_dir / INDEX_NAME,
+            {
+                "format": "epub-import-candidate",
+                "format_version": 1,
+                "artifact_key": artifact.artifact_key,
+                "source_item_id": artifact.source_item_id,
+                "render_sha256": identity.sha256,
+                "render_size": identity.size_bytes,
+                "filename": filename,
+                "title": package.title,
+                "article_count": index.article_count,
+                "entries": list(index.entries),
+                "parse_quality_status": index.parse_quality_status,
+                "parse_report": dict(index.parse_report),
+                "map_sha256": fingerprint(output_dir / MAP_NAME).sha256,
+                "resources_sha256": resources_sha256,
+                "packed_sha256": packed.gzip_sha256,
+            },
+            max_bytes=MAX_INDEX_BYTES,
+        )
+        return EpubImportSummary(
+            artifact.artifact_key, artifact.source_item_id, len(index.entries)
+        )
+    except BaseException:
+        shutil.rmtree(output_dir)
+        raise

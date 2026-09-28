@@ -2,7 +2,10 @@ import hashlib
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.services.content.reading.epub_import_publication import EpubImportIndex
 
 from sqlalchemy import JSON, Text, cast, func, literal, select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB
@@ -856,6 +859,127 @@ def _set_index_detail(
         detail.pop("index_error", None)
     item.detail_json = detail
     item.updated_at = utc_now()
+
+
+async def activate_managed_epub_index(
+    db: AsyncSession,
+    *,
+    item_id: int,
+    candidate: "EpubImportIndex",
+    expected_artifact_key: str | None,
+    expected_source_checksum: str,
+    build_fingerprint: str,
+) -> None:
+    """Target one imported item after bounded preparation, in the caller's TX.
+
+    Commit with its managed publication and current intake inclusion. No source
+    scan, parser, sidecar, provider or file-retention work belongs in this phase.
+    Reuse the existing learning-reference policy; a failed candidate rolls back
+    without replacing the active index/artifact or touching another item's units.
+    """
+    from sqlalchemy import update
+    from app.services.content.core.library_entries import lock_imported_item
+    from app.services.content.core.content_publications import ContentPublicationError
+
+    item = await lock_imported_item(db, item_id)
+    if (
+        item.item_type != "book"
+        or _source_format(item) not in {"epub", *CONVERTIBLE_FORMATS}
+        or item.status not in {"active", "processing"}
+        or item.checksum != expected_source_checksum
+        or item.active_epub_artifact_key != expected_artifact_key
+    ):
+        raise ContentPublicationError("content.revision_changed")
+    entries = list(candidate.entries)
+    if not entries or len(entries) > MAX_READING_INDEX_UNITS_PER_ITEM:
+        raise ContentPublicationError("content.invalid_publication")
+    if _extract_epub_artifact_key(entries) != candidate.artifact_key:
+        raise ContentPublicationError("content.invalid_publication")
+    old_units = await _load_active_epub_unit_snapshots(db, item.id)
+    if expected_artifact_key and {
+        str((unit.get("detail_json") or {}).get("artifact_key") or "")
+        for unit in old_units
+    } != {expected_artifact_key}:
+        raise ContentPublicationError("content.revision_changed")
+    versions = []
+    for unit in old_units:
+        parsed = parse_source_id(str(unit.get("source_id") or ""))
+        if parsed is None or parsed.source_type != "epub":
+            raise ContentPublicationError("content.invalid_publication")
+        version = int(parsed.unit_model_version or 1)
+        if version > EPUB_UNIT_MODEL_VERSION:
+            raise ContentPublicationError("content.invalid_publication")
+        versions.append(version)
+    migration = None
+    if any(version < EPUB_UNIT_MODEL_VERSION for version in versions):
+        aliases = merge_epub_unit_alias_payload(
+            _detail_dict(item).get(EPUB_UNIT_ALIAS_DETAIL_KEY),
+            build_epub_unit_alias_payload(old_units, entries),
+        )
+        stats = await migrate_epub_unit_references_or_raise(
+            db,
+            aliases,
+            target_sentence_texts={
+                str(entry["source_id"]): tuple(texts)
+                for entry in entries
+                if isinstance(texts := entry.get("_migration_sentence_texts"), list)
+            },
+        )
+        migration = stats.as_dict()
+        item.detail_json = {
+            **_detail_dict(item),
+            EPUB_UNIT_ALIAS_DETAIL_KEY: aliases,
+            "epub_unit_reference_migration": migration,
+        }
+    elif (
+        old_units
+        and not _has_stale_epub_projection_schema(item)
+        and build_epub_unit_identity_signatures(old_units)
+        != build_epub_unit_identity_signatures(entries)
+    ):
+        raise ContentPublicationError("content.unit_map_changed")
+    for entry in entries:
+        await upsert_source_item_unit(
+            db,
+            source_item_id=item.id,
+            unit_index=entry["unit_index"],
+            payload=entry,
+            generation=0,
+        )
+    await db.execute(
+        update(SourceItemUnit)
+        .where(
+            SourceItemUnit.source_item_id == item.id,
+            SourceItemUnit.unit_index.not_in(
+                [entry["unit_index"] for entry in entries]
+            ),
+            SourceItemUnit.status != "inactive",
+        )
+        .values(status="inactive", updated_at=utc_now())
+    )
+    detail = _detail_dict(item)
+    detail.pop("epub_artifact_candidate", None)
+    detail["epub_artifact_activation"] = _artifact_activation_report(
+        old_key=expected_artifact_key,
+        new_key=candidate.artifact_key,
+        old_units=old_units,
+        new_entries=entries,
+        migration=migration,
+    )
+    item.detail_json = detail
+    item.active_epub_artifact_key = candidate.artifact_key
+    item.status = "active"
+    _set_index_detail(
+        item,
+        status="indexed",
+        filename=candidate.filename,
+        book_id=candidate.source_item_id,
+        fingerprint=build_fingerprint,
+        indexed_units=len(entries),
+        epub_parse_quality_status=candidate.parse_quality_status,
+        epub_parse_report=candidate.parse_report,
+    )
+    await db.flush()
 
 
 async def index_reading_content(

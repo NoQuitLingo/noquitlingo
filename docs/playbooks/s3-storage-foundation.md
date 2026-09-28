@@ -110,7 +110,11 @@ existing product files, assign library access or expose a new public object API.
   repeating PUT. Recorded receipts and intended byte identities must agree.
 - Domain activation commits its typed link and managed liveness reference in the
   same transaction, then releases the preparation publication. References are
-  internal retention evidence, **not** account permission.
+  internal retention evidence, **not** account permission. After its own workers
+  drain, a failed/canceled domain owner may `abandon_publication`: missing intent
+  is harmless, pending intent becomes failed and ready intent is released. This
+  does not fail the shared byte object or another intake. Later reconciliation
+  cannot revive the abandoned operation, even if its ambiguous PUT succeeded.
 - Last-reference retirement lasts 30 days. Reattachment and deletion serialize
   on the object row; process-owned reader/materialization leases also prevent
   collection. Deletion claims block new attachments. Failed deletion keeps its

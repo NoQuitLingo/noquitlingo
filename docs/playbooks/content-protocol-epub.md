@@ -95,10 +95,31 @@ Callers should not access private EPUB internals outside the provider:
   `repack_canonical_artifact` verifies and streams exact old canonical bytes in
   bounded passes without reopening/reparsing the source EPUB. This is offline
   import/restore work, never request-time repair.
-- These encoding/conversion primitives do not independently switch the live
-  importer or reader. Managed publication binding, remote exact reads, oversized
-  response handling and retirement of the old sidecar plane are subsequent gates
-  in the [implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md).
+- `reading/epub_import_builder.py` builds a targeted candidate from one accepted
+  render input, not a provider/discovery cache. The canonical parser runs once;
+  fresh-worker IPC returns only artifact identity/count. Chapter/rich bodies stay
+  in the packed object. Bounded local metadata includes index entries, required
+  map and `EpubDeliveryManifest` (lightweight navigation descriptors plus logical
+  image mappings). New imports omit migration sentence bodies from parent IPC;
+  an actual old-unit reference migration may request that evidence explicitly.
+- `epub_import_publication.py` verifies metadata binding and publishes the exact
+  source/render/packed/map/resource set through `ManagedFiles`. Original and
+  converted representations remain separate when their bytes differ; an EPUB
+  source/render alias shares one object. Cover aliases share the mapped original
+  image rather than another duplicate. Component intent precedes PUT and every
+  receipt must match its candidate identity. A caller-owned operation key is
+  replayable, not a request to retry terminally failed uploads.
+- `activate_managed_epub_index` targets only the locked item, compares expected
+  source/artifact identity after lock waits, reuses existing reference-migration
+  policy and never scans or performs file work. Commit its index changes, typed
+  map activation and current intake inclusion in the same transaction. Failed
+  replacement leaves the active publication and learning references intact.
+  Publisher scope cleanup drains cancellation and releases preparation references;
+  typed domain references retain successfully activated bytes.
+- These service owners do not independently switch live uploads/readers.
+  Workspace admission, upload-job/lifespan wiring, ordinary remote routes,
+  oversized response handling and old-sidecar retirement remain gates in the
+  [implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md).
 
 ### Import-qualified image members
 
@@ -115,8 +136,9 @@ Qualified members leave no extracted original. Already-supported alternate ZIP
 codecs use a bounded, newly owned prepared file instead; corrupt input never
 falls back. The caller owns scratch reservation, image/domain validation and
 managed publication. No archive name becomes a filesystem destination. These
-primitives do not yet switch live image routes or importers; RAR preparation stays
-with the existing Comic archive owner.
+primitives now feed the targeted EPUB candidate owner; live image routes and
+upload orchestration are not switched yet. RAR preparation stays with the
+existing Comic archive owner.
 
 ### Indexed-gzip access sidecars
 

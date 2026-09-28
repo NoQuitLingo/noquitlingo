@@ -81,6 +81,50 @@ async def detach(files, factory, object_id, owner, *, now=None):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("other_intake", [False, True])
+async def test_abandoned_pending_preparation_never_revives_but_preserves_other_intake(
+    runtime, tmp_path, other_intake
+):
+    from app.services.core.managed_storage import fingerprint
+
+    files, factory, _, _ = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"committed bytes, interrupted domain operation")
+    identity = fingerprint(source)
+    object_id, created, intent = await files._reserve(
+        "abandoned", identity, "application/octet-stream"
+    )
+    assert created
+    if other_intake:
+        shared_id, shared_created, _ = await files._reserve(
+            "independent", identity, "application/octet-stream"
+        )
+        assert shared_id == object_id and not shared_created
+    # Simulate interruption after provider commit, before receipt persistence.
+    await files.work.run(files.storage.publish, source, intent)
+    async with factory() as db:
+        await files.abandon_publication(db, "never-reserved")
+        await files.abandon_publication(db, "abandoned")
+        await files.abandon_publication(db, "abandoned")
+        await db.commit()
+    await files.reconcile(object_id)
+    async with factory() as db:
+        assert (await db.get(ManagedObjectPublication, "abandoned")).state == "failed"
+        assert (await db.get(ManagedObject, object_id)).state == (
+            "ready" if other_intake else "retired"
+        )
+        if other_intake:
+            assert (
+                await db.get(ManagedObjectPublication, "independent")
+            ).state == "ready"
+    with pytest.raises(StorageError, match="storage.publication_failed"):
+        await files.publish(source, operation_key="abandoned")
+    if other_intake:
+        result = await files.publish(source, operation_key="independent")
+        assert result.object_id == object_id
+
+
+@pytest.mark.asyncio
 async def test_publish_replay_global_reuse_retire_revive_and_exact_collection(
     runtime, tmp_path
 ):
