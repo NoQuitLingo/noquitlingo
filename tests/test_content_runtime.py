@@ -124,6 +124,59 @@ async def test_shutdown_drains_uploads_before_storage_despite_repeated_cancellat
 
 
 @pytest.mark.asyncio
+async def test_explicit_next_intake_waits_for_previous_owner_without_failure_retry():
+    registry = ContentUploadTaskRegistry()
+    entered, release, next_entered, finish = (asyncio.Event() for _ in range(4))
+    order = []
+
+    async def previous():
+        order.append("old start")
+        entered.set()
+        await release.wait()
+        order.append("old drained")
+
+    async def following():
+        order.append("new start")
+        next_entered.set()
+        await finish.wait()
+
+    assert registry.schedule("asset", previous)
+    await entered.wait()
+    assert not registry.schedule("asset", following, after_current=True)
+    assert not registry.schedule("asset", previous)  # replay cannot replace new intent
+    assert order == ["old start"]
+    release.set()
+    await asyncio.wait_for(next_entered.wait(), 5)
+    assert order == ["old start", "old drained", "new start"]
+    finish.set()
+    await registry.cancel_all()
+    assert not registry._next
+    assert not registry._tasks
+
+
+@pytest.mark.asyncio
+async def test_shutdown_drops_only_local_continuation_without_starting_it():
+    registry = ContentUploadTaskRegistry()
+    entered = asyncio.Event()
+    following_started = False
+
+    async def previous():
+        entered.set()
+        await asyncio.Future()
+
+    async def following():
+        nonlocal following_started
+        following_started = True
+
+    registry.schedule("asset", previous)
+    await entered.wait()
+    registry.schedule("asset", following, after_current=True)
+    await registry.cancel_all()
+    assert not following_started
+    assert not registry._next
+
+
+@pytest.mark.asyncio
 async def test_blocking_upload_work_retains_ownership_until_native_return():
     started = Event()
     release = Event()

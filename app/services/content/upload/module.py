@@ -116,6 +116,10 @@ _ACTIVE_SESSION_STATUSES = {"receiving", "finalizing"}
 _AUDIOBOOK_DIRECT_EXTENSIONS = {".mp3", ".m4a", ".m4b", ".wav"}
 
 
+def _matches_processing(asset: ContentUploadAsset, processing_id: str | None) -> bool:
+    return processing_id is None or (asset.processing_id or asset.id) == processing_id
+
+
 def _byte_size_bucket(size_bytes: int) -> str:
     size = max(0, int(size_bytes))
     if size < 1024 * 1024:
@@ -266,14 +270,26 @@ class ContentUploadAdmission:
 class ContentUploadTaskRegistry:
     def __init__(self) -> None:
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._next: dict[str, Callable[[], Awaitable[None]]] = {}
         self._shutdown: asyncio.Task | None = None
 
-    def schedule(self, asset_id: str, worker: Callable[[], Awaitable[None]]) -> bool:
+    def schedule(
+        self,
+        asset_id: str,
+        worker: Callable[[], Awaitable[None]],
+        *,
+        after_current=False,
+    ) -> bool:
         if self._shutdown is not None:
             return False
         current = self._tasks.get(asset_id)
         if current is not None and not current.done():
+            if after_current:
+                # One explicit newly received generation can wait for the old
+                # owner to drain. This is not a retry of failed provider work.
+                self._next[asset_id] = worker
             return False
+        self._next.pop(asset_id, None)
         task = asyncio.create_task(worker())
         self._tasks[asset_id] = task
         task.add_done_callback(
@@ -282,21 +298,25 @@ class ContentUploadTaskRegistry:
         return True
 
     def _complete(self, asset_id: str, task: asyncio.Task[None]) -> None:
+        pending = None
         if self._tasks.get(asset_id) is task:
             self._tasks.pop(asset_id, None)
-        if task.cancelled():
-            return
-        try:
-            task.result()
-        except Exception as exc:
-            log_event(
-                logger,
-                "content.upload.background_task_failed",
-                level=logging.ERROR,
-                fields={"exception_class": type(exc).__name__},
-            )
+            pending = self._next.pop(asset_id, None)
+        if not task.cancelled():
+            try:
+                task.result()
+            except Exception as exc:
+                log_event(
+                    logger,
+                    "content.upload.background_task_failed",
+                    level=logging.ERROR,
+                    fields={"exception_class": type(exc).__name__},
+                )
+        if pending is not None:
+            self.schedule(asset_id, pending)
 
     async def cancel(self, asset_id: str) -> bool:
+        self._next.pop(asset_id, None)
         task = self._tasks.get(asset_id)
         if task is None or task.done():
             return False
@@ -312,6 +332,7 @@ class ContentUploadTaskRegistry:
         return True
 
     async def _stop(self) -> None:
+        self._next.clear()
         tasks = list(self._tasks.values())
         for task in tasks:
             task.cancel()
@@ -340,7 +361,7 @@ class _ClaimOutcome:
     asset_status: str
     reused: bool
     should_process: bool
-    retry_existing: bool = False
+    processing_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -701,23 +722,7 @@ class ContentUploadModule:
                 safe_message="This content was removed by the server administrator.",
             )
 
-        if outcome.retry_existing and staged_path is not None:
-            try:
-                staged_path = await _run_blocking_to_completion(
-                    self._store.adopt_staged,
-                    staged_path,
-                    asset_id=outcome.asset_id,
-                )
-                await self._reset_failed_asset(outcome.asset_id)
-            except BaseException:
-                cleanup_paths = {staged_path, self._store.staged_path(outcome.asset_id)}
-                for cleanup_path in cleanup_paths:
-                    if cleanup_path.exists():
-                        await _run_blocking_to_completion(
-                            self._store.delete_staged, cleanup_path
-                        )
-                raise
-        elif outcome.reused and staged_path is not None:
+        if outcome.reused and not outcome.should_process and staged_path is not None:
             await _run_blocking_to_completion(self._store.delete_staged, staged_path)
 
         if outcome.asset_status == "ready":
@@ -736,12 +741,14 @@ class ContentUploadModule:
             },
         )
 
-        if outcome.should_process or outcome.retry_existing:
-            self._schedule(outcome.asset_id)
-        elif outcome.asset_status in _ACTIVE_ASSET_STATUSES:
-            expected_staged = self._store.staged_path(outcome.asset_id)
-            if expected_staged.is_file():
-                self._schedule(outcome.asset_id)
+        if outcome.should_process:
+            self._schedule(
+                outcome.asset_id,
+                processing_id=outcome.processing_id,
+                after_current=True,
+            )
+        elif outcome.asset_status == "queued":
+            self._schedule(outcome.asset_id, processing_id=outcome.processing_id)
 
         return await self.get(
             user_id=str(user_id),
@@ -1384,6 +1391,7 @@ class ContentUploadModule:
                             ContentUploadAsset.format,
                             ContentUploadAsset.size_bytes,
                             ContentUploadAsset.status,
+                            ContentUploadAsset.processing_id,
                         )
                         .where(ContentUploadAsset.status.in_(recoverable_statuses))
                         .order_by(
@@ -1393,7 +1401,9 @@ class ContentUploadModule:
                     )
                 ).all()
             )
-        owned_asset_ids = {str(row.id) for row in rows}
+        owned_asset_ids = {str(row.id) for row in rows} | {
+            str(row.processing_id) for row in rows if row.processing_id is not None
+        }
         await _run_blocking_to_completion(
             self._store.cleanup_stale_parts,
             stale_after_seconds=self._config.CONTENT_UPLOAD_STALE_PART_SECONDS,
@@ -1417,7 +1427,7 @@ class ContentUploadModule:
                     },
                 )
                 try:
-                    staged = self._store.staged_path(str(row.id))
+                    staged = self._store.staged_path(str(row.processing_id or row.id))
                     if staged.exists():
                         await _run_blocking_to_completion(
                             self._store.delete_staged, staged
@@ -1442,6 +1452,7 @@ class ContentUploadModule:
                             str(row.id),
                             "content_upload.storage_failed",
                             retryable=True,
+                            processing_id=row.processing_id or row.id,
                         )
                     except Exception as persist_exc:
                         log_event(
@@ -1546,6 +1557,7 @@ class ContentUploadModule:
 
     async def _resume_pending_asset(self, row: Any) -> bool:
         asset_id = str(row.id)
+        processing_id = str(row.processing_id or row.id)
         if self._tasks.is_active(asset_id):
             return False
         if row.status == "removing":
@@ -1572,26 +1584,43 @@ class ContentUploadModule:
                     asset_id,
                     "content_upload.storage_failed",
                     retryable=False,
+                    processing_id=processing_id,
                 )
                 return False
-            if not await self._prepare_recovered_publication(asset_id, published):
+            if not await self._prepare_recovered_publication(
+                asset_id, published, processing_id=processing_id
+            ):
                 return False
-            if await self._complete_if_indexed(asset_id):
+            if await self._complete_if_indexed(asset_id, processing_id=processing_id):
                 return False
             return self._schedule_indexing(
                 asset_id,
                 published,
                 format_name=str(row.format),
+                processing_id=processing_id,
             )
 
-        staged_path = self._store.staged_path(asset_id)
+        staged_path = self._store.staged_path(processing_id)
         if row.status != "indexing" and staged_path.is_file():
             if await self._file_matches_asset(
                 staged_path,
                 sha256=str(row.sha256),
                 size_bytes=int(row.size_bytes),
             ):
-                return self._schedule(asset_id)
+                # Startup owns recovery after the previous process/native tree
+                # stopped. Reset this same nonterminal intent, never a failed one.
+                async with self._write_session() as db:
+                    asset = await self._lock_asset(db, asset_id)
+                    if (
+                        asset is None
+                        or asset.status not in _ACTIVE_ASSET_STATUSES
+                        or not _matches_processing(asset, processing_id)
+                    ):
+                        return False
+                    asset.status = "queued"
+                    asset.updated_at = utc_now()
+                    await db.commit()
+                return self._schedule(asset_id, processing_id=processing_id)
             await _run_blocking_to_completion(self._store.delete_staged, staged_path)
 
         await self._discard_expected_publication(
@@ -1603,6 +1632,7 @@ class ContentUploadModule:
             asset_id,
             "content_upload.storage_failed",
             retryable=True,
+            processing_id=processing_id,
         )
         return False
 
@@ -1696,12 +1726,15 @@ class ContentUploadModule:
             retained_claims=retained_claims,
         )
 
-    def _schedule(self, asset_id: str) -> bool:
+    def _schedule(
+        self, asset_id: str, *, processing_id: str | None = None, after_current=False
+    ) -> bool:
         if not self._schedule_background:
             return False
         return self._tasks.schedule(
             asset_id,
-            lambda: self._process_asset(asset_id),
+            lambda: self._process_asset(asset_id, processing_id=processing_id),
+            after_current=after_current,
         )
 
     def _schedule_indexing(
@@ -1710,6 +1743,7 @@ class ContentUploadModule:
         published: PublishedUpload,
         *,
         format_name: str,
+        processing_id: str | None = None,
     ) -> bool:
         if not self._schedule_background:
             return False
@@ -1719,6 +1753,7 @@ class ContentUploadModule:
                 asset_id,
                 published,
                 format_name=format_name,
+                processing_id=processing_id,
             ),
         )
 
@@ -2268,6 +2303,7 @@ class ContentUploadModule:
                             media_type=upload_media_type(format_name),
                             size_bytes=size_bytes,
                             status="queued",
+                            processing_id=candidate_asset_id,
                         )
                         db.add(asset)
                         await db.flush()
@@ -2307,6 +2343,16 @@ class ContentUploadModule:
                     claim.inclusion_pending = True
                     claim.updated_at = utc_now()
                     retry_existing = not created_asset and asset.status == "failed"
+                    if retry_existing:
+                        # This already-received, immutable staging token owns the
+                        # new attempt. Never replace an earlier worker's path.
+                        asset.processing_id = candidate_asset_id
+                        asset.status = "queued"
+                        asset.error_code = None
+                        asset.error_retryable = False
+                        asset.storage_rel_path = None
+                        asset.processing_started_at = None
+                        asset.updated_at = utc_now()
                     await self._include_ready_claim(db, asset, item, claim)
                     await db.commit()
                     return _ClaimOutcome(
@@ -2314,8 +2360,8 @@ class ContentUploadModule:
                         claim_id=claim.id,
                         asset_status=asset.status,
                         reused=not created_asset,
-                        should_process=created_asset,
-                        retry_existing=retry_existing,
+                        should_process=created_asset or retry_existing,
+                        processing_id=asset.processing_id or asset.id,
                     )
                 except (IntegrityError, _UploadIdentityChanged):
                     await db.rollback()
@@ -2327,27 +2373,17 @@ class ContentUploadModule:
             retryable=True,
         )
 
-    async def _reset_failed_asset(self, asset_id: str) -> None:
-        async with open_async_session(self._session_factory) as db:
-            asset = await db.get(ContentUploadAsset, asset_id)
-            if asset is None or asset.status in {"removing", "removed"}:
-                return
-            asset.status = "queued"
-            asset.error_code = None
-            asset.error_retryable = False
-            asset.storage_rel_path = None
-            asset.processing_started_at = None
-            asset.updated_at = utc_now()
-            await db.commit()
-
-    async def _process_asset(self, asset_id: str) -> None:
-        staged_path = self._store.staged_path(asset_id)
+    async def _process_asset(
+        self, asset_id: str, *, processing_id: str | None = None
+    ) -> None:
+        owned = await self._begin_validation(asset_id, processing_id=processing_id)
+        if owned is None:
+            return
+        original_filename, processing_id = owned
+        staged_path = self._store.staged_path(processing_id)
         phase = "validation"
         published: PublishedUpload | None = None
         try:
-            original_filename = await self._begin_validation(asset_id)
-            if original_filename is None:
-                return
             validation_started_at = time.monotonic()
             result = await self._validation_runner(staged_path, original_filename)
             validation_format = detect_upload_format(original_filename) or "unknown"
@@ -2370,16 +2406,21 @@ class ContentUploadModule:
                     asset_id,
                     result.error_code or "content_upload.storage_failed",
                     retryable=result.retryable,
+                    processing_id=processing_id,
                 )
                 return
 
             phase = "publication"
-            if not await self._set_asset_status(asset_id, "publishing"):
+            if not await self._set_asset_status(
+                asset_id, "publishing", processing_id=processing_id
+            ):
                 await _run_blocking_to_completion(
                     self._store.delete_staged, staged_path
                 )
                 return
-            asset_identity = await self._load_asset_identity(asset_id)
+            asset_identity = await self._load_asset_identity(
+                asset_id, processing_id=processing_id
+            )
             if asset_identity is None:
                 return
             sha256, _format_name = asset_identity
@@ -2406,6 +2447,7 @@ class ContentUploadModule:
                 title=result.document.title,
                 media_type=result.document.media_type,
                 format_name=result.document.format,
+                processing_id=processing_id,
             ):
                 return
 
@@ -2414,6 +2456,7 @@ class ContentUploadModule:
                 asset_id,
                 published,
                 format_name=result.document.format,
+                processing_id=processing_id,
             )
         except asyncio.CancelledError:
             raise
@@ -2428,11 +2471,14 @@ class ContentUploadModule:
                     "exception_class": type(exc).__name__,
                 },
             )
-            await self._discard_failed_publication(asset_id, published)
+            await self._discard_failed_publication(
+                asset_id, published, processing_id=processing_id
+            )
             await self._mark_failed(
                 asset_id,
                 "content_upload.insufficient_storage",
                 retryable=True,
+                processing_id=processing_id,
             )
         except (FreshProcessLimitError, FreshProcessWorkerError) as exc:
             log_event(
@@ -2446,9 +2492,14 @@ class ContentUploadModule:
                     "exception_class": type(exc).__name__,
                 },
             )
-            await self._discard_failed_publication(asset_id, published)
+            await self._discard_failed_publication(
+                asset_id, published, processing_id=processing_id
+            )
             await self._mark_failed(
-                asset_id, "content_upload.storage_failed", retryable=True
+                asset_id,
+                "content_upload.storage_failed",
+                retryable=True,
+                processing_id=processing_id,
             )
         except Exception as exc:
             log_event(
@@ -2460,9 +2511,13 @@ class ContentUploadModule:
                     "exception_class": type(exc).__name__,
                 },
             )
-            await self._discard_failed_publication(asset_id, published)
+            await self._discard_failed_publication(
+                asset_id, published, processing_id=processing_id
+            )
             if phase == "publication" and published is None:
-                asset_identity = await self._load_asset_identity(asset_id)
+                asset_identity = await self._load_asset_identity(
+                    asset_id, processing_id=processing_id
+                )
                 if asset_identity is not None:
                     await self._discard_expected_publication(
                         asset_id,
@@ -2474,7 +2529,9 @@ class ContentUploadModule:
                 if phase == "indexing"
                 else "content_upload.storage_failed"
             )
-            await self._mark_failed(asset_id, code, retryable=True)
+            await self._mark_failed(
+                asset_id, code, retryable=True, processing_id=processing_id
+            )
 
     async def _resume_indexing(
         self,
@@ -2482,10 +2539,17 @@ class ContentUploadModule:
         published: PublishedUpload,
         *,
         format_name: str,
+        processing_id: str | None = None,
     ) -> None:
+        if (
+            processing_id is not None
+            and await self._load_asset_identity(asset_id, processing_id=processing_id)
+            is None
+        ):
+            return
         started_at = time.monotonic()
         try:
-            if await self._complete_if_indexed(asset_id):
+            if await self._complete_if_indexed(asset_id, processing_id=processing_id):
                 log_event(
                     logger,
                     "content.upload.index_completed",
@@ -2498,7 +2562,9 @@ class ContentUploadModule:
                 )
                 return
             await self._domain_adapters["reading"].refresh_index()
-            if not await self._complete_if_indexed(asset_id):
+            if not await self._complete_if_indexed(
+                asset_id, processing_id=processing_id
+            ):
                 raise RuntimeError("managed upload did not produce a ready source item")
             log_event(
                 logger,
@@ -2526,17 +2592,26 @@ class ContentUploadModule:
                     "duration_ms": _duration_ms(started_at),
                 },
             )
-            await self._discard_failed_publication(asset_id, published)
+            await self._discard_failed_publication(
+                asset_id, published, processing_id=processing_id
+            )
             await self._mark_failed(
                 asset_id,
                 "content_upload.index_failed",
                 retryable=True,
+                processing_id=processing_id,
             )
 
-    async def _begin_validation(self, asset_id: str) -> str | None:
-        async with open_async_session(self._session_factory) as db:
-            asset = await db.get(ContentUploadAsset, asset_id)
-            if asset is None or asset.status in {"ready", "removing", "removed"}:
+    async def _begin_validation(
+        self, asset_id: str, *, processing_id: str | None = None
+    ) -> tuple[str, str] | None:
+        async with self._write_session() as db:
+            asset = await self._lock_asset(db, asset_id)
+            if (
+                asset is None
+                or asset.status != "queued"
+                or not _matches_processing(asset, processing_id)
+            ):
                 return None
             claim = await db.scalar(
                 select(ContentUploadClaim)
@@ -2556,27 +2631,41 @@ class ContentUploadModule:
             asset.error_retryable = False
             asset.updated_at = utc_now()
             await db.commit()
-            return claim.original_filename
+            return claim.original_filename, asset.processing_id or asset.id
 
-    async def _set_asset_status(self, asset_id: str, status: str) -> bool:
-        async with open_async_session(self._session_factory) as db:
-            asset = await db.get(ContentUploadAsset, asset_id)
-            if asset is None or asset.status in {"removing", "removed"}:
+    async def _set_asset_status(
+        self, asset_id: str, status: str, *, processing_id: str | None = None
+    ) -> bool:
+        async with self._write_session() as db:
+            asset = await self._lock_asset(db, asset_id)
+            if (
+                asset is None
+                or asset.status in {"ready", "failed", "removing", "removed"}
+                or not _matches_processing(asset, processing_id)
+            ):
                 return False
             asset.status = status
             asset.updated_at = utc_now()
             await db.commit()
             return True
 
-    async def _load_asset_identity(self, asset_id: str) -> tuple[str, str] | None:
+    async def _load_asset_identity(
+        self, asset_id: str, *, processing_id: str | None = None
+    ) -> tuple[str, str] | None:
         async with open_async_session(self._session_factory) as db:
-            row = (
-                await db.execute(
-                    select(ContentUploadAsset.sha256, ContentUploadAsset.format)
-                    .where(ContentUploadAsset.id == asset_id)
-                    .where(ContentUploadAsset.status.not_in(("removing", "removed")))
+            statement = (
+                select(ContentUploadAsset.sha256, ContentUploadAsset.format)
+                .where(ContentUploadAsset.id == asset_id)
+                .where(ContentUploadAsset.status.not_in(("removing", "removed")))
+            )
+            if processing_id is not None:
+                statement = statement.where(
+                    func.coalesce(
+                        ContentUploadAsset.processing_id, ContentUploadAsset.id
+                    )
+                    == processing_id
                 )
-            ).one_or_none()
+            row = (await db.execute(statement)).one_or_none()
         return (str(row[0]), str(row[1])) if row is not None else None
 
     async def _begin_indexing(
@@ -2587,10 +2676,21 @@ class ContentUploadModule:
         title: str,
         media_type: str,
         format_name: str,
+        processing_id: str | None = None,
     ) -> bool:
-        async with open_async_session(self._session_factory) as db:
+        async with self._write_session() as db:
             asset = await db.get(ContentUploadAsset, asset_id)
-            if asset is None or asset.status in {"removing", "removed"}:
+            if asset is None:
+                return False
+            item = await self._find_managed_source_item(db, asset)
+            if item is not None:
+                item = await lock_imported_item(db, item.id)
+            asset = await self._lock_asset(db, asset_id)
+            if (
+                asset is None
+                or asset.status != "publishing"
+                or not _matches_processing(asset, processing_id)
+            ):
                 return False
             asset.status = "indexing"
             asset.storage_rel_path = published.storage_rel_path
@@ -2598,7 +2698,6 @@ class ContentUploadModule:
             asset.media_type = media_type
             asset.format = format_name
             asset.updated_at = utc_now()
-            item = await self._find_managed_source_item(db, asset)
             if item is not None:
                 item.status = "processing"
                 item.updated_at = utc_now()
@@ -2610,16 +2709,27 @@ class ContentUploadModule:
         self,
         asset_id: str,
         published: PublishedUpload,
+        *,
+        processing_id: str | None = None,
     ) -> bool:
-        async with open_async_session(self._session_factory) as db:
+        async with self._write_session() as db:
             asset = await db.get(ContentUploadAsset, asset_id)
-            if asset is None or asset.status in {"removing", "removed"}:
+            if asset is None:
+                return False
+            item = await self._find_managed_source_item(db, asset)
+            if item is not None:
+                item = await lock_imported_item(db, item.id)
+            asset = await self._lock_asset(db, asset_id)
+            if (
+                asset is None
+                or asset.status not in _ACTIVE_ASSET_STATUSES
+                or not _matches_processing(asset, processing_id)
+            ):
                 return False
             asset.status = "indexing"
             asset.storage_rel_path = published.storage_rel_path
             asset.processing_started_at = utc_now()
             asset.updated_at = utc_now()
-            item = await self._find_managed_source_item(db, asset)
             if item is not None:
                 item.status = "processing"
                 item.updated_at = utc_now()
@@ -2687,17 +2797,27 @@ class ContentUploadModule:
             return await self._find_audiobook_source_item(db, asset)
         return await self._find_managed_source_item(db, asset)
 
-    async def _complete_if_indexed(self, asset_id: str) -> bool:
+    async def _complete_if_indexed(
+        self, asset_id: str, *, processing_id: str | None = None
+    ) -> bool:
         async with self._write_session() as db:
             asset = await db.get(ContentUploadAsset, asset_id)
-            if asset is None or asset.status in {"removing", "removed"}:
+            if (
+                asset is None
+                or asset.status in {"removing", "removed", "failed"}
+                or not _matches_processing(asset, processing_id)
+            ):
                 return False
             item = await self._find_managed_source_item(db, asset)
             if item is None:
                 return False
             item = await lock_imported_item(db, item.id)
             asset = await self._lock_asset(db, asset_id)
-            if asset is None or asset.status in {"removing", "removed", "failed"}:
+            if (
+                asset is None
+                or asset.status in {"removing", "removed", "failed"}
+                or not _matches_processing(asset, processing_id)
+            ):
                 return False
             detail = item.detail_json if isinstance(item.detail_json, dict) else {}
             if detail.get("index_status") != "indexed":
@@ -2791,10 +2911,14 @@ class ContentUploadModule:
             )
 
     async def _discard_failed_publication(
-        self, asset_id: str, published: PublishedUpload | None
+        self,
+        asset_id: str,
+        published: PublishedUpload | None,
+        *,
+        processing_id: str | None = None,
     ) -> None:
         if published is None:
-            staged = self._store.staged_path(asset_id)
+            staged = self._store.staged_path(processing_id or asset_id)
             if staged.exists():
                 await _run_blocking_to_completion(self._store.delete_staged, staged)
             return
@@ -2870,6 +2994,7 @@ class ContentUploadModule:
             if asset.status == "removed":
                 return
             content_kind = str(asset.content_kind)
+            processing_id = str(asset.processing_id or asset.id)
             if content_kind == "audiobook":
                 published = self._store.find_published_audiobook(asset_id=asset_id)
                 storage_rel_path = asset.storage_rel_path or (
@@ -2884,7 +3009,7 @@ class ContentUploadModule:
                 )
 
         if content_kind == "reading":
-            staged = self._store.staged_path(asset_id)
+            staged = self._store.staged_path(processing_id)
             if staged.exists():
                 await _run_blocking_to_completion(self._store.delete_staged, staged)
         if storage_rel_path is None:
@@ -2938,17 +3063,31 @@ class ContentUploadModule:
             await db.commit()
 
     async def _mark_failed(
-        self, asset_id: str, error_code: str, *, retryable: bool
+        self,
+        asset_id: str,
+        error_code: str,
+        *,
+        retryable: bool,
+        processing_id: str | None = None,
     ) -> None:
-        async with open_async_session(self._session_factory) as db:
+        async with self._write_session() as db:
             asset = await db.get(ContentUploadAsset, asset_id)
-            if asset is None or asset.status in {"removing", "removed"}:
+            if asset is None:
                 return
             item = (
                 await db.get(SourceItem, asset.source_item_id)
                 if asset.source_item_id is not None
                 else await self._find_source_item_for_asset(db, asset)
             )
+            if item is not None:
+                item = await lock_imported_item(db, item.id)
+            asset = await self._lock_asset(db, asset_id)
+            if (
+                asset is None
+                or asset.status in {"ready", "removing", "removed"}
+                or not _matches_processing(asset, processing_id)
+            ):
+                return
             if item is not None:
                 item.status = "failed"
                 item.updated_at = utc_now()

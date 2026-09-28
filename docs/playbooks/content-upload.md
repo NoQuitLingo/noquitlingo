@@ -188,6 +188,20 @@ A failed item is marked failed and its published bytes are removed from the
 shared tree. A retry is an explicit re-upload of the same file; there is no
 separate retry endpoint.
 
+Reading assigns a unique `processing_id` when received bytes win a new attempt.
+An explicit re-upload of a failed asset preserves the asset/claim identities but
+gets a distinct staging token; it never overwrites an older worker's input.
+Only the queued generation may claim validation. Status, failure, readiness and
+recovery mutations check that token, and staging cleanup targets its own token.
+If the previous worker has recorded failure but is still draining, the one new
+received generation waits behind it in the App registry. HTTP duplicates do not
+replace that continuation; shutdown drops local callbacks, not the durable queued
+intent. Startup protects tracked generation paths from stale-file cleanup and
+resumes only nonterminal intent. The nullable identity was added without replaying
+historical rows by Alembic `e8b1c4d6f970` / Desktop ledger 16. Audiobook component
+ownership and removal of shared filesystem publication remain cutover work; this
+fence alone is not an exactly-once storage guarantee.
+
 ## Storage and Persistence
 
 Owned filesystem layout:

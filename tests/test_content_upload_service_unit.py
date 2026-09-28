@@ -358,7 +358,39 @@ async def test_explicit_reupload_retries_failed_asset_with_fresh_staged_bytes(
     assert retry.upload_id == first.upload_id
     assert retry.reused is True
     assert retry.status == "queued"
-    assert module._store.staged_path(first.asset_id).read_bytes() == b"retryable-pdf"
+    session_factory, store, _ = upload_runtime
+    async with session_factory() as db:
+        operation = (await db.get(ContentUploadAsset, first.asset_id)).processing_id
+    assert operation and operation != first.asset_id
+    assert not store.staged_path(first.asset_id).exists()
+    assert store.staged_path(operation).read_bytes() == b"retryable-pdf"
+
+    # Late callbacks from the failed generation cannot claim, fail or remove the
+    # newly received generation. No replace-in-place path adoption is involved.
+    await module._process_asset(first.asset_id, processing_id=first.asset_id)
+    await module._mark_failed(
+        first.asset_id,
+        "content_upload.storage_failed",
+        retryable=True,
+        processing_id=first.asset_id,
+    )
+    await module._discard_failed_publication(
+        first.asset_id,
+        None,
+        processing_id=first.asset_id,
+    )
+    assert not await module._prepare_recovered_publication(
+        first.asset_id, SimpleNamespace(), processing_id=first.asset_id
+    )
+    assert (
+        await module.get(user_id="account-1", upload_id=first.upload_id)
+    ).status == "queued"
+    assert store.staged_path(operation).read_bytes() == b"retryable-pdf"
+    await module._process_asset(first.asset_id, processing_id=operation)
+    assert (
+        await module.get(user_id="account-1", upload_id=first.upload_id)
+    ).status == "failed"
+    assert not store.staged_path(operation).exists()
 
 
 @pytest.mark.asyncio

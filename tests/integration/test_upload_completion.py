@@ -196,6 +196,130 @@ async def test_cancel_and_complete_have_one_canonical_winner(intake):
 
 
 @pytest.mark.asyncio
+async def test_reading_generation_owns_immutable_staging_and_one_validation_claim(
+    intake,
+):
+    from app.services.content.upload.validation import UploadValidationResult
+    from tests.helpers.content_upload_fixtures import memory_upload
+
+    _, sessions, store, owners, _, _ = intake
+    for owner in owners:
+        owner._schedule_background = False
+    first = await owners[0].accept(
+        user_id="alice", upload=memory_upload("book.epub", b"book")
+    )
+    claimed = await asyncio.gather(
+        *(
+            owner._begin_validation(first.asset_id, processing_id=first.asset_id)
+            for owner in owners
+        )
+    )
+    assert sum(result is not None for result in claimed) == 1
+    await owners[0]._mark_failed(
+        first.asset_id,
+        "content_upload.storage_failed",
+        retryable=True,
+        processing_id=first.asset_id,
+    )
+    old_path = store.staged_path(first.asset_id)
+    assert old_path.read_bytes() == b"book"
+    repeated = await asyncio.gather(
+        *(
+            owner.accept(user_id="alice", upload=memory_upload("again.epub", b"book"))
+            for owner in owners
+        )
+    )
+    assert {result.asset_id for result in repeated} == {first.asset_id}
+    async with sessions() as db:
+        current = (await db.get(ContentUploadAsset, first.asset_id)).processing_id
+    assert current != first.asset_id
+    new_path = store.staged_path(current)
+    assert new_path != old_path
+    assert new_path.read_bytes() == old_path.read_bytes() == b"book"
+    assert len(list(store.incoming_root.glob("*.part"))) == 2
+    assert not await owners[0]._set_asset_status(
+        first.asset_id, "publishing", processing_id=first.asset_id
+    )
+    await owners[0]._mark_failed(
+        first.asset_id,
+        "content_upload.storage_failed",
+        retryable=True,
+        processing_id=first.asset_id,
+    )
+    await owners[0]._discard_failed_publication(
+        first.asset_id, None, processing_id=first.asset_id
+    )
+    assert not old_path.exists()
+    assert new_path.read_bytes() == b"book"
+    async with sessions() as db:
+        asset = await db.get(ContentUploadAsset, first.asset_id)
+        assert (asset.status, asset.processing_id) == ("queued", current)
+        assert await db.scalar(select(ContentUploadClaim.inclusion_pending)) is True
+
+    async def reject(*args):
+        return UploadValidationResult(error_code="content_upload.invalid_epub")
+
+    owners[1]._validation_runner = reject
+    await owners[1]._process_asset(first.asset_id, processing_id=current)
+    assert not new_path.exists()
+    async with sessions() as db:
+        assert (await db.get(ContentUploadAsset, first.asset_id)).status == "failed"
+
+
+@pytest.mark.asyncio
+async def test_new_received_generation_waits_for_failed_worker_to_drain(
+    intake, monkeypatch
+):
+    from app.services.content.upload.validation import UploadValidationResult
+    from tests.helpers.content_upload_fixtures import memory_upload
+
+    _, sessions, store, owners, _, _ = intake
+    owner = owners[0]
+    failed, release, finished = (asyncio.Event() for _ in range(3))
+    paths = []
+
+    async def reject(path, filename):
+        paths.append(path)
+        return UploadValidationResult(error_code="content_upload.invalid_epub")
+
+    mark_failed = owner._mark_failed
+    failures = 0
+
+    async def delayed_failure(*args, **kwargs):
+        nonlocal failures
+        await mark_failed(*args, **kwargs)
+        failures += 1
+        if failures == 1:
+            failed.set()
+            await release.wait()
+        else:
+            finished.set()
+
+    monkeypatch.setattr(owner, "_validation_runner", reject)
+    monkeypatch.setattr(owner, "_mark_failed", delayed_failure)
+    first = await owner.accept(
+        user_id="alice", upload=memory_upload("book.epub", b"book")
+    )
+    try:
+        await asyncio.wait_for(failed.wait(), 5)
+        again = await owner.accept(
+            user_id="alice", upload=memory_upload("again.epub", b"book")
+        )
+        assert again.status == "queued"
+        assert again.asset_id == first.asset_id
+        assert len(paths) == 1
+        async with sessions() as db:
+            current = (await db.get(ContentUploadAsset, first.asset_id)).processing_id
+        assert store.staged_path(current).read_bytes() == b"book"
+        release.set()
+        await asyncio.wait_for(finished.wait(), 5)
+        assert len(paths) == 2 and paths[0] != paths[1]
+        assert not paths[0].exists() and not paths[1].exists()
+    finally:
+        release.set()
+
+
+@pytest.mark.asyncio
 async def test_nonempty_processing_identity_conversion(library_database):
     from app.db.sqlite_schema_transaction import sqlite_schema_transaction
     from tests.test_upload_processing_migration import exercise_conversion

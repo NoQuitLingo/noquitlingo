@@ -260,6 +260,45 @@ async def test_one_recovery_failure_does_not_block_unrelated_upload(
 
 
 @pytest.mark.asyncio
+async def test_recovery_protects_and_resumes_fresh_generation_token(runtime):
+    import time
+
+    first = await _accept_without_processing(runtime)
+    owner = runtime.module(schedule_background=False)
+    await owner._mark_failed(
+        first.asset_id,
+        "content_upload.storage_failed",
+        retryable=True,
+        processing_id=first.asset_id,
+    )
+    runtime.store.delete_staged(runtime.store.staged_path(first.asset_id))
+    repeated = await owner.accept(
+        user_id="owner", upload=memory_upload("book.epub", b"recoverable-bytes")
+    )
+    async with runtime.session_factory() as db:
+        operation = (await db.get(ContentUploadAsset, first.asset_id)).processing_id
+    assert repeated.asset_id == first.asset_id and operation != first.asset_id
+    staged = runtime.store.staged_path(operation)
+    stale = time.time() - 3600
+    os.utime(staged, (stale, stale))
+
+    async def reject(path, filename):
+        assert path == staged and path.read_bytes() == b"recoverable-bytes"
+        return UploadValidationResult(error_code="content_upload.invalid_epub")
+
+    recovered = runtime.module(validation_runner=reject, schedule_background=True)
+    try:
+        assert await recovered.resume_pending() == 1
+        result = await wait_for_upload_status(
+            recovered, user_id="owner", upload_id=first.upload_id, expected={"failed"}
+        )
+        assert result.error.code == "content_upload.invalid_epub"
+        assert not staged.exists()
+    finally:
+        await recovered.shutdown()
+
+
+@pytest.mark.asyncio
 async def test_recovery_cleans_only_stale_unowned_partials(runtime):
     accepted = await _accept_without_processing(runtime)
     orphan = runtime.store.incoming_root / "orphan.part"
