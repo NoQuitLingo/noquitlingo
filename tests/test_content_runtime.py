@@ -50,6 +50,11 @@ async def test_runtime_owns_one_module_and_storage_pool_without_provider_calls(
             assert other.uploads._admission is not runtime.uploads._admission
             assert other.files.work is not runtime.files.work
             assert other.files.materializations.root != cache_root
+            assert runtime.ocr._files is runtime.files
+            assert runtime.ocr_jobs._ocr_service is runtime.ocr
+            assert runtime.ocr_jobs._session_factory is no_database_during_setup
+            assert other.ocr._scan_limiter is not runtime.ocr._scan_limiter
+            assert other.ocr_jobs._job_limiter is not runtime.ocr_jobs._job_limiter
         finally:
             await other.aclose()
     finally:
@@ -121,6 +126,42 @@ async def test_shutdown_drains_uploads_before_storage_despite_repeated_cancellat
     assert order == ["draining worker", "worker exited", "storage closed"]
     await runtime.aclose()
     assert order.count("storage closed") == 1
+
+
+@pytest.mark.asyncio
+async def test_shutdown_drains_ocr_jobs_before_managed_storage_closes():
+    entered, release = asyncio.Event(), asyncio.Event()
+    order = []
+
+    class Jobs:
+        async def aclose(self):
+            order.append("ocr draining")
+            entered.set()
+            await release.wait()
+            order.append("ocr drained")
+
+    class Files:
+        async def aclose(self):
+            order.append("storage closed")
+
+    async def uploads():
+        order.append("uploads drained")
+
+    runtime = ContentRuntime(
+        Files(), SimpleNamespace(shutdown=uploads), ocr_jobs=Jobs()
+    )
+    close = asyncio.create_task(runtime.aclose())
+    await entered.wait()
+    close.cancel()
+    await asyncio.sleep(0)
+    close.cancel()
+    await asyncio.sleep(0)
+    assert not close.done() and order == ["uploads drained", "ocr draining"]
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await close
+    await runtime.aclose()
+    assert order == ["uploads drained", "ocr draining", "ocr drained", "storage closed"]
 
 
 @pytest.mark.asyncio

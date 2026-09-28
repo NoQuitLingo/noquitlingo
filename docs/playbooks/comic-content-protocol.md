@@ -270,9 +270,12 @@ remain release gates; the service does not promise arbitrary in-process images.
 Service and real HTTP tests cover both SQL engines and byte adapters, original
 removal, exact page/cover output, projection parity, stale binding, warm-cache
 withdrawal, single-connection separation, cancellation and one contiguous provider
-stream for compressed spans above the small-range helper's bound. Comic HTTP
-intake, OCR/job-owner wiring, live providers and full native RAR5/platform
-qualification remain implementation-plan gates.
+stream for compressed spans above the small-range helper's bound. The App-owned
+OCR service and batch scheduler also consume this directory and exact original
+page path, with fresh admission after queue waits and final publication rechecks;
+see [Content OCR](content-ocr-runtime.md#managed-locals3-inputs). Comic HTTP intake,
+live providers and full native RAR5/platform qualification remain implementation-plan
+gates.
 
 ## Progress
 

@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +27,17 @@ from app.services.desktop_local_mutation_service import (
 router = APIRouter()
 content_ocr_service = ContentOcrService()
 content_ocr_job_service = ContentOcrJobService(ocr_service=content_ocr_service)
+
+
+def get_content_ocr_service(request: Request):
+    runtime = getattr(request.app.state, "content_runtime", None)
+    return getattr(runtime, "ocr", None) or content_ocr_service
+
+
+def get_content_ocr_jobs(request: Request):
+    runtime = getattr(request.app.state, "content_runtime", None)
+    return getattr(runtime, "ocr_jobs", None) or content_ocr_job_service
+
 
 _OCR_ERROR_CONTRACTS = {
     "content_ocr_overloaded": (
@@ -114,10 +127,11 @@ async def get_content_ocr(
     document_revision: str | None = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    service: Annotated[ContentOcrService, Depends(get_content_ocr_service)] = None,
 ):
     try:
         target = ContentOcrTarget(kind=target_kind, id=target_id)
-        return await content_ocr_service.get_status(
+        return await (service or content_ocr_service).get_status(
             source_id=source_id,
             target=target,
             user_id=user_id,
@@ -135,9 +149,10 @@ async def scan_content_ocr(
     request: ContentOcrScanRequest,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    service: Annotated[ContentOcrService, Depends(get_content_ocr_service)] = None,
 ):
     try:
-        response = await content_ocr_service.scan(
+        response = await (service or content_ocr_service).scan(
             source_id=request.source_id,
             target=request.target,
             trigger=request.trigger,
@@ -174,11 +189,12 @@ async def start_content_ocr_job(
     request: ContentOcrJobCreateRequest,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    service: Annotated[ContentOcrJobService, Depends(get_content_ocr_jobs)] = None,
 ):
     try:
         if request.scope != "item":
             raise HTTPException(status_code=400, detail="Unsupported OCR job scope")
-        response = await content_ocr_job_service.start_item_job(
+        response = await (service or content_ocr_job_service).start_item_job(
             db,
             user_id=user_id,
             source_id=request.source_id,
@@ -214,11 +230,12 @@ async def get_content_ocr_job(
     scope: str = "item",
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    service: Annotated[ContentOcrJobService, Depends(get_content_ocr_jobs)] = None,
 ):
     try:
         if scope != "item":
             raise HTTPException(status_code=400, detail="Unsupported OCR job scope")
-        return await content_ocr_job_service.get_latest_item_job(
+        return await (service or content_ocr_job_service).get_latest_item_job(
             db,
             user_id=user_id,
             source_id=source_id,

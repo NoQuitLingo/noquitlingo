@@ -16,14 +16,26 @@ from app.services.content.upload.module import (
     build_content_upload_module,
 )
 from app.services.core.configured_managed_files import create_managed_files
+from app.services.content.ocr.content_ocr_service import ContentOcrService
+from app.services.content.ocr.content_ocr_job_service import ContentOcrJobService
+from app.services.transcription.job_limiter import BoundedJobLimiter
 from app.services.core.managed_files import ManagedFiles
 from app.services.core.storage_work import drain_task
 
 
 class ContentRuntime:
-    def __init__(self, files: ManagedFiles, uploads: ContentUploadModule):
+    def __init__(
+        self,
+        files: ManagedFiles,
+        uploads: ContentUploadModule,
+        *,
+        ocr: ContentOcrService | None = None,
+        ocr_jobs: ContentOcrJobService | None = None,
+    ):
         self.files = files
         self.uploads = uploads
+        self.ocr = ocr
+        self.ocr_jobs = ocr_jobs
         self._shutdown: asyncio.Task | None = None
 
     @classmethod
@@ -38,7 +50,24 @@ class ContentRuntime:
                 config=config,
                 managed_files=files,
             )
-            return cls(files, uploads)
+            ocr = ContentOcrService(
+                managed_files=files,
+                scan_limiter=BoundedJobLimiter(
+                    max_concurrent=config.CONTENT_OCR_MAX_CONCURRENT_SCANS,
+                    max_queued=config.CONTENT_OCR_MAX_QUEUED_SCANS,
+                ),
+                scan_queue_timeout_seconds=config.CONTENT_OCR_SCAN_QUEUE_TIMEOUT_SECONDS,
+            )
+            ocr_jobs = ContentOcrJobService(
+                ocr_service=ocr,
+                managed_files=files,
+                session_factory=session_factory,
+                job_limiter=BoundedJobLimiter(
+                    max_concurrent=config.CONTENT_OCR_MAX_CONCURRENT_JOBS,
+                    max_queued=config.CONTENT_OCR_MAX_QUEUED_JOBS,
+                ),
+            )
+            return cls(files, uploads, ocr=ocr, ocr_jobs=ocr_jobs)
         except BaseException:
             await drain_task(asyncio.create_task(files.aclose()))
             raise
@@ -47,7 +76,11 @@ class ContentRuntime:
         try:
             await self.uploads.shutdown()
         finally:
-            await self.files.aclose()
+            try:
+                if self.ocr_jobs is not None:
+                    await self.ocr_jobs.aclose()
+            finally:
+                await self.files.aclose()
 
     async def aclose(self) -> None:
         if self._shutdown is None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 import inspect
 from typing import Callable, Literal
@@ -20,9 +21,13 @@ from app.models.content.content_schemas import (
 )
 from app.services.content.comic.comic_asset_service import (
     resolve_indexed_comic_filename,
+    resolve_managed_comic_item_id,
     lock_indexed_comic_publication,
 )
 from app.services.content.index import content_index_query_service
+from app.services.content.comic import managed_comic_read
+from app.services.content.reading import managed_pdf_read
+from app.services.core.managed_files import ManagedFiles
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
 from app.services.content.ocr.result_store import ContentOcrResultStore
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
@@ -107,6 +112,8 @@ class ResolvedContentOcrTarget:
     document_revision: str | None = None
     source_size_bytes: int | None = None
     source_mtime_ns: int | None = None
+    managed_item_id: int | None = None
+    managed_page_count: int | None = None
 
     @property
     def asset_path(self) -> str:
@@ -130,7 +137,9 @@ class ContentOcrService:
         result_store: ContentOcrResultStore | None = None,
         scan_limiter: BoundedJobLimiter | None = None,
         scan_queue_timeout_seconds: float | None = None,
+        managed_files: ManagedFiles | None = None,
     ) -> None:
+        self._files = managed_files
         self._comic_provider_factory = comic_provider_factory
         self._pdf_provider_factory = pdf_provider_factory
         self._ocr_provider = ocr_provider
@@ -302,15 +311,44 @@ class ContentOcrService:
         finally:
             await reservation.release()
 
-    async def _perform_resolved_scan(
-        self,
-        resolved: ResolvedContentOcrTarget,
-        *,
-        user_id: str,
-        db,
-        cache_key: str,
-        trigger_policy: ContentOcrTriggerPolicy,
-    ) -> ContentOcrResponse:
+    @asynccontextmanager
+    async def _scan_image(self, resolved, *, user_id, db):
+        if resolved.managed_item_id is not None:
+            # Re-admit after the scan queue wait, before exposing bytes to OCR.
+            # Keep exact original image memory leased until the provider drains.
+            async with AsyncExitStack() as stack:
+                if resolved.source_type == SourceType.COMIC.value:
+                    read = await managed_comic_read.resolve_comic_read(
+                        db,
+                        user_id=user_id,
+                        item_id=resolved.managed_item_id,
+                        source_id=resolved.source_id,
+                        revision=resolved.document_revision,
+                        path=resolved.asset_path,
+                    )
+                    await self._close_db_before_provider_work(db)
+                    image = await managed_comic_read.comic_image(
+                        self._files, read, stack, original=True
+                    )
+                else:
+                    document = await managed_pdf_read.resolve_pdf_resource(
+                        db,
+                        user_id=user_id,
+                        item_id=resolved.managed_item_id,
+                        revision=resolved.document_revision,
+                    )
+                    await self._close_db_before_provider_work(db)
+                    try:
+                        image = await managed_pdf_read.pdf_page_image(
+                            self._files,
+                            document,
+                            path=resolved.asset_path,
+                            page_count=resolved.managed_page_count,
+                        )
+                    except PdfRuntimeBusyError as exc:
+                        raise ContentOcrPdfRuntimeBusy(exc) from exc
+                yield image
+            return
         try:
             if resolved.source_type == SourceType.COMIC.value:
                 provider = self._comic_provider_factory()
@@ -344,13 +382,22 @@ class ContentOcrService:
         except (ComicArchiveError, FileNotFoundError, IndexError, ValueError) as exc:
             raise ContentOcrBadRequest(str(exc)) from exc
 
-        ocr_provider = self._get_ocr_provider()
-        provider_result = await ocr_provider.scan_image(
-            image_bytes,
-            media_type,
-            language_hint=None,
-            mode="ocr",
-        )
+        yield image_bytes, media_type
+
+    async def _perform_resolved_scan(
+        self,
+        resolved: ResolvedContentOcrTarget,
+        *,
+        user_id: str,
+        db,
+        cache_key: str,
+        trigger_policy: ContentOcrTriggerPolicy,
+    ) -> ContentOcrResponse:
+        async with self._scan_image(resolved, user_id=user_id, db=db) as image:
+            provider_result = await self._get_ocr_provider().scan_image(
+                *image, language_hint=None, mode="ocr"
+            )
+        del image
         if (
             resolved.source_type == SourceType.COMIC.value
             and resolved.document_revision
@@ -522,6 +569,38 @@ class ContentOcrService:
         provider_item_id = (
             parsed.item_id if parsed.item_id != resolved_filename else None
         )
+        managed_id = (
+            await resolve_managed_comic_item_id(
+                db, item_id=parsed.item_id, user_id=user_id
+            )
+            if self._files is not None
+            else None
+        )
+        if managed_id is not None:
+            read = await managed_comic_read.resolve_comic_read(
+                db, user_id=user_id, item_id=managed_id, source_id=source_id
+            )
+            await self._close_db_before_provider_work(db)
+            async with AsyncExitStack() as stack:
+                manifest = await managed_comic_read.comic_manifest(
+                    self._files, read, stack
+                )
+                metadata = manifest.metadata
+                if page_index >= metadata.page_count:
+                    raise ContentOcrBadRequest("Comic OCR page target is out of range")
+                return ResolvedContentOcrTarget(
+                    source_type="comic",
+                    source_id=source_id,
+                    item_id=parsed.item_id,
+                    filename=resolved_filename,
+                    provider_item_id=provider_item_id,
+                    page_index=page_index,
+                    target=normalized_target,
+                    document_revision=metadata.revision,
+                    source_size_bytes=metadata.source_size,
+                    managed_item_id=managed_id,
+                    managed_page_count=metadata.page_count,
+                )
         await self._close_db_before_provider_work(db)
         provider = self._comic_provider_factory()
         try:
@@ -629,6 +708,10 @@ class ContentOcrService:
             source_mtime_ns=(
                 resource.source_mtime_ns if resource is not None else None
             ),
+            managed_item_id=(
+                resource.managed_item_id if resource is not None else None
+            ),
+            managed_page_count=(resource.page_count if resource is not None else None),
         )
 
     def _require_expected_document_revision(

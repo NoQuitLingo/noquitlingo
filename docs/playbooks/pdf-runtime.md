@@ -274,7 +274,10 @@ existing bundle and asset endpoints, not a second public API:
 
 SQLite/PostgreSQL × local/deterministic-S3 HTTP tests cover upload, metadata,
 HEAD/Range/conditional bytes, warm-cache revocation, text windows and thumbnails.
-Migration, remaining OCR/file-only consumers, actual PDF.js/native terminal-event
+The App-owned OCR service also uses that explicit managed page-raster path, with
+fresh admission after queue waits and the existing final revision/membership lock.
+Deterministic OCR tests cover the materialization boundary without another source
+snapshot. Migration, remaining file-only consumers, actual PDF.js/native terminal-event
 qualification, CF and live providers remain gates in the
 [managed-storage plan](../plans/2026-09-27-s3-product-storage-implementation.md).
 These synthetic HTTP tests are not native or live-provider acceptance.

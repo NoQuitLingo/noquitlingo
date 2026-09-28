@@ -160,8 +160,8 @@ not open bytes, and whole/Range GET streams its exact receipt. Explicit native
 text-window and page/thumbnail requests alone lease materialized source bytes,
 without a second snapshot/hash. Actual HTTP upload-to-read tests cover both SQL
 engines and byte adapters, warm-cache withdrawal, stale revision denial and
-file-only cleanup. Legacy mutable sources retain their verification. OCR and
-other remaining file-only consumers, actual client/native stream qualification,
+file-only cleanup. Legacy mutable sources retain their verification. Remaining
+file-only consumers and actual client/native stream qualification,
 live providers and data migration still gate complete PDF acceptance.
 
 **Managed EPUB ordinary-route cutover implemented for the bounded projection lane:**
@@ -183,8 +183,8 @@ pending. No full EPUB acceptance is claimed by this slice.
 **Managed Comic service and product-route cutover implemented:** the existing
 bundle and page/cover GET/HEAD endpoints use freshly admitted publication maps,
 shared bounded directory/member reads and existing pure display transforms.
-Original OCR bytes have an explicit service path; actual OCR/job-owner wiring is
-still pending. No archive snapshot/hash/materialization is needed for ordinary
+Original OCR bytes have an explicit service path, now used by the App-owned OCR
+service and batch scheduler. No archive snapshot/hash/materialization is needed for ordinary
 pages. Optional page optimization skips unadmittable pixel work and returns the
 already-admitted original; required thumbnails and decoding fail safely under
 capacity pressure. SQLite/PostgreSQL × local/fake-S3 tests exercise real product
@@ -193,6 +193,17 @@ revision/bounds, missing inputs, warm revocation, single-connection separation
 and canceled read cleanup. Comic intake, large-page/native-thumbnail alternate
 transport, client/live-provider qualification and remaining file-only consumers
 still gate complete acceptance.
+
+**OCR owner integration implemented:** managed Comic status and batch jobs read
+the imported directory; page scans send exact original member/prepared bytes to
+the existing OCR provider. Managed PDF scans lease source bytes only for native
+page rasterization, without another snapshot/hash. Queue waits re-admit the
+managed input; existing final locked revision/membership checks remain. The App
+owns OCR limiters/jobs/session factories and drains their work before storage
+shutdown, including tasks canceled before starting. Real HTTP/SQL tests cover
+warm revocation, queue/provider-wait withdrawal, PDF rasterization, batch work and
+repeated cancellation with deterministic OCR providers. External OCR/native
+large-image qualification remains separate.
 
 - [ ] Resolve an authorized DB content/publication snapshot, close the session, then perform storage/file work. Recheck the publication where activation/derived writes require it.
 - [ ] Update Reading, Comic, PDF, and Audiobook providers/read services to consume storage-backed content/resource references instead of discovering files by path. Preserve exact active artifact/document revision checks.

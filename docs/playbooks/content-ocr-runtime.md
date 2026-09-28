@@ -36,6 +36,32 @@ migrations must not invent one or rewrite their counts. Mobile/Web completed
 result persistence remains tracked in the SQLite/client-cache implementation
 plan and is not implied by this server contract.
 
+### Managed local/S3 inputs
+
+The App content runtime owns its OCR service, job scheduler, limiters and injected
+session factory. Shutdown cancels/drains owned jobs before closing managed byte
+storage; queued tasks canceled before their first instruction also release
+admission and record terminal intent. No per-request storage pool or provider
+credentials are introduced.
+
+Managed Comic status/jobs resolve the imported directory and exact revision;
+scans read only the qualified/prepared **original** page, never a display-optimized
+image or full archive. Original byte/model reservations stay live through the OCR
+provider call. After a queue wait the service freshly resolves access before
+fetching the image, then keeps the existing final item-lock/revocation check before
+saving results. Warm completed-result caches do not bypass current access.
+
+Managed PDF scans resolve an exact document receipt, close SQL, and lease source
+materialization only for the explicit native page render. They do not take another
+source snapshot or repeat its whole-file hash. Existing revision-required and
+final-publication checks remain. Legacy mutable sources retain their protections.
+
+Real HTTP/service tests cover SQLite/PostgreSQL and local/fake-S3 sources after
+removing import inputs, exact Comic OCR originals, explicit PDF raster work,
+withdrawal during queue/provider waits, batch jobs, and cancellation/shutdown.
+These are deterministic provider fixtures, not qualification of an actual external
+OCR provider or every large-image/native-memory workload.
+
 ### Client completed-result cache
 
 The `ocr-result` read-cache domain is separate from `visual-content` manifests

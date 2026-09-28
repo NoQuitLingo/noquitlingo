@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import AsyncExitStack
 import inspect
 import logging
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ from app.models.content.content_schemas import (
 )
 from app.services.content.comic.comic_asset_service import (
     resolve_indexed_comic_filename,
+    resolve_managed_comic_item_id,
 )
 from app.services.content.ocr.content_ocr_service import (
     ContentOcrBadRequest,
@@ -30,6 +32,9 @@ from app.services.content.ocr.content_ocr_service import (
     ContentOcrService,
 )
 from app.services.content_providers.comic.provider import ComicProvider
+from app.services.content.comic import managed_comic_read
+from app.services.core.managed_files import ManagedFiles
+from app.services.core.storage_work import drain_task
 from app.services.core.source_id import parse_strict_source_id
 from app.services.transcription.job_limiter import BoundedJobLimiter, JobReservation
 
@@ -65,10 +70,17 @@ class ContentOcrJobService:
         comic_provider_factory: Callable[[], object] = ComicProvider,
         job_limiter: BoundedJobLimiter | None = None,
         create_task_fn: Callable[[Any], Any] | None = None,
+        managed_files: ManagedFiles | None = None,
+        session_factory=None,
     ) -> None:
+        self._files = managed_files
+        self._session_factory = session_factory
+        self._tasks: set[asyncio.Task] = set()
+        self._closed = False
+        self._shutdown = None
         self._schedule_background = schedule_background
         self._ocr_service = ocr_service or ContentOcrService(
-            comic_provider_factory=comic_provider_factory
+            comic_provider_factory=comic_provider_factory, managed_files=managed_files
         )
         self._page_count_resolver = page_count_resolver
         self._comic_provider_factory = comic_provider_factory
@@ -94,6 +106,8 @@ class ContentOcrJobService:
         source_id: str,
         force: bool = False,
     ) -> ContentOcrJobResponse:
+        if self._closed:
+            raise ContentOcrOverloaded("Content OCR is shutting down")
         canonical_source_id = self._validate_comic_source_id(source_id)
         await self._require_comic_access(db, canonical_source_id, user_id=user_id)
         await self._close_db_before_work(db)
@@ -160,10 +174,18 @@ class ContentOcrJobService:
                 await reservation.release()
             raise
 
+        # Track even tasks canceled before their coroutine's first instruction;
+        # their finally blocks cannot release admission, but App shutdown can.
+        self._job_reservations[job.id] = reservation
         if self._schedule_background:
             job_coro = self._run_job(job.id, reservation=reservation)
             try:
-                self._create_task_fn(job_coro)
+                if self._closed:
+                    raise ContentOcrOverloaded("Content OCR is shutting down")
+                task = self._create_task_fn(job_coro)
+                if isinstance(task, asyncio.Task):
+                    self._tasks.add(task)
+                    task.add_done_callback(self._task_done)
             except BaseException as exc:
                 close = getattr(job_coro, "close", None)
                 if callable(close):
@@ -174,12 +196,36 @@ class ContentOcrJobService:
                     job.completed_at = utc_now()
                     await db.commit()
                 finally:
+                    self._job_reservations.pop(job.id, None)
                     await reservation.release()
                 raise
-        else:
-            self._job_reservations[job.id] = reservation
 
         return self._to_response(job)
+
+    def _task_done(self, task):
+        self._tasks.discard(task)
+        if not task.cancelled():
+            task.exception()
+
+    async def _stop(self):
+        tasks = tuple(self._tasks)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        for job_id, reservation in tuple(self._job_reservations.items()):
+            await self._mark_job_terminal_with_fresh_session(job_id, status="cancelled")
+            await reservation.release()
+        self._job_reservations.clear()
+
+    async def aclose(self):
+        self._closed = True
+        if self._shutdown is None:
+            self._shutdown = asyncio.create_task(self._stop())
+        try:
+            await asyncio.shield(self._shutdown)
+        except asyncio.CancelledError:
+            await drain_task(self._shutdown)
+            raise
 
     async def _get_item_start_lock(self, user_id: str, source_id: str) -> asyncio.Lock:
         key = (user_id, source_id)
@@ -347,10 +393,13 @@ class ContentOcrJobService:
         if last_error is not None:
             values["last_error"] = last_error
         try:
-            async with AsyncSessionLocal() as db:
+            async with (self._session_factory or AsyncSessionLocal)() as db:
                 await db.execute(
                     update(ContentOcrJob)
-                    .where(ContentOcrJob.id == job_id)
+                    .where(
+                        ContentOcrJob.id == job_id,
+                        ContentOcrJob.status.in_(("queued", "processing")),
+                    )
                     .values(**values)
                 )
                 await db.commit()
@@ -368,8 +417,19 @@ class ContentOcrJobService:
         *,
         reservation: JobReservation | None = None,
     ) -> None:
-        async with AsyncSessionLocal() as db:
-            await self.process_job_with_session(db, job_id, reservation=reservation)
+        try:
+            async with (self._session_factory or AsyncSessionLocal)() as db:
+                await self.process_job_with_session(db, job_id, reservation=reservation)
+        except asyncio.CancelledError:
+            await self._mark_job_terminal_with_fresh_session(job_id, status="cancelled")
+            raise
+        except Exception:
+            await self._mark_job_terminal_with_fresh_session(job_id, status="failed")
+            raise
+        finally:
+            owned = self._job_reservations.pop(job_id, None)
+            if owned is not None:
+                await owned.release()
 
     async def _find_latest_job(
         self,
@@ -431,6 +491,25 @@ class ContentOcrJobService:
         if parsed is None:
             raise ContentOcrBadRequest("Invalid source_id format")
 
+        managed_id = (
+            await resolve_managed_comic_item_id(
+                db, item_id=parsed.item_id, user_id=user_id
+            )
+            if self._files is not None
+            else None
+        )
+        if managed_id is not None:
+            read = await managed_comic_read.resolve_comic_read(
+                db, user_id=user_id, item_id=managed_id, source_id=source_id
+            )
+            await self._close_db_before_work(db)
+            async with AsyncExitStack() as stack:
+                manifest = await managed_comic_read.comic_manifest(
+                    self._files, read, stack
+                )
+                return ComicJobDocument(
+                    manifest.metadata.page_count, manifest.metadata.revision
+                )
         await self._close_db_before_work(db)
         provider = self._comic_provider_factory()
         manifest = await run_in_threadpool(
