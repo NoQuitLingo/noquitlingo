@@ -177,8 +177,8 @@ parity, exact cold spans, warm reuse, original removal, HEAD and warm revocation
 The shared budget currently rejects oversized in-process projections with safe
 503; **complete incremental large-unit/shared-context reader integration and
 qualification remain release gates**, not a new supported-book limit. Oversized
-Reading core/state have the alternate lanes detailed below; decorated bundles
-and the remaining account/cache-hit alternatives are still incomplete. Image transport now has
+Reading core/state and non-wordbook decorated bundles have the alternate lanes
+detailed below; wordbook/account/cache-hit alternatives are still incomplete. Image transport now has
 the alternate HTTP lane described below. Forward-only read-ahead, file-only
 consumers and real client/provider qualification are also pending; prepared
 shelf-cover delivery is implemented below. No full EPUB acceptance is claimed
@@ -275,10 +275,23 @@ send, and final authorization still applies after optional work. Capacity omits
 only the optional snapshot (not a fake empty cache hit); integrity errors do not
 fail open. SQLite/PostgreSQL × local/fake-S3 tests include complete state parity,
 three reads total, independent account state, withdrawal/replacement, cancellation
-and a real imported giant sentence with 20 MiB read RAM. Nonempty giant cache hits
-that cannot fit the existing tokenizer, decorated bundles, alternatives for
-unadmittable account/neighbor values and native/client/live-provider qualification
-remain open; this is not complete large-reader acceptance.
+and a real imported giant sentence with 20 MiB read RAM. Decorated `/bundle` now
+reuses those raw inputs and account snapshots, validates only personal fields
+through the existing bundle model, and composes a single private JSON file from
+spans. Core rejects decoration input; bundles append only allowed account fields
+and resume metadata without changing immutable identity/TOC. Final authorization
+precedes headers; raw/index/scratch owners exit first, while output and account
+reservations survive final send, cancellation and failed sends. Optional snapshot
+memory is retired before retrying failed output admission once; no started
+projection, provider or integrity failure retries. Local/fake-S3 on both SQL
+engines cover decoded ordinary-route parity, null/unset behavior, cached
+collocations, exact three reads, aliases, withdrawal/replacement, admission
+priority and final lifetime, including a real oversized import at 20 MiB RAM.
+Wordbook `book_code` requests still retain their ordinary matcher rather than
+silently lose highlights. Its bounded full-text alternative, nonempty giant cache
+hits that cannot fit the existing tokenizer, alternatives for unadmittable
+account/neighbor values and native/client/live-provider qualification remain
+open; this is not complete large-reader acceptance.
 Indexed reader bootstrap bypasses unused whole-TOC flattening when authoritative
 SQL neighbors are already present.
 

@@ -1,4 +1,4 @@
-"""Complete content-only wire parity without hydrating chapter/context values."""
+"""Complete wire parity without hydrating chapter/context values."""
 
 from contextlib import ExitStack
 from copy import deepcopy
@@ -10,6 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.models.content.content_schemas import ContentBundleResponse
+from app.services.content.core.bundle_decorations import project_bundle_decorations
 from app.services.content.core.bundle_projection import build_core_bundle_payload
 from app.services.content.core.reading_cache_projection import project_reading_core
 from app.services.content.reading.epub_index_builder import (
@@ -96,6 +98,8 @@ def project(
     maximum=32 * 1024**2,
     overrides=None,
     classification_count=None,
+    decorations=None,
+    ordinary_overlays=None,
 ):
     directory, package = context(article)
     if overrides:
@@ -148,6 +152,7 @@ def project(
             path_scratch=scratch,
             maximum_path_bytes=16 * 1024**2,
             classification_sentence_count=count,
+            decorations=decorations,
         )
         assert (
             inspect_article(
@@ -184,7 +189,23 @@ def project(
         expected = project_reading_core(expected, REQUESTED).model_dump(
             mode="json", exclude_none=True
         )
-    assert json.loads(encoded) == expected
+    else:
+        overlays = decorations if ordinary_overlays is None else ordinary_overlays
+        if overlays is not None:
+            expected["metadata"].update(overlays.get("metadata", {}))
+            expected.update(
+                (name, value) for name, value in overlays.items() if name != "metadata"
+            )
+        expected = ContentBundleResponse.model_validate(expected).model_dump(
+            mode="json", exclude_unset=True
+        )
+
+    def unique_object(pairs):
+        result = dict(pairs)
+        assert len(result) == len(pairs), "duplicate JSON object keys"
+        return result
+
+    assert json.loads(encoded, object_pairs_hook=unique_object) == expected
     assert facts.source_id == SOURCE
     assert facts.core_revision == REVISION
     assert facts.sentence_count == expected["sentence_count"]
@@ -252,6 +273,210 @@ def test_complete_projection_matches_provider_and_core_models(
         assert (
             facts.progress_total == 10
         )  # Surviving non-image page coordinates count too.
+
+
+def bundle_overlays(text):
+    return {
+        "metadata": {
+            "resume_anchor": {"kind": "sentence", "index": 1, "future_label": text},
+            "resume_progress_current": 2,
+            "resume_progress_total": 3,
+        },
+        "highlights": [text],
+        "study_highlights": [text, {"future_phrase": text, "detail": None}],
+        # Bundle entries retain future fields and need not supply ReadingState's
+        # required max_simplify_stage.
+        "unclear_sentences": [{"sentence_index": 1, "reason": text, "detail": None}],
+        "reader_bootstrap": {
+            "navigation": {
+                "previous": None,
+                "next": {"source_id": "epub:book@u8:1", "title": text},
+            },
+            "lookup": {"count": "2"},
+            "revisions": {"core": REVISION, "study": "content:4"},
+        },
+        "collocation_bootstrap": {
+            "anchor_index": "1",
+            "anchor_source": "server_resume",
+            "start_index": 0,
+            "end_index": 3,
+            "requested_sentence_count": 3,
+            "cache_hit_count": 1,
+            "cache_miss_count": 2,
+            "entries": [
+                {
+                    "sentence_index": "1",
+                    "collocations": [
+                        {
+                            "text": text,
+                            "start_word_idx": "0",
+                            "end_word_idx": "1",
+                            "reasoning": None,
+                            "future_detail": {"label": text, "value": None},
+                        }
+                    ],
+                }
+            ],
+        },
+    }
+
+
+@pytest.mark.parametrize("include_sentences", [True, False])
+@pytest.mark.parametrize(
+    "overlays",
+    [
+        pytest.param({}, id="unset"),
+        pytest.param(
+            {
+                "metadata": {
+                    "resume_anchor": None,
+                    "resume_progress_current": None,
+                    "resume_progress_total": None,
+                },
+                "study_highlights": None,
+                "unclear_sentences": None,
+                "reader_bootstrap": None,
+                "collocation_bootstrap": None,
+            },
+            id="explicit-null",
+        ),
+        pytest.param(
+            bundle_overlays('文 😀 \\"\n\t\x00\x1f\u2028\u2029'),
+            id="extensible-overlays-and-typed-bootstraps",
+        ),
+    ],
+)
+def test_decorated_bundle_matches_ordinary_response_model(
+    tmp_path, include_sentences, overlays
+):
+    original = deepcopy(overlays)
+    decorations, _ = project_bundle_decorations(
+        overlays, highlights=overlays.get("highlights", ())
+    )
+    project(
+        tmp_path,
+        chapter(),
+        core=False,
+        include_sentences=include_sentences,
+        decorations=decorations,
+        ordinary_overlays=overlays,
+    )
+    assert overlays == original
+
+
+@pytest.mark.parametrize("decorations", [{}, {"highlights": None}])
+def test_missing_highlights_default_without_replacing_explicit_null(
+    tmp_path, decorations
+):
+    project(tmp_path, chapter(), core=False, decorations=decorations)
+    payload = json.loads((tmp_path / "body.out").read_bytes())
+    assert payload["highlights"] == decorations.get("highlights", [])
+    assert payload["study_highlights"] == []
+    assert "unclear_sentences" not in payload
+    assert "reader_bootstrap" not in payload
+    assert "collocation_bootstrap" not in payload
+
+
+@pytest.mark.parametrize(
+    "decorations",
+    [{}, *({key: value} for key, value in bundle_overlays("private").items())],
+)
+def test_core_rejects_all_supplied_decorations_before_any_projection_write(
+    tmp_path, decorations
+):
+    with pytest.raises(ValueError, match="core projection does not accept"):
+        project(tmp_path, chapter(), core=True, decorations=decorations)
+    for name in ("body.out", "blocks.out", "sentences.out", "toc.out", "path.bin"):
+        assert (tmp_path / name).read_bytes() == b""
+
+
+@pytest.mark.parametrize(
+    "decorations",
+    [
+        {"id": "replacement"},
+        {"source_id": "replacement"},
+        {"requested_source_id": "replacement"},
+        {"source_type": "replacement"},
+        {"core_revision": "replacement"},
+        {"title": "replacement"},
+        {"full_text": "replacement"},
+        {"blocks": []},
+        {"sentences": []},
+        {"sentence_count": 0},
+        {"future_overlay": None},
+        {"metadata": {"artifact_key": "replacement"}},
+        {"metadata": {"toc": []}},
+        {"metadata": {"title": "replacement"}},
+        {"metadata": {"source_item_id": "replacement"}},
+        {"metadata": {"capabilities": {}}},
+        {"metadata": {"custom_user_metadata": None}},
+        {"metadata": None},
+        {"metadata": []},
+        [],
+    ],
+)
+def test_bundle_rejects_unexpected_decorations_before_any_projection_write(
+    tmp_path, decorations
+):
+    with pytest.raises(ValueError, match="unexpected bundle decoration"):
+        project(tmp_path, chapter(), core=False, decorations=decorations)
+    for name in ("body.out", "blocks.out", "sentences.out", "toc.out", "path.bin"):
+        assert (tmp_path / name).read_bytes() == b""
+
+
+@pytest.mark.parametrize("field", list(bundle_overlays("")))
+def test_output_capacity_and_decoration_size_include_every_overlay(tmp_path, field):
+    baseline = tmp_path / "baseline"
+    baseline.mkdir()
+    project(baseline, chapter(), core=False, include_sentences=False)
+    baseline_size = (baseline / "body.out").stat().st_size
+    overlays = {field: bundle_overlays('文 😀 \\"\n' * 4000)[field]}
+    decorations, encoded_size = project_bundle_decorations(
+        overlays, highlights=overlays.get("highlights", ())
+    )
+
+    complete = tmp_path / "complete"
+    complete.mkdir()
+    project(
+        complete,
+        chapter(),
+        core=False,
+        include_sentences=False,
+        decorations=decorations,
+        ordinary_overlays=overlays,
+    )
+    complete_size = (complete / "body.out").stat().st_size
+    assert baseline_size < complete_size <= baseline_size + encoded_size
+
+    exact = tmp_path / "exact"
+    exact.mkdir()
+    project(
+        exact,
+        chapter(),
+        core=False,
+        include_sentences=False,
+        decorations=decorations,
+        ordinary_overlays=overlays,
+        maximum=complete_size,
+    )
+    assert (exact / "body.out").read_bytes() == (complete / "body.out").read_bytes()
+
+    for limit in (baseline_size, complete_size - 1):
+        bounded = tmp_path / str(limit)
+        bounded.mkdir()
+        with pytest.raises(StorageError) as error:
+            project(
+                bounded,
+                chapter(),
+                core=False,
+                include_sentences=False,
+                decorations=decorations,
+                maximum=limit,
+            )
+        assert error.value.code == "storage.capacity_exhausted"
+        assert error.value.retryable
+        assert (bounded / "body.out").stat().st_size <= limit
+        assert not list(bounded.glob("*.sqlite"))
 
 
 def test_facts_reader_control_keywords_trim_without_retaining_long_whitespace_runs(

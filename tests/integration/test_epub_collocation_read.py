@@ -9,8 +9,10 @@ import pytest
 from sqlalchemy import insert
 
 from app.models.orm import SentenceCollocationCache
+from app.services.content.core.bundle_decorations import project_bundle_decorations
 from app.services.content.reading import epub_collocation_read as reader
 from app.services.content.core.reading_cache_projection import project_reading_state
+from app.services.content_providers.epub.span_json import JsonWriter, Object
 from app.services.content_providers.epub.sentence_window import (
     SentenceWindow,
     WindowSentence,
@@ -180,8 +182,9 @@ async def test_giant_nonempty_hit_requires_admission_before_open_not_a_fake_cach
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("projection", ["state", "bundle"])
 async def test_repeated_keys_charge_every_wire_position_not_only_shared_normalization(
-    publications, tmp_path
+    publications, tmp_path, projection
 ):
     files, sessions, _, _ = publications
     sentence = "take care " * 400
@@ -220,12 +223,20 @@ async def test_repeated_keys_charge_every_wire_position_not_only_shared_normaliz
                 },
                 "collocation_bootstrap": snapshot,
             }
-            encoded = (
-                project_reading_state(payload)
-                .model_dump_json(exclude_none=True)
-                .encode()
-            )
-            assert len(encoded) > 1024**2
+            if projection == "state":
+                encoded = (
+                    project_reading_state(payload)
+                    .model_dump_json(exclude_none=True)
+                    .encode()
+                )
+                assert len(encoded) > 1024**2
+            else:
+                decorations, maximum = project_bundle_decorations(payload)
+                with (tmp_path / "decorations.json").open("w+b") as destination:
+                    writer = JsonWriter(destination, maximum=maximum)
+                    writer.value(Object(decorations.items()))
+                    assert writer.size > 1024**2
+                    assert writer.size == maximum
             assert len(snapshot["entries"]) == 24
             assert all(
                 len(entry["collocations"]) == 400 for entry in snapshot["entries"]

@@ -1,6 +1,6 @@
 """Lazy, file-backed Reading core responses with post-preparation live admission."""
 
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, aclosing
 
 from app.core.db import open_async_session
 from app.services.content.core.managed_byte_response import (
@@ -9,13 +9,15 @@ from app.services.content.core.managed_byte_response import (
     _storage_error,
 )
 from app.services.content.core.managed_resource_read import decoded_size
-from app.services.content.reading.epub_prepared_read import prepare_epub_content
+from app.services.content.reading.epub_prepared_read import (
+    prepare_epub_content,
+    read_prepared_content,
+)
 from app.services.content.reading.managed_epub_read import (
     epub_error,
     recheck_managed_epub_read,
 )
 from app.services.content_providers.epub.artifact_codec import EpubArtifactCodecError
-from app.services.core.managed_storage import StorageError
 
 _CHUNK = 64 * 1024
 _SMALL_PROJECTION_BYTES = 1024 * 1024
@@ -105,25 +107,13 @@ class _CoreBody:
                 return
             response.headers["Content-Length"] = str(content.size)
             self.owners.enter_context(self.files.read_cache.reserve(3 * _CHUNK))
-            source = await self.owners.enter_async_context(
-                self.files.work.resource(
-                    content.path.open,
-                    "rb",
-                    buffering=0,
-                    close=lambda file: file.close(),
+            async with aclosing(
+                read_prepared_content(
+                    self.files, content, self.owners, chunk_size=_CHUNK
                 )
-            )
-            remaining = content.size
-            while remaining:
-                chunk = await self.files.work.run(source.read, min(_CHUNK, remaining))
-                if not isinstance(chunk, bytes) or not 0 < len(chunk) <= min(
-                    _CHUNK, remaining
-                ):
-                    raise StorageError("storage.integrity_failed")
-                remaining -= len(chunk)
-                if not remaining and await self.files.work.run(source.read, 1):
-                    raise StorageError("storage.integrity_failed")
-                yield chunk
+            ) as chunks:
+                async for chunk in chunks:
+                    yield chunk
         except EpubArtifactCodecError:
             raise epub_error("content.resource.integrity.failed", 502) from None
         except Exception as exc:

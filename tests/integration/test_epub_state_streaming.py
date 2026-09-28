@@ -24,7 +24,7 @@ from app.services.learning.sentence_study_service import sentence_study_service
 from app.services.content.core.content_publications import withdraw_content_entry
 from app.services.content.reading import epub_core_response, epub_prepared_read
 from app.services.content.reading import epub_state_response as delivery
-from app.services.content.reading import epub_state_read
+from app.services.content.reading import epub_state_read, epub_collocation_read
 from app.services.content.reading.epub_unit_migration import (
     build_epub_unit_alias_payload,
 )
@@ -373,7 +373,9 @@ async def test_optional_capacity_omits_only_the_snapshot_but_integrity_never_fai
             async def failure(*args, **kwargs):
                 raise StorageError(code, retryable=code == "storage.busy")
 
-            monkeypatch.setattr(delivery, "read_epub_collocation_snapshot", failure)
+            monkeypatch.setattr(
+                epub_collocation_read, "read_epub_collocation_snapshot", failure
+            )
             actual = await client.get(
                 "/api/content/reading/state",
                 params={**query, "include_collocation_bootstrap": "true"},

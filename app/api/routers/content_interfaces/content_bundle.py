@@ -23,6 +23,7 @@ from app.services.content.core.bundle_projection import (
     build_core_bundle_payload as _build_core_bundle_payload,
 )
 from app.services.content.reading import (
+    epub_bundle_response,
     epub_core_response,
     epub_state_response,
     managed_cover_read,
@@ -699,6 +700,30 @@ async def get_content_bundle(
 
     if response is not None:
         response.headers["Cache-Control"] = "private, no-store"
+    admitted_epub_read = (
+        await managed_epub_read.resolve_managed_epub_read(
+            db, user_id=user_id, source_id=source_id
+        )
+        if managed_files is not None
+        else None
+    )
+    if (
+        admitted_epub_read is not None
+        and not book_code
+        and epub_core_response.needs_prepared_core(admitted_epub_read)
+    ):
+        # Wordbook highlighting still needs its bounded full-text matcher. Do not
+        # silently discard that requested decoration by taking this lane early.
+        await _close_content_db_session_before_file_work(db)
+        return epub_bundle_response.epub_bundle_response(
+            managed_files,
+            admitted_epub_read,
+            include_sentences=include_sentences,
+            include_collocation_bootstrap=include_collocation_bootstrap,
+            collocation_anchor_index=collocation_anchor_index,
+            session_factory=session_factory,
+            user_id=user_id,
+        )
     return await get_article_content(
         source_id=source_id,
         include_sentences=include_sentences,
@@ -713,6 +738,11 @@ async def get_content_bundle(
         release_read_session=True,
         managed_files=managed_files,
         read_stack=read_stack,
+        **(
+            {"admitted_epub_read": admitted_epub_read}
+            if admitted_epub_read is not None
+            else {}
+        ),
     )
 
 

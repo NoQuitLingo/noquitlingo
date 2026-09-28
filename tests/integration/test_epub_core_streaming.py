@@ -15,6 +15,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import ClientDisconnect
 
 from app.models.content.content_orm import SourceItem
+from app.models.content.content_schemas import ContentBundleResponse
 from app.services.content.core.bundle_projection import build_core_bundle_payload
 from app.services.content.core.content_publications import withdraw_content_entry
 from app.services.content.core.reading_cache_projection import project_reading_core
@@ -607,5 +608,25 @@ async def test_actual_oversized_import_selects_file_lane_without_small_model_rea
             [sentence for sentence in expected["sentences"] if sentence["text"].strip()]
         )
         assert len(optional.content) < 4096
+        decorated = await client.get(
+            "/api/content/bundle",
+            params={"source_id": source_id, "include_collocation_bootstrap": "true"},
+        )
+        assert decorated.status_code == 200, decorated.text[:200]
+        expected_decorated = ContentBundleResponse.model_validate(
+            {
+                **build_core_bundle_payload(expected_bundle, True),
+                "unclear_sentences": [],
+                "reader_bootstrap": {
+                    **state.json()["reader_bootstrap"],
+                    "navigation": {"previous": None, "next": None},
+                },
+                "collocation_bootstrap": bootstrap,
+            }
+        ).model_dump(mode="json", exclude_unset=True)
+        assert decorated.json() == expected_decorated
+        assert len(decorated.content) > 2 * 1024**2
+        assert decorated.headers["content-encoding"] == "identity"
+        assert decorated.headers["cache-control"] == "private, no-store"
     assert_released(SimpleNamespace(files=files, budget=budget))
     assert files.read_cache.used_bytes == 0

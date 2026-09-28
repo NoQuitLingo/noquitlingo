@@ -6,13 +6,64 @@ not unchecked stored JSON. This still uses the ordinary tokenizer for admitted
 hits; unadmittable giant cached sentences need a separate incremental lane.
 """
 
+from contextlib import AsyncExitStack
+import logging
+
 from app.core.db import open_async_session
 from app.models.content.content_schemas import CollocationBootstrapSnapshot
 from app.models.orm import SentenceCollocationCache
 from app.services.content.core.reader_sql_snapshot import read_reader_rows
+from app.services.content.reading.epub_state_inputs import prepare_epub_sentence_window
+from app.services.content_providers.epub.artifact_codec import EpubArtifactCodecError
 from app.services.core.managed_storage import StorageError
+from app.services.core.observability import log_event
 from app.services.learning.sentence_study_service import sentence_study_service
 from sqlalchemy import select
+
+logger = logging.getLogger(__name__)
+
+
+async def attach_epub_collocation_snapshot(
+    files, inputs, payload, *, session_factory, owners, anchor_hint=None
+):
+    """Optional overlay policy shared by live state and decorated bundles.
+
+    Transfer ownership only with a complete snapshot. Callers may use a separate
+    stack to retire optional data first if later mandatory output cannot fit.
+    No canonical/member integrity failure is allowed to become missing state.
+    """
+    if not inputs.facts.collocation_eligible:
+        return
+    try:
+        async with AsyncExitStack() as optional:
+            async with prepare_epub_sentence_window(
+                files,
+                inputs,
+                anchor_hint=anchor_hint,
+                resume_anchor=payload["metadata"].get("resume_anchor"),
+                cache_key_for_chunks=sentence_study_service.get_collocation_cache_key_chunks,
+            ) as prepared:
+                snapshot = await read_epub_collocation_snapshot(
+                    files,
+                    prepared,
+                    session_factory=session_factory,
+                    owners=optional,
+                )
+            if snapshot is not None:
+                payload["collocation_bootstrap"] = snapshot
+                owners.push_async_callback(optional.pop_all().aclose)
+    except StorageError as exc:
+        if exc.code == "storage.integrity_failed":
+            raise
+        log_event(
+            logger, "content.collocation_bootstrap.unavailable", level=logging.WARNING
+        )
+    except EpubArtifactCodecError:
+        raise
+    except Exception:
+        log_event(
+            logger, "content.collocation_bootstrap.unavailable", level=logging.WARNING
+        )
 
 
 def _working_bytes(sentence, cached, copies=1):

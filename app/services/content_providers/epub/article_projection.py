@@ -1,16 +1,24 @@
-"""Compose content-only EPUB wire data from verified, workspace-owned spans.
+"""Compose EPUB wire data from verified, workspace-owned content spans.
 
 All inputs, intermediate JSON and scratch handles stay in one blocking owner.
-No account state, SQL, provider discovery or HTTP lifetime belongs here. Legacy
-text-only classification can use the exact revision-bound indexed sentence count;
-that is the index owner's existing parser result, not the flat wire count (zero
-when there are no blocks). The caller must supply it for that case.
+Only bundle output accepts caller-validated, separately admitted decorations;
+core stays content-only. No account loading, SQL, provider discovery or HTTP
+lifetime belongs here. Legacy text-only classification can use the exact
+revision-bound indexed sentence count: the index owner's existing parser result,
+not the flat wire count (zero when there are no blocks). The caller must supply
+it for that case.
 """
 
+from collections.abc import Mapping
 from contextlib import closing
 from dataclasses import dataclass
 import json
+from typing import Any
 
+from app.services.content.core.bundle_decorations import (
+    BUNDLE_DECORATION_FIELDS,
+    RESUME_METADATA_FIELDS,
+)
 from app.services.content_providers.epub.article_metadata import (
     EPUB_BUNDLE_METADATA_FIELDS,
     epub_capabilities,
@@ -300,15 +308,32 @@ def project_article(
     path_scratch,
     maximum_path_bytes: int,
     classification_sentence_count: int | None = None,
+    decorations: Mapping[str, Any] | None = None,
 ) -> ArticleFacts:
-    """Write a complete core or undecorated bundle and return only small facts.
+    """Write a complete core or bundle and return only small facts.
 
     Indexes have already validated canonical syntax. This operation performs
     whole-context semantic validation and selected-article binding before final
     composition. Any exception leaves only caller-owned partial files. Nothing
     may be delivered until this call and the caller's final admission succeed.
     All intermediate writers must target distinct, readable private handles.
+    Decorations must come from project_bundle_decorations; their input, normalized
+    values and encoding remain covered by the caller's account reservation.
     """
+    if core and decorations is not None:
+        raise ValueError("core projection does not accept bundle decorations")
+    decorations = {} if decorations is None else decorations
+    if not isinstance(decorations, Mapping) or any(
+        name not in BUNDLE_DECORATION_FIELDS and name != "metadata"
+        for name in decorations
+    ):
+        raise ValueError("unexpected bundle decoration fields")
+    resume_metadata = decorations.get("metadata", {})
+    if not isinstance(resume_metadata, Mapping) or any(
+        name not in RESUME_METADATA_FIELDS for name in resume_metadata
+    ):
+        raise ValueError("unexpected bundle decoration metadata")
+
     admitted = _admit_article(
         directory,
         package,
@@ -369,6 +394,7 @@ def project_article(
             span = article.field(article.root, name)
             if span is not None:
                 yield name, Ref(article, span)
+        yield from resume_metadata.items()
 
     def payload():
         if core:
@@ -385,8 +411,11 @@ def project_article(
             yield "sentences", EncodedJson(sentences.destination, sentences.size)
         yield "metadata", Object(metadata())
         if not core:
-            yield "highlights", []
-            yield "study_highlights", []
+            for name in BUNDLE_DECORATION_FIELDS:
+                if name in decorations:
+                    yield name, decorations[name]
+                elif name in {"highlights", "study_highlights"}:
+                    yield name, []
 
     output.value(Object(payload()))
     return admitted.facts(facts)

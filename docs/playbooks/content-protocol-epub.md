@@ -191,8 +191,10 @@ operation; do not share its live handles across threads or return them over IPC.
 This is not a complete large-unit reader or a new canonical format. The semantic
 projection must still preserve the codec/ContentBlock contracts, exact TOC policy,
 core versus bundle serialization and separate live account decorations. Small
-managed projections retain the in-process lane; complete oversized state and
-decorated-bundle integration remain incomplete. `epub/block_projection.py` now projects validated block spans into
+managed projections retain the in-process lane; oversized core/state and bundles
+without wordbook highlighting have file-backed alternatives below. Remaining
+account/wordbook/cache-hit and client qualification gates still apply.
+`epub/block_projection.py` now projects validated block spans into
 bounded JSON block/paragraph-sentence arrays, retaining defaults, coercions,
 range validation, stable anchors, page renumbering and empty sentence positions.
 Giant text, individual sentences, inline attributes and array collections are
@@ -274,10 +276,25 @@ removed before headers; output/account reservations remain through final send.
 Capacity can omit the optional snapshot under its existing fail-open contract,
 not fabricate a cached empty result; integrity errors still fail the response.
 
-Nonempty giant cache hits that cannot enter the ordinary tokenizer, decorated
-`/bundle`, alternative handling for unadmittable account/neighbor values, and
-native/client/provider qualification remain open; these slices are not
-large-reader acceptance. Output/index capacity is workspace admission, not a new
+`reading/epub_bundle_response.py` now composes oversized decorated `/bundle`
+responses from the same three verified raw files and separately admitted live
+account snapshots. `content/core/bundle_decorations.py` validates only personal
+fields with the existing bundle model (including its null/unset semantics);
+article composition appends only resume metadata and allowed decorations, never
+replacing immutable identity/TOC fields or decorating content-only core. Raw,
+index and scratch files close before headers; only the final private JSON file
+and account reservations survive final send/disconnect. Recheck the exact
+publication after all preparation. Optional collocation ownership is separate:
+output admission may retire that snapshot and retry admission once, but a started
+projection, integrity failure or provider error is never retried. Required state
+must not become an empty success under pressure. Bundle responses remain
+private/no-store, identity-encoded and without shared validators.
+
+Requests with `book_code` still use the existing matcher/ordinary lane; never
+silently drop their requested highlights. Its bounded full-text matcher, nonempty
+giant cache hits that cannot enter the ordinary tokenizer, alternative handling
+for unadmittable account/neighbor values, and native/client/provider qualification
+remain open; these slices are not large-reader acceptance. Output/index capacity is workspace admission, not a new
 valid-content limit. When SQL indexed navigation is supplied to reader
 bootstrap, its owner skips whole-TOC flattening rather than hydrating unused
 context.

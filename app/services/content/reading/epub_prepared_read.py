@@ -7,7 +7,7 @@ owned by this async context until its caller finishes the HTTP response.
 """
 
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from app.services.content.core.managed_resource_read import decoded_size, write_resource
@@ -52,12 +52,36 @@ class PreparationPlan:
         )
 
 
+class EpubOutputAdmissionError(StorageError):
+    """No projection started: optional account decorations may be released once."""
+
+
 @dataclass(frozen=True)
 class PreparedEpubContent:
     path: Path
     size: int
     sha256: str
     facts: ArticleFacts
+
+
+async def read_prepared_content(files, content, owners, *, chunk_size):
+    """Stream private completed JSON; caller owns buffers/output through final send."""
+    source = await owners.enter_async_context(
+        files.work.resource(
+            content.path.open, "rb", buffering=0, close=lambda file: file.close()
+        )
+    )
+    remaining = content.size
+    while remaining:
+        chunk = await files.work.run(source.read, min(chunk_size, remaining))
+        if not isinstance(chunk, bytes) or not 0 < len(chunk) <= min(
+            chunk_size, remaining
+        ):
+            raise StorageError("storage.integrity_failed")
+        remaining -= len(chunk)
+        if not remaining and await files.work.run(source.read, 1):
+            raise StorageError("storage.integrity_failed")
+        yield chunk
 
 
 def preparation_plan(
@@ -107,7 +131,16 @@ def _measure(root):
 
 
 def _project(
-    read, raw, scratch, output, plan, *, requested_source_id, core, include_sentences
+    read,
+    raw,
+    scratch,
+    output,
+    plan,
+    *,
+    requested_source_id,
+    core,
+    include_sentences,
+    decorations=None,
 ):
     with ExitStack() as owners:
         indexes = [
@@ -146,6 +179,7 @@ def _project(
             ),
             maximum_path_bytes=plan.path_bytes,
             classification_sentence_count=read.indexed.classification_sentence_count,
+            decorations=decorations,
         )
         return PreparedEpubContent(output, body.size, body.digest.hexdigest(), facts)
 
@@ -168,28 +202,107 @@ async def prepare_epub_content(
     """
     async with AsyncExitStack() as final:
         async with _verified_inputs(files, read) as (raw, sizes):
-            plan = preparation_plan(
-                sizes, source_id=read.source_id, include_sentences=include_sentences
-            )
-            async with files.workspaces.acquire(plan.scratch_bytes) as scratch:
-                output = await final.enter_async_context(
-                    files.workspaces.acquire(plan.body_bytes)
+            prepared = await final.enter_async_context(
+                _prepare_output(
+                    files,
+                    read,
+                    raw,
+                    sizes,
+                    requested_source_id=requested_source_id,
+                    core=core,
+                    include_sentences=include_sentences,
                 )
-                with files.read_cache.reserve(_PROJECT_RAM):
-                    prepared = await files.work.run(
-                        _project,
-                        read,
-                        raw,
-                        scratch.root,
-                        output.root / "body",
-                        plan,
-                        requested_source_id=requested_source_id,
-                        core=core,
-                        include_sentences=include_sentences,
-                    )
+            )
         # Closed and removed: raw inputs, all indexes/intermediate JSON/scratch,
         # projection RAM. Only the completed output's admitted workspace remains.
         yield prepared
+
+
+@asynccontextmanager
+async def _prepare_output(
+    files,
+    read,
+    raw,
+    sizes,
+    *,
+    requested_source_id,
+    core,
+    include_sentences,
+    decorations=None,
+    decoration_bytes=0,
+):
+    if type(decoration_bytes) is not int or decoration_bytes < 0:
+        raise StorageError("storage.invalid_request")
+    plan = preparation_plan(
+        sizes, source_id=read.source_id, include_sentences=include_sentences
+    )
+    # Decorated output is private and separately admitted; immutable scratch
+    # projections are unchanged. Extra framing fits within the base allowance.
+    plan = replace(plan, body_bytes=plan.body_bytes + decoration_bytes)
+    async with AsyncExitStack() as final:
+        async with AsyncExitStack() as working:
+            try:
+                scratch = await working.enter_async_context(
+                    files.workspaces.acquire(plan.scratch_bytes)
+                )
+                output = await final.enter_async_context(
+                    files.workspaces.acquire(plan.body_bytes)
+                )
+                working.enter_context(files.read_cache.reserve(_PROJECT_RAM))
+            except BaseException as exc:
+                # A worker Future can retain its exception traceback, including
+                # this frame, after unwinding. Do not leave optional user data in
+                # that frame after the caller retires its reservation to retry.
+                decorations = None
+                if isinstance(exc, StorageError) and exc.code in {
+                    "storage.busy",
+                    "storage.capacity_exhausted",
+                }:
+                    raise EpubOutputAdmissionError(exc.code, retryable=True) from None
+                raise
+            prepared = await files.work.run(
+                _project,
+                read,
+                raw,
+                scratch.root,
+                output.root / "body",
+                plan,
+                requested_source_id=requested_source_id,
+                core=core,
+                include_sentences=include_sentences,
+                decorations=decorations,
+            )
+        yield prepared
+
+
+@asynccontextmanager
+async def prepare_epub_bundle_from_inputs(
+    files, read, inputs, *, include_sentences, decorations, decoration_bytes
+):
+    """Use the caller's verified raw files; retain only the new private output.
+
+    Enter inside prepare_epub_state_inputs, then close raw inputs before headers.
+    Account reservation owners cover decorations through final send. Only an
+    admission error, before projection starts, permits dropping optional state
+    and trying output admission once more; no provider or integrity retry.
+    """
+    if (
+        inputs.facts.source_id != read.source_id
+        or inputs.facts.core_revision != read.chapter.revision
+    ):
+        raise StorageError("storage.invalid_reference")
+    async with _prepare_output(
+        files,
+        read,
+        inputs.raw,
+        inputs.sizes,
+        requested_source_id=read.source_id,
+        core=False,
+        include_sentences=include_sentences,
+        decorations=decorations,
+        decoration_bytes=decoration_bytes,
+    ) as content:
+        yield content
 
 
 @asynccontextmanager
