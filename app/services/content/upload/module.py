@@ -78,7 +78,7 @@ from app.services.content.upload.store import (
     ContentUploadTooLargeError,
     PublishedUpload,
     StagedUpload,
-    get_default_content_upload_store,
+    FilesystemContentUploadStore,
 )
 from app.services.content.upload.validation import (
     UploadValidationResult,
@@ -89,6 +89,7 @@ from app.services.content.upload.validation import (
     validate_upload_file,
 )
 from app.services.core.cache_invalidation import invalidate_content
+from app.services.core.storage_work import drain_task
 from app.services.core.observability import log_event
 from app.services.core.process_isolation import (
     FreshProcessLimitError,
@@ -264,8 +265,11 @@ class ContentUploadAdmission:
 class ContentUploadTaskRegistry:
     def __init__(self) -> None:
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._shutdown: asyncio.Task | None = None
 
     def schedule(self, asset_id: str, worker: Callable[[], Awaitable[None]]) -> bool:
+        if self._shutdown is not None:
+            return False
         current = self._tasks.get(asset_id)
         if current is not None and not current.done():
             return False
@@ -296,18 +300,32 @@ class ContentUploadTaskRegistry:
         if task is None or task.done():
             return False
         task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        waiter = asyncio.gather(task, return_exceptions=True)
+        try:
+            await asyncio.shield(waiter)
+        except asyncio.CancelledError:
+            await drain_task(waiter)
+            raise
         if self._tasks.get(asset_id) is task:
             self._tasks.pop(asset_id, None)
         return True
 
-    async def cancel_all(self) -> None:
+    async def _stop(self) -> None:
         tasks = list(self._tasks.values())
         for task in tasks:
             task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
         self._tasks.clear()
+
+    async def cancel_all(self) -> None:
+        if self._shutdown is None:
+            self._shutdown = asyncio.create_task(self._stop())
+        try:
+            await asyncio.shield(self._shutdown)
+        except asyncio.CancelledError:
+            await drain_task(self._shutdown)
+            raise
 
     def is_active(self, asset_id: str) -> bool:
         task = self._tasks.get(asset_id)
@@ -425,7 +443,10 @@ async def _run_blocking_to_completion(function, /, *args, **kwargs):
     try:
         return await asyncio.shield(task)
     except asyncio.CancelledError:
-        await asyncio.gather(task, return_exceptions=True)
+        try:
+            await drain_task(task)
+        except Exception:
+            pass
         raise
 
 
@@ -566,11 +587,15 @@ class ContentUploadModule:
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:
-            [result] = await asyncio.gather(task, return_exceptions=True)
-            if isinstance(result, StagedUpload):
-                await _run_blocking_to_completion(
-                    self._store.delete_staged, result.path
+            try:
+                result = await drain_task(task)
+            except Exception:
+                raise asyncio.CancelledError from None
+            await drain_task(
+                asyncio.create_task(
+                    _run_blocking_to_completion(self._store.delete_staged, result.path)
                 )
+            )
             raise
 
     async def accept(self, *, user_id: str, upload: Any) -> ContentUploadResponse:
@@ -3150,21 +3175,16 @@ class ContentUploadModule:
             ) from exc
 
 
-content_upload_store = get_default_content_upload_store()
-content_upload_admission = ContentUploadAdmission(
-    max_active_per_user=settings.CONTENT_UPLOAD_MAX_ACTIVE_PER_USER,
-    max_active_global=settings.CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL,
-    starts_per_hour=settings.CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR,
-)
-content_upload_task_registry = ContentUploadTaskRegistry()
-
-
 def build_content_upload_module(
-    session_factory: AsyncSessionFactory,
+    session_factory: AsyncSessionFactory, *, config: Settings = settings
 ) -> ContentUploadModule:
+    """Construct once in the App runtime's worker, never per HTTP request."""
+    from app.services.content.core.resource_paths import ContentResourcePaths
+
     return ContentUploadModule(
         session_factory=session_factory,
-        store=content_upload_store,
-        admission=content_upload_admission,
-        task_registry=content_upload_task_registry,
+        store=FilesystemContentUploadStore(
+            ContentResourcePaths.from_root(config.content_root)
+        ),
+        config=config,
     )

@@ -1,0 +1,225 @@
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from threading import Event
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+
+from app import app_factory
+from app.api.routers.content_interfaces import content_uploads
+from app.config import Settings
+from app.services.content import runtime as runtime_module
+from app.services.content.runtime import ContentRuntime
+from app.services.content.upload.module import (
+    ContentUploadTaskRegistry,
+    _run_blocking_to_completion,
+)
+
+
+@pytest.mark.asyncio
+async def test_runtime_owns_one_module_and_storage_pool_without_provider_calls(
+    tmp_path,
+):
+    config = Settings(
+        _env_file=None,
+        CONTENT_ROOT=str(tmp_path / "content"),
+        CONTENT_STORAGE_BACKEND="local",
+        CONTENT_STORAGE_MIN_FREE_BYTES=0,
+        AWS_ACCESS_KEY_ID="",
+        AWS_SECRET_ACCESS_KEY="",
+        AWS_BUCKET_NAME="",
+    )
+
+    def no_database_during_setup():
+        pytest.fail("runtime construction must not check out a database connection")
+
+    runtime = await ContentRuntime.create(config, no_database_during_setup)
+    cache_root = runtime.files.materializations.root
+    try:
+        assert cache_root.is_dir()
+        assert runtime.uploads._session_factory is no_database_during_setup
+        assert runtime.uploads._store.root == config.content_root.resolve()
+        other = await ContentRuntime.create(config, no_database_during_setup)
+        try:
+            assert other.uploads is not runtime.uploads
+            assert other.uploads._tasks is not runtime.uploads._tasks
+            assert other.uploads._admission is not runtime.uploads._admission
+            assert other.files.work is not runtime.files.work
+            assert other.files.materializations.root != cache_root
+        finally:
+            await other.aclose()
+    finally:
+        await runtime.aclose()
+    await runtime.aclose()
+    assert not cache_root.exists()
+    assert not runtime.uploads._tasks.schedule("late", lambda: asyncio.sleep(0))
+
+
+@pytest.mark.asyncio
+async def test_constructor_failure_closes_acquired_storage(monkeypatch):
+    calls = []
+
+    class Work:
+        async def run(self, *args, **kwargs):
+            raise OSError("store construction failed")
+
+    class Files:
+        work = Work()
+
+        async def aclose(self):
+            calls.append("files closed")
+
+    async def create(*args):
+        return Files()
+
+    monkeypatch.setattr(runtime_module, "create_managed_files", create)
+    with pytest.raises(OSError):
+        await ContentRuntime.create(object(), object())
+    assert calls == ["files closed"]
+
+
+@pytest.mark.asyncio
+async def test_shutdown_drains_uploads_before_storage_despite_repeated_cancellation():
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    order = []
+    tasks = ContentUploadTaskRegistry()
+
+    async def work():
+        entered.set()
+        try:
+            await asyncio.Future()
+        finally:
+            order.append("draining worker")
+            await release.wait()
+            order.append("worker exited")
+
+    class Files:
+        async def aclose(self):
+            order.append("storage closed")
+
+    runtime = ContentRuntime(Files(), SimpleNamespace(shutdown=tasks.cancel_all))
+    assert tasks.schedule("owned", work)
+    await entered.wait()
+    close = asyncio.create_task(runtime.aclose())
+    while "draining worker" not in order:
+        await asyncio.sleep(0)
+    assert not tasks.schedule("late", work)
+    close.cancel()
+    await asyncio.sleep(0)
+    close.cancel()
+    await asyncio.sleep(0)
+    assert not close.done()
+    assert "storage closed" not in order
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await close
+    assert order == ["draining worker", "worker exited", "storage closed"]
+    await runtime.aclose()
+    assert order.count("storage closed") == 1
+
+
+@pytest.mark.asyncio
+async def test_blocking_upload_work_retains_ownership_until_native_return():
+    started = Event()
+    release = Event()
+    exited = Event()
+
+    def blocking():
+        started.set()
+        assert release.wait(5)
+        exited.set()
+
+    task = asyncio.create_task(_run_blocking_to_completion(blocking))
+    try:
+        assert await asyncio.to_thread(started.wait, 5)
+        task.cancel()
+        await asyncio.sleep(0)
+        task.cancel()
+        await asyncio.sleep(0)
+        assert not task.done()
+        assert not exited.is_set()
+    finally:
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert exited.is_set()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("phase", ["startup", "request", "shutdown", "normal"])
+async def test_outer_lifespan_closes_runtime_on_every_exit(monkeypatch, phase):
+    order = []
+    uploads = object()
+
+    class Runtime:
+        async def aclose(self):
+            order.append("content closed")
+
+    runtime = Runtime()
+
+    async def create():
+        return runtime
+
+    @asynccontextmanager
+    async def services(app):
+        assert app.state.content_runtime is runtime
+        assert app.state.content_upload_module is None
+        if phase == "startup":
+            raise RuntimeError("startup")
+        app.state.content_upload_module = uploads
+        yield
+        if phase == "shutdown":
+            raise RuntimeError("shutdown")
+
+    monkeypatch.setattr(app_factory, "_create_content_runtime", create)
+    monkeypatch.setattr(app_factory, "_application_lifespan", services)
+    app = FastAPI()
+
+    async def journey():
+        async with app_factory.lifespan(app):
+            assert app.state.content_upload_module is uploads
+            if phase == "request":
+                raise RuntimeError("request")
+
+    if phase == "normal":
+        await journey()
+    else:
+        with pytest.raises(RuntimeError, match=phase):
+            await journey()
+    assert order == ["content closed"]
+    assert app.state.content_runtime is None
+    assert app.state.content_upload_module is None
+
+
+@pytest.mark.asyncio
+async def test_http_dependency_reuses_startup_owner_and_fails_closed_without_it():
+    app = FastAPI()
+    app_factory.register_exception_handlers(app)
+    app.include_router(content_uploads.router)
+    app.dependency_overrides[content_uploads.get_current_user_id] = lambda: "owner"
+    calls = []
+
+    class Uploads:
+        async def list_active_sessions(self, **kwargs):
+            calls.append(kwargs)
+            return {"items": []}
+
+    uploads = Uploads()
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        unavailable = await client.get("/api/content/uploads/sessions")
+        assert unavailable.status_code == 503
+        assert unavailable.json()["error"] == "content.upload.unavailable"
+        app.state.content_upload_module = uploads
+        for _ in range(2):
+            response = await client.get("/api/content/uploads/sessions")
+            assert response.status_code == 200
+        app.state.content_upload_module = None
+        assert (await client.get("/api/content/uploads/sessions")).status_code == 503
+    assert calls == [{"user_id": "owner", "limit": 20}] * 2

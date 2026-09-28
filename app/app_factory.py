@@ -154,16 +154,18 @@ async def _reconcile_stale_podcast_transcription_jobs() -> int:
         return await mark_stale_transcription_jobs_interrupted(db=db)
 
 
-async def _start_content_upload_recovery():
+async def _create_content_runtime():
     from app.core.db import AsyncSessionLocal
-    from app.services.content.upload.module import build_content_upload_module
+    from app.services.content.runtime import ContentRuntime
 
-    module = build_content_upload_module(AsyncSessionLocal)
-    try:
-        resumed_uploads = await module.resume_pending()
-    except BaseException:
-        await module.shutdown()
-        raise
+    return await ContentRuntime.create(settings, AsyncSessionLocal)
+
+
+async def _start_content_upload_recovery(runtime):
+    # The same owner serves subsequent requests, including session mutation locks.
+    # A recovery failure leaves HTTP upload admission disabled for this startup.
+    module = runtime.uploads
+    resumed_uploads = await module.resume_pending()
     return module, resumed_uploads
 
 
@@ -267,6 +269,23 @@ async def _run_cache_sweep_periodically(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # An outer owner also runs when later startup fails or shutdown is canceled.
+    # In particular, SDK clients must outlive canceled native preparation jobs.
+    app.state.content_upload_module = None
+    app.state.content_runtime = None
+    runtime = await _create_content_runtime()
+    app.state.content_runtime = runtime
+    try:
+        async with _application_lifespan(app):
+            yield
+    finally:
+        app.state.content_upload_module = None
+        app.state.content_runtime = None
+        await runtime.aclose()
+
+
+@asynccontextmanager
+async def _application_lifespan(app: FastAPI):
     background_tasks: list[tuple[str, asyncio.Task]] = []
     managed_dictionary_controller = None
     content_upload_module = None
@@ -312,7 +331,8 @@ async def lifespan(app: FastAPI):
             (
                 content_upload_module,
                 resumed_uploads,
-            ) = await _start_content_upload_recovery()
+            ) = await _start_content_upload_recovery(app.state.content_runtime)
+            app.state.content_upload_module = content_upload_module
             if resumed_uploads:
                 logger.info(
                     "Resumed %s managed content upload operation(s) during startup.",
@@ -657,15 +677,6 @@ async def lifespan(app: FastAPI):
             logger.info(f"Background task cancelled during shutdown: {task_name}")
         except Exception as e:
             logger.warning(f"Background task error during shutdown ({task_name}): {e}")
-
-    if content_upload_module is not None:
-        try:
-            await content_upload_module.shutdown()
-        except Exception as exc:
-            logger.warning(
-                "Managed content upload shutdown failed: %s",
-                _format_startup_exception(exc),
-            )
 
     try:
         await log_runtime_census(

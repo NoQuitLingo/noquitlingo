@@ -9,7 +9,6 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.deps.auth import get_current_user_access, get_current_user_id
 from app.api.security.auth_deps import UserAccessContext
 from app.config import settings
-from app.core.db import AsyncSessionFactory, get_async_session_factory
 from app.models.content.content_upload_schemas import (
     ContentUploadChunkResponse,
     ContentUploadListResponse,
@@ -21,7 +20,6 @@ from app.models.content.content_upload_schemas import (
 from app.services.content.upload.module import (
     ContentUploadModule,
     ContentUploadModuleError,
-    build_content_upload_module,
 )
 from app.services.core.observability import ApplicationError
 
@@ -48,10 +46,16 @@ _UPLOAD_REQUEST_BODY = {
 }
 
 
-def get_content_upload_module(
-    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
-) -> ContentUploadModule:
-    return build_content_upload_module(session_factory)
+async def get_content_upload_module(request: Request) -> ContentUploadModule:
+    module = getattr(request.app.state, "content_upload_module", None)
+    if module is None:
+        raise ApplicationError(
+            code="content_upload.unavailable",
+            status_code=503,
+            safe_message="Content uploads are not available right now. Try again later.",
+            retryable=True,
+        )
+    return module
 
 
 def _application_error(exc: ContentUploadModuleError) -> ApplicationError:

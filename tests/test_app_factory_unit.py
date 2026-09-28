@@ -23,9 +23,19 @@ def _stub_content_upload_recovery(monkeypatch):
         async def shutdown(self):
             return None
 
-    async def _start():
-        return _NoopUploadModule(), 0
+    class _NoopRuntime:
+        uploads = _NoopUploadModule()
 
+        async def aclose(self):
+            await self.uploads.shutdown()
+
+    async def _create():
+        return _NoopRuntime()
+
+    async def _start(runtime):
+        return runtime.uploads, 0
+
+    monkeypatch.setattr(app_factory, "_create_content_runtime", _create)
     monkeypatch.setattr(app_factory, "_start_content_upload_recovery", _start)
 
 
@@ -185,14 +195,8 @@ async def test_reconcile_stale_podcast_transcription_jobs_uses_isolated_session(
 
 
 @pytest.mark.asyncio
-async def test_content_upload_startup_recovery_uses_shared_session_factory(
-    monkeypatch,
-):
-    from app.core import db as db_module
-    from app.services.content.upload import module as upload_module
-
+async def test_content_upload_startup_recovery_reuses_runtime_module():
     calls = []
-    session_factory = object()
 
     class _UploadModule:
         async def resume_pending(self):
@@ -204,19 +208,13 @@ async def test_content_upload_startup_recovery_uses_shared_session_factory(
 
     created = _UploadModule()
 
-    def build(factory):
-        assert factory is session_factory
-        calls.append("build")
-        return created
-
-    monkeypatch.setattr(db_module, "AsyncSessionLocal", session_factory)
-    monkeypatch.setattr(upload_module, "build_content_upload_module", build)
-
-    module, resumed = await _START_CONTENT_UPLOAD_RECOVERY()
+    module, resumed = await _START_CONTENT_UPLOAD_RECOVERY(
+        SimpleNamespace(uploads=created)
+    )
 
     assert module is created
     assert resumed == 2
-    assert calls == ["build", "resume"]
+    assert calls == ["resume"]
 
 
 def test_exception_handlers_and_remote_log_route(monkeypatch):

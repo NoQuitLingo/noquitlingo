@@ -43,6 +43,16 @@ The owning implementation is `app/services/content/upload/`. Routes must call
 `ContentUploadModule`; they must not coordinate storage, database states,
 validation, indexing, or cleanup themselves.
 
+`content/runtime.py` is App-lived: one upload module, admission owner, task
+registry, session-mutation lock set, and managed-file worker/cache/client owner.
+HTTP dependencies reuse the startup module, never construct a module per request.
+Until database checks and upload recovery succeed, upload routes fail closed.
+The outer lifespan stops admission and drains owned upload/native work before
+closing managed storage, including later startup failure or repeated shutdown
+cancellation. There are no import-time global upload task registries. Domain
+managed-publication and ordinary-reader cutover remain tracked in the feature
+plan; constructing this runtime alone does not switch upload bytes to S3.
+
 ## HTTP API
 
 All routes require normal bearer authentication or the existing trusted
