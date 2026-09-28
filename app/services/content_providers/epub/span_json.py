@@ -24,6 +24,18 @@ class Ref:
 
 
 @dataclass(frozen=True)
+class EncodedJson:
+    """One complete private subprojection; handle and byte reservation stay owned.
+
+    Only a successful JsonWriter output may be supplied, never unvalidated input.
+    The same blocking owner may rewind/read this handle until final composition.
+    """
+
+    source: BinaryIO
+    size: int
+
+
+@dataclass(frozen=True)
 class Array:
     values: Iterable
 
@@ -58,6 +70,20 @@ class JsonWriter:
     def value(self, value) -> None:
         if isinstance(value, Ref):
             value.index.copy(value.span, self)
+        elif isinstance(value, EncodedJson):
+            if type(value.size) is not int or value.size < 0:
+                raise StorageError("storage.invalid_request")
+            if self.size + value.size > self.maximum:
+                raise StorageError("storage.capacity_exhausted", retryable=True)
+            value.source.flush()
+            value.source.seek(0)
+            remaining = value.size
+            while remaining:
+                chunk = value.source.read(min(remaining, 64 * 1024))
+                if not chunk or len(chunk) > remaining:
+                    raise StorageError("storage.local_io_failed")
+                self.write(chunk)
+                remaining -= len(chunk)
         elif isinstance(value, Array):
             self.write(b"[")
             for ordinal, item in enumerate(value.values):

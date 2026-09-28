@@ -208,10 +208,23 @@ First-wins/explicit-fragment precedence, OPF-relative aliases, inherited targets
 and the authoritative nonempty-TOC policy match the provider. Lexical
 `measure_fragment` sizing is only reservation planning, not structural admission;
 reserve directory-index growth for package TOC rows as well as the package index,
-path scratch and output. These pieces still require metadata, account-overlay
-and HTTP preparation integration; they do not establish large-chapter route
-acceptance. Output/index capacity is workspace admission, not a new valid-content
-limit. When SQL indexed navigation is supplied to reader
+path scratch and output. `article_projection.py` now composes complete
+content-only core/bundle JSON, retaining giant title/full-text/metadata values as
+spans and using the same provider capabilities/metadata fields. For legacy
+articles without a declared sentence count or nonempty blocks, classification
+uses the exact persisted index sentence count bound to the active artifact; the
+wire block sentence count remains independent. Admission selects this small
+number without hydrating unit JSON and rechecks it after file work.
+
+`reading/epub_prepared_read.py` owns the three-resource spool, lexical sizing,
+separate scratch/output admission and complete JSON preparation. Only the final
+file survives preparation; raw inputs, indexes, intermediate JSON and projection
+RAM are released first. Its caller must re-admit the read and retain the output
+context through final send/304/disconnect. Local/fake-S3 and both SQL dialects
+cover byte parity, exact reads, partial failure and repeatedly canceled workers.
+Account-overlay and HTTP integration are still required; these helpers do not
+establish large-chapter route acceptance. Output/index capacity is workspace
+admission, not a new valid-content limit. When SQL indexed navigation is supplied to reader
 bootstrap, its owner skips whole-TOC flattening rather than hydrating unused
 context.
 

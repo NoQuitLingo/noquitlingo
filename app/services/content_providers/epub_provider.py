@@ -58,7 +58,9 @@ from app.services.content.core.source_snapshot import (
 )
 from app.services.content_providers.epub.document_parser import parse_epub_document
 from app.services.content_providers.epub.article_metadata import (
+    EPUB_BUNDLE_METADATA_FIELDS,
     count_epub_article_sentences,
+    epub_capabilities,
     split_epub_sentences,
 )
 from app.services.content_providers.epub.logical_units import (
@@ -384,19 +386,7 @@ class EpubProvider(BaseContentProvider):
         return SourceType.EPUB
 
     def get_capabilities(self) -> dict[str, bool]:
-        return {
-            "has_catalog": True,
-            "has_units": True,
-            "has_text": True,
-            "has_segments": True,
-            "has_audio": False,
-            "has_images": True,
-            "has_timeline": False,
-            "has_region_alignment": False,
-            "supports_tts_fallback": True,
-            "supports_highlight": True,
-            "supports_sentence_study": True,
-        }
+        return epub_capabilities()
 
     def __init__(
         self,
@@ -1702,23 +1692,7 @@ class EpubProvider(BaseContentProvider):
             "document_schema_version": article.get("document_schema_version"),
             "index_schema_version": article.get("index_schema_version"),
         }
-        for field in (
-            "unit_model_version",
-            "href",
-            "document_path",
-            "spine_index",
-            "physical_article_index",
-            "toc_href",
-            "start_fragment",
-            "end_fragment",
-            "split_strategy",
-            "physical_sentence_start",
-            "physical_sentence_end",
-            "physical_sentence_count",
-            "logical_sentence_start",
-            "logical_sentence_end",
-            "document_spans",
-        ):
+        for field in EPUB_BUNDLE_METADATA_FIELDS:
             if field in article:
                 metadata[field] = article.get(field)
 

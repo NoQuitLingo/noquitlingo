@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import String, and_, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import AsyncSessionFactory, open_async_session
 
@@ -77,6 +77,9 @@ class IndexedEpubUnitIdentity:
     artifact_key: str
     chapter_index: int
     managed_item_id: int | None = None
+    # Only for legacy articles lacking both block counts and nonempty blocks.
+    # The index already ran the exact full-text sentence policy for this revision.
+    classification_sentence_count: int | None = None
 
 
 @dataclass(frozen=True)
@@ -241,6 +244,10 @@ async def resolve_indexed_epub_unit_identity(
 
 async def _resolve_indexed_epub_unit(db, source_id, *, user_id, include_titles):
     detail = SourceItem.detail_json
+    # Native -> retains JSON type on both supported DBs (SQLite's ordinary
+    # JSON_QUOTE(JSON_EXTRACT(...)) loses bool vs integer). Measure serialized
+    # JSON, not the decoded string: SQLite length(text) stops at embedded NUL.
+    count_json = SourceItemUnit.detail_json.op("->")("sentence_count")
     row = (
         await db.execute(
             select(
@@ -261,7 +268,24 @@ async def _resolve_indexed_epub_unit(db, source_id, *, user_id, include_titles):
                         SourceItemUnit.title.label("chapter_title"),
                     )
                     if include_titles
-                    else ()
+                    else (
+                        case(
+                            (
+                                and_(
+                                    SourceItemUnit.detail_json[
+                                        "artifact_key"
+                                    ].as_string()
+                                    == SourceItem.active_epub_artifact_key,
+                                    # A text-only fallback count is len(sentences),
+                                    # never a giant content scalar. Bound malformed
+                                    # values in SQL before they cross into Python.
+                                    func.length(cast(count_json, String)) <= 20,
+                                ),
+                                count_json,
+                            ),
+                            else_=None,
+                        ).label("classification_sentence_count"),
+                    )
                 ),
             )
             .select_from(SourceItem)
@@ -311,7 +335,15 @@ async def _resolve_indexed_epub_unit(db, source_id, *, user_id, include_titles):
         return IndexedEpubResource(
             **identity, source_title=row.source_title, chapter_title=row.chapter_title
         )
-    return IndexedEpubUnitIdentity(**identity)
+    sentence_count = row.classification_sentence_count
+    return IndexedEpubUnitIdentity(
+        **identity,
+        classification_sentence_count=(
+            sentence_count
+            if type(sentence_count) is int and sentence_count >= 0
+            else None
+        ),
+    )
 
 
 def _incomplete_epub_resource_error() -> ApplicationError:

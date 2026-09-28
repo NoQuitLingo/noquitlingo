@@ -183,10 +183,16 @@ async def recheck_managed_epub_read(
         current = await resolve_epub_read(
             db, user_id=user_id, indexed=indexed, source_id=read.source_id
         )
-        if (current.chapter, current.package, current.directory) != (
+        if (
+            current.chapter,
+            current.package,
+            current.directory,
+            indexed.classification_sentence_count,
+        ) != (
             read.chapter,
             read.package,
             read.directory,
+            read.indexed.classification_sentence_count,
         ):
             raise epub_error("content.revision_changed", 409)
 

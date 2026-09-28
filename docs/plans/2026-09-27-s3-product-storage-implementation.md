@@ -232,8 +232,17 @@ normalization and fallback/inheritance policy. Deep trees and real SQLite page
 exhaustion have regression coverage. Lexical token-count sizing bounds index
 reservations without multiplying giant string bytes, but does not replace
 canonical validation; the directory index's extra package/TOC rows must also be
-reserved. Metadata composition and streamed account/HTTP ownership are still
-incomplete; this is not large-chapter route acceptance.
+reserved. Complete content-only core/bundle composition now copies giant title,
+full-text and arbitrary metadata spans without assembling them. Legacy text-only
+classification uses the same revision-bound sentence count already computed by
+the index owner, separately from the block/wire count. The narrow SQL selection
+bounds serialized JSON before returning a typed count and rechecks it after byte
+work. `reading/epub_prepared_read.py` coordinates exact three-resource spooling,
+token-sized index admission, intermediate projection and a separately retained
+output workspace. Raw/index/scratch/RAM owners exit before yielding the completed
+file; partial failures and repeated cancellation drain workers before cleanup.
+Streamed account/HTTP ownership is still incomplete; this is not large-chapter
+route acceptance.
 Indexed reader bootstrap bypasses unused whole-TOC flattening when authoritative
 SQL neighbors are already present.
 

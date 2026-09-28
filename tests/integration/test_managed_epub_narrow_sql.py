@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import delete, event, select, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.sql import operators
-from sqlalchemy.sql.elements import Label
+from sqlalchemy.sql.elements import Case, Label
 
 from app.core.datetime_utils import utc_now
 from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
@@ -74,6 +74,14 @@ def narrow_selects(db, *, allow_titles=True):
                 assert expression.name in allowed_columns[table_name], str(expression)
                 if not allow_titles:
                     assert expression.name != "title", str(expression)
+            elif isinstance(expression, Case):
+                assert column.name == "classification_sentence_count"
+                assert len(expression.whens) == 1
+                condition, value = expression.whens[0]
+                assert value.left.compare(SourceItemUnit.__table__.c.detail_json)
+                assert value.right.value == "sentence_count"
+                assert "length" in str(condition)
+                assert "active_epub_artifact_key" in str(condition)
             elif getattr(expression, "operator", None) is operators.json_getitem_op:
                 assert expression.left.compare(SourceItem.__table__.c.detail_json)
                 assert expression.right.value in IDENTITY_KEYS
@@ -364,6 +372,7 @@ async def test_supported_format_and_filename_fallback_use_projected_values(
         ("unit-source-id", 404),
         ("unit-index", 409),
         ("unit-revision", 404),
+        ("unit-sentence-count", 409),
         ("unit-item", 404),
         ("publication-retired", 404),
         ("package-missing", 404),
@@ -441,6 +450,9 @@ async def test_recheck_is_fresh_with_warm_orm_rows_and_rejects_changed_admission
                     "unit-index": {"unit_index": 999},
                     "unit-revision": {
                         "detail_json": {**unit.detail_json, "artifact_key": "f" * 64}
+                    },
+                    "unit-sentence-count": {
+                        "detail_json": {**unit.detail_json, "sentence_count": 999}
                     },
                 }[change]
             statement = (
@@ -585,6 +597,85 @@ async def test_alias_snapshot_cursor_is_batched_and_closed_on_every_exit(
             )
             assert (found is not None) == (outcome == "found")
         assert len(results) == 1 and results[0].closed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (0, 0),
+        (7, 7),
+        (None, None),
+        (True, None),
+        (7.0, None),
+        ("7", None),
+        (-1, None),
+        (SENTINEL, None),
+        ("\u0000" + SENTINEL, None),
+        ({"body": SENTINEL}, None),
+    ],
+    ids=[
+        "zero",
+        "count",
+        "null",
+        "bool",
+        "float",
+        "text",
+        "negative",
+        "giant",
+        "nul-giant",
+        "object",
+    ],
+)
+async def test_classification_fallback_count_is_small_typed_and_revision_bound(
+    managed_book, monkeypatch, value, expected
+):
+    book = managed_book
+    if (
+        isinstance(value, str)
+        and value.startswith("\u0000")
+        and book.sessions.kw["bind"].dialect.name == "postgresql"
+    ):
+        pytest.skip(
+            "PostgreSQL JSONB rejects U+0000 at the write boundary; this guard regression is SQLite-only"
+        )
+    async with book.sessions() as db:
+        unit = await db.scalar(
+            select(SourceItemUnit).where(SourceItemUnit.source_id == book.source_ids[0])
+        )
+        unit.detail_json = {
+            **unit.detail_json,
+            "artifact_key": book.artifact_key,
+            "sentence_count": value,
+        }
+        await db.commit()
+        original_execute = db.execute
+
+        async def inspect_returned_scalar(*args, **kwargs):
+            frozen = (await original_execute(*args, **kwargs)).freeze()
+            row = frozen().first()
+            if isinstance(value, dict) or isinstance(value, str) and len(value) > 20:
+                # Discarding a hydrated giant value in Python is too late: the
+                # SELECT itself must return NULL, including a NUL-prefixed string.
+                assert row.classification_sentence_count is None
+            return frozen()
+
+        monkeypatch.setattr(db, "execute", inspect_returned_scalar)
+        # Enter SQLite's explicit transaction before SELECT inspection.
+        await db.connection()
+        with narrow_selects(db, allow_titles=False):
+            identity = await index.resolve_indexed_epub_unit_identity(
+                db, unit.source_id, user_id="alice"
+            )
+            assert identity.classification_sentence_count == expected
+        unit.detail_json = {**unit.detail_json, "artifact_key": "f" * 64}
+        await db.commit()
+        await db.connection()
+        with narrow_selects(db, allow_titles=False):
+            identity = await index.resolve_indexed_epub_unit_identity(
+                db, unit.source_id, user_id="alice"
+            )
+            assert identity.classification_sentence_count is None
 
 
 @pytest.mark.asyncio

@@ -1,0 +1,215 @@
+"""Request-owned, bounded EPUB JSON preparation; no SQL or source discovery.
+
+Spool only three admitted immutable resources, measure canonical token counts,
+then reserve separate scratch/output capacity. Large strings cost their actual
+bytes, not a per-byte SQLite amplification factor. The output workspace remains
+owned by this async context until its caller finishes the HTTP response.
+"""
+
+from contextlib import AsyncExitStack, ExitStack, asynccontextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+from app.services.content.core.managed_resource_read import decoded_size, write_resource
+from app.services.content.reading.managed_epub_read import EpubRead
+from app.services.content_providers.epub.article_projection import (
+    ArticleFacts,
+    project_article,
+)
+from app.services.content_providers.epub.fragment_index import (
+    CanonicalFragmentIndex,
+    FragmentSizing,
+    measure_fragment,
+)
+from app.services.content_providers.epub.span_json import JsonWriter
+from app.services.core.managed_storage import StorageError
+
+# Three 1 MiB SQLite page caches, fixed scanner/path/output buffers, and the
+# existing bounded manifest/image control models. No decoded chapter/context is
+# retained. End-to-end RSS/concurrency qualification remains a separate gate.
+_PROJECT_RAM = 16 * 1024**2
+_NAMES = ("directory", "package", "article")
+
+
+@dataclass(frozen=True)
+class PreparationPlan:
+    index_bytes: tuple[int, int, int]
+    block_bytes: int
+    sentence_bytes: int
+    toc_bytes: int
+    path_bytes: int
+    body_bytes: int
+
+    @property
+    def scratch_bytes(self):
+        return (
+            sum(self.index_bytes)
+            + self.block_bytes
+            + self.sentence_bytes
+            + self.toc_bytes
+            + self.path_bytes
+        )
+
+
+@dataclass(frozen=True)
+class PreparedEpubContent:
+    path: Path
+    size: int
+    sha256: str
+    facts: ArticleFacts
+
+
+def preparation_plan(
+    sizes: tuple[FragmentSizing, FragmentSizing, FragmentSizing],
+    *,
+    source_id: str,
+    include_sentences: bool,
+):
+    directory, package, article = sizes
+    identity_bytes = len(source_id.encode("utf-8"))
+    # New anchors/default fields are bounded per input node; giant existing
+    # scalar/metadata values are copied once rather than charged per character.
+    block_bytes = article.byte_count + article.token_count * (identity_bytes + 512) + 2
+    sentence_bytes = (
+        (article.byte_count + article.token_count * (identity_bytes + 128) + 2)
+        if include_sentences
+        else 0
+    )
+    # A TOC target can use a different descriptor's unit-model version: existing
+    # models permit 4300-digit versions plus a 512-character source-item id. Keep
+    # that worst-case annotation budget, not the usually short requested id.
+    toc_bytes = (
+        2 * package.byte_count
+        + directory.byte_count
+        + (package.token_count + min(10000, directory.token_count)) * 8192
+        + 2
+    )
+    path_bytes = directory.byte_count + package.byte_count + 1
+    # Path aliases are at most ten per descriptor (10,000 existing maximum).
+    # Ancestor rows are package-owned nodes but live in the directory index.
+    directory_index = (
+        directory.index_bytes
+        + min(10000, directory.token_count) * 2048
+        + package.token_count * 128
+    )
+    indexes = (directory_index, package.index_bytes, article.index_bytes)
+    body_bytes = (
+        block_bytes + sentence_bytes + toc_bytes + article.byte_count + 16 * 1024
+    )
+    return PreparationPlan(
+        indexes, block_bytes, sentence_bytes, toc_bytes, path_bytes, body_bytes
+    )
+
+
+def _measure(root):
+    return tuple(measure_fragment(root / name) for name in _NAMES)
+
+
+def _project(
+    read, raw, scratch, output, plan, *, requested_source_id, core, include_sentences
+):
+    with ExitStack() as owners:
+        indexes = [
+            owners.enter_context(
+                CanonicalFragmentIndex(
+                    raw / name,
+                    scratch / (name + ".sqlite"),
+                    max_index_bytes=maximum,
+                )
+            )
+            for name, maximum in zip(_NAMES, plan.index_bytes, strict=True)
+        ]
+
+        def writer(path, maximum):
+            return JsonWriter(
+                owners.enter_context(path.open("x+b", buffering=0)), maximum=maximum
+            )
+
+        body = writer(output, plan.body_bytes)
+        facts = project_article(
+            *indexes,
+            filename=read.indexed.filename,
+            chapter_index=read.indexed.chapter_index,
+            artifact_key=read.chapter.revision,
+            source_id=read.source_id,
+            requested_source_id=requested_source_id,
+            core=core,
+            output=body,
+            blocks=writer(scratch / "blocks", plan.block_bytes),
+            sentences=writer(scratch / "sentences", plan.sentence_bytes)
+            if include_sentences
+            else None,
+            toc=writer(scratch / "toc", plan.toc_bytes),
+            path_scratch=owners.enter_context(
+                (scratch / "path").open("x+b", buffering=0)
+            ),
+            maximum_path_bytes=plan.path_bytes,
+            classification_sentence_count=read.indexed.classification_sentence_count,
+        )
+        return PreparedEpubContent(output, body.size, body.digest.hexdigest(), facts)
+
+
+@asynccontextmanager
+async def prepare_epub_content(
+    files,
+    read: EpubRead,
+    *,
+    requested_source_id: str,
+    core: bool,
+    include_sentences: bool,
+):
+    """Prepare before headers; caller owns output through final send/conditional.
+
+    No SQL session may cross this boundary. Re-admit the same unit/publication
+    after preparation, before 200/304 or overlays. A canceled worker is drained
+    by StorageWork before scratch/raw/output reservations can be reclaimed.
+    Errors do not retry providers or open a mutable legacy representation.
+    """
+    if files.workspaces is None:
+        raise StorageError("storage.workspace_unconfigured")
+    resources = (read.directory, read.package, read.chapter)
+    if tuple(resource.resource.delivery.kind for resource in resources) != (
+        "object",
+        "gzip_member",
+        "gzip_member",
+    ):
+        raise StorageError("storage.integrity_failed")
+    lengths = tuple(decoded_size(resource) for resource in resources)
+    async with AsyncExitStack() as final:
+        async with AsyncExitStack() as inputs:
+            raw = await inputs.enter_async_context(
+                files.workspaces.acquire(max(1, sum(lengths)))
+            )
+            for name, resource, size in zip(_NAMES, resources, lengths, strict=True):
+                if (
+                    await write_resource(files, resource, raw.root / name, maximum=size)
+                    != size
+                ):
+                    raise StorageError("storage.integrity_failed")
+            # Fixed RAM is admitted only for local sizing/projection, not held
+            # across provider waits. Workspace teardown keeps its own close slot.
+            inputs.enter_context(files.read_cache.reserve(_PROJECT_RAM))
+            sizes = await files.work.run(_measure, raw.root)
+            plan = preparation_plan(
+                sizes, source_id=read.source_id, include_sentences=include_sentences
+            )
+            scratch = await inputs.enter_async_context(
+                files.workspaces.acquire(plan.scratch_bytes)
+            )
+            output = await final.enter_async_context(
+                files.workspaces.acquire(plan.body_bytes)
+            )
+            prepared = await files.work.run(
+                _project,
+                read,
+                raw.root,
+                scratch.root,
+                output.root / "body",
+                plan,
+                requested_source_id=requested_source_id,
+                core=core,
+                include_sentences=include_sentences,
+            )
+        # Closed and removed: raw inputs, all indexes/intermediate JSON/scratch,
+        # projection RAM. Only the completed output's admitted workspace remains.
+        yield prepared
