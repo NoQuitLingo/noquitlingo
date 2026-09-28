@@ -833,6 +833,26 @@ class PdfProvider(BaseContentProvider):
             pages=pages,
         )
 
+    def inspect_input(
+        self, pdf_path: Path, *, item_id: str, filename: str, title: str
+    ) -> PdfMetadata:
+        """Inspect an explicit worker/lease-owned input, without discovery or copying.
+
+        Import validates/hashes before activation. A serving caller must instead
+        hold its already-admitted immutable materialization lease. This helper is
+        not a public path API and does not establish permission or byte identity.
+        """
+        page_count, pages = pdf_runtime.run_serialized_pdfium(
+            self._read_page_manifest, pdf_path
+        )
+        return PdfMetadata(
+            item_id=item_id,
+            filename=filename,
+            title=title,
+            page_count=page_count,
+            pages=pages,
+        )
+
     def _read_page_manifest(
         self,
         pdf_path: Path,

@@ -9,15 +9,11 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-import asyncio
 import hashlib
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import select
-
-from app.db.pragmas import begin_sqlite_write
 from app.models.content.content_publication_schemas import (
     SHA256,
     ContentPublicationSpec,
@@ -26,7 +22,7 @@ from app.models.content.content_publication_schemas import (
     GzipMemberDelivery,
     WholeObjectDelivery,
 )
-from app.models.core.managed_storage_orm import ManagedObjectPublication
+from app.services.content.core.file_preparation import prepare_content_files
 from app.services.content.reading.epub_import_builder import (
     EpubImportError,
     INDEX_NAME,
@@ -43,9 +39,8 @@ from app.services.content_providers.epub.delivery_manifest import (
     prepared_image_name,
 )
 from app.services.core.managed_files import ManagedFiles
-from app.services.core.managed_storage import FileIdentity, StorageError
+from app.services.core.managed_storage import FileIdentity
 from app.services.core.source_id import parse_source_id
-from app.services.core.storage_work import drain_task
 
 
 class EpubImportIndex(BaseModel):
@@ -144,17 +139,6 @@ def load_epub_import_candidate(output_dir: Path) -> PreparedEpubCandidate:
         raise EpubImportError() from None
 
 
-def _component_operation(operation_key, component):
-    if not isinstance(operation_key, str) or not 1 <= len(operation_key) <= 120:
-        raise EpubImportError("content.invalid_operation")
-    return (
-        "epub-import:"
-        + operation_key
-        + ":"
-        + hashlib.sha256(component.encode()).hexdigest()
-    )
-
-
 @asynccontextmanager
 async def publish_epub_candidate(
     files: ManagedFiles,
@@ -175,41 +159,10 @@ async def publish_epub_candidate(
     preparation is released on success/failure/cancel after owned work drains.
     A process crash leaves the deterministic component intents for reconciliation.
     """
-    _component_operation(operation_key, "source")  # fail before any provider work
-    candidate = await files.work.run(load_epub_import_candidate, output_dir)
-    operations = []
-
-    async def publish(component, path, media_type, expected_sha256, expected_size=None):
-        operation = _component_operation(operation_key, component)
-        operations.append(operation)  # before reserve/PUT, including ambiguous failure
-        result = await files.publish(
-            path, operation_key=operation, content_type=media_type
-        )
-        if result.receipt.sha256 != expected_sha256 or (
-            expected_size is not None and result.receipt.size_bytes != expected_size
-        ):
-            raise StorageError("storage.source_changed")
-        return result.object_id
-
-    async def release():
-        async with session_factory() as db:
-            if db.get_bind().dialect.name == "sqlite":
-                await begin_sqlite_write(db)
-            # All domain publishers use item -> sorted-object locking. This
-            # cleanup has no item lock; keep multiple shared object locks sorted.
-            keys = await db.scalars(
-                select(ManagedObjectPublication.operation_key)
-                .where(ManagedObjectPublication.operation_key.in_(operations))
-                .order_by(
-                    ManagedObjectPublication.object_id,
-                    ManagedObjectPublication.operation_key,
-                )
-            )
-            for key in keys:
-                await files.abandon_publication(db, key)
-            await db.commit()
-
-    try:
+    async with prepare_content_files(
+        files, session_factory, kind="epub", operation_key=operation_key
+    ) as publish:
+        candidate = await files.work.run(load_epub_import_candidate, output_dir)
         index, packed, context = candidate.index, candidate.packed, candidate.resources
         source = await publish(
             "source",
@@ -322,13 +275,3 @@ async def publish_epub_candidate(
             ),
         )
         yield PublishedEpubCandidate(index, spec)
-    finally:
-        if operations:
-            # Cancellation cannot abandon cleanup halfway or delete a workspace
-            # while a provider still reads it. ManagedFiles.publish already drains.
-            cleanup = asyncio.create_task(release())
-            try:
-                await asyncio.shield(cleanup)
-            except asyncio.CancelledError:
-                await drain_task(cleanup)
-                raise

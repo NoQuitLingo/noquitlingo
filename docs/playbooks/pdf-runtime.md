@@ -229,6 +229,33 @@ Keep the explicit origin allowlist; do not bypass this failure with wildcard COR
 or a full-file download fallback. The PDF.js worker is not loaded from this
 endpoint; it is part of the Web application bundle.
 
+### Managed import candidate and publication
+
+`reading/pdf_import.py` is the targeted managed-import owner. It inspects one
+accepted worker input through `PdfProvider.inspect_input`, retaining existing
+PDFium admission, page-count and geometry limits. It validates source identity
+before/after preparation and runs the actual flat/hierarchical tree inspector;
+an unqualified tree keeps ordinary PDF.js behavior, never a fabricated proof.
+The resulting versioned `PdfDeliveryManifest` is bounded directory/geometry/policy
+metadata, not a raster set or another PDF copy. Fresh-worker IPC returns a small
+identity/count/digest summary.
+
+Managed publication retains exactly the source PDF and directory object. Their
+receipts must match preparation; no snapshot/cache directory is a readiness
+condition. `activate_managed_pdf_index` checks the locked item's stable identity,
+source revision and expected prior index fingerprint, then writes its single
+existing `pdf:{item_id}:0` unit. Commit with typed publication activation and
+current intake inclusion. A failed transaction leaves the previous index/access
+intact. This path removes obsolete mutable stat hints only from its own managed
+index; the remaining legacy path still needs snapshot verification.
+
+`content/core/file_preparation.py` owns shared EPUB/PDF component intent lifetimes,
+receipt checks and cancellation-safe release. Import orchestration/workspace and
+application lifespan wiring, managed HTTP bundle/Range routes, materialized text/
+raster jobs and migration remain unchecked gates in the
+[managed-storage plan](../plans/2026-09-27-s3-product-storage-implementation.md).
+Service-level exact Range tests are not PDF.js/native or live-provider acceptance.
+
 ## Client Directory Cache And Resume
 
 The Web/Desktop and embedded Mobile HTML readers use `pdfManifestResource`
