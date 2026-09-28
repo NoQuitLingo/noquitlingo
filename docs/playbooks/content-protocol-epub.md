@@ -198,10 +198,20 @@ range validation, stable anchors, page renumbering and empty sentence positions.
 Giant text, individual sentences, inline attributes and array collections are
 never assembled. Core output omits model-null fields; bundle output retains them.
 `content/core/bundle_projection.py` owns the shared explicit block field set and
-ordinary payload projection. These pieces still require full package/TOC,
-metadata, account-overlay and HTTP preparation integration; they do not establish
-large-chapter route acceptance. Output/index capacity is workspace admission,
-not a new valid-content limit. When SQL indexed navigation is supplied to reader
+ordinary payload projection. `package_spans.py` and `manifest_spans.py` now
+validate complete shared context without hydrating giant descriptors, manifest
+collections or nested TOC nodes. Selected descriptor binding compares aligned
+byte streams, independently of short-read boundaries. `toc_projection.py` keeps
+path aliases and ancestor targets in the directory's private SQLite index;
+`path_projection.py` normalizes arbitrary POSIX paths in caller-owned scratch.
+First-wins/explicit-fragment precedence, OPF-relative aliases, inherited targets
+and the authoritative nonempty-TOC policy match the provider. Lexical
+`measure_fragment` sizing is only reservation planning, not structural admission;
+reserve directory-index growth for package TOC rows as well as the package index,
+path scratch and output. These pieces still require metadata, account-overlay
+and HTTP preparation integration; they do not establish large-chapter route
+acceptance. Output/index capacity is workspace admission, not a new valid-content
+limit. When SQL indexed navigation is supplied to reader
 bootstrap, its owner skips whole-TOC flattening rather than hydrating unused
 context.
 

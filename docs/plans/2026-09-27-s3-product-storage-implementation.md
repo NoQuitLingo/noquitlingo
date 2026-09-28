@@ -224,8 +224,16 @@ Tests compare core/bundle defaults, coercions, nulls, range checks, anchors, pag
 indexes and empty sentences; >20 MiB scalar/attribute fixtures and large arrays
 stay under 4 MiB traced Python memory. Numeric string fallback is differential-
 tested against pinned Pydantic. Output quotas fail retryably before exceeding
-reservation. Full TOC/metadata/context projection and streamed account/HTTP
-ownership are still incomplete; this is not large-chapter route acceptance.
+reservation. Shared-context validators now retain descriptor strings as spans,
+validate complete package/manifest shapes and bind selected chapters independently
+of short-read boundaries. The streamed TOC projector uses disk path bindings and
+ancestor targets, preserving first-wins/explicit-fragment precedence, OPF-relative
+normalization and fallback/inheritance policy. Deep trees and real SQLite page
+exhaustion have regression coverage. Lexical token-count sizing bounds index
+reservations without multiplying giant string bytes, but does not replace
+canonical validation; the directory index's extra package/TOC rows must also be
+reserved. Metadata composition and streamed account/HTTP ownership are still
+incomplete; this is not large-chapter route acceptance.
 Indexed reader bootstrap bypasses unused whole-TOC flattening when authoritative
 SQL neighbors are already present.
 

@@ -17,6 +17,7 @@ from app.services.content_providers.epub.artifact_codec import (
 from app.services.content_providers.epub.fragment_index import (
     CanonicalFragmentIndex,
     JsonSpan,
+    measure_fragment,
 )
 from app.services.core.managed_storage import StorageError
 
@@ -234,6 +235,81 @@ def test_deep_containers_use_disk_parent_links_not_a_python_recursion_limit(tmp_
         for _ in range(depth):
             [span] = index.children(span)
         assert span.kind == "number" and decoded(index, span) == 0
+
+
+def test_parent_child_and_sibling_navigation_use_disk_relationships(tmp_path):
+    with open_index(tmp_path, {"a": [0, {"b": [False, True]}], "z": []}) as index:
+        root = index.root
+        first = index.child_at(root, 0)
+        second = index.next_sibling(first)
+        assert decoded(index, first) == [0, {"b": [False, True]}]
+        assert decoded(index, second) == []
+        assert index.parent(first) == root
+        assert index.parent(root) is None and index.next_sibling(root) is None
+        assert index.next_sibling(second) is None
+        assert index.child_at(root, 2) is None and index.child_at(root, -1) is None
+        nested = index.child_at(first, 1)
+        assert index.parent(nested) == first
+        inner_array = index.field(nested, "b")
+        assert index.parent(inner_array) == nested
+        assert decoded(index, index.child_at(inner_array, 1)) is True
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        [None, False, True, -8, 0.5],
+        {"key": "文🍀"},
+        list(range(4000)),
+        [{str(i): [i, i + 1]} for i in range(400)],
+    ],
+)
+def test_lexical_sizing_covers_index_rows_without_counting_payload_as_nodes(
+    tmp_path, value
+):
+    source = tmp_path / "fragment.json"
+    encoded = canonical_json_bytes(value)
+    source.write_bytes(encoded)
+    sizing = measure_fragment(source)
+    assert sizing.byte_count == len(encoded)
+    with CanonicalFragmentIndex(
+        source, tmp_path / "index.sqlite", max_index_bytes=sizing.index_bytes
+    ) as index:
+        actual_nodes = index.connection.execute(
+            "SELECT count(*) FROM nodes"
+        ).fetchone()[0]
+        assert sizing.token_count >= actual_nodes
+        assert index.path.stat().st_size <= sizing.index_bytes
+
+
+def test_sizing_giant_strings_is_bounded_and_does_not_reserve_payload_amplification(
+    tmp_path,
+):
+    source = tmp_path / "fragment.json"
+    with source.open("wb") as output:
+        output.write(b'{"text":"')
+        for _ in range(512):
+            output.write(b"x" * (64 * 1024))
+        output.write(b'"}')
+    tracemalloc.start()
+    try:
+        sizing = measure_fragment(source)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert sizing.byte_count == source.stat().st_size > 32 * 1024**2
+    assert sizing.token_count == 3
+    assert sizing.index_bytes < 128 * 1024 and peak < 2 * 1024**2
+
+
+def test_lexical_measurement_never_substitutes_for_structural_validation(tmp_path):
+    owner = open_index(tmp_path, encoded=b'{"duplicate":1,"duplicate":2}')
+    sizing = measure_fragment(owner.source)
+    assert sizing.token_count == 5
+    with pytest.raises(EpubArtifactCodecError):
+        with owner:
+            pass
 
 
 def test_integer_token_is_not_assembled_or_passed_to_int(tmp_path):

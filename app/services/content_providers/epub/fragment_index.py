@@ -144,6 +144,54 @@ class _Reader:
 
 
 @dataclass(frozen=True)
+class FragmentSizing:
+    byte_count: int
+    token_count: int
+
+    @property
+    def index_bytes(self) -> int:
+        # Fixed-width rows/indices, not a multiplier of giant string payloads.
+        # The index also enforces this actual SQLite page ceiling; exhaustion
+        # stays a retryable reservation failure, never invalid content.
+        return 64 * 1024 + 512 * self.token_count
+
+
+def measure_fragment(source: Path) -> FragmentSizing:
+    """Size caller-owned verified input before admitting a separate index/output.
+
+    Count potential value nodes (including object keys, conservatively) with
+    fixed buffers. This is lexical sizing, NOT a replacement for full canonical
+    structure/key-order validation in CanonicalFragmentIndex. Separate raw and
+    output workspaces avoid reserving hundreds of bytes for every byte of a giant
+    text token while still bounding node-heavy inputs before SQLite allocates.
+    """
+    with source.open("rt", encoding="utf-8", newline="") as stream:
+        reader = _Reader(stream)
+        tokens = 0
+        try:
+            while char := reader.peek():
+                if char == '"':
+                    reader.string()
+                    tokens += 1
+                elif char in "{[":
+                    reader.consume(1)
+                    tokens += 1
+                elif char in "tfn":
+                    reader.expect({"t": "true", "f": "false", "n": "null"}[char])
+                    tokens += 1
+                elif char in "-0123456789":
+                    reader.number()
+                    tokens += 1
+                elif char in "}],:":
+                    reader.consume(1)
+                else:
+                    raise _invalid()
+        except UnicodeError:
+            raise _invalid() from None
+        return FragmentSizing(reader.position, tokens)
+
+
+@dataclass(frozen=True)
 class JsonSpan:
     id: int
     kind: str
@@ -423,6 +471,27 @@ class CanonicalFragmentIndex:
                 yield JsonSpan(*row)
         finally:
             self._release(cursor)
+
+    def parent(self, span: JsonSpan) -> JsonSpan | None:
+        parent_id = self.connection.execute(
+            "SELECT parent FROM nodes WHERE id=?", (span.id,)
+        ).fetchone()[0]
+        return self.node(parent_id) if parent_id is not None else None
+
+    def child_at(self, parent: JsonSpan, ordinal: int) -> JsonSpan | None:
+        row = self.connection.execute(
+            "SELECT id, kind, start, end FROM nodes WHERE parent=? AND ordinal=?",
+            (parent.id, ordinal),
+        ).fetchone()
+        return JsonSpan(*row) if row is not None else None
+
+    def next_sibling(self, span: JsonSpan) -> JsonSpan | None:
+        row = self.connection.execute(
+            "SELECT b.id, b.kind, b.start, b.end FROM nodes a JOIN nodes b "
+            "ON b.parent=a.parent AND b.ordinal=a.ordinal+1 WHERE a.id=?",
+            (span.id,),
+        ).fetchone()
+        return JsonSpan(*row) if row is not None else None
 
     def entries(self, parent: JsonSpan) -> Iterator[tuple[JsonSpan, JsonSpan]]:
         """Iterate object key/value tokens without decoding even a giant key."""
