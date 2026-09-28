@@ -115,6 +115,13 @@ existing product files, assign library access or expose a new public object API.
   is harmless, pending intent becomes failed and ready intent is released. This
   does not fail the shared byte object or another intake. Later reconciliation
   cannot revive the abandoned operation, even if its ambiguous PUT succeeded.
+- `StorageWork.resource` reserves finite teardown ownership before opening a
+  provider body. Its close waits for the shared worker pool without the ordinary
+  admission cap/deadline; an overloaded pool must not release a byte lease while
+  leaving that body open. The reservation is not a permanently occupied worker,
+  so single-worker streaming still works. Resource admission stays bounded (16
+  by default), and pool shutdown waits for these owners. Repeated cancellation
+  drains acquisition/discard/close before capacity or leases are released.
 - Last-reference retirement lasts 30 days. Reattachment and deletion serialize
   on the object row; process-owned reader/materialization leases also prevent
   collection. Deletion claims block new attachments. Failed deletion keeps its

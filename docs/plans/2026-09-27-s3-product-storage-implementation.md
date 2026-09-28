@@ -142,6 +142,18 @@ SQLite/PostgreSQL × local/deterministic-S3 tests cover exact reads after deleti
 
 ### Phase 4 — Authorized reads independent of permanent local sources
 
+**Whole-object server response primitive implemented, domain route cutover pending:**
+`content/core/managed_byte_response.py` accepts a freshly authorized resource
+snapshot, after its SQL session is closed. It serves whole/single/suffix/open-ended
+GET/HEAD, revision-bound validators and safe 416 responses with private/no-store
+and identity encoding. HEAD/304 open no provider body; GET uses one contiguous
+stream and 64 KiB chunks without materialization or cold hashing. Actual ASGI
+fixtures cover disconnect, truncated/extra bytes, failed sends, AnyIO/repeated
+cancellation, revocation and pool-size-one session release. Managed streams now
+reserve finite teardown ownership before opening, so saturation or a foreground
+queue deadline cannot skip body close. This is not PDF/audio product-route,
+native-player, Cloudflare or full reader acceptance.
+
 - [ ] Resolve an authorized DB content/publication snapshot, close the session, then perform storage/file work. Recheck the publication where activation/derived writes require it.
 - [ ] Update Reading, Comic, PDF, and Audiobook providers/read services to consume storage-backed content/resource references instead of discovering files by path. Preserve exact active artifact/document revision checks.
 - [ ] Read the requested EPUB member and necessary shared package data through the exact published receipt/offset mapping. First opens/resumes/jumps stay exact. Only a real move to the next logical chapter in the same active reading flow/revision may enable a small adjacent batch on a foreground cache miss; serve hits without forcing more reads. Retain extra members compressed within optional admission limits, and decode/check each before its eventual delivery. Oversized required chapters fall back to an individual bounded read, not a speculative-budget error. Reuse canonical projection plus existing fragment checks; personal overlays stay outside shared content. Do not re-hash the whole gzip, import a native seek index, or read every article for this normal path. Missing maps/objects fail explicitly; no request-time full-index rebuild, reparse, or whole-book hydration.

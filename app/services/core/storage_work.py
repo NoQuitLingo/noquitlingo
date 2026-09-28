@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from functools import partial
 import logging
 from typing import TypeVar
@@ -39,8 +40,9 @@ class StorageWork:
         workers: int = 4,
         queued: int = 8,
         queue_timeout: float = 5.0,
+        owned_resources: int = 16,
     ) -> None:
-        if workers < 1 or queued < 0 or queue_timeout <= 0:
+        if workers < 1 or queued < 0 or queue_timeout <= 0 or owned_resources < 1:
             raise ValueError("Invalid storage work limits")
         self._pool = ThreadPoolExecutor(
             max_workers=workers, thread_name_prefix="managed-storage"
@@ -49,6 +51,8 @@ class StorageWork:
         self._limit = workers + queued
         self._queue_timeout = queue_timeout
         self._admitted = 0
+        self._resource_limit = owned_resources
+        self._resources = 0
         self._closed = False
         self._idle = asyncio.Event()
         self._idle.set()
@@ -102,7 +106,49 @@ class StorageWork:
             if acquired:
                 self._slots.release()
             self._admitted -= 1
-            if self._admitted == 0:
+            if self._admitted == 0 and self._resources == 0:
+                self._idle.set()
+
+    async def _close_owned(self, close, value):
+        # Capacity was reserved before acquisition, not when teardown started.
+        # Share the finite worker pool, but no ordinary queue cap/deadline may
+        # discard a close. FIFO semaphore wait prevents new work bypassing it.
+        async with self._slots:
+            await asyncio.get_running_loop().run_in_executor(self._pool, close, value)
+
+    @asynccontextmanager
+    async def resource(self, acquire, *args, close, **kwargs):
+        """Bound accepted resources and guarantee close admission for each one.
+
+        This reservation does not occupy a worker for the resource's lifetime:
+        even a single-worker runtime can read and close a streamed body. At most
+        ``owned_resources`` teardown waits can bypass normal queue admission.
+        Shutdown waits for every owner, including idle bodies awaiting consumers.
+        The caller must drain issued operations before exiting this scope.
+        """
+        if self._closed:
+            raise S3StorageError("storage.closed")
+        if self._resources >= self._resource_limit:
+            raise S3StorageError("storage.busy", retryable=True)
+        self._resources += 1
+        self._idle.clear()
+        try:
+            value = await self.run(acquire, *args, discard=close, **kwargs)
+            try:
+                yield value
+            finally:
+                cleanup = asyncio.create_task(self._close_owned(close, value))
+                try:
+                    await asyncio.shield(cleanup)
+                except asyncio.CancelledError:
+                    try:
+                        await drain_task(cleanup)
+                    except Exception:
+                        pass
+                    raise
+        finally:
+            self._resources -= 1
+            if self._admitted == 0 and self._resources == 0:
                 self._idle.set()
 
     async def _stop(self) -> None:

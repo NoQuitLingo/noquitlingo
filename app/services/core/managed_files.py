@@ -484,17 +484,14 @@ class ManagedFiles:
         self, object_id: str, *, start: int | None = None, end: int | None = None
     ):
         async with self.lease(object_id) as receipt:
-            stream = await self.work.run(
+            async with self.work.resource(
                 self.storage.open_read,
                 receipt,
                 start=start,
                 end=end,
-                discard=lambda value: value.close(),
-            )
-            try:
+                close=lambda value: value.close(),
+            ) as stream:
                 yield _AsyncStream(self.work, stream, receipt)
-            finally:
-                await self.work.run(stream.close)
 
     async def read_range(self, object_id: str, *, start: int, end: int) -> bytes:
         async with self.lease(object_id) as receipt:
