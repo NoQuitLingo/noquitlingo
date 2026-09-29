@@ -16,6 +16,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.config import Settings
 from app.core.datetime_utils import utc_now
 from app.db.pragmas import install_sqlite_pragmas
+from app.models.content.audiobook_orm import AudiobookPreparedTranscript
+from app.models.content.audiobook_transcript_orm import (
+    AudiobookTranscriptDocument,
+    AudiobookTranscriptSelection,
+    AudiobookTranscriptStagingPart,
+)
 from app.models.content.content_orm import (
     ContentIndexState,
     ContentSource,
@@ -96,6 +102,10 @@ async def audio(library_database, request, tmp_path, monkeypatch):
             ContentPublication,
             ContentPublicationResource,
             ContentPublicationUnit,
+            AudiobookTranscriptDocument,
+            AudiobookPreparedTranscript,
+            AudiobookTranscriptSelection,
+            AudiobookTranscriptStagingPart,
         ):
             await connection.run_sync(model.__table__.create)
     root = tmp_path / "content"
@@ -246,6 +256,45 @@ async def entries(audio):
 
 
 @pytest.mark.asyncio
+async def test_explicit_reimport_rebuilds_an_older_managed_import_contract(audio):
+    from app.services.content.audiobook.audiobook_import import (
+        audiobook_import_build_fingerprint,
+    )
+
+    first = await audio.ready(await audio.receive())
+    async with audio.sessions() as db:
+        asset = await db.get(ContentUploadAsset, first.asset_id)
+        assert not await audio.module._managed_audiobook_rebuild_needed(db, asset)
+        active = await db.scalar(
+            select(ContentPublication).where(ContentPublication.state == "active")
+        )
+        active.build_fingerprint = (
+            "f" * 64
+        )  # Previous import contract, not a missing object.
+        unit_ids = list(await db.scalars(select(SourceItemUnit.id)))
+        await db.flush()
+        assert await audio.module._managed_audiobook_rebuild_needed(db, asset)
+        await db.commit()
+    second = await audio.ready(await audio.receive("bob"), "bob")
+    assert (second.asset_id, second.source_item_id, second.item_id) == (
+        first.asset_id,
+        first.source_item_id,
+        first.item_id,
+    )
+    async with audio.sessions() as db:
+        asset = await db.get(ContentUploadAsset, first.asset_id)
+        assert not await audio.module._managed_audiobook_rebuild_needed(db, asset)
+        active = await db.scalar(
+            select(ContentPublication).where(ContentPublication.state == "active")
+        )
+        assert active.build_fingerprint == audiobook_import_build_fingerprint(
+            asset.sha256
+        )
+        assert list(await db.scalars(select(SourceItemUnit.id))) == unit_ids
+    assert await entries(audio) == {"alice": "active", "bob": "active"}
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("kind", ["file", "zip"])
 async def test_received_components_survive_all_input_removal_and_completed_replay(
     audio, tmp_path, kind, monkeypatch
@@ -284,6 +333,22 @@ async def test_received_components_survive_all_input_removal_and_completed_repla
         assert [u.title for u in units] == (["1"] if kind == "file" else ["1", "2"])
         for unit in units:
             assert unit.detail_json["package_fingerprint"] == asset.sha256
+            assert unit.detail_json["normalized_transcript_version"] == 1
+        imported_id = units[0].detail_json["imported_transcript_publication_id"]
+        if kind == "zip":
+            transcript = await db.get(AudiobookPreparedTranscript, imported_id)
+            assert transcript.source_revision == asset.sha256
+            document = await db.get(AudiobookTranscriptDocument, transcript.document_id)
+            assert "An imported sentence." in document.content_json
+            assert units[1].detail_json["imported_transcript_publication_id"] is None
+        else:
+            assert imported_id is None
+        assert (
+            await db.scalar(
+                select(func.count()).select_from(AudiobookTranscriptStagingPart)
+            )
+            == 0
+        )
         with pytest.raises(ContentPublicationError):
             await resolve_content_resource(
                 db, user_id="bob", item_id=item.id, source_id=units[0].source_id

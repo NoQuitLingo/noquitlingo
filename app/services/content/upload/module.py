@@ -83,6 +83,7 @@ from app.services.content.audiobook.audiobook_content_indexer import (
 )
 from app.services.content.audiobook.audiobook_import import (
     activate_managed_audiobook_index,
+    audiobook_import_build_fingerprint,
     build_audiobook_import_candidate,
     publish_audiobook_candidate,
 )
@@ -2762,13 +2763,21 @@ class ContentUploadModule:
     async def _managed_audiobook_rebuild_needed(self, db, asset) -> bool:
         if self._files is None or asset.status != "ready":
             return False
-        publication = await db.scalar(
-            select(ContentPublication.id).where(
-                ContentPublication.source_item_id == asset.source_item_id,
-                ContentPublication.state == "active",
+        publication = (
+            await db.execute(
+                select(
+                    ContentPublication.id, ContentPublication.build_fingerprint
+                ).where(
+                    ContentPublication.source_item_id == asset.source_item_id,
+                    ContentPublication.state == "active",
+                )
             )
-        )
-        if publication is None:
+        ).one_or_none()
+        if (
+            publication is None
+            or publication.build_fingerprint
+            != audiobook_import_build_fingerprint(asset.sha256)
+        ):
             return True
         return bool(
             await db.scalar(
@@ -2778,7 +2787,7 @@ class ContentUploadModule:
                     ManagedObject.id == ContentPublicationResource.object_id,
                 )
                 .where(
-                    ContentPublicationResource.publication_id == publication,
+                    ContentPublicationResource.publication_id == publication.id,
                     ManagedObject.state.not_in(("ready", "retired")),
                 )
                 .limit(1)

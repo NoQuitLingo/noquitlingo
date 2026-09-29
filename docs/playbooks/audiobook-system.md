@@ -75,6 +75,15 @@ explicitly distinguished from supplied bytes in package-size evidence. Worker
 metadata is bounded to 8 MiB for the existing 2,048-media/4,096-track limits;
 private component paths/hashes are not public API fields.
 
+Managed import build 2 also normalizes each supplied subtitle in a separately
+admitted native workspace, one sidecar at a time, and publishes its canonical text
+through bounded SQL transport. Contextual chapter publications and fixed imported
+defaults commit with item activation; M4B chapters share one document, not one
+normalized copy each. This does not initialize or reset account selections.
+Explicit reimport can rebuild an older import contract without changing accepted
+package or unit identities. Failed activation may leave an unreferenced immutable
+document, but cannot expose a partial chapter default or Library Entry.
+
 The shared component owner verifies receipts before the complete publication can
 activate. Item-locked SQL activation preserves local track/source IDs, rejects
 unreviewed ordinal/recording/clipping changes, and commits with typed maps and
@@ -217,7 +226,7 @@ silently replace it. These references are not membership grants.
 The schema conversion preserves legacy publication IDs, revisions, paths and
 timestamps. It reads no subtitle files and invents no selected transcript from
 history. Downgrade refuses normalized documents, selections and identities not
-representable in the old schema. Import/ASR callers, authorized selection APIs,
+representable in the old schema. ASR callers, authorized selection APIs,
 managed bundle integration and legacy data conversion remain separate gates;
 the schema does not itself retire generated-file authority.
 
@@ -245,8 +254,8 @@ sessions never span file work; exact replays converge, conflicting parts fail,
 and final database-side document assembly and part removal commit together.
 Cancellation drains file/SQL cleanup; an ambiguous commit never deletes a shared
 immutable document. Existing domain operation owners must serialize the key and
-use targeted cleanup/replay on recovery; runtime callers/reconciliation are not
-yet connected. Staging rows grant no read access and add no upload retry queue.
+use targeted cleanup/replay on recovery. Managed imports now call this transport;
+terminal orphan/startup reconciliation remains incomplete. Staging rows grant no read access and add no upload retry queue.
 This bounds application hydration, not native database TEXT aggregation or total
 import concurrency; those still require deployment qualification. Loading the
 complete temporary JSON in the parent would defeat this boundary.
@@ -286,7 +295,7 @@ both retain schema defaults and recording-absolute timings. Shared low-level JSO
 scanning/emission lives in `content/core/canonical_json_stream.py`, also used by
 EPUB without changing its codec or errors. The caller must admit directory
 metadata and output disk, run this work off-loop, recheck access and own the final
-response teardown. Import publication and HTTP cutover remain separate gates.
+response teardown. HTTP cutover remains a separate gate.
 
 ### Existing RSS publication owner
 

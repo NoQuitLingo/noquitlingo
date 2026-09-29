@@ -29,6 +29,12 @@ from app.services.content.audiobook.audiobook_identity import (
     build_audiobook_source_id,
     build_local_audiobook_track_id,
 )
+from app.services.content.audiobook.normalized_transcripts import (
+    TranscriptDocumentReference,
+    TranscriptIdentity,
+    publish_normalized_transcript,
+)
+from app.services.content.audiobook.transcript_import import publish_imported_transcript
 from app.services.content.audiobook.delivery_manifest import (
     AudiobookDeliveryComponent,
     AudiobookDeliveryManifest,
@@ -44,7 +50,7 @@ from app.services.content_providers.audiobook_provider import (
 )
 from app.services.content_providers.epub.artifact_codec import canonical_json_bytes
 
-AUDIOBOOK_IMPORT_BUILD_VERSION = 1
+AUDIOBOOK_IMPORT_BUILD_VERSION = 2
 AUDIOBOOK_MANIFEST_NAME = "resources.json"
 AUDIOBOOK_MANIFEST_MAX_BYTES = 8 * 1024 * 1024
 
@@ -68,6 +74,18 @@ class AudiobookImportSummary:
 class PublishedAudiobookCandidate:
     manifest: AudiobookDeliveryManifest
     spec: ContentPublicationSpec
+    transcripts: tuple[tuple[str, TranscriptDocumentReference], ...] = ()
+
+
+def audiobook_import_build_fingerprint(package_fingerprint: str) -> str:
+    return hashlib.sha256(
+        canonical_json_bytes(
+            {
+                "package": package_fingerprint,
+                "import_version": AUDIOBOOK_IMPORT_BUILD_VERSION,
+            }
+        )
+    ).hexdigest()
 
 
 def _read_directory(path, digest, size):
@@ -128,14 +146,7 @@ def build_audiobook_import_candidate(
         manifest = AudiobookDeliveryManifest(
             book_id=book_id,
             fingerprint=package.fingerprint,
-            build_fingerprint=hashlib.sha256(
-                canonical_json_bytes(
-                    {
-                        "package": package.fingerprint,
-                        "import_version": AUDIOBOOK_IMPORT_BUILD_VERSION,
-                    }
-                )
-            ).hexdigest(),
+            build_fingerprint=audiobook_import_build_fingerprint(package.fingerprint),
             title=package.title,
             author=package.author,
             narrator=package.narrator,
@@ -208,6 +219,7 @@ async def publish_audiobook_candidate(
             load_audiobook_import_candidate, work_dir, summary
         )
         resources = []
+        transcripts = []
         for component in manifest.components:
             path = await files.work.run(_component_path, work_dir, component.key)
             object_id = await publish(
@@ -217,6 +229,15 @@ async def publish_audiobook_candidate(
                 component.sha256,
                 component.size_bytes,
             )
+            if component.kind == "subtitle":
+                document = await publish_imported_transcript(
+                    files,
+                    session_factory,
+                    operation_key=operation_key,
+                    source=path,
+                    component=component,
+                )
+                transcripts.append((component.key, document))
             role = {
                 "audio": "audio",
                 "subtitle": "subtitle",
@@ -274,7 +295,7 @@ async def publish_audiobook_candidate(
                 for track in manifest.tracks
             ),
         )
-        yield PublishedAudiobookCandidate(manifest, spec)
+        yield PublishedAudiobookCandidate(manifest, spec, tuple(transcripts))
 
 
 async def activate_managed_audiobook_index(
@@ -308,6 +329,13 @@ async def activate_managed_audiobook_index(
     if active and set(active) != {track.index for track in manifest.tracks}:
         raise ContentPublicationError("content.unit_identity_changed")
     components = {component.key: component for component in manifest.components}
+    transcripts = dict(candidate.transcripts)
+    if len(transcripts) != len(candidate.transcripts) or set(transcripts) != {
+        component.key
+        for component in manifest.components
+        if component.kind == "subtitle"
+    }:
+        raise ContentPublicationError("content.incomplete_publication")
     capabilities = build_audiobook_capabilities()
     previous_units = {unit.unit_index: unit for unit in existing}
     for track in manifest.tracks:
@@ -326,6 +354,20 @@ async def activate_managed_audiobook_index(
             )
         ):
             raise ContentPublicationError("content.unit_identity_changed")
+        imported_transcript = (
+            await publish_normalized_transcript(
+                db,
+                identity=TranscriptIdentity(
+                    manifest.book_id,
+                    build_local_audiobook_track_id(manifest.book_id, track.index),
+                    manifest.fingerprint,
+                ),
+                language="und",
+                document=transcripts[track.subtitle_path],
+            )
+            if track.subtitle_path is not None
+            else None
+        )
         end = track.end_time if track.end_time is not None else media.duration
         await upsert_source_item_unit(
             db,
@@ -352,6 +394,12 @@ async def activate_managed_audiobook_index(
                     "start_time": track.start_time,
                     "end_time": track.end_time,
                     "has_subtitles": track.subtitle_path is not None,
+                    "normalized_transcript_version": 1,
+                    "imported_transcript_publication_id": (
+                        imported_transcript.id
+                        if imported_transcript is not None
+                        else None
+                    ),
                     "availability": "available",
                     "package_fingerprint": manifest.fingerprint,
                     "media_sha256": media.sha256,

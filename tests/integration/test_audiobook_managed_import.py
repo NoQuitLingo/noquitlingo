@@ -6,10 +6,17 @@ from datetime import timedelta
 import shutil
 
 import pytest
+import pytest_asyncio
 from sqlalchemy import func, select
 
 from app.core.datetime_utils import utc_now
 from app.db.pragmas import begin_sqlite_write
+from app.models.content.audiobook_orm import AudiobookPreparedTranscript
+from app.models.content.audiobook_transcript_orm import (
+    AudiobookTranscriptDocument,
+    AudiobookTranscriptSelection,
+    AudiobookTranscriptStagingPart,
+)
 from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
 from app.models.content.content_publication_orm import ContentPublication
 from app.models.content.library_entry_orm import LibraryEntry
@@ -24,11 +31,15 @@ from app.services.content.core.content_publications import (
     withdraw_content_entry,
 )
 from app.services.core.managed_storage import StorageError
+from app.services.core.storage_materialization import DiskBudget
+from app.services.core.storage_workspace import StorageWorkspaces
 from app.services.content.upload.audiobook_validation import (
     AudiobookPackageFile,
     validate_audiobook_package,
 )
-from tests.integration.test_content_publications import publications  # noqa: F401
+from tests.integration.test_content_publications import (
+    publications as base_publications,  # noqa: F401
+)
 from tests.integration.test_library_entries import library_database  # noqa: F401
 from tests.test_audiobook_import import validate_input
 from tests.test_audiobook_import_media import generated_audio
@@ -36,16 +47,44 @@ from tests.test_audiobook_import_media import generated_audio
 pytestmark = pytest.mark.integration
 
 
+@pytest_asyncio.fixture(loop_scope="function")
+async def publications(base_publications, tmp_path):
+    files, sessions, _, _ = base_publications
+    async with sessions.kw["bind"].begin() as connection:
+        for model in (
+            AudiobookTranscriptDocument,
+            AudiobookPreparedTranscript,
+            AudiobookTranscriptSelection,
+            AudiobookTranscriptStagingPart,
+        ):
+            await connection.run_sync(model.__table__.create)
+    scratch = tmp_path / "transcript-work"
+    scratch.mkdir()
+    budget = DiskBudget(scratch, total_bytes=512 * 1024**2, min_free_bytes=0)
+    files.workspaces = StorageWorkspaces(scratch / "preparation", budget, files.work)
+    yield base_publications
+    assert budget.used_bytes == 0
+
+
 async def candidate_input(publications, tmp_path, kind="folder"):
     files, sessions, ids, _ = publications
-    if kind == "m4b":
+    if kind in {"m4b", "m4b-subtitle"}:
         source = await files.work.run(generated_audio, tmp_path, "m4b")
+        inputs = [AudiobookPackageFile(source.name, str(source), source.stat().st_size)]
+        if kind == "m4b-subtitle":
+            sidecar = source.with_suffix(".srt")
+            sidecar.write_bytes(
+                b"1\n00:00:00,000 --> 00:00:00,750\nOne recording transcript.\n"
+            )
+            inputs.append(
+                AudiobookPackageFile(sidecar.name, str(sidecar), sidecar.stat().st_size)
+            )
         work = tmp_path / "work"
         work.mkdir()
         result = await files.work.run(
             validate_audiobook_package,
-            [AudiobookPackageFile(source.name, str(source), source.stat().st_size)],
-            input_kind="file",
+            inputs,
+            input_kind="folder" if kind == "m4b-subtitle" else "file",
             original_name="Chapters",
             work_dir=str(work),
             max_bytes=32 * 1024 * 1024,
@@ -121,7 +160,7 @@ async def activate(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("kind", ["file", "folder", "zip", "m4b"])
+@pytest.mark.parametrize("kind", ["file", "folder", "zip", "m4b", "m4b-subtitle"])
 async def test_original_audio_subtitles_cover_and_metadata_survive_temporary_input_removal(
     publications, tmp_path, monkeypatch, kind
 ):
@@ -156,10 +195,11 @@ async def test_original_audio_subtitles_cover_and_metadata_survive_temporary_inp
         shutil.rmtree(tmp_path / "inputs")
     (tmp_path / "package.zip").unlink(missing_ok=True)
     (tmp_path / "fixture.m4b").unlink(missing_ok=True)
-    if kind == "m4b":
+    (tmp_path / "fixture.srt").unlink(missing_ok=True)
+    if kind in {"m4b", "m4b-subtitle"}:
         assert len(spec.units) == 2
         assert len({unit.resource_key for unit in spec.units}) == 1
-        assert len(expected) == 1  # one audio object, not one per logical chapter
+        assert len(expected) == (2 if kind == "m4b-subtitle" else 1)
     async with sessions() as db:
         units = list(
             await db.scalars(
@@ -178,6 +218,56 @@ async def test_original_audio_subtitles_cover_and_metadata_survive_temporary_inp
         assert (
             await db.scalar(select(func.count()).select_from(ManagedObject))
             == len(expected) + 1
+        )
+        imported_ids = []
+        for unit, track in zip(units, manifest.tracks, strict=True):
+            assert unit.detail_json["normalized_transcript_version"] == 1
+            publication = unit.detail_json["imported_transcript_publication_id"]
+            if track.subtitle_path is None:
+                assert publication is None
+                continue
+            imported_ids.append(publication)
+            transcript = await db.get(AudiobookPreparedTranscript, publication)
+            assert (
+                transcript.book_id,
+                transcript.track_id,
+                transcript.source_revision,
+                transcript.language,
+            ) == (
+                manifest.book_id,
+                unit.detail_json["track_id"],
+                summary.fingerprint,
+                "und",
+            )
+            document = await db.get(AudiobookTranscriptDocument, transcript.document_id)
+            assert transcript.storage_key is None
+            assert transcript.transcript_revision == document.id
+            assert document.segment_count == transcript.segment_count == 1
+            assert (
+                "One recording transcript."
+                if kind == "m4b-subtitle"
+                else "An imported sentence."
+            ) in document.content_json
+        assert len(imported_ids) == (
+            2 if kind == "m4b-subtitle" else 1 if kind in {"folder", "zip"} else 0
+        )
+        assert await db.scalar(
+            select(func.count()).select_from(AudiobookTranscriptDocument)
+        ) == bool(imported_ids)
+        assert await db.scalar(
+            select(func.count()).select_from(AudiobookPreparedTranscript)
+        ) == len(imported_ids)
+        assert (
+            await db.scalar(
+                select(func.count()).select_from(AudiobookTranscriptSelection)
+            )
+            == 0
+        )
+        assert (
+            await db.scalar(
+                select(func.count()).select_from(AudiobookTranscriptStagingPart)
+            )
+            == 0
         )
         with pytest.raises(ContentPublicationError):
             await resolve_content_resource(
@@ -241,6 +331,87 @@ async def test_index_and_library_entry_rollback_with_failed_activation(
         )
         assert await db.scalar(select(func.count()).select_from(LibraryEntry)) == 0
         assert set(await db.scalars(select(ManagedObject.state))) == {"retired"}
+        # Complete immutable text may remain after failed activation, but no
+        # contextual publication/default/choice or entry becomes visible.
+        assert (
+            await db.scalar(
+                select(func.count()).select_from(AudiobookTranscriptDocument)
+            )
+            == 1
+        )
+        assert (
+            await db.scalar(
+                select(func.count()).select_from(AudiobookPreparedTranscript)
+            )
+            == 0
+        )
+        assert (
+            await db.scalar(
+                select(func.count()).select_from(AudiobookTranscriptSelection)
+            )
+            == 0
+        )
+        assert (
+            await db.scalar(
+                select(func.count()).select_from(AudiobookTranscriptStagingPart)
+            )
+            == 0
+        )
+
+
+@pytest.mark.asyncio
+async def test_missing_normalized_original_cannot_activate_an_incomplete_book(
+    publications, tmp_path
+):
+    _, sessions, ids, _ = publications
+    work, summary = await candidate_input(publications, tmp_path)
+    async with publish_scope(publications, work, summary) as candidate:
+        with pytest.raises(
+            ContentPublicationError, match="content.incomplete_publication"
+        ):
+            await activate(sessions, ids[1], replace(candidate, transcripts=()))
+    async with sessions() as db:
+        assert (await db.get(SourceItem, ids[1])).status == "processing"
+        assert (
+            await db.scalar(select(func.count()).select_from(ContentPublication)) == 0
+        )
+        assert await db.scalar(select(func.count()).select_from(LibraryEntry)) == 0
+        assert (
+            await db.scalar(
+                select(func.count()).select_from(AudiobookPreparedTranscript)
+            )
+            == 0
+        )
+
+
+@pytest.mark.asyncio
+async def test_normalization_failure_retires_prepared_objects_without_activation(
+    publications, tmp_path, monkeypatch
+):
+    _, sessions, ids, _ = publications
+    work, summary = await candidate_input(publications, tmp_path)
+
+    async def fail(*args, **kwargs):
+        assert sessions.kw["bind"].pool.checkedout() == 0
+        raise OSError("injected normalization failure")
+
+    monkeypatch.setattr(importer, "publish_imported_transcript", fail)
+    with pytest.raises(OSError, match="injected normalization failure"):
+        async with publish_scope(publications, work, summary):
+            pytest.fail("an incomplete normalized candidate became available")
+    async with sessions() as db:
+        assert (await db.get(SourceItem, ids[1])).status == "processing"
+        assert set(await db.scalars(select(ManagedObject.state))) == {"retired"}
+        assert (
+            await db.scalar(select(func.count()).select_from(ContentPublication)) == 0
+        )
+        assert await db.scalar(select(func.count()).select_from(LibraryEntry)) == 0
+        assert (
+            await db.scalar(
+                select(func.count()).select_from(AudiobookTranscriptDocument)
+            )
+            == 0
+        )
 
 
 @pytest.mark.asyncio

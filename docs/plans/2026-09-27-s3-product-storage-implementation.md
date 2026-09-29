@@ -467,9 +467,14 @@ provider output. `1bd4e7f9c2a3` / Desktop 19 adds operation-owned SQL transport
 parts; file publication uses bounded short-session writes and atomic database-side
 assembly, without hydrating the whole document in Python. Exact replay, duplicate
 convergence and cancellation cleanup are covered; database-native aggregation and
-import concurrency still need qualification. Domain-operation reconciliation,
-request admission/lifetime wiring, import/ASR integration, authorized selection
-APIs, managed bundle routes and historical conversion remain acceptance gates.
+import concurrency still need qualification. Managed import build 2 now prepares
+one original sidecar at a time and atomically binds normalized chapter publications
+and fixed imported defaults with activation. M4B chapter publications share text;
+account selections are neither inferred nor reset. Explicit reimport rebuilds an
+older import contract while retaining package and unit identities. Domain-operation
+reconciliation, request admission/lifetime wiring, ASR integration, authorized
+selection APIs, managed bundle routes and historical conversion remain acceptance
+gates.
 
 - [ ] Replace audiobook generated-SRT/path authority with immutable normalized database publications. Retain domain jobs/leases, language, source evidence, and transcript revision; keep text out of shelf/list queries.
 - [ ] Normalize retained imported subtitle originals into application transcripts without changing their selected semantics/timings. Create exports on demand; do not keep a second generated-file source of truth.
