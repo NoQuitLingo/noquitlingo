@@ -57,7 +57,7 @@ async def test_get_player_content_dispatch_and_invalid_source(monkeypatch):
             "metadata": {"user_id": user_id},
         }
 
-    async def fake_audiobook(book_id, track_index, user_id, db):
+    async def fake_audiobook(book_id, track_index, user_id, db, **kwargs):
         return {"kind": "audiobook", "book_id": book_id, "track_index": track_index}
 
     monkeypatch.setattr(router, "_get_podcast_player_content", fake_podcast)

@@ -471,10 +471,15 @@ import concurrency still need qualification. Managed import build 2 now prepares
 one original sidecar at a time and atomically binds normalized chapter publications
 and fixed imported defaults with activation. M4B chapter publications share text;
 account selections are neither inferred nor reset. Explicit reimport rebuilds an
-older import contract while retaining package and unit identities. Domain-operation
-reconciliation, request admission/lifetime wiring, ASR integration, authorized
-selection APIs, managed bundle routes and historical conversion remain acceptance
-gates.
+older import contract while retaining package and unit identities. Both managed
+bundle routes now use SQL-only admission/default selection and request-owned file
+projection, retaining private progress and choices. Exact membership, unit,
+publication and choice are rechecked before headers; disconnect/cancellation and
+maximum-directory/dense-cue/giant-text tests cover both SQL and storage adapters.
+Status reads no subtitle files. Managed ASR currently fails safely instead of
+falling through to the legacy writer. Domain-operation reconciliation, ASR wiring,
+explicit selection APIs, historical conversion and real-client/provider load
+qualification remain acceptance gates.
 
 - [ ] Replace audiobook generated-SRT/path authority with immutable normalized database publications. Retain domain jobs/leases, language, source evidence, and transcript revision; keep text out of shelf/list queries.
 - [ ] Normalize retained imported subtitle originals into application transcripts without changing their selected semantics/timings. Create exports on demand; do not keep a second generated-file source of truth.

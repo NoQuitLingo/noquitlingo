@@ -33,7 +33,8 @@ from app.services.content.core.content_publications import (
     ContentResourceRead,
     resolve_content_resource,
 )
-from app.services.content.core.managed_resource_read import read_resource_bytes
+from app.services.content.core.managed_resource_read import write_resource
+from app.services.content.core.reader_sql_snapshot import discard_reader_failure_frames
 from app.services.core.managed_files import ManagedFiles
 from app.services.core.managed_storage import StorageError
 from app.services.core.observability import ApplicationError
@@ -209,7 +210,31 @@ async def resolve_audiobook_media(
     return AudiobookMediaRead(book_id, track_index, directory, media, cover)
 
 
-def _check_manifest(encoded, read):
+DIRECTORY_MODEL_RAM = 48 * 1024**2
+
+
+def directory_memory_charge(size: int) -> int:
+    # Existing bounded controls only: 4096 Unicode titles / 2048 audio / 4096
+    # subtitles. The maximal decode + bundle controls regression peaks <30 MiB.
+    # Include scanner/model/encode headroom; small books use a smaller charge.
+    return min(DIRECTORY_MODEL_RAM, 4 * 1024**2 + 24 * size)
+
+
+def load_audiobook_directory(path, read) -> AudiobookDeliveryManifest:
+    """Blocking, separately admitted control-model decode from a verified spool."""
+    with path.open("rb") as source:
+        encoded = source.read(AUDIOBOOK_MANIFEST_MAX_BYTES + 1)
+    if len(encoded) != read.directory.object_size:
+        raise StorageError("storage.integrity_failed")
+    return decode_audiobook_directory(encoded, read)
+
+
+def _validate_directory_file(path, read) -> None:
+    # Do not retain the complete model in the worker Future beyond its charge.
+    load_audiobook_directory(path, read)
+
+
+def decode_audiobook_directory(encoded, read) -> AudiobookDeliveryManifest:
     try:
         if hashlib.sha256(encoded).hexdigest() != read.directory.object_sha256:
             raise ValueError("Invalid directory receipt")
@@ -234,6 +259,7 @@ def _check_manifest(encoded, read):
                 raise ValueError("Invalid component binding")
     except (ValidationError, ValueError, KeyError, IndexError, TypeError):
         raise audiobook_media_error("content.resource.integrity.failed", 502) from None
+    return manifest
 
 
 async def validate_media_access(
@@ -241,20 +267,28 @@ async def validate_media_access(
 ) -> None:
     """Check capability availability from immutable metadata, not audio paths.
 
-    Keep directory decode/model memory charged through the request's exit stack.
-    No managed audio or cover bytes are opened by capability creation.
+    Spool only bounded controls; the largest supported directory must not exceed
+    RAM admission merely because encoded bytes and models overlap. No model
+    survives this phase, and no audio or cover bytes are opened. ``stack`` remains
+    the existing route lifetime seam but there is no decoded payload to retain.
     """
     require_audiobook_files(files)
     try:
-        async with AsyncExitStack() as owned:
-            owned.enter_context(
-                files.read_cache.reserve(12 * read.directory.object_size + 128 * 1024)
+        if files.workspaces is None:
+            raise StorageError("storage.workspace_unconfigured")
+        async with files.workspaces.acquire(read.directory.object_size) as raw:
+            path = raw.root / "directory.json"
+            await write_resource(
+                files, read.directory, path, maximum=AUDIOBOOK_MANIFEST_MAX_BYTES
             )
-            async with read_resource_bytes(
-                files, read.directory, maximum=AUDIOBOOK_MANIFEST_MAX_BYTES
-            ) as encoded:
-                await files.work.run(_check_manifest, encoded, read)
-            stack.push_async_callback(owned.pop_all().aclose)
+            with files.read_cache.reserve(
+                directory_memory_charge(read.directory.object_size)
+            ):
+                try:
+                    await files.work.run(_validate_directory_file, path, read)
+                except BaseException as exc:
+                    discard_reader_failure_frames(exc)
+                    raise
     except ApplicationError:
         raise
     except Exception as exc:

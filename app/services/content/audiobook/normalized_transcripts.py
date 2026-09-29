@@ -257,6 +257,19 @@ async def selected_transcript(
     return publication
 
 
+async def get_normalized_transcript_publication(
+    db, *, publication_id: str, identity: TranscriptIdentity
+) -> NormalizedTranscriptPublication:
+    """Read one fixed domain default, never the latest publication or its text."""
+    row = (
+        await db.execute(_publication_query().where(Publication.id == publication_id))
+    ).one_or_none()
+    publication = _publication_snapshot(row)
+    if publication is None or publication.identity != identity:
+        raise TranscriptPublicationError("audiobook.transcript.incomplete_publication")
+    return publication
+
+
 async def _require_publication(db, publication):
     row = (
         await db.execute(_publication_query().where(Publication.id == publication.id))

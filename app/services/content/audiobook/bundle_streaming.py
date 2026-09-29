@@ -109,6 +109,7 @@ def write_audiobook_bundle(
     transcript: PreparedTranscriptFile | None,
     transcript_revision: str,
     maximum: int,
+    personal_state: dict | None = None,
 ) -> AudiobookBundleFile:
     """Validate and write a complete response before any bytes become observable.
 
@@ -126,6 +127,10 @@ def write_audiobook_bundle(
         else None,
         transcript_revision=transcript_revision,
     ).model_dump(mode="json")
+    if personal_state:
+        # The domain owner supplies a small account-only cursor snapshot. Never
+        # put this output in the immutable cross-account byte cache.
+        controls["metadata"].update(personal_state)
     created = False
     try:
         with destination.open("xb") as output:

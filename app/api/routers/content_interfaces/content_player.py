@@ -11,7 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
 from app.api.deps.auth import get_current_user_id
-from app.core.db import get_db
+from app.api.deps.content_runtime import get_managed_files
+from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
+from app.services.content.audiobook.managed_audiobook_bundle import (
+    audiobook_bundle_response,
+    resolve_audiobook_bundle,
+)
+from app.services.core.managed_files import ManagedFiles
+from app.services.core.observability import ApplicationError
 from app.services.content.core.content_service import content_service
 
 
@@ -31,6 +38,8 @@ async def get_player_content(
     track: int = 0,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    files: ManagedFiles | None = Depends(get_managed_files),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     """
     Get unified content bundle for audio player.
@@ -77,7 +86,9 @@ async def get_player_content(
             },
         )
     if source_type == "audiobook":
-        return await _get_audiobook_player_content(content_id, track, user_id, db)
+        return await _get_audiobook_player_content(
+            content_id, track, user_id, db, files=files, session_factory=session_factory
+        )
 
     raise HTTPException(
         status_code=400,
@@ -295,18 +306,27 @@ async def _get_audiobook_player_content(
     track_index: int,
     user_id: str,
     db: AsyncSession,
+    *,
+    files: ManagedFiles | None = None,
+    session_factory: AsyncSessionFactory | None = None,
 ):
     """Get audiobook content for unified player."""
     from app.models.orm import ContentProgressCursor
-    from app.services.content.audiobook.audiobook_access import (
-        require_local_audiobook_access,
-    )
     from app.services.content_providers.audiobook_provider import AudiobookProvider
 
     try:
-        await require_local_audiobook_access(
-            db, user_id=user_id, book_id=book_id, track_index=track_index
+        managed = await resolve_audiobook_bundle(
+            db,
+            user_id=user_id,
+            book_id=book_id,
+            track_index=track_index,
+            include_progress=True,
         )
+        if managed is not None:
+            await db.close()
+            return audiobook_bundle_response(
+                files, managed, session_factory=session_factory, user_id=user_id
+            )
         progress_stmt = select(ContentProgressCursor).where(
             ContentProgressCursor.user_id == user_id,
             ContentProgressCursor.source_type == "audiobook",
@@ -331,7 +351,13 @@ async def _get_audiobook_player_content(
         bundle.metadata = {**dict(bundle.metadata or {}), **personal_state}
         return bundle
     except FileNotFoundError:
-        raise HTTPException(status_code=404, detail="Audiobook not found") from None
+        raise HTTPException(
+            status_code=404,
+            detail="Audiobook not found",
+            headers={"Cache-Control": "private, no-store"},
+        ) from None
+    except ApplicationError:
+        raise
     except Exception:
         logger.exception("Audiobook player content failed")
         raise HTTPException(

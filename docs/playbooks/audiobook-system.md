@@ -109,9 +109,23 @@ HTTP tests cover input removal, exact ranges/validators, warm revocation, stale
 capabilities, pool-size-one separation and disconnected stream cleanup on both SQL
 engines and byte adapters.
 
-Unified bundle/transcript reads, managed ASR, normalized database transcript
-publications, live-provider/native-client qualification and operator migration
-remain implementation gates. Audio delivery stays server-owned in V1, including
+`managed_audiobook_bundle.py` now serves both the unified player and compatibility
+bundle route from normalized SQL documents. It initializes only the explicit
+imported default under the item-first lock, never resets a retained account choice,
+and snapshots personal progress separately from shared content. Directory/text
+transport and file-backed projection run without a checked-out SQL connection;
+exact publication, unit and selected transcript are re-admitted before headers.
+Output ownership survives final send, disconnect and repeated cancellation. No
+source audio, original/generated subtitle path or whole transcript is hydrated.
+Maximum-directory Python allocations have a separately admitted lane, also reused
+by capability creation; small books use a smaller charge. This is not whole-process
+RSS/load qualification. Private bundles ignore conditional validators.
+
+Managed transcript status is SQL-only and reflects the account choice or fixed
+imported default. Until the managed ASR owner is connected, transcription requests
+fail safely rather than dispatching a known managed recording to the legacy SRT
+writer. Managed ASR, historical normalized conversion, live-provider/native-client
+qualification and operator migration remain implementation gates. Audio delivery stays server-owned in V1, including
 when its durable bytes use S3.
 
 ## RSS Feed Lifecycle
@@ -226,8 +240,8 @@ silently replace it. These references are not membership grants.
 The schema conversion preserves legacy publication IDs, revisions, paths and
 timestamps. It reads no subtitle files and invents no selected transcript from
 history. Downgrade refuses normalized documents, selections and identities not
-representable in the old schema. ASR callers, authorized selection APIs,
-managed bundle integration and legacy data conversion remain separate gates;
+representable in the old schema. ASR callers, explicit authorized selection APIs
+and legacy data conversion remain separate gates;
 the schema does not itself retire generated-file authority.
 
 `subtitle_codec.py` now owns the pure imported/provider SRT/VTT/LRC parser.
@@ -295,7 +309,9 @@ both retain schema defaults and recording-absolute timings. Shared low-level JSO
 scanning/emission lives in `content/core/canonical_json_stream.py`, also used by
 EPUB without changing its codec or errors. The caller must admit directory
 metadata and output disk, run this work off-loop, recheck access and own the final
-response teardown. HTTP cutover remains a separate gate.
+response teardown. The managed bundle owner now supplies these boundaries for
+both existing bundle routes; RSS/historical conversion and managed ASR still need
+their own domain admission and publication wiring.
 
 ### Existing RSS publication owner
 

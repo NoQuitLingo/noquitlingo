@@ -72,7 +72,7 @@ def package():
 
 def test_bounded_directory_matches_exact_selected_audio_and_original_cover():
     encoded, read = package()
-    reader._check_manifest(encoded, read)
+    reader.decode_audiobook_directory(encoded, read)
     for item, role in (
         (read.directory, "resource_manifest"),
         (read.media, "audio"),
@@ -134,7 +134,7 @@ def test_capability_manifest_fails_closed_on_mismatched_package(mutation):
             ),
         )
     with pytest.raises(ApplicationError) as failure:
-        reader._check_manifest(encoded, read)
+        reader.decode_audiobook_directory(encoded, read)
     assert failure.value.status_code == 502
     assert failure.value.headers["Cache-Control"] == "private, no-store"
     assert "private.invalid" not in str(failure.value)

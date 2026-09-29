@@ -67,6 +67,10 @@ from app.services.content.audiobook.audiobook_identity import (
     is_rss_audiobook_book_id,
 )
 from app.services.content.audiobook import managed_audiobook_read
+from app.services.content.audiobook.managed_audiobook_bundle import (
+    audiobook_bundle_response,
+    resolve_audiobook_bundle,
+)
 from app.services.content.core.managed_byte_response import managed_byte_response
 from app.services.core.managed_files import ManagedFiles
 from app.services.content.audiobook.prepared_transcript_service import (
@@ -870,15 +874,19 @@ async def get_audiobook(
     track: int = Query(0, ge=0),
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    files: ManagedFiles | None = Depends(get_managed_files),
 ):
     """Get audiobook content with subtitle segments for an admitted indexed track."""
-    await _require_book_access(
-        session_factory=session_factory,
-        book_id=book_id,
-        user_id=user_id,
-        track=track,
-    )
     try:
+        account = _resolved_user_id(user_id)
+        async with open_async_session(session_factory) as db:
+            managed = await resolve_audiobook_bundle(
+                db, user_id=account, book_id=book_id, track_index=track
+            )
+        if managed is not None:
+            return audiobook_bundle_response(
+                files, managed, session_factory=session_factory, user_id=account
+            )
         bundle = await content_service.get_content(
             SourceType.AUDIOBOOK,
             book_id=book_id,
@@ -886,7 +894,9 @@ async def get_audiobook(
         )
         return bundle.model_dump()
     except FileNotFoundError:
-        raise HTTPException(404, "Audiobook not found") from None
+        raise HTTPException(
+            404, "Audiobook not found", headers={"Cache-Control": "private, no-store"}
+        ) from None
 
 
 def _audiobook_progress_payload(
@@ -1381,9 +1391,22 @@ async def get_audiobook_transcription(
         get_audiobook_transcription_service
     ),
 ):
-    await _require_book_access(
-        session_factory=session_factory, book_id=book_id, user_id=user_id, track=track
-    )
+    try:
+        async with open_async_session(session_factory) as db:
+            managed = await resolve_audiobook_bundle(
+                db, user_id=user_id, book_id=book_id, track_index=track
+            )
+    except FileNotFoundError:
+        raise HTTPException(
+            404,
+            "Audiobook track not found",
+            headers={"Cache-Control": "private, no-store"},
+        ) from None
+    if managed is not None:
+        selected = managed.selected or managed.default
+        return AudiobookTranscriptionStatusResponse(
+            subtitle_revision=selected.transcript_revision if selected else "missing"
+        )
     provider = get_audiobook_provider()
     try:
         target = await run_in_threadpool(
@@ -1419,9 +1442,27 @@ async def transcribe_audiobook(
     Trigger AI transcription for an audiobook track.
     Generates an SRT subtitle file in the book's directory.
     """
-    await _require_book_access(
-        session_factory=session_factory, book_id=book_id, user_id=user_id, track=track
-    )
+    try:
+        async with open_async_session(session_factory) as db:
+            managed = await resolve_audiobook_bundle(
+                db, user_id=user_id, book_id=book_id, track_index=track
+            )
+    except FileNotFoundError:
+        raise HTTPException(
+            404,
+            "Audiobook track not found",
+            headers={"Cache-Control": "private, no-store"},
+        ) from None
+    if managed is not None:
+        # The normalized managed ASR owner is a separate cutover. Never dispatch
+        # a known managed recording to the mutable legacy SRT/path publisher.
+        raise ApplicationError(
+            code="audiobook.transcription_runtime_unavailable",
+            status_code=503,
+            safe_message="Audiobook transcription is temporarily unavailable.",
+            retryable=True,
+            headers={"Cache-Control": "private, no-store"},
+        )
     provider = get_audiobook_provider()
 
     try:
