@@ -43,6 +43,35 @@ class AudiobookTranscriptDocument(Base):
     )
 
 
+class AudiobookTranscriptStagingPart(Base):
+    """Private operation scratch, never readable as a published transcript.
+
+    The existing import/job owner serializes and retires its operation key; these
+    rows add no user-facing upload state or retry queue. Final publication removes
+    them atomically. Interrupted work remains attributable for targeted cleanup.
+    """
+
+    __tablename__ = "audiobook_transcript_staging_parts"
+    __table_args__ = (
+        CheckConstraint(
+            "length(operation_key) BETWEEN 1 AND 120", name="ck_atsp_operation"
+        ),
+        CheckConstraint("length(document_id) = 64", name="ck_atsp_digest"),
+        CheckConstraint("part_index >= 0", name="ck_atsp_index"),
+        CheckConstraint(
+            "length(content_text) BETWEEN 1 AND 65536", name="ck_atsp_content"
+        ),
+    )
+
+    operation_key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    document_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    part_index: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content_text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        AppDateTime, nullable=False, default=utc_now, server_default=func.now()
+    )
+
+
 class AudiobookTranscriptSelection(Base):
     __tablename__ = "audiobook_transcript_selections"
     __table_args__ = (

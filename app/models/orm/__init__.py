@@ -10,6 +10,7 @@ from app.models.content.audiobook_orm import (
 from app.models.content.audiobook_transcript_orm import (
     AudiobookTranscriptDocument,
     AudiobookTranscriptSelection,
+    AudiobookTranscriptStagingPart,
 )
 from app.models.core.managed_storage_orm import (
     ManagedObject,
@@ -115,6 +116,7 @@ __all__ = [
     "AudiobookPreparedTranscript",
     "AudiobookTranscriptDocument",
     "AudiobookTranscriptSelection",
+    "AudiobookTranscriptStagingPart",
     "AudiobookProgressMutation",
     "AudiobookSubscription",
     "AudiobookTranscriptionJob",

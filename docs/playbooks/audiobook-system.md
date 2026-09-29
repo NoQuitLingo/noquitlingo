@@ -239,8 +239,17 @@ cues without retaining a whole recording's model list; LRC keeps one valid cue
 of lookahead, including empty-cue timing. UTF-8 output writes are at most 64 KiB,
 with exclusive creation, a caller-owned disk reservation and failure cleanup.
 These files are temporary SQL-publication inputs, not another text authority.
-Bounded file-to-SQL transport and reader serialization remain cutover gates;
-loading the complete temporary JSON in the parent would defeat this boundary.
+`transcript_publication.py` can validate and transport one such file through
+bounded, operation-owned SQL parts (Alembic `1bd4e7f9c2a3` / Desktop 19). Short
+sessions never span file work; exact replays converge, conflicting parts fail,
+and final database-side document assembly and part removal commit together.
+Cancellation drains file/SQL cleanup; an ambiguous commit never deletes a shared
+immutable document. Existing domain operation owners must serialize the key and
+use targeted cleanup/replay on recovery; runtime callers/reconciliation are not
+yet connected. Staging rows grant no read access and add no upload retry queue.
+This bounds application hydration, not native database TEXT aggregation or total
+import concurrency; those still require deployment qualification. Loading the
+complete temporary JSON in the parent would defeat this boundary.
 
 `transcript_read.py` transports an already-admitted document from SQL to a
 request-owned file in bounded UTF-8 slices. Every short read rechecks immutable

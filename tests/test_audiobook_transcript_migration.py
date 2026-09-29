@@ -255,8 +255,15 @@ async def test_nonempty_sqlite_transcript_conversion_and_guarded_roundtrip(tmp_p
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failure", [None, "table", "ledger"])
 async def test_desktop_18_preserves_legacy_artifacts_and_rolls_back_reopens_replays(
-    tmp_path, failure
+    tmp_path, failure, monkeypatch
 ):
+    # This historical conversion's assertions stop at its immutable ledger entry;
+    # latest-prefix conversion is exercised separately by subsequent revisions.
+    monkeypatch.setattr(
+        local_schema,
+        "LOCAL_SCHEMA_REVISIONS",
+        tuple(row for row in local_schema.LOCAL_SCHEMA_REVISIONS if row[0] <= 18),
+    )
     engine = engine_for(tmp_path / "desktop.db")
     try:
         async with sqlite_schema_transaction(engine) as connection:
