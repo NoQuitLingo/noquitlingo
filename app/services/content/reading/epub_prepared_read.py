@@ -291,7 +291,7 @@ async def prepare_epub_bundle_from_inputs(
         or inputs.facts.core_revision != read.chapter.revision
     ):
         raise StorageError("storage.invalid_reference")
-    async with _prepare_output(
+    preparation = _prepare_output(
         files,
         read,
         inputs.raw,
@@ -301,7 +301,13 @@ async def prepare_epub_bundle_from_inputs(
         include_sentences=include_sentences,
         decorations=decorations,
         decoration_bytes=decoration_bytes,
-    ) as content:
+    )
+    # Transfer before awaiting entry. A failed worker Future can retain the inner
+    # frame and its f_back chain to this outer generator, even without this frame
+    # appearing directly in the exception traceback. Inner cleanup alone cannot
+    # release this duplicate reference before optional RAM is retired for retry.
+    decorations = None
+    async with preparation as content:
         yield content
 
 

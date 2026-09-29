@@ -92,9 +92,19 @@ async def test_optional_error_log_never_captures_provider_or_sql_exception_text(
     assert state_book.files.read_cache.used_bytes == 0
 
 
+@pytest.fixture(params=[True, False], ids=["gc-enabled", "gc-paused"])
+def automatic_gc(request):
+    enabled = gc.isenabled()
+    (gc.enable if request.param else gc.disable)()
+    try:
+        yield
+    finally:
+        (gc.enable if enabled else gc.disable)()
+
+
 @pytest.mark.asyncio
 async def test_failed_workspace_future_cannot_retain_uncharged_optional_decorations(
-    state_book, monkeypatch
+    state_book, monkeypatch, automatic_gc
 ):
     book = state_book
     refs, creates, observed = [], [], []
