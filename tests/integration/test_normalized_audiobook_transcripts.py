@@ -3,6 +3,8 @@
 
 import asyncio
 from dataclasses import replace
+import gc
+import weakref
 
 import pytest
 import pytest_asyncio
@@ -324,6 +326,25 @@ async def test_inconsistent_existing_data_never_becomes_a_new_default(
             with pytest.raises(TranscriptPublicationError):
                 await selected_transcript(db, user_id="alice", identity=IDENTITY)
         assert await db.scalar(select(func.count()).select_from(Selection)) == 1
+
+
+@pytest.mark.asyncio
+async def test_completed_insert_does_not_pin_candidate_in_compiled_statement_cache(
+    transcripts,
+):
+    class TrackedText(str):
+        pass
+
+    candidate = prepared()
+    body = TrackedText(candidate.content_json)
+    retained = weakref.ref(body)
+    candidate = replace(candidate, content_json=body)
+    async with transcripts() as db:
+        await persist_transcript_document(db, candidate)
+        await db.commit()
+    candidate = body = None
+    gc.collect()
+    assert retained() is None, "SQL compilation retained the retired transcript payload"
 
 
 @pytest.mark.asyncio

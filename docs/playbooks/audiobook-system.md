@@ -242,6 +242,15 @@ These files are temporary SQL-publication inputs, not another text authority.
 Bounded file-to-SQL transport and reader serialization remain cutover gates;
 loading the complete temporary JSON in the parent would defeat this boundary.
 
+`transcript_read.py` transports an already-admitted document from SQL to a
+request-owned file in bounded UTF-8 slices. Every short read rechecks immutable
+metadata; each session closes before file work. Complete length/digest validation
+precedes handoff, and cancellation drains writers before retiring RAM or partial
+files. A validated, closed file remains the request workspace's cleanup
+responsibility even after late cancellation. This bounds application hydration,
+not the SQL engine's native TEXT processing; it is neither schema validation nor
+an authorized bundle route by itself.
+
 `normalized_transcripts.py` supplies SQL-only immutable binding and private-choice
 primitives. Exact document/publication duplicates converge without replacement;
 M4B chapters or distinct editions may share text without sharing a publication
