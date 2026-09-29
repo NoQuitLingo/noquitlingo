@@ -6,7 +6,7 @@ import os
 import time
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
-from multiprocessing.connection import Connection
+from multiprocessing.connection import Connection, wait
 from typing import Any, TypeVar
 
 from app.services.core.process_tree import ProcessTree, enter_worker_session
@@ -20,6 +20,45 @@ from app.services.core.process_workspace import (
 _ProcessResult = TypeVar("_ProcessResult")
 _SPAWN_CONTEXT = multiprocessing.get_context("spawn")
 _BOUNDED_POLL_INTERVAL_SECONDS = 0.1
+
+
+if os.name == "nt":
+    # Windows identity is held by process/Job handles, not an unreaped POSIX PID.
+    _BoundedProcess = _SPAWN_CONTEXT.Process
+else:
+    from multiprocessing.context import SpawnProcess
+    from multiprocessing.popen_spawn_posix import Popen as _SpawnPopen
+    from threading import Lock
+
+    class _OwnedPopen(_SpawnPopen):
+        """Reserve the root PID until the tree owner explicitly permits reaping.
+
+        Process.start() and active_children() poll *every* registered child, even
+        from other threads/executors. Merely avoiding our own is_alive()/exitcode
+        calls, or removing a child from the registry after start(), is racy.
+        Install this guard before spawn registers the process. It affects only
+        this bounded child's CPython Popen, never global multiprocessing state.
+        """
+
+        def __init__(self, process):
+            self._reaping_allowed = False
+            self._reap_lock = Lock()
+            super().__init__(process)
+
+        def poll(self, flag=os.WNOHANG):
+            with self._reap_lock:
+                if not self._reaping_allowed:
+                    return None
+                return super().poll(flag)
+
+        def allow_reaping(self):
+            with self._reap_lock:
+                self._reaping_allowed = True
+
+    class _BoundedProcess(SpawnProcess):
+        @staticmethod
+        def _Popen(process):
+            return _OwnedPopen(process)
 
 
 class FreshProcessLimitError(RuntimeError):
@@ -112,6 +151,18 @@ def _process_tree_rss_bytes(pid: int) -> int:
 
 
 def _terminate_process(process: multiprocessing.Process) -> None:
+    if os.name != "nt":
+        # Keep the PID reservation while signalling too, including a worker that
+        # failed before the tree/start-gate handshake. Only join after it exits;
+        # join/is_alive/exitcode all ultimately call the reaping Popen.poll().
+        if not wait([process.sentinel], timeout=0):
+            process.terminate()
+            if not wait([process.sentinel], timeout=1.0):
+                process.kill()
+                wait([process.sentinel])
+        process._popen.allow_reaping()
+        process.join()
+        return
     if not process.is_alive():
         process.join()
         return
@@ -173,7 +224,7 @@ async def _run_in_bounded_process(
 
     parent_connection, child_connection = _SPAWN_CONTEXT.Pipe(duplex=False)
     start_gate = _SPAWN_CONTEXT.Event()
-    process = _SPAWN_CONTEXT.Process(
+    process = _BoundedProcess(
         target=_bounded_worker_entry,
         args=(child_connection, start_gate, func, args, workspace),
         daemon=True,
@@ -209,15 +260,16 @@ async def _run_in_bounded_process(
                     raise payload
                 raise FreshProcessWorkerError(str(payload))
 
-            if not process.is_alive():
+            # Sentinel readiness observes exit without waitpid/reaping. The
+            # owned Popen also protects against other multiprocessing starts.
+            if wait([process.sentinel], timeout=0):
                 try:
                     if parent_connection.poll(0.05):
                         continue
                 except (EOFError, BrokenPipeError):
                     pass
                 raise FreshProcessWorkerError(
-                    "fresh process exited without returning a result: "
-                    f"exit_code={process.exitcode}"
+                    "fresh process exited without returning a result"
                 )
 
             elapsed_seconds = time.monotonic() - started

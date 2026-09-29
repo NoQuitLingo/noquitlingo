@@ -69,6 +69,23 @@ def test_unknown_root_cannot_prove_terminal_group(monkeypatch, failure):
     assert not process_tree._root_is_zombie(7654321)
 
 
+@pytest.mark.parametrize(
+    "failure",
+    [PermissionError("group inspection denied"), psutil.AccessDenied(7654321)],
+)
+def test_unknown_group_membership_cannot_prove_tree_drained(monkeypatch, failure):
+    candidate = SimpleNamespace(pid=7654321, info={"status": psutil.STATUS_RUNNING})
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs: iter([candidate]))
+
+    def denied(pid):
+        raise failure
+
+    monkeypatch.setattr(process_tree.os, "getpgid", denied, raising=False)
+    with pytest.raises(type(failure)) as caught:
+        process_tree._group_has_live_members(7654321)
+    assert caught.value is failure
+
+
 def test_successful_signal_still_drains_live_members(monkeypatch):
     calls = []
     members = iter([True, True, False])

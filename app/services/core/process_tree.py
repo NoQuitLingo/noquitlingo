@@ -67,8 +67,10 @@ def _group_has_live_members(pid: int) -> bool:
                 and process.info["status"] != psutil.STATUS_ZOMBIE
             ):
                 return True
-        except (ProcessLookupError, PermissionError, psutil.NoSuchProcess):
+        except (ProcessLookupError, psutil.NoSuchProcess):
             continue
+        # Permission denial is not evidence that a member has exited. Propagate
+        # it rather than declaring an unknown group drained.
     return False
 
 
