@@ -217,8 +217,8 @@ silently replace it. These references are not membership grants.
 The schema conversion preserves legacy publication IDs, revisions, paths and
 timestamps. It reads no subtitle files and invents no selected transcript from
 history. Downgrade refuses normalized documents, selections and identities not
-representable in the old schema. Populating these rows, stable-choice commands,
-managed bundle/ASR integration and legacy data conversion remain separate gates;
+representable in the old schema. Import/ASR callers, authorized selection APIs,
+managed bundle integration and legacy data conversion remain separate gates;
 the schema does not itself retire generated-file authority.
 
 `subtitle_codec.py` now owns the pure imported/provider SRT/VTT/LRC parser.
@@ -232,6 +232,17 @@ with exact UTF-8 digest, byte size and cue count. Decode verifies those facts an
 the strict document shape before returning timed text. It does not trim, reorder,
 clip, or repair cues. The caller owns off-loop execution and memory admission;
 the pure codec is not a new transcript size policy or a membership grant.
+
+`normalized_transcripts.py` supplies SQL-only immutable binding and private-choice
+primitives. Exact document/publication duplicates converge without replacement;
+M4B chapters or distinct editions may share text without sharing a publication
+scope. Initialization uses an explicit fixed imported default, never the newest
+result, and does not reset a retained choice. Explicit replacement uses the
+account's previous publication as a compare-and-set basis, so a late completion
+cannot overwrite a newer choice. Converted history may retain its original public
+revision independently of the normalized-document digest. Domain callers still
+own current access/source/job fencing and the transaction; the primitives do not
+hydrate transcript text, open files, or grant access.
 
 ### Existing RSS publication owner
 

@@ -453,7 +453,10 @@ revisions and timestamps are retained; no file is parsed or selected for a user
 by the schema migration. A populated normalized target cannot be structurally
 downgraded by discarding its text or selections. The pure imported/provider
 SRT/VTT/LRC codec is extracted without changing its parsing semantics; RSS keeps
-its existing separate parser. Import/ASR publication, stable-selection commands,
+its existing separate parser. SQL-only normalized publication and private-choice
+primitives now cover exact duplicate convergence, fixed-default initialization,
+retained choices and compare-and-set replacement on SQLite/PostgreSQL. They do not
+grant access or hydrate text. Import/ASR integration, authorized selection APIs,
 managed bundle readers and explicit historical conversion remain unchecked.
 
 - [ ] Replace audiobook generated-SRT/path authority with immutable normalized database publications. Retain domain jobs/leases, language, source evidence, and transcript revision; keep text out of shelf/list queries.
