@@ -20,7 +20,7 @@ from app.services.content.reading import (
     epub_collocation_read,
     epub_core_response,
     epub_prepared_read,
-    epub_state_read,
+    epub_study_projection,
     managed_epub_read,
 )
 from app.services.content.reading.epub_unit_migration import (
@@ -480,7 +480,7 @@ async def test_cancellation_drains_worker_before_releasing_file_and_account_owne
     book = state_book
     started, release = threading.Event(), threading.Event()
     module, name = (
-        (epub_state_read, "_project_study")
+        (epub_study_projection, "_measure")
         if stage == "account"
         else (epub_prepared_read, "_project")
     )

@@ -257,9 +257,23 @@ No live SQLite index/file handle crosses threads or SQL phases.
 `/reading/state` requests. Account rows
 are independently byte-admitted through `content/core/reader_sql_snapshot.py`:
 measure serialized UTF-8, reserve shared RAM, and gate the actual SQL projection
-with count/byte checks so concurrent growth cannot bypass admission. JSON remains
-text until the session closes; domain normalization/mastery and final model
-serialization run in the bounded worker. Unicode expansion and repeated mastery
+with count/byte checks so concurrent growth cannot bypass admission. Study-history
+transport also gates the largest row independently: unchanged count/total bytes
+cannot hide bytes redistributed into a larger individual row. Its charge separates
+complete raw driver results from one-row JSON/Unicode normalization, rather than
+charging every historical record as a simultaneously expanded final model.
+`reading/epub_study_projection.py` reduces detached rows into request-private
+SQLite scratch with a page quota and fixed working admission. It reuses the
+ordinary per-record normalization, lookup provenance/cap and unclear-event policy;
+no mandatory records are silently omitted. The existing three selections keep
+their filters/limits and short-session grouping. Scratch preparation retains raw
+input admission, then drops all input references and releases that charge before
+separately admitting the deduplicated output. Only reduced output survives through
+response teardown; scratch is not a persistent/shared account cache. Full raw
+transport, the largest row, scratch and actual final output still need capacity;
+this is not an arbitrary-field/inventory or SQLite-native-memory guarantee.
+JSON remains text until the session closes; domain normalization/mastery and final
+model serialization run in the bounded worker. Unicode expansion and repeated mastery
 normalization belong in the charge. Mastery exclusion derives the exact second-pass
 candidate keys through the overlay owner, queries only those typed keys in bounded
 bind batches, and reuses that normalization during filtering. An unrelated large

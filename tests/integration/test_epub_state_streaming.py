@@ -24,7 +24,7 @@ from app.services.learning.sentence_study_service import sentence_study_service
 from app.services.content.core.content_publications import withdraw_content_entry
 from app.services.content.reading import epub_core_response, epub_prepared_read
 from app.services.content.reading import epub_state_response as delivery
-from app.services.content.reading import epub_state_read, epub_collocation_read
+from app.services.content.reading import epub_study_projection, epub_collocation_read
 from app.services.content.reading.epub_unit_migration import (
     build_epub_unit_alias_payload,
 )
@@ -464,7 +464,7 @@ async def test_cancel_during_account_normalization_drains_worker_before_memory_r
 ):
     book = state_book
     started, release = threading.Event(), threading.Event()
-    original = epub_state_read._project_study
+    original = epub_study_projection._measure
 
     def blocked(*args):
         assert book.sessions.kw["bind"].pool.checkedout() == 0
@@ -472,7 +472,7 @@ async def test_cancel_during_account_normalization_drains_worker_before_memory_r
         assert release.wait(15)
         return original(*args)
 
-    monkeypatch.setattr(epub_state_read, "_project_study", blocked)
+    monkeypatch.setattr(epub_study_projection, "_measure", blocked)
     task = asyncio.create_task(
         run_response(make_response(book, include_collocation_bootstrap))
     )

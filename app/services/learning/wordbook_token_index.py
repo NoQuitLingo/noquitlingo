@@ -12,6 +12,10 @@ from pathlib import Path
 import sqlite3
 
 from app.services.core.managed_storage import StorageError
+from app.services.core.scratch_sqlite import (
+    ScratchHandles,
+    sqlite_storage_error,
+)
 
 _CHUNK = 16 * 1024
 _PAGE = 4096
@@ -99,71 +103,6 @@ def measure_wordbook_tokens(chunks: Iterable[str]) -> WordbookTokenSizing:
     return WordbookTokenSizing(sink.count, sink.size, sink.peak)
 
 
-def _sqlite_error(exc):
-    code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
-    if code in {sqlite3.SQLITE_FULL, sqlite3.SQLITE_NOMEM}:
-        return StorageError("storage.capacity_exhausted", retryable=True)
-    if code in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
-        return StorageError("storage.busy", retryable=True)
-    if code in {
-        sqlite3.SQLITE_IOERR,
-        sqlite3.SQLITE_CANTOPEN,
-        sqlite3.SQLITE_READONLY,
-        sqlite3.SQLITE_PERM,
-    }:
-        return StorageError("storage.local_io_failed")
-    return StorageError("storage.integrity_failed")
-
-
-class _Handles:
-    """Keep failed closes owned until cleanup retries; never unlink beneath them."""
-
-    def __init__(self):
-        self.handles = []
-        self.db = None
-
-    def own(self, handle):
-        self.handles.append(handle)
-        return handle
-
-    def release(self, handle):
-        handle.close()
-        self.handles = [value for value in self.handles if value is not handle]
-
-    def execute(self, statement, parameters=()):
-        cursor = self.own(self.db.execute(statement, parameters))
-        self.release(cursor)
-
-    def close(self):
-        error = None
-        for handle in tuple(reversed(self.handles)):
-            if handle is self.db and error is not None:
-                continue  # A failed cursor must retain a live connection.
-            try:
-                self.release(handle)
-            except BaseException as exc:
-                error = error or exc
-        if error is not None:
-            raise error
-        self.db = None
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, kind, *_):
-        try:
-            self.close()
-        except BaseException:
-            # A bounded teardown retry, not a read/rebuild retry. Keep persistent
-            # failures owned and never delete beneath an unclosed native handle.
-            try:
-                self.close()
-            except BaseException:
-                pass
-            if kind is None:
-                raise
-
-
 class _TokenWriter:
     def __init__(self, handles, destination, sizing):
         self.handles, self.destination, self.sizing = handles, destination, sizing
@@ -207,7 +146,7 @@ def write_wordbook_token_index(
     No live connection/file handle crosses a successful blocking return. A failed
     native close is retained for teardown retry, not treated as successful output.
     """
-    created, handles = [], _Handles()
+    created, handles = [], ScratchHandles()
     try:
         with handles:
             creation = handles.own(database.open("xb"))
@@ -244,7 +183,7 @@ def write_wordbook_token_index(
                 except OSError:
                     pass  # Preserve the primary error; workspace still owns it.
         if isinstance(exc, sqlite3.Error):
-            raise _sqlite_error(exc) from None
+            raise sqlite_storage_error(exc) from None
         raise
 
 
@@ -259,7 +198,7 @@ def match_wordbook_token_index(
     """
     result = []
     try:
-        with _Handles() as handles:
+        with ScratchHandles() as handles:
             db = handles.db = handles.own(
                 sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)
             )
@@ -300,4 +239,4 @@ def match_wordbook_token_index(
                 handles.release(rows)
         return result
     except sqlite3.Error as exc:
-        raise _sqlite_error(exc) from None
+        raise sqlite_storage_error(exc) from None

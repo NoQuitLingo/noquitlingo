@@ -15,7 +15,10 @@ from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
     resolve_epub_unit_alias,
 )
-from app.services.learning.lexical_item import canonicalize_unique_lexical_items
+from app.services.learning.lexical_item import (
+    canonicalize_unique_lexical_items,
+    try_canonicalize_lexical_item,
+)
 from app.services.learning.lexical_mastery_service import (
     get_mastered_lexical_item_keys,
 )
@@ -112,6 +115,34 @@ def study_overlay_statements(user_id, source_id, lookup_source_ids, max_scan_row
     )
 
 
+def study_click_lexical_items(word_clicks, phrase_clicks):
+    """Normalize one selected record; both memory and scratch reducers reuse it."""
+    return canonicalize_unique_lexical_items(
+        [*(word_clicks or []), *(phrase_clicks or [])]
+    )
+
+
+def project_lookup_word(word):
+    identity = try_canonicalize_lexical_item(word)
+    return identity.canonical_text if identity is not None else None
+
+
+def project_unclear_record(row):
+    sentence_index, _, unclear_choice, interaction_log = row
+    max_stage = 0
+    if interaction_log:
+        for event in interaction_log:
+            if event.get("action") == "simplify_stage":
+                stage = event.get("stage", 0)
+                if stage > max_stage:
+                    max_stage = stage
+    return {
+        "sentence_index": sentence_index,
+        "unclear_choice": unclear_choice,
+        "max_simplify_stage": max_stage,
+    }
+
+
 def project_study_overlay(
     global_records, lookup_rows, unclear_records, max_scan_rows=3000
 ):
@@ -119,32 +150,13 @@ def project_study_overlay(
     all_words: set[str] = set()
     all_phrases: set[str] = set()
     for word_clicks, phrase_clicks in global_records:
-        for identity in canonicalize_unique_lexical_items(
-            [*(word_clicks or []), *(phrase_clicks or [])]
-        ):
+        for identity in study_click_lexical_items(word_clicks, phrase_clicks):
             target = all_phrases if identity.item_type == "phrase" else all_words
             target.add(identity.canonical_text)
     all_lookup_words = {
-        identity.canonical_text
-        for identity in canonicalize_unique_lexical_items(row[0] for row in lookup_rows)
+        word for row in lookup_rows if (word := project_lookup_word(row[0])) is not None
     }
-    unclear_sentences = []
-    for row in unclear_records:
-        sentence_index, _, unclear_choice, interaction_log = row
-        max_stage = 0
-        if interaction_log:
-            for event in interaction_log:
-                if event.get("action") == "simplify_stage":
-                    stage = event.get("stage", 0)
-                    if stage > max_stage:
-                        max_stage = stage
-        unclear_sentences.append(
-            {
-                "sentence_index": sentence_index,
-                "unclear_choice": unclear_choice,
-                "max_simplify_stage": max_stage,
-            }
-        )
+    unclear_sentences = [project_unclear_record(row) for row in unclear_records]
 
     return {
         "study_highlights": list(all_words | all_phrases | all_lookup_words),

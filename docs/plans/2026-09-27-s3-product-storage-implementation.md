@@ -323,8 +323,19 @@ SQL neighbors are already present. Managed state mastery reads now select only
 exact typed keys consumed by the overlay's existing second normalization, in
 bounded bind batches with independent byte gates. They do not load unrelated
 mastery inventories, conflate words/phrases or change factual lookup counts.
-Empty candidates issue no mastery query. Individual selected values and the
-remaining account/alias/neighbor snapshots retain their separate open gates.
+Empty candidates issue no mastery query. Repetitive study histories now use a
+separate guarded raw-transport snapshot: SQL measures and gates count, total UTF-8
+bytes and largest-row bytes before driver hydration. Complete raw selections plus
+one expanded row are admitted without multiplying every repeated record by the
+full domain-projection charge. After the unchanged short SQL phase closes,
+`epub_study_projection.py` reuses per-row normalization and reduces highlights,
+lookup provenance and ordered unclear records into private page-limited SQLite
+scratch. Preparation releases raw references/admission before loading the separately
+admitted reduced result; only output remains charged through final send. This is
+not SQL paging or a stronger transaction snapshot. Whole raw input, one expanded
+row, scratch and actual output can still refuse capacity; SQLite-native memory is
+not bounded by the driver gate. Individual selected values and the remaining
+account/alias/neighbor snapshots retain their separate open gates.
 
 **Bounded original-image HTTP alternative implemented:** the shared member
 response spools one exact compressed member into an admitted temporary file,

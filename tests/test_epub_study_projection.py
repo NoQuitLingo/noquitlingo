@@ -1,0 +1,189 @@
+"""Private study reduction keeps domain parity without an aggregate decoded history."""
+
+from dataclasses import dataclass
+import json
+import tracemalloc
+
+import pytest
+
+from app.services.content.core import content_bundle_overlay_service as overlays
+from app.services.content.reading import epub_study_projection as projection
+from app.services.core.managed_storage import StorageError
+
+
+@dataclass(frozen=True)
+class Transport:
+    rows: tuple
+    json_columns: tuple
+
+    def iter_decoded(self):
+        for row in self.rows:
+            yield tuple(
+                json.loads(value)
+                if index in self.json_columns and value is not None
+                else value
+                for index, value in enumerate(row)
+            )
+
+
+def snapshots(global_rows, lookup_rows, unclear_rows):
+    return tuple(
+        Transport(
+            tuple(
+                tuple(
+                    json.dumps(value, ensure_ascii=False) if index in columns else value
+                    for index, value in enumerate(row)
+                )
+                for row in rows
+            ),
+            columns,
+        )
+        for rows, columns in zip(
+            (global_rows, lookup_rows, unclear_rows), ((0, 1), (), (3,)), strict=True
+        )
+    )
+
+
+def reduce(tmp_path, inputs, *, cap=3000):
+    sizing = projection._measure(inputs)
+    path = tmp_path / "study.sqlite"
+    output = projection._write(path, inputs, sizing)
+    assert path.stat().st_size <= sizing.disk_bytes
+    prepared = projection.PreparedStudyProjection(
+        path, output, len(inputs[1].rows) >= cap
+    )
+    result = projection._load(prepared)
+    # No native connection/cursor may survive either blocking operation.
+    path.rename(path.with_suffix(".closed"))
+    return result, sizing, output
+
+
+@pytest.mark.parametrize("cap", [1, 3, 3000])
+def test_reduced_projection_preserves_normalization_lookup_provenance_and_unclear_order(
+    tmp_path, cap
+):
+    global_rows = [
+        (
+            [" Ａlpha ", "two words", "alpha", ""],
+            ["Cool\u00a0 phrase", "They’re ready"],
+        ),
+        (None, None),
+        ([None, 1, "\ufdfa🙂", "THEY’RE READY"], ["same"]),
+    ]
+    lookup_rows = [
+        ("ALPHA", "current"),
+        (" Ａlpha ", "legacy"),
+        ("fresh", "current"),
+        ("", "current"),
+        (None, "current"),
+    ]
+    unclear_rows = [
+        (
+            9,
+            "unclear",
+            "grammar",
+            [
+                {"action": "simplify_stage", "stage": 2},
+                {"action": "ignored", "stage": 9},
+                {"action": "simplify_stage", "stage": 1},
+            ],
+        ),
+        (1, "unclear", None, []),
+        (3, "unclear", "🙂" * 1000, None),
+    ]
+    expected = overlays.project_study_overlay(
+        global_rows, lookup_rows, unclear_rows, max_scan_rows=cap
+    )
+    actual, sizing, output = reduce(
+        tmp_path, snapshots(global_rows, lookup_rows, unclear_rows), cap=cap
+    )
+    assert set(actual.pop("study_highlights")) == set(expected.pop("study_highlights"))
+    assert actual == expected
+    assert output.lookup_count == 2
+    assert output.highlight_count < sizing.text_count
+    assert output.unclear_count == 3
+
+
+def test_empty_histories_have_no_synthetic_highlight_or_unclear_record(tmp_path):
+    result, _, output = reduce(tmp_path, snapshots([], [], []))
+    assert result == {
+        "study_highlights": [],
+        "unclear_sentences": [],
+        "lookup_count": 0,
+        "lookup_count_capped": False,
+    }
+    assert output.memory_bytes == 64 * 1024
+
+
+@pytest.mark.parametrize(
+    "events",
+    [
+        [None],
+        [{"action": "simplify_stage", "stage": "2"}],
+        [{"action": "simplify_stage", "stage": None}],
+    ],
+)
+def test_malformed_event_behavior_is_not_silently_replaced_with_empty_state(
+    tmp_path, events
+):
+    rows = [(1, "unclear", "grammar", events)]
+    with pytest.raises((AttributeError, TypeError)) as original:
+        overlays.project_study_overlay([], [], rows)
+    with pytest.raises(type(original.value)):
+        projection._measure(snapshots([], [], rows))
+    assert not list(tmp_path.iterdir())
+
+
+def test_repetitive_histories_have_small_reduced_output_and_bounded_python_working_memory(
+    tmp_path,
+):
+    values = [f"Word{index}" for index in range(40)]
+    inputs = snapshots(
+        [(values, ["Cool phrase"])] * 3000, [("WORD0", "current")] * 3000, []
+    )
+    tracemalloc.start()
+    try:
+        result, sizing, output = reduce(tmp_path, inputs)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert len(result["study_highlights"]) == 41
+    assert result["lookup_count"] == 1 and result["lookup_count_capped"]
+    assert output.highlight_count == 41
+    assert output.memory_bytes < 256 * 1024
+    assert sizing.text_count == 126000
+    # Traced Python objects only. This is not a SQLite-native/RSS claim.
+    assert peak < 1024**2
+
+
+def test_exclusive_preparation_never_adopts_or_removes_a_preexisting_database(tmp_path):
+    inputs = snapshots([(["alpha"], [])], [], [])
+    path = tmp_path / "study.sqlite"
+    path.write_bytes(b"preexisting")
+    with pytest.raises(FileExistsError):
+        projection._write(path, inputs, projection._measure(inputs))
+    assert path.read_bytes() == b"preexisting"
+
+
+def test_sqlite_page_quota_failure_removes_closed_owned_output(tmp_path, monkeypatch):
+    inputs = snapshots([(["alpha"], [])], [], [])
+    monkeypatch.setattr(
+        projection.StudyScratchSizing, "disk_bytes", property(lambda self: 4096)
+    )
+    with pytest.raises(StorageError) as caught:
+        projection._write(
+            tmp_path / "study.sqlite", inputs, projection._measure(inputs)
+        )
+    assert caught.value.code == "storage.capacity_exhausted" and caught.value.retryable
+    assert not list(tmp_path.iterdir())
+
+
+def test_changed_reduction_size_cannot_exceed_its_admitted_plan(tmp_path):
+    original = snapshots([(["alpha"], [])], [], [])
+    changed = snapshots([(["alpha", "beta"], [])], [], [])
+    with pytest.raises(StorageError) as caught:
+        projection._write(
+            tmp_path / "study.sqlite", changed, projection._measure(original)
+        )
+    assert caught.value.code == "storage.integrity_failed"
+    assert not list(tmp_path.iterdir())

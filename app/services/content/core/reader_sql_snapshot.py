@@ -7,10 +7,13 @@ cannot turn a small preflight into unbounded hydration. No SQL session may cross
 subsequent JSON decoding/normalization or file/provider work.
 
 This is memory admission, not a disk-backed alternative for arbitrary large
-account data. Callers retain the reservation through projection/serialization
-and response teardown; never insert these personal snapshots into shared caches.
+account data. Both paths capture the complete raw selected result in one data
+statement/session; the driver gate does not bound SQLite's native working memory.
+Callers retain the reservation through projection/serialization and response
+teardown; never insert these personal snapshots into shared caches.
 """
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 import json
 import traceback
@@ -81,15 +84,38 @@ class ReaderSqlRows:
 
     def decode(self) -> tuple[tuple, ...]:
         """Blocking projection phase, only after the owning SQL session closes."""
-        return tuple(
-            tuple(
-                json.loads(value)
-                if index in self.json_columns and value is not None
-                else value
-                for index, value in enumerate(row)
-            )
-            for row in self.rows
-        )
+        return tuple(_decode_reader_row(row, self.json_columns) for row in self.rows)
+
+
+@dataclass(frozen=True)
+class ReaderSqlTransportRows:
+    """Complete raw scalar transport, with expansion admitted for only one row.
+
+    No session, cursor or ORM entity is retained. The plan describes admission
+    bounds, not necessarily actual sizes if the selected data shrank meanwhile.
+    """
+
+    rows: tuple[tuple, ...]
+    json_columns: frozenset[int]
+    planned_count: int
+    planned_bytes: int
+    planned_max_row_bytes: int
+
+    def iter_decoded(self) -> Iterator[tuple]:
+        """Decode after session close; consume/drop each row before advancing.
+
+        Callers must separately admit retained projection/output data. Collecting
+        this iterator defeats the one-row expansion budget.
+        """
+        for row in self.rows:
+            yield _decode_reader_row(row, self.json_columns)
+
+
+def _decode_reader_row(row, json_columns) -> tuple:
+    return tuple(
+        json.loads(value) if index in json_columns and value is not None else value
+        for index, value in enumerate(row)
+    )
 
 
 async def read_reader_rows(
@@ -115,6 +141,74 @@ async def read_reader_rows(
     if type(expansion) is not int or expansion < 256:
         raise StorageError("storage.invalid_request")
     json_columns = frozenset(json_columns)
+    source, values, raw_bytes = _reader_sql_values(statement, json_columns)
+    result = await db.execute(
+        select(func.count(), func.coalesce(func.sum(raw_bytes), 0)).select_from(source)
+    )
+    try:
+        planned = result.one()
+        count, byte_count = int(planned[0]), int(planned[1])
+    finally:
+        result.close()
+    # Count also bounds empty/null rows and duplicated count/size driver scalars.
+    charge = 64 * 1024 + count * (1024 + len(values) * 256) + byte_count * expansion
+    _reserve_reader_rows(read_cache, owners, charge)
+    rows = await _read_guarded_rows(
+        db, values, raw_bytes, count=count, byte_count=byte_count
+    )
+    return ReaderSqlRows(rows, json_columns)
+
+
+async def read_reader_transport_rows(
+    db,
+    statement,
+    *,
+    read_cache,
+    owners,
+    json_columns=(),
+) -> ReaderSqlTransportRows:
+    """Admit complete raw SQL transport plus one row's decoding/normalization.
+
+    As with read_reader_rows, the input owns filters/order/limits and selects
+    scalars, except explicit JSON positions converted to text. Close the owning
+    session before passing these detached values to a decoding/normalizing worker.
+    This is not paged SQL or an arbitrary-large-inventory fallback.
+    """
+    json_columns = frozenset(json_columns)
+    source, values, raw_bytes = _reader_sql_values(statement, json_columns)
+    result = await db.execute(
+        select(
+            func.count(),
+            func.coalesce(func.sum(raw_bytes), 0),
+            func.coalesce(func.max(raw_bytes), 0),
+        ).select_from(source)
+    )
+    try:
+        planned = result.one()
+        count, byte_count, max_row_bytes = (int(value) for value in planned)
+    finally:
+        result.close()
+    # Raw transport stays live: 16x covers driver string widening/copies/containers.
+    # Only the largest row may expand through JSON + NFKC/normalization at a time.
+    charge = (
+        64 * 1024
+        + count * (1024 + len(values) * 256)
+        + byte_count * 16
+        + max_row_bytes * 256
+    )
+    _reserve_reader_rows(read_cache, owners, charge)
+    rows = await _read_guarded_rows(
+        db,
+        values,
+        raw_bytes,
+        count=count,
+        byte_count=byte_count,
+        max_row_bytes=max_row_bytes,
+    )
+    return ReaderSqlTransportRows(rows, json_columns, count, byte_count, max_row_bytes)
+
+
+def _reader_sql_values(statement, json_columns):
     source = statement.subquery()
     columns = tuple(source.c)
     if not columns or not json_columns <= set(range(len(columns))):
@@ -126,16 +220,11 @@ async def read_reader_rows(
     raw_bytes = sum(
         func.coalesce(_Utf8Length(cast(column, Text)), 0) for column in values
     )
-    planned = (
-        await db.execute(
-            select(func.count(), func.coalesce(func.sum(raw_bytes), 0)).select_from(
-                source
-            )
-        )
-    ).one()
-    count, byte_count = int(planned[0]), int(planned[1])
-    # Count also bounds empty/null rows and duplicated count/size driver scalars.
-    charge = 64 * 1024 + count * (1024 + len(columns) * 256) + byte_count * expansion
+    return source, values, raw_bytes
+
+
+def _reserve_reader_rows(read_cache, owners, charge):
+    # Only preflight reserve refusal permits a caller to choose another read plan.
     try:
         owners.enter_context(read_cache.reserve(charge))
     except StorageError as exc:
@@ -143,19 +232,31 @@ async def read_reader_rows(
             raise ReaderSqlAdmissionError(exc.code, retryable=True) from None
         raise
 
-    numbered = select(
-        *(value.label(f"value_{index}") for index, value in enumerate(values)),
+
+async def _read_guarded_rows(
+    db, values, raw_bytes, *, count, byte_count, max_row_bytes=None
+) -> tuple[tuple, ...]:
+    metrics = [
         func.count().over().label("row_count"),
         func.sum(raw_bytes).over().label("byte_count"),
+    ]
+    if max_row_bytes is not None:
+        metrics.append(func.max(raw_bytes).over().label("max_row_bytes"))
+    numbered = select(
+        *(value.label(f"value_{index}") for index, value in enumerate(values)),
+        *metrics,
     ).subquery()
     fits = (numbered.c.row_count <= count) & (numbered.c.byte_count <= byte_count)
+    if max_row_bytes is not None:
+        # A fixed count/sum does not bound expansion if bytes move between rows.
+        fits &= numbered.c.max_row_bytes <= max_row_bytes
     # CASE prevents payload values reaching the driver on a preflight/data race.
     # LIMIT prevents an oversized rejected result's null/control rows doing so.
     guarded = select(
         fits.label("fits"),
         *(
             case((fits, numbered.c[f"value_{index}"]), else_=None)
-            for index in range(len(columns))
+            for index in range(len(values))
         ),
     ).limit(count + 1)
     result = await db.execute(guarded)
@@ -163,6 +264,6 @@ async def read_reader_rows(
         rows = result.all()
         if len(rows) > count or any(not row[0] for row in rows):
             raise StorageError("storage.busy", retryable=True)
-        return ReaderSqlRows(tuple(tuple(row[1:]) for row in rows), json_columns)
+        return tuple(tuple(row[1:]) for row in rows)
     finally:
         result.close()

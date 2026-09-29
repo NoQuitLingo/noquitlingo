@@ -5,12 +5,22 @@ mastery, aliases, progress and neighbor policy. SQL returns byte-gated raw scala
 snapshots; blocking decoding/projection happens only after each session closes.
 """
 
+from contextlib import AsyncExitStack
+
 from app.core.db import open_async_session
 from app.services.content.core import (
     content_bundle_overlay_service as overlays,
     reading_bootstrap_service as bootstrap,
 )
-from app.services.content.core.reader_sql_snapshot import read_reader_rows
+from app.services.content.core.reader_sql_snapshot import (
+    discard_reader_failure_frames,
+    read_reader_rows,
+    read_reader_transport_rows,
+)
+from app.services.content.reading.epub_study_projection import (
+    prepare_study_projection,
+    read_study_projection,
+)
 from app.services.content.reading.managed_epub_read import recheck_managed_epub_read
 from app.services.core.cache_service import cache_service
 from app.services.core.managed_storage import StorageError
@@ -22,8 +32,39 @@ from app.services.learning.lexical_mastery_service import (
 _MASTERY_KEYS_PER_QUERY = 128
 
 
-def _project_study(snapshots):
-    return overlays.project_study_overlay(*(rows.decode() for rows in snapshots))
+async def _read_study(files, read, statements, *, user_id, session_factory, owners):
+    # Complete the existing three selections in the same short SQL phase. Raw
+    # strings and one expanded row per selection are charged independently of
+    # the deduplicated output; no SQL session may span scratch/file work.
+    async with AsyncExitStack() as inputs:
+        records = None
+        try:
+            async with open_async_session(session_factory) as db:
+                await recheck_managed_epub_read(db, user_id=user_id, read=read)
+                records = [
+                    await read_reader_transport_rows(
+                        db,
+                        statement,
+                        read_cache=files.read_cache,
+                        owners=inputs,
+                        json_columns=json_columns,
+                    )
+                    for statement, json_columns in zip(
+                        statements, ((0, 1), (), (3,)), strict=True
+                    )
+                ]
+            async with prepare_study_projection(files, records) as prepared:
+                # The prepared owner has also dropped its input references.
+                # Retire transport/row charges before admitting reduced output.
+                records = None
+                await inputs.aclose()
+                return await read_study_projection(files, prepared, owners=owners)
+        except BaseException as exc:
+            # Failed/canceled workers have drained. Hidden Future tracebacks
+            # must not retain a raw history after its reservation is retired.
+            records = None
+            discard_reader_failure_frames(exc)
+            raise
 
 
 def _exclude_mastered(overlay, snapshots, candidate_keys):
@@ -72,8 +113,9 @@ async def read_epub_state_data(files, read, facts, *, user_id, session_factory, 
 
     These snapshots deliberately bypass the unaccounted legacy overlay cache.
     Capacity failures are retryable and never become empty successful state.
-    Large account values/SQL titles still need sufficient shared read admission;
-    no fixed number of rows is treated as a byte bound.
+    Repetitive histories reduce row-wise into private scratch before final output
+    admission. Complete raw selections, individual rows and final output still
+    need sufficient shared capacity; row counts alone never bound their bytes.
     """
     if (
         facts.source_id != read.source_id
@@ -102,16 +144,14 @@ async def read_epub_state_data(files, read, facts, *, user_id, session_factory, 
         lookup_ids = {read.source_id}
 
     statements = overlays.study_overlay_statements(user_id, read.source_id, lookup_ids)
-    async with open_async_session(session_factory) as db:
-        await recheck_managed_epub_read(db, user_id=user_id, read=read)
-        records = [
-            await snapshot(db, statement, json_columns)
-            for statement, json_columns in zip(
-                statements, ((0, 1), (), (3,)), strict=True
-            )
-        ]
-    overlay = await files.work.run(_project_study, records)
-    del records
+    overlay = await _read_study(
+        files,
+        read,
+        statements,
+        user_id=user_id,
+        session_factory=session_factory,
+        owners=owners,
+    )
 
     candidate_keys = await files.work.run(
         overlays.study_highlight_lexical_keys, overlay
