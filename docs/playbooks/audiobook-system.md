@@ -244,6 +244,13 @@ revision independently of the normalized-document digest. Domain callers still
 own current access/source/job fencing and the transaction; the primitives do not
 hydrate transcript text, open files, or grant access.
 
+`bundle_projection.py` projects a validated directory and selected normalized
+cues without filesystem access. It preserves legacy block defaults, full text,
+track identities and title/metadata behavior. M4B cues keep recording-absolute
+times; chapter clipping remains in the audio URL. Empty present documents are
+not missing transcripts. The caller owns admission through serialization; this
+whole-document helper is not an arbitrary-size reader or route cutover.
+
 ### Existing RSS publication owner
 
 `prepared_transcript_service.py` publishes immutable transcript facts for an
