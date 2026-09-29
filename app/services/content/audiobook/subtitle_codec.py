@@ -4,32 +4,37 @@ This preserves the provider's strict parsing semantics, not the separate,
 forgiving RSS ``audiobook_subtitles.parse_srt_segments`` contract.
 """
 
+from collections.abc import Iterator
+from io import StringIO
 import re
 
 from app.models.content.content_schemas import BlockType, ContentBlock
 
 
 def parse_subtitle_text(content: str, *, extension: str) -> list[ContentBlock]:
-    """Parse decoded subtitle text without filesystem access.
+    """Retain the provider's list interface over the incremental cue parser."""
+    return list(iter_subtitle_text(content, extension=extension))
+
+
+def iter_subtitle_text(content: str, *, extension: str) -> Iterator[ContentBlock]:
+    """Parse decoded subtitle text without collecting all cues or filesystem access.
 
     The decoding owner must supply text with universal newlines (CRLF and CR
     normalized to LF), as with ``Path.read_text(encoding="utf-8")``. Do not
     strip a BOM during decoding: its handling is format-specific below.
     Extensions are case-insensitive dotted suffixes (``.srt``, ``.vtt``,
-    ``.lrc``); unsupported formats return an empty list.
+    ``.lrc``); unsupported formats yield no cues.
     """
     ext = extension.lower()
     if ext == ".srt":
-        return _parse_srt(content)
+        yield from _parse_srt(content)
     elif ext == ".vtt":
-        return _parse_vtt(content)
+        yield from _parse_vtt(content)
     elif ext == ".lrc":
-        return _parse_lrc(content)
-    return []
+        yield from _parse_lrc(content)
 
 
-def _parse_srt(content: str) -> list[ContentBlock]:
-    blocks = []
+def _parse_srt(content: str) -> Iterator[ContentBlock]:
 
     # SRT format:
     # 1
@@ -37,28 +42,22 @@ def _parse_srt(content: str) -> list[ContentBlock]:
     # Text content
 
     pattern = r"(\d+)\n(\d{2}:\d{2}:\d{2},\d{3}) --> (\d{2}:\d{2}:\d{2},\d{3})\n(.*?)(?=\n\n|\Z)"
-    matches = re.findall(pattern, content, re.DOTALL)
-
-    for idx, start, end, text in matches:
+    for match in re.finditer(pattern, content, re.DOTALL):
+        _idx, start, end, text = match.groups()
         start_sec = time_to_seconds(start)
         end_sec = time_to_seconds(end)
         text = text.strip().replace("\n", " ")
 
-        blocks.append(
-            ContentBlock(
-                type=BlockType.AUDIO_SEGMENT,
-                text=text,
-                sentences=[text],
-                start_time=start_sec,
-                end_time=end_sec,
-            )
+        yield ContentBlock(
+            type=BlockType.AUDIO_SEGMENT,
+            text=text,
+            sentences=[text],
+            start_time=start_sec,
+            end_time=end_sec,
         )
 
-    return blocks
 
-
-def _parse_vtt(content: str) -> list[ContentBlock]:
-    blocks = []
+def _parse_vtt(content: str) -> Iterator[ContentBlock]:
 
     # Skip WEBVTT header
     if content.startswith("WEBVTT"):
@@ -68,28 +67,22 @@ def _parse_vtt(content: str) -> list[ContentBlock]:
     pattern = (
         r"(\d{2}:\d{2}:\d{2}\.\d{3}) --> (\d{2}:\d{2}:\d{2}\.\d{3})\n(.*?)(?=\n\n|\Z)"
     )
-    matches = re.findall(pattern, content, re.DOTALL)
-
-    for start, end, text in matches:
+    for match in re.finditer(pattern, content, re.DOTALL):
+        start, end, text = match.groups()
         start_sec = time_to_seconds(start.replace(".", ","))
         end_sec = time_to_seconds(end.replace(".", ","))
         text = text.strip().replace("\n", " ")
 
-        blocks.append(
-            ContentBlock(
-                type=BlockType.AUDIO_SEGMENT,
-                text=text,
-                sentences=[text],
-                start_time=start_sec,
-                end_time=end_sec,
-            )
+        yield ContentBlock(
+            type=BlockType.AUDIO_SEGMENT,
+            text=text,
+            sentences=[text],
+            start_time=start_sec,
+            end_time=end_sec,
         )
 
-    return blocks
 
-
-def _parse_lrc(content: str) -> list[ContentBlock]:
-    blocks = []
+def _lrc_timestamps(content: str):
 
     # Remove UTF-8 BOM if present
     if content.startswith("\ufeff"):
@@ -98,9 +91,7 @@ def _parse_lrc(content: str) -> list[ContentBlock]:
     # Parse timestamps - support multiple formats
     # Format 1: [mm:ss.xx] or [mm:ss:xx] with centiseconds
     # Format 2: [mm:ss] without centiseconds
-    timestamps = []
-
-    for line in content.split("\n"):
+    for line in StringIO(content):
         line = line.strip()
         if not line:
             continue
@@ -116,7 +107,7 @@ def _parse_lrc(content: str) -> list[ContentBlock]:
                 ss = int(match.group(2))
                 text = match.group(3).strip()
                 start_sec = mm * 60 + ss
-                timestamps.append((start_sec, text))
+                yield start_sec, text
                 continue
         if match:
             mm = int(match.group(1))
@@ -125,28 +116,31 @@ def _parse_lrc(content: str) -> list[ContentBlock]:
             text = match.group(4).strip()
 
             start_sec = mm * 60 + ss + cs / 100
-            timestamps.append((start_sec, text))
+            yield start_sec, text
 
-    # Build blocks with end times
-    for i, (start_sec, text) in enumerate(timestamps):
-        # End time = next line's start time
-        if i + 1 < len(timestamps):
-            end_sec = timestamps[i + 1][0]
-        else:
-            end_sec = start_sec + 5  # Default 5 seconds
 
-        if text:
-            blocks.append(
-                ContentBlock(
-                    type=BlockType.AUDIO_SEGMENT,
-                    text=text,
-                    sentences=[text],
-                    start_time=start_sec,
-                    end_time=end_sec,
-                )
+def _parse_lrc(content: str) -> Iterator[ContentBlock]:
+    previous = None
+    # One valid timestamp of lookahead preserves empty-cue timing and ordering
+    # without retaining a second whole-recording list of timestamp/text tuples.
+    for current in _lrc_timestamps(content):
+        if previous is not None and previous[1]:
+            yield ContentBlock(
+                type=BlockType.AUDIO_SEGMENT,
+                text=previous[1],
+                sentences=[previous[1]],
+                start_time=previous[0],
+                end_time=current[0],
             )
-
-    return blocks
+        previous = current
+    if previous is not None and previous[1]:
+        yield ContentBlock(
+            type=BlockType.AUDIO_SEGMENT,
+            text=previous[1],
+            sentences=[previous[1]],
+            start_time=previous[0],
+            end_time=previous[0] + 5,
+        )
 
 
 def time_to_seconds(time_str: str) -> float:

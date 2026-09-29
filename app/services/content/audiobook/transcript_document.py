@@ -6,10 +6,10 @@ by digest. Parser policy, publication identity and account choice have separate
 owners. In particular, do not repair, reorder or clip the supplied timed text.
 """
 
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 import hashlib
 import json
-from typing import Iterable
 
 from pydantic import ValidationError
 
@@ -32,14 +32,34 @@ class PreparedTranscriptDocument:
     format_version: int = 1
 
 
-def _canonical_json(document: AudiobookTranscriptDocumentV1) -> str:
-    return json.dumps(
-        document.model_dump(mode="json"),
+def iter_transcript_document_json(
+    segments: Iterable[AudiobookTranscriptSegment],
+) -> Iterator[str]:
+    """Encode v1 in order with only one cue's JSON expansion at a time.
+
+    String fragments are not bounded transport chunks: one escaped text value
+    can be large. Native import workers own the admitted original/individual-cue
+    bound; file/SQL transports must separately chunk the yielded text.
+    """
+    encoder = json.JSONEncoder(
         ensure_ascii=False,
         allow_nan=False,
         sort_keys=True,
         separators=(",", ":"),
     )
+    yield '{"format_version":1,"segments":['
+    first = True
+    for segment in segments:
+        segment = AudiobookTranscriptSegment.model_validate(segment)
+        if not first:
+            yield ","
+        first = False
+        yield from encoder.iterencode(segment.model_dump(mode="json"))
+    yield "]}"
+
+
+def _canonical_json(document: AudiobookTranscriptDocumentV1) -> str:
+    return "".join(iter_transcript_document_json(document.segments))
 
 
 def prepare_transcript_document(

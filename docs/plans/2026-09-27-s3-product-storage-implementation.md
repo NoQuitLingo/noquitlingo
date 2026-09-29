@@ -456,8 +456,11 @@ SRT/VTT/LRC codec is extracted without changing its parsing semantics; RSS keeps
 its existing separate parser. SQL-only normalized publication and private-choice
 primitives now cover exact duplicate convergence, fixed-default initialization,
 retained choices and compare-and-set replacement on SQLite/PostgreSQL. They do not
-grant access or hydrate text. Import/ASR integration, authorized selection APIs,
-managed bundle readers and explicit historical conversion remain unchecked.
+grant access or hydrate text. Pure bundle projection retains provider parity;
+per-cue native preparation can write digest-bound temporary canonical documents
+without collecting every cue. Bounded file-to-SQL transport and reader
+serialization are still required before import/ASR integration, authorized
+selection APIs, managed bundle readers and historical conversion can be accepted.
 
 - [ ] Replace audiobook generated-SRT/path authority with immutable normalized database publications. Retain domain jobs/leases, language, source evidence, and transcript revision; keep text out of shelf/list queries.
 - [ ] Normalize retained imported subtitle originals into application transcripts without changing their selected semantics/timings. Create exports on demand; do not keep a second generated-file source of truth.

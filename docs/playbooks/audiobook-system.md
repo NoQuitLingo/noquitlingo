@@ -233,6 +233,15 @@ the strict document shape before returning timed text. It does not trim, reorder
 clip, or repair cues. The caller owns off-loop execution and memory admission;
 the pure codec is not a new transcript size policy or a membership grant.
 
+`transcript_preparation.py` provides a native-worker temporary-file lane for one
+verified original sidecar at a time. The parser and canonical encoder iterate
+cues without retaining a whole recording's model list; LRC keeps one valid cue
+of lookahead, including empty-cue timing. UTF-8 output writes are at most 64 KiB,
+with exclusive creation, a caller-owned disk reservation and failure cleanup.
+These files are temporary SQL-publication inputs, not another text authority.
+Bounded file-to-SQL transport and reader serialization remain cutover gates;
+loading the complete temporary JSON in the parent would defeat this boundary.
+
 `normalized_transcripts.py` supplies SQL-only immutable binding and private-choice
 primitives. Exact document/publication duplicates converge without replacement;
 M4B chapters or distinct editions may share text without sharing a publication
