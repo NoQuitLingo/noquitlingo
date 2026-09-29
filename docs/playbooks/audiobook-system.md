@@ -204,6 +204,37 @@ failure, so it is not sufficient evidence to relay an arbitrary failed stream.
 
 ## Shared Prepared Transcripts
 
+### Normalized database substrate (cutover pending)
+
+Alembic `0ac3d6e8b192` and Desktop revision 18 add canonical-JSON transcript
+`documents`, extend existing chapter/source publications with a nullable document
+reference, and add private account `selections`. A document may back several
+chapter publications without copying its timed text (for example M4B chapters
+sharing one recording). A selection's composite foreign key binds the exact book,
+track, source revision and language; another account's regeneration must not
+silently replace it. These references are not membership grants.
+
+The schema conversion preserves legacy publication IDs, revisions, paths and
+timestamps. It reads no subtitle files and invents no selected transcript from
+history. Downgrade refuses normalized documents, selections and identities not
+representable in the old schema. Populating these rows, stable-choice commands,
+managed bundle/ASR integration and legacy data conversion remain separate gates;
+the schema does not itself retire generated-file authority.
+
+`subtitle_codec.py` now owns the pure imported/provider SRT/VTT/LRC parser.
+Provider path wrappers retain UTF-8 and universal-newline behavior, format-specific
+BOM handling, exact text/timings, empty cues and legacy malformed-input semantics.
+A managed importer can reuse that parser without discovering a local book folder.
+Do not substitute it for the separately forgiving RSS `parse_srt_segments` policy.
+
+`transcript_document.py` freezes the parser result as versioned canonical JSON,
+with exact UTF-8 digest, byte size and cue count. Decode verifies those facts and
+the strict document shape before returning timed text. It does not trim, reorder,
+clip, or repair cues. The caller owns off-loop execution and memory admission;
+the pure codec is not a new transcript size policy or a membership grant.
+
+### Existing RSS publication owner
+
 `prepared_transcript_service.py` publishes immutable transcript facts for an
 authorized edition, stable chapter, source revision, and language. Publications
 are independent of server-stored audio. Authorized subscribers may reuse them;

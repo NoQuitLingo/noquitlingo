@@ -209,8 +209,13 @@ async def ledger_history(connection):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failure", [None, "second-table", "ledger"])
 async def test_desktop_17_nonempty_conversion_rollback_reopen_and_replay(
-    tmp_path, failure
+    tmp_path, failure, monkeypatch
 ):
+    # This frozen upload-only fixture exercises revision 17, not later domains.
+    # Revision 18 has its own nonempty transcript/reopen/rollback coverage.
+    monkeypatch.setattr(
+        local_schema, "LOCAL_SCHEMA_REVISIONS", local_schema.LOCAL_SCHEMA_REVISIONS[:17]
+    )
     engine = engine_for(tmp_path / "desktop.db")
     try:
         async with sqlite_schema_transaction(engine) as connection:

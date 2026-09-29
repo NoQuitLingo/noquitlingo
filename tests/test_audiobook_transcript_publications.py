@@ -19,6 +19,7 @@ from app.models.content.audiobook_orm import (
     AudiobookPreparedTranscript,
     AudiobookTranscriptionJob,
 )
+from app.models.content.audiobook_transcript_orm import AudiobookTranscriptDocument
 from app.services.content.audiobook import (
     prepared_transcript_service as transcript_module,
 )
@@ -73,6 +74,7 @@ async def publication_runtime(tmp_path, monkeypatch, request):
         install_sqlite_pragmas(engine, database_url=url)
     try:
         async with engine.begin() as conn:
+            await conn.run_sync(AudiobookTranscriptDocument.__table__.create)
             await conn.run_sync(AudiobookPreparedTranscript.__table__.create)
             await conn.run_sync(AudiobookTranscriptionJob.__table__.create)
         paths = ContentResourcePaths.from_root(tmp_path / "content")

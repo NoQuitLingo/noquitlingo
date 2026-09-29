@@ -29,7 +29,6 @@ from fastapi.concurrency import run_in_threadpool
 from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
-    BlockType,
     SourceType,
 )
 from app.services.content.core.resource_paths import content_paths
@@ -42,6 +41,10 @@ from app.services.content.audiobook.audiobook_subtitles import (
     SUBTITLE_EXTENSIONS,
     prepare_transcription_target,
     subtitle_revision,
+)
+from app.services.content.audiobook.subtitle_codec import (
+    parse_subtitle_text,
+    time_to_seconds,
 )
 
 logger = logging.getLogger(__name__)
@@ -392,63 +395,15 @@ class AudiobookProvider(BaseContentProvider):
 
     def _parse_srt(self, srt_path: Path) -> List[ContentBlock]:
         """Parse SRT subtitle file."""
-        blocks = []
-        content = srt_path.read_text(encoding="utf-8")
-
-        # SRT format:
-        # 1
-        # 00:00:01,000 --> 00:00:04,000
-        # Text content
-
-        pattern = r"(\d+)\n(\d{2}:\d{2}:\d{2},\d{3}) --> (\d{2}:\d{2}:\d{2},\d{3})\n(.*?)(?=\n\n|\Z)"
-        matches = re.findall(pattern, content, re.DOTALL)
-
-        for idx, start, end, text in matches:
-            start_sec = self._time_to_seconds(start)
-            end_sec = self._time_to_seconds(end)
-            text = text.strip().replace("\n", " ")
-
-            blocks.append(
-                ContentBlock(
-                    type=BlockType.AUDIO_SEGMENT,
-                    text=text,
-                    sentences=[text],
-                    start_time=start_sec,
-                    end_time=end_sec,
-                )
-            )
-
-        return blocks
+        return parse_subtitle_text(
+            srt_path.read_text(encoding="utf-8"), extension=".srt"
+        )
 
     def _parse_vtt(self, vtt_path: Path) -> List[ContentBlock]:
         """Parse VTT subtitle file."""
-        blocks = []
-        content = vtt_path.read_text(encoding="utf-8")
-
-        # Skip WEBVTT header
-        if content.startswith("WEBVTT"):
-            content = content.split("\n\n", 1)[1] if "\n\n" in content else ""
-
-        # VTT format similar to SRT, but time uses . instead of ,
-        pattern = r"(\d{2}:\d{2}:\d{2}\.\d{3}) --> (\d{2}:\d{2}:\d{2}\.\d{3})\n(.*?)(?=\n\n|\Z)"
-        matches = re.findall(pattern, content, re.DOTALL)
-
-        for start, end, text in matches:
-            start_sec = self._time_to_seconds(start.replace(".", ","))
-            end_sec = self._time_to_seconds(end.replace(".", ","))
-            text = text.strip().replace("\n", " ")
-
-            blocks.append(
-                ContentBlock(
-                    type=BlockType.AUDIO_SEGMENT,
-                    text=text,
-                    sentences=[text],
-                    start_time=start_sec,
-                    end_time=end_sec,
-                )
-            )
-
-        return blocks
+        return parse_subtitle_text(
+            vtt_path.read_text(encoding="utf-8"), extension=".vtt"
+        )
 
     def _parse_lrc(self, lrc_path: Path) -> List[ContentBlock]:
         """Parse LRC lyrics file.
@@ -458,65 +413,9 @@ class AudiobookProvider(BaseContentProvider):
         - [mm:ss] - without centiseconds
         - [mm:ss:xx] - alternative format with colon
         """
-        blocks = []
-        content = lrc_path.read_text(encoding="utf-8")
-
-        # Remove UTF-8 BOM if present
-        if content.startswith("\ufeff"):
-            content = content[1:]
-
-        # Parse timestamps - support multiple formats
-        # Format 1: [mm:ss.xx] or [mm:ss:xx] with centiseconds
-        # Format 2: [mm:ss] without centiseconds
-        timestamps = []
-
-        for line in content.split("\n"):
-            line = line.strip()
-            if not line:
-                continue
-
-            # Try to match timestamp at start of line
-            # Pattern: [mm:ss] or [mm:ss.xx] or [mm:ss:xx]
-            match = re.match(r"\[(\d{1,2}):(\d{2})(?:[.:])(\d{2})?\](.*)", line)
-            if not match:
-                # Fallback: [mm:ss] without centiseconds
-                match = re.match(r"\[(\d{1,2}):(\d{2})\](.*)", line)
-                if match:
-                    mm = int(match.group(1))
-                    ss = int(match.group(2))
-                    text = match.group(3).strip()
-                    start_sec = mm * 60 + ss
-                    timestamps.append((start_sec, text))
-                    continue
-            if match:
-                mm = int(match.group(1))
-                ss = int(match.group(2))
-                cs = int(match.group(3)) if match.group(3) else 0
-                text = match.group(4).strip()
-
-                start_sec = mm * 60 + ss + cs / 100
-                timestamps.append((start_sec, text))
-
-        # Build blocks with end times
-        for i, (start_sec, text) in enumerate(timestamps):
-            # End time = next line's start time
-            if i + 1 < len(timestamps):
-                end_sec = timestamps[i + 1][0]
-            else:
-                end_sec = start_sec + 5  # Default 5 seconds
-
-            if text:
-                blocks.append(
-                    ContentBlock(
-                        type=BlockType.AUDIO_SEGMENT,
-                        text=text,
-                        sentences=[text],
-                        start_time=start_sec,
-                        end_time=end_sec,
-                    )
-                )
-
-        return blocks
+        return parse_subtitle_text(
+            lrc_path.read_text(encoding="utf-8"), extension=".lrc"
+        )
 
     def _parse_subtitle(self, subtitle_path: Path) -> List[ContentBlock]:
         """Parse subtitle file based on extension."""
@@ -534,15 +433,7 @@ class AudiobookProvider(BaseContentProvider):
 
     def _time_to_seconds(self, time_str: str) -> float:
         """Convert time string to seconds."""
-        # Format: HH:MM:SS,mmm or MM:SS,mmm
-        parts = time_str.replace(",", ".").split(":")
-        if len(parts) == 3:
-            h, m, s = parts
-            return int(h) * 3600 + int(m) * 60 + float(s)
-        elif len(parts) == 2:
-            m, s = parts
-            return int(m) * 60 + float(s)
-        return 0
+        return time_to_seconds(time_str)
 
     def get_tracks(self, book_id: str) -> List[Dict[str, Any]]:
         """Get list of tracks for a book."""

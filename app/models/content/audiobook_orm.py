@@ -112,10 +112,26 @@ class AudiobookSubscription(Base):
 
 
 class AudiobookPreparedTranscript(Base):
-    """Immutable timed text for a stable chapter and observed source revision."""
+    """Immutable source/chapter binding to normalized text or a legacy artifact.
+
+    Legacy storage keys remain until explicit conversion; normalized publications
+    have no generated-file authority. Account selection is a separate relation.
+    """
 
     __tablename__ = "audiobook_prepared_transcripts"
     __table_args__ = (
+        UniqueConstraint(
+            "id",
+            "book_id",
+            "track_id",
+            "source_revision",
+            "language",
+            name="uq_apt_selection_scope",
+        ),
+        CheckConstraint(
+            "document_id IS NOT NULL OR storage_key IS NOT NULL",
+            name="ck_apt_content_authority",
+        ),
         Index(
             "idx_audiobook_prepared_transcripts_track",
             "book_id",
@@ -136,12 +152,20 @@ class AudiobookPreparedTranscript(Base):
     id: Mapped[str] = mapped_column(
         Text, primary_key=True, default=lambda: uuid.uuid4().hex
     )
-    book_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    book_id: Mapped[str] = mapped_column(String(255), nullable=False)
     track_id: Mapped[str] = mapped_column(String(80), nullable=False)
     source_revision: Mapped[str] = mapped_column(String(64), nullable=False)
     transcript_revision: Mapped[str] = mapped_column(String(64), nullable=False)
     language: Mapped[str] = mapped_column(String(35), default="und")
-    storage_key: Mapped[str] = mapped_column(Text, nullable=False)
+    storage_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    document_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey(
+            "audiobook_transcript_documents.id",
+            name="fk_apt_document",
+            ondelete="RESTRICT",
+        ),
+        nullable=True,
+    )
     segment_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(AppDateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(AppDateTime, default=utc_now)

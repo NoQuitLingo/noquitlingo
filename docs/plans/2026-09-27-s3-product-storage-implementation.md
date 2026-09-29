@@ -444,6 +444,18 @@ Depends on the managed publication, admission and server-read boundaries in Phas
 
 ### Phase 6 — Database transcripts and remaining durable file domains
 
+**Audiobook transcript schema prerequisite implemented; runtime conversion pending:**
+`0ac3d6e8b192` / Desktop 18 adds a deduplicated canonical-JSON document relation,
+a nullable document link on the existing immutable chapter/source publication,
+and account-selected publication pointers. Composite foreign keys preserve exact
+book/track/source/language scope without granting access. Existing paths, IDs,
+revisions and timestamps are retained; no file is parsed or selected for a user
+by the schema migration. A populated normalized target cannot be structurally
+downgraded by discarding its text or selections. The pure imported/provider
+SRT/VTT/LRC codec is extracted without changing its parsing semantics; RSS keeps
+its existing separate parser. Import/ASR publication, stable-selection commands,
+managed bundle readers and explicit historical conversion remain unchecked.
+
 - [ ] Replace audiobook generated-SRT/path authority with immutable normalized database publications. Retain domain jobs/leases, language, source evidence, and transcript revision; keep text out of shelf/list queries.
 - [ ] Normalize retained imported subtitle originals into application transcripts without changing their selected semantics/timings. Create exports on demand; do not keep a second generated-file source of truth.
 - [ ] Keep Podcast shared episode publication and revision behavior. Do not turn Podcast jobs or personal study data into globally visible records.
