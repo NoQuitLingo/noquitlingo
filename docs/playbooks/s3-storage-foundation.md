@@ -75,10 +75,14 @@ use `S3ObjectStore`; the injected SDK client is an internal testing seam.
   allowed. The store refuses to close while a body/open operation is outstanding.
 - `app/services/core/storage_work.py` owns a finite blocking-worker pool and
   bounded, deadline-limited admission. Cancellation drains actual blocking work
-  before releasing its slot/input. Acquisitions supply `discard` to close an
-  otherwise unclaimed body/lease; shutdown drains even under repeated cancel.
-  Domain owners must still close streams and retain file/client ownership for
-  their entire lifetime. This primitive does not move product reads to S3.
+  before releasing its slot/input. Submitted calls detach their input references
+  before Future completion, and detachable result holders transfer output out of
+  both executor and asyncio Futures. Completion callbacks may still be executing
+  when the request resumes; their frames must not retain payloads after admission
+  retires. Acquisitions supply `discard` to close an otherwise unclaimed body/lease;
+  shutdown drains even under repeated cancel. Domain owners still retire their
+  own drained failure frames, close streams and retain file/client ownership for
+  the entire operation lifetime. This primitive does not move product reads to S3.
 - Signed read URLs expire within 15 minutes and are returned as `SecretStr` to
   discourage accidental logging. They are bearer credentials, not durable
   references. Persist neither signed URLs nor provider exception messages.

@@ -13,12 +13,47 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from functools import partial
 import logging
-from typing import TypeVar
+from typing import Generic, TypeVar
 
 from app.services.core.s3_storage import S3StorageError
 
 T = TypeVar("T")
 logger = logging.getLogger(__name__)
+
+
+class _WorkResult(Generic[T]):
+    """Transfer the value out of executor/asyncio Futures exactly once."""
+
+    __slots__ = ("_value",)
+
+    def __init__(self, value: T):
+        self._value = value
+
+    def take(self) -> T:
+        value = self._value
+        del self._value
+        return value
+
+
+class _RetiringCall(Generic[T]):
+    """Drop executor-held inputs before its Future notifies the async owner.
+
+    A Future can finish while its executor WorkItem/callback frame is still live.
+    That frame must retain neither a partial's input nor the actual output after
+    the awaiting owner consumes it and retires its memory/resource reservation.
+    Failure tracebacks still belong to the caller's drained-failure cleanup.
+    """
+
+    __slots__ = ("_call",)
+
+    def __init__(self, operation: Callable[..., T], *args, **kwargs):
+        self._call = partial(operation, *args, **kwargs)
+
+    def __call__(self) -> _WorkResult[T]:
+        try:
+            return _WorkResult(self._call())
+        finally:
+            self._call = None
 
 
 async def drain_task(task: asyncio.Future[T]) -> T:
@@ -81,26 +116,35 @@ class StorageWork:
                 raise S3StorageError("storage.busy", retryable=True) from None
             loop = asyncio.get_running_loop()
             future = loop.run_in_executor(
-                self._pool, partial(operation, *args, **kwargs)
+                self._pool, _RetiringCall(operation, *args, **kwargs)
             )
+            # The submitted callable now owns these until execution finishes.
+            operation, args, kwargs = None, (), {}
             try:
-                return await asyncio.shield(future)
+                return (await asyncio.shield(future)).take()
             except asyncio.CancelledError:
                 # Do not abandon the worker, even if cancellation happens twice.
                 # Its failure is consumed, but the caller still observes cancel.
                 try:
-                    result = await drain_task(future)
+                    result = (await drain_task(future)).take()
                 except Exception:
                     # Consume the worker error; cancellation remains authoritative.
                     raise asyncio.CancelledError from None
-                if discard is not None:
-                    try:
-                        await drain_task(
-                            loop.run_in_executor(self._pool, discard, result)
-                        )
-                    except Exception:
-                        # Do not log the result, location, or provider exception.
-                        logger.error("storage.discard_failed")
+                try:
+                    if discard is not None:
+                        try:
+                            discarded = await drain_task(
+                                loop.run_in_executor(
+                                    self._pool, _RetiringCall(discard, result)
+                                )
+                            )
+                            discarded.take()
+                        except Exception:
+                            # Do not log the result, location, or provider exception.
+                            logger.error("storage.discard_failed")
+                finally:
+                    # Cancellation's traceback must not retain a successful result.
+                    result = None
                 raise
         finally:
             if acquired:
@@ -114,7 +158,10 @@ class StorageWork:
         # Share the finite worker pool, but no ordinary queue cap/deadline may
         # discard a close. FIFO semaphore wait prevents new work bypassing it.
         async with self._slots:
-            await asyncio.get_running_loop().run_in_executor(self._pool, close, value)
+            closed = await asyncio.get_running_loop().run_in_executor(
+                self._pool, _RetiringCall(close, value)
+            )
+            closed.take()
 
     @asynccontextmanager
     async def resource(self, acquire, *args, close, **kwargs):
