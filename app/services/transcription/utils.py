@@ -11,6 +11,8 @@ from difflib import SequenceMatcher
 
 import numpy as np
 
+from app.services.core.observability import log_event
+
 from .schemas import TranscriptionSegment
 
 logger = logging.getLogger(__name__)
@@ -51,10 +53,15 @@ def _load_audio_flexible(
             import soundfile as sf
 
             y, sr = sf.read(str(audio_path))
-            logger.debug(f"Loaded audio with soundfile: {audio_path}")
+            logger.debug("Loaded audio with soundfile")
             return _normalize_audio(y, sr, target_sr)
         except Exception as e:
-            logger.debug(f"soundfile failed: {e}")
+            log_event(
+                logger,
+                "transcription.soundfile.failed",
+                level=logging.DEBUG,
+                fields={"exception_class": type(e).__name__},
+            )
 
     # Try torchaudio
     try:
@@ -63,10 +70,15 @@ def _load_audio_flexible(
         waveform, sr = torchaudio.load(str(audio_path))
         # Convert to numpy, mono
         y = waveform.mean(dim=0).numpy()
-        logger.debug(f"Loaded audio with torchaudio: {audio_path}")
+        logger.debug("Loaded audio with torchaudio")
         return _normalize_audio(y, sr, target_sr)
     except Exception as e:
-        logger.debug(f"torchaudio failed: {e}")
+        log_event(
+            logger,
+            "transcription.torchaudio.failed",
+            level=logging.DEBUG,
+            fields={"exception_class": type(e).__name__},
+        )
 
     # Try FunASR's loader (uses ffmpeg as fallback)
     try:
@@ -78,10 +90,15 @@ def _load_audio_flexible(
             y = data.numpy()
         else:
             y = np.array(data)
-        logger.debug(f"Loaded audio with FunASR loader: {audio_path}")
+        logger.debug("Loaded audio with FunASR loader")
         return y, target_sr
     except Exception as e:
-        logger.debug(f"FunASR loader failed: {e}")
+        log_event(
+            logger,
+            "transcription.funasr_loader.failed",
+            level=logging.DEBUG,
+            fields={"exception_class": type(e).__name__},
+        )
 
     # All backends failed - provide helpful error message
     if suffix in FFMPEG_FORMATS:
@@ -140,7 +157,7 @@ def get_audio_duration(audio_path: Path) -> float:
             info = torchaudio.info(str(audio_path))
             return info.num_frames / info.sample_rate
         except Exception:
-            logger.warning("Could not get audio duration, using fallback estimation")
+            log_event(logger, "transcription.duration.estimated", level=logging.WARNING)
             # Fallback: estimate from file size (rough approximation for MP3)
             file_size = audio_path.stat().st_size
             # Assume ~128kbps average bitrate
@@ -350,7 +367,12 @@ def cleanup_chunks(chunks: list[tuple[Path, float, float]]) -> None:
             if chunk_path.exists():
                 chunk_path.unlink()
         except Exception as e:
-            logger.warning(f"Failed to delete chunk {chunk_path}: {e}")
+            log_event(
+                logger,
+                "transcription.chunk.cleanup_failed",
+                level=logging.WARNING,
+                fields={"exception_class": type(e).__name__},
+            )
 
     # Try to remove the parent directory if empty
     if chunks:

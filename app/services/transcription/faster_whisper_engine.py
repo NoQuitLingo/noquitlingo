@@ -19,8 +19,13 @@ from pathlib import Path
 from typing import Any
 
 from app.config import settings
+from app.services.core.observability import log_event
 
-from .base import BaseTranscriptionEngine, TranscriptionError
+from .base import (
+    BaseTranscriptionEngine,
+    TranscriptionError,
+    transcription_reuse_fingerprint,
+)
 from .schemas import AudioInput, TranscriptionResult, TranscriptionSegment
 from .utils import FFMPEG_FORMATS
 
@@ -50,9 +55,7 @@ def _resolve_ffmpeg_executable() -> str | None:
             return resolved
         if Path(expanded).is_file():
             return expanded
-        logger.warning(
-            "Configured TRANSCRIPTION_FFMPEG_PATH is unavailable: %s", configured
-        )
+        log_event(logger, "transcription.ffmpeg.unavailable", level=logging.WARNING)
 
     return shutil.which("ffmpeg")
 
@@ -109,10 +112,11 @@ def _pyav_reports_decode_errors(audio_path: Path) -> bool:
                 if sample_rate > 0:
                     decoded_duration += float(frame.samples) / sample_rate
     except av.error.FFmpegError as exc:
-        logger.warning(
-            "PyAV cannot continue decoding compressed audio: %s (%s)",
-            audio_path,
-            exc,
+        log_event(
+            logger,
+            "transcription.whisper.decode_failed",
+            level=logging.WARNING,
+            fields={"exception_class": type(exc).__name__},
         )
         return True
 
@@ -124,11 +128,14 @@ def _pyav_reports_decode_errors(audio_path: Path) -> bool:
         expected_duration * _DECODE_DURATION_RELATIVE_TOLERANCE,
     )
     if decoded_duration + tolerance < expected_duration:
-        logger.warning(
-            "PyAV decoded audio ended early: path=%s decoded_seconds=%.3f expected_seconds=%.3f",
-            audio_path,
-            decoded_duration,
-            expected_duration,
+        log_event(
+            logger,
+            "transcription.whisper.decode_incomplete",
+            level=logging.WARNING,
+            fields={
+                "decoded_seconds": decoded_duration,
+                "expected_seconds": expected_duration,
+            },
         )
         return True
 
@@ -166,7 +173,12 @@ def _prepare_faster_whisper_input(audio_path: Path) -> Iterator[Path]:
     try:
         has_decode_errors = _ffmpeg_reports_decode_errors(audio_path, ffmpeg)
     except OSError as exc:
-        logger.warning("Could not validate compressed audio with ffmpeg: %s", exc)
+        log_event(
+            logger,
+            "transcription.ffmpeg.validation_failed",
+            level=logging.WARNING,
+            fields={"exception_class": type(exc).__name__},
+        )
         if _pyav_reports_decode_errors(audio_path):
             _raise_ffmpeg_recovery_required()
         yield audio_path
@@ -176,10 +188,7 @@ def _prepare_faster_whisper_input(audio_path: Path) -> Iterator[Path]:
         yield audio_path
         return
 
-    logger.warning(
-        "Compressed audio contains recoverable decode errors; normalizing before faster-whisper: %s",
-        audio_path,
-    )
+    log_event(logger, "transcription.whisper.normalizing_audio", level=logging.WARNING)
     with tempfile.TemporaryDirectory(prefix="lumoralingo-faster-whisper-") as temp_dir:
         normalized_path = Path(temp_dir) / "normalized.wav"
         try:
@@ -246,6 +255,16 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
     def name(self) -> str:
         return f"faster-whisper-{settings.FASTER_WHISPER_MODEL}"
 
+    @property
+    def reuse_fingerprint(self) -> str:
+        return transcription_reuse_fingerprint(
+            "faster-whisper-timed-text-v1",
+            settings.FASTER_WHISPER_MODEL,
+            settings.FASTER_WHISPER_COMPUTE_TYPE,
+            settings.FASTER_WHISPER_BEAM_SIZE,
+            settings.FASTER_WHISPER_VAD_FILTER,
+        )
+
     def _load_model(self) -> None:
         if self._model_loaded:
             return
@@ -259,12 +278,7 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
                 compute_type=settings.FASTER_WHISPER_COMPUTE_TYPE,
             )
             self._model_loaded = True
-            logger.info(
-                "Loaded faster-whisper model=%s device=%s compute_type=%s",
-                settings.FASTER_WHISPER_MODEL,
-                settings.FASTER_WHISPER_DEVICE,
-                settings.FASTER_WHISPER_COMPUTE_TYPE,
-            )
+            log_event(logger, "transcription.whisper.model_loaded")
         except ImportError as exc:
             raise TranscriptionError(
                 "faster-whisper package not installed. Install with: "
@@ -289,10 +303,7 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
 
     def transcribe(self, audio: AudioInput) -> TranscriptionResult:
         audio_path = audio.to_local_path()
-        logger.info(
-            "Transcribing with faster-whisper: %s",
-            audio_path,
-        )
+        log_event(logger, "transcription.whisper.started")
 
         with _prepare_faster_whisper_input(audio_path) as prepared_audio_path:
             self._load_model()

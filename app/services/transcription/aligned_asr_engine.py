@@ -25,8 +25,13 @@ from pathlib import Path
 from typing import Any, BinaryIO, Final
 
 from app.config import settings
+from app.services.core.observability import log_event
 
-from .base import BaseTranscriptionEngine, TranscriptionError
+from .base import (
+    BaseTranscriptionEngine,
+    TranscriptionError,
+    transcription_reuse_fingerprint,
+)
 from .schemas import AudioInput, TranscriptionResult, TranscriptionSegment
 
 logger = logging.getLogger(__name__)
@@ -668,9 +673,11 @@ def _release_cuda_memory() -> None:
             torch.cuda.empty_cache()
             torch.cuda.synchronize()
     except Exception as exc:
-        logger.warning(
-            "Aligned ASR CUDA cleanup failed failure_type=%s",
-            type(exc).__name__,
+        log_event(
+            logger,
+            "transcription.aligned.cuda_cleanup_failed",
+            level=logging.WARNING,
+            fields={"exception_class": type(exc).__name__},
         )
 
 
@@ -682,9 +689,11 @@ def _close_component(component: Any) -> bool:
         component.close()
         return True
     except Exception as exc:
-        logger.error(
-            "Aligned ASR model teardown failed failure_type=%s",
-            type(exc).__name__,
+        log_event(
+            logger,
+            "transcription.aligned.model_teardown_failed",
+            level=logging.ERROR,
+            fields={"exception_class": type(exc).__name__},
         )
         return False
     finally:
@@ -709,6 +718,19 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
     @property
     def name(self) -> str:
         return self._spec.engine_id
+
+    @property
+    def reuse_fingerprint(self) -> str:
+        return transcription_reuse_fingerprint(
+            "aligned-english-timed-text-v1",
+            self._spec.engine_id,
+            self._spec.repository,
+            self._spec.revision,
+            _ALIGNER_REPOSITORY,
+            _ALIGNER_REVISION,
+            _CHUNK_SECONDS,
+            _MAX_SEGMENT_SECONDS,
+        )
 
     def get_supported_languages(self) -> list[str]:
         return ["en"]
@@ -752,14 +774,17 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
         )
 
     def _log_failure(self, stage: str, exc: Exception) -> None:
-        logger.error(
-            "Aligned ASR failed engine=%s stage=%s recognizer_revision=%s "
-            "aligner_revision=%s failure_type=%s",
-            self.name,
-            stage,
-            self._spec.revision,
-            _ALIGNER_REVISION,
-            type(exc).__name__,
+        log_event(
+            logger,
+            "transcription.aligned.failed",
+            level=logging.ERROR,
+            fields={
+                "engine": self.name,
+                "stage": stage,
+                "recognizer_revision": self._spec.revision,
+                "aligner_revision": _ALIGNER_REVISION,
+                "exception_class": type(exc).__name__,
+            },
         )
 
     def _raise_stage_failure(

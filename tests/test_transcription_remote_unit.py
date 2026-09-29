@@ -304,4 +304,6 @@ def test_transcribe_redacts_staged_artifact_tokens_in_logs(monkeypatch, caplog):
     )
 
     assert "secret-upload-token" not in caplog.text
-    assert "transcription-artifacts/<redacted>" in caplog.text
+    assert "transcription.remote.started" in caplog.text
+    assert "app.example.com" not in caplog.text
+    assert "localhost:8000" not in caplog.text

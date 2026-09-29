@@ -18,7 +18,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from app.config import settings
-from .base import BaseTranscriptionEngine, TranscriptionError
+from app.services.core.observability import log_event
+from .base import (
+    BaseTranscriptionEngine,
+    TranscriptionError,
+    transcription_reuse_fingerprint,
+)
 from .schemas import AudioInput, TranscriptionResult, TranscriptionSegment
 from .utils import (
     chunk_audio,
@@ -91,6 +96,19 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
     def name(self) -> str:
         return f"sensevoice-{self.model_size}"
 
+    @property
+    def reuse_fingerprint(self) -> str:
+        return transcription_reuse_fingerprint(
+            "sensevoice-timed-text-v1",
+            settings.SENSEVOICE_MODEL,
+            self.model_size,
+            self.CHUNK_DURATION,
+            self.CHUNK_DURATION_FUN_ASR,
+            self.OVERLAP_DURATION,
+            self.BATCH_SIZE_S,
+            self.BATCH_SIZE_S_FUN_ASR,
+        )
+
     def _load_model(self):
         """Lazy load the SenseVoice model."""
         if self._model_loaded:
@@ -108,8 +126,10 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
                 nano_model in model_name for nano_model in FUN_ASR_NANO_MODELS
             )
 
-            logger.info(
-                f"Loading SenseVoice model: {model_name} (Fun-ASR-Nano: {self._is_fun_asr_nano})"
+            log_event(
+                logger,
+                "transcription.sensevoice.loading_model",
+                fields={"fun_asr_nano": self._is_fun_asr_nano},
             )
 
             if self._is_fun_asr_nano:
@@ -185,7 +205,11 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
         audio_path = audio.to_local_path()
         total_duration = get_audio_duration(audio_path)
 
-        logger.info(f"Transcribing audio: {audio_path} ({total_duration:.1f}s)")
+        log_event(
+            logger,
+            "transcription.sensevoice.started",
+            fields={"duration_seconds": total_duration},
+        )
 
         if self._is_fun_asr_nano:
             # Fun-ASR-Nano: use chunking for long audio (VAD has compatibility issues)
@@ -226,12 +250,15 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
                 batch_size_s=self.BATCH_SIZE_S_FUN_ASR,
             )
 
-            logger.debug(f"Fun-ASR-Nano raw result type: {type(result)}")
-            logger.debug(f"Fun-ASR-Nano raw result: {result}")
             return self._parse_fun_asr_nano_result(result)
 
         except Exception as e:
-            logger.exception("Fun-ASR-Nano transcription failed")
+            log_event(
+                logger,
+                "transcription.sensevoice.failed",
+                level=logging.WARNING,
+                fields={"exception_class": type(e).__name__},
+            )
             raise TranscriptionError(
                 f"Transcription failed: {e}",
                 engine=self.name,
@@ -423,8 +450,6 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
                         batch_size_s=self.BATCH_SIZE_S_FUN_ASR,
                     )
 
-                    logger.debug(f"Chunk {i + 1} result: {result}")
-
                     # Parse result - now returns segments with token-level timestamps
                     chunk_segments = self._parse_fun_asr_nano_result(result)
 
@@ -435,7 +460,12 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
                         all_segments.append(seg)
 
                 except Exception as e:
-                    logger.warning(f"Failed to transcribe chunk {i + 1}: {e}")
+                    log_event(
+                        logger,
+                        "transcription.sensevoice.chunk_failed",
+                        level=logging.WARNING,
+                        fields={"chunk_index": i, "exception_class": type(e).__name__},
+                    )
                     # Continue with other chunks
 
             # Merge segments with same text in overlapping regions
@@ -531,7 +561,12 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
                     all_chunk_segments.append((chunk_segments, start_time, end_time))
 
                 except Exception as e:
-                    logger.warning(f"Failed to transcribe chunk {i}: {e}")
+                    log_event(
+                        logger,
+                        "transcription.sensevoice.chunk_failed",
+                        level=logging.WARNING,
+                        fields={"chunk_index": i, "exception_class": type(e).__name__},
+                    )
                     # Continue with other chunks
 
             # Merge overlapping segments
