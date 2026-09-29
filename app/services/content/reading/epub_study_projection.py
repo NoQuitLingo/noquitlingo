@@ -186,7 +186,9 @@ def _load(projection):
             handles.execute("PRAGMA trusted_schema=OFF")
             if _output_sizing(handles) != projection.sizing:
                 raise StorageError("storage.integrity_failed")
-            cursor = handles.own(handles.db.execute("SELECT token FROM highlights"))
+            cursor = handles.own(
+                handles.db.execute("SELECT token FROM highlights ORDER BY token")
+            )
             highlights = [row[0] for row in cursor]
             handles.release(cursor)
             cursor = handles.own(

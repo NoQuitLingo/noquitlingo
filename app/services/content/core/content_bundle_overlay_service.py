@@ -159,7 +159,7 @@ def project_study_overlay(
     unclear_sentences = [project_unclear_record(row) for row in unclear_records]
 
     return {
-        "study_highlights": list(all_words | all_phrases | all_lookup_words),
+        "study_highlights": sorted(all_words | all_phrases | all_lookup_words),
         "unclear_sentences": unclear_sentences,
         "lookup_count": len(all_lookup_words),
         "lookup_count_capped": len(lookup_rows) >= max_scan_rows,
@@ -175,10 +175,10 @@ def study_highlight_lexical_keys(overlay):
 
 
 def exclude_mastered_study_highlights(overlay, mastered_keys, *, candidate_keys=None):
-    """Keep lookup count factual; only the visible study highlights are filtered."""
+    """Keep factual counts and canonical output order across memory/disk readers."""
     if candidate_keys is None:
         candidate_keys = study_highlight_lexical_keys(overlay)
-    overlay["study_highlights"] = list(
+    overlay["study_highlights"] = sorted(
         {
             text
             for item_type, text in candidate_keys

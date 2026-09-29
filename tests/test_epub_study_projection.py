@@ -97,11 +97,35 @@ def test_reduced_projection_preserves_normalization_lookup_provenance_and_unclea
     actual, sizing, output = reduce(
         tmp_path, snapshots(global_rows, lookup_rows, unclear_rows), cap=cap
     )
-    assert set(actual.pop("study_highlights")) == set(expected.pop("study_highlights"))
     assert actual == expected
     assert output.lookup_count == 2
     assert output.highlight_count < sizing.text_count
     assert output.unclear_count == 3
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_highlight_order_is_canonical_across_reducers_and_mastery(tmp_path, reverse):
+    words = [f"word{index:03}" for index in range(128)]
+    phrases = ["cool phrase", "they're ready", "🙂 phrase"]
+    expected = sorted([*words, *phrases])
+    selected = list(reversed(words)) if reverse else words
+    global_rows = [(selected, phrases), (words[:20], phrases)]
+    lookup_rows = [(word, "current") for word in reversed(words)]
+    ordinary = overlays.project_study_overlay(global_rows, lookup_rows, [])
+    reduced, _, _ = reduce(tmp_path, snapshots(global_rows, lookup_rows, []))
+    assert ordinary["study_highlights"] == expected
+    assert reduced == ordinary
+    # The final second normalization/exclusion cannot restore set iteration order.
+    # It accepts the exact same identities in either reader's traversal order.
+    for candidate_order in (expected, list(reversed(expected))):
+        visible = overlays.exclude_mastered_study_highlights(
+            {**ordinary, "study_highlights": candidate_order},
+            {("word", "word007")},
+        )
+        assert visible["study_highlights"] == [
+            value for value in expected if value != "word007"
+        ]
+        assert visible["lookup_count"] == len(words)
 
 
 def test_empty_histories_have_no_synthetic_highlight_or_unclear_record(tmp_path):
