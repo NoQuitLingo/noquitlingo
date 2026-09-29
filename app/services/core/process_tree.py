@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import signal
+import sys
 import time
 
 
@@ -31,26 +32,44 @@ class ProcessTree:
             os.killpg(self.pid, signal.SIGKILL)
         except ProcessLookupError:
             return
+        except PermissionError:
+            # Darwin returns EPERM (not ESRCH) for an empty group whose root is
+            # still an unreaped zombie. Suppress only that proven terminal case,
+            # never a denial against a live root/descendant or an unknown root.
+            if sys.platform != "darwin" or not _root_is_zombie(self.pid):
+                raise
+            if _group_has_live_members(self.pid):
+                raise
+            return
         # Keep the multiprocessing root unreaped until its group is drained, so
         # its PID/group identity cannot be reused during cleanup. Zombies hold no
         # files; their eventual OS reaping is not a workspace lease.
-        import psutil
-
-        while True:
-            live = False
-            for process in psutil.process_iter(["pid", "status"]):
-                try:
-                    if (
-                        os.getpgid(process.pid) == self.pid
-                        and process.info["status"] != psutil.STATUS_ZOMBIE
-                    ):
-                        live = True
-                        break
-                except (ProcessLookupError, PermissionError, psutil.NoSuchProcess):
-                    continue
-            if not live:
-                return
+        while _group_has_live_members(self.pid):
             time.sleep(0.01)
+
+
+def _root_is_zombie(pid: int) -> bool:
+    import psutil
+
+    try:
+        return psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+    except (psutil.NoSuchProcess, psutil.AccessDenied):
+        return False  # Absence/unknown identity is not proof of this terminal case.
+
+
+def _group_has_live_members(pid: int) -> bool:
+    import psutil
+
+    for process in psutil.process_iter(["pid", "status"]):
+        try:
+            if (
+                os.getpgid(process.pid) == pid
+                and process.info["status"] != psutil.STATUS_ZOMBIE
+            ):
+                return True
+        except (ProcessLookupError, PermissionError, psutil.NoSuchProcess):
+            continue
+    return False
 
 
 class _WindowsJob:
