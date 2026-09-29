@@ -460,10 +460,12 @@ grant access or hydrate text. Pure bundle projection retains provider parity;
 per-cue native preparation can write digest-bound temporary canonical documents
 without collecting every cue. SQL-to-file read transport now verifies bounded
 UTF-8 slices in short sessions, with request-owned disk and drained cancellation;
-this bounds application hydration, not native database TEXT processing. Bounded
-file-to-SQL transport and reader serialization are still required before
-import/ASR integration, authorized selection APIs, managed bundle readers and
-historical conversion can be accepted.
+this bounds application hydration, not native database TEXT processing. A
+file-backed bundle projector now validates canonical cue spans and copies giant
+text/dense cue sets without complete model or wire hydration, preserving ordinary
+provider output. Bounded file-to-SQL transport, request admission/lifetime wiring,
+import/ASR integration, authorized selection APIs, managed bundle routes and
+historical conversion remain acceptance gates.
 
 - [ ] Replace audiobook generated-SRT/path authority with immutable normalized database publications. Retain domain jobs/leases, language, source evidence, and transcript revision; keep text out of shelf/list queries.
 - [ ] Normalize retained imported subtitle originals into application transcripts without changing their selected semantics/timings. Create exports on demand; do not keep a second generated-file source of truth.

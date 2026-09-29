@@ -10,13 +10,12 @@ This primitive alone is NOT a replacement for the EPUB projection/overlay policy
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
-import re
 import sqlite3
 from dataclasses import dataclass
 from typing import BinaryIO, Iterator, TextIO
 
+from app.services.content.core.canonical_json_stream import CanonicalJsonReader
 from app.services.content_providers.epub.artifact_codec import (
     EpubArtifactCodecError,
     canonical_json_bytes,
@@ -24,123 +23,15 @@ from app.services.content_providers.epub.artifact_codec import (
 from app.services.core.managed_storage import StorageError
 
 _CHUNK = 64 * 1024
-_MARKER = re.compile(r'["\\\x00-\x1f]')
-_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:e[+-][0-9]+)?\Z")
 
 
 def _invalid():
     return EpubArtifactCodecError("invalid canonical fragment")
 
 
-class _Reader:
+class _Reader(CanonicalJsonReader):
     def __init__(self, stream: TextIO):
-        self.stream = stream
-        self.buffer = ""
-        self.cursor = 0
-        self.position = 0
-        self.key_hash = None
-
-    def peek(self) -> str:
-        if self.cursor == len(self.buffer):
-            self.buffer = self.stream.read(_CHUNK)
-            self.cursor = 0
-        return self.buffer[self.cursor : self.cursor + 1]
-
-    def consume(self, count: int) -> str:
-        value = self.buffer[self.cursor : self.cursor + count]
-        encoded = value.encode("utf-8")
-        self.cursor += count
-        self.position += len(encoded)
-        if self.key_hash is not None:
-            self.key_hash.update(encoded)
-        return value
-
-    def expect(self, token: str) -> None:
-        for char in token:
-            if self.peek() != char:
-                raise _invalid()
-            self.consume(1)
-
-    def string_chunks(self) -> Iterator[str]:
-        """Validate canonical escaping/UTF-8 while yielding bounded decoded text."""
-        self.expect('"')
-        while self.peek():
-            marker = _MARKER.search(self.buffer, self.cursor)
-            if marker is None:
-                yield self.consume(len(self.buffer) - self.cursor)
-                continue
-            if marker.start() > self.cursor:
-                yield self.consume(marker.start() - self.cursor)
-            char = marker.group()
-            if char == '"':
-                self.consume(1)
-                return
-            if char != "\\":
-                raise _invalid()
-            self.consume(1)
-            escape = self.peek()
-            if not escape:
-                raise _invalid()
-            encoded = "\\" + self.consume(1)
-            if escape == "u":
-                for _ in range(4):
-                    if not self.peek():
-                        raise _invalid()
-                    encoded += self.consume(1)
-            try:
-                decoded = json.loads('"' + encoded + '"')
-                if canonical_json_bytes(decoded)[1:-1] != encoded.encode("utf-8"):
-                    raise _invalid()
-            except (ValueError, UnicodeError):
-                raise _invalid() from None
-            yield decoded
-        raise _invalid()
-
-    def string(self, *, key: bool = False) -> tuple[int, int, bytes | None]:
-        start = self.position
-        if key:
-            self.key_hash = hashlib.sha256()
-        try:
-            for _ in self.string_chunks():
-                pass
-            return start, self.position, self.key_hash.digest() if key else None
-        finally:
-            self.key_hash = None
-
-    def number(self) -> None:
-        # Python's canonical float repr is short. Integers need no assembly or
-        # int() conversion, including values beyond Python's decimal digit guard.
-        prefix = ""
-        length = 0
-        integer = True
-        first_digit = ""
-        digit_count = 0
-        negative = False
-        while (char := self.peek()) and char in "-+0123456789.eE":
-            self.consume(1)
-            if length < 32:
-                prefix += char
-            if length == 0 and char == "-":
-                negative = True
-            elif "0" <= char <= "9" and integer:
-                first_digit = first_digit or char
-                digit_count += 1
-            else:
-                integer = False
-            length += 1
-        if integer:
-            if not digit_count or (
-                first_digit == "0" and (digit_count > 1 or negative)
-            ):
-                raise _invalid()
-            return
-        if length > 32 or not _NUMBER.fullmatch(prefix):
-            raise _invalid()
-        try:
-            if canonical_json_bytes(json.loads(prefix)) != prefix.encode("ascii"):
-                raise _invalid()
-        except (ValueError, OverflowError):
-            raise _invalid() from None
+        super().__init__(stream, invalid=_invalid)
 
 
 @dataclass(frozen=True)

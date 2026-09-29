@@ -269,6 +269,16 @@ times; chapter clipping remains in the audio URL. Empty present documents are
 not missing transcripts. The caller owns admission through serialization; this
 whole-document helper is not an arbitrary-size reader or route cutover.
 
+`transcript_spans.py` and `bundle_streaming.py` supply the corresponding file lane:
+strict v1 shape, canonical scalars, exact digest/size/count and EOF are checked
+without assembling giant strings, cue lists or a token index. Two bounded passes
+copy blocks and joined nonempty full text into an exclusive, byte-limited output;
+both retain schema defaults and recording-absolute timings. Shared low-level JSON
+scanning/emission lives in `content/core/canonical_json_stream.py`, also used by
+EPUB without changing its codec or errors. The caller must admit directory
+metadata and output disk, run this work off-loop, recheck access and own the final
+response teardown. Import publication and HTTP cutover remain separate gates.
+
 ### Existing RSS publication owner
 
 `prepared_transcript_service.py` publishes immutable transcript facts for an

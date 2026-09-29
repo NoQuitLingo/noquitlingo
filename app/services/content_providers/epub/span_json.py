@@ -6,10 +6,9 @@ output handles and reservations in the same blocking operation.
 """
 
 from dataclasses import dataclass
-import hashlib
 from typing import BinaryIO, Iterable
 
-from app.services.content_providers.epub.artifact_codec import canonical_json_bytes
+from app.services.content.core.canonical_json_stream import BoundedJsonWriter
 from app.services.content_providers.epub.fragment_index import (
     CanonicalFragmentIndex,
     JsonSpan,
@@ -45,27 +44,8 @@ class Object:
     entries: Iterable[tuple[str | Ref, object]]
 
 
-class JsonWriter:
-    """One output's byte ceiling and digest, enforced before writing each chunk."""
-
-    def __init__(self, destination: BinaryIO, *, maximum: int):
-        if type(maximum) is not int or maximum < 0:
-            raise StorageError("storage.invalid_request")
-        self.destination = destination
-        self.maximum = maximum
-        self.size = 0
-        self.digest = hashlib.sha256()
-
-    def write(self, encoded: bytes) -> int:
-        if self.size + len(encoded) > self.maximum:
-            raise StorageError("storage.capacity_exhausted", retryable=True)
-        for start in range(0, len(encoded), 64 * 1024):
-            chunk = encoded[start : start + 64 * 1024]
-            if self.destination.write(chunk) != len(chunk):
-                raise StorageError("storage.local_io_failed")
-            self.size += len(chunk)
-            self.digest.update(chunk)
-        return len(encoded)
+class JsonWriter(BoundedJsonWriter):
+    """Bounded byte emission extended with validated EPUB spans and iterables."""
 
     def value(self, value) -> None:
         if isinstance(value, Ref):
@@ -103,4 +83,4 @@ class JsonWriter:
         else:
             # Only caller-owned small controls/defaults enter this branch.
             # Large strings/metadata must remain Refs, not materialized values.
-            self.write(canonical_json_bytes(value))
+            super().value(value)

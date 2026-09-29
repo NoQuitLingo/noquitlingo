@@ -11,6 +11,9 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.models.content.content_schemas import ContentBlock
+from app.services.content.core.canonical_json_stream import (
+    canonical_json_bytes as canonical_json_bytes,
+)
 from app.services.content_providers.epub.scratch import DiskText
 from app.services.content_providers.epub.rich_content import (
     CssPropertyDisposition,
@@ -113,16 +116,6 @@ class _CanonicalStreamState:
             envelope_size=self.position,
             fragments=tuple(self.fragments),
         )
-
-
-def canonical_json_bytes(value: Any) -> bytes:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    ).encode("utf-8")
 
 
 def build_artifact_fingerprint(

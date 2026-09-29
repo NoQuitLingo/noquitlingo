@@ -182,7 +182,10 @@ Callers should not access private EPUB internals outside the provider:
 fragment without assembling its strings, keys or containers. Its private SQLite
 index records spans/child order and uses disk parent links for parser state. It
 checks canonical UTF-8/escaping/numbers, sorted unique decoded keys, ignored
-values and EOF. Whole-token copies remain bounded at 64 KiB. An explicit SQLite
+values and EOF. Low-level scalar scanning and bounded emission are shared with
+Audiobook through `content/core/canonical_json_stream.py`; EPUB retains its
+existing codec bytes, tree/schema policy and domain errors. Whole-token copies
+remain bounded at 64 KiB. An explicit SQLite
 page ceiling belongs to the caller's disk reservation; exhaustion is retryable
 capacity, not unsupported content. Index creation is exclusive and cleanup never
 removes a preexisting path. Keep the entire context in one blocking worker
