@@ -8,7 +8,9 @@ grant. Product readers must resolve current domain membership independently.
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
+    ForeignKey,
     ForeignKeyConstraint,
     Integer,
     String,
@@ -38,6 +40,38 @@ class AudiobookTranscriptDocument(Base):
     content_json: Mapped[str] = mapped_column(Text, nullable=False)
     segment_count: Mapped[int] = mapped_column(Integer, nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        AppDateTime, nullable=False, default=utc_now, server_default=func.now()
+    )
+
+
+class AudiobookGeneratedTranscript(Base):
+    """Verified generation evidence, never an account choice or access grant.
+
+    Imported defaults and historical files receive no inferred evidence. Only a
+    domain-fenced successful ASR publication can associate a document with exact
+    recording bytes, whole-recording coverage and a compatible generation profile.
+    """
+
+    __tablename__ = "audiobook_generated_transcripts"
+    __table_args__ = (
+        CheckConstraint("length(audio_sha256) = 64", name="ck_agt_audio_digest"),
+        CheckConstraint("audio_size > 0", name="ck_agt_audio_size"),
+        CheckConstraint("coverage_kind = 'whole_recording'", name="ck_agt_coverage"),
+        CheckConstraint("length(language) BETWEEN 1 AND 35", name="ck_agt_language"),
+        CheckConstraint("length(generation_profile) = 64", name="ck_agt_profile"),
+    )
+
+    audio_sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+    audio_size: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    coverage_kind: Mapped[str] = mapped_column(String(24), primary_key=True)
+    language: Mapped[str] = mapped_column(String(35), primary_key=True)
+    generation_profile: Mapped[str] = mapped_column(String(64), primary_key=True)
+    document_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("audiobook_transcript_documents.id", ondelete="RESTRICT"),
+        primary_key=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         AppDateTime, nullable=False, default=utc_now, server_default=func.now()
     )

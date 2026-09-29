@@ -150,8 +150,15 @@ async def test_nonempty_staging_schema_conversion_and_guarded_roundtrip(tmp_path
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failure", [None, "table", "ledger"])
 async def test_desktop_19_rolls_back_reopens_replays_without_changing_retained_text(
-    tmp_path, failure
+    tmp_path, failure, monkeypatch
 ):
+    # Freeze this historical conversion at its own ledger entry. Later revisions
+    # exercise the complete newer prefix without changing revision 19's contract.
+    monkeypatch.setattr(
+        local_schema,
+        "LOCAL_SCHEMA_REVISIONS",
+        tuple(row for row in local_schema.LOCAL_SCHEMA_REVISIONS if row[0] <= 19),
+    )
     engine = engine_for(tmp_path / "desktop.db")
     try:
         async with sqlite_schema_transaction(engine) as connection:

@@ -244,6 +244,16 @@ representable in the old schema. ASR callers, explicit authorized selection APIs
 and legacy data conversion remain separate gates;
 the schema does not itself retire generated-file authority.
 
+Alembic `2ce5f8a0d3b4` / Desktop 20 adds explicit generated-transcript evidence
+bound to server-verified audio digest/size, whole-recording coverage, language and
+generation-profile fingerprint. It references normalized documents without storing
+account/job/provider details. Migration infers nothing from existing publications,
+retains selections and pending preparation, and refuses a populated downgrade.
+`generated_transcripts.py` supplies narrow SQL-only append/reuse primitives: exact
+replays converge, incompatible inputs never match, and newer evidence only affects
+future explicit requests, not retained choices. The domain must fence evidence with
+successful publication; the schema alone does not enable ASR reuse or admit audio.
+
 `subtitle_codec.py` now owns the pure imported/provider SRT/VTT/LRC parser.
 Provider path wrappers retain UTF-8 and universal-newline behavior, format-specific
 BOM handling, exact text/timings, empty cues and legacy malformed-input semantics.

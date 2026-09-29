@@ -481,6 +481,14 @@ falling through to the legacy writer. Domain-operation reconciliation, ASR wirin
 explicit selection APIs, historical conversion and real-client/provider load
 qualification remain acceptance gates.
 
+`2ce5f8a0d3b4` / Desktop 20 adds generated-text evidence for exact verified audio
+bytes, whole-recording coverage, language and generation profile. SQL-only append
+and lookup never hydrate text, select for an account, or infer evidence from imported
+or historical publications. SQLite/PostgreSQL tests cover incompatible inputs,
+concurrent replay, retained account choices, migration/reopen/failure invariants and
+guarded downgrade. Runtime generation/reuse fencing remains separate from this
+schema prerequisite.
+
 - [ ] Replace audiobook generated-SRT/path authority with immutable normalized database publications. Retain domain jobs/leases, language, source evidence, and transcript revision; keep text out of shelf/list queries.
 - [ ] Normalize retained imported subtitle originals into application transcripts without changing their selected semantics/timings. Create exports on demand; do not keep a second generated-file source of truth.
 - [ ] Keep Podcast shared episode publication and revision behavior. Do not turn Podcast jobs or personal study data into globally visible records.

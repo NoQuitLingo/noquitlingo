@@ -42,6 +42,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (17, "comic-upload-domain-v1"),
     (18, "normalized-audiobook-transcripts-v1"),
     (19, "audiobook-transcript-staging-v1"),
+    (20, "audiobook-generated-transcripts-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1104,6 +1105,12 @@ async def ensure_local_sqlite_schema(
                 )
 
                 await conn.run_sync(upgrade_audiobook_transcript_staging_v1)
+            elif revision == 20:
+                from app.db.audiobook_generated_transcripts_v1 import (
+                    upgrade_audiobook_generated_transcripts_v1,
+                )
+
+                await conn.run_sync(upgrade_audiobook_generated_transcripts_v1)
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(
