@@ -184,6 +184,38 @@ existing product files, assign library access or expose a new public object API.
   measured user-capacity guarantees. Credentials remain the existing `AWS_*`
   settings. CF delivery configuration is still a later implementation slice.
 
+### App-owned startup recovery and collection
+
+After database/schema readiness, `ContentRuntime.recover()` runs once before
+upload admission: release abandoned upload component holds, keyset-page pending
+and failed managed-object journals, then resume durable upload jobs. Recovery
+never repeats PUT. A found exact receipt can complete an interrupted nonterminal
+operation; an explicitly failed operation stays failed and its bytes are retained
+only for cleanup. An absent pending object fails closed.
+
+- `ManagedFiles.reconcile_batch` examines at most 32 objects by default (maximum 256) with one provider operation at a time. Each receipt is recovered outside
+  SQL. Advance its cursor even after row-local malformed references/provider
+  failures; database-wide failures propagate and keep upload admission closed.
+- Recovery excludes publishers for its entire drained lifetime. Do not run it
+  periodically over live upload intents. The App's separate collection task runs
+  immediately after recovery and then hourly, collecting at most 32 eligible
+  objects through the existing exact-receipt/reference/reader protections.
+- `content/upload/file_recovery.py` recognizes only the exact received-upload
+  component operation keys. It preserves the current active asset generation;
+  Comic/Audiobook also require that generation's original finalizing session.
+  Stale, missing, failed or completed owners release their preparation holds.
+  Unknown/operator keys are not swept. Domain liveness references are unaffected.
+- Shutdown lets the current startup SQL/page finish, prevents later pages and
+  job resumption, then drains collection, upload/native jobs and storage. Caller
+  cancellation cannot abandon provisional driver checkout or a provider worker.
+- This does not migrate files, rebuild stale parser versions, recover every
+  domain job, reclaim crashed workspace directories, or guarantee fair progress
+  past persistent collection failures. Those remain separate integration gates.
+
+A local process-crash test interrupts EPUB import after PUT but before its receipt
+commit, then restarts the real runtime and proves the same accepted asset becomes
+Ready without another PUT. This is not a live S3/provider crash qualification.
+
 ### Exact resource decoding and temporary files
 
 `content/core/managed_resource_read.py` decodes freshly admitted whole objects,
@@ -258,7 +290,9 @@ uv run scripts/verify_s3_access.py --write-probe
 uv run scripts/verify_s3_access.py --env-file .env.s3 --write-probe
 uv run pytest tests/test_verify_s3_access_unit.py tests/test_s3_storage_unit.py tests/test_storage_streaming_unit.py
 uv run pytest tests/test_managed_storage_unit.py tests/test_storage_caches_unit.py tests/test_configured_managed_files_unit.py tests/test_managed_storage_migration.py
-uv run pytest tests/integration/test_managed_files.py -m integration
+uv run pytest tests/integration/test_managed_files.py tests/integration/test_managed_files_recovery.py tests/integration/test_upload_file_recovery.py -m integration
+uv run pytest tests/test_content_runtime_recovery.py
+uv run pytest tests/e2e/test_managed_upload_restart.py
 uv run pytest tests/test_library_entry_migration.py tests/test_content_publication_migration.py tests/test_content_publication_schemas.py
 uv run pytest tests/integration/test_library_entries.py tests/integration/test_content_publications.py -m integration
 # With a loopback test/rehearsal LUMORA_TEST_POSTGRES_URL:

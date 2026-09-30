@@ -1683,6 +1683,19 @@ class ContentUploadModule:
             next_cursor=next_cursor,
         )
 
+    async def reconcile_preparations(self):
+        """Startup only, before any upload worker or request admission starts."""
+        from app.services.content.upload.file_recovery import (
+            PreparationRecovery,
+            release_abandoned_upload_preparations,
+        )
+
+        if self._files is None:
+            return PreparationRecovery()
+        return await release_abandoned_upload_preparations(
+            self._files, self._session_factory
+        )
+
     async def resume_pending(self) -> int:
         recoverable_statuses = (*_ACTIVE_ASSET_STATUSES, "removing")
         async with open_async_session(self._session_factory) as db:

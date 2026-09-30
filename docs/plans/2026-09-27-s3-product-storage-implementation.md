@@ -527,6 +527,22 @@ those gates remain open despite the passing backend and frontend suites.
 
 ### Phase 7 — Targeted scheduling, removal, and cleanup
 
+**Received-upload startup recovery connected:** before opening upload admission,
+`ContentRuntime.recover()` releases abandoned known upload-component holds,
+keyset-pages pending/failed byte journals, and only then resumes durable domain
+jobs. Current resumable generations remain protected; unknown/operator keys are
+untouched. Exact receipt recovery never repeats PUT or reactivates a failed
+operation. Row-local malformed/provider failures do not stop later records;
+database-wide failures fail admission closed. Recovery excludes live publishers,
+and cancellation/shutdown drain owned SQL/provider work. A separate immediate
+then hourly collection pass uses the existing exact-reference protections with a
+32-object bound. SQLite/PostgreSQL × local/deterministic-S3 focused qualification
+passed (310 passed, four malformed-value cases SQLite-only). A real local process
+crash after EPUB PUT/before receipt commit recovered the same accepted asset to
+Ready without another PUT. This does not qualify live S3 crashes, crashed-workspace
+reclamation, other domain job recovery, fair collection under persistent failure,
+parser scheduling, or the migration/release gates below.
+
 - [ ] Replace startup/hourly filesystem inventory scans in both modes with narrow DB eligibility checks and the existing bounded task/worker ownership.
 - [ ] Trigger accepted imports directly. Automatically schedule affected content when recorded parser/converter/index fingerprints require a rebuild. Do not key eligibility to local path/mtime or cache presence.
 - [ ] Keep the current valid publication while rebuilding; reuse compatible shared content work rather than rebuild once per account. Persist failed input/build/policy fingerprints and require explicit retry or a relevant change before trying them again.

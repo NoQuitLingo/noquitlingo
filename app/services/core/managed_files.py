@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from time import monotonic
@@ -54,6 +54,15 @@ class PublishedFile:
 
     def __repr__(self) -> str:
         return "PublishedFile(<redacted>)"
+
+
+@dataclass(frozen=True)
+class ReconciliationBatch:
+    """One bounded journal page; the private cursor is not diagnostic output."""
+
+    scanned: int
+    failed: int
+    last_id: str | None = field(repr=False)
 
 
 class _ReservationRace(Exception):
@@ -122,6 +131,7 @@ class ManagedFiles:
         self._max_publications = max_publications
         self._publications: set[asyncio.Task] = set()
         self._maintenance: set[asyncio.Task] = set()
+        self._reconciling = False
         self._reader_lock = asyncio.Lock()
         self._readers: dict[str, int] = {}
         self._readers_idle = asyncio.Event()
@@ -324,7 +334,7 @@ class ManagedFiles:
             raise StorageError("storage.closed")
         if not isinstance(operation_key, str) or not 1 <= len(operation_key) <= 200:
             raise StorageError("storage.invalid_request")
-        if len(self._publications) >= self._max_publications:
+        if self._reconciling or len(self._publications) >= self._max_publications:
             raise StorageError("storage.busy", retryable=True)
         # Cancellation must not discard a committed PUT receipt or release the
         # caller's staged input while its worker still reads it.
@@ -538,11 +548,14 @@ class ManagedFiles:
             else:
                 raise StorageError("storage.materialization_unconfigured")
 
-    async def _run_maintenance(self, operation):
+    async def _run_maintenance(self, operation, *, reconciling: bool = False):
         if self._closed:
             raise StorageError("storage.closed")
-        if self._maintenance:
+        if self._maintenance or (reconciling and self._publications):
             raise StorageError("storage.busy", retryable=True)
+        # Admission and publication exclusion are atomic on this event loop.
+        # Only recovery excludes publishers; collection keeps its row-lock rules.
+        self._reconciling = reconciling
         task = asyncio.create_task(operation())
         self._maintenance.add(task)
         try:
@@ -555,9 +568,53 @@ class ManagedFiles:
             raise
         finally:
             self._maintenance.discard(task)
+            self._reconciling = False
 
     async def reconcile(self, object_id: str) -> None:
-        await self._run_maintenance(lambda: self._reconcile(object_id))
+        await self._run_maintenance(
+            lambda: self._reconcile(object_id), reconciling=True
+        )
+
+    async def reconcile_batch(
+        self, *, after_id: str | None = None, limit: int = 32
+    ) -> ReconciliationBatch:
+        """Recover one keyset page after publishers drain, without repeating PUT.
+
+        Advance using last_id even when a row fails unchanged. Only per-object
+        StorageError failures are counted; database-wide failures propagate.
+        """
+        return await self._run_maintenance(
+            lambda: self._reconcile_batch(after_id=after_id, limit=limit),
+            reconciling=True,
+        )
+
+    async def _reconcile_batch(
+        self, *, after_id: str | None, limit: int
+    ) -> ReconciliationBatch:
+        if (
+            type(limit) is not int
+            or not 1 <= limit <= 256
+            or (after_id is not None and not isinstance(after_id, str))
+        ):
+            raise StorageError("storage.invalid_request")
+        statement = (
+            select(Object.id)
+            .where(Object.state.in_(("pending", "failed")))
+            .order_by(Object.id)
+            .limit(limit)
+        )
+        if after_id is not None:
+            statement = statement.where(Object.id > after_id)
+        async with open_async_session(self._sessions) as db:
+            ids = list((await db.scalars(statement)).all())
+        failed = 0
+        for object_id in ids:
+            try:
+                await self._reconcile(object_id)
+            except StorageError:
+                # Keep no exception/receipt inventory or private diagnostic data.
+                failed += 1
+        return ReconciliationBatch(len(ids), failed, ids[-1] if ids else None)
 
     async def _reconcile(self, object_id: str) -> None:
         """Startup/operator recovery, never a retry of a failed user upload.
@@ -565,14 +622,19 @@ class ManagedFiles:
         A recovered failed PUT is retained only for cleanup; it cannot turn the
         terminal failed operation into Ready. Call after publication workers drain.
         """
-        if self._publications:
-            raise StorageError("storage.busy", retryable=True)
         async with open_async_session(self._sessions) as db:
-            row = await _locked_object(db, object_id)
+            try:
+                row = await _locked_object(db, object_id)
+            except (TypeError, ValueError):
+                # Malformed persisted JSON/typed values are row-local failures,
+                # not SQLAlchemy connection/query failures (which must escape).
+                raise StorageError("storage.invalid_reference") from None
             if row.state not in {"pending", "failed"}:
                 return
             previous_state = row.state
-            intent = ObjectReceipt.from_dict(row.receipt_json or row.intent_json)
+            intent = ObjectReceipt.from_dict(
+                row.receipt_json if row.receipt_json is not None else row.intent_json
+            )
         try:
             receipt = await self.work.run(self.storage.recover, intent)
         except StorageError as exc:

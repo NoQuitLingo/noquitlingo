@@ -208,13 +208,17 @@ async def test_content_upload_startup_recovery_reuses_runtime_module():
 
     created = _UploadModule()
 
+    async def recover():
+        calls.append("reconcile storage")
+        return await created.resume_pending()
+
     module, resumed = await _START_CONTENT_UPLOAD_RECOVERY(
-        SimpleNamespace(uploads=created)
+        SimpleNamespace(uploads=created, recover=recover)
     )
 
     assert module is created
     assert resumed == 2
-    assert calls == ["resume"]
+    assert calls == ["reconcile storage", "resume"]
 
 
 def test_exception_handlers_and_remote_log_route(monkeypatch):

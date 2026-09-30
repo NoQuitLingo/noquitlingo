@@ -8,6 +8,7 @@ all lifespan exits, owned preparation jobs drain before storage clients close.
 from __future__ import annotations
 
 import asyncio
+import logging
 
 from app.config import Settings
 from app.core.db import AsyncSessionFactory
@@ -26,7 +27,12 @@ from app.services.content.audiobook.managed_transcription import (
     ManagedAudiobookTranscription,
 )
 from app.services.core.managed_files import ManagedFiles
+from app.services.core.managed_storage import StorageError
+from app.services.core.observability import log_event
 from app.services.core.storage_work import drain_task
+
+logger = logging.getLogger(__name__)
+_MAINTENANCE_SECONDS = 3600
 
 
 class ContentRuntime:
@@ -45,6 +51,9 @@ class ContentRuntime:
         self.ocr_jobs = ocr_jobs
         self.audiobook_transcription = audiobook_transcription
         self._shutdown: asyncio.Task | None = None
+        self._recovery: asyncio.Task | None = None
+        self._maintenance: asyncio.Task | None = None
+        self._stopping = asyncio.Event()
 
     @classmethod
     async def create(
@@ -89,7 +98,85 @@ class ContentRuntime:
             await drain_task(asyncio.create_task(files.aclose()))
             raise
 
+    async def recover(self) -> int:
+        """After DB/schema checks, reconcile bytes before resuming domain jobs.
+
+        Construction stays provider-free. Only one startup pass can run, and the
+        App exposes uploads only after it returns. A provider failure is isolated
+        to its journal record; no failed domain operation is resurrected here.
+        """
+        if self._shutdown is not None:
+            raise StorageError("storage.closed")
+        if self._recovery is None:
+            self._recovery = asyncio.create_task(self._recover())
+        try:
+            return await asyncio.shield(self._recovery)
+        except asyncio.CancelledError:
+            await drain_task(self._recovery)
+            raise
+
+    async def _recover(self) -> int:
+        prepared = await self.uploads.reconcile_preparations()
+        after = None
+        scanned = failed = 0
+        while not self._stopping.is_set():
+            batch = await self.files.reconcile_batch(after_id=after)
+            scanned += batch.scanned
+            failed += batch.failed
+            if batch.last_id is None:
+                break
+            after = batch.last_id
+        log_event(
+            logger,
+            "content.storage.startup_reconciled",
+            level=logging.WARNING if failed else logging.INFO,
+            fields={
+                "object_count": scanned,
+                "failed_count": failed,
+                "preparation_count": prepared.scanned,
+                "released_count": prepared.released,
+            },
+        )
+        if self._stopping.is_set():
+            return 0
+        resumed = await self.uploads.resume_pending()
+        if not self._stopping.is_set():
+            self._maintenance = asyncio.create_task(self._maintain())
+        return resumed
+
+    async def _maintain(self) -> None:
+        # Collection is bounded and already serializes against references/readers.
+        # Recovery (which excludes active publishers) stays in the startup phase;
+        # a timer must never fail a live upload merely to inspect its pending PUT.
+        while not self._stopping.is_set():
+            try:
+                await self.files.collect(limit=32)
+            except Exception as exc:
+                log_event(
+                    logger,
+                    "content.storage.collection_failed",
+                    level=logging.WARNING,
+                    fields={"exception_class": type(exc).__name__},
+                )
+            try:
+                await asyncio.wait_for(
+                    self._stopping.wait(), timeout=_MAINTENANCE_SECONDS
+                )
+            except TimeoutError:
+                pass
+
     async def _stop(self) -> None:
+        self._stopping.set()
+        background = [
+            task for task in (self._recovery, self._maintenance) if task is not None
+        ]
+        # Recovery owns whole short SQL sessions, including provisional driver
+        # checkout. Let the current page exit instead of canceling initialization;
+        # the stopping flag prevents later pages or resumed upload jobs.
+        if self._maintenance is not None and not self._maintenance.done():
+            self._maintenance.cancel()
+        if background:
+            await asyncio.gather(*background, return_exceptions=True)
         try:
             await self.uploads.shutdown()
         finally:

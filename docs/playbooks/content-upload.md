@@ -465,20 +465,29 @@ sudo lumora status
 
 ## Restart Recovery
 
-On backend startup, after database readiness:
+On backend startup, after database readiness and before upload admission:
 
-1. stale unowned incoming/work/session paths are removed;
-2. receiving session files are reconciled to durable offsets (extra physical
+1. the App-owned runtime releases abandoned received-upload component preparation
+   holds, preserving the current resumable generation and all domain references;
+2. pending/failed managed-object journals are keyset-paged and exact receipts
+   recovered outside SQL, without repeating PUT or reviving explicitly failed
+   operations;
+3. stale unowned incoming/work/session paths are removed by upload recovery;
+4. receiving session files are reconciled to durable offsets (extra physical
    bytes are truncated; missing committed bytes fail closed);
-3. expired receiving sessions are retired and finalizing sessions are resumed;
-4. `queued`, `validating`, `publishing`, `indexing`, and `removing` assets are
+5. expired receiving sessions are retired and finalizing sessions are resumed;
+6. `queued`, `validating`, `publishing`, `indexing`, and `removing` assets are
    reconciled independently;
-5. staged/final identity is rechecked and already-indexed items may complete
+7. staged/final identity is rechecked and already-indexed items may complete
    without rebuilding; missing or mismatched storage fails closed.
 
-One malformed asset must not block backend startup or another asset's recovery.
-Shutdown cancels and drains process-owned tasks; durable states are resumed on
-the next start.
+One malformed record must not block another record's recovery. Database-wide
+failures keep upload admission closed. Shutdown drains the current startup SQL
+page rather than abandoning driver initialization, then drains process-owned
+jobs; durable states resume on the next start. Managed-object collection has its
+own bounded hourly owner, not an automatic retry queue for failed uploads.
+See [S3 storage foundation](s3-storage-foundation.md#app-owned-startup-recovery-and-collection)
+for exact operation-key ownership, exclusions, and outstanding recovery gates.
 
 Operational guidance:
 

@@ -165,7 +165,7 @@ async def _start_content_upload_recovery(runtime):
     # The same owner serves subsequent requests, including session mutation locks.
     # A recovery failure leaves HTTP upload admission disabled for this startup.
     module = runtime.uploads
-    resumed_uploads = await module.resume_pending()
+    resumed_uploads = await runtime.recover()
     return module, resumed_uploads
 
 
