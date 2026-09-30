@@ -123,7 +123,14 @@ by capability creation; small books use a smaller charge. This is not whole-proc
 RSS/load qualification. Private bundles ignore conditional validators.
 
 Managed transcript status is SQL-only and reflects the account choice or fixed
-imported default plus only that account/chapter/source revision's job.
+imported default plus only that account/chapter/source revision's job. Catalog,
+book and track readiness use the same account/source policy through a batched,
+text-free SQL projection; they never overwrite shared import metadata with personal
+ASR state. A retained selection or fixed imported default must match the active
+publication and unit map. Another account's result, a newer unselected result, or
+retired/source-mismatched text cannot make a chapter ready. Empty present documents
+remain ready. These metadata responses are private/no-store; catalog reads do not
+initialize selections or touch storage/providers.
 `managed_transcription.py` is App-owned and shares the existing global ASR limiter,
 durable jobs and heartbeats. It re-admits after queue/input waits, materializes one
 verified recording into an exact disk reservation, and retains it through engine
@@ -378,7 +385,13 @@ Clients project accepted transcription and download work through the shared
 Audiobook Current Activity task store. Tasks are filtered by admitted
 account/platform, and private `ownerScope` is stripped before publication.
 Temporary polling/authority failure retains an accepted task; terminal or
-cancelled work removes it.
+cancelled work removes it. Normal playback's app-lived observer refreshes the
+initiating navigation scope only when a tracked chapter is confirmed ready.
+Web/Desktop replace matching playback metadata without restarting audio or resetting
+the cursor; another Desktop local content plane must not be replaced. Poll cycles
+remain non-overlapping across task-set restarts, and runtime/admission epochs fence
+late results, including A-to-B-to-A. Mobile Intensive's core, live subtitle status,
+playback and transcription requests must all retain the selected track index.
 
 ## Playback Ownership and UI
 

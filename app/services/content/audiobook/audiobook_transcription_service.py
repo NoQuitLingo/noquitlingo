@@ -27,6 +27,7 @@ from app.services.content.audiobook.audiobook_subtitles import (
     publish_subtitles,
     stage_subtitles,
 )
+from app.services.content.audiobook.audiobook_transcription_policy import LEASE_SECONDS
 from app.services.core.managed_storage import StorageError
 from app.services.core.observability import log_event
 from app.services.core.storage_work import drain_task
@@ -35,7 +36,6 @@ from app.services.transcription.job_limiter import BoundedJobLimiter, JobReserva
 
 logger = logging.getLogger(__name__)
 ACTIVE = ("queued", "running")
-LEASE_SECONDS = 120
 HEARTBEAT_SECONDS = 20
 
 

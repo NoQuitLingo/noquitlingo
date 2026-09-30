@@ -766,7 +766,11 @@ async def get_audiobook_book(
     book_id: str,
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    response: Response = None,
 ):
+    if response is not None:
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Vary"] = "Authorization, X-Lumora-Local-Profile-ID"
     # Imported/operator files use private entries; RSS retains subscriptions.
     user_id = _resolved_user_id(user_id)
     if is_rss_audiobook_book_id(book_id):
@@ -785,7 +789,10 @@ async def get_audiobook_book(
             raise HTTPException(404, "Audiobook not found")
         try:
             tracks = await get_local_audiobook_tracks(
-                db, user_id=user_id, book_id=book_id
+                db,
+                user_id=user_id,
+                book_id=book_id,
+                include_transcription_status=True,
             )
         except FileNotFoundError:
             raise HTTPException(404, "Audiobook not found") from None
@@ -823,7 +830,15 @@ async def get_audiobook_book(
                     else None
                 ),
                 availability="available",
-                transcript_status="ready" if track.get("has_subtitles") else "missing",
+                transcript_status=(
+                    "ready"
+                    if track.get("has_subtitles")
+                    else {
+                        "queued": "queued",
+                        "generating": "generating",
+                        "failed": "failed",
+                    }.get(track.get("transcript_status"), "missing")
+                ),
             )
             for track in tracks
         ],
@@ -1228,8 +1243,12 @@ async def get_tracks(
     book_id: str,
     user_id: str | None = Depends(get_optional_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    response: Response = None,
 ):
     """Read admitted track metadata from the index, not from server files."""
+    if response is not None:
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Vary"] = "Authorization, X-Lumora-Local-Profile-ID"
     try:
         async with open_async_session(session_factory) as db:
             tracks = await get_local_audiobook_tracks(

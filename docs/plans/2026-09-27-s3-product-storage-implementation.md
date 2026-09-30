@@ -477,7 +477,10 @@ bundle routes now use SQL-only admission/default selection and request-owned fil
 projection, retaining private progress and choices. Exact membership, unit,
 publication and choice are rechecked before headers; disconnect/cancellation and
 maximum-directory/dense-cue/giant-text tests cover both SQL and storage adapters.
-Status reads no subtitle files. The App-owned managed ASR path now reuses existing
+Status reads no subtitle files. Catalog/book/track readiness now projects exact
+account selections or fixed imported defaults in batched metadata-only SQL, with
+active publication/unit/source binding and no changes to shared import flags.
+The App-owned managed ASR path now reuses existing
 bounded jobs/leases, acquires one verified recording workspace, retains native work
 through cancellation, and normalizes into SQL without generated SRT authority.
 Item-first final fencing rechecks membership/source/lease/selection; normalized

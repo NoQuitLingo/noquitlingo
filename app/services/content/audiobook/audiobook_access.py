@@ -10,6 +10,9 @@ from app.services.content.core.library_entries import active_library_entry_claus
 from app.services.content.audiobook.audiobook_identity import (
     build_local_audiobook_track_id,
 )
+from app.services.content.audiobook.audiobook_transcript_projection import (
+    managed_transcript_statuses,
+)
 
 
 BUILTIN_AUDIOBOOK_SOURCE_ID = "builtin:audiobook:local"
@@ -77,10 +80,23 @@ def _local_books(user_id: str | None):
     )
 
 
-def _catalog_item(item: SourceItem) -> dict:
+def _catalog_item(item: SourceItem, transcript_statuses: dict | None = None) -> dict:
     """Allowlisted public index projection; never expose paths/uploader metadata."""
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
     status = str(detail.get("transcript_status") or "none")
+    has_subtitles = bool(
+        detail.get("has_subtitles", status in {"completed", "has_original"})
+    )
+    if transcript_statuses is not None:
+        states = transcript_statuses.values()
+        status = (
+            "completed"
+            if "completed" in states
+            else "has_original"
+            if "has_original" in states
+            else "none"
+        )
+        has_subtitles = status != "none"
     return {
         "id": item.item_id,
         "title": item.title,
@@ -91,11 +107,13 @@ def _catalog_item(item: SourceItem) -> dict:
         "language": detail.get("language"),
         "description": detail.get("description"),
         "track_count": max(0, int(detail.get("track_count") or 0)),
-        "has_subtitles": bool(
-            detail.get("has_subtitles", status in {"completed", "has_original"})
-        ),
+        "has_subtitles": has_subtitles,
         "transcript_status": status,
-        "track_statuses": dict(detail.get("track_statuses") or {}),
+        "track_statuses": (
+            transcript_statuses
+            if transcript_statuses is not None
+            else dict(detail.get("track_statuses") or {})
+        ),
         "cover_image_url": item.cover_url,
         "managed": detail.get("ingest_origin") == "user_upload",
     }
@@ -113,15 +131,23 @@ async def list_local_audiobooks(
     )
     if limit is not None:
         statement = statement.limit(max(0, limit))
-    items = await db.scalars(statement)
-    return [_catalog_item(item) for item in items], total
+    items = list(await db.scalars(statement))
+    statuses = await managed_transcript_statuses(
+        db, user_id=user_id, item_ids=[item.id for item in items]
+    )
+    return [_catalog_item(item, statuses.get(item.id)) for item in items], total
 
 
 async def get_local_audiobook(
     db: AsyncSession, *, user_id: str | None, book_id: str
 ) -> dict | None:
     item = await db.scalar(_local_books(user_id).where(SourceItem.item_id == book_id))
-    return _catalog_item(item) if item is not None else None
+    if item is None:
+        return None
+    statuses = await managed_transcript_statuses(
+        db, user_id=user_id, item_ids=[item.id]
+    )
+    return _catalog_item(item, statuses.get(item.id))
 
 
 async def require_local_audiobook_access(
@@ -181,7 +207,11 @@ async def lock_local_audiobook_publication(
 
 
 async def get_local_audiobook_tracks(
-    db: AsyncSession, *, user_id: str | None, book_id: str
+    db: AsyncSession,
+    *,
+    user_id: str | None,
+    book_id: str,
+    include_transcription_status: bool = False,
 ) -> list[dict]:
     item_id = await require_local_audiobook_access(db, user_id=user_id, book_id=book_id)
     units = await db.scalars(
@@ -193,6 +223,13 @@ async def get_local_audiobook_tracks(
         )
         .order_by(SourceItemUnit.unit_index)
     )
+    statuses = await managed_transcript_statuses(
+        db,
+        user_id=user_id,
+        item_ids=[item_id],
+        include_jobs=include_transcription_status,
+    )
+    managed = statuses.get(item_id)
     tracks = []
     for unit in units:
         detail = unit.detail_json if isinstance(unit.detail_json, dict) else {}
@@ -203,9 +240,16 @@ async def get_local_audiobook_tracks(
                 or build_local_audiobook_track_id(book_id, unit.unit_index),
                 "display_order": detail.get("display_order", unit.unit_index),
                 "title": unit.title,
-                "has_subtitles": bool(detail.get("has_subtitles")),
+                "has_subtitles": (
+                    managed.get(unit.unit_index, "none")
+                    in {"completed", "has_original"}
+                    if managed is not None
+                    else bool(detail.get("has_subtitles"))
+                ),
                 "start_time": detail.get("start_time") or 0,
                 "end_time": detail.get("end_time"),
             }
         )
+        if include_transcription_status and managed is not None:
+            tracks[-1]["transcript_status"] = managed.get(unit.unit_index, "none")
     return tracks
