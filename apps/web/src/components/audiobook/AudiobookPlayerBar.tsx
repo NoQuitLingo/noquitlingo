@@ -25,10 +25,7 @@ import type {
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
-import {
-  getAudiobookBookDetails,
-  transcribeAudiobook,
-} from "../../api/audiobook";
+import { transcribeAudiobook } from "../../api/audiobook";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import {
   DesktopAudioPlayerBar,
@@ -48,10 +45,7 @@ import {
 import { resolveLargeCoverImageUrl } from "../../utils/coverResource";
 import { resolveCoverImageUrl } from "../../utils/mediaUrl";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
-import {
-  reconcileAudiobookTranscriptionTasks,
-  registerAudiobookTranscriptionTask,
-} from "../../utils/audiobookBackgroundTasks";
+import { registerAudiobookTranscriptionTask } from "../../utils/audiobookBackgroundTasks";
 import { webAudioOwnership } from "../../services/WebAudioOwnership";
 import { useToast } from "../ui/Toast";
 import { ConfirmDialog } from "../ui";
@@ -243,6 +237,7 @@ export default function AudiobookPlayerBar() {
         );
         return;
       }
+      const runtimeIsCurrent = authService.captureRuntimeGuard();
       try {
         const taskOwnerScope = authService.getSessionScope();
         if (isRss) {
@@ -256,6 +251,7 @@ export default function AudiobookPlayerBar() {
             playback.contentOrigin,
           );
         }
+        if (!runtimeIsCurrent()) return;
         if (taskOwnerScope) {
           registerAudiobookTranscriptionTask({
             book,
@@ -263,14 +259,11 @@ export default function AudiobookPlayerBar() {
             ownerScope: taskOwnerScope,
           });
         }
+        // The app-lived observer owns confirmation and metadata refresh. An
+        // accepted command is neither a ready transcript nor a failed refresh.
         addToast(t("content:audiobook.transcriptionBackground"), "success");
-        const refreshed = await getAudiobookBookDetails(
-          book.id,
-          playback.contentOrigin,
-        );
-        reconcileAudiobookTranscriptionTasks(refreshed);
-        playback.replaceBook(refreshed, playback.contentOrigin);
       } catch (error) {
+        if (!runtimeIsCurrent()) return;
         reportWebActionFailure(error, {
           operation: "audiobook.player.transcription",
         });

@@ -61,8 +61,9 @@ export function registerAudiobookTranscriptionTask(input: {
 export function reconcileAudiobookTranscriptionTasks(
   book: AudiobookBook,
   ownerScope = authService.getSessionScope(),
-): void {
-  if (!ownerScope) return;
+): boolean {
+  if (!ownerScope) return false;
+  let completed = false;
   for (const chapter of book.chapters) {
     const taskId = audiobookTranscriptionTaskId(book.id, chapter.track_id);
     if (
@@ -70,7 +71,11 @@ export function reconcileAudiobookTranscriptionTasks(
     ) {
       register(ownerScope, book, chapter);
     } else {
-      removeAudiobookBackgroundTask(ownerScope, taskId);
+      const removed = removeAudiobookBackgroundTask(ownerScope, taskId);
+      completed ||=
+        removed?.kind === "transcription" &&
+        chapter.transcript_status === "ready";
     }
   }
+  return completed;
 }

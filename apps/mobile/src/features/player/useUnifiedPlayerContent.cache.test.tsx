@@ -1,6 +1,6 @@
 import React from "react";
 import { message } from "@lumoralingo/i18n";
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { act, renderHook } from "@testing-library/react-native/pure";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -15,17 +15,25 @@ const mocks = vi.hoisted(() => ({
   statusRequest: vi.fn(),
   playback: vi.fn(),
   audiobookPlayback: vi.fn(),
+  transcribe: vi.fn(),
   cache: null as unknown as ClientReadCache,
   downloads: {} as Record<string, unknown>,
 }));
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
   authFetch: (path: string, init: RequestInit) =>
-    path === "/api/podcast/transcription-jobs/batch"
+    path === "/api/podcast/transcription-jobs/batch" ||
+    path.includes("/transcription?")
       ? mocks.statusRequest(path, init)
       : mocks.request(path, init),
-  audiobookApi: { getMediaAccess: mocks.audiobookPlayback },
+  audiobookApi: {
+    getMediaAccess: mocks.audiobookPlayback,
+    transcribe: mocks.transcribe,
+  },
   podcastApi: { getEpisode: mocks.playback },
+}));
+vi.mock("../../services/AudiobookProgressService", () => ({
+  audiobookProgressService: { load: async () => null },
 }));
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mocks.cache,
@@ -37,8 +45,9 @@ vi.mock("@lumoralingo/store", () => ({
 vi.mock("@lumoralingo/i18n/react", () => ({
   useI18n: () => ({ locale: "en-US" }),
 }));
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-let renderer: ReactTestRenderer | undefined;
+let renderer:
+  | { unmount: () => void; rerender: (props: { track?: number }) => void }
+  | undefined;
 let client: QueryClient;
 let model: ReturnType<typeof useUnifiedPlayerContent>;
 let sourceType: string;
@@ -58,24 +67,55 @@ async function flush() {
     for (let i = 0; i < 12; i++) await vi.advanceTimersByTimeAsync(1);
   });
 }
-async function mount() {
-  function View() {
-    model = useUnifiedPlayerContent({
-      sourceType,
-      contentId: "7",
-      subtitleOffsetSeconds: 0.5,
-      podcastScopeKey: downloadScope,
-    });
-    return <>{model.title ?? "empty"}</>;
-  }
-  await act(async () => {
-    renderer = create(
-      <QueryClientProvider client={client}>
-        <View />
-      </QueryClientProvider>,
-    );
-  });
+async function mount(track?: number) {
+  renderer = renderHook(
+    ({ track }: { track?: number }) => {
+      model = useUnifiedPlayerContent({
+        sourceType,
+        contentId: "7",
+        subtitleOffsetSeconds: 0.5,
+        podcastScopeKey: downloadScope,
+        audiobookTrackIndex: track,
+      });
+      return model;
+    },
+    {
+      initialProps: { track },
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  );
   await flush();
+}
+function audiobookBundle(track: number, text = `Chapter ${track}.`) {
+  return {
+    ...bundle,
+    id: `audiobook:7:${track}`,
+    source_type: "audiobook",
+    title: `Chapter ${track}`,
+    metadata: { subtitle_revision: "a".repeat(64), track_index: track },
+    blocks: [{ type: "audio_segment", text, start_time: 1, end_time: 4 }],
+  };
+}
+function setupAudiobook() {
+  sourceType = "audiobook";
+  mocks.request.mockImplementation(async (path: string) =>
+    Response.json(
+      audiobookBundle(
+        Number(new URL(path, "https://api.test").searchParams.get("track")),
+      ),
+    ),
+  );
+  mocks.statusRequest.mockImplementation(async () =>
+    Response.json({ subtitle_revision: "a".repeat(64), job: null }),
+  );
+  mocks.audiobookPlayback.mockImplementation(
+    async (_bookId: string, track: number) => ({
+      audio_url: `https://media.test/chapter-${track}?playback_token=signed`,
+    }),
+  );
+  mocks.transcribe.mockResolvedValue({ status: "queued" });
 }
 async function seed() {
   await mocks.cache.read(
@@ -119,6 +159,130 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 describe("mobile player durable content and live playback", () => {
+  it("uses the selected nonzero chapter for core, live transcription, playback and ASR", async () => {
+    setupAudiobook();
+    await mount(2);
+    expect(model.segments[0].text).toBe("Chapter 2.");
+    expect(model.playbackUrl).toBe(
+      "https://media.test/chapter-2?playback_token=signed",
+    );
+    expect(mocks.request).toHaveBeenCalledWith(
+      "/api/content/player/audiobook/7?track=2",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(mocks.statusRequest).toHaveBeenCalledWith(
+      "/api/content/audiobook/7/transcription?track=2",
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        cache: "no-store",
+      }),
+    );
+    expect(mocks.audiobookPlayback).toHaveBeenCalledWith("7", 2, {
+      signal: expect.any(AbortSignal),
+    });
+    await act(async () => {
+      await model.transcribeCurrentAudiobook();
+    });
+    await flush();
+    expect(mocks.transcribe).toHaveBeenCalledWith("7", 2, true);
+    expect(
+      mocks.statusRequest.mock.calls.every(([path]) =>
+        path.endsWith("?track=2"),
+      ),
+    ).toBe(true);
+    expect(model.refreshError).toBeNull();
+  });
+
+  it("withdraws old chapter data on selection and rejects late previous-chapter core and status", async () => {
+    setupAudiobook();
+    await mount(2);
+    expect(model.segments[0].text).toBe("Chapter 2.");
+    let finishCore!: (response: Response) => void;
+    let finishStatus!: (response: Response) => void;
+    mocks.request.mockImplementation((path: string) =>
+      path.endsWith("?track=3")
+        ? new Promise<Response>((resolve) => {
+            finishCore = resolve;
+          })
+        : Promise.resolve(Response.json(audiobookBundle(4))),
+    );
+    mocks.statusRequest.mockImplementation((path: string) =>
+      path.endsWith("?track=3")
+        ? new Promise<Response>((resolve) => {
+            finishStatus = resolve;
+          })
+        : Promise.resolve(
+            Response.json({ subtitle_revision: "a".repeat(64), job: null }),
+          ),
+    );
+    renderer!.rerender({ track: 3 });
+    await flush();
+    expect(finishCore).toBeTypeOf("function");
+    expect(finishStatus).toBeTypeOf("function");
+    expect(model.title).toBeUndefined();
+    expect(model.segments).toEqual([]);
+    expect(model.playbackUrl).toBeNull();
+
+    renderer!.rerender({ track: 4 });
+    await flush();
+    expect(model.title).toBe("Chapter 4");
+    expect(model.segments[0].text).toBe("Chapter 4.");
+    expect(model.playbackUrl).toBe(
+      "https://media.test/chapter-4?playback_token=signed",
+    );
+    const coreRequests = mocks.request.mock.calls.length;
+    await act(async () => {
+      finishCore(Response.json(audiobookBundle(3, "Late chapter 3.")));
+      finishStatus(
+        Response.json({
+          subtitle_revision: "b".repeat(64),
+          job: { id: "old-job", status: "running" },
+        }),
+      );
+    });
+    await flush();
+    expect(model.title).toBe("Chapter 4");
+    expect(model.segments[0].text).toBe("Chapter 4.");
+    expect(model.transcriptionStatus).toBeUndefined();
+    expect(model.playbackUrl).toBe(
+      "https://media.test/chapter-4?playback_token=signed",
+    );
+    expect(mocks.request).toHaveBeenCalledTimes(coreRequests);
+    await act(async () => {
+      await model.transcribeCurrentAudiobook();
+    });
+    expect(mocks.transcribe).toHaveBeenCalledWith("7", 4, true);
+  });
+
+  it("does not change Podcast requests or identity when an audiobook track option changes", async () => {
+    await mount(2);
+    const keys = client
+      .getQueryCache()
+      .getAll()
+      .map((query) => query.queryKey);
+    renderer!.rerender({ track: 4 });
+    await flush();
+    expect(
+      client
+        .getQueryCache()
+        .getAll()
+        .map((query) => query.queryKey),
+    ).toEqual(keys);
+    expect(model.segments[0].text).toBe("Listen.");
+    expect(model.playbackUrl).toBe(bundle.audio_url);
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+    expect(mocks.request).toHaveBeenCalledWith(
+      "/api/content/player/podcast/7",
+      expect.anything(),
+    );
+    expect(mocks.statusRequest).toHaveBeenCalledTimes(1);
+    expect(mocks.statusRequest).toHaveBeenCalledWith(
+      "/api/podcast/transcription-jobs/batch",
+      expect.objectContaining({ body: JSON.stringify({ episode_ids: [7] }) }),
+    );
+    expect(mocks.playback).toHaveBeenCalledTimes(1);
+  });
+
   it("refreshes a changed published revision after restart while retaining the saved subtitles and audio", async () => {
     await seed();
     let finish!: (value: Response) => void;

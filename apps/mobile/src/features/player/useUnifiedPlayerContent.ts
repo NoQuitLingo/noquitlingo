@@ -178,8 +178,18 @@ export function useUnifiedPlayerContent({
       sourceType: normalizedSourceType ?? "podcast",
       contentId: validId ? contentId! : "1",
       locale,
+      trackIndex:
+        normalizedSourceType === "audiobook" ? audiobookTrackIndex : 0,
     }),
-    queryKey: ["mobile-unified-player", normalizedSourceType, contentId],
+    queryKey:
+      normalizedSourceType === "audiobook"
+        ? [
+            "mobile-unified-player",
+            normalizedSourceType,
+            contentId,
+            audiobookTrackIndex,
+          ]
+        : ["mobile-unified-player", normalizedSourceType, contentId],
     enabled: Boolean(
       normalizedSourceType &&
       validId &&
@@ -323,6 +333,7 @@ export function useUnifiedPlayerContent({
     cache,
     request: authFetch,
     bookId: contentId,
+    track: normalizedSourceType === "audiobook" ? audiobookTrackIndex : 0,
     currentRevision: coreData
       ? (coreData.metadata.subtitle_revision ?? "unknown")
       : undefined,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   audiobookActivity,
   getAudiobookBackgroundTasks,
@@ -6,18 +6,29 @@ import {
   useActivitySource,
 } from "@lumoralingo/shared/current-activity";
 
-import { audiobookApi, authService } from "@lumoralingo/api";
+import {
+  audiobookApi,
+  authService,
+  runWithRequestDeadline,
+} from "@lumoralingo/api";
+import { useCacheAdmission } from "@lumoralingo/shared";
 
 import { useAudiobookPlayback } from "../context/AudiobookPlaybackContext";
 import { getActivityPlatform } from "./platform";
 import { getAuthSessionScope, subscribeAuthSessionScope } from "../api/auth";
 import { reconcileAudiobookTranscriptionTasks } from "../utils/audiobookBackgroundTasks";
+import { getWebClientCache } from "../lib/webClientCache";
+import { desktopLocalAudiobookSharesActiveBackend } from "../api/audiobookLocalContent";
 
 const SOURCE_ID = "web:audiobook-player";
 const TASK_SOURCE_ID = "web:audiobook-background-tasks";
 
 export function WebAudiobookActivityBridge() {
   const playback = useAudiobookPlayback();
+  const { replaceBook, contentOrigin } = playback;
+  const cache = getWebClientCache();
+  const admission = useCacheAdmission(cache);
+  const polling = useRef(false);
   const contribution = useMemo(() => {
     if (!playback.book || !playback.chapter) return null;
     return audiobookActivity.playback({
@@ -69,39 +80,74 @@ export function WebAudiobookActivityBridge() {
   const activeTranscriptionBookKey = activeTranscriptionBookIds.join("\u0000");
 
   useEffect(() => {
-    if (!ownerScope || !activeTranscriptionBookKey) return;
+    if (!ownerScope || !admission.scope || !activeTranscriptionBookKey) return;
     let cancelled = false;
+    const controller = new AbortController();
     const bookIds = activeTranscriptionBookKey.split("\u0000");
     const runtimeIsCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      !cancelled &&
+      runtimeIsCurrent() &&
+      authService.getSessionScope() === ownerScope &&
+      cache.getAdmission() === admission;
     const refresh = async () => {
-      let cursor = 0;
-      const worker = async () => {
-        while (cursor < bookIds.length) {
-          const bookId = bookIds[cursor++];
-          try {
-            const book = await audiobookApi.getBookDetails(bookId);
-            if (
-              cancelled ||
-              !runtimeIsCurrent() ||
-              authService.getSessionScope() !== ownerScope
-            ) {
-              return;
+      // Retain this gate across effect restarts, not just timer ticks.
+      if (polling.current) return;
+      polling.current = true;
+      try {
+        let cursor = 0;
+        const worker = async () => {
+          while (cursor < bookIds.length && isCurrent()) {
+            const bookId = bookIds[cursor++];
+            try {
+              const book = await runWithRequestDeadline(
+                (signal) => audiobookApi.getBookDetails(bookId, { signal }),
+                15_000,
+                controller.signal,
+              );
+              const samePlane =
+                contentOrigin !== "local" ||
+                (await desktopLocalAudiobookSharesActiveBackend());
+              if (!isCurrent()) return;
+              // Metadata-only replacement retains the audio element, chapter,
+              // cursor and playback ownership. Never replace another local plane.
+              if (samePlane) replaceBook(book, contentOrigin);
+              const completed = reconcileAudiobookTranscriptionTasks(
+                book,
+                ownerScope,
+              );
+              if (completed && admission.scope) {
+                // Accepted POST is not completion. Refresh only after a tracked
+                // chapter is confirmed ready, within the initiating admission.
+                void cache
+                  .refreshScope(admission.scope, ["navigation"])
+                  .catch(() => {});
+              }
+            } catch {
+              // Keep the accepted task visible while its authority is unavailable.
             }
-            reconcileAudiobookTranscriptionTasks(book, ownerScope);
-          } catch {
-            // Keep the accepted task visible while its authority is unavailable.
           }
-        }
-      };
-      await Promise.all([worker(), worker()]);
+        };
+        await Promise.all([worker(), worker()]);
+      } finally {
+        polling.current = false;
+      }
     };
     void refresh();
     const timer = window.setInterval(() => void refresh(), 4_000);
     return () => {
       cancelled = true;
+      controller.abort();
       window.clearInterval(timer);
     };
-  }, [activeTranscriptionBookKey, ownerScope]);
+  }, [
+    activeTranscriptionBookKey,
+    ownerScope,
+    cache,
+    admission,
+    contentOrigin,
+    replaceBook,
+  ]);
 
   const taskContribution = useMemo(
     () =>

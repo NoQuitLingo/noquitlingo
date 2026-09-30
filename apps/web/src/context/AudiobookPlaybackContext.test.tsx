@@ -109,6 +109,7 @@ function Snapshot() {
       {JSON.stringify({
         book: playback.book?.id,
         track: playback.chapter?.track_id,
+        chapterTitle: playback.chapter?.title,
         playing: playback.isPlaying,
         position: playback.positionSeconds,
         duration: playback.durationSeconds,
@@ -139,6 +140,24 @@ function Harness() {
       )}
       <button type="button" onClick={() => setRoute("library")}>
         Leave route
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          playback.replaceBook(
+            {
+              ...book,
+              chapters: book.chapters.map((chapter) => ({
+                ...chapter,
+                title: "Prepared chapter",
+                transcript_status: "ready",
+              })),
+            },
+            "remote",
+          )
+        }
+      >
+        Refresh transcript metadata
       </button>
       <Snapshot />
     </>
@@ -238,6 +257,43 @@ describe("AudiobookPlaybackProvider", () => {
     expect(
       JSON.parse(screen.getByTestId("snapshot").textContent || "{}"),
     ).toEqual(expect.objectContaining({ track: "track-one", playing: true }));
+  });
+
+  it("refreshes transcript metadata without restarting audio or resetting its cursor", async () => {
+    render(
+      <AudiobookPlaybackProvider>
+        <Harness />
+      </AudiobookPlaybackProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() =>
+      expect(
+        JSON.parse(screen.getByTestId("snapshot").textContent || "{}").playing,
+      ).toBe(true),
+    );
+    const audio = screen.getByTestId("app-audiobook-audio");
+    const ownership = webAudioOwnership.getSnapshot().generation;
+    const plays = vi.mocked(HTMLMediaElement.prototype.play).mock.calls.length;
+    const pauses = vi.mocked(HTMLMediaElement.prototype.pause).mock.calls
+      .length;
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh transcript metadata" }),
+    );
+    expect(
+      JSON.parse(screen.getByTestId("snapshot").textContent || "{}"),
+    ).toEqual(
+      expect.objectContaining({
+        track: "track-one",
+        chapterTitle: "Prepared chapter",
+        playing: true,
+        position: 12,
+      }),
+    );
+    expect(screen.getByTestId("app-audiobook-audio")).toBe(audio);
+    expect(webAudioOwnership.getSnapshot().generation).toBe(ownership);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(plays);
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(pauses);
+    expect(mocks.getTrackMediaAccess).toHaveBeenCalledTimes(1);
   });
 
   it("auto-advances by stable chapter identity", async () => {

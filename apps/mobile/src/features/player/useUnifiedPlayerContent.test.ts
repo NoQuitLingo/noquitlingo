@@ -9,6 +9,15 @@ import {
 } from "./useUnifiedPlayerContent";
 
 describe("Podcast unified-player query scope", () => {
+  it("preserves the existing Podcast query key shape", () => {
+    expect(buildPodcastPlayerQueryKey("account-a", "42")).toEqual([
+      "mobile-unified-player",
+      "podcast",
+      "account-a",
+      "42",
+    ]);
+  });
+
   it("keeps Podcast cache entries separate across active accounts", () => {
     expect(buildPodcastPlayerQueryKey("account-a", "42")).not.toEqual(
       buildPodcastPlayerQueryKey("account-b", "42"),

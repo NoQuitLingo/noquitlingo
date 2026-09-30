@@ -53,7 +53,8 @@ export async function registerMobileAudiobookTranscriptionTask(
 export function reconcileMobileAudiobookTranscriptionTasks(
   ownerScope: string,
   book: AudiobookBook,
-): void {
+): boolean {
+  let completed = false;
   for (const chapter of book.chapters) {
     const id = mobileAudiobookTranscriptionTaskId(book.id, chapter.track_id);
     if (
@@ -61,7 +62,11 @@ export function reconcileMobileAudiobookTranscriptionTasks(
     ) {
       publish(ownerScope, book, chapter);
     } else {
-      removeAudiobookBackgroundTask(ownerScope, id);
+      const removed = removeAudiobookBackgroundTask(ownerScope, id);
+      completed ||=
+        removed?.kind === "transcription" &&
+        chapter.transcript_status === "ready";
     }
   }
+  return completed;
 }
