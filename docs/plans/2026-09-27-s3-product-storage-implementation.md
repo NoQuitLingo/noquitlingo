@@ -85,7 +85,7 @@ Relevant contracts: [uploads](../playbooks/content-upload.md), [EPUB/content pro
 - [x] Add account-owned Library Entry persistence, including active/removed state and retained content/learning linkage. Distinguish this from upload attempts/claims and shared canonical content.
 - [x] Define typed content-to-object references for source files, render inputs, canonical artifacts, physical member maps, resource manifests, reader images, and covers. Retain exact unit-to-delivery mappings so one request need not fetch every chapter. Model image access as a validated source-member mapping or standalone object, not a general-purpose remote filesystem. Small-asset domains retain their own typed ownership links.
 
-  Implemented in `content_publication_{orm,schemas}.py` and `content/core/content_publications.py` (Alembic `b5e8f1a3c647`, Desktop revision 13). Immutable resource variants are whole object, exact gzip member and qualified ZIP member; parser validation remains the importer's responsibility. One admitted SQL read resolves a single resource/unit. Activation/replay checks exact current index identities, acquires managed liveness with the private entry, and retires an old publication transactionally. Account withdrawal retains metadata/history and only detaches active-publication liveness after the last entry. These service primitives are tested on SQLite/PostgreSQL with both byte adapters; existing importers, product routes and ordinary removal UI are **not yet wired** to them.
+  Implemented in `content_publication_{orm,schemas}.py` and `content/core/content_publications.py` (Alembic `b5e8f1a3c647`, Desktop revision 13). Immutable resource variants are whole object, exact gzip member and qualified ZIP member; parser validation remains the importer's responsibility. One admitted SQL read resolves a single resource/unit. Activation/replay checks exact current index identities, acquires managed liveness with the private entry, and retires an old publication transactionally. Account withdrawal retains metadata/history and only detaches active-publication liveness after the last entry. These service primitives are tested on SQLite/PostgreSQL with both byte adapters. Direct domain import/read integrations are described in Phases 3–4; ordinary account-only removal UI is described in Phase 8. They are not independent full-feature acceptance.
 
 - [x] Ensure byte deduplication can converge across accounts and concurrent attempts without merging distinct domain/package identities. Audit the current global `ContentUploadAsset.sha256` and storage-path uniqueness constraints instead of assuming they already implement the target model.
 
@@ -99,7 +99,7 @@ Indexed EPUB/PDF/Comic catalog/unit queries, Reading identity/filename/cover res
 - [x] Add explicit PostgreSQL/Alembic and Desktop immutable SQLite-ledger conversions, including non-empty managed-upload fixtures. Preserve claim/history attribution, old source/unit IDs, inactive items, and historical learning references. Real PostgreSQL and SQLite conversion/rollback fixtures cover these primitives; the restored-production-backup rehearsal remains Phase 9.
 - [x] Separate owner-entry removal from the existing admin/global asset-delete endpoint. Do not retain a compatibility route that can accidentally delete other users' shared bytes.
 
-  `DELETE /api/content/library-entries/{kind}/{item_id}` and `libraryEntriesApi.remove` are account-only, including for admins/Local profiles. The old global HTTP route and client wrappers are removed. Withdrawal retains content/learning/claim identities, cancels only the caller's pending intake, and detaches managed references only after the last inclusion. Intake activation fences older intent even if its item link was resolved after withdrawal. Shared client-cache mutation routing invalidates only the admitted account's rebuildable projections; actual UI actions/confirmation and the full import/retirement lifecycle remain Phases 7–8.
+  `DELETE /api/content/library-entries/{kind}/{item_id}` and `libraryEntriesApi.remove` are account-only, including for admins/Local profiles. The old global HTTP route and client wrappers are removed. Withdrawal retains content/learning/claim identities, cancels only the caller's pending intake, and detaches managed references only after the last inclusion. Intake activation fences older intent even if its item link was resolved after withdrawal. Shared client-cache mutation routing invalidates only the admitted account's rebuildable projections. Actual UI actions/confirmation are connected in Phase 8; complete import/retirement qualification remains Phases 7–9.
 
 **Focused evidence:** A owns/B does not; B uploads identical bytes and obtains its own entry; both share physical bytes; A removes its entry while B continues reading; unauthenticated/direct-ID/count/collection access does not leak content; removed entry reimport restores its own progress. Test non-empty pre-change schemas and concurrent attach/remove on SQLite and real PostgreSQL.
 
@@ -613,13 +613,36 @@ progress path still consulting the scanned library; progress now uses SQL-only
 unit/publication/receipt admission, with final locked rechecks before writes.
 The new progress matrix passed 84 SQLite/PostgreSQL × local/fake-S3 cases without
 provider/file work. Native-host component tests do not prove OS picker/gesture
-behavior or Electron/runtime/provider acceptance. Owner-entry removal UI, native
-client journeys and the remaining transport gates below are still separate work.
+behavior or Electron/runtime/provider acceptance. Native client journeys and the
+remaining transport gates below are still separate work.
+
+**Account-only removal UI connected:** one shared admission-bound confirmation
+owner serves Web and Mobile Books details, Comic cards and backend-member
+Audiobook actions. It captures exact catalog identity, coalesces pending presses,
+retains safe retry feedback and retires account/runtime/unmount callbacks. Cancel
+sends no mutation; existing mutation routing refreshes only the admitted account.
+Authored copy in all 15 locales names retained notes/progress/review history and
+excludes other accounts/device downloads. Plain text, RSS unsubscribe and
+unrelated Desktop-local/download-only recordings retain their separate commands.
+Books detail retirement is selection-owned even if catalog invalidation removes
+the row before the mutation callback. Real production Light/Dark confirmation,
+busy and retry stories exist on both platforms. The complete Web/Mobile fast gate
+and Storybook build/registry check pass; 12 Web Light/Dark desktop/narrow story
+states also pass semantic/layout checks. Real App/browser workflows cover Reading,
+Comic and Audiobook confirmation/cancel, automatic shelf withdrawal and explicit
+reimport with retained identities/progress or transcript choice. Comic catalog
+history now requires exact indexed membership before hydration: retained progress
+cannot recreate a removed item as a missing-file card. An active entry with
+unavailable indexed content still retains its honest missing-file card. The
+focused SQLite/PostgreSQL catalog/membership matrix passes. Native/Electron
+journeys and live-provider qualification remain open; component/browser evidence
+must not be presented as those runtime results. Complete backend qualification
+remains separate from these focused gates.
 
 - [ ] Change backend Pydantic schemas first; generate API types before client code uses new kinds/entry/publication fields.
 - [x] Extend the shared upload queue, Web/Desktop picker/drop flow, and Mobile picker for comics and explicit ambiguous-format destination. Keep account retirement, sequential transfer, progress, cancel/reselect/resume semantics, and the existing supported-platform limitations.
 - [ ] Keep file reception, validation, parsing, publication, Ready, and terminal failure honest in the UI. S3 failure should offer a new upload, not an invisible long-lived retry task.
-- [ ] Add owner-entry removal with wording that names retained learning records. Remove admin-global deletion assumptions from ordinary library actions.
+- [x] Add owner-entry removal with wording that names retained learning records. Remove admin-global deletion assumptions from ordinary library actions.
 - [ ] Update protected avatar/resource handling, centralized Web `mediaUrl.ts`, shared cache descriptors, native/desktop media adapters, and any approved download-route guards. Do not add raw bucket URLs or persist bearer capabilities.
 - [ ] Integrate one account-aware, provider-neutral transport owner for backend-selected content-core/media routes, using backend-issued opaque resource/revision capabilities and an admitted delivery origin. Do not branch on a public CF flag, expose provider settings, or hard-code the Worker hostname into a client build. Keep refresh/login and ordinary APIs on the backend; do not widen generic auth transport to arbitrary origins. Local receipts, ineligible representations and every managed audio request route to the server even when CF is enabled. Local-Only never depends on a public Worker.
 - [ ] Implement at most one independently authorized server fallback for the design's allowlisted edge failures. Distinguish expired capability renewal, denial/withdrawal, integrity/invalid-response errors, invalid ranges, cancellation and transport failure. Preserve revision, Range and validators. A partly consumed response needs consumer-owned restart/resume, not byte splicing or an unbounded retry loop.

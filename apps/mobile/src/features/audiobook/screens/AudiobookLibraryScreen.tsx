@@ -20,6 +20,7 @@ import {
   supportsLibraryCollectionOrganizer,
   useAudiobookLibraryReadModel,
   useLibraryCollectionsReadModel,
+  useLibraryEntryRemoval,
 } from "@lumoralingo/shared";
 import { useCurrentUser } from "@lumoralingo/store";
 import { useQuery } from "@tanstack/react-query";
@@ -36,6 +37,7 @@ import { useManualRefresh } from "../../../hooks/useManualRefresh";
 import { mobileRoutes } from "../../../navigation/routes";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import { LibraryCollectionFilter } from "../../../components/library/LibraryCollectionFilter";
+import { LibraryEntryRemovalSheet } from "../../../components/library/LibraryEntryRemovalSheet";
 import { useMobileContentUploadActions } from "../../content-upload/MobileContentUploadProvider";
 import { LibraryCollectionOrganizer } from "../../sources/screens/LibraryCollectionOrganizer";
 import {
@@ -86,6 +88,42 @@ export default function AudiobookTabScreen({
     request: authFetch,
     locale,
   });
+  const removal = useLibraryEntryRemoval({
+    cache,
+    onRemoved: (target) =>
+      showNativeNotice({
+        message: message("content:libraryRemoval.success", {
+          title: target.title,
+        }),
+        tone: "success",
+      }),
+    onFailure: (error) =>
+      reportMobileActionFailure(error, {
+        operation: "library.audiobook.remove",
+      }),
+  });
+  const requestRemoval = useCallback(
+    (book: AudiobookLibraryItem) => {
+      if (
+        typeof book.id !== "string" ||
+        !book.id.trim() ||
+        (book.source_kind !== "operator" && book.source_kind !== "managed") ||
+        !data.books.some(
+          (serverBook) =>
+            serverBook.id === book.id &&
+            serverBook.source_kind === book.source_kind,
+        )
+      )
+        return;
+      setMenuBookId(null);
+      removal.actions.request({
+        kind: "audiobook",
+        itemId: book.id,
+        title: book.title,
+      });
+    },
+    [data.books, removal.actions.request],
+  );
   const collections = useLibraryCollectionsReadModel({
     cache,
     request: authFetch,
@@ -354,18 +392,24 @@ export default function AudiobookTabScreen({
 
   if (data.isLoading && !data.hasContent && downloads.isLoading) {
     return (
-      <AudiobookLibraryLoadingState
-        embeddedInLibraryPager={embeddedInLibraryPager}
-      />
+      <>
+        <AudiobookLibraryLoadingState
+          embeddedInLibraryPager={embeddedInLibraryPager}
+        />
+        <LibraryEntryRemovalSheet {...removal} />
+      </>
     );
   }
 
   if (error && books.length === 0) {
     return (
-      <AudiobookLibraryErrorState
-        embeddedInLibraryPager={embeddedInLibraryPager}
-        onRetry={() => void refreshAll()}
-      />
+      <>
+        <AudiobookLibraryErrorState
+          embeddedInLibraryPager={embeddedInLibraryPager}
+          onRetry={() => void refreshAll()}
+        />
+        <LibraryEntryRemovalSheet {...removal} />
+      </>
     );
   }
 
@@ -399,6 +443,7 @@ export default function AudiobookTabScreen({
         onPlayBook={(book) => void playBook(book)}
         onRefresh={() => void manualRefresh.refresh()}
         onRequestUnsubscribe={(book) => void requestUnsubscribe(book)}
+        onRequestRemove={requestRemoval}
         onSearchQueryChange={setLibrarySearchQuery}
         onToggleMenu={setMenuBookId}
         playingBookId={playback.isAudioPlaying ? playback.activeBookId : null}
@@ -407,6 +452,7 @@ export default function AudiobookTabScreen({
         searchQuery={librarySearchQuery}
         unfilteredBookCount={books.length}
       />
+      <LibraryEntryRemovalSheet {...removal} />
       <AudiobookAddSheet
         visible={addVisible}
         onAddFile={user ? () => chooseFiles("audiobook") : undefined}

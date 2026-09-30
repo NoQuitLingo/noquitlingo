@@ -1,4 +1,14 @@
 {
+  "libraryRemoval": {
+    "action": "Aus Bibliothek entfernen",
+    "a11y": "{{title}} aus deiner Bibliothek entfernen",
+    "title": "Aus deiner Bibliothek entfernen?",
+    "message": "„{{title}}“ wird aus der Bibliothek dieses Kontos entfernt. Deine Notizen, dein Fortschritt und dein Wiederholungsverlauf bleiben erhalten. Andere Konten und Downloads auf deinen Geräten sind nicht betroffen.",
+    "confirm": "Entfernen",
+    "pending": "Wird entfernt…",
+    "failed": "Wir konnten das Entfernen nicht bestätigen. Deine Notizen, dein Fortschritt und dein Wiederholungsverlauf bleiben erhalten. Versuche es erneut.",
+    "success": "Aus deiner Bibliothek entfernt"
+  },
   "pageProgress": {
     "localSaveFailed": "Deine Leseposition konnte auf diesem Gerät nicht gespeichert werden. Lass den Reader geöffnet und versuche es erneut.",
     "chooseTitle": "Wo möchtest du weiterlesen?",

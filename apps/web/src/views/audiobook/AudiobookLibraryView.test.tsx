@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -15,6 +16,8 @@ import {
   createMemoryCacheStorage,
 } from "@lumoralingo/shared/client-cache";
 import { QueryClient } from "@tanstack/react-query";
+import { authService } from "@lumoralingo/api";
+import { getWebI18nRuntime } from "../../i18n/webI18n";
 
 const mocks = vi.hoisted(() => ({
   listAudiobooks: vi.fn(),
@@ -39,7 +42,7 @@ const mocks = vi.hoisted(() => ({
     retry: vi.fn(),
     toggle: vi.fn(),
   },
-  listDownloads: vi.fn(async () => []),
+  listDownloads: vi.fn(),
 }));
 vi.mock("../../context/GlobalContext", () => ({
   useGlobalState: () => ({
@@ -158,6 +161,7 @@ describe("AudiobookLibraryView card actions", () => {
       classification_status: null,
     };
     mocks.localCatalog.mockResolvedValue(null);
+    mocks.listDownloads.mockResolvedValue([]);
     mocks.previewAudiobookFeed.mockResolvedValue({
       preview_revision: "preview-1",
       preview_token: "token-1",
@@ -501,6 +505,7 @@ describe("AudiobookLibraryView card actions", () => {
   });
 
   it("unsubscribes a subscribed RSS audiobook from its cover menu", async () => {
+    const removalRequest = vi.spyOn(authService, "authFetch");
     render(
       <MemoryRouter>
         <AudiobookLibraryView />
@@ -535,6 +540,191 @@ describe("AudiobookLibraryView card actions", () => {
       expect(mocks.listAudiobooks).toHaveBeenCalledTimes(2);
       expect(screen.queryByRole("dialog", { name: "Unsubscribe" })).toBeNull();
     });
+    expect(removalRequest).not.toHaveBeenCalled();
+  });
+
+  it.each(["operator", "managed"] as const)(
+    "removes an admitted %s entry without changing playback, downloads, or RSS subscriptions",
+    async (sourceKind) => {
+      vi.spyOn(authService, "getSessionScope").mockReturnValue("alice");
+      const itemId = `${sourceKind} / exact? entry`;
+      mocks.listAudiobooks.mockResolvedValue([
+        { id: itemId, title: "Account Book", source_kind: sourceKind },
+      ]);
+      if (sourceKind === "operator")
+        mocks.localCatalog.mockResolvedValue({
+          sharesActiveBackend: true,
+          items: [
+            { id: itemId, title: "Account Book", source_kind: sourceKind },
+          ],
+        });
+      const request = vi.spyOn(authService, "authFetch").mockResolvedValue(
+        Response.json({
+          kind: "audiobook",
+          item_id: itemId,
+          status: "removed",
+        }),
+      );
+      const { container } = render(
+        <MemoryRouter>
+          <AudiobookLibraryView />
+        </MemoryRouter>,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "More options for Account Book",
+        }),
+      );
+      const remove = screen.getByRole("menuitem", {
+        name: "Remove Account Book from your library",
+      });
+      expect(container.querySelector("button button")).toBeNull();
+      fireEvent.click(remove);
+      const t = getWebI18nRuntime().t.bind(getWebI18nRuntime());
+      let dialog = screen.getByRole("dialog", {
+        name: t("content:libraryRemoval.title"),
+      });
+      expect(within(dialog).getByText("Account Book")).not.toBeNull();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(request).not.toHaveBeenCalled();
+      fireEvent.click(
+        screen.getByRole("button", { name: "More options for Account Book" }),
+      );
+      fireEvent.click(
+        screen.getByRole("menuitem", {
+          name: "Remove Account Book from your library",
+        }),
+      );
+      dialog = screen.getByRole("dialog");
+      fireEvent.click(
+        within(dialog).getByRole("button", {
+          name: t("content:libraryRemoval.confirm"),
+        }),
+      );
+      await waitFor(() =>
+        expect(request).toHaveBeenCalledExactlyOnceWith(
+          `/api/content/library-entries/audiobook/${encodeURIComponent(itemId)}`,
+          { method: "DELETE", signal: expect.any(AbortSignal) },
+        ),
+      );
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(mocks.unsubscribeAudiobookFeed).not.toHaveBeenCalled();
+      expect(mocks.getAudiobookBookDetails).not.toHaveBeenCalled();
+      expect(mocks.playback.playChapter).not.toHaveBeenCalled();
+      expect(mocks.playback.toggle).not.toHaveBeenCalled();
+      expect(mocks.listAudiobooks).toHaveBeenCalledTimes(1);
+      expect(mocks.listDownloads).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("keeps a failed removal inline and retries without exposing an unknown error", async () => {
+    mocks.listAudiobooks.mockResolvedValue([
+      { id: "managed-book", title: "Managed Book", source_kind: "managed" },
+    ]);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let reject!: (error: Error) => void;
+    const request = vi
+      .spyOn(authService, "authFetch")
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((_, fail) => {
+            reject = fail;
+          }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          kind: "audiobook",
+          item_id: "managed-book",
+          status: "removed",
+        }),
+      );
+    render(
+      <MemoryRouter>
+        <AudiobookLibraryView />
+      </MemoryRouter>,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "More options for Managed Book",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("menuitem", {
+        name: "Remove Managed Book from your library",
+      }),
+    );
+    const t = getWebI18nRuntime().t.bind(getWebI18nRuntime());
+    const confirm = screen.getByRole("button", {
+      name: t("content:libraryRemoval.confirm"),
+    });
+    await act(async () => {
+      fireEvent.click(confirm);
+      fireEvent.click(confirm);
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    within(screen.getByRole("dialog"))
+      .getAllByRole("button")
+      .forEach((button) =>
+        expect((button as HTMLButtonElement).disabled).toBe(true),
+      );
+    // The row remains present until authoritative cache withdrawal, not an
+    // optimistic local splice while the operation is pending.
+    expect(
+      screen.getByRole("heading", { name: "Managed Book" }),
+    ).not.toBeNull();
+    await act(async () =>
+      reject(new Error("/private/file https://private.example?token=secret")),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      t("content:libraryRemoval.failed"),
+    );
+    expect(document.body.textContent).not.toMatch(
+      /private\.example|token=secret|\/private\/file/,
+    );
+    const signal = request.mock.calls[0][1]?.signal;
+    fireEvent.click(
+      screen.getByRole("button", { name: t("content:libraryRemoval.confirm") }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1][1]?.signal).toBe(signal);
+  });
+
+  it("does not expose account removal for device-only or retained-download entries", async () => {
+    vi.spyOn(authService, "getSessionScope").mockReturnValue("alice");
+    const request = vi.spyOn(authService, "authFetch");
+    mocks.listAudiobooks.mockResolvedValue([]);
+    mocks.localCatalog.mockResolvedValue({
+      sharesActiveBackend: false,
+      items: [
+        { id: "device-book", title: "Device Book", source_kind: "operator" },
+      ],
+    });
+    mocks.listDownloads.mockResolvedValue([
+      {
+        parentId: "download-book",
+        parentTitle: "Retained Book",
+        chapterCount: 1,
+      },
+    ]);
+    render(
+      <MemoryRouter>
+        <AudiobookLibraryView />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Device Book" }),
+    ).not.toBeNull();
+    expect(
+      await screen.findByRole("heading", { name: "Retained Book" }),
+    ).not.toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /More options for/ }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /from your library/ }),
+    ).toBeNull();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("keeps the unsubscribe confirmation retryable when the request fails", async () => {
@@ -614,6 +804,7 @@ describe("AudiobookLibraryView card actions", () => {
         {
           id: "same-id",
           title: "Device edition",
+          source_kind: "operator",
           catalog_key: "local:same-id",
           availability: ["local"],
           origin: "local",
@@ -624,6 +815,7 @@ describe("AudiobookLibraryView card actions", () => {
       {
         id: "same-id",
         title: "Cloud edition",
+        source_kind: "managed",
         catalog_key: "remote:same-id",
         availability: ["remote"],
         origin: "remote",
@@ -648,6 +840,12 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     ).toHaveLength(2);
 
+    expect(
+      screen.queryByRole("button", { name: "More options for Device edition" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "More options for Cloud edition" }),
+    ).not.toBeNull();
     fireEvent.click(
       screen.getAllByRole("button", {
         name: "Play This computer audiobook Device edition",

@@ -55,6 +55,7 @@ type AudiobookLibraryContentProps = {
   onPlayBook: (book: AudiobookLibraryItem) => void;
   onRefresh?: () => void;
   onRequestUnsubscribe?: (book: AudiobookLibraryItem) => void;
+  onRequestRemove?: (book: AudiobookLibraryItem) => void;
   onSearchQueryChange?: (query: string) => void;
   onToggleMenu?: (bookId: string | null) => void;
   playingBookId?: string | null;
@@ -153,6 +154,7 @@ export function AudiobookLibraryContent({
   onPlayBook,
   onRefresh,
   onRequestUnsubscribe,
+  onRequestRemove,
   onSearchQueryChange,
   onToggleMenu,
   playingBookId = null,
@@ -215,6 +217,9 @@ export function AudiobookLibraryContent({
               onRequestUnsubscribe
                 ? () => onRequestUnsubscribe(item)
                 : undefined
+            }
+            onRequestRemove={
+              onRequestRemove ? () => onRequestRemove(item) : undefined
             }
             onToggleMenu={
               onToggleMenu
@@ -326,6 +331,7 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
   onOpen,
   onPlay,
   onRequestUnsubscribe,
+  onRequestRemove,
   onToggleMenu,
 }: {
   imagePriority?: "high";
@@ -336,6 +342,7 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
   onOpen: () => void;
   onPlay: () => void;
   onRequestUnsubscribe?: () => void;
+  onRequestRemove?: () => void;
   onToggleMenu?: () => void;
 }) {
   const { formatter, t } = useI18n();
@@ -348,6 +355,11 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
     item.source_kind === "rss" &&
     item.subscribed !== false &&
     typeof item.feed_id === "number";
+  const canRemove =
+    (item.source_kind === "operator" || item.source_kind === "managed") &&
+    typeof item.id === "string" &&
+    Boolean(item.id.trim()) &&
+    Boolean(onRequestRemove);
   const provenance =
     item.provenance_label ||
     (item.source_kind === "rss" ? t("content:audiobook.rss.label") : null);
@@ -411,7 +423,7 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
           </View>
         </StyledPressable>
 
-        {canUnsubscribe && onToggleMenu ? (
+        {(canUnsubscribe || canRemove) && onToggleMenu ? (
           <View style={styles.coverMenu}>
             <StyledPressable
               accessibilityLabel={t(
@@ -422,7 +434,10 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
               )}
               accessibilityRole="button"
               accessibilityState={{ expanded: isMenuOpen }}
-              onPress={onToggleMenu}
+              onPress={(event) => {
+                event?.stopPropagation();
+                onToggleMenu();
+              }}
               style={({ pressed }) => [
                 styles.coverMenuButton,
                 pressed ? styles.coverMenuButtonPressed : null,
@@ -430,13 +445,34 @@ export const AudiobookLibraryCard = memo(function AudiobookLibraryCard({
             >
               <MoreHorizontal color={colors.text.primary} size={17} />
             </StyledPressable>
-            {isMenuOpen && onRequestUnsubscribe ? (
+            {isMenuOpen && canUnsubscribe && onRequestUnsubscribe ? (
               <StyledPressable
                 accessibilityLabel={t("content:audiobook.unsubscribeA11y", {
                   title: item.title,
                 })}
                 accessibilityRole="button"
-                onPress={onRequestUnsubscribe}
+                onPress={(event) => {
+                  event?.stopPropagation();
+                  onRequestUnsubscribe();
+                }}
+                style={({ pressed }) => [
+                  styles.coverMenuButton,
+                  pressed ? styles.coverMenuButtonPressed : null,
+                ]}
+              >
+                <Trash2 color={colors.status.errorFg} size={16} />
+              </StyledPressable>
+            ) : null}
+            {isMenuOpen && canRemove && onRequestRemove ? (
+              <StyledPressable
+                accessibilityLabel={t("content:libraryRemoval.a11y", {
+                  title: item.title,
+                })}
+                accessibilityRole="button"
+                onPress={(event) => {
+                  event?.stopPropagation();
+                  onRequestRemove();
+                }}
                 style={({ pressed }) => [
                   styles.coverMenuButton,
                   pressed ? styles.coverMenuButtonPressed : null,
@@ -589,7 +625,7 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
     alignItems: "center",
     gap: 6,
     position: "absolute",
-    right: 8,
+    end: 8,
     top: 8,
     zIndex: 20,
   },
@@ -599,9 +635,9 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
     borderColor: colors.border.default,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
-    height: 36,
+    height: 44,
     justifyContent: "center",
-    width: 36,
+    width: 44,
   },
   coverMenuButtonPressed: { backgroundColor: colors.surface.cardHover },
   coverPressed: { opacity: 0.84 },

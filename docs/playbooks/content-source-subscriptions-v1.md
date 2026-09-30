@@ -124,6 +124,32 @@ RSS audiobook membership remains in its own subscription domain. These rules are
 being integrated according to the [managed-storage implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md);
 partial development commits are not independently deployable privacy rollouts.
 
+### Account-only removal in clients
+
+Comic catalog history is filtered by exact indexed-unit identity and current
+membership before hydration. An active entry with unavailable indexed content may
+retain its missing-file card; a removed entry or orphaned progress record may not
+recreate a library card. The historical progress itself is retained.
+
+Web and Mobile Books details, Comic cards and eligible Audiobook actions use
+`useLibraryEntryRemoval`. Its confirmation captures the exact domain catalog ID
+and account/runtime admission; cancel sends no request. Pending controls are
+locked, failure retains a safe retry action, and account changes/unmount retire
+late callbacks. Successful API mutation invalidation owns shelf refresh; views
+must not add an optimistic shared-asset delete or a second refresh/invalidation.
+
+The confirmation names the selected book and retained notes, progress and review
+history. Other accounts and device downloads are unaffected. Plain text keeps its
+own deletion flow; RSS unsubscribe and device-download removal remain separate.
+Merged Desktop Audiobook cards require a matching admitted backend membership,
+not just a same-ID local recording, to expose this action.
+
+Books details capture both the domain `item_id` and selected `item_db_id` before
+confirmation. After success, clear only that same selected detail, even if the
+catalog has already withdrawn its row; never close a newer selection. An explicit
+same-content import may revive membership with the existing learning identity,
+but must not reopen an old detail selection automatically.
+
 ## Access Control Rules (Critical)
 
 - Indexed EPUB/PDF/Comic catalogs and units, Reading filename/cover resolution, shelf opens, indexed source labels and Sentence Review's surrounding book context require the current account's active Library Entry. Unknown identities must not trigger provider scans to guess a private file. Retained personal review text remains available without granting access to the surrounding book.

@@ -20,6 +20,7 @@ import {
   supportsLibraryCollectionOrganizer,
   useComicLibraryReadModel,
   useLibraryCollectionsReadModel,
+  useLibraryEntryRemoval,
 } from "@lumoralingo/shared";
 import { Images, RefreshCw } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
@@ -31,7 +32,11 @@ import { MobileLibraryGridSkeleton } from "../../components/library/MobileLibrar
 import { MobileLibraryToolbar } from "../../components/library/MobileLibraryToolbar";
 import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
 import { StyledPressable } from "../../components/ui/StyledPressable";
-import { showRefreshNotice } from "../../components/ui/nativeNotice";
+import {
+  showNativeNotice,
+  showRefreshNotice,
+} from "../../components/ui/nativeNotice";
+import { LibraryEntryRemovalSheet } from "../../components/library/LibraryEntryRemovalSheet";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { mobileRoutes } from "../../navigation/routes";
 import { rgbaToken } from "../../styles/tokens";
@@ -83,6 +88,29 @@ export default function ComicLibraryScreen({
   const styles = useThemedStyles(comicLibraryStyles);
   const router = useRouter();
   const cache = getMobileClientCache();
+  const removal = useLibraryEntryRemoval({
+    cache,
+    onRemoved: (target) =>
+      showNativeNotice({
+        message: describeMessage("content:libraryRemoval.success", {
+          title: target.title,
+        }),
+        tone: "success",
+      }),
+    onFailure: (error) =>
+      reportMobileActionFailure(error, { operation: "library.comic.remove" }),
+  });
+  const requestRemoval = useCallback(
+    (item: ComicCatalogItemWithProgress) => {
+      if (typeof item.id !== "string" || !item.id.trim()) return;
+      removal.actions.request({
+        kind: "comic",
+        itemId: item.id,
+        title: item.title,
+      });
+    },
+    [removal.actions.request],
+  );
   const accountScopeKey = useSyncExternalStore(
     useCallback((listener) => cache.subscribe(listener), [cache]),
     useCallback(() => cache.getScope(), [cache]),
@@ -331,124 +359,132 @@ export default function ComicLibraryScreen({
       : null;
 
   const content = (
-    <FlatList
-      data={visibleItems}
-      numColumns={2}
-      keyExtractor={(item, index) => getComicItemId(item) || `comic-${index}`}
-      keyboardShouldPersistTaps="handled"
-      refreshing={manualRefresh.refreshing}
-      onRefresh={() => void manualRefresh.refresh()}
-      showsVerticalScrollIndicator={false}
-      columnWrapperStyle={visibleItems.length > 0 ? styles.gridRow : undefined}
-      contentContainerStyle={styles.listContent}
-      ListHeaderComponent={
-        <View>
-          <MobileLibraryToolbar
-            addAction={{
-              accessibilityLabel: t("sources:uploads.actions.chooseFiles"),
-              onPress: () => void chooseFiles("comic"),
-            }}
-            isRefreshPending={indexRefreshing || manualRefresh.refreshing}
-            onRefresh={refreshCatalogIndex}
-            search={{
-              noun: t("sources:library.searchNouns.visualReading"),
-              onChange: setLibrarySearchQuery,
-              query: librarySearchQuery,
-            }}
-          />
-          <LibraryCollectionFilter
-            action={
-              organizerSource ? (
-                <LibraryCollectionOrganizer
-                  key={organizerSource.source_id}
-                  onApplied={handleCollectionsApplied}
-                  source={organizerSource}
-                />
-              ) : undefined
-            }
-            activeCollectionKey={activeCollectionKey}
-            itemCount={sortedItems.length}
-            onSelect={setActiveCollectionKey}
-            options={collectionOptions}
-            resetVersion={collectionFilterResetVersion}
-          />
-        </View>
-      }
-      renderItem={({ item }) => {
-        const sourceId = getComicItemSourceId(item);
-        return (
-          <ComicLibraryCard
-            item={item}
-            imageAuthToken={imageAuthToken}
-            ocrJob={sourceId ? ocrJobs[sourceId] : null}
-            isStartingOcrJob={
-              sourceId ? Boolean(startingOcrSourceIds[sourceId]) : false
-            }
-            onOpen={openComic}
-            onStartOcrJob={startOcrJob}
-          />
-        );
-      }}
-      ListEmptyComponent={
-        initialLoading ? (
-          <MobileLibraryGridSkeleton label={t("content:comic.loadingLocal")} />
-        ) : failureMessage ? (
-          <View style={styles.stateCard}>
-            <Text accessibilityRole="header" style={styles.stateTitle}>
-              {t("content:comic.visualReadingUnavailable")}
-            </Text>
-            <Text style={styles.stateMessage}>{failureMessage}</Text>
-            <StyledPressable
-              accessibilityRole="button"
-              onPress={retryCatalogLoad}
-              style={({ pressed }) => [
-                styles.stateAction,
-                pressed ? styles.stateActionPressed : null,
-              ]}
-            >
-              <RefreshCw size={14} color={colors.text.primary} />
-              <Text style={styles.stateActionText}>
-                {t("common:actions.retry")}
-              </Text>
-            </StyledPressable>
-          </View>
-        ) : sortedItems.length === 0 ? (
-          <View style={styles.stateCard}>
-            <Images color={colors.text.muted} size={42} />
-            <Text accessibilityRole="header" style={styles.stateTitle}>
-              {t("content:comic.empty")}
-            </Text>
-            <Text style={styles.stateMessage}>
-              {t("sources:uploads.destination.formats")}
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.stateCard}>
-            <Images color={colors.text.muted} size={42} />
-            <Text accessibilityRole="header" style={styles.stateTitle}>
-              {t("sources:library.search.noneTitle", {
+    <>
+      <FlatList
+        data={visibleItems}
+        numColumns={2}
+        keyExtractor={(item, index) => getComicItemId(item) || `comic-${index}`}
+        keyboardShouldPersistTaps="handled"
+        refreshing={manualRefresh.refreshing}
+        onRefresh={() => void manualRefresh.refresh()}
+        showsVerticalScrollIndicator={false}
+        columnWrapperStyle={
+          visibleItems.length > 0 ? styles.gridRow : undefined
+        }
+        contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
+          <View>
+            <MobileLibraryToolbar
+              addAction={{
+                accessibilityLabel: t("sources:uploads.actions.chooseFiles"),
+                onPress: () => void chooseFiles("comic"),
+              }}
+              isRefreshPending={indexRefreshing || manualRefresh.refreshing}
+              onRefresh={refreshCatalogIndex}
+              search={{
                 noun: t("sources:library.searchNouns.visualReading"),
-              })}
-            </Text>
-            <Text style={styles.stateMessage}>
-              {t("sources:library.search.noneMessage")}
-            </Text>
-            <StyledPressable
-              accessibilityRole="button"
-              onPress={clearFilters}
-              style={({ pressed }) => [
-                styles.stateAction,
-                pressed ? styles.stateActionPressed : null,
-              ]}
-            >
-              <Text style={styles.stateActionText}>
-                {t("sources:library.actions.showAll")}
-              </Text>
-            </StyledPressable>
+                onChange: setLibrarySearchQuery,
+                query: librarySearchQuery,
+              }}
+            />
+            <LibraryCollectionFilter
+              action={
+                organizerSource ? (
+                  <LibraryCollectionOrganizer
+                    key={organizerSource.source_id}
+                    onApplied={handleCollectionsApplied}
+                    source={organizerSource}
+                  />
+                ) : undefined
+              }
+              activeCollectionKey={activeCollectionKey}
+              itemCount={sortedItems.length}
+              onSelect={setActiveCollectionKey}
+              options={collectionOptions}
+              resetVersion={collectionFilterResetVersion}
+            />
           </View>
-        )
-      }
-    />
+        }
+        renderItem={({ item }) => {
+          const sourceId = getComicItemSourceId(item);
+          return (
+            <ComicLibraryCard
+              item={item}
+              imageAuthToken={imageAuthToken}
+              ocrJob={sourceId ? ocrJobs[sourceId] : null}
+              isStartingOcrJob={
+                sourceId ? Boolean(startingOcrSourceIds[sourceId]) : false
+              }
+              onOpen={openComic}
+              onStartOcrJob={startOcrJob}
+              onRemove={requestRemoval}
+            />
+          );
+        }}
+        ListEmptyComponent={
+          initialLoading ? (
+            <MobileLibraryGridSkeleton
+              label={t("content:comic.loadingLocal")}
+            />
+          ) : failureMessage ? (
+            <View style={styles.stateCard}>
+              <Text accessibilityRole="header" style={styles.stateTitle}>
+                {t("content:comic.visualReadingUnavailable")}
+              </Text>
+              <Text style={styles.stateMessage}>{failureMessage}</Text>
+              <StyledPressable
+                accessibilityRole="button"
+                onPress={retryCatalogLoad}
+                style={({ pressed }) => [
+                  styles.stateAction,
+                  pressed ? styles.stateActionPressed : null,
+                ]}
+              >
+                <RefreshCw size={14} color={colors.text.primary} />
+                <Text style={styles.stateActionText}>
+                  {t("common:actions.retry")}
+                </Text>
+              </StyledPressable>
+            </View>
+          ) : sortedItems.length === 0 ? (
+            <View style={styles.stateCard}>
+              <Images color={colors.text.muted} size={42} />
+              <Text accessibilityRole="header" style={styles.stateTitle}>
+                {t("content:comic.empty")}
+              </Text>
+              <Text style={styles.stateMessage}>
+                {t("sources:uploads.destination.formats")}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.stateCard}>
+              <Images color={colors.text.muted} size={42} />
+              <Text accessibilityRole="header" style={styles.stateTitle}>
+                {t("sources:library.search.noneTitle", {
+                  noun: t("sources:library.searchNouns.visualReading"),
+                })}
+              </Text>
+              <Text style={styles.stateMessage}>
+                {t("sources:library.search.noneMessage")}
+              </Text>
+              <StyledPressable
+                accessibilityRole="button"
+                onPress={clearFilters}
+                style={({ pressed }) => [
+                  styles.stateAction,
+                  pressed ? styles.stateActionPressed : null,
+                ]}
+              >
+                <Text style={styles.stateActionText}>
+                  {t("sources:library.actions.showAll")}
+                </Text>
+              </StyledPressable>
+            </View>
+          )
+        }
+      />
+      <LibraryEntryRemovalSheet {...removal} />
+    </>
   );
 
   if (embeddedInLibraryPager) {

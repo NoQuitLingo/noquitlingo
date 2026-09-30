@@ -10,6 +10,7 @@ import {
   matchesLibraryCatalogSearch,
   supportsLibraryCollectionOrganizer,
   useLibraryCollectionsReadModel,
+  useLibraryEntryRemoval,
 } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -32,6 +33,7 @@ import {
   type AudiobookLibraryItem,
 } from "../../api/audiobook";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
+import { LibraryEntryRemovalDialog } from "../../components/library/LibraryEntryRemovalDialog";
 import {
   LibraryHubContent,
   LibraryHubSearchInput,
@@ -101,6 +103,19 @@ function AudiobookLibraryContent({
   const [unsubscribeTarget, setUnsubscribeTarget] =
     useState<AudiobookLibraryItem | null>(null);
   const [unsubscribing, setUnsubscribing] = useState(false);
+  const removal = useLibraryEntryRemoval({
+    cache: getWebClientCache(),
+    onRemoved: (target) => {
+      setOpenBookMenuKey(null);
+      addToast(
+        t("content:libraryRemoval.success", { title: target.title }),
+        "success",
+      );
+    },
+    onFailure: (error) => {
+      reportWebActionFailure(error, { operation: "audiobook.library.remove" });
+    },
+  });
   const refreshFlight = useRef<object | null>(null);
   const handledResume = useRef<string | null>(null);
   const collectionSource = collections.data.source;
@@ -512,6 +527,10 @@ function AudiobookLibraryContent({
                   book.source_kind === "rss" &&
                   book.subscribed !== false &&
                   typeof book.feed_id === "number";
+                const removableItemId =
+                  book.source_kind === "rss"
+                    ? undefined
+                    : data.removableLibraryEntryIds.get(book.catalog_key);
                 const menuOpen = openBookMenuKey === book.catalog_key;
 
                 return (
@@ -562,7 +581,7 @@ function AudiobookLibraryContent({
                         )}
                       </span>
 
-                      {canUnsubscribe ? (
+                      {canUnsubscribe || removableItemId ? (
                         menuOpen ? (
                           <div
                             role="menu"
@@ -612,12 +631,20 @@ function AudiobookLibraryContent({
                               type="button"
                               role="menuitem"
                               aria-label={t(
-                                "content:audiobook.unsubscribeA11y",
+                                canUnsubscribe
+                                  ? "content:audiobook.unsubscribeA11y"
+                                  : "content:libraryRemoval.a11y",
                                 { title: book.title },
                               )}
                               onClick={() => {
                                 setOpenBookMenuKey(null);
-                                setUnsubscribeTarget(book);
+                                if (canUnsubscribe) setUnsubscribeTarget(book);
+                                else if (removableItemId)
+                                  removal.actions.request({
+                                    kind: "audiobook",
+                                    itemId: removableItemId,
+                                    title: book.title,
+                                  });
                               }}
                               className={`${coverOverlayActionMenuButtonClass} text-status-error-fg hover:text-status-error-fg`}
                             >
@@ -699,6 +726,7 @@ function AudiobookLibraryContent({
         </LibraryHubContent>
       </div>
 
+      <LibraryEntryRemovalDialog removal={removal} />
       <ConfirmDialog
         isOpen={unsubscribeTarget !== null}
         onClose={() => {

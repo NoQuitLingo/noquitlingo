@@ -1,4 +1,14 @@
 {
+  "libraryRemoval": {
+    "action": "Remove from library",
+    "a11y": "Remove {{title}} from your library",
+    "title": "Remove from your library?",
+    "message": "“{{title}}” will be removed from your library on this account. Your notes, progress, and review history will stay. Other accounts and device downloads are not affected.",
+    "confirm": "Remove",
+    "pending": "Removing…",
+    "failed": "We couldn’t confirm removal. Your notes, progress, and review history are kept. Try again.",
+    "success": "Removed from your library"
+  },
   "pageProgress": {
     "localSaveFailed": "We couldn’t save your place on this device. Keep this reader open and try again.",
     "chooseTitle": "Where would you like to continue?",

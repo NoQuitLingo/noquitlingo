@@ -21,6 +21,7 @@ import {
   Loader2,
   Target,
   RefreshCw,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -35,6 +36,7 @@ import {
   supportsLibraryCollectionOrganizer,
   getActionFailureFeedback,
   type LibraryCatalogCollectionOption,
+  useLibraryEntryRemoval,
   useSourceLibraryReadModel,
   useSourceShelfSearch,
 } from "@lumoralingo/shared";
@@ -45,6 +47,7 @@ import {
 } from "../lib/webClientCache";
 
 import { LibraryCollectionFilter } from "../components/library/LibraryCollectionFilter";
+import { LibraryEntryRemovalDialog } from "../components/library/LibraryEntryRemovalDialog";
 import {
   LibraryHubContent,
   LibraryHubSearchInput,
@@ -67,7 +70,10 @@ import {
 } from "./sourceLibrary/SourceShelfSkeleton";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 import { libraryActivity } from "@lumoralingo/shared/current-activity";
-import { resolveWebActionFailure } from "../utils/actionFailureReporting";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../utils/actionFailureReporting";
 import {
   useWebContentUploads,
   WebContentUploadPickerButton,
@@ -564,15 +570,19 @@ function buildLocalShelfModes(
 }
 
 export function LocalShelfDetail({
+  activeSourceId,
   activeSourceType,
   item,
   onBack,
   onOpen,
+  onRemove,
 }: {
+  activeSourceId?: string;
   activeSourceType: LocalSourceLibrarySource["source_type"] | undefined;
   item: SourceShelfItem;
   onBack: () => void;
   onOpen: (item: SourceShelfItem, mode: string) => Promise<void>;
+  onRemove?: () => void;
 }) {
   const { formatter, t } = useI18n();
   const localization = { formatter, t };
@@ -583,6 +593,13 @@ export function LocalShelfDetail({
   });
   const sourceModes = buildLocalShelfModes(item, localization);
   const indexState = getShelfIndexPresentation(item, localization);
+  const canRemove =
+    onRemove &&
+    activeSourceId === BOOKS_LIBRARY_SOURCE_ID &&
+    item.item_type === "book" &&
+    typeof item.item_id === "string" &&
+    item.item_id.trim().length > 0 &&
+    item.source_format?.trim().toLowerCase() !== "plain_text";
 
   return (
     <main className="navigation-content-entrance relative z-10 mx-auto w-full max-w-5xl px-3 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-5 sm:pb-20 sm:pt-8 lg:px-10">
@@ -665,6 +682,19 @@ export function LocalShelfDetail({
               {t("sources:library.modes.none")}
             </p>
           )}
+          {canRemove ? (
+            <button
+              type="button"
+              onClick={onRemove}
+              aria-label={t("content:libraryRemoval.a11y", {
+                title: item.title,
+              })}
+              className="mt-6 inline-flex min-h-10 items-center gap-2 rounded-full border border-status-error-fg/25 px-4 text-sm font-semibold text-status-error-fg hover:bg-status-error-fg/10 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              {t("content:libraryRemoval.action")}
+            </button>
+          ) : null}
         </div>
       </div>
     </main>
@@ -781,6 +811,9 @@ export default function SourceLibraryView() {
     string | null
   >(() => getSearchParamValue(searchParams, "collection"));
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const removalDetailRef = useRef<{ itemId: string; itemDbId: number } | null>(
+    null,
+  );
   const [shelfSearchQuery, setShelfSearchQuery] = useState("");
   const [refreshingShelf, setRefreshingShelf] = useState(false);
   const { addToast } = useToast();
@@ -942,6 +975,29 @@ export default function SourceLibraryView() {
           null),
     [filteredItems, selectedItemId],
   );
+  const removal = useLibraryEntryRemoval({
+    cache: getWebClientCache(),
+    onRemoved: (target) => {
+      // Hard invalidation can withdraw selectedItem before this callback. The
+      // request-owned detail identity survives that, without clearing a newer
+      // detail selected while the mutation was in flight.
+      const detail = removalDetailRef.current;
+      if (detail?.itemId === target.itemId) {
+        removalDetailRef.current = null;
+        if (selectedItemId === detail.itemDbId) {
+          setSelectedItemId(null);
+          updateLibrarySearchParams(activeLibraryCollectionKey);
+        }
+      }
+      addToast(
+        t("content:libraryRemoval.success", { title: target.title }),
+        "success",
+      );
+    },
+    onFailure: (error) => {
+      reportWebActionFailure(error, { operation: "source_library.remove" });
+    },
+  });
   useDetailedActivitySource({
     ownerId: "web:source-library",
     domain: "library",
@@ -1350,10 +1406,23 @@ export default function SourceLibraryView() {
 
         {selectedItem && activeSource ? (
           <LocalShelfDetail
+            activeSourceId={activeSource.source_id}
             activeSourceType={activeSource.source_type}
             item={selectedItem}
             onBack={() => setSelectedItemId(null)}
             onOpen={handleOpen}
+            onRemove={() => {
+              if (removal.data.isRemoving) return;
+              removalDetailRef.current = {
+                itemId: selectedItem.item_id,
+                itemDbId: selectedItem.item_db_id,
+              };
+              removal.actions.request({
+                kind: "reading",
+                itemId: selectedItem.item_id,
+                title: selectedItem.title,
+              });
+            }}
           />
         ) : (
           <LibraryHubContent
@@ -1621,6 +1690,7 @@ export default function SourceLibraryView() {
           </LibraryHubContent>
         )}
       </div>
+      <LibraryEntryRemovalDialog removal={removal} />
     </LibraryHubShell>
   );
 }

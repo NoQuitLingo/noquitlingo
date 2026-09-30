@@ -159,8 +159,10 @@ that intake owner.
 For managed publications, only last-entry withdrawal detaches byte liveness and
 starts the 30-day retirement window. The request never scans, reparses, deletes
 provider bytes, deactivates a shared SourceItem, or deletes downloaded device
-copies. Filesystem inventory replacement/cleanup and cross-client removal UI
-remain gates in the managed-storage plan. The old global
+copies. Web and Mobile now expose account-only confirmation through the shared
+`useLibraryEntryRemoval` owner; see [source-library client removal](content-source-subscriptions-v1.md#account-only-removal-in-clients).
+Filesystem inventory replacement/cleanup and native/Electron/provider
+qualification remain gates in the managed-storage plan. The old global
 `DELETE /api/content/uploads/assets/{asset_id}` route and client wrappers are
 removed. Internal recovery can still reconcile already-recorded legacy global
 removals; this is not a new product deletion endpoint.

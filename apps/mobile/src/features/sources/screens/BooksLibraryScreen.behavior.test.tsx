@@ -65,6 +65,8 @@ const sourcesScreenMocks = vi.hoisted(() => ({
   legendListScrollState: { scroll: 0 },
   legendListScrollToOffset: vi.fn(),
   openItem: vi.fn(),
+  removeLibraryEntry: vi.fn(),
+  runtimeEpoch: 0,
   applyLibraryCollectionAI: vi.fn(),
   applyPendingLibraryCollectionAI: vi.fn(),
   previewLibraryCollectionAI: vi.fn(),
@@ -85,8 +87,16 @@ vi.mock("react-native", async () => {
   const { createReactNativeMock } =
     await import("../../../test/reactNativeTestingMocks");
   const base = createReactNativeMock(React);
+  // Native Pressable is accessible by default. Preserve that contract in this
+  // retained adapter so role/name queries exercise the actual sheet controls.
+  const Pressable = React.forwardRef<unknown, Record<string, unknown>>(
+    (props, ref) =>
+      React.createElement(base.Pressable, { accessible: true, ...props, ref }),
+  );
+  Pressable.displayName = "Pressable";
   return {
     ...base,
+    Pressable,
     AccessibilityInfo: {
       isReduceMotionEnabled: vi.fn(async () => true),
     },
@@ -217,7 +227,10 @@ vi.mock("@lumoralingo/api", async (importOriginal) => ({
     setItem: vi.fn(async () => undefined),
   },
   authService: {
-    captureRuntimeGuard: () => () => true,
+    captureRuntimeGuard: () => {
+      const epoch = sourcesScreenMocks.runtimeEpoch;
+      return () => epoch === sourcesScreenMocks.runtimeEpoch;
+    },
     getAccessToken: sourcesScreenMocks.getAccessToken,
     isTokenExpired: sourcesScreenMocks.isTokenExpired,
     refreshAccessToken: sourcesScreenMocks.refreshAccessToken,
@@ -230,6 +243,7 @@ vi.mock("@lumoralingo/api", async (importOriginal) => ({
       };
     }),
   },
+  libraryEntriesApi: { remove: sourcesScreenMocks.removeLibraryEntry },
   sourcesApi: {
     applyLibraryCollectionAI: sourcesScreenMocks.applyLibraryCollectionAI,
     applyPendingLibraryCollectionAI:
@@ -544,6 +558,9 @@ describe("BooksLibraryScreen", () => {
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue(localLibrary);
     sourcesScreenMocks.legendListScrollState.scroll = 0;
     sourcesScreenMocks.legendListScrollToOffset.mockReset();
+    sourcesScreenMocks.runtimeEpoch = 0;
+    sourcesScreenMocks.removeLibraryEntry.mockReset();
+    sourcesScreenMocks.removeLibraryEntry.mockResolvedValue({});
     sourcesScreenMocks.openItem.mockReset();
     sourcesScreenMocks.openItem.mockResolvedValue({
       path: "/reading",
@@ -945,6 +962,174 @@ describe("BooksLibraryScreen", () => {
         .getContext()
         .recent.filter((entry) => entry.type === "library.item_opened.v1"),
     ).toHaveLength(2);
+  });
+
+  it("removes only the selected book with exact item_id, retains the shelf, and offers direct retry", async () => {
+    let rejectRemoval!: (error: Error) => void;
+    sourcesScreenMocks.removeLibraryEntry.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectRemoval = reject;
+        }),
+    );
+    await renderSourcesScreen();
+    const shelf = screen.getByTestId("source-shelf-grid");
+    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    fireEvent.press(screen.getByLabelText(/Remove Book One/));
+    fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    expect(sourcesScreenMocks.removeLibraryEntry).not.toHaveBeenCalled();
+    expect(screen.getByText("Study Modes")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText(/Remove Book One/));
+    fireEvent.press(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(1),
+    );
+    expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledWith(
+      "reading",
+      "book-one",
+      { signal: expect.any(AbortSignal) },
+    );
+    expect(
+      screen.getByRole("button", { name: /^Removing/ }).props.accessibilityState
+        .disabled,
+    ).toBe(true);
+    await act(async () =>
+      rejectRemoval(new Error("private /files/book-one?token=secret")),
+    );
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.queryByText(/secret|\/files/)).toBeNull();
+    const readCount = cacheFixture.request.mock.calls.length;
+    fireEvent.press(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.queryByText("Study Modes")).toBeNull());
+    expect(screen.getByTestId("source-shelf-grid")).toBe(shelf);
+    expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(2);
+    expect(sourcesScreenMocks.back).not.toHaveBeenCalled();
+    expect(cacheFixture.request).toHaveBeenCalledTimes(readCount);
+    expect(getActiveNativeNotice()?.message).toEqual(
+      message("content:libraryRemoval.success", { title: "Book One" }),
+    );
+  });
+
+  it("does not offer entry removal for plain text or non-book detail", async () => {
+    sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+      ...localLibrary,
+      sources: [
+        {
+          ...localLibrary.sources[0]!,
+          items: [
+            {
+              ...localLibrary.sources[0]!.items[0]!,
+              source_format: "plain_text",
+            },
+            localLibrary.sources[0]!.items[1]!,
+          ],
+        },
+      ],
+    });
+    await renderSourcesScreen();
+    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    expect(screen.queryByLabelText(/Remove Book One/)).toBeNull();
+    fireEvent.press(screen.getByLabelText("Back to Library"));
+    fireEvent.press(screen.getByLabelText("Open PDF One details"));
+    expect(screen.queryByLabelText(/Remove PDF One/)).toBeNull();
+    expect(sourcesScreenMocks.removeLibraryEntry).not.toHaveBeenCalled();
+  });
+
+  it("retires a prepared removal across account A→B→A before late confirmation", async () => {
+    await renderSourcesScreen();
+    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    fireEvent.press(screen.getByLabelText(/Remove Book One/));
+    const lateConfirm = screen.getByRole("button", { name: "Remove" }).props
+      .onPress;
+    await act(async () => {
+      sourcesScreenMocks.runtimeEpoch += 1;
+      cacheFixture.cache.setScope("source-library:user-b:server-a");
+      sourcesScreenMocks.runtimeEpoch += 1;
+      cacheFixture.cache.setScope("source-library:user-a:server-a");
+      lateConfirm();
+    });
+    expect(sourcesScreenMocks.removeLibraryEntry).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("library-entry-removal-modal")).toBeNull();
+    expect(getActiveNativeNotice()).toBeNull();
+  });
+
+  it("does not reopen removed detail when cache withdrawal precedes success and the same item is reimported", async () => {
+    let finishRemoval!: (value: object) => void;
+    sourcesScreenMocks.removeLibraryEntry.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRemoval = resolve;
+        }),
+    );
+    await renderSourcesScreen();
+    const shelf = screen.getByTestId("source-shelf-grid");
+    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    fireEvent.press(screen.getByLabelText(/Remove Book One/));
+    fireEvent.press(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(1),
+    );
+
+    // The API owns invalidation. Model its cache notification while the remove
+    // promise is still pending, rather than invoking any screen refresh action.
+    sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+      ...localLibrary,
+      sources: [{ ...localLibrary.sources[0]!, items: [], item_count: 0 }],
+    });
+    installLibraryFixtureTransport();
+    await act(async () => {
+      await cacheFixture.cache.invalidate(["navigation"]);
+    });
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Open Book One details")).toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: /^Removing/ })).toBeTruthy();
+    await act(async () => finishRemoval({}));
+    expect(screen.queryByTestId("library-entry-removal-modal")).toBeNull();
+
+    // An explicit reimport publishes the same stable item/db identities.
+    sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue(localLibrary);
+    installLibraryFixtureTransport();
+    await act(async () => {
+      await cacheFixture.cache.refresh(["navigation"]);
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Open Book One details")).toBeTruthy(),
+    );
+    expect(screen.getByTestId("source-shelf-grid")).toBe(shelf);
+    expect(screen.queryByText("Study Modes")).toBeNull();
+    expect(screen.queryByLabelText("Back to Library")).toBeNull();
+    expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a newer same-account detail when the previous book removal completes", async () => {
+    let finishRemoval!: (value: object) => void;
+    sourcesScreenMocks.removeLibraryEntry.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRemoval = resolve;
+        }),
+    );
+    await renderSourcesScreen();
+    fireEvent.press(screen.getByLabelText("Open Book One details"));
+    const backFromOriginalDetail = screen.getByLabelText("Back to Library");
+    const nextDetail = screen.getByLabelText("Open PDF One details");
+    fireEvent.press(screen.getByLabelText(/Remove Book One/));
+    fireEvent.press(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(sourcesScreenMocks.removeLibraryEntry).toHaveBeenCalledTimes(1),
+    );
+
+    // Model a same-account navigation command delivered behind the modal.
+    // This is not a claim that native touch events can pass through a modal.
+    fireEvent.press(backFromOriginalDetail);
+    fireEvent.press(nextDetail);
+    await act(async () => finishRemoval({}));
+    expect(screen.queryByTestId("library-entry-removal-modal")).toBeNull();
+    expect(screen.getByText("Study Modes")).toBeTruthy();
+    expect(screen.queryByText("Sentence Study")).toBeNull();
+    fireEvent.press(screen.getByText("Reading"));
+    expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/pdf/pdf-one");
   });
 
   it("searches the full shelf and renders one stable result page", async () => {

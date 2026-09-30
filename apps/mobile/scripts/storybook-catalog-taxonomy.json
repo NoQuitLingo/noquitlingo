@@ -38,7 +38,8 @@
         "Components/Mobile/Unified Article List",
         "Patterns/Mobile/Books Library",
         "Patterns/Mobile/Content Upload",
-        "Patterns/Mobile/Library Collection Organizer"
+        "Patterns/Mobile/Library Collection Organizer",
+        "Patterns/Mobile/Library Removal"
       ]
     },
     {

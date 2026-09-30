@@ -1,4 +1,14 @@
 {
+  "libraryRemoval": {
+    "action": "Quitar de la biblioteca",
+    "a11y": "Quitar {{title}} de tu biblioteca",
+    "title": "¿Quitar de tu biblioteca?",
+    "message": "Se quitará “{{title}}” de la biblioteca de esta cuenta. Tus notas, progreso e historial de repaso se conservarán. Las otras cuentas y las descargas en tus dispositivos no se verán afectadas.",
+    "confirm": "Quitar",
+    "pending": "Quitando…",
+    "failed": "No pudimos confirmar que se haya quitado de tu biblioteca. Tus notas, progreso e historial de repaso se conservan. Inténtalo de nuevo.",
+    "success": "Se quitó de tu biblioteca"
+  },
   "pageProgress": {
     "localSaveFailed": "No pudimos guardar tu posición en este dispositivo. Mantén el lector abierto e inténtalo de nuevo.",
     "chooseTitle": "¿Desde dónde quieres continuar?",

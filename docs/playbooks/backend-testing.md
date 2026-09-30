@@ -52,18 +52,22 @@ uv run pytest -m external -v
 # Manual verification checks only when explicitly intended
 uv run pytest -m manual -v
 
-# Isolated real FastAPI + Chromium managed-audiobook workflow
+# Isolated real FastAPI + Chromium managed Reading/Comic/Audiobook workflows
 # Requires installed Web dependencies, Playwright Chromium and FFmpeg.
 uv run pytest tests/e2e/test_managed_audiobook_browser.py -q
 ```
 
-The managed-audiobook process test owns a fresh SQLite database, content root,
-synthetic two-chapter recordings, accounts and backend/Vite ports. It uses real
-login, upload, publication, audio playback, background transcription publication,
-Intensive Listening and membership withdrawal. Only the external ASR engine is
-controlled; no API responses or browser media methods are mocked. It verifies
-shelf refresh after upload and transcript readiness without restarting current
-audio, plus account isolation and live authorization of an existing capability.
+The historically named managed-audiobook process module owns a fresh SQLite
+database, content root, synthetic EPUB/Comic/audio fixtures, accounts and
+backend/Vite ports for each workflow. It uses real login, upload, publication,
+readers and library-removal confirmations, including cancel-without-mutation,
+automatic shelf withdrawal and explicit same-content reimport. Audiobook also
+covers playback, transcript readiness without restarting current audio and
+Intensive Listening. Only the external ASR engine is controlled; API responses,
+image decoding and browser media methods are not mocked. Reading uses public
+progress APIs to seed its retention assertion; Comic uses actual page navigation
+and waits for its matching server sync acknowledgment before removal. Other-account
+access and conditional/HEAD denial are exercised for Comic/Audiobook.
 This is not PostgreSQL migration, real-provider, Electron or native playback
 qualification. Never point this fixture at shared content or a personal account.
 

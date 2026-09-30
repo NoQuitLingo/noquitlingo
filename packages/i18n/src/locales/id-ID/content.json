@@ -1,4 +1,14 @@
 {
+  "libraryRemoval": {
+    "action": "Hapus dari perpustakaan",
+    "a11y": "Hapus {{title}} dari perpustakaan Anda",
+    "title": "Hapus dari perpustakaan Anda?",
+    "message": "“{{title}}” akan dihapus dari perpustakaan akun ini. Catatan, kemajuan, dan riwayat ulasan Anda akan tetap tersimpan. Akun lain dan unduhan di perangkat Anda tidak terpengaruh.",
+    "confirm": "Hapus",
+    "pending": "Menghapus…",
+    "failed": "Kami tidak dapat memastikan penghapusan berhasil. Catatan, kemajuan, dan riwayat ulasan Anda tetap tersimpan. Coba lagi.",
+    "success": "Dihapus dari perpustakaan Anda"
+  },
   "pageProgress": {
     "localSaveFailed": "Posisi membaca tidak dapat disimpan di perangkat ini. Biarkan pembaca tetap terbuka dan coba lagi.",
     "chooseTitle": "Dari mana Anda ingin melanjutkan membaca?",

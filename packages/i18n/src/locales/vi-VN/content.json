@@ -1,4 +1,14 @@
 {
+  "libraryRemoval": {
+    "action": "Gỡ khỏi thư viện",
+    "a11y": "Gỡ {{title}} khỏi thư viện của bạn",
+    "title": "Gỡ khỏi thư viện của bạn?",
+    "message": "“{{title}}” sẽ được gỡ khỏi thư viện của tài khoản này. Ghi chú, tiến độ và lịch sử ôn tập của bạn sẽ được giữ lại. Các tài khoản khác và nội dung đã tải xuống thiết bị không bị ảnh hưởng.",
+    "confirm": "Gỡ",
+    "pending": "Đang gỡ…",
+    "failed": "Chúng tôi chưa thể xác nhận việc gỡ bỏ. Ghi chú, tiến độ và lịch sử ôn tập của bạn vẫn được giữ lại. Hãy thử lại.",
+    "success": "Đã gỡ khỏi thư viện của bạn"
+  },
   "pageProgress": {
     "localSaveFailed": "Không thể lưu vị trí đọc trên thiết bị này. Hãy giữ trình đọc mở và thử lại.",
     "chooseTitle": "Bạn muốn đọc tiếp từ đâu?",

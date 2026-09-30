@@ -9,11 +9,16 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComicOcrJobEvent, ContentOcrJobResponse } from "./comicApi";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 
 const mocks = vi.hoisted(() => {
   const listeners = new Set<(event: ComicOcrJobEvent) => void>();
   return {
     listeners,
+    cache: null as unknown as ClientReadCache,
     library: vi.fn(),
     collections: vi.fn(),
     getJob: vi.fn(),
@@ -42,10 +47,7 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   useLibraryCollectionsReadModel: mocks.collections,
 }));
 vi.mock("../../lib/mobileClientCache", () => ({
-  getMobileClientCache: () => ({
-    getScope: () => "alice",
-    subscribe: () => () => undefined,
-  }),
+  getMobileClientCache: () => mocks.cache,
 }));
 vi.mock("./useComicImageAuthToken", () => ({
   useComicImageAuthToken: () => ({
@@ -78,6 +80,8 @@ vi.mock("expo-router", async () => {
 import ComicLibraryScreen from "./ComicLibraryScreen";
 
 beforeEach(() => {
+  mocks.cache = new ClientReadCache(createMemoryCacheStorage());
+  mocks.cache.setScope("alice");
   mocks.collections.mockReset();
   mocks.getJob.mockReset();
   mocks.library.mockReset();
@@ -89,6 +93,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  mocks.cache.dispose();
   vi.useRealTimers();
 });
 

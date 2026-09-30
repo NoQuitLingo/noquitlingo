@@ -19,11 +19,13 @@ import {
   authService,
   notifyContentUploadBatchCompleted,
   type LocalSourceLibrarySource,
+  type SourceShelfItem,
 } from "@lumoralingo/api";
 
 const activityProbe = createCurrentActivityTestProbe();
 
-import SourceLibraryPage from "./SourceLibraryView";
+import SourceLibraryPage, { LocalShelfDetail } from "./SourceLibraryView";
+import { getWebI18nRuntime } from "../i18n/webI18n";
 import { ToastProvider } from "../components/ui/Toast";
 const SourceLibraryView = () => (
   <ToastProvider>
@@ -384,6 +386,223 @@ describe("SourceLibraryView", () => {
     expect(contentUploadMocks.openFilePicker).toHaveBeenCalledExactlyOnceWith(
       "reading",
     );
+  });
+
+  it("removes the exact Reading entry from details and clears the detail URL only after success", async () => {
+    const user = userEvent.setup();
+    const fixture = localReadingLibraryWithCollections();
+    const item = fixture.sources[0].items[0];
+    item.item_id = "reading / exact? edition";
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue(fixture);
+    let finish!: (response: Response) => void;
+    const request = vi.spyOn(authService, "authFetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const invalidate = vi.spyOn(cacheFixture.cache, "invalidate");
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/library?collection=manual%3Aenglish&item_id=old-detail",
+        ]}
+      >
+        <SourceLibraryView />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.queryByRole("button", {
+        name: "Remove English Book from your library",
+      }),
+    ).toBeNull();
+    await user.click(
+      await screen.findByRole("button", { name: "Open English Book details" }),
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "Remove English Book from your library",
+      }),
+    );
+    const t = getWebI18nRuntime().t.bind(getWebI18nRuntime());
+    const dialog = screen.getByRole("dialog", {
+      name: t("content:libraryRemoval.title"),
+    });
+    expect(within(dialog).getByText("English Book")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(request).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "English Book" })).toBeVisible();
+    await user.click(
+      screen.getByRole("button", {
+        name: "Remove English Book from your library",
+      }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: t("content:libraryRemoval.confirm") }),
+    );
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      `/api/content/library-entries/reading/${encodeURIComponent(item.item_id)}`,
+      { method: "DELETE", signal: expect.any(AbortSignal) },
+    );
+    expect(screen.getByRole("heading", { name: "English Book" })).toBeVisible();
+    expect(screen.getByTestId("current-location").textContent).toContain(
+      "item_id=old-detail",
+    );
+    await act(async () =>
+      finish(
+        Response.json({
+          kind: "reading",
+          item_id: item.item_id,
+          status: "removed",
+        }),
+      ),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Books" })).toBeVisible();
+    expect(screen.getByTestId("current-location").textContent).toBe(
+      "/library?collection=manual%3Aenglish",
+    );
+    // Transport owns invalidation. A successful action must not issue its own
+    // second invalidation or a refresh that could become a mutation failure.
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
+    expect(routerMocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("does not clear a newer Books detail when an earlier removal completes", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue(
+      localReadingLibraryWithCollections(),
+    );
+    let finish!: (response: Response) => void;
+    vi.spyOn(authService, "authFetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(
+      <MemoryRouter initialEntries={["/library?item_id=newer-detail"]}>
+        <SourceLibraryView />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Open English Book details" }),
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "Remove English Book from your library",
+      }),
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: getWebI18nRuntime().t("content:libraryRemoval.confirm"),
+      }),
+    );
+    // Simulate same-account navigation changing the detail while the modal's
+    // request is unresolved. Browser history need not wait for a pending action.
+    fireEvent.click(screen.getByRole("button", { name: /back to library/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open UX Book details" }),
+    );
+    await act(async () =>
+      finish(
+        Response.json({
+          kind: "reading",
+          item_id: "english-book",
+          status: "removed",
+        }),
+      ),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { name: "UX Book" })).toBeVisible();
+    expect(screen.getByTestId("current-location").textContent).toBe(
+      "/library?item_id=newer-detail",
+    );
+    expect(routerMocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("does not resurrect a removed detail when its exact database row is reimported", async () => {
+    const user = userEvent.setup();
+    const fixture = localReadingLibraryWithCollections();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue(fixture);
+    vi.spyOn(authService, "authFetch").mockImplementation(async () => {
+      // Model the transport's hard withdrawal before its mutation promise
+      // resolves. The UI must not depend on the derived selected row surviving.
+      sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
+        sources: [{ ...fixture.sources[0], items: [] }],
+      });
+      await cacheFixture.cache.invalidate(["navigation"]);
+      return Response.json({
+        kind: "reading",
+        item_id: "english-book",
+        status: "removed",
+      });
+    });
+    render(
+      <MemoryRouter>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Open English Book details" }),
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "Remove English Book from your library",
+      }),
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: getWebI18nRuntime().t("content:libraryRemoval.confirm"),
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue(fixture);
+    await act(async () => {
+      await cacheFixture.cache.refresh(["navigation"]);
+    });
+    expect(
+      await screen.findByRole("button", { name: "Open English Book details" }),
+    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Books" })).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { level: 1, name: "English Book" }),
+    ).toBeNull();
+  });
+
+  it.each([
+    { label: "plain text", item: { source_format: "plain_text" } },
+    { label: "blank ID", item: { item_id: "   " } },
+    { label: "wrong item type", item: { item_type: "comic_book" } },
+    { label: "different source", item: {}, sourceId: "another-reading-source" },
+  ])("does not offer account removal for $label", ({ item, sourceId }) => {
+    render(
+      <LocalShelfDetail
+        activeSourceId={sourceId ?? "builtin:reading:local"}
+        activeSourceType="reading"
+        item={
+          {
+            item_db_id: 123,
+            item_id: "stable-entry",
+            item_type: "book",
+            title: "Not removable",
+            mode_capabilities: {},
+            ...item,
+          } as SourceShelfItem
+        }
+        onBack={vi.fn()}
+        onOpen={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", {
+        name: "Remove Not removable from your library",
+      }),
+    ).toBeNull();
   });
 
   it("hides private load details and offers an inline retry", async () => {

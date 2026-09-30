@@ -8,6 +8,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { enableBetaFeatures } from "./helpers/apiMock";
+import { removeLibraryEntryThroughUi } from "./helpers/libraryRemoval";
 
 // The historical environment name now identifies a shared, Python-owned fixture:
 // fresh SQLite, content, actual App, accounts and Vite/backend process lifetimes.
@@ -360,10 +361,35 @@ async function readComic(
     `/comic/${encodeURIComponent(upload.item_id)}`,
   );
   for (const [index, dimensions] of fixture.pages.entries()) {
-    if (index)
-      await page
-        .getByRole("button", { name: "Next page", exact: true })
-        .click();
+    if (index) {
+      // Image readiness proves rendering, not a remote bookmark ACK. Register
+      // before Next and keep the reader mounted until this exact write lands.
+      const [acknowledgment] = await Promise.all([
+        page.waitForResponse((response) => {
+          if (
+            response.request().method() !== "POST" ||
+            new URL(response.url()).pathname !== "/api/content/progress/sync"
+          )
+            return false;
+          const body = response.request().postDataJSON();
+          return (
+            body.source_type === "comic" &&
+            body.source_id === sourceId &&
+            body.document_revision === bundle.metadata.document_revision &&
+            body.anchor?.kind === "page" &&
+            body.anchor.index === index
+          );
+        }),
+        page.getByRole("button", { name: "Next page", exact: true }).click(),
+      ]);
+      expect(acknowledgment.status()).toBe(200);
+      expect(await acknowledgment.json()).toMatchObject({
+        source_type: "comic",
+        source_id: sourceId,
+        document_revision: bundle.metadata.document_revision,
+        anchor: { kind: "page", index },
+      });
+    }
     const label = `Page ${index + 1}/2`;
     await expect(
       page.getByRole("banner").getByText(label, { exact: true }),
@@ -616,14 +642,46 @@ test("real Comic destination choice, shelf refresh, image reader and private wit
     }
 
     for (const comic of comics) {
-      await test.step(`API-only withdrawal of Alice's ${comic.fixture.format} leaves Bob readable`, async () => {
-        // Removal UI has not shipped: qualify the real account-scoped command,
-        // not a nonexistent UI or a synthetic local deletion/cache clear.
-        const removed = await request.delete(
-          `/api/content/library-entries/comic/${encodeURIComponent(comic.upload.item_id)}`,
-          { headers: alice.headers, timeout: 15_000 },
-        );
-        expect(removed.status()).toBe(200);
+      await test.step(`UI removal of Alice's ${comic.fixture.format} leaves Bob readable`, async () => {
+        const progressUrl = `/api/content/progress?${new URLSearchParams({
+          source_type: "comic",
+          source_id: comic.bundle.id,
+        })}`;
+        // The real reader's second-page navigation must reach the server before
+        // withdrawal. Do not seed or repair the bookmark from this test.
+        await expect
+          .poll(
+            async () =>
+              (await getJson(request, progressUrl, alice.headers)).anchor,
+          )
+          .toEqual({ kind: "page", index: 1 });
+        const beforeCatalogs = aliceEvidence.catalogs.length;
+        await removeLibraryEntryThroughUi({
+          page,
+          kind: "comic",
+          itemId: comic.upload.item_id,
+          title: comic.upload.title,
+          open: () =>
+            page
+              .getByLabel(`Remove ${comic.upload.title} from your library`, {
+                exact: true,
+              })
+              .click(),
+        });
+        await expect(comicCard(page, comic.upload.title)).toHaveCount(0);
+        await expect
+          .poll(() =>
+            aliceEvidence.catalogs
+              .slice(beforeCatalogs)
+              .some(
+                (catalog) =>
+                  catalog.status === 200 &&
+                  !catalog.items.some(
+                    (item) => item.id === comic.upload.item_id,
+                  ),
+              ),
+          )
+          .toBe(true);
         await check(
           "Alice after withdrawal",
           "GET",
@@ -672,6 +730,43 @@ test("real Comic destination choice, shelf refresh, image reader and private wit
         );
         expect(bundle.id).toBe(comic.bundle.id);
         expect(bundle.metadata.document_revision).toBe(
+          comic.bundle.metadata.document_revision,
+        );
+
+        const beforeReimportCatalogs = aliceEvidence.catalogs.length;
+        const reimported = await uploadReady(
+          page,
+          request,
+          alice.headers,
+          comic.fixture,
+          async () => {
+            const picker = page.waitForEvent("filechooser");
+            await page
+              .getByRole("button", { name: "Add files", exact: true })
+              .click();
+            await (
+              await picker
+            ).setFiles(path.join(root!, comic.fixture.filename));
+          },
+        );
+        expect(reimported).toMatchObject({
+          item_id: comic.upload.item_id,
+          source_item_id: comic.upload.source_item_id,
+          asset_id: comic.upload.asset_id,
+        });
+        await refreshedItem(
+          page,
+          aliceEvidence,
+          beforeReimportCatalogs,
+          reimported,
+        );
+        const retainedProgress = await getJson(
+          request,
+          progressUrl,
+          alice.headers,
+        );
+        expect(retainedProgress.anchor).toEqual({ kind: "page", index: 1 });
+        expect(retainedProgress.document_revision).toBe(
           comic.bundle.metadata.document_revision,
         );
       });

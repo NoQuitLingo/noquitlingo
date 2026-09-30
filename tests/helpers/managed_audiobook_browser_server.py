@@ -105,6 +105,47 @@ def _prepare_comic_fixtures(root: Path) -> None:
     (root / "comic-fixture.json").write_text(json.dumps(fixtures), encoding="utf-8")
 
 
+def _prepare_reading_fixture(root: Path) -> None:
+    title = "Managed browser reading book"
+    entries = {
+        "mimetype": "application/epub+zip",
+        "META-INF/container.xml": """<container version="1.0"
+ xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
+ <rootfile full-path="EPUB/package.opf" media-type="application/oebps-package+xml" />
+ </rootfiles></container>""",
+        "EPUB/package.opf": f"""<package version="3.0"
+ xmlns="http://www.idpf.org/2007/opf" unique-identifier="book-id">
+ <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+ <dc:identifier id="book-id">urn:managed-browser:reading</dc:identifier>
+ <dc:title>{title}</dc:title><dc:language>en</dc:language>
+ <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata>
+ <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
+ <item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml" /></manifest>
+ <spine><itemref idref="chapter" /></spine></package>""",
+        "EPUB/nav.xhtml": """<html xmlns="http://www.w3.org/1999/xhtml"
+ xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head>
+ <body><nav epub:type="toc"><ol><li><a href="chapter.xhtml">A quiet garden</a></li>
+ </ol></nav></body></html>""",
+        "EPUB/chapter.xhtml": """<html xmlns="http://www.w3.org/1999/xhtml">
+ <head><title>A quiet garden</title></head><body><h1>A quiet garden</h1>"""
+        + "".join(
+            f"<p>The careful reader visited garden number {number} in the morning. "
+            "A small bird waited near the wooden gate.</p>"
+            for number in range(1, 13)
+        )
+        + "</body></html>",
+    }
+    filename = "managed-reading.epub"
+    with ZipFile(root / filename, "x") as archive:
+        for name, payload in entries.items():
+            entry = ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            entry.compress_type = ZIP_STORED if name == "mimetype" else ZIP_DEFLATED
+            archive.writestr(entry, payload)
+    (root / "reading-fixture.json").write_text(
+        json.dumps({"filename": filename, "title": title}), encoding="utf-8"
+    )
+
+
 def prepare_fixture(root: Path) -> dict:
     tracks = {}
     with ZipFile(root / "managed-browser.zip", "x", compression=ZIP_STORED) as archive:
@@ -128,6 +169,7 @@ def prepare_fixture(root: Path) -> dict:
     }
     (root / "fixture.json").write_text(json.dumps(expected), encoding="utf-8")
     _prepare_comic_fixtures(root)
+    _prepare_reading_fixture(root)
     return expected
 
 

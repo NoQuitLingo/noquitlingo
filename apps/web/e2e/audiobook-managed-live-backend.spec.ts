@@ -7,6 +7,7 @@ import {
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
+import { removeLibraryEntryThroughUi } from "./helpers/libraryRemoval";
 
 // The Python process test owns this directory, real App and synthetic recordings.
 // No API interception or media replacement: only the server's ASR engine is a
@@ -76,6 +77,10 @@ async function signInAndUpload(
   await page.getByRole("button", { name: /sign in/i }).click();
   await page.waitForURL("**/nav");
   await page.goto("/audiobook");
+  await uploadFromLibrary(page);
+}
+
+async function uploadFromLibrary(page: Page) {
   await page
     .getByRole("button", { name: "Add audiobook", exact: true })
     .first()
@@ -289,11 +294,37 @@ test("real upload, chapter-two playback, private ASR refresh and live withdrawal
     expect(head.status()).toBe(200);
     const etag = head.headers().etag;
     expect(etag).toBeTruthy();
-    const withdrawal = await request.delete(
-      `/api/content/library-entries/audiobook/${encodeURIComponent(book.id)}`,
-      { headers: alice.headers },
-    );
-    expect(withdrawal.status()).toBe(200);
+    await page.goto("/audiobook");
+    const beforeRemovalCatalogs = catalogReads.length;
+    await removeLibraryEntryThroughUi({
+      page,
+      kind: "audiobook",
+      itemId: book.id,
+      title: fixture.title,
+      open: async () => {
+        await page
+          .getByRole("button", {
+            name: `More options for ${fixture.title}`,
+            exact: true,
+          })
+          .click();
+        await page
+          .getByLabel(`Remove ${fixture.title} from your library`, {
+            exact: true,
+          })
+          .click();
+      },
+    });
+    await expect(
+      page.getByRole("heading", { name: fixture.title, exact: true }),
+    ).toHaveCount(0);
+    await expect
+      .poll(() =>
+        catalogReads
+          .slice(beforeRemovalCatalogs)
+          .some((read) => read.status === 200 && read.count === 0),
+      )
+      .toBe(true);
     // A still-unexpired capability and matching validator cannot bypass current
     // private membership, including body-free HEAD/conditional requests.
     const denied = await request.head(access.audio_url, {
@@ -312,6 +343,25 @@ test("real upload, chapter-two playback, private ASR refresh and live withdrawal
       bob.headers,
     );
     expect((await request.head(bobAccess.audio_url)).status()).toBe(200);
+
+    // A fresh, explicit import revives only Alice's membership and retained
+    // transcript selection. Removal neither deletes it nor selects it for Bob.
+    await uploadFromLibrary(page);
+    await expect(
+      page.getByRole("heading", { name: fixture.title, exact: true }),
+    ).toBeVisible();
+    const restoredLibrary = await getJson(
+      request,
+      "/api/content/audiobook/library",
+      alice.headers,
+    );
+    expect(
+      restoredLibrary.items.map((item: { id: string }) => item.id),
+    ).toEqual([book.id]);
+    expect((await getJson(request, corePath, alice.headers)).full_text).toBe(
+      fixture.text,
+    );
+    expect((await getJson(request, corePath, bob.headers)).full_text).toBe("");
   } finally {
     await writeFile(path.join(root!, "asr-release"), "release");
     await peerContext.close();

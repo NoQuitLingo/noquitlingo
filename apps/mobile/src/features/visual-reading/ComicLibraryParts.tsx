@@ -62,6 +62,7 @@ export function ComicLibraryCard({
   isStartingOcrJob,
   onOpen,
   onStartOcrJob,
+  onRemove,
 }: {
   item: ComicCatalogItemWithProgress & { progressKnown?: boolean };
   imageAuthToken: string | null;
@@ -69,6 +70,7 @@ export function ComicLibraryCard({
   isStartingOcrJob?: boolean;
   onOpen: (item: ComicCatalogItemWithProgress) => void;
   onStartOcrJob: (item: ComicCatalogItemWithProgress) => void;
+  onRemove?: (item: ComicCatalogItemWithProgress) => void;
 }) {
   const { formatter, t } = useI18n();
   const { colors } = useMobileTheme();
@@ -216,6 +218,24 @@ export function ComicLibraryCard({
           {lastRead ? t("content:comic.lastReadAt", { date: lastRead }) : " "}
         </Text>
       </View>
+      {typeof item.id === "string" && item.id.trim() && onRemove ? (
+        <StyledPressable
+          accessibilityRole="button"
+          accessibilityLabel={t("content:libraryRemoval.a11y", { title })}
+          onPress={(event) => {
+            event.stopPropagation();
+            onRemove(item);
+          }}
+          style={({ pressed }) => [
+            styles.removeButton,
+            pressed ? styles.overlayPressed : null,
+          ]}
+        >
+          <Text style={styles.removeText}>
+            {t("content:libraryRemoval.action")}
+          </Text>
+        </StyledPressable>
+      ) : null}
     </View>
   );
 }
@@ -295,6 +315,14 @@ const comicCardStyles = createThemedStyles(({ colors, shadows }) => ({
   overlayPressed: {
     backgroundColor: colors.surface.cardHover,
   },
+  removeButton: {
+    minHeight: 44,
+    borderRadius: 10,
+    justifyContent: "center",
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+  },
+  removeText: { color: colors.status.errorFg, fontSize: 12, fontWeight: "600" },
   pageBadge: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
     borderColor: colors.border.default,

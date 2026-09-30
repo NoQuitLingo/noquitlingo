@@ -120,6 +120,7 @@ export * from "./hooks/useCacheAdmission";
 export * from "./hooks/useLibraryCatalogReadModels";
 export * from "./hooks/useContentUploadSelection";
 export * from "./hooks/useLibraryCollectionsReadModel";
+export * from "./hooks/useLibraryEntryRemoval";
 export * from "./hooks/usePodcastFeedReadModel";
 export * from "./hooks/usePodcastFeedJobs";
 export * from "./hooks/useClientReadModel";

@@ -1,9 +1,32 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { authService } from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+import { getWebI18nRuntime } from "../../i18n/webI18n";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ openFilePicker: vi.fn(), uploads: true }));
+const mocks = vi.hoisted(() => ({
+  openFilePicker: vi.fn(),
+  uploads: true,
+  items: [] as {
+    id: string;
+    title: string;
+    filename?: string;
+    page_count: number;
+  }[],
+  cache: null as unknown as ClientReadCache,
+}));
 vi.mock(
   "../../features/content-upload/ContentUploadExperience",
   async (load) => ({
@@ -18,7 +41,7 @@ vi.mock("@lumoralingo/shared", async (load) => ({
   ...(await load<typeof import("@lumoralingo/shared")>()),
   useComicLibraryReadModel: () => ({
     data: {
-      items: [],
+      items: mocks.items,
       hasContent: true,
       hasState: true,
       isLoading: false,
@@ -33,7 +56,7 @@ vi.mock("@lumoralingo/shared", async (load) => ({
   }),
 }));
 vi.mock("../../lib/webClientCache", () => ({
-  getWebClientCache: () => ({}),
+  getWebClientCache: () => mocks.cache,
   getWebClientReadQueryClient: () => ({}),
 }));
 vi.mock("../../components/layout/AppTopNav", () => ({
@@ -52,11 +75,23 @@ import { ToastProvider } from "../../components/ui/Toast";
 beforeEach(() => {
   mocks.uploads = true;
   mocks.openFilePicker.mockReset();
+  mocks.items = [];
+  mocks.cache = new ClientReadCache(createMemoryCacheStorage());
+  mocks.cache.setScope("comic-account");
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  mocks.cache.dispose();
+  vi.restoreAllMocks();
+});
+function LocationProbe() {
+  const location = useLocation();
+  return <output aria-label="current location">{location.pathname}</output>;
+}
 function view() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={["/comic"]}>
+      <LocationProbe />
       <ToastProvider>
         <ComicLibraryView />
       </ToastProvider>
@@ -71,6 +106,98 @@ it("opens the production picker with an explicit Comic destination", () => {
     screen.getByText("Comics: CBZ, CBR, ZIP, RAR, or image-page EPUB."),
   ).not.toBeNull();
 });
+it("uses a sibling removal button and the exact comic ID without opening the reader", async () => {
+  const itemId = " exact / comic? id ";
+  mocks.items = [
+    {
+      id: itemId,
+      title: "Readable Comic",
+      filename: "not-the-id.cbz",
+      page_count: 4,
+    },
+  ];
+  const request = vi
+    .spyOn(authService, "authFetch")
+    .mockResolvedValue(
+      Response.json({ kind: "comic", item_id: itemId, status: "removed" }),
+    );
+  const { container } = view();
+  expect(container.querySelector("button button")).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Remove Readable Comic from your library",
+    }),
+  );
+  expect(screen.getByLabelText("current location").textContent).toBe("/comic");
+  const dialog = screen.getByRole("dialog", {
+    name: getWebI18nRuntime().t("content:libraryRemoval.title"),
+  });
+  fireEvent.click(
+    within(dialog).getByRole("button", {
+      name: getWebI18nRuntime().t("content:libraryRemoval.confirm"),
+    }),
+  );
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      `/api/content/library-entries/comic/${encodeURIComponent(itemId)}`,
+      { method: "DELETE", signal: expect.any(AbortSignal) },
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByLabelText("current location").textContent).toBe("/comic");
+});
+
+it("keeps removal available on unreadable comics, hides ID fallbacks, and safely retries", async () => {
+  mocks.items = [
+    { id: "broken-comic", title: "Unreadable Comic", page_count: 0 },
+    { id: "", title: "Missing ID", filename: "fallback.cbz", page_count: 1 },
+  ];
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const request = vi
+    .spyOn(authService, "authFetch")
+    .mockRejectedValueOnce(
+      new Error("https://private.example/archive?token=secret"),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        kind: "comic",
+        item_id: "broken-comic",
+        status: "removed",
+      }),
+    );
+  view();
+  expect(
+    screen.queryByRole("button", {
+      name: "Remove Missing ID from your library",
+    }),
+  ).toBeNull();
+  const remove = screen.getByRole("button", {
+    name: "Remove Unreadable Comic from your library",
+  });
+  fireEvent.click(remove);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.click(remove);
+  const t = getWebI18nRuntime().t.bind(getWebI18nRuntime());
+  fireEvent.click(
+    screen.getByRole("button", { name: t("content:libraryRemoval.confirm") }),
+  );
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    t("content:libraryRemoval.failed"),
+  );
+  expect(document.body.textContent).not.toMatch(
+    /private\.example|token=secret/,
+  );
+  expect(screen.getByLabelText("current location").textContent).toBe("/comic");
+  const signal = request.mock.calls[0][1]?.signal;
+  fireEvent.click(
+    screen.getByRole("button", { name: t("content:libraryRemoval.confirm") }),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls[1][1]?.signal).toBe(signal);
+});
+
 it("does not advertise a picker when the upload owner is unavailable", () => {
   mocks.uploads = false;
   view();

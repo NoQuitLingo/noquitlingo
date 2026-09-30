@@ -1,4 +1,14 @@
 {
+  "libraryRemoval": {
+    "action": "Remover da biblioteca",
+    "a11y": "Remover {{title}} da sua biblioteca",
+    "title": "Remover da sua biblioteca?",
+    "message": "“{{title}}” será removido da biblioteca desta conta. Suas anotações, seu progresso e seu histórico de revisão serão mantidos. Outras contas e os downloads nos seus dispositivos não serão afetados.",
+    "confirm": "Remover",
+    "pending": "Removendo…",
+    "failed": "Não foi possível confirmar a remoção. Suas anotações, seu progresso e seu histórico de revisão foram mantidos. Tente novamente.",
+    "success": "Removido da sua biblioteca"
+  },
   "pageProgress": {
     "localSaveFailed": "Não foi possível salvar sua posição neste dispositivo. Mantenha o leitor aberto e tente novamente.",
     "chooseTitle": "De onde você quer continuar?",

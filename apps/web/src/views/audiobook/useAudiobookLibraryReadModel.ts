@@ -163,6 +163,27 @@ export function useAudiobookLibraryReadModel() {
     }
     return [...byCatalogKey.values()];
   }, [books, downloadRecords]);
+  // Presentation eligibility comes from the admitted backend membership, never
+  // a device catalog or retained download. Keep the backend's exact item ID even
+  // when the existing catalog adapter normalizes a display identity.
+  const removableLibraryEntryIds = useMemo<ReadonlyMap<string, string>>(() => {
+    const result = new Map<string, string>();
+    if (denied) return result;
+    const memberships = new Map(
+      (core.data ?? [])
+        .filter(
+          (entry) =>
+            entry.source_kind === "operator" || entry.source_kind === "managed",
+        )
+        .map((entry) => [entry.id.trim(), entry.id] as const),
+    );
+    for (const book of mergedBooks) {
+      const itemId = memberships.get(book.id);
+      if (itemId && (sharesBackend || book.availability.includes("remote")))
+        result.set(book.catalog_key, itemId);
+    }
+    return result;
+  }, [core.data, denied, mergedBooks, sharesBackend]);
   const { refetch: refetchCore } = core;
   const { refetch: refetchLocal } = local;
   const refresh = useCallback(
@@ -177,6 +198,7 @@ export function useAudiobookLibraryReadModel() {
   return {
     data: {
       books: mergedBooks,
+      removableLibraryEntryIds,
       hasContent,
       isLoading:
         !denied &&

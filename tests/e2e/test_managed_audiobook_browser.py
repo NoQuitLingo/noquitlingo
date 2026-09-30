@@ -110,7 +110,10 @@ def _run_managed_content_browser(tmp_path: Path, spec_name: str):
         CONTENT_ROOT=str(tmp_path / "content"),
         SECRET_KEY=secrets.token_hex(32),
         CONTENT_STORAGE_BACKEND="local",
-        CONTENT_STORAGE_WORK_BYTES=str(512 * 1024**2),
+        # Reading reserves its complete 2 GiB preparation allowance, plus
+        # received intake. This is a shared disk reservation, not RAM allocated
+        # for these tiny fixtures; the old audio-only 512 MiB budget rejects it.
+        CONTENT_STORAGE_WORK_BYTES=str(3 * 1024**3),
         CONTENT_STORAGE_MIN_FREE_BYTES="0",
         CONTENT_UPLOAD_MIN_FREE_BYTES="0",
         CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR="100",
@@ -208,3 +211,7 @@ def test_managed_audiobook_upload_playback_private_asr_and_withdrawal(tmp_path):
 
 def test_managed_comic_upload_reader_private_access_and_withdrawal(tmp_path):
     _run_managed_content_browser(tmp_path, "comic-managed-live-backend.spec.ts")
+
+
+def test_managed_reading_upload_removal_and_reimport(tmp_path):
+    _run_managed_content_browser(tmp_path, "reading-managed-live-backend.spec.ts")

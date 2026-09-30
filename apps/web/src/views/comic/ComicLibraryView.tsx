@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Images, RefreshCw } from "lucide-react";
+import { AlertTriangle, Images, RefreshCw, Trash2 } from "lucide-react";
 import {
   message as describeMessage,
   type LocaleFormatter,
@@ -20,11 +20,13 @@ import {
   supportsLibraryCollectionOrganizer,
   useComicLibraryReadModel,
   useLibraryCollectionsReadModel,
+  useLibraryEntryRemoval,
   type VisualReadingProblemReason,
 } from "@lumoralingo/shared";
 
 import { refreshVisualReadingIndex } from "../../api/comic";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
+import { LibraryEntryRemovalDialog } from "../../components/library/LibraryEntryRemovalDialog";
 import {
   LibraryHubContent,
   LibraryHubSearchInput,
@@ -41,7 +43,10 @@ import {
 } from "../navDashboard/coverCard";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { libraryActivity } from "@lumoralingo/shared/current-activity";
-import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 import { authFetch } from "../../api/auth";
 import { authService } from "@lumoralingo/api";
 import { useToast } from "../../components/ui/Toast";
@@ -90,6 +95,18 @@ export default function ComicLibraryView() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { addToast } = useToast();
+  const removal = useLibraryEntryRemoval({
+    cache: getWebClientCache(),
+    onRemoved: (target) => {
+      addToast(
+        t("content:libraryRemoval.success", { title: target.title }),
+        "success",
+      );
+    },
+    onFailure: (error) => {
+      reportWebActionFailure(error, { operation: "comic.library.remove" });
+    },
+  });
   const uploads = useOptionalWebContentUploads();
   const library = useComicLibraryReadModel({
     cache: getWebClientCache(),
@@ -587,28 +604,49 @@ export default function ComicLibraryView() {
                   </>
                 );
 
-                return canOpen ? (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => openComic(item, index)}
-                    className="group flex h-full w-full flex-col text-start"
-                  >
-                    {content}
-                  </button>
-                ) : (
-                  <div
-                    key={id}
-                    className="group flex h-full w-full flex-col text-start opacity-90"
-                  >
-                    {content}
-                  </div>
+                return (
+                  <article key={id} className="flex h-full flex-col text-start">
+                    {canOpen ? (
+                      <button
+                        type="button"
+                        onClick={() => openComic(item, index)}
+                        className="group flex w-full flex-1 flex-col text-start"
+                      >
+                        {content}
+                      </button>
+                    ) : (
+                      <div className="group flex w-full flex-1 flex-col text-start opacity-90">
+                        {content}
+                      </div>
+                    )}
+                    {typeof item.id === "string" && item.id.trim() ? (
+                      <button
+                        type="button"
+                        aria-label={t("content:libraryRemoval.a11y", { title })}
+                        onClick={() =>
+                          removal.actions.request({
+                            kind: "comic",
+                            itemId: item.id,
+                            title,
+                          })
+                        }
+                        className="mt-2 inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-status-error-fg/25 px-3 text-xs font-semibold text-status-error-fg hover:bg-status-error-fg/10 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+                      >
+                        <Trash2
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        {t("content:libraryRemoval.action")}
+                      </button>
+                    ) : null}
+                  </article>
                 );
               })}
             </div>
           )}
         </LibraryHubContent>
       </div>
+      <LibraryEntryRemovalDialog removal={removal} />
     </LibraryHubShell>
   );
 }

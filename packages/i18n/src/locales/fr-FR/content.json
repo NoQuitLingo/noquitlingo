@@ -1,4 +1,14 @@
 {
+  "libraryRemoval": {
+    "action": "Retirer de la bibliothèque",
+    "a11y": "Retirer {{title}} de votre bibliothèque",
+    "title": "Retirer de votre bibliothèque ?",
+    "message": "« {{title}} » sera retiré de la bibliothèque de ce compte. Vos notes, votre progression et votre historique de révision seront conservés. Les autres comptes et les téléchargements sur vos appareils ne seront pas affectés.",
+    "confirm": "Retirer",
+    "pending": "Retrait en cours…",
+    "failed": "Nous n’avons pas pu confirmer le retrait. Vos notes, votre progression et votre historique de révision sont conservés. Réessayez.",
+    "success": "Retiré de votre bibliothèque"
+  },
   "pageProgress": {
     "localSaveFailed": "Impossible d’enregistrer votre position sur cet appareil. Gardez le lecteur ouvert et réessayez.",
     "chooseTitle": "Où souhaitez-vous reprendre la lecture ?",

@@ -27,6 +27,7 @@ import {
   supportsLibraryCollectionOrganizer,
   useSourceLibraryReadModel,
   useSourceShelfSearch,
+  useLibraryEntryRemoval,
 } from "@lumoralingo/shared";
 import {
   libraryActivity,
@@ -39,7 +40,10 @@ import { CachedCoverImage as Image } from "../../../components/CachedCoverImage"
 import { BookOpen, Headphones, Images, Target } from "lucide-react-native";
 
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
-import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../../utils/mobileActionFailure";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { createPollingGate } from "../../../utils/pollingGate";
 import { refreshMobileLibraryIndex } from "../../../currentActivity/mobileLibraryIndexActivity";
@@ -49,7 +53,12 @@ import { HeaderBackButton } from "../../../components/ui";
 import { NavigationContentEntrance } from "../../../components/ui/NavigationContentEntrance";
 import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
 import { MobileLibraryToolbar } from "../../../components/library/MobileLibraryToolbar";
-import { showRefreshNotice } from "../../../components/ui/nativeNotice";
+import {
+  showNativeNotice,
+  showRefreshNotice,
+} from "../../../components/ui/nativeNotice";
+import { LibraryEntryRemovalSheet } from "../../../components/library/LibraryEntryRemovalSheet";
+import { StyledPressable } from "../../../components/ui/StyledPressable";
 import {
   GeneratedCover,
   type GeneratedCoverKind,
@@ -166,12 +175,14 @@ function SourceShelfDetail({
   item,
   onBack,
   onOpenItem,
+  onRemove,
 }: {
   activeSourceType?: SourceType;
   imageAuthToken: string | null;
   item: SourceShelfItem;
   onBack: () => void;
   onOpenItem: (item: SourceShelfItem, mode: string) => void;
+  onRemove: (item: SourceShelfItem) => void;
 }) {
   const { colors } = useMobileTheme();
   const themedSourceDetailStyles = useThemedStyles(sourceDetailStyles);
@@ -322,6 +333,26 @@ function SourceShelfDetail({
           </View>
         )}
       </View>
+      {item.item_type === "book" &&
+      typeof item.item_id === "string" &&
+      item.item_id.trim() &&
+      item.source_format?.trim().toLowerCase() !== "plain_text" ? (
+        <StyledPressable
+          accessibilityRole="button"
+          accessibilityLabel={t("content:libraryRemoval.a11y", {
+            title: item.title,
+          })}
+          onPress={() => onRemove(item)}
+          style={({ pressed }) => [
+            themedSourceDetailStyles.removeButton,
+            pressed ? themedSourceDetailStyles.removeButtonPressed : null,
+          ]}
+        >
+          <Text style={themedSourceDetailStyles.removeText}>
+            {t("content:libraryRemoval.action")}
+          </Text>
+        </StyledPressable>
+      ) : null}
     </ScrollView>
   );
 }
@@ -427,6 +458,17 @@ const sourceDetailStyles = createThemedStyles(({ colors }) => ({
     fontSize: 15,
     fontWeight: "800",
   },
+  removeButton: {
+    minHeight: 44,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 12,
+    marginTop: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  removeButtonPressed: { backgroundColor: colors.surface.cardHover },
+  removeText: { color: colors.status.errorFg, fontSize: 14, fontWeight: "700" },
   sectionHeaderRow: {
     alignItems: "center",
     flexDirection: "row",
@@ -507,6 +549,9 @@ export function BooksLibraryScreen({
     string | null
   >(() => initialShelfSessionRef.current?.activeLibraryCollectionKey ?? null);
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const removalDetailRef = useRef<{ itemId: string; itemDbId: number } | null>(
+    null,
+  );
   const [shelfSearchQuery, setShelfSearchQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const shelfRefreshFlight = useRef<object | null>(null);
@@ -710,6 +755,50 @@ export function BooksLibraryScreen({
         : (filteredItems.find((item) => item.item_db_id === selectedItemId) ??
           null),
     [filteredItems, selectedItemId],
+  );
+  const removal = useLibraryEntryRemoval({
+    cache,
+    onRemoved: (target) => {
+      // Successful invalidation can withdraw selectedItem before this callback.
+      // Keep the request-owned UI identity, but never close a newer detail.
+      const detail = removalDetailRef.current;
+      if (detail?.itemId === target.itemId) {
+        setSelectedItemId((current) =>
+          current === detail.itemDbId ? null : current,
+        );
+        removalDetailRef.current = null;
+      }
+      showNativeNotice({
+        message: describeMessage("content:libraryRemoval.success", {
+          title: target.title,
+        }),
+        tone: "success",
+      });
+    },
+    onFailure: (error) =>
+      reportMobileActionFailure(error, { operation: "library.reading.remove" }),
+  });
+  const requestRemoval = useCallback(
+    (item: SourceShelfItem) => {
+      if (
+        removal.data.isRemoving ||
+        item.item_type !== "book" ||
+        typeof item.item_id !== "string" ||
+        !item.item_id.trim() ||
+        item.source_format?.trim().toLowerCase() === "plain_text"
+      )
+        return;
+      removalDetailRef.current = {
+        itemId: item.item_id,
+        itemDbId: item.item_db_id,
+      };
+      removal.actions.request({
+        kind: "reading",
+        itemId: item.item_id,
+        title: item.title,
+      });
+    },
+    [removal.actions.request, removal.data.isRemoving],
   );
   const libraryActivityContribution =
     useMemo<ActivityContributionV1 | null>(() => {
@@ -1180,11 +1269,13 @@ export function BooksLibraryScreen({
                 item={selectedItem}
                 onBack={handleBackFromDetail}
                 onOpenItem={(item, mode) => void openItem(item, mode)}
+                onRemove={requestRemoval}
               />
             </NavigationContentEntrance>
           </View>
         ) : null}
       </View>
+      <LibraryEntryRemovalSheet {...removal} />
     </View>
   );
 

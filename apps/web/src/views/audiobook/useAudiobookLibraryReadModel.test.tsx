@@ -21,6 +21,7 @@ const transport = vi.hoisted(() => ({
   request: vi.fn(),
   local: vi.fn(),
   downloads: vi.fn(),
+  localOnly: false,
 }));
 vi.mock("@lumoralingo/i18n/react", () => ({
   useI18n: () => ({ locale: "en-US" }),
@@ -34,7 +35,8 @@ vi.mock("../../api/audiobookLocalContent", () => ({
   desktopLocalAudiobookSharesActiveBackend: async () => false,
 }));
 vi.mock("../../utils/desktopLocalAuthRuntime", () => ({
-  getDesktopLocalAuthRuntime: () => null,
+  getDesktopLocalAuthRuntime: () =>
+    transport.localOnly ? { profileId: "local-owner" } : null,
 }));
 vi.mock("../../utils/audiobookDownloads", () => ({
   listAudiobookDownloads: transport.downloads,
@@ -76,6 +78,7 @@ beforeEach(() => {
   owner = "account-a";
   epoch = 1;
   rows = [];
+  transport.localOnly = false;
   vi.spyOn(authService, "getSessionScope").mockImplementation(() => owner);
   vi.spyOn(authService, "captureRuntimeGuard").mockImplementation(() => {
     const current = epoch;
@@ -137,6 +140,122 @@ describe.each([
     act(() => notifyContentUploadBatchCompleted("account-a"));
     await waitFor(() => expect(view.result.current.data.books).toHaveLength(2));
     expect(transport.request).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("Web/Desktop account removal eligibility", () => {
+  it("uses exact operator/managed backend IDs, excluding RSS, downloads, and unrelated same-ID local books", async () => {
+    rows = [
+      { ...book(" same-id "), source_kind: "operator" },
+      book("managed-id"),
+      { ...book("rss-id"), source_kind: "rss" },
+    ];
+    transport.local.mockResolvedValue({
+      sharesActiveBackend: false,
+      items: [
+        {
+          ...book("same-id"),
+          source_kind: "operator",
+          title: "Unrelated local edition",
+        },
+        book("device-only"),
+      ],
+    });
+    transport.downloads.mockResolvedValue([
+      { parentId: "download-only", parentTitle: "Retained download" },
+    ]);
+    const view = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() => expect(view.result.current.data.books).toHaveLength(6));
+    expect([...view.result.current.data.removableLibraryEntryIds]).toEqual([
+      ["remote:same-id", " same-id "],
+      ["remote:managed-id", "managed-id"],
+    ]);
+    expect(
+      view.result.current.data.removableLibraryEntryIds.has("local:same-id"),
+    ).toBe(false);
+    expect(
+      view.result.current.data.removableLibraryEntryIds.has(
+        "local:device-only",
+      ),
+    ).toBe(false);
+    expect(
+      view.result.current.data.removableLibraryEntryIds.has(
+        "remote:download-only",
+      ),
+    ).toBe(false);
+    expect(
+      view.result.current.data.removableLibraryEntryIds.has("remote:rss-id"),
+    ).toBe(false);
+  });
+
+  it("allows a proven cross-plane merged book using the backend ID", async () => {
+    rows = [
+      {
+        ...book("mirror"),
+        canonical_id: "edition-proof",
+        source_kind: "operator",
+      } as ReturnType<typeof book>,
+    ];
+    transport.local.mockResolvedValue({
+      sharesActiveBackend: false,
+      items: [{ ...book("mirror"), canonical_id: "edition-proof" }],
+    });
+    const view = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() => expect(view.result.current.data.books).toHaveLength(1));
+    await waitFor(() =>
+      expect(view.result.current.data.books[0].availability).toEqual([
+        "local",
+        "remote",
+      ]),
+    );
+    expect([...view.result.current.data.removableLibraryEntryIds]).toEqual([
+      [view.result.current.data.books[0].catalog_key, "mirror"],
+    ]);
+  });
+
+  it("does not infer Local-Only removal from discovery before the authoritative core is admitted", async () => {
+    transport.localOnly = true;
+    transport.local.mockResolvedValue({
+      sharesActiveBackend: true,
+      items: [
+        { ...book("local-operator"), managed: false, source_kind: "operator" },
+      ],
+    });
+    let admit!: (response: Response) => void;
+    transport.request.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          admit = resolve;
+        }),
+    );
+    const view = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() => expect(view.result.current.data.books).toHaveLength(1));
+    expect(view.result.current.data.removableLibraryEntryIds.size).toBe(0);
+    await act(async () =>
+      admit(
+        Response.json({
+          items: [
+            {
+              ...book("local-operator"),
+              managed: false,
+              source_kind: "operator",
+            },
+          ],
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect([...view.result.current.data.removableLibraryEntryIds]).toEqual([
+        ["local:local-operator", "local-operator"],
+      ]),
+    );
+    expect(view.result.current.data.books[0].availability).toEqual(["local"]);
+    transport.request.mockResolvedValueOnce(Response.json({ items: [] }));
+    await act(async () => {
+      await view.result.current.actions.refresh();
+    });
+    expect(view.result.current.data.books).toEqual([]);
+    expect(view.result.current.data.removableLibraryEntryIds.size).toBe(0);
   });
 });
 
