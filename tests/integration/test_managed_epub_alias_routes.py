@@ -1,6 +1,7 @@
 # ruff: noqa: F811 -- shared parameterized SQL/publication fixtures
 """Existing HTTP routes retain canonical units and live private alias admission."""
 
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 from httpx import ASGITransport, AsyncClient
@@ -21,6 +22,7 @@ from app.services.content.reading.epub_unit_migration import (
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.core.source_id import build_epub_source_id
 from tests.integration.test_content_publications import publications  # noqa: F401
+from tests.integration.test_epub_prepared_read import prepared_book, assert_released  # noqa: F401
 from tests.integration.test_library_entries import library_database  # noqa: F401
 from tests.integration.test_managed_epub_aliases import managed_book  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
@@ -35,8 +37,8 @@ ENDPOINTS = (
 
 
 @pytest_asyncio.fixture(loop_scope="function")
-async def alias_routes(managed_book, monkeypatch):
-    book = managed_book
+async def alias_routes(prepared_book, monkeypatch):
+    book = prepared_book
     engine = book.sessions.kw["bind"]
     # The publication fixture owns content SQL; real routes also need the actual
     # account overlay/bootstrap tables. Do not replace these with route mocks.
@@ -55,9 +57,9 @@ async def alias_routes(managed_book, monkeypatch):
     for method in ("read_range", "open_read"):
         original = getattr(book.files.storage, method)
 
-        def checked(*args, _original=original, **kwargs):
+        def checked(*args, _original=original, _method=method, **kwargs):
             assert engine.pool.checkedout() == 0
-            reads.append((args[0].sha256, kwargs))
+            reads.append((_method, args[0].sha256, kwargs))
             return _original(*args, **kwargs)
 
         monkeypatch.setattr(book.files.storage, method, checked)
@@ -67,6 +69,7 @@ async def alias_routes(managed_book, monkeypatch):
     ) as client:
         yield SimpleNamespace(book=book, client=client, reads=reads)
     assert not book.files._readers and book.files.read_cache._users == 0
+    assert_released(book)
 
 
 @pytest.mark.asyncio
@@ -86,20 +89,51 @@ async def test_alias_routes_project_canonical_units_without_losing_requested_ide
             ),
         }
         await db.commit()
+        read = await content_bundle.managed_epub_read.resolve_managed_epub_read(
+            db, user_id="alice", source_id=canonical
+        )
+    # Personal responses independently stream only the directory, package and
+    # selected chapter. The small content-only core still shares immutable bytes.
+    personal_streams = [
+        (
+            "open_read",
+            read.directory.object_sha256,
+            {"start": 0, "end": read.directory.object_size - 1},
+        ),
+        *[
+            (
+                "open_read",
+                resource.object_sha256,
+                {
+                    "start": resource.resource.delivery.offset,
+                    "end": resource.resource.delivery.offset
+                    + resource.resource.delivery.length
+                    - 1,
+                },
+            )
+            for resource in (read.package, read.chapter)
+        ],
+    ]
     expected = {}
     for endpoint in ENDPOINTS:
+        before = len(alias_routes.reads)
         response = await client.get(endpoint, params={"source_id": canonical})
         assert response.status_code == 200, response.text
         expected[endpoint] = response.json()
-    before = len(alias_routes.reads)
+        if endpoint != ENDPOINTS[0]:
+            assert alias_routes.reads[before:] == personal_streams, endpoint
     requested_ids = dict.fromkeys(
         [build_epub_source_id(ref, target["unit_index"]) for ref in book.references]
         + [legacy]
     )
     for requested in requested_ids:
         for endpoint in ENDPOINTS:
+            before = len(alias_routes.reads)
             response = await client.get(endpoint, params={"source_id": requested})
             assert response.status_code == 200, (requested, response.text)
+            assert alias_routes.reads[before:] == (
+                [] if endpoint == ENDPOINTS[0] else personal_streams
+            ), (endpoint, requested)
             payload = response.json()
             assert payload["id"] == canonical != book.source_ids[0]
             if endpoint != "/api/content/bundle":
@@ -109,14 +143,17 @@ async def test_alias_routes_project_canonical_units_without_losing_requested_ide
             else:
                 oracle = expected[endpoint]
             assert payload == oracle
+        before = len(alias_routes.reads)
         core = await client.get(ENDPOINTS[0], params={"source_id": requested})
+        assert core.status_code == 200, core.text
+        assert len(alias_routes.reads) == before
         unchanged = await client.get(
             ENDPOINTS[0],
             params={"source_id": requested},
             headers={"If-None-Match": core.headers["etag"]},
         )
         assert unchanged.status_code == 304
-    assert len(alias_routes.reads) == before  # Aliases reuse only immutable bytes.
+        assert len(alias_routes.reads) == before
 
 
 @pytest.mark.asyncio
@@ -206,7 +243,11 @@ async def test_all_managed_chapter_responses_readmit_after_file_work(
 ):
     book, client = alias_routes.book, alias_routes.client
     canonical = book.source_ids[0]
-    original = content_bundle.managed_epub_read.epub_bundle
+    original_core = content_bundle.managed_epub_read.epub_bundle
+    original_bundle = (
+        content_bundle.epub_bundle_response.prepare_epub_bundle_from_inputs
+    )
+    original_facts = content_bundle.epub_state_response.prepare_epub_facts
 
     def no_library_hydration(*args, **kwargs):
         raise AssertionError("post-file managed recheck must not hydrate all books")
@@ -250,28 +291,62 @@ async def test_all_managed_chapter_responses_readmit_after_file_work(
                     .where(SourceItemUnit.source_id == canonical)
                     .values(status="active" if restore else "inactive")
                 )
-            await db.execute(statement)
+            result = await db.execute(statement)
+            assert result.rowcount == 1
             await db.commit()
 
-    async def interrupted_read(*args, **kwargs):
-        payload = await original(*args, **kwargs)
+    preparations = []
+
+    async def after_preparation(endpoint):
         assert book.sessions.kw["bind"].pool.checkedout() == 0
         await mutate()
+        preparations.append(endpoint)
+
+    # Interrupt actual completed file preparation, not the authorization recheck.
+    # Small core and personal responses now have distinct preparation owners.
+    async def interrupted_core(*args, **kwargs):
+        payload = await original_core(*args, **kwargs)
+        await after_preparation(ENDPOINTS[0])
         return payload
 
+    @asynccontextmanager
+    async def interrupted_bundle(*args, **kwargs):
+        async with original_bundle(*args, **kwargs) as content:
+            await after_preparation(ENDPOINTS[1])
+            yield content
+
+    async def interrupted_facts(*args, **kwargs):
+        facts = await original_facts(*args, **kwargs)
+        await after_preparation(ENDPOINTS[2])
+        return facts
+
     monkeypatch.setattr(
-        content_bundle.managed_epub_read, "epub_bundle", interrupted_read
+        content_bundle.managed_epub_read, "epub_bundle", interrupted_core
+    )
+    monkeypatch.setattr(
+        content_bundle.epub_bundle_response,
+        "prepare_epub_bundle_from_inputs",
+        interrupted_bundle,
+    )
+    monkeypatch.setattr(
+        content_bundle.epub_state_response, "prepare_epub_facts", interrupted_facts
     )
     for endpoint, conditional in [(path, False) for path in ENDPOINTS] + [
         (ENDPOINTS[0], True)
     ]:
+        before = len(preparations)
         try:
             response = await client.get(
                 endpoint,
                 params={"source_id": canonical},
                 headers={"If-None-Match": etag} if conditional else {},
             )
-            assert response.status_code == status, response.text
+            assert preparations[before:] == [endpoint], (endpoint, conditional)
+            assert response.status_code == status, (
+                endpoint,
+                conditional,
+                response.text,
+            )
             assert response.headers["cache-control"] == "private, no-store"
         finally:
             await mutate(restore=True)

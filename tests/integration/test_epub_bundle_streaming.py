@@ -12,6 +12,7 @@ from starlette.requests import ClientDisconnect
 
 from app.api.routers.content_interfaces import content_bundle
 from app.models.content.content_orm import SourceItem
+from app.models.content.content_schemas import ContentBundleResponse
 from app.models.learning.learning_orm import SentenceLearningRecord
 from app.models.orm import SentenceCollocationCache
 from app.services.content.core.content_publications import withdraw_content_entry
@@ -34,7 +35,10 @@ from app.services.core.storage_read_cache import StorageReadCache
 from app.services.learning import sentence_study_service as sentence_study_ops
 from tests.integration.test_content_publications import publications  # noqa: F401
 from tests.integration.test_epub_prepared_read import prepared_book, assert_released  # noqa: F401
-from tests.integration.test_epub_state_streaming import state_book  # noqa: F401
+from tests.integration.test_epub_state_streaming import (
+    ordinary_personal_payload,
+    state_book,  # noqa: F401
+)
 from tests.integration.test_library_entries import library_database  # noqa: F401
 from tests.integration.test_managed_epub_aliases import managed_book  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
@@ -99,24 +103,28 @@ async def test_bundle_matches_ordinary_projection_without_hydration_and_with_exa
             "include_collocation_bootstrap": str(bool(optional)).lower(),
             "collocation_anchor_index": 1,
         }
-        expected = await client.get("/api/content/bundle", params=query)
-        assert expected.status_code == 200, expected.text
-        assert set(expected.json()["study_highlights"]) == {
+        expected = ContentBundleResponse.model_validate(
+            await ordinary_personal_payload(
+                book,
+                include_sentences=include_sentences,
+                include_collocation_bootstrap=bool(optional),
+                collocation_anchor_index=1,
+            )
+        ).model_dump(mode="json", exclude_unset=True)
+        assert set(expected["study_highlights"]) == {
             "alpha",
             "cool phrase",
             "they're ready",
         }
-        assert expected.json()["unclear_sentences"]
+        assert expected["unclear_sentences"]
         if optional:
-            assert expected.json()["collocation_bootstrap"]["cache_hit_count"] >= 1
-            assert expected.json()["collocation_bootstrap"]["entries"][0][
-                "collocations"
-            ]
+            assert expected["collocation_bootstrap"]["cache_hit_count"] >= 1
+            assert expected["collocation_bootstrap"]["entries"][0]["collocations"]
         await book.files.read_cache.aclose()
         book.files.read_cache = StorageReadCache(
             total_bytes=20 * 1024**2, retained_bytes=0
         )
-        monkeypatch.setattr(epub_core_response, "_SMALL_PROJECTION_BYTES", 0)
+        assert not epub_core_response.needs_prepared_core(book.read)
         span_calls = []
         if optional == "spans":
             original_spanned = epub_collocation_read.normalize_spanned_collocations
@@ -159,7 +167,7 @@ async def test_bundle_matches_ordinary_projection_without_hydration_and_with_exa
             "/api/content/bundle", params=query, headers={"If-None-Match": "*"}
         )
         assert actual.status_code == 200, actual.text
-        assert actual.json() == expected.json()
+        assert actual.json() == expected
         assert bool(span_calls) == (optional == "spans")
         assert actual.headers["content-encoding"] == "identity"
         assert actual.headers["cache-control"] == "private, no-store"

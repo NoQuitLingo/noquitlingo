@@ -11,6 +11,7 @@ import pytest_asyncio
 from sqlalchemy import select
 from starlette.requests import ClientDisconnect
 
+from app.api.routers.content_interfaces import content_bundle
 from app.models.content.content_orm import SourceItem
 from app.models.learning.learning_orm import (
     ContentProgress,
@@ -21,7 +22,9 @@ from app.models.learning.lexical_mastery_orm import UserMasteredLexicalItem
 from app.models.orm import SentenceCollocationCache
 from app.services.core.managed_storage import StorageError
 from app.services.learning.sentence_study_service import sentence_study_service
+from app.services.learning.word_list_service import word_list_service
 from app.services.content.core.content_publications import withdraw_content_entry
+from app.services.content.core.reading_cache_projection import project_reading_state
 from app.services.content.reading import epub_core_response, epub_prepared_read
 from app.services.content.reading import epub_state_response as delivery
 from app.services.content.reading import epub_study_projection, epub_collocation_read
@@ -117,6 +120,49 @@ async def state_book(prepared_book):
     return book
 
 
+async def ordinary_personal_payload(book, **options):
+    """Independent pre-cutover model/overlay oracle, not the routed file owner."""
+    cache = content_bundle.cache_service
+    version = await cache.get_version("content", "alice")
+    await cache.delete(
+        cache.namespaced(
+            "content",
+            "bundle_overlay",
+            "u",
+            "alice",
+            "ver",
+            str(version),
+            "sid",
+            book.source_ids[0],
+        )
+    )
+    book_code = options.pop("book_code", None)
+    async with AsyncExitStack() as owners, book.sessions() as db:
+        payload = await content_bundle.get_article_content(
+            source_id=book.source_ids[0],
+            user_id="alice",
+            db=db,
+            session_factory=book.sessions,
+            managed_files=book.files,
+            read_stack=owners,
+            release_read_session=True,
+            strict_state=True,
+            **options,
+        )
+        if book_code:
+            # The legacy HTTP helper opens its global wordbook session. Keep the
+            # real domain matcher, but bind this oracle to the owned fixture DB.
+            payload["highlights"] = await word_list_service.identify_words_in_text(
+                text=payload["full_text"] or "",
+                book_code=book_code,
+                user_id="alice",
+                db_session=db,
+                min_sequence=options.get("min_sequence"),
+                max_sequence=options.get("max_sequence"),
+            )
+        return payload
+
+
 def make_response(book, include_collocation_bootstrap=False):
     return delivery.epub_state_response(
         book.files,
@@ -138,19 +184,21 @@ async def test_state_matches_existing_route_without_hydration_or_sql_during_work
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
         query = {"source_id": book.source_ids[0]}
-        expected = await client.get("/api/content/reading/state", params=query)
-        assert expected.status_code == 200, expected.text
-        assert set(expected.json()["study_highlights"]) == {
+        expected = project_reading_state(
+            await ordinary_personal_payload(book, include_sentences=False),
+            book.source_ids[0],
+        ).model_dump(mode="json", exclude_none=True)
+        assert set(expected["study_highlights"]) == {
             "alpha",
             "cool phrase",
             "they're ready",
         }
-        assert expected.json()["reader_bootstrap"]["lookup"]["count"] == 2
+        assert expected["reader_bootstrap"]["lookup"]["count"] == 2
         await book.files.read_cache.aclose()
         book.files.read_cache = StorageReadCache(
             total_bytes=20 * 1024**2, retained_bytes=0
         )
-        monkeypatch.setattr(epub_core_response, "_SMALL_PROJECTION_BYTES", 0)
+        assert not epub_core_response.needs_prepared_core(book.read)
 
         def forbidden(*args, **kwargs):
             raise AssertionError(
@@ -179,7 +227,7 @@ async def test_state_matches_existing_route_without_hydration_or_sql_during_work
         monkeypatch.setattr(book.files.work, "run", checked_run)
         actual = await client.get("/api/content/reading/state", params=query)
         assert actual.status_code == 200, actual.text
-        assert actual.json() == expected.json()
+        assert actual.json() == expected
         assert actual.headers["cache-control"] == "private, no-store"
         assert actual.headers["content-encoding"] == "identity"
         assert int(actual.headers["content-length"]) == len(actual.content)
@@ -286,7 +334,6 @@ async def test_state_aliases_preserve_requested_id_but_overlay_the_canonical_uni
 async def test_optional_bootstrap_matches_existing_cache_projection_with_only_three_reads(
     state_book, monkeypatch
 ):
-    from app.api.routers.content_interfaces import content_bundle
     from app.services.content.reading import managed_epub_read
 
     book = state_book
@@ -324,14 +371,18 @@ async def test_optional_bootstrap_matches_existing_cache_projection_with_only_th
             "source_id": book.source_ids[0],
             "include_collocation_bootstrap": "true",
         }
-        expected = await client.get("/api/content/reading/state", params=query)
-        assert expected.status_code == 200, expected.text
-        assert expected.json()["collocation_bootstrap"]["cache_hit_count"] >= 1
+        expected = project_reading_state(
+            await ordinary_personal_payload(
+                book, include_sentences=False, include_collocation_bootstrap=True
+            ),
+            book.source_ids[0],
+        ).model_dump(mode="json", exclude_none=True)
+        assert expected["collocation_bootstrap"]["cache_hit_count"] >= 1
         await book.files.read_cache.aclose()
         book.files.read_cache = StorageReadCache(
             total_bytes=20 * 1024**2, retained_bytes=0
         )
-        monkeypatch.setattr(epub_core_response, "_SMALL_PROJECTION_BYTES", 0)
+        assert not epub_core_response.needs_prepared_core(book.read)
         opens = []
         original = book.files.storage.open_read
 
@@ -349,7 +400,7 @@ async def test_optional_bootstrap_matches_existing_cache_projection_with_only_th
         monkeypatch.setattr(managed_epub_read, "epub_bundle", forbidden)
         actual = await client.get("/api/content/reading/state", params=query)
         assert actual.status_code == 200, actual.text
-        assert actual.json() == expected.json()
+        assert actual.json() == expected
         assert len(opens) == 3
     assert_released(book)
     assert book.files.read_cache.used_bytes == 0

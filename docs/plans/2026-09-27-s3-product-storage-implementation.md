@@ -142,6 +142,18 @@ SQLite/PostgreSQL × local/deterministic-S3 tests cover exact reads after deleti
 
 ### Phase 4 — Authorized reads independent of permanent local sources
 
+**Personal admission no longer depends on chapter size:** every admitted managed
+EPUB `/bundle` and `/reading/state` request now uses the bounded file/account
+owners, including default-threshold small chapters. Content-only small core keeps
+its workspace-free immutable cache and conditional behavior. Independent ordinary
+projection parity, actual learning/wordbook/cached-collocation state, mandatory
+pressure vs optional omission, canonical/alias identity and post-file withdrawal
+are covered by a 538-test SQLite/PostgreSQL × local/deterministic-S3 focused gate.
+The new personal path currently performs three exact streams and transient file
+work even on warm small chapters; this is not performance acceptance. Arbitrary
+individual account values/final output alternatives, compressed-spool reuse,
+forward-only batching and real-client/provider qualification remain open.
+
 **Whole-object server response primitive implemented, remaining domain cutovers pending:**
 `content/core/managed_byte_response.py` accepts a freshly authorized resource
 snapshot, after its SQL session is closed. It serves whole/single/suffix/open-ended

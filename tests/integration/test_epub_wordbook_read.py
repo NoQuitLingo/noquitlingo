@@ -277,7 +277,7 @@ async def test_product_wordbook_bundle_uses_full_text_spans_and_exact_three_read
     assert expected
     await book.files.read_cache.aclose()
     book.files.read_cache = StorageReadCache(total_bytes=20 * 1024**2, retained_bytes=0)
-    monkeypatch.setattr(epub_core_response, "_SMALL_PROJECTION_BYTES", 0)
+    assert not epub_core_response.needs_prepared_core(book.read)
 
     def forbidden(*args, **kwargs):
         raise AssertionError(

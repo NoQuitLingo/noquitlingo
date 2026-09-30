@@ -194,8 +194,9 @@ operation; do not share its live handles across threads or return them over IPC.
 This is not a complete large-unit reader or a new canonical format. The semantic
 projection must still preserve the codec/ContentBlock contracts, exact TOC policy,
 core versus bundle serialization and separate live account decorations. Small
-managed projections retain the in-process lane; oversized core/state and bundles
-have file-backed alternatives below. Remaining account/wordbook/cache-hit
+content-only cores retain the in-process lane. All admitted managed personal
+state/bundle responses use the file-backed owners below: chapter size cannot
+predict account-history size or bypass its admission. Remaining account/wordbook/cache-hit
 admission alternatives and client qualification gates still apply.
 `epub/block_projection.py` now projects validated block spans into
 bounded JSON block/paragraph-sentence arrays, retaining defaults, coercions,
@@ -256,8 +257,8 @@ retains only the three verified raw files across caller-owned SQL; an optional
 window gets its own final workspace, with indexes/RAM released before yield.
 No live SQLite index/file handle crosses threads or SQL phases.
 
-`reading/epub_state_response.py` now uses these facts for oversized
-`/reading/state` requests. Account rows
+`reading/epub_state_response.py` uses these facts for every admitted managed
+`/reading/state` request, including small chapters. Account rows
 are independently byte-admitted through `content/core/reader_sql_snapshot.py`:
 measure serialized UTF-8, reserve shared RAM, and gate the actual SQL projection
 with count/byte checks so concurrent growth cannot bypass admission. Study-history
@@ -313,8 +314,8 @@ items are rejected. Worker frames drain and retire before scanner RAM is release
 Cached JSON and actual pre-nested candidate/results still need separate admission;
 this does not yet handle a huge intermediate set that only later filters small.
 
-`reading/epub_bundle_response.py` now composes oversized decorated `/bundle`
-responses from the same three verified raw files and separately admitted live
+`reading/epub_bundle_response.py` composes every admitted managed decorated
+`/bundle` response from the same three verified raw files and separately admitted live
 account snapshots. `content/core/bundle_decorations.py` validates only personal
 fields with the existing bundle model (including its null/unset semantics);
 article composition appends only resume metadata and allowed decorations, never
@@ -327,6 +328,15 @@ second, at most once each, but a started projection, integrity failure or provid
 error is never retried. Required state
 must not become an empty success under pressure. Bundle responses remain
 private/no-store, identity-encoded and without shared validators.
+
+Neither managed personal route consults the legacy overlay/model cache. Each
+currently uses a transient workspace and three exact directory/package/chapter
+streams, even when content-only core bytes are warm. Core alias GET/304 still
+reuses its immutable cache without extra provider reads. This is bounded ownership,
+not performance acceptance; compressed-spool reuse and forward-only batching
+remain separate work. HTTP parity uses an independent ordinary domain projection;
+wordbook highlights preserve values and duplicate multiplicity, not SQL row order
+(the shared wordbook query deliberately has no ordering contract).
 
 Requests with `book_code` use `reading/epub_wordbook_read.py` to select byte-admitted
 wordbook rows under the existing exact word/mastery/inclusive-sequence policy,

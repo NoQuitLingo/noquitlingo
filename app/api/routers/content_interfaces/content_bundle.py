@@ -707,9 +707,8 @@ async def get_content_bundle(
         if managed_files is not None
         else None
     )
-    if admitted_epub_read is not None and epub_core_response.needs_prepared_core(
-        admitted_epub_read
-    ):
+    # Personal state can be large independently of the immutable chapter.
+    if admitted_epub_read is not None:
         await _close_content_db_session_before_file_work(db)
         return epub_bundle_response.epub_bundle_response(
             managed_files,
@@ -930,9 +929,8 @@ async def get_reading_state(
         admitted_epub_read = await managed_epub_read.resolve_managed_epub_read(
             db, user_id=user_id, source_id=source_id
         )
-        if admitted_epub_read is not None and epub_core_response.needs_prepared_core(
-            admitted_epub_read
-        ):
+        # Account admission must not depend on the content-only core lane.
+        if admitted_epub_read is not None:
             await _close_content_db_session_before_file_work(db)
             return epub_state_response.epub_state_response(
                 managed_files,
