@@ -1,15 +1,15 @@
 """App-owned live delivery authority, separate from transport and byte liveness.
 
-Only prepared book covers are edge eligible in this first contract. PDF documents
-have an independently authorized server route until their Worker lifecycle gate
-is qualified. Chapters, archive members, account assets and all audio continue to
-use their existing server owners; they cannot be selected through this API.
+Prepared book covers and small imported original images can use edge transport.
+PDF documents retain their independently authorized server route. Admission uses
+only live SQL maps; import activation owns their immutable byte qualification.
+Chapters, account assets and audio remain with their existing server owners.
 """
 
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -26,18 +26,25 @@ from starlette.responses import JSONResponse, Response
 from app.config import Settings
 from app.core.db import AsyncSessionFactory, open_async_session
 from app.models.auth.user_orm import User
-from app.models.content.content_orm import SourceItem
-from app.models.content.content_publication_schemas import WholeObjectDelivery
+from app.models.content.content_orm import SourceItem, SourceItemUnit
+from app.models.content.content_publication_schemas import (
+    WholeObjectDelivery,
+    ZipMemberDelivery,
+)
 from app.models.content.content_delivery_schemas import (
     BookCoverSelection,
     DeliveryAuthorityRequest,
     DeliveryAuthorityResponse,
+    DeliveryAuthorityResult,
     DeliveryResolution,
     DeliveryResolveRequest,
     DeliveryRoute,
     DeliverySelection,
     DeliverySource,
+    OriginalImageSelection,
     PdfDocumentSelection,
+    WholeOriginalImageAuthorityResponse,
+    ZipMemberImageAuthorityResponse,
 )
 from app.services.content.core.content_delivery_security import (
     DeliverySecurity,
@@ -49,12 +56,17 @@ from app.services.content.core.content_publications import (
     resolve_content_resource,
 )
 from app.services.content.core.managed_byte_response import _byte_read
+from app.services.content.core.managed_resource_read import _span, decoded_size
+from app.services.content.core.managed_resource_response import (
+    managed_resource_response,
+)
 from app.services.content.index.content_index_query_service import (
     resolve_indexed_pdf_resource,
 )
 from app.services.content.reading.managed_pdf_read import resolve_pdf_resource
 from app.services.core.managed_byte_response import (
     ManagedStreamingResponse,
+    _check_metadata,
     _check_receipt,
     _etag,
     _storage_error,
@@ -66,10 +78,15 @@ from app.services.core.managed_files import ManagedFiles
 from app.services.core.managed_storage import ObjectReceipt, StorageError
 from app.services.core.observability import ApplicationError
 from app.services.core.storage_work import drain_task
+from app.services.core.source_id import parse_strict_source_id
 
 _PRIVATE = {"Cache-Control": "private, no-store"}
 _B2_HOST = re.compile(r"s3\.[a-z0-9-]+\.backblazeb2\.com")
 _MAX_COVER_BYTES = 2 * 1024 * 1024
+_MAX_EDGE_IMAGE_BYTES = 2 * 1024 * 1024
+_IMAGE_MEDIA_TYPES = {"image/jpeg", "image/png", "image/webp"}
+# Existing server image ceilings, not edge eligibility limits.
+_MAX_ORIGINAL_BYTES = {"epub": 64 * 1024**2, "comic": 2 * 1024**3}
 
 
 @dataclass(frozen=True, repr=False)
@@ -149,6 +166,25 @@ def _server_route(admitted: _Admission) -> DeliveryRoute:
         ),
         authorization="session",
     )
+
+
+def _response_plan(admitted: _Admission, *, method: str, **headers):
+    byte_read = _byte_read(admitted.resource)
+    delivery = admitted.resource.resource.delivery
+    if isinstance(delivery, ZipMemberDelivery):
+        # HTTP describes the decoded original, never client offsets into the ZIP.
+        # Preserve its existing content validator and ignore Range/If-Range.
+        _check_metadata(byte_read)
+        plan = plan_managed_object_response(
+            replace(byte_read, size_bytes=delivery.decoded_length),
+            method=method,
+            if_none_match=headers.get("if_none_match"),
+        )
+        plan.headers["Accept-Ranges"] = "none"
+        return replace(
+            plan, start=delivery.offset, end=delivery.offset + delivery.length - 1
+        )
+    return plan_managed_object_response(byte_read, method=method, **headers)
 
 
 class ContentDelivery:
@@ -265,6 +301,63 @@ class ContentDelivery:
                         or resource.resource.role != "cover"
                     ):
                         raise delivery_error("content.delivery.unavailable", 404)
+                elif isinstance(selection, OriginalImageSelection):
+                    if resource.resource.role != "image" or not (
+                        (
+                            resource.kind == "epub"
+                            and item.item_type == "book"
+                            and selection.variant.startswith("images/")
+                        )
+                        or (
+                            resource.kind == "comic"
+                            and item.item_type == "comic_book"
+                            and selection.variant.startswith("pages/")
+                        )
+                    ):
+                        raise delivery_error("content.delivery.unavailable", 404)
+                    if resource.kind == "comic":
+                        # Re-admit the existing single indexed unit, not a guessed
+                        # chapter or a manifest/provider-derived identity.
+                        units = (
+                            await db.execute(
+                                select(
+                                    SourceItemUnit.source_id, SourceItemUnit.unit_index
+                                )
+                                .where(
+                                    SourceItemUnit.source_item_id == selection.item_id,
+                                    SourceItemUnit.source_type == "comic",
+                                    SourceItemUnit.status == "active",
+                                )
+                                .limit(2)
+                            )
+                        ).all()
+                        parsed = (
+                            parse_strict_source_id(units[0].source_id)
+                            if len(units) == 1
+                            else None
+                        )
+                        if (
+                            parsed is None
+                            or parsed.source_type != "comic"
+                            or parsed.item_id != item.item_id
+                            or parsed.unit_index != 0
+                            or units[0].unit_index != 0
+                            or units[0].source_id != f"comic:{parsed.item_id}:0"
+                        ):
+                            raise delivery_error("content.delivery.unavailable", 404)
+                        indexed = await resolve_content_resource(
+                            db,
+                            user_id=actor.user_id,
+                            item_id=selection.item_id,
+                            source_id=units[0].source_id,
+                            expected_revision=resource.revision,
+                        )
+                        if (indexed.item_id, indexed.publication_id, indexed.kind) != (
+                            resource.item_id,
+                            resource.publication_id,
+                            resource.kind,
+                        ) or indexed.resource.role != "resource_manifest":
+                            raise delivery_error("content.delivery.unavailable", 404)
                 else:
                     if resource.kind != "pdf":
                         raise delivery_error("content.delivery.unavailable", 404)
@@ -292,7 +385,14 @@ class ContentDelivery:
             raise delivery_error(
                 "content.delivery.unavailable", 409 if exc.status_code == 409 else 404
             ) from None
-        if not isinstance(resource.resource.delivery, WholeObjectDelivery):
+        if isinstance(selection, OriginalImageSelection):
+            if not isinstance(
+                resource.resource.delivery, (WholeObjectDelivery, ZipMemberDelivery)
+            ):
+                raise delivery_error("content.delivery.unsupported", 409)
+            _check_metadata(_byte_read(resource))
+            _span(resource, _MAX_ORIGINAL_BYTES[resource.kind])
+        elif not isinstance(resource.resource.delivery, WholeObjectDelivery):
             raise delivery_error("content.delivery.unsupported", 409)
         if isinstance(selection, BookCoverSelection) and (
             resource.resource.media_type != "image/webp"
@@ -314,15 +414,28 @@ class ContentDelivery:
         )
 
     def _edge_eligible(self, admitted: _Admission, receipt: ObjectReceipt) -> bool:
-        # Qualification is deliberately narrower than storage support. The PDF
-        # terminal-event gate and member/chapter projection are not enabled here.
+        # Qualification never narrows otherwise supported server content. PDF
+        # and audio eligibility are unchanged.
         if (
             not self.security.enabled
-            or admitted.selection.kind != "book-cover"
+            or admitted.selection.kind not in {"book-cover", "original-image"}
             or receipt.backend != "s3"
             or self.files.storage.s3 is None
         ):
             return False
+        if isinstance(admitted.selection, OriginalImageSelection):
+            resource = admitted.resource
+            span = (
+                resource.object_size
+                if isinstance(resource.resource.delivery, WholeObjectDelivery)
+                else resource.resource.delivery.length
+            )
+            if (
+                resource.resource.media_type not in _IMAGE_MEDIA_TYPES
+                or not 0 < decoded_size(resource) <= _MAX_EDGE_IMAGE_BYTES
+                or not 0 < span <= _MAX_EDGE_IMAGE_BYTES
+            ):
+                return False
         try:
             location = urlsplit(receipt.location)
             port = location.port
@@ -458,6 +571,77 @@ class ContentDelivery:
             headers=plan.headers,
         )
 
+    async def image_response(
+        self,
+        actor: DeliveryActor,
+        selection: OriginalImageSelection,
+        *,
+        validator: str | None = None,
+        negotiate: bool = False,
+        method: str,
+        range_header: str | None = None,
+        if_none_match: str | None = None,
+        if_range: str | None = None,
+    ) -> Response:
+        """One admitted GET: exact original bytes, or an opted-in edge selection."""
+        return await self._run(
+            self._image_response,
+            actor,
+            selection,
+            validator=validator,
+            negotiate=negotiate,
+            method=method,
+            range_header=range_header,
+            if_none_match=if_none_match,
+            if_range=if_range,
+        )
+
+    async def _image_response(
+        self, actor, selection, *, validator, negotiate, method, **headers
+    ) -> Response:
+        if selection.revision is None:
+            raise delivery_error("content.delivery.invalid_request", 422)
+        admitted = await self._admit(actor, selection, validator)
+        byte_read = _byte_read(admitted.resource)
+        resolution = None
+        async with self.files.lease(byte_read.object_id) as receipt:
+            _check_receipt(byte_read, receipt)
+            plan = _response_plan(admitted, method=method, **headers)
+            if (
+                negotiate
+                and plan.has_body
+                and actor.token_expires_at is not None
+                and actor.token_version is not None
+                and self._edge_eligible(admitted, receipt)
+            ):
+                resolution = self._resolution(actor, admitted, edge=True)
+        if resolution is not None:
+            return JSONResponse(
+                resolution.model_dump(mode="json"),
+                media_type="application/vnd.lumora.delivery+json",
+                headers=_PRIVATE,
+            )
+        if not plan.has_body:
+            return Response(status_code=plan.status_code, headers=plan.headers)
+        return await self._server_bytes(admitted, method=method, **headers)
+
+    async def _server_bytes(self, admitted, *, method, **headers):
+        if isinstance(admitted.resource.resource.delivery, ZipMemberDelivery):
+            # Reuse bounded file/byte ownership through final send; no image
+            # optimization, native decoder, manifest, or whole-source hydration.
+            response = await managed_resource_response(
+                admitted.resource,
+                self.files,
+                method=method,
+                maximum=_MAX_ORIGINAL_BYTES[admitted.resource.kind],
+                if_none_match=headers.get("if_none_match"),
+            )
+            response.headers["Accept-Ranges"] = "none"
+            return response
+        return await managed_object_response(
+            _byte_read(admitted.resource), self.files, method=method, **headers
+        )
+
     async def server_response(
         self,
         actor: DeliveryActor,
@@ -482,13 +666,11 @@ class ContentDelivery:
 
     async def _server_response(self, actor, selection, *, validator, **headers):
         admitted = await self._admit(actor, selection, validator)
-        return await managed_object_response(
-            _byte_read(admitted.resource), self.files, **headers
-        )
+        return await self._server_bytes(admitted, **headers)
 
     async def authorize(
         self, request: DeliveryAuthorityRequest, *, service_credential: str | None
-    ) -> DeliveryAuthorityResponse:
+    ) -> DeliveryAuthorityResult:
         # Method is intentionally not an admission parameter. Both GET and HEAD
         # always authenticate, even when a cache/validator would avoid body IO.
         self.authenticate_service(service_credential)
@@ -496,9 +678,11 @@ class ContentDelivery:
 
     async def _authorize(self, request):
         claims = self.security.verify(request.capability)
-        selection_type = (
-            BookCoverSelection if claims.kind == "book-cover" else PdfDocumentSelection
-        )
+        selection_type = {
+            "book-cover": BookCoverSelection,
+            "pdf-document": PdfDocumentSelection,
+            "original-image": OriginalImageSelection,
+        }[claims.kind]
         try:
             if not 0 < claims.user_id <= 2**31 - 1:
                 raise ValueError("Invalid account identity")
@@ -521,8 +705,8 @@ class ContentDelivery:
             _check_receipt(byte_read, receipt)
             if not self._edge_eligible(admitted, receipt):
                 raise delivery_error("content.delivery.route_retired", 410)
-            plan = plan_managed_object_response(
-                byte_read,
+            plan = _response_plan(
+                admitted,
                 method=request.method,
                 range_header=request.range_header,
                 if_none_match=request.if_none_match,
@@ -547,14 +731,25 @@ class ContentDelivery:
                     version_id=receipt.version_id,
                     expires_at=source_expires_at,
                 )
+        member = admitted.resource.resource.delivery
+        is_member = isinstance(member, ZipMemberDelivery)
+        response_type = (
+            ZipMemberImageAuthorityResponse
+            if is_member
+            else WholeOriginalImageAuthorityResponse
+            if isinstance(admitted.selection, OriginalImageSelection)
+            else DeliveryAuthorityResponse
+        )
+        representation = response_type.model_fields["representation"].default
         # No account ID, auth epoch, capability or signed URL is part of the key.
         cache_key = hashlib.sha256(
             json.dumps(
-                [self.security.deployment_id, "whole-object-v1", admitted.validator],
+                [self.security.deployment_id, representation, admitted.validator],
                 separators=(",", ":"),
             ).encode("ascii")
         ).hexdigest()
-        return DeliveryAuthorityResponse(
+        return response_type(
+            **({"member": member} if is_member else {}),
             cache_key=cache_key,
             cache_mode="complete-image" if plan.status_code == 200 else "bypass",
             status_code=plan.status_code,

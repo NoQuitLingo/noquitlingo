@@ -6,7 +6,9 @@ again; the internal authority requires a service credential AND a live capabilit
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.models.content.content_publication_schemas import ZipMemberDelivery
 
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Revision = Annotated[
@@ -25,6 +27,21 @@ class _Strict(BaseModel):
         return value
 
 
+ORIGINAL_IMAGE_VARIANT_PATTERN = (
+    r"^(?:pages/(?:0|[1-9][0-9]{0,3})|images/[0-9a-f]{64})$"
+)
+OriginalImageVariant = Annotated[
+    str, Field(max_length=71, pattern=ORIGINAL_IMAGE_VARIANT_PATTERN)
+]
+
+
+class OriginalImageSelection(_Strict):
+    kind: Literal["original-image"] = "original-image"
+    item_id: int = Field(gt=0, le=2**31 - 1)
+    variant: OriginalImageVariant
+    revision: Revision | None = None
+
+
 class BookCoverSelection(_Strict):
     kind: Literal["book-cover"] = "book-cover"
     item_id: int = Field(gt=0, le=2**31 - 1)
@@ -40,7 +57,8 @@ class PdfDocumentSelection(_Strict):
 
 
 DeliverySelection = Annotated[
-    BookCoverSelection | PdfDocumentSelection, Field(discriminator="kind")
+    BookCoverSelection | PdfDocumentSelection | OriginalImageSelection,
+    Field(discriminator="kind"),
 ]
 
 
@@ -100,3 +118,53 @@ class DeliveryAuthorityResponse(_Strict):
     object_sha256: Digest
     body_length: int = Field(ge=0)
     source: DeliverySource | None = Field(default=None, repr=False)
+
+
+class WholeOriginalImageAuthorityResponse(DeliveryAuthorityResponse):
+    """Same whole-byte wire fields, distinct import-qualified original profile.
+
+    Unlike prepared covers, originals retain tolerated image-container trailing
+    bytes. The representation discriminator prevents relaxing cover validation.
+    """
+
+    representation: Literal["whole-original-image-v1"] = "whole-original-image-v1"
+
+
+class ZipMemberImageAuthorityResponse(_Strict):
+    """Internal original-image plan; object identity describes the ZIP source."""
+
+    version: Literal[1] = 1
+    representation: Literal["zip-member-image-v1"] = "zip-member-image-v1"
+    cache_key: Digest
+    cache_mode: Literal["complete-image", "bypass"]
+    status_code: Literal[200, 304]
+    headers: dict[str, str]
+    object_size: int = Field(gt=0)
+    object_sha256: Digest
+    body_length: int = Field(ge=0)
+    source: DeliverySource | None = Field(default=None, repr=False)
+    member: ZipMemberDelivery
+
+    @model_validator(mode="after")
+    def exact_image_span(self):
+        if (
+            not 0 < self.member.length <= 2 * 1024 * 1024
+            or not 0 < self.member.decoded_length <= 2 * 1024 * 1024
+            or self.member.offset + self.member.length > self.object_size
+            or self.body_length
+            != (self.member.decoded_length if self.status_code == 200 else 0)
+            or self.cache_mode
+            != ("complete-image" if self.status_code == 200 else "bypass")
+            or (self.status_code == 304 and self.source is not None)
+        ):
+            raise ValueError("Invalid original image plan")
+        return self
+
+
+# Keep the existing named whole-object model and constructor wire-compatible.
+DeliveryAuthorityResult = Annotated[
+    DeliveryAuthorityResponse
+    | WholeOriginalImageAuthorityResponse
+    | ZipMemberImageAuthorityResponse,
+    Field(discriminator="representation"),
+]

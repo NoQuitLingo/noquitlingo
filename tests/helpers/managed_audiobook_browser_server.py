@@ -233,6 +233,184 @@ def _prepare_cover_fixture(root: Path) -> None:
     )
 
 
+def _prepare_original_image_fixture(root: Path) -> None:
+    """A separate prose EPUB with two bounded originals and a real large PNG.
+
+    No padding after an image terminator: seeded RGB noise produces a valid,
+    decodable PNG whose ZIP input and decoded output both exceed the small lane.
+    Only this journey enables it; existing Reading/Comic/cover inputs stay exact.
+    """
+    from random import Random
+
+    title = "Managed browser original image book"
+    chapter_title = "Pictures beside the garden"
+    filename = "managed-original-images.epub"
+    images = []
+    payloads = {}
+    for key, extension, width, height, color in (
+        ("small-png", "png", 96, 64, (30, 80, 140)),
+        ("small-jpeg", "jpg", 120, 80, (160, 70, 40)),
+        ("large-png", "png", 1024, 768, None),
+    ):
+        image_path = f"EPUB/images/{key}.{extension}"
+        image = (
+            Image.frombytes(
+                "RGB", (width, height), Random(1907).randbytes(width * height * 3)
+            )
+            if color is None
+            else Image.new("RGB", (width, height), color)
+        )
+        with image, io.BytesIO() as output:
+            image.save(output, format="JPEG" if extension == "jpg" else "PNG")
+            payload = output.getvalue()
+        payloads[image_path] = payload
+        images.append(
+            {
+                "id": key,
+                # Publication identity is archive-rooted; the parser preserves
+                # the OPF-relative path in its reader image block.
+                "archive_path": image_path,
+                "path": image_path.removeprefix("EPUB/"),
+                "alt": f"Garden original {key}",
+                "media_type": "image/jpeg" if extension == "jpg" else "image/png",
+                "width": width,
+                "height": height,
+                "size_bytes": len(payload),
+                "sha256": hashlib.sha256(payload).hexdigest(),
+            }
+        )
+
+    entries = {
+        "mimetype": "application/epub+zip",
+        "META-INF/container.xml": """<container version="1.0"
+ xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
+ <rootfile full-path="EPUB/package.opf" media-type="application/oebps-package+xml" />
+ </rootfiles></container>""",
+        "EPUB/package.opf": f"""<package version="3.0"
+ xmlns="http://www.idpf.org/2007/opf" unique-identifier="book-id">
+ <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+ <dc:identifier id="book-id">urn:managed-browser:original-images</dc:identifier>
+ <dc:title>{title}</dc:title><dc:language>en</dc:language>
+ <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata>
+ <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
+ <item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml" />"""
+        + "".join(
+            f'<item id="{image["id"]}" href="{image["path"]}" '
+            f'media-type="{image["media_type"]}" />'
+            for image in images
+        )
+        + '</manifest><spine><itemref idref="chapter" /></spine></package>',
+        "EPUB/nav.xhtml": f"""<html xmlns="http://www.w3.org/1999/xhtml"
+ xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head>
+ <body><nav epub:type="toc"><ol><li><a href="chapter.xhtml">{chapter_title}</a></li>
+ </ol></nav></body></html>""",
+        "EPUB/chapter.xhtml": f"""<html xmlns="http://www.w3.org/1999/xhtml">
+ <head><title>{chapter_title}</title></head><body><h1>{chapter_title}</h1>
+ <p>The reader examined three pictures beside the quiet garden gate.</p>"""
+        + "".join(
+            f'<p><img src="{image["path"]}" alt="{image["alt"]}" /></p>'
+            for image in images
+        )
+        + "".join(
+            f"<p>The careful reader visited garden number {number} in the morning. "
+            "A small bird waited near the wooden gate while the gardener watered the flowers. "
+            "The visitor opened a notebook and described the colors in complete English sentences.</p>"
+            for number in range(1, 13)
+        )
+        + "</body></html>",
+        **payloads,
+    }
+    with ZipFile(root / filename, "x") as archive:
+        for name, payload in entries.items():
+            entry = ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            entry.compress_type = ZIP_STORED if name == "mimetype" else ZIP_DEFLATED
+            archive.writestr(entry, payload)
+        for image in images:
+            image["zip_member_bytes"] = archive.getinfo(
+                image["archive_path"]
+            ).compress_size
+            sizes = (image["size_bytes"], image["zip_member_bytes"])
+            assert all(
+                size > 2 * 1024**2
+                if image["id"] == "large-png"
+                else 0 < size <= 2 * 1024**2
+                for size in sizes
+            )
+    (root / "original-image-fixture.json").write_text(
+        json.dumps(
+            {
+                "filename": filename,
+                "title": title,
+                "chapter_title": chapter_title,
+                "images": images,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def _install_original_image_read_observer(root: Path) -> None:
+    """Count real store opens, without replacing bytes, admission or responses.
+
+    The browser retires its document before HTTP probes so unrelated reader work
+    cannot contaminate deltas. Only aggregate counts leave this owned process;
+    receipts, paths, headers and account identities are never captured.
+    """
+    from threading import Lock
+
+    from app.services.core.managed_storage import ManagedStorage
+
+    marker = root / "original-image-store-reads.json"
+    marker.write_text(json.dumps({"open_reads": 0}), encoding="ascii")
+    original = ManagedStorage.open_read
+    lock = Lock()
+    count = 0
+
+    def observed(self, receipt, *, start=None, end=None):
+        nonlocal count
+        with lock:
+            count += 1
+            pending = marker.with_suffix(".tmp")
+            pending.write_text(json.dumps({"open_reads": count}), encoding="ascii")
+            pending.replace(marker)
+        return original(self, receipt, start=start, end=end)
+
+    ManagedStorage.open_read = observed
+
+    # Preserve finite causes for real streaming failures; response mapping hides
+    # backend details by design. Never capture message text, paths or arguments.
+    from app.services.content.core import managed_resource_response
+
+    failure_marker = root / "original-image-failures.json"
+    failures = []
+    failure_marker.write_text(json.dumps({"failures": failures}), encoding="ascii")
+    map_error = managed_resource_response._storage_error
+
+    def observed_error(exc):
+        mapped = map_error(exc)
+        with lock:
+            if len(failures) < 16:
+                failures.append(
+                    {
+                        "type": type(exc).__name__,
+                        "storage_code": getattr(exc, "code", None)
+                        if type(exc).__module__.startswith("app.services.core")
+                        else None,
+                        "response_code": mapped.code,
+                        "errno": exc.errno if isinstance(exc, OSError) else None,
+                        "winerror": getattr(exc, "winerror", None)
+                        if isinstance(exc, OSError)
+                        else None,
+                    }
+                )
+                pending = failure_marker.with_suffix(".tmp")
+                pending.write_text(json.dumps({"failures": failures}), encoding="ascii")
+                pending.replace(failure_marker)
+        return mapped
+
+    managed_resource_response._storage_error = observed_error
+
+
 def prepare_fixture(root: Path) -> dict:
     tracks = {}
     with ZipFile(root / "managed-browser.zip", "x", compression=ZIP_STORED) as archive:
@@ -401,6 +579,9 @@ async def serve(root: Path, port: int) -> None:
     )
 
     expected = prepare_fixture(root)
+    if os.environ.get("LUMORALINGO_MANAGED_ORIGINAL_IMAGES") == "1":
+        _prepare_original_image_fixture(root)
+        _install_original_image_read_observer(root)
     if os.environ.get("LUMORALINGO_MANAGED_IMAGE_PROVIDER") == "1":
         _install_generated_image_provider_seams(root)
 

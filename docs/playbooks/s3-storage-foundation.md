@@ -204,11 +204,12 @@ existing product files, assign library access or expose a new public object API.
   settings. Optional delivery configuration is independent; its initial authority
   contract is described below. Configuration alone does not qualify a Worker.
 
-### Optional delivery authority (initial whole-object contract)
+### Optional delivery authority (bounded image profiles)
 
 `content/core/content_delivery.py` is App-owned and keeps logical access separate
 from S3 signing. `/api/content/delivery/resolve` accepts strict version-1 selections
-for managed prepared book covers or PDF documents. It returns provider-neutral
+for managed prepared book covers, qualified EPUB/Comic original images or PDF
+documents. It returns provider-neutral
 read and independently authenticated server routes, bound to the exact current
 revision and representation validator. Managed prepared book-cover metadata also
 uses `/api/content/delivery/cover/{SourceItem.id}/{variant}`. Existing content/media
@@ -235,11 +236,14 @@ epoch can never upgrade an old token into a current capability.
   `CONTENT_DELIVERY_SERVICE_SECRET`. Production-strength backend `SECRET_KEY`
   must be distinct from service credentials. Disable/recreate to return new
   resolutions to server transport; no publication or upload changes are needed.
-- Current eligibility is deliberately narrow: whole prepared WebP book covers,
-  at most 2 MiB, on receipts bound to the configured B2 store. Local and other
-  providers return server routes. PDF also stays server-routed until the Worker
-  stream-lifecycle gate is qualified. Chapters, archive members, account images
-  and all audio keep existing server owners; this selector does not accept them.
+- Eligibility is deliberately narrow: whole prepared WebP book covers and
+  import-qualified original JPEG/PNG/WebP images, with transferred and decoded
+  sizes each at most 2 MiB, on receipts bound to the configured B2 store. Originals
+  use exact `images/{64hex}` EPUB keys or opaque Comic `pages/{index}` keys; ZIP
+  members carry their import-qualified stored/deflate extent and CRC. No archive
+  discovery/extraction happens at the edge. Local and other providers return
+  server bytes. PDF stays server-routed until its stream-lifecycle gate is
+  qualified. Chapters, account images and all audio keep their server owners.
 - The public capability is sent only in `X-Lumora-Delivery-Capability` to the
   selected read endpoint, never as a backend access/refresh token or URL query.
   Its lifetime is at most five minutes and never exceeds the verified access
@@ -263,6 +267,12 @@ epoch can never upgrade an old token into a current capability.
   own work, with no extra queue; cancellation/shutdown drains SQL checkout,
   metadata leases and signing before releasing ownership. Authority bodies are
   bounded before parsing; validation never echoes capabilities or unknown input.
+  Original whole-image authority uses `whole-original-image-v1`, with the same
+  fields as the unchanged prepared-cover `whole-object-v1`. ZIP originals use
+  `zip-member-image-v1` plus a strict member descriptor. Archive receipt identity
+  stays separate from decoded public length; the signed provider request reads
+  exactly that one physical Range. Whole images preserve single-Range semantics;
+  ZIP images keep their baseline whole-image response and ignore public Range.
 - All public/authority responses are private/no-store. Immutable internal cache
   keys contain deployment/representation identity, not account credentials or
   signed URLs. Denial, withdrawal, revision mismatch, invalid range and integrity
@@ -271,19 +281,38 @@ epoch can never upgrade an old token into a current capability.
   that server request still requires independent current session authorization
   and its original validator. No route is a permission bypass.
 
-`tests/integration/test_content_delivery.py` exercises real SQL admission and
-local/deterministic-S3 metadata/signing boundaries. The separately Git-managed
-sibling `../lumoralingo-content-delivery/` contains the initial prepared-cover
-Worker, pinned tooling, runtime tests and its own configuration/verification README.
-It is not bundled into backend or Desktop startup. Its public gateway reauthorizes
-every read before the private completed-image cache; only verified bounded whole
-WebP covers can enter that cache. Local tests and a deployment dry run are not a
-cloud deployment or distributed-cache proof. The shared client cover owner handles
-negotiation and bounded renewal/server fallback; it never gives app credentials
-to the edge or persists capabilities. Worker deployment, native/Desktop and live
-cache revocation, PDF/member/chapter delivery and real-provider end-to-end
-qualification remain separate gates. Do not enable edge merely because this
-backend contract, local Worker or underlying exact S3 signer passes its tests.
+Managed EPUB/Comic projections may add sparse `metadata.image_delivery_urls`
+for actual image blocks/pages that fit the bounded original profile. The URLs use
+actual numeric SourceItem IDs and exact revisions; they do not infer book identity
+from a filename, fabricate a chapter or grant permission. Large/other-format
+images keep the old server asset path. Prepared EPUB projection resolves aliases
+through its admitted disk-backed index without hydrating the complete image map.
+
+The stable original GET `/api/content/delivery/image/{item_id}/{variant}` requires
+its exact revision and negotiates using the same opt-in header as covers. It serves
+original bytes, never the optional Comic pixel optimizer. HEAD/304 recheck live
+access without provider reads. Web/Mobile use a distinct original descriptor,
+bounded shared image-session negotiation and view-owned Blob/data-URI leases;
+measurement and preview reuse those leases rather than probing the negotiated URL.
+Original MIME support does not relax the WebP-only cover profile. Private no-store
+responses do not become persistent or native-cache entries. Unadvertised images
+are not forced through the small-image lane.
+
+`tests/integration/test_content_delivery.py` and
+`tests/integration/test_original_image_delivery.py` exercise real SQL admission
+and local/deterministic-S3 metadata/signing/byte boundaries. The separately
+Git-managed sibling `../lumoralingo-content-delivery/` owns pinned tooling,
+runtime tests and its configuration/verification README. It is not bundled into
+backend or Desktop startup. Its public gateway reauthorizes every read before the
+private completed-image cache. Whole objects require SHA validation; ZIP members
+require exact compressed EOF, output count and CRC, not a whole-archive hash.
+Pinned pako uses bounded input/output chunks and explicit codec cleanup under the
+same finite fill owner. Originals retain exact import-qualified bytes, while
+prepared covers retain strict RIFF-length validation. No pixel decoder runs at
+the edge. Local tests and dry builds are not cloud deployment/cache proof.
+Worker deployment, native/Desktop, live revocation, PDF/chapter delivery and
+real-provider end-to-end qualification remain separate gates. Do not enable edge
+merely because the backend, local Worker or exact S3 signer passes tests.
 
 The sibling's maintained setup entrypoint is
 `npm run operator -- --input <absolute-target-json>`. Default mode only validates

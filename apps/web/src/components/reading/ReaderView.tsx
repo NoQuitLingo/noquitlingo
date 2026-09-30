@@ -54,7 +54,7 @@ import {
   isSentenceStudyCapableBundle,
   type EpubTocItem,
 } from "@lumoralingo/shared";
-import { buildContentAssetUrl } from "../../utils/mediaUrl";
+import { buildContentImageUrl } from "../../utils/mediaUrl";
 import { useReadingPageSections } from "./useReadingPageSections";
 import type { SentenceRange } from "./readingNodes";
 import { getReaderSourceLabel } from "./readerSourceLabel";
@@ -225,6 +225,7 @@ const ReaderView = ({
     typeof article.metadata?.artifact_key === "string"
       ? article.metadata.artifact_key
       : undefined;
+  const imageDeliveryUrls = article.metadata?.image_delivery_urls;
   const blocksForDisplay = useMemo(
     () =>
       removeLeadingDuplicateTitleHeading(article.blocks || [], article.title),
@@ -306,6 +307,7 @@ const ReaderView = ({
       title: article.title,
       filename: article.metadata?.filename,
       documentRevision,
+      imageDeliveryUrls,
       blocks: blocksForDisplay,
     }),
     [
@@ -314,6 +316,7 @@ const ReaderView = ({
       article.title,
       blocksForDisplay,
       documentRevision,
+      imageDeliveryUrls,
     ],
   );
   const {
@@ -1007,8 +1010,10 @@ const ReaderView = ({
 
           case "image": {
             if (!block.image_path) return null;
-            const imgUrl = buildContentAssetUrl(article.id, block.image_path, {
+            const imgUrl = buildContentImageUrl(article.id, block.image_path, {
+              kind: "epub",
               documentRevision,
+              imageDeliveryUrls,
             });
             return (
               <MemoizedImage
@@ -1296,6 +1301,7 @@ const ReaderView = ({
               title={article.title}
               filename={article.metadata?.filename}
               documentRevision={documentRevision}
+              imageDeliveryUrls={imageDeliveryUrls}
               blocks={blocksForDisplay}
               sections={pageSections}
               initialPageIndex={resumePageIndex ?? undefined}
@@ -1340,6 +1346,7 @@ const ReaderView = ({
               title={article.title}
               filename={article.metadata?.filename}
               documentRevision={documentRevision}
+              imageDeliveryUrls={imageDeliveryUrls}
               sentenceCount={article.sentence_count}
               blocks={blocksForDisplay}
               highlightSet={effectiveHighlightSet}

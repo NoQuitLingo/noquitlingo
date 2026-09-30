@@ -33,6 +33,7 @@ from app.services.content_providers.epub.block_projection import (
     project_article_blocks,
 )
 from app.services.content_providers.epub.fragment_index import JsonSpan
+from app.services.content_providers.epub.image_projection import project_image_url_spans
 from app.services.content_providers.epub.manifest_spans import (
     ManifestSpans,
     bind_article_descriptor,
@@ -308,6 +309,7 @@ def project_article(
     path_scratch,
     maximum_path_bytes: int,
     classification_sentence_count: int | None = None,
+    managed_item_id: int | None = None,
     decorations: Mapping[str, Any] | None = None,
 ) -> ArticleFacts:
     """Write a complete core or bundle and return only small facts.
@@ -367,6 +369,11 @@ def project_article(
     )
     capabilities = epub_capabilities()
     capabilities["supports_sentence_study"] = _equals(profile, "prose")
+    image_urls = (
+        project_image_url_spans(directory, manifest, article, item_id=managed_item_id)
+        if managed_item_id is not None
+        else None
+    )
 
     def metadata():
         yield from (
@@ -394,6 +401,8 @@ def project_article(
             span = article.field(article.root, name)
             if span is not None:
                 yield name, Ref(article, span)
+        if image_urls is not None:
+            yield "image_delivery_urls", image_urls
         yield from resume_metadata.items()
 
     def payload():

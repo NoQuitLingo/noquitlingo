@@ -14,7 +14,7 @@ import {
   renderInlineTextRange,
 } from "../shared/richText";
 import { sliceBlocksForVisibleCount } from "./textProgressive";
-import { buildContentAssetUrl } from "../../../utils/mediaUrl";
+import { buildContentImageUrl } from "../../../utils/mediaUrl";
 import { resolveReadingClickAction } from "../../reading/clickDelegation";
 import type { Collocation } from "../types";
 
@@ -194,9 +194,20 @@ function TextContentRendererComponent({
   // 构建图片 URL
   const buildImageUrl = useCallback(
     (imagePath: string) => {
-      return buildContentAssetUrl(bundle.id, imagePath);
+      return buildContentImageUrl(bundle.id, imagePath, {
+        kind: "epub",
+        documentRevision:
+          typeof bundle.metadata?.artifact_key === "string"
+            ? bundle.metadata.artifact_key
+            : undefined,
+        imageDeliveryUrls: bundle.metadata?.image_delivery_urls,
+      });
     },
-    [bundle.id],
+    [
+      bundle.id,
+      bundle.metadata?.artifact_key,
+      bundle.metadata?.image_delivery_urls,
+    ],
   );
 
   // 渲染内容

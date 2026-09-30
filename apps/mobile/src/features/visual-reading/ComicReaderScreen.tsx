@@ -58,6 +58,7 @@ import {
   type LookupOrigin,
 } from "@lumoralingo/shared";
 import {
+  isOriginalImageDeliveryCandidate,
   retainOcrPages,
   waitForOcrPoll,
 } from "@lumoralingo/shared/client-cache";
@@ -615,6 +616,7 @@ function ScrollComicPage({
   width,
   sourceId,
   documentRevision,
+  imageDeliveryUrls,
   imageAuthToken,
   assetRetryKey,
   isLoaded,
@@ -631,6 +633,7 @@ function ScrollComicPage({
   width: number;
   sourceId: string;
   documentRevision?: string | null;
+  imageDeliveryUrls?: unknown;
   imageAuthToken: string | null;
   assetRetryKey: number;
   isLoaded: boolean;
@@ -655,6 +658,7 @@ function ScrollComicPage({
   const imageUrl = appendComicAssetRetryParam(
     buildMobileContentAssetUrl(sourceId, page.assetPath, {
       documentRevision,
+      imageDeliveryUrls,
     }),
     assetRetryKey,
   );
@@ -904,6 +908,10 @@ function VisualPageReaderScreen({
   const fitPageHeight = Math.max(240, viewportHeight);
   const currentPageData = pages[currentPage];
   const documentRevision = bundle?.metadata?.document_revision;
+  const imageDeliveryUrls =
+    bundle?.source_type === "comic"
+      ? bundle.metadata.image_delivery_urls
+      : undefined;
   const ocrResourceKey = `${sourceId}:${documentRevision || "unversioned"}`;
   ocrResourceKeyRef.current = ocrResourceKey;
   const { version: ocrRefreshVersion, refresh: refreshOcr } = useOcrReadRefresh(
@@ -944,6 +952,7 @@ function VisualPageReaderScreen({
     ? appendComicAssetRetryParam(
         buildMobileContentAssetUrl(sourceId, currentPageData.assetPath, {
           documentRevision,
+          imageDeliveryUrls,
         }),
         assetRetryKey + imageRetryKey,
       )
@@ -1886,6 +1895,17 @@ function VisualPageReaderScreen({
       }
       trackImageLoadFailure(pageIndex);
       if (!isLiveReader() || imageProbeRef.current || !pages[pageIndex]) return;
+      // Managed failures are terminal inside the shared image session. A raw
+      // status probe would bypass that decision (and may download a whole page).
+      if (
+        isOriginalImageDeliveryCandidate(
+          buildMobileContentAssetUrl(sourceId, pages[pageIndex].assetPath, {
+            documentRevision,
+            imageDeliveryUrls,
+          }),
+        )
+      )
+        return;
       const controller = new AbortController();
       imageProbeRef.current = controller;
       try {
@@ -1913,6 +1933,7 @@ function VisualPageReaderScreen({
     },
     [
       documentRevision,
+      imageDeliveryUrls,
       handleDocumentStatus,
       isLiveReader,
       pages,
@@ -2071,12 +2092,14 @@ function VisualPageReaderScreen({
         appendComicAssetRetryParam(
           buildMobileContentAssetUrl(sourceId, page.assetPath, {
             documentRevision,
+            imageDeliveryUrls,
           }),
           assetRetryKey,
         ),
         imageAuthToken,
       );
-      if (source?.uri) {
+      // No-store originals cannot warm a detached cache; acquire on display.
+      if (source?.uri && !isOriginalImageDeliveryCandidate(source.uri)) {
         void prefetchMobilePageImage(source.uri, controller.signal);
       }
     });
@@ -2088,6 +2111,7 @@ function VisualPageReaderScreen({
     currentPage,
     currentPageData,
     documentRevision,
+    imageDeliveryUrls,
     imageAuthToken,
     isLiveReader,
     pageCount,
@@ -2532,6 +2556,7 @@ function VisualPageReaderScreen({
                         width={canvasWidth}
                         sourceId={sourceId}
                         documentRevision={documentRevision}
+                        imageDeliveryUrls={imageDeliveryUrls}
                         imageAuthToken={imageAuthToken}
                         assetRetryKey={assetRetryKey}
                         isLoaded={scrollLoadedPageIndexes.has(index)}

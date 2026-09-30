@@ -3717,6 +3717,9 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             <View className="flex-1 bg-surface-canvas" style={surfaces.page}>
               {isPageReader ? (
                 <NativePageReadingRenderer
+                  imageDeliveryUrls={
+                    renderArticle?.metadata.image_delivery_urls
+                  }
                   ref={pageRendererRef}
                   contentTopInset={toolbarHeight}
                   documentRevision={
@@ -3754,6 +3757,9 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
                 />
               ) : shouldUsePinnedReadingRenderer ? (
                 <NativePinnedReadingRenderer
+                  imageDeliveryUrls={
+                    renderArticle?.metadata.image_delivery_urls
+                  }
                   contentTopInset={toolbarHeight}
                   documentRevision={
                     typeof renderArticle?.metadata.artifact_key === "string"
@@ -3803,6 +3809,9 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
                 />
               ) : (
                 <NativeReadingRenderer
+                  imageDeliveryUrls={
+                    renderArticle?.metadata.image_delivery_urls
+                  }
                   contentTopInset={toolbarHeight}
                   documentRevision={
                     typeof renderArticle?.metadata.artifact_key === "string"

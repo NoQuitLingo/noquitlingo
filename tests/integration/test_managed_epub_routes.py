@@ -2,6 +2,7 @@
 """Real product routes read packed EPUB units and exact images, not local archives."""
 
 import gzip
+import hashlib
 import json
 
 from httpx import ASGITransport, AsyncClient
@@ -88,6 +89,19 @@ async def test_packed_chapter_and_image_routes_preserve_projection_without_sourc
     expected = content_bundle._build_core_bundle_payload(
         expected_bundle, include_sentences=True
     )
+    logical_image = next(
+        block.image_path for block in expected_bundle.blocks if block.image_path
+    )
+    assert logical_image == "Images/封面.png"  # Existing OPF-relative block identity.
+    image_key = hashlib.sha256(
+        f"{artifact.package.opf_dir}/{logical_image}".encode("utf-8")
+    ).hexdigest()
+    expected["metadata"]["image_delivery_urls"] = {
+        logical_image: (
+            f"/api/content/delivery/image/{item_id}/images/{image_key}"
+            f"?revision={indexed.artifact_key}"
+        )
+    }
     assert not list(store.incoming_root.iterdir())
     assert not list(store.managed_root.rglob("content.epub"))
 
@@ -149,6 +163,11 @@ async def test_packed_chapter_and_image_routes_preserve_projection_without_sourc
         ):
             warm = await client.get(endpoint, params=query)
             assert warm.status_code == 200, warm.text
+            if endpoint != "/api/content/reading/state":
+                assert (
+                    warm.json()["metadata"]["image_delivery_urls"]
+                    == expected["metadata"]["image_delivery_urls"]
+                )
         assert len(ranges) == before
         for payload_key in ("blocks", "full_text", "sentences", "sentence_count"):
             bundle = await client.get("/api/content/bundle", params=query)

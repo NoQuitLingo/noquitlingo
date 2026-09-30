@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
 import { Image, type ImageProps, type ImageSource } from "expo-image";
 import { authService } from "@lumoralingo/api";
-import { createPageImageDescriptor } from "@lumoralingo/shared/client-cache";
+import {
+  createOriginalImageDescriptor,
+  createPageImageDescriptor,
+} from "@lumoralingo/shared/client-cache";
 import { useMobileCachedImage } from "../hooks/useMobileCachedImage";
 
 type Props = Omit<ImageProps, "source"> & {
@@ -12,7 +15,9 @@ type Props = Omit<ImageProps, "source"> & {
  * cache. Online fallback still works if SQLite or a file cannot be used. */
 export function CachedPageImage({ source, onError, ...props }: Props) {
   const backend = authService.getBaseUrl();
-  const descriptor = createPageImageDescriptor(source.uri, backend);
+  const descriptor =
+    createOriginalImageDescriptor(source.uri, backend) ??
+    createPageImageDescriptor(source.uri, backend);
   const params = descriptor ? new URL(source.uri, backend).searchParams : null;
   const allowOnlineFallback =
     !descriptor ||
@@ -33,9 +38,13 @@ export function CachedPageImage({ source, onError, ...props }: Props) {
     if (model.data.status === "denied" || model.data.status === "unavailable")
       onErrorRef.current?.({ error: "page_image_unavailable" });
   }, [model.data.status]);
-  const identity = JSON.stringify([model.scope, descriptor ?? source.uri]);
+  const identity = JSON.stringify([model.admission, descriptor ?? source.uri]);
   const uri = model.data.uri;
-  const owned = !!descriptor && !!uri?.startsWith("file:");
+  const owned =
+    !model.managedOriginal &&
+    !model.data.transient &&
+    !!descriptor &&
+    !!uri?.startsWith("file:");
   return (
     <Image
       {...props}

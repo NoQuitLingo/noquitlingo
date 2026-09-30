@@ -1,5 +1,6 @@
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { CacheReadError } from "../errors";
+import { projectOriginalImageDeliveryUrls } from "../media/originalImageDelivery";
 import type { CacheResource } from "../types";
 import type { NavigationRequest } from "./navigation";
 import { isExactDocumentRevision } from "./pdfManifest";
@@ -11,6 +12,7 @@ export interface ComicManifest {
   metadata: {
     document_revision: string;
     page_count: number;
+    image_delivery_urls?: Record<string, string>;
     reading_direction: "ltr" | "rtl" | "unknown";
     page_refs: Array<{
       index: number;
@@ -58,7 +60,7 @@ export function projectComicManifest(
   const direction = metadata.reading_direction ?? "unknown";
   if (direction !== "ltr" && direction !== "rtl" && direction !== "unknown")
     invalid();
-  return {
+  const result: ComicManifest = {
     id: sourceId,
     source_type: "comic",
     title: value.title as string,
@@ -80,6 +82,13 @@ export function projectComicManifest(
       }),
     },
   };
+  const hints = projectOriginalImageDeliveryUrls(metadata.image_delivery_urls, {
+    kind: "comic",
+    revision: result.metadata.document_revision,
+    referencedPaths: result.metadata.page_refs.map((page) => page.asset_path),
+  });
+  if (hints) result.metadata.image_delivery_urls = hints;
+  return result;
 }
 
 export function comicManifestResource(

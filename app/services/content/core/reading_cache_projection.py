@@ -45,6 +45,7 @@ _CORE_METADATA = frozenset(
         "logical_sentence_start",
         "logical_sentence_end",
         "document_spans",
+        "image_delivery_urls",
     )
 )
 

@@ -117,9 +117,21 @@ def preparation_plan(
         + min(10000, directory.token_count) * 2048
         + package.token_count * 128
     )
+    # Up to three aliases per image are stored in the directory's page-limited
+    # SQLite index, including ineligible paths that shadow eligible basenames.
+    # Only referenced aliases enter the output, once each. Charge path text and
+    # URL/row framing without hydrating a whole-image dictionary in RAM.
+    image_framing = min(10000, directory.token_count) * 2048
+    directory_index += 6 * directory.byte_count + image_framing
     indexes = (directory_index, package.index_bytes, article.index_bytes)
     body_bytes = (
-        block_bytes + sentence_bytes + toc_bytes + article.byte_count + 16 * 1024
+        block_bytes
+        + sentence_bytes
+        + toc_bytes
+        + article.byte_count
+        + 3 * directory.byte_count
+        + image_framing
+        + 16 * 1024
     )
     return PreparationPlan(
         indexes, block_bytes, sentence_bytes, toc_bytes, path_bytes, body_bytes
@@ -179,6 +191,7 @@ def _project(
             ),
             maximum_path_bytes=plan.path_bytes,
             classification_sentence_count=read.indexed.classification_sentence_count,
+            managed_item_id=read.chapter.item_id,
             decorations=decorations,
         )
         return PreparedEpubContent(output, body.size, body.digest.hexdigest(), facts)

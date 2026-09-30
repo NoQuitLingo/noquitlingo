@@ -8,7 +8,6 @@ import {
 } from "./types";
 import { sniffCachedImage } from "./validation";
 import {
-  COVER_DELIVERY_MAX_BYTES,
   createImageReadSession,
   type CoverDeliveryTransport,
   type ImageReadSession,
@@ -61,13 +60,11 @@ export async function fetchConditionalImage(options: {
               await response.body?.cancel().catch(() => undefined);
             throw new CacheReadError("obsolete");
           }
-          if (imageSession.managed)
+          const profile = imageSession.managedProfile;
+          if (profile)
             limits = {
               ...limits,
-              maxEntryBytes: Math.min(
-                limits.maxEntryBytes,
-                COVER_DELIVERY_MAX_BYTES,
-              ),
+              maxEntryBytes: Math.min(limits.maxEntryBytes, profile.maxBytes),
             };
           const cacheable = !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(
             response.headers.get("Cache-Control") ?? "",
@@ -105,7 +102,7 @@ export async function fetchConditionalImage(options: {
               ?.split(";")[0]
               .trim()
               .toLowerCase();
-            if (imageSession.managed && declared && declared !== "image/webp")
+            if (profile && declared && !profile.mimeTypes.includes(declared))
               throw new CacheReadError("delivery-terminal");
             return { status: "not-modified", cacheable, ...validators };
           }
@@ -160,9 +157,9 @@ export async function fetchConditionalImage(options: {
             .toLowerCase();
           if (
             !mime ||
-            (imageSession.managed &&
-              (mime !== "image/webp" ||
-                declared !== "image/webp" ||
+            (profile &&
+              (!profile.mimeTypes.includes(mime) ||
+                declared !== mime ||
                 (length !== null && length !== bytes.byteLength))) ||
             (declared &&
               declared !== mime &&

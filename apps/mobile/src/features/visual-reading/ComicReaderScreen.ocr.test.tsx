@@ -540,6 +540,42 @@ describe("ComicReaderScreen OCR", () => {
     },
   );
 
+  it("threads actual original-image metadata to display and suppresses raw status probes on terminal failure", async () => {
+    vi.spyOn(authService, "getBaseUrl").mockReturnValue("https://test");
+    const delivery = `/api/content/delivery/image/42/pages/0?${new URLSearchParams({ revision: COMIC_DOCUMENT_REVISION })}`;
+    comicReaderMocks.getComicBundle.mockResolvedValue({
+      ...comicBundle,
+      metadata: { image_delivery_urls: { "pages/0": delivery } },
+    });
+    const fetchImage = vi
+      .spyOn(authService, "authFetch")
+      .mockImplementation(async (url, init) => {
+        expect(url).toBe(`https://test${delivery}`);
+        expect(new Headers(init?.headers).get("X-Lumora-Accept-Delivery")).toBe(
+          "v1",
+        );
+        return new Response(null, { status: 403 });
+      });
+    pageImageRead.mockImplementation(async (resource) => {
+      await resource.fetch({
+        signal: new AbortController().signal,
+        validators: {},
+      });
+      throw new Error("Expected terminal denial");
+    });
+    const { default: Reader } = await import("./ComicReaderScreen");
+    await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
+    await waitFor(() => expect(fetchImage).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(screen.queryByTestId("visual-page-image")).toBeNull(),
+    );
+    expect(
+      comicReaderMocks.authFetch.mock.calls.some(([url]) =>
+        String(url).includes("/api/content/asset"),
+      ),
+    ).toBe(false);
+  });
+
   it("keeps the visual reader canvas and loading overlay on exact generated tokens", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 

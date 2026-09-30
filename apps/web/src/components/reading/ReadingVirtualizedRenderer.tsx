@@ -17,7 +17,7 @@ import type {
 } from "../content/types";
 import { SentenceBlock } from "../content/shared";
 import { renderInlineTextRange } from "../content/shared/richText";
-import { buildContentAssetUrl } from "../../utils/mediaUrl";
+import { buildContentImageUrl } from "../../utils/mediaUrl";
 import MemoizedImage from "./MemoizedImage";
 import { resolveReadingClickAction } from "./clickDelegation";
 import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
@@ -49,6 +49,7 @@ interface ReadingVirtualizedRendererProps {
   title: string;
   filename?: string;
   documentRevision?: string;
+  imageDeliveryUrls?: unknown;
   sentenceCount?: number;
   blocks: ContentBlock[];
   highlightSet?: Set<string>;
@@ -217,6 +218,7 @@ const ReadingVirtualizedRenderer = forwardRef<
     title,
     filename,
     documentRevision,
+    imageDeliveryUrls,
     sentenceCount,
     blocks,
     highlightSet,
@@ -521,8 +523,10 @@ const ReadingVirtualizedRenderer = forwardRef<
 
       if (node.kind === "image") {
         if (!node.imagePath) return null;
-        const imgUrl = buildContentAssetUrl(articleId, node.imagePath, {
+        const imgUrl = buildContentImageUrl(articleId, node.imagePath, {
+          kind: "epub",
           documentRevision,
+          imageDeliveryUrls,
         });
         return (
           <MemoizedImage
@@ -602,6 +606,7 @@ const ReadingVirtualizedRenderer = forwardRef<
     [
       articleId,
       documentRevision,
+      imageDeliveryUrls,
       emphasizedStudyPhraseSet,
       emphasizedStudyWordSet,
       getCollocations,

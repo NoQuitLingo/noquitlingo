@@ -1,3 +1,5 @@
+import { projectOriginalImageDeliveryUrls } from "@lumoralingo/shared/client-cache";
+export { isOriginalImageDeliveryCandidate as isOriginalImageDeliverySource } from "@lumoralingo/shared/client-cache";
 import { resolveApiUrl } from "./backendEndpoint";
 import { getNativePdfSession } from "../lib/nativePdfSession";
 import { getDesktopLocalAuthRuntime } from "./desktopLocalAuthRuntime";
@@ -236,6 +238,27 @@ export const buildContentAssetUrl = (
     : "";
   const rawPath = `/api/content/asset?source_id=${encodeURIComponent(sourceId)}&path=${encodeURIComponent(assetPath)}${revisionParam}`;
   return resolveBackendResourceUrl(rawPath, { accessTokenFallback: "auto" });
+};
+
+/** Select only a revision-bound, explicitly advertised original. Old, large,
+ * unsupported or malformed hints retain the existing authorized asset route. */
+export const buildContentImageUrl = (
+  sourceId: string,
+  assetPath: string,
+  options: BuildContentAssetOptions & {
+    kind: "epub" | "comic";
+    imageDeliveryUrls?: unknown;
+  },
+): string => {
+  const hints = projectOriginalImageDeliveryUrls(options.imageDeliveryUrls, {
+    kind: options.kind,
+    revision: options.documentRevision,
+    referencedPaths: [assetPath],
+  });
+  const delivery = hints?.[assetPath];
+  return delivery
+    ? resolveBackendResourceUrl(delivery, { accessTokenFallback: "never" })
+    : buildContentAssetUrl(sourceId, assetPath, options);
 };
 
 export const resolveCoverImageUrl = (value: unknown): string | undefined => {

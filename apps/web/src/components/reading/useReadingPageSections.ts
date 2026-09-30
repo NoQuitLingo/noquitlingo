@@ -139,6 +139,7 @@ export function useReadingPageSections({
               ? result.data.metadata.filename
               : undefined,
           documentRevision: result.data.core_revision,
+          imageDeliveryUrls: result.data.metadata.image_delivery_urls,
           blocks: removeLeadingDuplicateTitleHeading(
             result.data.blocks as ContentBlock[],
             result.data.title,

@@ -12,7 +12,11 @@ import { ImageOff, RotateCcw } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import type { ContentBlock, ReadingTrackerRef } from "../content/types";
-import { buildContentAssetUrl } from "../../utils/mediaUrl";
+import {
+  buildContentImageUrl,
+  isOriginalImageDeliverySource,
+} from "../../utils/mediaUrl";
+import OriginalReaderImage from "../OriginalReaderImage";
 import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
 import { getReaderSourceLabel } from "./readerSourceLabel";
 
@@ -21,6 +25,7 @@ interface PageReadingRendererProps {
   title: string;
   filename?: string;
   documentRevision?: string;
+  imageDeliveryUrls?: unknown;
   blocks: ContentBlock[];
   sections?: PageReadingLoadedSection[];
   initialPageIndex?: number;
@@ -46,12 +51,14 @@ export interface PageReadingLoadedSection {
   title: string;
   filename?: string;
   documentRevision?: string;
+  imageDeliveryUrls?: unknown;
   blocks: ContentBlock[];
 }
 
 export interface PageReadingPreloadSection {
   sourceId: string;
   documentRevision?: string;
+  imageDeliveryUrls?: unknown;
   blocks: ContentBlock[];
 }
 
@@ -86,7 +93,8 @@ interface RecoverablePageImageProps {
   pageIndex: number;
   aspectRatio?: CSSProperties;
   eager: boolean;
-  onOpen: () => void;
+  caption?: string;
+  onOpen: (src: string, alt?: string, caption?: string) => void;
 }
 
 function RecoverablePageImage({
@@ -95,55 +103,55 @@ function RecoverablePageImage({
   pageIndex,
   aspectRatio,
   eager,
+  caption,
   onOpen,
 }: RecoverablePageImageProps) {
   const { t, formatter } = useI18n();
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const formattedPage = formatter.formatNumber(pageIndex + 1);
 
-  if (failed) {
-    return (
-      <div
-        role="status"
-        className="flex min-h-56 w-full flex-col items-center justify-center rounded-xl bg-surface-canvas px-5 py-8 text-center"
-      >
-        <ImageOff aria-hidden="true" className="h-7 w-7 text-text-muted" />
-        <p className="mt-2 text-sm font-medium text-text-primary">
-          {t("reading:pageReader.imageLoadFailed")}
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            setFailed(false);
-            setAttempt((value) => value + 1);
-          }}
-          className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
-        >
-          <RotateCcw aria-hidden="true" className="h-4 w-4" />
-          {t("reading:pageReader.tryImageAgain")}
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <button
-      type="button"
-      className="block w-full overflow-hidden rounded-xl bg-surface-canvas text-start"
-      onClick={onOpen}
-      aria-label={t("reading:pageReader.openPage", { page: formattedPage })}
+    <OriginalReaderImage
+      src={src}
+      alt={alt}
+      caption={caption}
+      onImageClick={onOpen}
+      className="mx-auto h-auto max-h-[calc(100dvh-10rem)] w-full object-contain"
+      style={aspectRatio}
+      loading={eager ? "eager" : "lazy"}
     >
-      <img
-        key={attempt}
-        src={src}
-        alt={alt}
-        className="mx-auto h-auto max-h-[calc(100dvh-10rem)] w-full object-contain"
-        style={aspectRatio}
-        loading={eager ? "eager" : "lazy"}
-        onError={() => setFailed(true)}
-      />
-    </button>
+      {({ image, unavailable, retry, open }) =>
+        unavailable ? (
+          <div
+            role="status"
+            className="flex min-h-56 w-full flex-col items-center justify-center rounded-xl bg-surface-canvas px-5 py-8 text-center"
+          >
+            <ImageOff aria-hidden="true" className="h-7 w-7 text-text-muted" />
+            <p className="mt-2 text-sm font-medium text-text-primary">
+              {t("reading:pageReader.imageLoadFailed")}
+            </p>
+            <button
+              type="button"
+              onClick={retry}
+              className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
+            >
+              <RotateCcw aria-hidden="true" className="h-4 w-4" />
+              {t("reading:pageReader.tryImageAgain")}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="block w-full overflow-hidden rounded-xl bg-surface-canvas text-start"
+            onClick={open}
+            aria-label={t("reading:pageReader.openPage", {
+              page: formattedPage,
+            })}
+          >
+            {image}
+          </button>
+        )
+      }
+    </OriginalReaderImage>
   );
 }
 
@@ -191,6 +199,7 @@ export function getAdjacentPageAssetUrls(
   densePageIndex: number,
   options: {
     documentRevision?: string;
+    imageDeliveryUrls?: unknown;
     previousSection?: PageReadingPreloadSection | null;
     nextSection?: PageReadingPreloadSection | null;
   } = {},
@@ -201,8 +210,10 @@ export function getAdjacentPageAssetUrls(
     .map((index) => imageBlocks[index]?.image_path || "")
     .filter((path) => path.length > 0)
     .map((path) =>
-      buildContentAssetUrl(articleId, path, {
+      buildContentImageUrl(articleId, path, {
+        kind: "epub",
         documentRevision: options.documentRevision,
+        imageDeliveryUrls: options.imageDeliveryUrls,
       }),
     );
 
@@ -216,15 +227,21 @@ export function getAdjacentPageAssetUrls(
   const nextBoundaryPath = nextImageBlocks[0]?.image_path;
   const boundaryUrls = [
     previousBoundaryPath && options.previousSection
-      ? buildContentAssetUrl(
+      ? buildContentImageUrl(
           options.previousSection.sourceId,
           previousBoundaryPath,
-          { documentRevision: options.previousSection.documentRevision },
+          {
+            kind: "epub",
+            documentRevision: options.previousSection.documentRevision,
+            imageDeliveryUrls: options.previousSection.imageDeliveryUrls,
+          },
         )
       : null,
     nextBoundaryPath && options.nextSection
-      ? buildContentAssetUrl(options.nextSection.sourceId, nextBoundaryPath, {
+      ? buildContentImageUrl(options.nextSection.sourceId, nextBoundaryPath, {
+          kind: "epub",
           documentRevision: options.nextSection.documentRevision,
+          imageDeliveryUrls: options.nextSection.imageDeliveryUrls,
         })
       : null,
   ].filter((url): url is string => Boolean(url));
@@ -313,6 +330,7 @@ const PageReadingRenderer = forwardRef<
     title,
     filename,
     documentRevision,
+    imageDeliveryUrls,
     blocks,
     sections,
     initialPageIndex,
@@ -345,8 +363,25 @@ const PageReadingRenderer = forwardRef<
     () =>
       sections && sections.length > 0
         ? sections
-        : [{ sourceId: articleId, title, filename, blocks, documentRevision }],
-    [articleId, blocks, filename, sections, title, documentRevision],
+        : [
+            {
+              sourceId: articleId,
+              title,
+              filename,
+              blocks,
+              documentRevision,
+              imageDeliveryUrls,
+            },
+          ],
+    [
+      articleId,
+      blocks,
+      filename,
+      sections,
+      title,
+      documentRevision,
+      imageDeliveryUrls,
+    ],
   );
   const imageEntries = useMemo<PageImageEntry[]>(() => {
     let globalDenseIndex = 0;
@@ -451,13 +486,18 @@ const PageReadingRenderer = forwardRef<
         documentRevision:
           activeEntry?.section.documentRevision ?? documentRevision,
         nextSection: nextLoadedSection,
+        imageDeliveryUrls:
+          activeEntry?.section.imageDeliveryUrls ?? imageDeliveryUrls,
       },
     );
-    const preloadedImages = adjacentUrls.map((url) => {
-      const image = new Image();
-      image.src = url;
-      return image;
-    });
+    // Negotiated originals are read only by mounted, visibility-admitted owners.
+    const preloadedImages = adjacentUrls
+      .filter((url) => !isOriginalImageDeliverySource(url))
+      .map((url) => {
+        const image = new Image();
+        image.src = url;
+        return image;
+      });
     return () => {
       preloadedImages.forEach((image) => {
         image.src = "";
@@ -469,6 +509,7 @@ const PageReadingRenderer = forwardRef<
     currentDensePageIndex,
     imageEntries,
     documentRevision,
+    imageDeliveryUrls,
     nextLoadedSection,
     previousLoadedSection,
   ]);
@@ -788,10 +829,14 @@ const PageReadingRenderer = forwardRef<
                 <div className="mb-8 flex flex-col gap-6 md:gap-8">
                   {sectionEntries.map((entry) => {
                     const block = entry.block;
-                    const src = buildContentAssetUrl(
+                    const src = buildContentImageUrl(
                       section.sourceId,
                       block.image_path || "",
-                      { documentRevision: section.documentRevision },
+                      {
+                        kind: "epub",
+                        documentRevision: section.documentRevision,
+                        imageDeliveryUrls: section.imageDeliveryUrls,
+                      },
                     );
                     const pageIndex =
                       block.page_index ?? entry.sectionDenseIndex;
@@ -820,9 +865,8 @@ const PageReadingRenderer = forwardRef<
                           pageIndex={pageIndex}
                           aspectRatio={getImageAspectRatio(block)}
                           eager={entry.globalDenseIndex < 2}
-                          onOpen={() =>
-                            onImageClick(src, block.alt, block.caption)
-                          }
+                          caption={block.caption}
+                          onOpen={onImageClick}
                         />
                         {(block.caption || block.page_index !== undefined) && (
                           <figcaption className="flex flex-wrap items-center justify-between gap-2 px-2 py-2 text-[10px] font-mono uppercase tracking-wider text-text-muted">

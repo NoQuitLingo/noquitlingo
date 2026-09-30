@@ -5,8 +5,11 @@ import {
   CacheReadError,
   createMediaDescriptor,
   createPageImageDescriptor,
+  createOriginalImageDescriptor,
   fetchConditionalImage,
   isManagedCoverDeliveryUrl,
+  isManagedOriginalImageDeliveryUrl,
+  isOriginalImageDeliveryCandidate,
   MEDIA_CACHE_LIMITS,
   PAGE_IMAGE_CACHE_LIMITS,
   type MediaResource,
@@ -23,14 +26,21 @@ export async function createMobileImageResource(
   kind: "covers" | "pages" = "covers",
   version?: string | number,
 ): Promise<MediaResource | null> {
-  const descriptor =
-    kind === "pages"
+  const originalCandidate = isOriginalImageDeliveryCandidate(uri);
+  const managedOriginal =
+    kind === "pages" && isManagedOriginalImageDeliveryUrl(uri, backend);
+  if (originalCandidate && !managedOriginal)
+    throw new CacheReadError("delivery-terminal");
+  const descriptor = managedOriginal
+    ? createOriginalImageDescriptor(uri, backend)
+    : kind === "pages"
       ? createPageImageDescriptor(uri, backend)
       : createMediaDescriptor(uri, backend, version);
   if (!descriptor) return null;
   const managedCover =
     kind === "covers" && isManagedCoverDeliveryUrl(uri, backend);
-  const current = managedCover ? authService.captureRuntimeGuard() : () => true;
+  const managedImage = managedCover || managedOriginal;
+  const current = managedImage ? authService.captureRuntimeGuard() : () => true;
   const key = await digestStringAsync(CryptoDigestAlgorithm.SHA256, descriptor);
   const url = new URL(uri, backend);
   const base = new URL(backend);
@@ -40,7 +50,7 @@ export async function createMobileImageResource(
   if (own) {
     url.searchParams.delete("token");
     url.searchParams.delete("access_token");
-    if (managedCover)
+    if (managedImage)
       for (const parameter of ["local_profile", "local_profile_id", "_auth"])
         url.searchParams.delete(parameter);
   }
@@ -73,7 +83,7 @@ export async function createMobileImageResource(
   };
   return {
     key,
-    ...(kind === "covers"
+    ...(kind === "covers" || managedOriginal
       ? { createTransientFile: createMobileTransientCover }
       : {}),
     fetch: async ({ signal, validators, imageSession }) => {
@@ -84,7 +94,7 @@ export async function createMobileImageResource(
           imageSession,
           limits:
             kind === "pages" ? PAGE_IMAGE_CACHE_LIMITS : MEDIA_CACHE_LIMITS,
-          ...(managedCover
+          ...(managedImage
             ? {
                 delivery: {
                   url: url.href,

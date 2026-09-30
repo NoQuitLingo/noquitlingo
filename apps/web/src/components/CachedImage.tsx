@@ -120,9 +120,8 @@ export default function CachedImage({
         if (!model.actions.failed()) {
           settled.current?.();
           unavailable.current?.();
-          // A negotiated cover's owner already exhausted or refused recovery.
-          // Do not turn decode failure into a parent-selected provider read.
-          if (!model.managedCover) onError?.(event);
+          // Negotiated images must not turn decode failure into a parent read.
+          if (!model.managedImage) onError?.(event);
         }
       }}
     />

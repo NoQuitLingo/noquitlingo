@@ -340,6 +340,131 @@ describe("Reading content representation", () => {
     );
     expect(core.metadata.filename).toBeUndefined();
   });
+  it("keeps only advertised original hints for this EPUB's image blocks and core revision", async () => {
+    const raw = bundle();
+    const url = `/api/content/delivery/image/42/images/${"c".repeat(64)}?revision=${raw.core_revision}`;
+    const input = {
+      ...raw,
+      blocks: [
+        {
+          type: "image",
+          image_path: "Images/current.jpg",
+          block_id: "image-1",
+          page_index: 0,
+        },
+        {
+          type: "paragraph",
+          image_path: "Images/not-an-image.jpg",
+          text: "Text",
+        },
+        { type: "image", image_path: "Images/large.jpg" },
+      ],
+      metadata: {
+        ...raw.metadata,
+        image_delivery_urls: {
+          "Images/current.jpg": url,
+          "Images/not-an-image.jpg": url,
+          "Images/archived.jpg": url,
+          "Images/large.jpg": `${url}&provider=private`,
+        },
+      },
+    };
+    const core = projectReadingCore(input, options);
+    expect(core.metadata.image_delivery_urls).toEqual({
+      "Images/current.jpg": url,
+    });
+    expect(core.blocks[0]).toMatchObject({
+      block_id: "image-1",
+      image_path: "Images/current.jpg",
+      page_index: 0,
+    });
+    expect(core.blocks[2].image_path).toBe("Images/large.jpg");
+    const resource = readingCoreResource(
+      async () => Response.json(input),
+      options,
+    );
+    const key = createCacheKey(resource);
+    expect(resource.validate(core)).toBe(true);
+    expect(
+      (
+        await resource.fetch({
+          signal: new AbortController().signal,
+          validators: {},
+        })
+      ).status,
+    ).toBe("modified");
+    expect(createCacheKey(resource)).toBe(key);
+    expect(key).toBe(createCacheKey(readingCoreResource(vi.fn(), options)));
+    expect(resource.representation).toBe("reading-core-v1");
+    expect(JSON.stringify(core)).not.toMatch(/archived|provider/);
+  });
+
+  it("preserves byte-identical old Reading projections when hints are absent, malformed, or unsupported", () => {
+    const raw = bundle();
+    const legacy = JSON.stringify(projectReadingCore(raw, options));
+    for (const image_delivery_urls of [
+      undefined,
+      null,
+      [],
+      "private",
+      {},
+      { "Images/archive.jpg": "/api/content/delivery/image/42/pages/0" },
+    ]) {
+      expect(
+        JSON.stringify(
+          projectReadingCore(
+            { ...raw, metadata: { ...raw.metadata, image_delivery_urls } },
+            options,
+          ),
+        ),
+      ).toBe(legacy);
+    }
+    const input = {
+      ...raw,
+      blocks: [{ type: "image", image_path: "Images/current.jpg" }],
+    };
+    const projected = projectReadingCore(input, options);
+    const resource = readingCoreResource(vi.fn(), options);
+    for (const url of [
+      `/api/content/delivery/image/42/images/${"c".repeat(64)}?revision=${"d".repeat(64)}`,
+      `/api/content/delivery/image/42/images/${"c".repeat(64)}?revision=${raw.core_revision}&token=private`,
+      "https://provider.test/private?sig=secret",
+    ]) {
+      const metadata = {
+        ...input.metadata,
+        image_delivery_urls: { "Images/current.jpg": url },
+      };
+      expect(projectReadingCore({ ...input, metadata }, options)).toEqual(
+        projected,
+      );
+      expect(
+        resource.validate({
+          ...projected,
+          metadata: {
+            ...projected.metadata,
+            image_delivery_urls: metadata.image_delivery_urls,
+          },
+        }),
+      ).toBe(false);
+    }
+    const plain = {
+      ...input,
+      source_type: "plain_text",
+      requested_source_id: "plain_text:book:0",
+      id: "plain_text:book:0",
+      metadata: {
+        ...input.metadata,
+        image_delivery_urls: {
+          "Images/current.jpg": `/api/content/delivery/image/42/images/${"c".repeat(64)}?revision=${raw.core_revision}`,
+        },
+      },
+    };
+    expect(
+      projectReadingCore(plain, { ...options, sourceId: "plain_text:book:0" })
+        .metadata,
+    ).not.toHaveProperty("image_delivery_urls");
+  });
+
   it("keeps request variants separate and omits the redundant flat sentences in blocks-only mode", () => {
     const without = { ...options, includeSentences: false };
     const core = projectReadingCore(bundle(), without);

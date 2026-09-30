@@ -54,6 +54,7 @@ class ManifestSpans:
     opf_dir: str
     articles: JsonSpan
     article_count: int
+    images: JsonSpan
 
 
 def validate_manifest(index: CanonicalFragmentIndex) -> ManifestSpans:
@@ -113,6 +114,7 @@ def validate_manifest(index: CanonicalFragmentIndex) -> ManifestSpans:
             header.opf_dir,
             arrays["articles"],
             index.child_count(arrays["articles"]),
+            arrays["images"],
         )
     except ValidationError:
         raise _invalid() from None

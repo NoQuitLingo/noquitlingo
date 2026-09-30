@@ -146,6 +146,10 @@ def _run_managed_content_browser(tmp_path: Path, spec_name: str):
             DICTIONARY_QUERY_MODE="local",
             DICTIONARY_ARTIFACTS_DIR=str(tmp_path / "dictionary-artifacts"),
         )
+    if spec_name == "original-image-managed-live-backend.spec.ts":
+        # Independent deterministic prose/image fixture and pass-through storage
+        # observation only; do not change existing journeys or provider controls.
+        env["LUMORALINGO_MANAGED_ORIGINAL_IMAGES"] = "1"
     with (tmp_path / "backend.log").open("w", encoding="utf-8") as log:
         server = subprocess.Popen(
             [
@@ -250,4 +254,10 @@ def test_managed_avatar_picker_private_bytes_replacement_and_account_retirement(
 def test_managed_generated_image_reader_shared_cache_and_revoked_access(tmp_path):
     _run_managed_content_browser(
         tmp_path, "generated-image-managed-live-backend.spec.ts"
+    )
+
+
+def test_managed_original_image_reader_private_bytes_and_withdrawal(tmp_path):
+    _run_managed_content_browser(
+        tmp_path, "original-image-managed-live-backend.spec.ts"
     )

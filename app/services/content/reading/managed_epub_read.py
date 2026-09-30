@@ -43,6 +43,7 @@ from app.services.content_providers.epub.delivery_manifest import (
     EpubDeliveryManifest,
     article_descriptor,
 )
+from app.services.content_providers.epub.image_projection import project_image_urls
 from app.services.content_providers.epub_provider import EpubLoadResult, EpubProvider
 from app.services.core.managed_files import ManagedFiles
 from app.services.core.managed_storage import StorageError
@@ -235,6 +236,11 @@ def _project(read, directory_bytes, package_bytes, article_bytes):
         )
         if result.id != read.source_id:
             raise ValueError("Unit identity changed")
+        image_urls = project_image_urls(
+            directory, result.blocks, item_id=read.chapter.item_id
+        )
+        if image_urls:
+            result.metadata["image_delivery_urls"] = image_urls
         return result
     except (
         ValidationError,

@@ -6,6 +6,7 @@ import {
   test,
   type APIRequestContext,
   type Page,
+  type Response,
 } from "@playwright/test";
 import { enableBetaFeatures } from "./helpers/apiMock";
 import { removeLibraryEntryThroughUi } from "./helpers/libraryRemoval";
@@ -52,6 +53,7 @@ type ComicBundle = {
     document_revision: string;
     page_count: number;
     page_refs: Array<{ index: number; asset_path: string }>;
+    image_delivery_urls?: Record<string, string>;
   };
 };
 type QualifiedComic = {
@@ -107,7 +109,10 @@ function observe(page: Page) {
         "/api/content/bundle",
         "/api/content/progress",
         "/api/content/progress/sync",
-      ].includes(pathname)
+      ].includes(pathname) ||
+      /^\/api\/content\/delivery\/image\/[1-9][0-9]*\/pages\/[0-9]+$/.test(
+        pathname,
+      )
     ) {
       // Capture only public identity/status, never query tokens or binary bodies.
       const read: (typeof evidence.contentReads)[number] = {
@@ -116,8 +121,13 @@ function observe(page: Page) {
         status: response.status(),
         resourceType: response.request().resourceType(),
         sourceId: url.searchParams.get("source_id"),
-        assetPath: url.searchParams.get("path"),
-        revision: url.searchParams.get("document_revision"),
+        assetPath:
+          url.searchParams.get("path") ??
+          /\/pages\/[0-9]+$/.exec(pathname)?.[0].slice(1) ??
+          null,
+        revision:
+          url.searchParams.get("document_revision") ??
+          url.searchParams.get("revision"),
       };
       evidence.contentReads.push(read);
       if (response.status() >= 400) {
@@ -326,6 +336,16 @@ async function readComic(
   expect(units.units).toHaveLength(1);
   const sourceId = units.units[0].source_id;
   expect(sourceId).toEqual(expect.any(String));
+  const imageResponses: Response[] = [];
+  const observeImage = (response: Response) => {
+    if (
+      new URL(response.url()).pathname.startsWith(
+        `/api/content/delivery/image/${upload.source_item_id}/pages/`,
+      )
+    )
+      imageResponses.push(response);
+  };
+  page.on("response", observeImage);
   const [loaded, progress] = await Promise.all([
     page.waitForResponse((response) => {
       const url = new URL(response.url());
@@ -350,6 +370,19 @@ async function readComic(
   expect(bundle.metadata.document_revision).toMatch(/^sha256:[a-f0-9]{64}$/);
   expect(bundle.metadata.page_count).toBe(2);
   expect(bundle.metadata.page_refs.map((ref) => ref.index)).toEqual([0, 1]);
+  const hints = bundle.metadata.image_delivery_urls;
+  expect(Object.keys(hints ?? {})).toEqual(["pages/0", "pages/1"]);
+  for (const ref of bundle.metadata.page_refs) {
+    const url = new URL(hints![ref.asset_path], page.url());
+    expect(url.origin === new URL(page.url()).origin).toBe(true);
+    expect(url.pathname).toBe(
+      `/api/content/delivery/image/${upload.source_item_id}/${ref.asset_path}`,
+    );
+    expect([...url.searchParams.keys()]).toEqual(["revision"]);
+    expect(url.searchParams.get("revision")).toBe(
+      bundle.metadata.document_revision,
+    );
+  }
   // A false progress denial intentionally retires the protected reader. Valid
   // managed content must not depend on an archive in the old scanned library.
   expect(progress.status()).toBe(200);
@@ -410,18 +443,30 @@ async function readComic(
         { timeout: 15_000 },
       )
       .toEqual({ complete: true, ...dimensions });
-    const imageUrl = new URL(
-      await image.evaluate(
-        (element) => (element as HTMLImageElement).currentSrc,
-      ),
+    const presented = await image.evaluate(
+      (element) => (element as HTMLImageElement).currentSrc,
     );
-    expect(imageUrl.pathname).toBe("/api/content/asset");
-    expect(imageUrl.searchParams.get("source_id")).toBe(sourceId);
-    expect(imageUrl.searchParams.get("document_revision")).toBe(
-      bundle.metadata.document_revision,
+    expect(presented.startsWith("blob:")).toBe(true);
+    const selected = new URL(
+      hints![bundle.metadata.page_refs[index].asset_path],
+      page.url(),
     );
-    expect(imageUrl.searchParams.get("path")).toBe(
-      bundle.metadata.page_refs[index].asset_path,
+    const reads = imageResponses.filter(
+      (response) => response.url() === selected.href,
+    );
+    expect(reads).toHaveLength(1);
+    const read = reads[0];
+    expect(read.status()).toBe(200);
+    expect(read.request().resourceType()).toBe("fetch");
+    expect(read.request().headers()["x-lumora-accept-delivery"]).toBe("v1");
+    expect(
+      Boolean(read.request().headers().authorization?.startsWith("Bearer ")),
+    ).toBe(true);
+    expect(read.headers()["cache-control"]).toBe("private, no-store");
+    expect(read.headers()["content-type"]).toMatch(/^image\/(png|jpeg|webp)/);
+    expect(Number(read.headers()["content-length"])).toBeGreaterThan(0);
+    expect(Number(read.headers()["content-length"])).toBeLessThanOrEqual(
+      2 * 1024 * 1024,
     );
   }
   await page
@@ -429,6 +474,7 @@ async function readComic(
     .getByRole("button", { name: "Back", exact: true })
     .click();
   await expect(page).toHaveURL(/\/comic$/);
+  page.off("response", observeImage);
   return bundle;
 }
 
@@ -546,6 +592,28 @@ test("real Comic destination choice, shelf refresh, image reader and private wit
           // Small display-page responses are no-store and need not have an ETag.
           validator: "*",
         }));
+        // Keep legacy raw-route checks and independently qualify the new exact
+        // original lane, including matching validators after the browser warmed it.
+        for (const url of Object.values(bundle.metadata.image_delivery_urls!)) {
+          const head = await check(
+            "Alice warm original",
+            "HEAD",
+            url,
+            alice.headers,
+            200,
+          );
+          const validator = head.headers().etag;
+          expect(validator).toBeTruthy();
+          expect(head.headers()["cache-control"]).toBe("private, no-store");
+          await check(
+            "Alice matching original validator",
+            "GET",
+            url,
+            { ...alice.headers, "If-None-Match": validator },
+            304,
+          );
+          assets.push({ url, validator });
+        }
         // The actual catalog supplies the cover path. Its prepared immutable
         // derivative supports a real matching ETag/304, unlike display pages.
         expect(item.catalog.thumbnail_url).toBeTruthy();

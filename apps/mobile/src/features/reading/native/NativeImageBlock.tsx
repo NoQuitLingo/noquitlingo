@@ -1,5 +1,10 @@
 import React from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Modal, Pressable, Text, View } from "react-native";
+import { Image as ExpoImage } from "expo-image";
+import { focusManager } from "@tanstack/react-query";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { isOriginalImageDeliveryCandidate } from "@lumoralingo/shared/client-cache";
+import { useMobileCachedImage } from "../../../hooks/useMobileCachedImage";
 import type { NativeImageNode } from "./types";
 
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
@@ -44,14 +49,117 @@ interface NativeImageBlockProps {
   onPressImage?: (imageUrl: string, alt?: string, caption?: string) => void;
 }
 
-export function NativeImageBlock({
+export function NativeImageBlock(props: NativeImageBlockProps) {
+  return isOriginalImageDeliveryCandidate(props.imageUrl) ? (
+    <NativeOriginalImageBlock key={props.imageUrl} {...props} />
+  ) : (
+    <NativeImageBlockContent {...props} />
+  );
+}
+
+/** The inline image, dimension probe and enlarged preview share one lease.
+ * Never hand an encoded URI to the route's legacy lightbox: it cannot be revoked
+ * after account/access withdrawal or when the virtualized row is retired. */
+function NativeOriginalImageBlock(props: NativeImageBlockProps) {
+  const model = useMobileCachedImage(props.imageUrl, undefined, "pages", false);
+  const { t } = useI18n();
+  const themedStyles = useThemedStyles(styles);
+  const focused = React.useSyncExternalStore(focusManager.subscribe, () =>
+    focusManager.isFocused(),
+  );
+  const identity = JSON.stringify([model.admission, props.imageUrl]);
+  const [previewIdentity, setPreviewIdentity] = React.useState<string | null>(
+    null,
+  );
+  const uri = focused ? model.data.uri : null;
+  React.useEffect(
+    () =>
+      focusManager.subscribe(() => {
+        // Observe every transition, including a background/foreground batch.
+        if (!focusManager.isFocused()) setPreviewIdentity(null);
+      }),
+    [],
+  );
+  React.useLayoutEffect(() => {
+    if (!uri) setPreviewIdentity(null);
+  }, [uri]);
+  return (
+    <>
+      <NativeImageBlockContent
+        {...props}
+        imageUrl={uri ?? ""}
+        managed
+        onError={model.actions.failed}
+        onPressImage={
+          uri && props.onPressImage
+            ? () => setPreviewIdentity(identity)
+            : undefined
+        }
+      />
+      {model.data.status === "denied" || model.data.status === "unavailable" ? (
+        <View style={themedStyles.failure} accessibilityLiveRegion="polite">
+          <Text style={themedStyles.failureText}>
+            {t("reading:pageReader.imageLoadFailed")}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void model.actions.retry()}
+            style={themedStyles.retry}
+          >
+            <Text style={themedStyles.failureText}>
+              {t("reading:pageReader.tryImageAgain")}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {uri && previewIdentity === identity ? (
+        <Modal
+          transparent
+          visible
+          animationType="none"
+          onRequestClose={() => setPreviewIdentity(null)}
+        >
+          <View accessibilityViewIsModal style={themedStyles.preview}>
+            <ExpoImage
+              testID="original-image-preview"
+              source={{ uri }}
+              accessibilityLabel={props.node.alt}
+              contentFit="contain"
+              cachePolicy="none"
+              recyclingKey={identity}
+              style={themedStyles.previewImage}
+              onError={model.actions.failed}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("reading:actions.closeImagePreview")}
+              onPress={() => setPreviewIdentity(null)}
+              style={themedStyles.previewClose}
+            >
+              <Text style={themedStyles.previewText}>×</Text>
+            </Pressable>
+            {props.node.caption ? (
+              <Text style={themedStyles.previewCaption}>
+                {props.node.caption}
+              </Text>
+            ) : null}
+          </View>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+function NativeImageBlockContent({
   node,
   imageUrl,
   fallbackAspectRatio,
   resolveMissingDimensions = true,
   presentation = "prose",
   onPressImage,
-}: NativeImageBlockProps) {
+  managed = false,
+  onError,
+}: NativeImageBlockProps & { managed?: boolean; onError?: () => void }) {
   const themedStyles = useThemedStyles(styles);
   const metadataDimensions = React.useMemo(
     () => toValidDimensions(node.imageWidth, node.imageHeight),
@@ -112,11 +220,23 @@ export function NativeImageBlock({
           preserveIntrinsicWidth ? { width: dimensions.width } : null,
         ]}
       >
-        <Image
-          source={{ uri: imageUrl }}
-          accessibilityLabel={node.alt}
-          style={[themedStyles.image, { aspectRatio }]}
-        />
+        {managed ? (
+          <ExpoImage
+            testID={`original-image-${node.blockIndex}`}
+            source={imageUrl ? { uri: imageUrl } : null}
+            accessibilityLabel={node.alt}
+            contentFit="contain"
+            cachePolicy="none"
+            onError={onError}
+            style={[themedStyles.image, { aspectRatio }]}
+          />
+        ) : (
+          <Image
+            source={{ uri: imageUrl }}
+            accessibilityLabel={node.alt}
+            style={[themedStyles.image, { aspectRatio }]}
+          />
+        )}
         {node.caption ? (
           <Text style={themedStyles.caption}>{node.caption}</Text>
         ) : null}
@@ -145,6 +265,45 @@ const styles = createThemedStyles(({ colors }) => ({
   image: {
     width: "100%",
     backgroundColor: colors.border.subtle,
+  },
+  failure: {
+    paddingHorizontal: 20,
+    paddingBottom: 14,
+  },
+  failureText: {
+    color: colors.text.secondary,
+  },
+  retry: {
+    minHeight: 44,
+    justifyContent: "center",
+  },
+  preview: {
+    flex: 1,
+    backgroundColor: colors.overlay.scrim,
+  },
+  previewImage: {
+    flex: 1,
+    width: "100%",
+  },
+  previewClose: {
+    position: "absolute",
+    top: 48,
+    end: 24,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.overlay.scrim,
+  },
+  previewText: {
+    color: colors.text.inverse,
+    fontSize: 28,
+  },
+  previewCaption: {
+    color: colors.text.inverse,
+    padding: 20,
+    paddingBottom: 40,
+    textAlign: "center",
   },
   caption: {
     paddingHorizontal: 12,

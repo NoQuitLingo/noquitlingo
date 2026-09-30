@@ -5,6 +5,8 @@ import { useMediaReadModel } from "@lumoralingo/shared";
 import {
   createMediaDescriptor,
   isManagedCoverDeliveryUrl,
+  isManagedOriginalImageDeliveryUrl,
+  isOriginalImageDeliveryCandidate,
 } from "@lumoralingo/shared/client-cache";
 import {
   getMobileMediaCache,
@@ -24,10 +26,14 @@ export function useMobileCachedImage(
     kind === "pages" ? getMobilePageImageCache() : getMobileMediaCache();
   const managedCover =
     kind === "covers" && isManagedCoverDeliveryUrl(uri, backend);
+  const managedOriginal =
+    kind === "pages" && isManagedOriginalImageDeliveryUrl(uri, backend);
+  // Even malformed/foreign delivery attempts must never reach a native URL sink.
+  const managedImage = managedCover || isOriginalImageDeliveryCandidate(uri);
   const model = useMediaReadModel({
     cache,
     identity: JSON.stringify([kind, uri, backend, version ?? null]),
-    fallbackUri: allowOnlineFallback && !managedCover ? uri : null,
+    fallbackUri: allowOnlineFallback && !managedImage ? uri : null,
     cacheOnly,
     warmKey:
       kind === "covers" ? createMediaDescriptor(uri, backend, version) : null,
@@ -57,5 +63,11 @@ export function useMobileCachedImage(
       online();
     };
   }, [cacheOnly]);
-  return { ...model, scope: cache.getScope(), managedCover };
+  return {
+    ...model,
+    scope: cache.getScope(),
+    admission: cache.getAdmission(),
+    managedCover,
+    managedOriginal,
+  };
 }

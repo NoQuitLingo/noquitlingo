@@ -1,6 +1,7 @@
 import type { components } from "@lumoralingo/api";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { CacheReadError } from "../errors";
+import { projectOriginalImageDeliveryUrls } from "../media/originalImageDelivery";
 import type { CacheResource } from "../types";
 import type { ReadingNavigationIntent } from "../readingNavigationIntent";
 import { cacheSafeResourceUrl, type NavigationRequest } from "./navigation";
@@ -276,6 +277,19 @@ export function projectReadingCore(
     metadata: metadata(raw.metadata),
   };
   if (type === "epub" && result.metadata.artifact_key !== revision) invalid();
+  if (type === "epub") {
+    const hints = projectOriginalImageDeliveryUrls(
+      object(raw.metadata).image_delivery_urls,
+      {
+        kind: "epub",
+        revision,
+        referencedPaths: result.blocks.flatMap((entry) =>
+          entry.type === "image" && entry.image_path ? [entry.image_path] : [],
+        ),
+      },
+    );
+    if (hints) result.metadata.image_delivery_urls = hints;
+  }
   if (options.includeSentences) {
     result.sentences = array(raw.sentences).map((value, index) => {
       const item = object(value);

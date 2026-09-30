@@ -130,6 +130,46 @@ afterEach(() => {
 });
 
 describe("Web continuous Reading core cache", () => {
+  it("keeps sparse original-image hints on adjacent sections without acquiring image bytes", async () => {
+    fixture.request.mockImplementation(async (path: string) => {
+      const index = Number(
+        new URL(path, "https://reader.test").searchParams
+          .get("source_id")!
+          .split(":")
+          .at(-1),
+      );
+      const value = core(index);
+      return Response.json({
+        ...value,
+        metadata: {
+          ...value.metadata,
+          image_delivery_urls: {
+            [`Images/${index}.png`]: `/api/content/delivery/image/42/images/${"b".repeat(64)}?revision=${revision}`,
+            "Images/unreferenced.png": `/api/content/delivery/image/42/images/${"c".repeat(64)}?revision=${revision}`,
+          },
+        },
+      });
+    });
+    const view = mount();
+    await waitFor(() =>
+      expect(view.result.current.cached[id(2)]).toBeDefined(),
+    );
+    expect(view.result.current.cached[id(2)].imageDeliveryUrls).toEqual({
+      "Images/2.png": `/api/content/delivery/image/42/images/${"b".repeat(64)}?revision=${revision}`,
+    });
+    expect(
+      fixture.request.mock.calls.every(([path]) =>
+        path.startsWith("/api/content/reading/core?"),
+      ),
+    ).toBe(true);
+    await act(async () => {
+      await view.result.current.loadAdjacent("next");
+    });
+    expect(view.result.current.sections[1].imageDeliveryUrls).toEqual(
+      view.result.current.cached[id(2)].imageDeliveryUrls,
+    );
+  });
+
   it("stages a persisted section before held validation and coalesces a click with prefetch", async () => {
     clockOffset = -CLIENT_CACHE_LIMITS.domains["reading-core"].freshMs - 60_000;
     await seed(0);

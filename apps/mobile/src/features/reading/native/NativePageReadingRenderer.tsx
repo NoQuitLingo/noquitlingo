@@ -13,6 +13,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { isOriginalImageDeliveryCandidate } from "@lumoralingo/shared/client-cache";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { rgbaToken } from "../../../styles";
 import { LegendList, type LegendListRef } from "./LegendListAdapter";
@@ -81,6 +82,7 @@ interface NativePageReadingRendererProps {
   baseUrl?: string;
   accessToken?: string;
   documentRevision?: string;
+  imageDeliveryUrls?: unknown;
   previousSection?: PageReadingSectionLink | null;
   nextSection?: PageReadingSectionLink | null;
   onNavigateToSection?: (sourceId: string) => void | Promise<void>;
@@ -235,6 +237,7 @@ export const NativePageReadingRenderer = forwardRef<
     baseUrl = "",
     accessToken,
     documentRevision,
+    imageDeliveryUrls,
     previousSection,
     nextSection,
     onNavigateToSection,
@@ -636,8 +639,11 @@ export const NativePageReadingRenderer = forwardRef<
         assetPath: imagePath,
         accessToken,
         documentRevision,
+        imageDeliveryUrls,
       });
-      if (imageUrl) {
+      // Managed originals are no-store: native prefetch would consume JSON and
+      // a detached shared prefetch could not retain these display-only bytes.
+      if (imageUrl && !isOriginalImageDeliveryCandidate(imageUrl)) {
         Image.prefetch?.(imageUrl);
       }
     });
@@ -648,6 +654,7 @@ export const NativePageReadingRenderer = forwardRef<
     imagePages,
     sourceId,
     documentRevision,
+    imageDeliveryUrls,
   ]);
 
   const publishDensePageIndex = useCallback(
@@ -885,6 +892,7 @@ export const NativePageReadingRenderer = forwardRef<
         assetPath: item.imagePath,
         accessToken,
         documentRevision,
+        imageDeliveryUrls,
       });
 
       return (
@@ -903,6 +911,7 @@ export const NativePageReadingRenderer = forwardRef<
     [
       accessToken,
       documentRevision,
+      imageDeliveryUrls,
       baseUrl,
       continuationStatus,
       nextSection,

@@ -1,3 +1,5 @@
+import { projectOriginalImageDeliveryUrls } from "@lumoralingo/shared/client-cache";
+
 const isAbsoluteUrl = (value: string): boolean =>
   /^[a-z][a-z\d+.-]*:\/\//i.test(value);
 
@@ -39,17 +41,26 @@ export const buildReadingAssetUrl = ({
   assetPath,
   accessToken,
   documentRevision,
+  imageDeliveryUrls,
 }: {
   baseUrl: string;
   sourceId?: string | null;
   assetPath?: string | null;
   accessToken?: string | null;
   documentRevision?: string | null;
+  imageDeliveryUrls?: unknown;
 }): string => {
   const trimmedPath = (assetPath || "").trim();
   if (!trimmedPath) {
     return "";
   }
+
+  const deliveryUrl = projectOriginalImageDeliveryUrls(imageDeliveryUrls, {
+    kind: "epub",
+    revision: documentRevision,
+    referencedPaths: [trimmedPath],
+  })?.[trimmedPath];
+  if (deliveryUrl) return deliveryUrl;
 
   if (isAbsoluteUrl(trimmedPath)) {
     return appendAssetToken(trimmedPath, accessToken);

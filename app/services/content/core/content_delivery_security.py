@@ -26,6 +26,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.models.content.content_delivery_schemas import ORIGINAL_IMAGE_VARIANT_PATTERN
+
 if TYPE_CHECKING:
     from app.config import Settings
 
@@ -134,9 +136,9 @@ class DeliveryCapabilityClaims(BaseModel):
     audience: str = Field(min_length=1, max_length=266)
     user_id: int = Field(gt=0)
     token_version: int = Field(ge=0)
-    kind: Literal["book-cover", "pdf-document"]
+    kind: Literal["book-cover", "pdf-document", "original-image"]
     item_id: int = Field(gt=0)
-    variant: Literal["cover-thumb", "cover-large", "document"]
+    variant: str = Field(min_length=1, max_length=71)
     revision: str = Field(min_length=1, max_length=200)
     validator: str = Field(min_length=64, max_length=64)
     issued_at: int = Field(ge=0)
@@ -163,7 +165,14 @@ class DeliveryCapabilityClaims(BaseModel):
 
     @model_validator(mode="after")
     def validate_scope_and_interval(self) -> Self:
-        if (self.kind == "pdf-document") != (self.variant == "document"):
+        valid_variant = (
+            self.variant in {"cover-thumb", "cover-large"}
+            if self.kind == "book-cover"
+            else self.variant == "document"
+            if self.kind == "pdf-document"
+            else re.fullmatch(ORIGINAL_IMAGE_VARIANT_PATTERN, self.variant) is not None
+        )
+        if not valid_variant:
             raise ValueError("Invalid delivery representation")
         if not 0 < self.expires_at - self.issued_at <= _CAPABILITY_LIFETIME:
             raise ValueError("Invalid capability interval")
@@ -302,9 +311,9 @@ class DeliverySecurity:
         user_id: int,
         token_version: int,
         token_expires_at: int,
-        kind: Literal["book-cover", "pdf-document"],
+        kind: Literal["book-cover", "pdf-document", "original-image"],
         item_id: int,
-        variant: Literal["cover-thumb", "cover-large", "document"],
+        variant: str,
         revision: str,
         validator: str,
         now: int | None = None,

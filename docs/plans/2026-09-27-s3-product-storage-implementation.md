@@ -471,9 +471,10 @@ supports prepared book covers and whole PDF server routes. Public descriptors
 contain only provider-neutral routes and an explicitly requested, short-lived
 capability; the internal authority requires a separate deployment credential and
 rechecks the original account epoch, current permission and exact representation
-on every GET/HEAD/conditional request. Only qualified whole prepared covers on B2
-are currently eligible; PDF, local/other providers and existing chapter/member/
-audio owners remain server-routed. Shared pure HTTP planning prevents conditional
+on every GET/HEAD/conditional request. This initial checkpoint admitted only
+qualified whole prepared covers on B2; the bounded original-image extension is
+recorded below. PDF, local/other providers and chapter/audio owners remain
+server-routed. Shared pure HTTP planning prevents conditional
 and Range drift, signed source requests stay service-only, and server fallback
 independently requires current session auth plus the original validator. Disabled
 configuration is provider-free; bounded credential overlap and backend-only
@@ -540,8 +541,85 @@ real-backend Chromium journey passed: actual picker/import, decoded 320×480 Blo
 exactly one negotiated browser GET, and 64 GET/HEAD/conditional/access/withdrawal
 probes against SQLite/local storage. A frozen Mac portable backend gate on
 `91f07543f` passed 9,294 cases with 1,639 skips; that gate does not supply
-PostgreSQL coverage. This is not a live edge journey. Live CF, native and Electron
+PostgreSQL coverage. A separate frozen Ubuntu/PostgreSQL full gate on the same
+commit passed 10,886 cases with 62 skips and no failures/errors. Its passing image
+race cases do not independently explain the earlier intermittent publication
+failure. This is not a live edge journey. Live CF, native and Electron
 qualification remain open, not implied by these results.
+
+**Bounded original-image slice implemented, combined qualification in progress:**
+EPUB/Comic now project sparse, revision-bound image hints from their exact imported
+maps and actual numeric SourceItem identity. Existing block paths/page identities
+remain unchanged. Prepared EPUB projection builds a request-owned disk alias index
+instead of hydrating the complete image map. JPEG/PNG/WebP images advertise the
+new lane only when transferred and decoded bytes each fit 2 MiB; larger and other
+valid images retain the original server asset path, not a failed-small-lane retry.
+The stable authenticated original GET negotiates in one request. It preserves
+exact bytes, live GET/HEAD/304 admission and the existing whole-image versus ZIP
+Range policy, without the optional Comic optimizer or source hydration.
+
+The separate Worker commit `9781180` adds whole-original and exact ZIP-member
+profiles without changing the prepared-cover wire. Pinned pako 3.0.2 uses bounded
+synchronous callbacks, strict EOF/input/output/CRC checks, task-boundary cancellation
+and explicit codec cleanup under the existing four-fill owner. Whole originals
+require SHA; archive ranges do not claim a whole-source hash. Original trailing
+bytes are retained while prepared-cover RIFF validation remains strict. The stable
+local gate passed 96 operator and 285 workerd tests, typechecking and both dry
+builds. No deployment or live B2/Cloudflare acceptance is implied.
+
+Shared transport binds advertised revision/variant identity, excludes negotiated
+URLs from raw/native fallback, and separates original cache identity from covers
+and optimized pages. Web/Mobile measurement and previews use the same owned
+Blob/data-URI leases as visible images. Focused source checks passed: 476 grouped
+backend authority/HTTP cases, 232 projection/prepared-reader cases, the full shared
+suite (1,736 cases), Web DOM/unit and Mobile hook/native-component groups. The
+complete `pnpm test:ci` gate passed all 16 tasks. A frozen focused Ubuntu gate with
+exactly the original-image overlays passed 771 cases, including 203 PostgreSQL
+cases, without failures or skips. Real Comic and Reading browser journeys now
+pass. Reading checks exact PNG/JPEG bytes, decoded Blob reuse for preview, the
+unadvertised 2.36 MiB PNG's raw route and 64 private HTTP/access/withdrawal probes;
+HEAD/304/denials open no provider body. Its fixture now separates archive and
+reader-relative paths and awaits the actual image responses, not unrelated global
+API idleness. An earlier isolated PNG 503 reached the member-response owner but
+its underlying cause is still unproven; passing later reads do not close that
+runtime qualification gap. Bounded safe failure evidence is retained by the
+fixture. Native/Electron and live enable/disable/revocation remain separate
+release gates; this is not completion of chapter/PDF edge delivery.
+
+**Next chapter-core slice — implementation boundary (not yet connected):**
+
+- Use one `packed-gzip-chapter-core-v1` representation over the existing exact
+  chapter member. Keep `ReadingCoreResponse`, parser/learning identities and the
+  file-backed large/server lane unchanged. Do not publish separate chapter copies.
+- A separately prepared `epub-core-context-v1` contains the artifact/source-item
+  identity, bounded article descriptors, the existing Python-projected TOC and
+  resolved image aliases. Cache context by deployment/publication/item, exact
+  directory/package identities and projection version, not account or signatures.
+  Do not send this content in every authority response or port TOC resolution to
+  JavaScript. Requested aliases, filename, selected chapter and sentence variant
+  remain explicit output-varying admission inputs, not user overlays.
+- Start qualification with the ordinary lane's 1 MiB summed decoded input bound,
+  1 MiB selected compressed member, 256 KiB completed context, 4 MiB completed core,
+  depth 32 and 32,768 JSON tokens. These limits select edge eligibility; oversized
+  or valid unqualified values keep the full authorized server reader. Bound JSON
+  structure before hydrating models. Distinguish valid lane refusal from corrupted
+  bytes or mismatched identities, which must never invite fallback.
+- Keep one chapter fill within the existing four-fill owner. Decode exactly one
+  gzip member with bounded raw-inflate output, header/trailer integrity, complete
+  input consumption and the recorded decoded SHA. Drain all codec/digest work
+  before releasing ownership. Do not let concatenated-gzip convenience decoding
+  consume the adjacent chapter or create a second warming chain.
+- Negotiate on the existing admitted core request. Service-authenticated context
+  reads re-admit and recheck after byte work; retain the exact post-work admission
+  fence before completed chapter output. Personal state remains on Reading state.
+  Completed-body validators describe actual serialized output, not a descriptor
+  fingerprint. Cross-runtime JSON structural parity does not imply byte-identical
+  serialization or interchangeable body hashes.
+- The client keeps the existing content-cache identity and one-shot navigation
+  owner. External requests omit backend credentials. Renewal and the single
+  independently authorized server fallback cannot replay foreground intent or
+  splice response bodies. Worker batching, live provider cost/CPU and cross-client
+  qualification remain subsequent gates, not evidence supplied by codec/goldens.
 
 - [ ] Define the versioned authority/read-descriptor and immutable projection-context schemas in backend-owned models. Resolve live permission, exact publication, resource/variant and bounds in short DB phases. Keep large immutable TOC/context outside each permission response and personal state outside all shared projections. Reject missing/mismatched format or representation versions safely.
 - [ ] Add service-authenticated authority/context routes over domain services, not router-to-router orchestration. Issue resource/revision/account-bound live delivery capabilities through the admitted application runtime; verify their scope and current permission on each content request. Separate capability renewal from access checks. Provider credentials, locations and signed S3 reads stay out of public DTOs/logs. Only a deliberately requested live application capability may appear in its public response; logs must redact that capability too.

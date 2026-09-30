@@ -6,6 +6,7 @@ from app.models.content.content_schemas import (
     ContentBundle,
     SourceType,
 )
+from app.services.content.core.original_image_hints import bounded_original_image_url
 from app.services.content_providers.comic.delivery_manifest import ComicDeliveryManifest
 from app.services.content_providers.comic.manifest import build_comic_manifest
 from app.services.content_providers.comic.types import ComicManifest
@@ -31,6 +32,7 @@ def build_comic_bundle_from_manifest(
     manifest: ComicManifest | ComicDeliveryManifest,
     *,
     title_override: str | None = None,
+    managed_item_id: int | None = None,
 ) -> ContentBundle:
     """Project either directory without archive IO; managed pages have no locator."""
     managed = isinstance(manifest, ComicDeliveryManifest)
@@ -65,6 +67,19 @@ def build_comic_bundle_from_manifest(
         )
         for page in manifest.pages
     ]
+    image_urls = {}
+    if managed and managed_item_id is not None:
+        for page in manifest.pages:
+            url = bounded_original_image_url(
+                item_id=managed_item_id,
+                key=page.asset_path,
+                revision=revision,
+                media_type=page.media_type,
+                member=page.member,
+                prepared_size=page.prepared.size_bytes if page.prepared else None,
+            )
+            if url is not None:
+                image_urls[page.asset_path] = url
     return ContentBundle(
         id=source_id,
         source_type=SourceType.COMIC,
@@ -83,6 +98,7 @@ def build_comic_bundle_from_manifest(
             "comic_metadata": metadata.to_dict(),
             "capabilities": build_comic_capabilities(),
             "page_refs": page_refs,
+            **({"image_delivery_urls": image_urls} if image_urls else {}),
         },
     )
 

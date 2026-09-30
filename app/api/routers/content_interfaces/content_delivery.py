@@ -14,6 +14,7 @@ from fastapi import (
 )
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
+from pydantic import ValidationError
 from starlette.datastructures import MutableHeaders
 
 from app.api.deps.auth import (
@@ -26,10 +27,12 @@ from app.api.security.auth_deps import AuthenticatedPrincipal, get_current_user
 from app.models.content.content_delivery_schemas import (
     BookCoverSelection,
     DeliveryAuthorityRequest,
-    DeliveryAuthorityResponse,
+    DeliveryAuthorityResult,
     DeliveryResolution,
     DeliveryResolveRequest,
     Digest,
+    OriginalImageSelection,
+    OriginalImageVariant,
     PdfDocumentSelection,
     Revision,
 )
@@ -47,7 +50,9 @@ class _PrivateDeliveryRoute(APIRoute):
     async def handle(self, scope, receive, send):
         # Wrap the ASGI route, not just the endpoint: auth/validation and lazy
         # stream-open errors are rendered by Starlette after handler return.
-        if self.path.endswith("/cover/{item_id}/{variant}"):
+        if self.path.endswith(
+            ("/cover/{item_id}/{variant}", "/image/{item_id}/{variant:path}")
+        ):
 
             async def private_send(message):
                 if message["type"] == "http.response.start":
@@ -74,6 +79,13 @@ class _PrivateDeliveryRoute(APIRoute):
                     body.extend(chunk)
                 request._body = bytes(body)
             try:
+                if self.path.endswith(
+                    (
+                        "/image/{item_id}/{variant:path}",
+                        "/read/{kind}/{item_id}/{variant:path}",
+                    )
+                ):
+                    _validate_read_controls(request)
                 response = await handler(request)
             except RequestValidationError:
                 raise delivery_error("content.delivery.invalid_request", 422) from None
@@ -87,6 +99,39 @@ class _PrivateDeliveryRoute(APIRoute):
             return response
 
         return private_handler
+
+
+def _validate_read_controls(request: Request) -> None:
+    # Run before dependencies: ambiguous or unbounded controls must not reach
+    # auth, SQL, signing, or byte work. Values never appear in product errors.
+    header_limits = {
+        _ACCEPT_DELIVERY: 2,
+        "Range": 1024,
+        "If-None-Match": 8192,
+        "If-Range": 8192,
+        "Authorization": 8192,
+        "Cookie": 16384,
+        "X-Lumora-Local-Profile-Id": 256,
+    }
+    query_limits = {
+        "revision": 200,
+        "validator": 64,
+        "token": 8192,
+        "access_token": 8192,
+        "local_profile_id": 256,
+    }
+    if len(request.scope.get("query_string", b"")) > 24 * 1024:
+        raise delivery_error("content.delivery.invalid_request", 422)
+    for key, limit in header_limits.items():
+        values = request.headers.getlist(key)
+        if len(values) > 1 or any(len(value) > limit for value in values):
+            raise delivery_error("content.delivery.invalid_request", 422)
+    for key in request.query_params:
+        values = request.query_params.getlist(key)
+        if len(values) > 1 or any(
+            len(value) > query_limits.get(key, 256) for value in values
+        ):
+            raise delivery_error("content.delivery.invalid_request", 422)
 
 
 router = APIRouter(prefix="/api/content/delivery", route_class=_PrivateDeliveryRoute)
@@ -114,15 +159,17 @@ async def resolve_delivery(
     return await _owner(owner).resolve(_actor(user_id, principal), payload)
 
 
-@router.get("/read/{kind}/{item_id}/{variant}", response_class=Response)
+@router.get("/read/{kind}/{item_id}/{variant:path}", response_class=Response)
 @router.head(
-    "/read/{kind}/{item_id}/{variant}", response_class=Response, include_in_schema=False
+    "/read/{kind}/{item_id}/{variant:path}",
+    response_class=Response,
+    include_in_schema=False,
 )
 async def read_delivery(
     request: Request,
-    kind: Literal["book-cover", "pdf-document"],
+    kind: Literal["book-cover", "pdf-document", "original-image"],
     item_id: int,
-    variant: Literal["cover-thumb", "cover-large", "document"],
+    variant: str,
     revision: Revision,
     validator: Digest,
     user_id: str = Depends(get_current_user_id),
@@ -132,14 +179,15 @@ async def read_delivery(
     if_none_match: str | None = Header(None, alias="If-None-Match", max_length=8192),
     if_range: str | None = Header(None, alias="If-Range", max_length=8192),
 ):
-    selection_type = (
-        BookCoverSelection if kind == "book-cover" else PdfDocumentSelection
-    )
-    if not 0 < item_id <= 2**31 - 1 or (kind == "pdf-document") != (
-        variant == "document"
-    ):
-        raise delivery_error("content.delivery.invalid_request", 422)
-    selection = selection_type(item_id=item_id, variant=variant, revision=revision)
+    selection_type = {
+        "book-cover": BookCoverSelection,
+        "pdf-document": PdfDocumentSelection,
+        "original-image": OriginalImageSelection,
+    }[kind]
+    try:
+        selection = selection_type(item_id=item_id, variant=variant, revision=revision)
+    except ValidationError:
+        raise delivery_error("content.delivery.invalid_request", 422) from None
     return await _owner(owner).server_response(
         _actor(user_id, principal),
         selection,
@@ -197,8 +245,43 @@ async def read_cover_delivery(
     )
 
 
+@router.get("/image/{item_id}/{variant:path}", response_class=Response)
+@router.head(
+    "/image/{item_id}/{variant:path}", response_class=Response, include_in_schema=False
+)
+async def read_original_image_delivery(
+    request: Request,
+    variant: OriginalImageVariant,
+    revision: Revision,
+    item_id: str = Path(..., pattern=r"^[1-9][0-9]{0,9}$", max_length=10),
+    validator: Digest | None = None,
+    accept_delivery: Literal["v1"] | None = Header(None, alias=_ACCEPT_DELIVERY),
+    principal: AuthenticatedAssetPrincipal = Depends(get_current_asset_principal),
+    owner: ContentDelivery | None = Depends(get_content_delivery),
+    range_header: str | None = Header(None, alias="Range", max_length=1024),
+    if_none_match: str | None = Header(None, alias="If-None-Match", max_length=8192),
+    if_range: str | None = Header(None, alias="If-Range", max_length=8192),
+):
+    if int(item_id) > 2**31 - 1:
+        raise delivery_error("content.delivery.invalid_request", 422)
+    return await _owner(owner).image_response(
+        DeliveryActor(
+            principal.user_id, principal.token_version, principal.token_expires_at
+        ),
+        OriginalImageSelection(
+            item_id=int(item_id), variant=variant, revision=revision
+        ),
+        validator=validator,
+        negotiate=accept_delivery == "v1",
+        method=request.method,
+        range_header=range_header,
+        if_none_match=if_none_match,
+        if_range=if_range,
+    )
+
+
 @router.post(
-    "/authority", response_model=DeliveryAuthorityResponse, include_in_schema=False
+    "/authority", response_model=DeliveryAuthorityResult, include_in_schema=False
 )
 async def authorize_delivery(
     payload: DeliveryAuthorityRequest,

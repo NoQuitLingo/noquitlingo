@@ -162,6 +162,15 @@ Callers should not access private EPUB internals outside the provider:
   withdrawal or replacement cannot select a new alias or a broad shelf scan.
   The recheck SQL session closes before further non-SQL work. Legacy chapter-alias
   canonicalization still uses the progress owner's persisted-alias policy.
+- Managed image blocks may carry sparse `metadata.image_delivery_urls`, keyed by
+  their unchanged `image_path`. Hints bind the actual SourceItem ID, canonical
+  image key and artifact revision; they advertise only bounded original
+  JPEG/PNG/WebP transport. The prepared reader resolves aliases with a private
+  disk-backed index and includes only referenced eligible paths. Unadvertised
+  images keep the existing server asset path. Clients must use the shared scoped
+  image transport and the same owned display lease for probes/previews, never
+  put a negotiated endpoint directly into an image element. See
+  [S3 delivery profiles](s3-storage-foundation.md#optional-delivery-authority-bounded-image-profiles).
 - Managed projection reuses `EpubProvider.project_admitted_article` and the
   canonical codec. An explicit admitted identity prevents mutable-file fallback.
   Personal overlays stay backend-owned. Exact source IDs, block/sentence anchors,

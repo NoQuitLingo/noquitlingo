@@ -942,6 +942,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/delivery/image/{item_id}/{variant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Original Image Delivery */
+        get: operations["read_original_image_delivery_api_content_delivery_image__item_id___variant__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/annotations": {
         parameters: {
             query?: never;
@@ -7291,7 +7308,7 @@ export interface components {
              */
             version: 1;
             /** Selection */
-            selection: components["schemas"]["BookCoverSelection"] | components["schemas"]["PdfDocumentSelection"];
+            selection: components["schemas"]["BookCoverSelection"] | components["schemas"]["PdfDocumentSelection"] | components["schemas"]["OriginalImageSelection"];
             /** Validator */
             validator: string;
             read: components["schemas"]["DeliveryRoute"];
@@ -7306,7 +7323,7 @@ export interface components {
              */
             version: 1;
             /** Selection */
-            selection: components["schemas"]["BookCoverSelection"] | components["schemas"]["PdfDocumentSelection"];
+            selection: components["schemas"]["BookCoverSelection"] | components["schemas"]["PdfDocumentSelection"] | components["schemas"]["OriginalImageSelection"];
             /**
              * Preference
              * @default auto
@@ -8979,6 +8996,20 @@ export interface components {
             query?: {
                 [key: string]: string;
             };
+        };
+        /** OriginalImageSelection */
+        OriginalImageSelection: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "original-image";
+            /** Item Id */
+            item_id: number;
+            /** Variant */
+            variant: string;
+            /** Revision */
+            revision?: string | null;
         };
         /**
          * PageProgressSyncRequest
@@ -14148,9 +14179,9 @@ export interface operations {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path: {
-                kind: "book-cover" | "pdf-document";
+                kind: "book-cover" | "pdf-document" | "original-image";
                 item_id: number;
-                variant: "cover-thumb" | "cover-large" | "document";
+                variant: string;
             };
             cookie?: never;
         };
@@ -14193,6 +14224,50 @@ export interface operations {
             };
             path: {
                 variant: "cover-thumb" | "cover-large";
+                item_id: string;
+            };
+            cookie?: {
+                refresh_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_original_image_delivery_api_content_delivery_image__item_id___variant__get: {
+        parameters: {
+            query: {
+                revision: string;
+                validator?: string | null;
+                token?: string | null;
+                access_token?: string | null;
+                local_profile_id?: string | null;
+            };
+            header?: {
+                "X-Lumora-Accept-Delivery"?: "v1" | null;
+                Range?: string | null;
+                "If-None-Match"?: string | null;
+                "If-Range"?: string | null;
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                variant: string;
                 item_id: string;
             };
             cookie?: {

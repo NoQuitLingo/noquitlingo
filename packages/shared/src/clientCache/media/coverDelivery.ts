@@ -1,4 +1,10 @@
 import { CacheReadError, cacheReadErrorForStatus } from "../errors";
+import {
+  ORIGINAL_IMAGE_DELIVERY_MAX_BYTES,
+  ORIGINAL_IMAGE_DELIVERY_MIME_TYPES,
+  isOriginalImageDeliveryCandidate,
+  originalImageDeliveryTargetFor,
+} from "./originalImageDelivery";
 
 /** Callbacks capture the initiating platform runtime. Only sessionRequest may
  * add fresh backend credentials; edgeRequest must preserve credential omission. */
@@ -17,9 +23,9 @@ export interface ImageRequestInit {
 }
 
 type Selection = {
-  kind: "book-cover";
+  kind: "book-cover" | "original-image";
   item_id: number;
-  variant: "cover-thumb" | "cover-large";
+  variant: string;
   revision: string;
 };
 type SessionRoute = {
@@ -41,10 +47,26 @@ type Resolution = {
   read: SessionRoute | EdgeRoute;
   server: SessionRoute;
 };
-type Target = { url: string; origin: string; item: number; variant: string };
+type Target =
+  | {
+      kind: "book-cover";
+      url: string;
+      origin: string;
+      item: number;
+      variant: string;
+    }
+  | NonNullable<ReturnType<typeof originalImageDeliveryTargetFor>>;
 const JSON_LIMIT = 24 * 1024;
 const DELIVERY_TYPE = "application/vnd.lumora.delivery+json";
 export const COVER_DELIVERY_MAX_BYTES = 2 * 1024 * 1024;
+const coverProfile = Object.freeze({
+  maxBytes: COVER_DELIVERY_MAX_BYTES,
+  mimeTypes: Object.freeze(["image/webp"]),
+});
+const originalProfile = Object.freeze({
+  maxBytes: ORIGINAL_IMAGE_DELIVERY_MAX_BYTES,
+  mimeTypes: ORIGINAL_IMAGE_DELIVERY_MIME_TYPES,
+});
 const digest = (value: unknown): value is string =>
   typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const terminal = () => new CacheReadError("delivery-terminal");
@@ -110,6 +132,7 @@ function targetFor(
     )
       return null;
     return {
+      kind: "book-cover",
       url: relative,
       origin: base.origin,
       item: Number(match[1]),
@@ -165,7 +188,7 @@ function sessionRoute(
   });
   return (
     value.url ===
-    `/api/content/delivery/read/book-cover/${selection.item_id}/${selection.variant}?${query}`
+    `/api/content/delivery/read/${selection.kind}/${selection.item_id}/${selection.variant}?${query}`
   );
 }
 function edgeRoute(value: unknown): value is EdgeRoute {
@@ -301,11 +324,13 @@ async function resolution(
     !object(value, ["version", "selection", "validator", "read", "server"]) ||
     value.version !== 1 ||
     !object(value.selection, ["kind", "item_id", "variant", "revision"]) ||
-    value.selection.kind !== "book-cover" ||
+    value.selection.kind !== target.kind ||
     value.selection.item_id !== target.item ||
     value.selection.variant !== target.variant ||
     typeof value.selection.revision !== "string" ||
-    !/^[a-zA-Z0-9:_@.\-]{1,200}$/.test(value.selection.revision) ||
+    (target.kind === "original-image"
+      ? value.selection.revision !== target.revision
+      : !/^[a-zA-Z0-9:_@.\-]{1,200}$/.test(value.selection.revision)) ||
     !digest(value.validator)
   )
     throw terminal();
@@ -438,6 +463,7 @@ export class ImageReadSession {
   private delivery?: {
     target: Target;
     resolution?: Resolution;
+    validator?: string;
     renewed: boolean;
     fallback: boolean;
   };
@@ -446,6 +472,13 @@ export class ImageReadSession {
   }
   get resolved(): boolean {
     return this.delivery?.resolution !== undefined;
+  }
+  get managedProfile():
+    Readonly<{ maxBytes: number; mimeTypes: readonly string[] }> | undefined {
+    if (!this.delivery) return undefined;
+    return this.delivery.target.kind === "original-image"
+      ? originalProfile
+      : coverProfile;
   }
   remainingMs(): number {
     this.deadline ??= Date.now() + 15_000;
@@ -462,12 +495,16 @@ export class ImageReadSession {
     init: ImageRequestInit,
   ): Promise<Response> {
     check(init.signal);
-    const target = transport && targetFor(transport.url, transport.backend);
+    const target =
+      transport &&
+      (targetFor(transport.url, transport.backend) ??
+        originalImageDeliveryTargetFor(transport.url, transport.backend));
     if (!target) {
       if (
         this.managed ||
         (transport &&
-          isManagedCoverDeliveryUrl(transport.url, transport.backend))
+          (isManagedCoverDeliveryUrl(transport.url, transport.backend) ||
+            isOriginalImageDeliveryCandidate(transport.url)))
       )
         throw terminal();
       return request(init);
@@ -494,15 +531,23 @@ export class ImageReadSession {
           redirect: "error",
           headers: {
             ...init.headers,
+            ...(target.kind === "original-image"
+              ? { Accept: originalProfile.mimeTypes.join(",") }
+              : {}),
             "X-Lumora-Accept-Delivery": "v1",
           },
         }),
       );
       if (mediaType(response) !== DELIVERY_TYPE)
         return this.validateImage(response);
-      state.resolution = await resolution(response, target, init.signal);
+      const resolved = await resolution(response, target, init.signal);
+      if (state.validator && resolved.validator !== state.validator)
+        throw terminal();
+      state.resolution = resolved;
     }
-    const headers: Record<string, string> = { Accept: "image/webp" };
+    const headers: Record<string, string> = {
+      Accept: this.managedProfile!.mimeTypes.join(","),
+    };
     // Do not copy caller headers to the edge. Even validators have a finite form.
     if (/^"[a-f0-9]{64}"$/.test(init.headers["If-None-Match"] ?? ""))
       headers["If-None-Match"] = init.headers["If-None-Match"];
@@ -606,25 +651,32 @@ export class ImageReadSession {
     }
   }
   private async validateImage(response: Response): Promise<Response> {
-    const first = this.delivery!.resolution;
+    const state = this.delivery!;
+    const validator = state.resolution?.validator ?? state.validator;
+    const profile = this.managedProfile!;
     const etag = response.headers.get("ETag");
     const length = response.headers.get("Content-Length");
+    const mime = mediaType(response);
     if (
       (length !== null &&
         (!/^[0-9]+$/.test(length) ||
           Number(length) < 12 ||
-          Number(length) > COVER_DELIVERY_MAX_BYTES)) ||
+          Number(length) > profile.maxBytes)) ||
       !/^"[a-f0-9]{64}"$/.test(etag ?? "") ||
-      (first && etag !== `"${first.validator}"`) ||
+      (validator && etag !== `"${validator}"`) ||
       !privateNoStore(response) ||
-      (response.status === 200 && mediaType(response) !== "image/webp") ||
+      (response.status === 200 && !profile.mimeTypes.includes(mime ?? "")) ||
       (response.status === 304 &&
-        mediaType(response) != null &&
-        mediaType(response) !== "image/webp")
+        mime != null &&
+        !profile.mimeTypes.includes(mime))
     ) {
       await cancel(response);
       throw terminal();
     }
+    // Direct ORIGINAL 304 repair is bound to its first digest too, even when
+    // delivery was disabled and no resolution document was returned.
+    if (state.target.kind === "original-image")
+      state.validator ??= etag!.slice(1, -1);
     return response;
   }
 }

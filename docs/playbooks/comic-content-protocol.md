@@ -161,6 +161,22 @@ Required image block shape:
 
 Stable optional image block fields are `image_width`, `image_height`, and `caption`.
 
+### Optional original-image delivery hints
+
+Managed bundles may include sparse `metadata.image_delivery_urls` keyed by the
+existing opaque `pages/{index}` values. URLs bind the actual SourceItem ID and
+exact `document_revision`; they do not change page refs, block identity or OCR
+inputs. Only JPEG/PNG/WebP originals whose transferred/decoded bytes each fit
+2 MiB advertise this transport. Unadvertised/large images retain the existing
+server asset route. Hinted responses preserve exact original bytes rather than
+optional display-page optimization, with a distinct client descriptor.
+
+Clients use shared authenticated negotiation and owned display leases, not raw
+negotiated URLs or a second measurement/lightbox request. HEAD/304 still require
+live access; ZIP originals retain whole-image, no-public-Range behavior. See
+[S3 delivery profiles](s3-storage-foundation.md#optional-delivery-authority-bounded-image-profiles)
+for authority, Worker and outstanding runtime qualification boundaries.
+
 ## Optional OCR Capability
 
 OCR is exposed through the unified Content OCR API, not through comic asset URLs or raw archive entries. The Comic protocol supports OCR only as optional metadata under `metadata.capabilities.ocr`.

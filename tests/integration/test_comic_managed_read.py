@@ -217,7 +217,15 @@ async def test_manifest_bundle_parity_and_exact_images_without_inputs(
         actual = await reader.comic_manifest(files, read, stack)
         assert actual == manifest
         bundle = await reader.comic_bundle(files, read, stack)
-        assert bundle.model_dump(mode="json") == legacy
+        projected = bundle.model_dump(mode="json")
+        assert projected["metadata"].pop("image_delivery_urls") == {
+            f"pages/{index}": (
+                f"/api/content/delivery/image/{read.directory.item_id}/pages/{index}"
+                f"?revision=sha256%3A{manifest.metadata.source_sha256}"
+            )
+            for index in range(len(expected))
+        }
+        assert projected == legacy
         assert files.read_cache.used_bytes >= 12 * read.directory.object_size
         assert "entry_name" not in bundle.model_dump_json()
         assert "object_id" not in bundle.model_dump_json()

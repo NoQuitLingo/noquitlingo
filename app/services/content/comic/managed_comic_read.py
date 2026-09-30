@@ -259,7 +259,11 @@ async def comic_bundle(files: ManagedFiles, read: ComicRead, stack: AsyncExitSta
     try:
         async with AsyncExitStack() as owned:
             manifest = await _manifest(files, read, owned)
-            result = await files.work.run(build_comic_bundle_from_manifest, manifest)
+            result = await files.work.run(
+                build_comic_bundle_from_manifest,
+                manifest,
+                managed_item_id=read.directory.item_id,
+            )
             stack.push_async_callback(owned.pop_all().aclose)
             return result
     except (StorageError, MemoryError) as exc:

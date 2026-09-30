@@ -1,3 +1,7 @@
+import {
+  isOriginalImageDeliveryCandidate,
+  projectOriginalImageDeliveryUrls,
+} from "@lumoralingo/shared/client-cache";
 import { isProtectedAssetUrl, resolveAssetUrl } from "../../utils/navHelpers";
 
 export type ComicImageSource = {
@@ -27,7 +31,7 @@ export const buildMobileContentAssetUrl = (
   sourceId: string,
   assetPath: string,
   optionsOrResolver:
-    | { documentRevision?: string | null }
+    | { documentRevision?: string | null; imageDeliveryUrls?: unknown }
     | ((value: string) => string | undefined) = resolveAssetUrl,
 ) => {
   const assetUrlResolver =
@@ -38,6 +42,15 @@ export const buildMobileContentAssetUrl = (
     typeof optionsOrResolver === "function"
       ? undefined
       : optionsOrResolver.documentRevision;
+  const deliveryUrl =
+    typeof optionsOrResolver !== "function" && sourceId.startsWith("comic:")
+      ? projectOriginalImageDeliveryUrls(optionsOrResolver.imageDeliveryUrls, {
+          kind: "comic",
+          revision: documentRevision,
+          referencedPaths: [assetPath],
+        })?.[assetPath]
+      : undefined;
+  if (deliveryUrl) return deliveryUrl;
   const query = new URLSearchParams({
     source_id: sourceId,
     path: assetPath,
@@ -47,7 +60,8 @@ export const buildMobileContentAssetUrl = (
 };
 
 export const appendComicAssetRetryParam = (uri: string, retryKey: number) => {
-  if (!uri || retryKey <= 0) return uri;
+  if (!uri || retryKey <= 0 || isOriginalImageDeliveryCandidate(uri))
+    return uri;
   try {
     const parsed = new URL(uri);
     parsed.searchParams.set("retry", String(retryKey));
@@ -63,6 +77,8 @@ export const buildComicImageSource = (
   accessToken?: string | null,
 ): ComicImageSource | undefined => {
   if (!uri) return undefined;
+  // The scoped delivery owner supplies fresh authentication, never native images.
+  if (isOriginalImageDeliveryCandidate(uri)) return { uri };
   if (!isProtectedAssetUrl(uri)) return { uri };
   if (!accessToken) return undefined;
 
