@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { clientReadQueryMeta, useClientReadQuery } from "@lumoralingo/shared";
+import {
+  clientReadQueryMeta,
+  useClientReadQuery,
+  useContentUploadShelfRefresh,
+} from "@lumoralingo/shared";
 import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import { authService } from "@lumoralingo/api";
@@ -33,6 +37,7 @@ export function useAudiobookLibraryReadModel() {
     queryKey: ["web-audiobook-library", "backend"],
     resource: webAudiobookLibraryResource(authFetch, locale),
   });
+  useContentUploadShelfRefresh(cache, core.refetch);
   const scope = cache.getScope();
   const downloadScope = authService.getSessionScope();
   const downloadsEnabled = Boolean(downloadScope);

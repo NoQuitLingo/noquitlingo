@@ -1,4 +1,8 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
+import {
+  authService,
+  subscribeContentUploadBatchCompletions,
+} from "@lumoralingo/api";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
@@ -8,6 +12,31 @@ import {
   comicLibraryStateResource,
 } from "../clientCache/resources/libraryCatalog";
 import { useClientReadQuery } from "./useClientReadQuery";
+import { useCacheAdmission } from "./useCacheAdmission";
+
+/** Upload queues suppress per-file invalidations. Refresh only this mounted
+ * shelf's authoritative core after its own account's batch actually settles. */
+export function useContentUploadShelfRefresh(
+  cache: ClientReadCache,
+  refresh: () => Promise<unknown>,
+) {
+  const admission = useCacheAdmission(cache);
+  useEffect(() => {
+    const ownerScope = authService.getSessionScope();
+    const isCurrent = authService.captureRuntimeGuard();
+    return subscribeContentUploadBatchCompletions((event) => {
+      if (
+        !ownerScope ||
+        event.scope !== ownerScope ||
+        !isCurrent() ||
+        cache.getAdmission() !== admission
+      )
+        return;
+      // A refresh failure cannot turn a successful upload into a failed upload.
+      void refresh().catch(() => undefined);
+    });
+  }, [admission, cache, refresh]);
+}
 
 interface Options {
   cache: ClientReadCache;
@@ -21,6 +50,7 @@ export function useAudiobookLibraryReadModel(options: Options) {
     resource: audiobookLibraryResource(options.request, options.locale),
     queryKey: ["audiobook-library", "core"],
   });
+  useContentUploadShelfRefresh(options.cache, core.refetch);
   return {
     data: {
       books: core.data?.items ?? [],
