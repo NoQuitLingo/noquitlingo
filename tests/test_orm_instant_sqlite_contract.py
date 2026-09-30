@@ -15,6 +15,7 @@ from app.api.security.auth_deps import AuthenticatedPrincipal, require_current_u
 from app.core.db import Base, get_async_session_factory
 from app.db.pragmas import build_engine_pool_options, install_sqlite_pragmas
 from app.db.types import AppDateTime
+from app.models.core.managed_storage_orm import ManagedObject
 from app.models.orm import User
 
 
@@ -24,6 +25,7 @@ async def instant_database(tmp_path):
     engine = create_async_engine(url, **build_engine_pool_options(url))
     install_sqlite_pragmas(engine, database_url=url)
     async with engine.begin() as connection:
+        await connection.run_sync(ManagedObject.__table__.create)
         await connection.run_sync(User.__table__.create)
     try:
         yield engine, async_sessionmaker(engine, expire_on_commit=False)
@@ -124,12 +126,15 @@ async def test_existing_timestamp_schema_and_naive_utc_rows_are_not_shifted(tmp_
     url = f"sqlite+aiosqlite:///{(tmp_path / 'legacy-instants.sqlite').as_posix()}"
     engine = create_async_engine(url, **build_engine_pool_options(url))
     install_sqlite_pragmas(engine, database_url=url)
-    legacy = User.__table__.to_metadata(MetaData())
+    metadata = MetaData()
+    managed_objects = ManagedObject.__table__.to_metadata(metadata)
+    legacy = User.__table__.to_metadata(metadata)
     for column in legacy.columns:
         if isinstance(column.type, AppDateTime):
             column.type = TIMESTAMP(timezone=True)
     try:
         async with engine.begin() as connection:
+            await connection.run_sync(managed_objects.create)
             await connection.run_sync(legacy.create)
             await connection.execute(
                 text(

@@ -15,6 +15,7 @@ from app.models.content.content_upload_orm import ContentUploadAsset, ContentUpl
 from app.models.learning.learning_orm import ContentProgressCursor
 
 TABLES = (
+    "managed_objects",
     "users",
     "content_sources",
     "source_items",
