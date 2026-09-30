@@ -1,15 +1,17 @@
 import asyncio
+from hashlib import sha256
 import json
 import threading
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.security import auth_deps
 from app.config import settings
-from app.models.core.managed_storage_orm import ManagedObject
+from app.db.pragmas import install_sqlite_pragmas
+from app.models.core.managed_storage_orm import ManagedObjectReference
 from app.models.orm import (
     ContentSource,
     ContextExplanationCache,
@@ -19,8 +21,9 @@ from app.models.orm import (
     SourceItemUnit,
     User,
 )
-from app.services.ai_tools.image_generation import ImageGenerationService
+from app.services.ai_tools import image_generation as image_service_module
 from app.services.core import auth as auth_service
+from app.services.core.managed_byte_response import ManagedByteRead
 from app.services.learning import sentence_study_service as sentence_service_module
 from app.services.learning.collocation_detection_service import (
     CollocationAdmission,
@@ -28,6 +31,7 @@ from app.services.learning.collocation_detection_service import (
 )
 from app.services.content.subscription import source_subscription_service
 from app.services.learning.sentence_study_service import SentenceStudyService
+from tests.helpers.generated_images import IMAGE_TABLES, make_owner, raster
 
 
 async def _pool_one_factory(database_path, *tables):
@@ -314,37 +318,97 @@ async def test_streamed_explanation_wait_releases_pool_connection(
 
 
 @pytest.mark.asyncio
-async def test_image_provider_wait_releases_pool_connection(tmp_path):
+async def test_image_provider_wait_releases_pool_connection(tmp_path, monkeypatch):
     engine, session_factory = await _pool_one_factory(
-        tmp_path / "image-lifecycle.db",
-        ManagedObject.__table__,
-        GeneratedImage.__table__,
+        tmp_path / "image-lifecycle.db", *IMAGE_TABLES
     )
-    provider_started = asyncio.Event()
-    release_provider = asyncio.Event()
-    service = ImageGenerationService()
+    # The generic fixture's initial DDL predates the runtime pragma hooks. Replace
+    # its idle connection so all image work uses real FK/transaction policy.
+    install_sqlite_pragmas(engine, database_url=str(engine.url))
+    await engine.dispose()
+    async with engine.connect() as connection:
+        assert await connection.scalar(text("PRAGMA foreign_keys")) == 1
+    provider_started, release_provider = asyncio.Event(), asyncio.Event()
+    native_started, release_native = asyncio.Event(), asyncio.Event()
+    service, files, _ = make_owner(tmp_path / "managed", session_factory)
+    payload = raster()
+    loop_thread = threading.get_ident()
+    task = None
 
-    async def blocked_provider(_prompt):
+    def write_image(destination):
+        assert engine.pool.checkedout() == 0
+        assert threading.get_ident() != loop_thread
+        with destination.open("xb") as output:
+            output.write(payload)
+
+    async def blocked_provider(_prompt, destination):
+        assert engine.pool.checkedout() == 0
         provider_started.set()
         await release_provider.wait()
-        return b"generated-image"
+        await files.work.run(write_image, destination)
 
-    service._call_zhipu_api = blocked_provider
+    async def blocked_native(function, path, **kwargs):
+        assert engine.pool.checkedout() == 0
+        assert path.parent == kwargs["workspace"].root
+        native_started.set()
+        await release_native.wait()
 
+        def validate():
+            assert engine.pool.checkedout() == 0
+            assert threading.get_ident() != loop_thread
+            return function(path)
+
+        return await files.work.run(validate)
+
+    monkeypatch.setattr(service, "_call_zhipu_api", blocked_provider)
+    monkeypatch.setattr(image_service_module, "run_in_fresh_process", blocked_native)
     try:
         task = asyncio.create_task(
             service.get_or_generate_image(
-                "take off",
-                "They take off at noon.",
-                "An airplane taking off",
-                session_factory,
+                "take off", "They take off at noon.", "An airplane taking off"
             )
         )
-        await asyncio.wait_for(provider_started.wait(), timeout=1)
+        await asyncio.wait_for(provider_started.wait(), timeout=5)
         await _assert_second_operation_completes(engine, session_factory)
         release_provider.set()
-        assert await asyncio.wait_for(task, timeout=1) == b"generated-image"
+        await asyncio.wait_for(native_started.wait(), timeout=5)
+        await _assert_second_operation_completes(engine, session_factory)
+        release_native.set()
+        result = await asyncio.wait_for(task, timeout=5)
+        assert isinstance(result, ManagedByteRead)
+        assert (result.sha256, result.size_bytes, result.media_type) == (
+            sha256(payload).hexdigest(),
+            len(payload),
+            "image/png",
+        )
+        assert (
+            await files.read_range(result.object_id, start=0, end=len(payload) - 1)
+            == payload
+        )
+        assert (
+            await service.resolve(
+                "take off", service.get_context_hash("They take off at noon.")
+            )
+            == result
+        )
+        async with session_factory() as db:
+            row = (await db.scalars(select(GeneratedImage))).one()
+            assert row.image_data is None and row.managed_object_id == result.object_id
+            ref = (await db.scalars(select(ManagedObjectReference))).one()
+            assert (ref.owner_kind, ref.owner_id, ref.role, ref.object_id) == (
+                "generated_image",
+                str(row.id),
+                "image",
+                result.object_id,
+            )
+        assert files.workspaces.budget.used_bytes == 0
+        assert not list(files.workspaces.root.iterdir())
+        assert engine.pool.checkedout() == 0
     finally:
         release_provider.set()
-        await service.reset_for_tests()
+        release_native.set()
+        await service.aclose()
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
+        await files.aclose()
         await engine.dispose()

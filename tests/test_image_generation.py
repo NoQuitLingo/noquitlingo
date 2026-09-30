@@ -1,232 +1,177 @@
 import asyncio
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from app.services.ai_tools.image_generation import (
-    CachedGeneratedImage,
-    ImageGenerationService,
-)
+from app.services.ai_tools.image_generation import ImageGenerationService
+from app.services.core.managed_byte_response import ManagedByteRead
+from app.services.core.observability import ApplicationError
 
-
-class _TrackedSession:
-    def __init__(self, tracker):
-        self._tracker = tracker
-
-    async def __aenter__(self):
-        self._tracker.active += 1
-        self._tracker.opened += 1
-        self._tracker.max_active = max(
-            self._tracker.max_active,
-            self._tracker.active,
-        )
-        return self
-
-    async def __aexit__(self, _exc_type, _exc, _tb):
-        self._tracker.active -= 1
-
-    async def connection(self):
-        return object()
-
-
-class _TrackedSessionFactory:
-    def __init__(self):
-        self.active = 0
-        self.opened = 0
-        self.max_active = 0
-
-    def __call__(self):
-        return _TrackedSession(self)
+READ = ManagedByteRead("a" * 32, 10, "b" * 64, "image/png", ("image",))
 
 
 @pytest.fixture
-def image_service():
-    return ImageGenerationService()
+def service():
+    owner = ImageGenerationService(
+        None, None, SimpleNamespace(ENABLE_IMAGE_GENERATION=True)
+    )
+    owner._cached = AsyncMock(return_value=None)
+    return owner
 
 
-def test_compute_and_context_hash(image_service):
-    first = image_service._compute_hash("Hello World")
-    second = image_service._compute_hash("Hello World")
-    assert first == second
-    assert len(first) == 64
+def test_compute_and_context_hash(service):
+    assert service._compute_hash(" Hello World ") == service._compute_hash(
+        "hello world"
+    )
+    assert len(service._compute_hash("x")) == 64
     assert (
-        image_service.get_context_hash("Test Sentence")
-        == image_service._compute_hash("Test Sentence")[:16]
+        service.get_context_hash("Test Sentence")
+        == service._compute_hash("Test Sentence")[:16]
     )
 
 
 @pytest.mark.asyncio
-async def test_get_cached_image_returns_detached_value(image_service):
-    result = MagicMock()
-    result.scalar_one_or_none.return_value = SimpleNamespace(
-        image_data=b"fake_data",
-        mime_type="image/webp",
-    )
-    db = SimpleNamespace(execute=AsyncMock(return_value=result))
-
-    cached = await image_service.get_cached("test", "abc", db)
-
-    assert cached == CachedGeneratedImage(
-        image_data=b"fake_data",
-        mime_type="image/webp",
-    )
+async def test_cached_metadata_stays_available_when_generation_disabled(service):
+    service.config.ENABLE_IMAGE_GENERATION = False
+    service._cached.return_value = READ
+    service._generate = AsyncMock()
+    assert await service.get_or_generate_image("word", "sentence", "prompt") is READ
+    service._generate.assert_not_awaited()
+    service._cached.return_value = None
+    with pytest.raises(ApplicationError) as raised:
+        await service.get_or_generate_image("word", "sentence", "prompt")
+    assert raised.value.code == "image.disabled"
+    service._generate.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_get_or_generate_image_cached_without_provider(image_service):
-    factory = _TrackedSessionFactory()
-    image_service.get_cached = AsyncMock(
-        return_value=CachedGeneratedImage(b"cached_data", "image/png")
-    )
-    image_service._call_zhipu_api = AsyncMock()
+async def test_shared_generation_survives_one_waiter_retirement(service):
+    started, release, joined = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    calls = []
 
-    result = await image_service.get_or_generate_image(
-        "word", "sentence", "prompt", factory
-    )
+    async def generate(key, sentence, prompt):
+        calls.append(prompt)
+        started.set()
+        await release.wait()
+        return READ
 
-    assert result == b"cached_data"
-    assert factory.active == 0
-    assert factory.opened == 1
-    image_service._call_zhipu_api.assert_not_awaited()
+    cached_calls = 0
 
+    async def cached(*_):
+        nonlocal cached_calls
+        cached_calls += 1
+        if cached_calls == 2:
+            joined.set()
+        return None
 
-@pytest.mark.asyncio
-async def test_duplicate_requests_share_provider_and_hold_no_session(image_service):
-    factory = _TrackedSessionFactory()
-    provider_started = asyncio.Event()
-    release_provider = asyncio.Event()
-
-    image_service.get_cached = AsyncMock(return_value=None)
-    image_service.persist_generated_image = AsyncMock(
-        return_value=CachedGeneratedImage(b"new_data", "image/png")
-    )
-
-    async def blocked_provider(_prompt):
-        assert factory.active == 0
-        provider_started.set()
-        await release_provider.wait()
-        assert factory.active == 0
-        return b"new_data"
-
-    image_service._call_zhipu_api = AsyncMock(side_effect=blocked_provider)
-
+    service._cached.side_effect = cached
+    service._generate = generate
     first = asyncio.create_task(
-        image_service.get_or_generate_image("word", "sentence", "p1", factory)
+        service.get_or_generate_image("word", "sentence", "first")
     )
-    await provider_started.wait()
+    await started.wait()
     second = asyncio.create_task(
-        image_service.get_or_generate_image("word", "sentence", "p2", factory)
+        service.get_or_generate_image("word", "sentence", "second")
     )
-    await asyncio.sleep(0)
-    release_provider.set()
-
-    assert await first == b"new_data"
-    assert await second == b"new_data"
-    image_service._call_zhipu_api.assert_awaited_once_with("p1")
-    image_service.persist_generated_image.assert_awaited_once()
-    assert factory.active == 0
-    assert image_service._flights == {}
-
-
-@pytest.mark.asyncio
-async def test_cancelled_waiter_does_not_cancel_shared_generation(image_service):
-    factory = _TrackedSessionFactory()
-    provider_started = asyncio.Event()
-    release_provider = asyncio.Event()
-    image_service.get_cached = AsyncMock(return_value=None)
-    image_service.persist_generated_image = AsyncMock(
-        return_value=CachedGeneratedImage(b"new_data", "image/png")
-    )
-
-    async def blocked_provider(_prompt):
-        provider_started.set()
-        await release_provider.wait()
-        return b"new_data"
-
-    image_service._call_zhipu_api = AsyncMock(side_effect=blocked_provider)
-    cancelled = asyncio.create_task(
-        image_service.get_or_generate_image("word", "sentence", "prompt", factory)
-    )
-    await provider_started.wait()
-    survivor = asyncio.create_task(
-        image_service.get_or_generate_image("word", "sentence", "prompt", factory)
-    )
-    await asyncio.sleep(0)
-
-    cancelled.cancel()
+    await joined.wait()
+    # The second admission resumes after its shielded SQL-phase task finishes.
+    while next(iter(service._flights.values())).waiters != 2:
+        await asyncio.sleep(0)
+    first.cancel()
     with pytest.raises(asyncio.CancelledError):
-        await cancelled
-    release_provider.set()
-
-    assert await survivor == b"new_data"
-    image_service._call_zhipu_api.assert_awaited_once()
-
-
-class _DuplicateOriginal(Exception):
-    def __init__(self):
-        super().__init__("duplicate key")
-        self.diag = SimpleNamespace(constraint_name="ux_generated_images_word_context")
-
-
-class _AsyncpgWrappedDuplicateOriginal(Exception):
-    def __init__(self):
-        super().__init__(
-            "duplicate key value violates unique constraint "
-            '"ux_generated_images_word_context"'
-        )
+        await first
+    assert not next(iter(service._flights.values())).task.cancelled()
+    release.set()
+    assert await second is READ
+    assert calls == ["first"] and service._flights == {}
 
 
 @pytest.mark.asyncio
-async def test_losing_unique_writer_returns_committed_winner(image_service):
-    db = SimpleNamespace(
-        add=MagicMock(),
-        commit=AsyncMock(
-            side_effect=IntegrityError("insert", {}, _DuplicateOriginal())
-        ),
-        rollback=AsyncMock(),
+async def test_last_waiter_cancellation_drains_before_return_even_repeated(service):
+    started, draining, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def generate(*_):
+        started.set()
+        try:
+            await asyncio.Future()
+        finally:
+            draining.set()
+            await release.wait()
+
+    service._generate = generate
+    request = asyncio.create_task(
+        service.get_or_generate_image("word", "sentence", "p")
     )
-    winner = CachedGeneratedImage(b"winner", "image/webp")
-    image_service.get_cached = AsyncMock(return_value=winner)
-
-    result = await image_service.persist_generated_image(
-        word="run",
-        context_hash="ctx",
-        sentence="I run.",
-        image_prompt="runner",
-        image_data=b"loser",
-        db=db,
-    )
-
-    assert result is winner
-    db.rollback.assert_awaited_once()
-    image_service.get_cached.assert_awaited_once_with("run", "ctx", db)
-
-
-def test_asyncpg_wrapped_unique_constraint_is_recognized(image_service):
-    error = IntegrityError("insert", {}, _AsyncpgWrappedDuplicateOriginal())
-
-    assert image_service._is_image_unique_conflict(error) is True
+    await started.wait()
+    request.cancel()
+    await draining.wait()
+    request.cancel()
+    await asyncio.sleep(0)
+    assert not request.done()
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await request
+    assert not service._flights
 
 
 @pytest.mark.asyncio
-async def test_unrelated_persistence_error_is_not_swallowed(image_service):
-    original = RuntimeError("disk failure")
-    db = SimpleNamespace(
-        add=MagicMock(),
-        commit=AsyncMock(side_effect=IntegrityError("insert", {}, original)),
-        rollback=AsyncMock(),
+async def test_distinct_flight_capacity_and_shutdown_are_bounded(service):
+    entered = asyncio.Queue()
+
+    async def generate(key, *_):
+        entered.put_nowait(key)
+        await asyncio.Future()
+
+    service._generate = generate
+    pending = [
+        asyncio.create_task(service.get_or_generate_image(w, "sentence", "p"))
+        for w in ("one", "two")
+    ]
+    await entered.get()
+    await entered.get()
+    with pytest.raises(ApplicationError) as raised:
+        await service.get_or_generate_image("three", "sentence", "p")
+    assert raised.value.code == "image.busy" and len(service._flights) == 2
+    await service.aclose()
+    await asyncio.gather(*pending, return_exceptions=True)
+    assert not service._flights
+    with pytest.raises(ApplicationError):
+        await service.get_or_generate_image("late", "sentence", "p")
+
+
+@pytest.mark.asyncio
+async def test_unknown_provider_failure_is_safe_and_new_request_can_try_again(service):
+    service._generate = AsyncMock(side_effect=RuntimeError("private credential/path"))
+    with pytest.raises(ApplicationError) as raised:
+        await service.get_or_generate_image("word", "sentence", "p")
+    assert raised.value.code == "image.unavailable"
+    assert "private credential" not in str(raised.value)
+    assert service._flights == {}
+    service._generate.side_effect = None
+    service._generate.return_value = READ
+    assert await service.get_or_generate_image("word", "sentence", "p") is READ
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_only_cache_identity_uniqueness_is_recoverable(service, wrapped):
+    original = RuntimeError("duplicate")
+    original.diag = SimpleNamespace(constraint_name="ux_generated_images_word_context")
+    if wrapped:
+        wrapper = RuntimeError("wrapped")
+        wrapper.__cause__ = original
+        original = wrapper
+    assert service._is_image_unique_conflict(IntegrityError("insert", {}, original))
+    assert not service._is_image_unique_conflict(
+        IntegrityError("insert", {}, RuntimeError("unrelated FK"))
     )
-
-    with pytest.raises(IntegrityError):
-        await image_service.persist_generated_image(
-            word="run",
-            context_hash="ctx",
-            sentence="I run.",
-            image_prompt="runner",
-            image_data=b"image",
-            db=db,
+    assert service._is_image_unique_conflict(
+        IntegrityError(
+            "insert",
+            {},
+            RuntimeError(
+                "UNIQUE constraint failed: generated_images.word, generated_images.context_hash"
+            ),
         )
-
-    db.rollback.assert_awaited_once()
+    )

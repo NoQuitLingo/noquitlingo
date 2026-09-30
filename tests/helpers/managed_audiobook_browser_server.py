@@ -1,18 +1,25 @@
 """Owned real-app fixture shared by the managed-content browser journeys.
 
-Only the external ASR engine is substituted. Authentication, uploads, validation,
-publication, SQL, media, background jobs and request admission are production code.
+The external ASR engine is substituted. Only the generated-image journey also
+controls ImageGenerationService._call_zhipu_api and completion methods on the
+shared llm_service singleton (explanation, suitability and reader collocations).
+SentenceStudyService, SSE/API responses, native validation, managed publication,
+SQL, authentication and byte admission remain production code. Provider controls
+require the runner's explicit flag; existing journeys retain their configuration.
 Run through tests/e2e/test_managed_audiobook_browser.py, never against a shared DB.
 """
 
 import asyncio
+import base64
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import struct
 import sys
 import time
+from types import SimpleNamespace
 import wave
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
@@ -173,6 +180,129 @@ def prepare_fixture(root: Path) -> dict:
     return expected
 
 
+def _install_generated_image_provider_seams(root: Path) -> None:
+    """Control external providers only; never replace domain services or HTTP.
+
+    The image provider exclusively stages one exact valid 24x12 PNG. Production
+    owns its workspace, fresh-process decoder, immutable storage and cache SQL.
+    Shared LLM completions cover only this fixture's bird explanation, image
+    suitability and the reader's explicit empty collocations. Unexpected tasks
+    fail closed and leave a numeric marker even if a domain catches the error.
+    No prompts, tokens, credentials or provider URLs are written to evidence.
+    """
+    from app.config import settings
+    from app.services.ai_tools.image_generation import ImageGenerationService
+    from app.services.core.llm import llm_service
+    from app.services.learning.sentence_study_service import IMAGE_SUITABILITY_JSON_TOOL
+
+    assert settings.ENABLE_IMAGE_GENERATION
+    assert all(
+        client is None
+        for client in (
+            llm_service.async_client,
+            llm_service.dashscope_client,
+            llm_service.voice_client,
+        )
+    ), "The owned fixture must not initialize network LLM clients"
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAABgAAAAMCAIAAAD3UuoiAAAAH0lEQVR4nGPcpyHH"
+        "QA3ARBVTGEYNIgaMBjZhMPjCCACk8QEc9kPSAwAAAABJRU5ErkJggg=="
+    )
+    with (root / "generated-image.png").open("xb") as output:
+        output.write(png)
+    sentence = "A small bird waited near the wooden gate."
+    image_prompt = "A small feathered bird waiting beside a wooden garden gate."
+    marker = root / "generated-image-provider.json"
+    counts = dict.fromkeys(
+        (
+            "image_calls",
+            "explanation_calls",
+            "suitability_calls",
+            "collocation_calls",
+            "unexpected_llm_calls",
+        ),
+        0,
+    )
+
+    def record(kind: str | None = None) -> None:
+        if kind:
+            counts[kind] += 1
+        # Atomic small snapshots: the browser may read while a collocation task
+        # completes. These counters deliberately contain no provider input.
+        pending = marker.with_suffix(".tmp")
+        pending.write_text(json.dumps(counts), encoding="ascii")
+        pending.replace(marker)
+
+    record()
+
+    def unexpected():
+        record("unexpected_llm_calls")
+        raise AssertionError("Unexpected LLM task in generated-image browser fixture")
+
+    async def image_provider(self, prompt, destination):
+        assert prompt == image_prompt
+        record("image_calls")
+
+        def stage():
+            with destination.open("xb") as output:
+                output.write(png)
+
+        await self.files.work.run(stage)
+
+    async def chat_completion(*, messages, stream=False, **_kwargs):
+        if len(messages) != 1 or messages[0].get("role") != "user":
+            return unexpected()
+        prompt = messages[0].get("content", "")
+        if (
+            stream
+            and prompt.startswith(
+                'Explain the meaning of "bird" in the following sentence'
+            )
+            and sentence in prompt
+        ):
+            record("explanation_calls")
+
+            async def chunks():
+                for content in (
+                    "A bird is a small animal with feathers and wings. ",
+                    "This bird is waiting beside the garden gate.",
+                ):
+                    yield SimpleNamespace(
+                        choices=[
+                            SimpleNamespace(delta=SimpleNamespace(content=content))
+                        ]
+                    )
+
+            return chunks()
+        if not stream and prompt.startswith(
+            "Select a small set of English multi-word expressions worth highlighting."
+        ):
+            record("collocation_calls")
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(content="-"), finish_reason="stop"
+                    )
+                ]
+            )
+        return unexpected()
+
+    async def json_completion(*, messages, json_tool=None, **_kwargs):
+        if (
+            json_tool != IMAGE_SUITABILITY_JSON_TOOL
+            or len(messages) != 1
+            or 'word "bird"' not in messages[0].get("content", "")
+            or sentence not in messages[0].get("content", "")
+        ):
+            return unexpected()
+        record("suitability_calls")
+        return json.dumps({"suitable": True, "image_prompt": image_prompt})
+
+    ImageGenerationService._call_zhipu_api = image_provider
+    llm_service.create_primary_chat_completion = chat_completion
+    llm_service.create_primary_json_completion = json_completion
+
+
 async def serve(root: Path, port: int) -> None:
     # The parent supplies a credential-free environment and an empty cwd before
     # any application import. No developer .env or shared content directory loads.
@@ -190,6 +320,8 @@ async def serve(root: Path, port: int) -> None:
     )
 
     expected = prepare_fixture(root)
+    if os.environ.get("LUMORALINGO_MANAGED_IMAGE_PROVIDER") == "1":
+        _install_generated_image_provider_seams(root)
 
     class ControlledEngine(BaseTranscriptionEngine):
         name = "managed-browser-fixture"

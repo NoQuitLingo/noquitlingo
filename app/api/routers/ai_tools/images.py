@@ -1,57 +1,58 @@
-from fastapi import APIRouter, Depends, Query, HTTPException, Response
-from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncSession
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps.auth import get_current_user_id
-from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
-from app.services.ai_tools.image_generation import image_service
+from app.api.deps.content_runtime import get_managed_generated_images
+from app.models.ai_tools.image_schemas import (
+    GenerateImageRequest,
+    GenerateImageResponse,
+)
+from app.services.ai_tools.image_generation import ImageGenerationService, image_error
+from app.services.core.managed_byte_response import managed_object_response
 
 router = APIRouter(tags=["images"])
 
 
-class GenerateImageRequest(BaseModel):
-    word: str
-    sentence: str
-    image_prompt: str
-
-
+@router.head("/api/generated-images/{word}", include_in_schema=False)
 @router.get("/api/generated-images/{word}")
 async def get_generated_image(
     word: str,
-    context_hash: str = Query(..., description="Context hash of the sentence"),
-    db: AsyncSession = Depends(get_db),
+    request: Request,
+    context_hash: str = Query(
+        ..., min_length=16, max_length=64, pattern=r"^[0-9a-f]+$"
+    ),
     user_id: str = Depends(get_current_user_id),
+    images: ImageGenerationService | None = Depends(get_managed_generated_images),
 ):
-    """Get cached image by word and context hash."""
+    """Shared cached visual aid, with fresh authentication even for HEAD/304."""
     _ = user_id
-    image = await image_service.get_cached(word, context_hash, db)
-    if not image:
-        raise HTTPException(status_code=404, detail="Image not found")
+    if images is None:
+        raise image_error("unavailable", retryable=True)
+    admitted = await images.resolve(word, context_hash)
+    return await managed_object_response(
+        admitted,
+        images.files,
+        method=request.method,
+        range_header=request.headers.get("range"),
+        if_none_match=request.headers.get("if-none-match"),
+        if_range=request.headers.get("if-range"),
+    )
 
-    return Response(content=image.image_data, media_type=image.mime_type)
 
-
-@router.post("/api/generated-images/generate")
+@router.post("/api/generated-images/generate", response_model=GenerateImageResponse)
 async def generate_image(
     request: GenerateImageRequest,
     user_id: str = Depends(get_current_user_id),
-    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    images: ImageGenerationService | None = Depends(get_managed_generated_images),
 ):
-    """Generate or retrieve cached image."""
     _ = user_id
-    try:
-        # This will verify or generate and cache the image
-        await image_service.get_or_generate_image(
-            request.word,
-            request.sentence,
-            request.image_prompt,
-            session_factory,
-        )
-        # Return URL to fetch the image
-        context_hash = image_service.get_context_hash(request.sentence)
-        # Note: The frontend will access it via /api/generated-images/...
-        return {
-            "image_url": f"/api/generated-images/{request.word}?context_hash={context_hash}"
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    if images is None:
+        raise image_error("unavailable", retryable=True)
+    await images.get_or_generate_image(
+        request.word, request.sentence, request.image_prompt
+    )
+    context_hash = images.get_context_hash(request.sentence)
+    return GenerateImageResponse(
+        image_url=f"/api/generated-images/{quote(request.word, safe='')}?context_hash={context_hash}"
+    )

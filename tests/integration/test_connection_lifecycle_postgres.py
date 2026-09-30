@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from hashlib import sha256
 import os
 import uuid
 from types import SimpleNamespace
@@ -14,15 +15,23 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from app.models.core.managed_storage_orm import ManagedObject
+from app.models.core.managed_storage_orm import (
+    ManagedObject,
+    ManagedObjectPublication,
+    ManagedObjectReference,
+)
 from app.models.orm import GeneratedImage, SentenceCollocationCache
+from app.services.ai_tools import image_generation as image_service_module
 from app.services.ai_tools.image_generation import ImageGenerationService
+from app.services.core.managed_byte_response import ManagedByteRead
+from app.services.core.observability import ApplicationError
 from app.services.learning import sentence_study_service as sentence_service_module
 from app.services.learning.collocation_detection_service import (
     CollocationAdmission,
     CollocationDetectionCoordinator,
 )
 from app.services.learning.sentence_study_service import SentenceStudyService
+from tests.helpers.generated_images import IMAGE_TABLES, make_owner, raster
 
 
 pytestmark = pytest.mark.integration
@@ -164,8 +173,10 @@ async def test_postgres_collocation_wait_has_no_idle_transaction():
 
 
 @pytest.mark.asyncio
-async def test_postgres_generated_image_race_converges_to_one_winner():
-    admin_engine, engine, schema, _application_name = await _create_isolated_engines(
+async def test_postgres_generated_image_race_converges_to_one_winner(
+    tmp_path, monkeypatch
+):
+    admin_engine, engine, schema, application_name = await _create_isolated_engines(
         pool_size=2
     )
     session_factory = async_sessionmaker(
@@ -174,69 +185,156 @@ async def test_postgres_generated_image_race_converges_to_one_winner():
         autoflush=False,
     )
     async with engine.begin() as connection:
-        await connection.run_sync(ManagedObject.__table__.create)
-        await connection.run_sync(GeneratedImage.__table__.create)
+        for table in IMAGE_TABLES:
+            await connection.run_sync(table.create)
 
-    first = ImageGenerationService()
-    second = ImageGenerationService()
-    both_started = asyncio.Event()
-    release_provider = asyncio.Event()
-    started = 0
+    first, files, _ = make_owner(tmp_path, session_factory)
+    second = ImageGenerationService(files, session_factory, first.config)
+    both_started, release_provider = asyncio.Event(), asyncio.Event()
+    both_native, release_native = asyncio.Event(), asyncio.Event()
+    payloads = (raster(color="red"), raster(color="blue"))
+    started = native_started = 0
+    attempts, committed, tasks = [], [], []
 
-    async def provider(payload: bytes):
+    async def provider(payload, destination):
         nonlocal started
         started += 1
         if started == 2:
             both_started.set()
         await release_provider.wait()
-        return payload
+        await files.work.run(destination.write_bytes, payload)
 
-    first._call_zhipu_api = lambda _prompt: provider(b"first")
-    second._call_zhipu_api = lambda _prompt: provider(b"second")
+    async def native(function, path, **kwargs):
+        nonlocal native_started
+        assert path.parent == kwargs["workspace"].root
+        native_started += 1
+        if native_started == 2:
+            both_native.set()
+        await release_native.wait()
+        return await files.work.run(function, path)
 
-    try:
-        first_task = asyncio.create_task(
-            first.get_or_generate_image(
-                "take off",
-                "They take off at noon.",
-                "first prompt",
-                session_factory,
-            )
-        )
-        second_task = asyncio.create_task(
-            second.get_or_generate_image(
-                "take off",
-                "They take off at noon.",
-                "second prompt",
-                session_factory,
-            )
-        )
-        await asyncio.wait_for(both_started.wait(), timeout=2)
-        release_provider.set()
-        first_result, second_result = await asyncio.wait_for(
-            asyncio.gather(first_task, second_task),
-            timeout=3,
-        )
+    def track_activation(activate):
+        async def tracked(*args):
+            attempts.append(activate)
+            result = await activate(*args)
+            committed.append(result)
+            return result
 
-        assert first_result == second_result
-        assert first_result in {b"first", b"second"}
+        return tracked
+
+    async def assert_no_waiting_transaction():
+        # Both independent owners are at the same external/native barrier here;
+        # after release, another command may legitimately own its short SQL phase.
+        assert engine.pool.checkedout() == 0
         async with session_factory() as db:
-            rows = (
-                (
-                    await db.execute(
-                        select(GeneratedImage.image_data).where(
-                            GeneratedImage.word == "take off",
-                            GeneratedImage.context_hash
-                            == first.get_context_hash("They take off at noon."),
-                        )
-                    )
-                )
-                .scalars()
-                .all()
+            assert await db.scalar(text("SELECT 1")) == 1
+        async with admin_engine.connect() as connection:
+            count = await connection.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE application_name = :name AND state = 'idle in transaction'"
+                ),
+                {"name": application_name},
             )
-        assert rows == [first_result]
+        assert count == 0
+
+    monkeypatch.setattr(
+        first, "_call_zhipu_api", lambda _prompt, path: provider(payloads[0], path)
+    )
+    monkeypatch.setattr(
+        second, "_call_zhipu_api", lambda _prompt, path: provider(payloads[1], path)
+    )
+    monkeypatch.setattr(first, "_activate", track_activation(first._activate))
+    monkeypatch.setattr(second, "_activate", track_activation(second._activate))
+    monkeypatch.setattr(image_service_module, "run_in_fresh_process", native)
+    try:
+        tasks = [
+            asyncio.create_task(
+                owner.get_or_generate_image(
+                    "take off", "They take off at noon.", prompt
+                )
+            )
+            for owner, prompt in ((first, "first prompt"), (second, "second prompt"))
+        ]
+        await asyncio.wait_for(both_started.wait(), timeout=5)
+        await assert_no_waiting_transaction()
+        release_provider.set()
+        await asyncio.wait_for(both_native.wait(), timeout=5)
+        await assert_no_waiting_transaction()
+        release_native.set()
+        try:
+            first_result, second_result = await asyncio.wait_for(
+                asyncio.gather(*tasks), timeout=10
+            )
+        except ApplicationError as exc:
+            # Production correctly hides storage/SQL details. This isolated,
+            # synthetic fixture must retain the causal failure for diagnosis.
+            raise exc from exc.__context__
+
+        assert len(attempts) == 2 and len(committed) == 1
+        assert isinstance(first_result, ManagedByteRead)
+        assert first_result == second_result == committed[0]
+        assert first_result.sha256 in {
+            sha256(payload).hexdigest() for payload in payloads
+        }
+        assert first_result.media_type == "image/png"
+        winner_bytes = await files.read_range(
+            first_result.object_id, start=0, end=first_result.size_bytes - 1
+        )
+        assert winner_bytes in payloads
+        assert sha256(winner_bytes).hexdigest() == first_result.sha256
+        async with session_factory() as db:
+            rows = list(await db.scalars(select(GeneratedImage)))
+            assert len(rows) == 1
+            row = rows[0]
+            assert row.word == "take off"
+            assert row.context_hash == first.get_context_hash("They take off at noon.")
+            assert (
+                row.image_data is None
+                and row.managed_object_id == first_result.object_id
+            )
+            refs = list(await db.scalars(select(ManagedObjectReference)))
+            assert len(refs) == 1
+            assert (
+                refs[0].owner_kind,
+                refs[0].owner_id,
+                refs[0].role,
+                refs[0].object_id,
+            ) == ("generated_image", str(row.id), "image", first_result.object_id)
+            objects = list(await db.scalars(select(ManagedObject)))
+            assert len(objects) == 2
+            assert {obj.sha256 for obj in objects} == {
+                sha256(payload).hexdigest() for payload in payloads
+            }
+            for obj in objects:
+                if obj.id == first_result.object_id:
+                    assert obj.state == "ready" and obj.retire_after is None
+                else:
+                    assert obj.state == "retired" and obj.retire_after is not None
+            assert list(await db.scalars(select(ManagedObjectPublication.state))) == [
+                "released",
+                "released",
+            ]
+        assert (
+            await first.resolve(
+                "take off", first.get_context_hash("They take off at noon.")
+            )
+            == first_result
+        )
+        assert (
+            await second.resolve(
+                "take off", second.get_context_hash("They take off at noon.")
+            )
+            == first_result
+        )
+        assert files.workspaces.budget.used_bytes == 0
+        assert not list(files.workspaces.root.iterdir())
+        assert not first._flights and not second._flights
+        assert engine.pool.checkedout() == 0
     finally:
         release_provider.set()
-        await first.reset_for_tests()
-        await second.reset_for_tests()
+        release_native.set()
+        await first.aclose()
+        await second.aclose()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await files.aclose()
         await _drop_isolated_schema(admin_engine, engine, schema)

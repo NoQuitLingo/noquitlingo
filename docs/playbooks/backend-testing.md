@@ -63,8 +63,10 @@ backend/Vite ports for each workflow. It uses real login, upload, publication,
 readers and library-removal confirmations, including cancel-without-mutation,
 automatic shelf withdrawal and explicit same-content reimport. Audiobook also
 covers playback, transcript readiness without restarting current audio and
-Intensive Listening. Only the external ASR engine is controlled; API responses,
-image decoding and browser media methods are not mocked. Reading uses public
+Intensive Listening. External ASR is controlled; the generated-image node also
+controls the image-provider boundary and completion methods on the shared LLM
+singleton. API/SSE responses, native image validation, byte storage and browser
+media methods are not mocked. Reading uses public
 progress APIs to seed its retention assertion; Comic uses actual page navigation
 and waits for its matching server sync acknowledgment before removal. Other-account
 access and conditional/HEAD denial are exercised for Comic/Audiobook.
@@ -76,6 +78,11 @@ reload. It asserts byte-identical canonical M4A preservation. The offline fixtur
 is admitted through the production scope owner; this does not test download UI.
 Await the answer-triggered inventory response before reloading so a response from
 the old document cannot satisfy the new page's readiness check.
+Generated images use real Books upload, the book gateway's chapter selection,
+word lookup/SSE and visualization action. The journey checks exact protected PNG
+bytes, decoded Blob presentation and revocation on close, cache reuse across
+active accounts without library membership, and anonymous/revoked-session denial
+after hot reads. Provider controls are enabled only for that node.
 This is not PostgreSQL migration, real-provider, Electron or native playback
 qualification. Never point this fixture at shared content or a personal account.
 

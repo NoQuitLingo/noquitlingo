@@ -9,7 +9,7 @@ import {
   DictionaryModalHeader,
   DictionaryTabBar,
 } from "../../components/DictionaryModal";
-import { DictionaryGeneratedImage } from "../../components/DictionaryGeneratedImage";
+import { DictionaryGeneratedImageView } from "../../components/DictionaryGeneratedImageView";
 import ImageLightbox from "../../components/ImageLightbox";
 import { SentenceInspectorModalContent } from "../../components/SentenceInspectorModal";
 import { SurfaceCard } from "../../components/ui";
@@ -298,9 +298,9 @@ export const DictionaryImageStates = {
         <Text className="text-text-primary text-base font-bold">
           Generated image available
         </Text>
-        <DictionaryGeneratedImage
-          imageUrl={localImageDataUri}
-          altText="AI visualization for infer"
+        <DictionaryGeneratedImageView
+          source={{ uri: localImageDataUri }}
+          accessibilityLabel="AI visualization for infer"
         />
       </SurfaceCard>
       <SurfaceCard variant="subtle" className="gap-3">

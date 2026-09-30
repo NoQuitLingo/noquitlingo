@@ -36,6 +36,7 @@ import {
 } from "./ContextualLookupConversation";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { useModalFocus } from "../../hooks/useModalFocus";
+import { useProtectedGeneratedImageUrl } from "../../hooks/useProtectedGeneratedImageUrl";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 type ActiveTab = string;
@@ -230,6 +231,9 @@ const WordInspector = ({
   conversation,
 }: WordInspectorProps) => {
   const { t, formatter } = useI18n();
+  const protectedImage = useProtectedGeneratedImageUrl(
+    selectedWord && !isGeneratingImage ? generatedImage : null,
+  );
   const cardRef = useModalFocus<HTMLDivElement>({
     open: Boolean(selectedWord),
     onClose,
@@ -672,17 +676,18 @@ const WordInspector = ({
                     </span>
                   </div>
 
-                  {isGeneratingImage ? (
+                  {isGeneratingImage || protectedImage.isLoading ? (
                     <div className="flex flex-col items-center justify-center py-4 bg-surface-canvas/20 rounded">
                       <Loader2 className="w-5 h-5 animate-spin text-status-warning-fg mb-2" />
                       <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
                         {t("dictionary:status.generatingImage")}
                       </span>
                     </div>
-                  ) : generatedImage ? (
+                  ) : protectedImage.url ? (
                     <div className="relative group overflow-hidden rounded border border-border">
                       <img
-                        src={generatedImage}
+                        src={protectedImage.url}
+                        onError={protectedImage.onError}
                         alt={t("dictionary:media.visualizationAlt", {
                           term: selectedWord,
                         })}
@@ -691,7 +696,9 @@ const WordInspector = ({
                     </div>
                   ) : (
                     <button
-                      onClick={onGenerateImage}
+                      onClick={
+                        generatedImage ? protectedImage.retry : onGenerateImage
+                      }
                       className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
                     >
                       <ImageIcon className="w-3 h-3" />

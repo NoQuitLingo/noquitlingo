@@ -60,8 +60,8 @@ const { readingApi, sentenceStudyApi, contentProgressApi, apiPost } =
     apiPost: vi.fn(),
   }));
 
-vi.mock("@lumoralingo/api", async () => ({
-  ...(await import("../../../api/src/requestDeadline")),
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   readingApi,
   sentenceStudyApi,
   contentProgressApi,

@@ -22,3 +22,4 @@ export * from "./highlight-state";
 export * from "./contextualLookup";
 export * from "./speechSynthesis";
 export * from "./preview-diagnostics";
+export * from "./generatedImages";

@@ -6,7 +6,13 @@ import {
   useMemo,
   type SetStateAction,
 } from "react";
-import { apiPost, apiGet, runWithRequestDeadline } from "@lumoralingo/api";
+import {
+  apiPost,
+  apiGet,
+  authService,
+  canonicalGeneratedImagePath,
+  runWithRequestDeadline,
+} from "@lumoralingo/api";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 import {
   normalizeSourceIds,
@@ -442,9 +448,37 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const [contextExplanation, setContextExplanation] = useState("");
   const [isExplaining, setIsExplaining] = useState(false);
   const [explainStyle, setExplainStyle] = useState<ExplanationStyle>("default");
-  const [generatedImage, setGeneratedImage] = useState<string | null>(null);
+  const [generatedImage, setGeneratedImage] = useState<{
+    path: string;
+    isCurrent: () => boolean;
+  } | null>(null);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [imagePrompt, setImagePrompt] = useState<string | null>(null);
+  const imageInspectorRef = useRef<{
+    context: LookupObservationContext;
+    isCurrent: () => boolean;
+  } | null>(null);
+  const imageAttemptRef = useRef<AbortController | null>(null);
+  const retireGeneratedImage = useCallback(() => {
+    imageInspectorRef.current = null;
+    const attempt = imageAttemptRef.current;
+    imageAttemptRef.current = null;
+    attempt?.abort();
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = authService.subscribeAccessToken(() => {
+      if (imageInspectorRef.current && !imageInspectorRef.current.isCurrent()) {
+        retireGeneratedImage();
+        setGeneratedImage(null);
+        setIsGeneratingImage(false);
+      }
+    });
+    return () => {
+      unsubscribe();
+      retireGeneratedImage();
+    };
+  }, [dictionaryReadPort, retireGeneratedImage]);
 
   // Request ID ref for cancelling stale streaming requests
   const explainRequestIdRef = useRef(0);
@@ -775,6 +809,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         });
       }
 
+      retireGeneratedImage();
       resetConversation();
       let frozenSession: ContextualLookupSession | null = null;
       try {
@@ -805,6 +840,19 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           undefined,
       };
       lookupObservationContextRef.current = observationContext;
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      const scope = dictionaryReadPort.getScope?.();
+      const imageInspector = {
+        context: observationContext,
+        isCurrent: (): boolean =>
+          imageInspectorRef.current === imageInspector &&
+          runtimeCurrent() &&
+          (!dictionaryReadPort.getScope ||
+            (Boolean(scope) && dictionaryReadPort.getScope() === scope)),
+      };
+      // The reader's synchronous scope subscription below retires this identity
+      // even on A -> B -> A. Scope equality alone is not admission.
+      imageInspectorRef.current = imageInspector;
       if (lookupObservationSequencesRef.current.size >= 32) {
         const oldestSessionId = lookupObservationSequencesRef.current
           .keys()
@@ -869,10 +917,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     [
       clearPendingDictionaryLookup,
       createLookupSessionId,
+      dictionaryReadPort,
       emitLookupObservation,
       explanationLocale,
       learningLanguage,
       resetConversation,
+      retireGeneratedImage,
       scheduleDictionaryLookup,
       startContextExplanation,
     ],
@@ -914,6 +964,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   // Close inspector
   const closeInspector = useCallback(() => {
+    retireGeneratedImage();
     cancelActiveExplanation();
     resetConversation();
     clearPendingDictionaryLookup();
@@ -942,6 +993,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     cancelActiveExplanation,
     clearPendingDictionaryLookup,
     resetConversation,
+    retireGeneratedImage,
   ]);
 
   useEffect(() => {
@@ -979,30 +1031,54 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   );
 
   const generateImage = useCallback(async () => {
-    const observationContext = lookupObservationContextRef.current;
-    if (!imagePrompt || !selectedWord || !observationContext) return;
+    const inspector = imageInspectorRef.current;
+    const observationContext = lookupObservationContext;
+    if (
+      !imagePrompt ||
+      !selectedWord ||
+      !observationContext ||
+      !inspector?.isCurrent() ||
+      inspector.context !== observationContext ||
+      imageAttemptRef.current
+    )
+      return;
 
-    const isOriginatingInspectorActive = () =>
-      lookupObservationContextRef.current?.inspectorSessionId ===
-      observationContext.inspectorSessionId;
+    // Claim before callbacks or awaits, including two presses in the same render.
+    const attempt = new AbortController();
+    imageAttemptRef.current = attempt;
+    const isCurrent = () =>
+      imageAttemptRef.current === attempt &&
+      !attempt.signal.aborted &&
+      inspector.isCurrent() &&
+      lookupObservationContextRef.current === observationContext;
+    setIsGeneratingImage(true);
     emitLookupObservationForContext(observationContext, {
       type: "visualization_requested",
     });
-    setIsGeneratingImage(true);
     try {
-      const genData = await apiPost("/api/generated-images/generate", {
-        word: selectedWord,
-        sentence: currentSentenceContext,
-        image_prompt: imagePrompt,
-      });
-
-      if (isOriginatingInspectorActive()) {
-        setGeneratedImage(genData.image_url);
-      }
+      const genData = await runWithRequestDeadline<{ image_url?: unknown }>(
+        (signal) =>
+          apiPost(
+            "/api/generated-images/generate",
+            {
+              word: selectedWord,
+              sentence: currentSentenceContext,
+              image_prompt: imagePrompt,
+            },
+            { signal },
+          ),
+        90_000,
+        attempt.signal,
+      );
+      if (!isCurrent()) return;
+      const path = canonicalGeneratedImagePath(genData?.image_url);
+      if (!path) throw new Error("Invalid generated image path");
+      setGeneratedImage({ path, isCurrent: inspector.isCurrent });
       emitLookupObservationForContext(observationContext, {
         type: "visualization_completed",
       });
     } catch (error) {
+      if (!isCurrent()) return;
       emitLookupObservationForContext(observationContext, {
         type: "visualization_failed",
         errorCode: "request_failed",
@@ -1011,14 +1087,15 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         operation: "dictionary.visualization.generate",
       });
     } finally {
-      if (isOriginatingInspectorActive()) {
-        setIsGeneratingImage(false);
-      }
+      if (isCurrent()) setIsGeneratingImage(false);
+      if (imageAttemptRef.current === attempt) imageAttemptRef.current = null;
+      attempt.abort();
     }
   }, [
     currentSentenceContext,
     emitLookupObservationForContext,
     imagePrompt,
+    lookupObservationContext,
     selectedWord,
   ]);
 
@@ -1095,8 +1172,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     contextExplanation,
     isExplaining,
     explainStyle,
-    generatedImage,
-    isGeneratingImage,
+    generatedImage: generatedImage?.isCurrent() ? generatedImage.path : null,
+    isGeneratingImage: Boolean(
+      isGeneratingImage && imageInspectorRef.current?.isCurrent(),
+    ),
     imagePrompt,
     contextualLookupSession,
     conversation,

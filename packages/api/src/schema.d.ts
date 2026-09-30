@@ -4666,7 +4666,7 @@ export interface paths {
         };
         /**
          * Get Generated Image
-         * @description Get cached image by word and context hash.
+         * @description Shared cached visual aid, with fresh authentication even for HEAD/304.
          */
         get: operations["get_generated_image_api_generated_images__word__get"];
         put?: never;
@@ -4686,10 +4686,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Generate Image
-         * @description Generate or retrieve cached image.
-         */
+        /** Generate Image */
         post: operations["generate_image_api_generated_images_generate_post"];
         delete?: never;
         options?: never;
@@ -7977,6 +7974,11 @@ export interface components {
             sentence: string;
             /** Image Prompt */
             image_prompt: string;
+        };
+        /** GenerateImageResponse */
+        GenerateImageResponse: {
+            /** Image Url */
+            image_url: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -21672,7 +21674,6 @@ export interface operations {
     get_generated_image_api_generated_images__word__get: {
         parameters: {
             query: {
-                /** @description Context hash of the sentence */
                 context_hash: string;
             };
             header?: {
@@ -21726,7 +21727,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["GenerateImageResponse"];
                 };
             };
             /** @description Validation Error */

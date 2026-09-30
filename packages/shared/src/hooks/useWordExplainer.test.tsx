@@ -1,6 +1,7 @@
 import * as React from "react";
 import { act, create } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authService } from "@lumoralingo/api";
 
 const { apiGet, apiPost, authFetch } = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -1193,7 +1194,9 @@ describe("useWordExplainer lookup logging", () => {
       handlers.onDone();
     });
     apiPost
-      .mockResolvedValueOnce({ image_url: "https://example.test/image.png" })
+      .mockResolvedValueOnce({
+        image_url: "/api/generated-images/opaque?context_hash=0123456789abcdef",
+      })
       .mockRejectedValueOnce(new Error("provider unavailable"));
     let hook!: ReturnType<typeof useWordExplainer>;
 
@@ -1284,7 +1287,9 @@ describe("useWordExplainer lookup logging", () => {
       await flushPromises();
     });
     await act(async () => {
-      resolveImage({ image_url: "https://example.test/old.png" });
+      resolveImage({
+        image_url: "/api/generated-images/opaque?context_hash=0123456789abcdef",
+      });
       await generation;
     });
 
@@ -1294,16 +1299,242 @@ describe("useWordExplainer lookup logging", () => {
         inspectorSessionId: "lookup-session-old",
         sequence: 1,
       }),
-      expect.objectContaining({
-        type: "visualization_completed",
-        inspectorSessionId: "lookup-session-old",
-        sequence: 2,
-      }),
     ]);
     expect(hook.lookupObservationContext?.inspectorSessionId).toBe(
       "lookup-session-new",
     );
     expect(hook.generatedImage).toBeNull();
+  });
+
+  const imagePath =
+    "/api/generated-images/opaque?context_hash=0123456789abcdef";
+  function deferredImage() {
+    let resolve!: (value: { image_url: string }) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<{ image_url: string }>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+  async function mountVisualization() {
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope("account-a");
+    const reader = createCachedDictionaryReader(cache, async () =>
+      Response.json({ items: [] }),
+    );
+    const observations = vi.fn();
+    let hook!: ReturnType<typeof useWordExplainer>;
+    function Harness() {
+      hook = useWordExplainer({
+        dictionaryReader: reader,
+        logLookups: false,
+        createLookupSessionId: () => "reused-session-id",
+        onLookupObservation: observations,
+        streamExplanation: (_payload, handlers) => {
+          handlers.onImagePrompt("Private provider prompt");
+          handlers.onDone();
+        },
+      });
+      return null;
+    }
+    let renderer!: ReturnType<typeof create>;
+    await act(async () => {
+      renderer = create(<Harness />);
+    });
+    await act(async () => {
+      hook.handleWordClick("opaque", "Private learning context");
+    });
+    return {
+      get hook() {
+        return hook;
+      },
+      cache,
+      observations,
+      unmount: async () => {
+        await act(async () => renderer.unmount());
+        cache.dispose();
+      },
+    };
+  }
+
+  it("claims duplicate generation before awaiting and keeps only the canonical path", async () => {
+    const pending = deferredImage();
+    apiPost.mockReturnValueOnce(pending.promise);
+    const owner = await mountVisualization();
+    try {
+      let first!: Promise<void>;
+      await act(async () => {
+        first = owner.hook.generateImage();
+        void owner.hook.generateImage();
+      });
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      expect(owner.hook.isGeneratingImage).toBe(true);
+      expect(apiPost).toHaveBeenCalledWith(
+        "/api/generated-images/generate",
+        expect.objectContaining({ word: "opaque" }),
+        { signal: expect.any(AbortSignal) },
+      );
+      await act(async () => {
+        pending.resolve({ image_url: imagePath });
+        await first;
+      });
+      expect(owner.hook.generatedImage).toBe(imagePath);
+      expect(owner.hook.isGeneratingImage).toBe(false);
+      expect(
+        owner.observations.mock.calls.map(([event]) => event.type),
+      ).toEqual(["visualization_requested", "visualization_completed"]);
+      expect(JSON.stringify(owner.observations.mock.calls)).not.toContain(
+        "Private provider prompt",
+      );
+      expect(JSON.stringify(owner.observations.mock.calls)).not.toContain(
+        "Private learning context",
+      );
+    } finally {
+      await owner.unmount();
+    }
+  });
+
+  it.each(["close", "selection", "account", "unmount"])(
+    "aborts on %s and rejects late completion, including reused inspector IDs",
+    async (retirement) => {
+      const pending = deferredImage();
+      apiPost.mockReturnValueOnce(pending.promise);
+      const owner = await mountVisualization();
+      let generation!: Promise<void>;
+      await act(async () => {
+        generation = owner.hook.generateImage();
+      });
+      const oldAction = owner.hook.generateImage;
+      const signal = apiPost.mock.calls[0][2].signal as AbortSignal;
+      if (retirement === "unmount") await owner.unmount();
+      else
+        await act(async () => {
+          if (retirement === "close") owner.hook.closeInspector();
+          if (retirement === "selection")
+            owner.hook.handleWordClick("lucid", "A new context");
+          if (retirement === "account") {
+            owner.cache.setScope("account-b");
+            owner.cache.setScope("account-a");
+          }
+        });
+      expect(signal.aborted).toBe(true);
+      await act(async () => {
+        pending.resolve({ image_url: imagePath });
+        await generation;
+        await oldAction();
+      });
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      expect(
+        owner.observations.mock.calls.map(([event]) => event.type),
+      ).toEqual(["visualization_requested"]);
+      if (retirement !== "unmount") {
+        expect(owner.hook.generatedImage).toBeNull();
+        await owner.unmount();
+      }
+    },
+  );
+
+  it("cannot let retired errors or finally clear a newer attempt", async () => {
+    const old = deferredImage();
+    const next = deferredImage();
+    apiPost.mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
+    const owner = await mountVisualization();
+    try {
+      let oldWork!: Promise<void>;
+      let nextWork!: Promise<void>;
+      await act(async () => {
+        oldWork = owner.hook.generateImage();
+      });
+      await act(async () => owner.hook.handleWordClick("lucid", "New context"));
+      await act(async () => {
+        nextWork = owner.hook.generateImage();
+      });
+      await act(async () => {
+        old.reject(new Error("secret provider error"));
+        await oldWork;
+      });
+      expect(owner.hook.isGeneratingImage).toBe(true);
+      expect(
+        owner.observations.mock.calls.map(([event]) => event.type),
+      ).toEqual(["visualization_requested", "visualization_requested"]);
+      await act(async () => {
+        next.resolve({ image_url: imagePath });
+        await nextWork;
+      });
+      expect(owner.hook.isGeneratingImage).toBe(false);
+      expect(owner.hook.generatedImage).toBe(imagePath);
+    } finally {
+      await owner.unmount();
+    }
+  });
+
+  it("rejects runtime ABA even before dictionary admission delivers a notification", async () => {
+    const old = deferredImage();
+    apiPost.mockReturnValueOnce(old.promise);
+    const owner = await mountVisualization();
+    try {
+      let generation!: Promise<void>;
+      await act(async () => {
+        generation = owner.hook.generateImage();
+      });
+      authService.invalidateRuntime();
+      authService.invalidateRuntime();
+      await act(async () => {
+        old.resolve({ image_url: imagePath });
+        await generation;
+      });
+      expect(owner.hook.generatedImage).toBeNull();
+      expect(
+        owner.observations.mock.calls.map(([event]) => event.type),
+      ).toEqual(["visualization_requested"]);
+    } finally {
+      await owner.unmount();
+    }
+  });
+
+  it.each([
+    "https://provider.test/private.png",
+    "data:image/png;base64,private",
+    imagePath + "&access_token=secret",
+  ])("does not publish an untrusted generated result %s", async (image_url) => {
+    apiPost.mockResolvedValueOnce({ image_url });
+    const owner = await mountVisualization();
+    try {
+      await act(async () => owner.hook.generateImage());
+      expect(owner.hook.generatedImage).toBeNull();
+      expect(
+        owner.observations.mock.calls.map(([event]) => event.type),
+      ).toEqual(["visualization_requested", "visualization_failed"]);
+    } finally {
+      await owner.unmount();
+    }
+  });
+
+  it("bounds generation, aborts the provider wait, and ignores a late result", async () => {
+    vi.useFakeTimers();
+    const pending = deferredImage();
+    apiPost.mockReturnValueOnce(pending.promise);
+    const owner = await mountVisualization();
+    try {
+      let generation!: Promise<void>;
+      await act(async () => {
+        generation = owner.hook.generateImage();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(90_000);
+        await generation;
+      });
+      expect(apiPost.mock.calls[0][2].signal.aborted).toBe(true);
+      expect(owner.hook.isGeneratingImage).toBe(false);
+      await act(async () => pending.resolve({ image_url: imagePath }));
+      expect(owner.hook.generatedImage).toBeNull();
+      expect(
+        owner.observations.mock.calls.map(([event]) => event.type),
+      ).toEqual(["visualization_requested", "visualization_failed"]);
+    } finally {
+      await owner.unmount();
+    }
   });
 
   it("projects contextual conversation telemetry through the lookup seam", async () => {

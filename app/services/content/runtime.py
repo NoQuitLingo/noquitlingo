@@ -28,6 +28,7 @@ from app.services.content.audiobook.managed_transcription import (
 )
 from app.services.core.managed_files import ManagedFiles
 from app.services.core.managed_user_avatar import ManagedUserAvatars
+from app.services.ai_tools.image_generation import ImageGenerationService
 from app.services.learning.managed_podcast_review_assets import (
     ManagedPodcastReviewAssets,
 )
@@ -50,6 +51,7 @@ class ContentRuntime:
         audiobook_transcription: ManagedAudiobookTranscription | None = None,
         avatars: ManagedUserAvatars | None = None,
         podcast_review_assets: ManagedPodcastReviewAssets | None = None,
+        generated_images: ImageGenerationService | None = None,
     ):
         self.files = files
         self.uploads = uploads
@@ -58,6 +60,7 @@ class ContentRuntime:
         self.audiobook_transcription = audiobook_transcription
         self.avatars = avatars
         self.podcast_review_assets = podcast_review_assets
+        self.generated_images = generated_images
         self._shutdown: asyncio.Task | None = None
         self._recovery: asyncio.Task | None = None
         self._maintenance: asyncio.Task | None = None
@@ -105,6 +108,7 @@ class ContentRuntime:
                 podcast_review_assets=ManagedPodcastReviewAssets(
                     files, session_factory
                 ),
+                generated_images=ImageGenerationService(files, session_factory, config),
             )
         except BaseException:
             await drain_task(asyncio.create_task(files.aclose()))
@@ -132,6 +136,8 @@ class ContentRuntime:
             await self.avatars.recover()
         if self.podcast_review_assets is not None:
             await self.podcast_review_assets.recover()
+        if self.generated_images is not None:
+            await self.generated_images.recover()
         prepared = await self.uploads.reconcile_preparations()
         after = None
         scanned = failed = 0
@@ -212,7 +218,11 @@ class ContentRuntime:
                             if self.podcast_review_assets is not None:
                                 await self.podcast_review_assets.aclose()
                         finally:
-                            await self.files.aclose()
+                            try:
+                                if self.generated_images is not None:
+                                    await self.generated_images.aclose()
+                            finally:
+                                await self.files.aclose()
 
     async def aclose(self) -> None:
         if self._shutdown is None:
