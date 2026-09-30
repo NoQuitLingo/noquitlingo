@@ -95,6 +95,22 @@ A structural downgrade refuses populated object links; use coordinated backup
 recovery rather than discard the domain link. Production still requires the
 full-interval backup rehearsal above.
 
+## Managed Podcast Review Asset Link
+
+`4ea7b0c2f5d6` / Desktop revision 22 adds nullable
+`podcast_review_clip_assets.managed_object_id` with `RESTRICT` and requires
+exactly one storage representation: the retained legacy path or a managed object
+link. Owner strings (including Local-Only profiles), both owner-scoped hash
+constraints, Asset/Clip identities, evidence, plans, sessions, scheduling and
+history remain unchanged. Assets without a remaining Clip are retained too;
+this schema conversion does not introduce a pruning policy.
+
+The frozen conversion performs no byte IO or inferred liveness attachment.
+Existing SQLite databases use the exclusive schema owner; a fresh baseline needs
+no replacement. A downgrade refuses any populated managed link rather than guess
+a former path. Runtime integration and explicit legacy-byte conversion are
+separate gates, as is the production-backup rehearsal above.
+
 ## Common Issues
 
 ## Desktop Local-Only SQLite

@@ -11,6 +11,7 @@ from sqlalchemy import (
     Index,
     Integer,
     JSON,
+    String,
     Text,
     UniqueConstraint,
     text,
@@ -158,6 +159,11 @@ class PodcastReviewClipAsset(Base):
             "source_sha256",
             name="uq_podcast_review_clip_asset_source_hash",
         ),
+        CheckConstraint(
+            "(managed_object_id IS NOT NULL AND relative_path IS NULL) OR "
+            "(managed_object_id IS NULL AND relative_path IS NOT NULL)",
+            name="ck_podcast_review_clip_asset_storage",
+        ),
         Index("idx_podcast_review_clip_asset_owner", "owner_user_id", "created_at"),
     )
 
@@ -165,7 +171,16 @@ class PodcastReviewClipAsset(Base):
     owner_user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     sha256: Mapped[str] = mapped_column(Text, nullable=False)
     source_sha256: Mapped[str] = mapped_column(Text, nullable=False)
-    relative_path: Mapped[str] = mapped_column(Text, nullable=False)
+    relative_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    managed_object_id: Mapped[str | None] = mapped_column(
+        String(32),
+        ForeignKey(
+            "managed_objects.id",
+            name="fk_podcast_review_clip_asset_object",
+            ondelete="RESTRICT",
+        ),
+        nullable=True,
+    )
     mime_type: Mapped[str] = mapped_column(Text, nullable=False)
     byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
     duration_seconds: Mapped[float] = mapped_column(Float, nullable=False)
