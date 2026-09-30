@@ -4,6 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import replace
 import hashlib
+import json
 from threading import Event, get_ident
 
 import anyio
@@ -436,7 +437,22 @@ async def test_validator_is_stable_across_ranges_but_binds_publication_and_revis
     partial = await managed_byte_response(
         admitted, files, method="HEAD", range_header="bytes=2-3"
     )
-    assert full.headers["etag"] == partial.headers["etag"]
+    # Pin the pre-extraction content identity and its exact order/encoding.
+    identity = (
+        admitted.publication_id,
+        admitted.item_id,
+        admitted.kind,
+        admitted.revision,
+        admitted.resource.key,
+        admitted.resource.object_id,
+        admitted.resource.media_type,
+        admitted.object_size,
+        admitted.object_sha256,
+    )
+    digest = hashlib.sha256(
+        json.dumps(identity, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+    ).hexdigest()
+    assert full.headers["etag"] == partial.headers["etag"] == f'"{digest}"'
     assert not full.headers["etag"].startswith("W/")
     for changed in (
         replace(admitted, revision="sha256:" + "e" * 64),
@@ -479,7 +495,8 @@ async def test_zero_length_whole_and_unsatisfiable_range(files, method):
         ),
     ],
 )
-async def test_rejects_non_whole_deliveries_before_lease(files, delivery, role):
+@pytest.mark.parametrize("method", ["GET", "HEAD", "POST"])
+async def test_rejects_non_whole_deliveries_before_lease(files, delivery, role, method):
     admitted = files.admitted()
     admitted = replace(
         admitted,
@@ -488,8 +505,12 @@ async def test_rejects_non_whole_deliveries_before_lease(files, delivery, role):
         ),
     )
     with pytest.raises(ApplicationError) as error:
-        await managed_byte_response(admitted, files, method="GET")
-    assert error.value.code == "content.unsupported.delivery"
+        await managed_byte_response(admitted, files, method=method, if_none_match="*")
+    assert error.value.code == (
+        "content.method.not.allowed"
+        if method == "POST"
+        else "content.unsupported.delivery"
+    )
     assert files.lease_calls == []
 
 

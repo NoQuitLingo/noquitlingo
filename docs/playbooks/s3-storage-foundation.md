@@ -226,6 +226,20 @@ A local process-crash test interrupts EPUB import after PUT but before its recei
 commit, then restarts the real runtime and proves the same accepted asset becomes
 Ready without another PUT. This is not a live S3/provider crash qualification.
 
+### Shared immutable-byte HTTP transport
+
+`core/managed_byte_response.py` owns bounded whole-object GET/HEAD, single Range,
+conditional responses and streaming teardown. Its frozen `ManagedByteRead` carries
+only byte metadata and a domain-owned validator tuple. Neither is authorization:
+each domain must admit the current account/resource on every request, including
+HEAD/304, then close SQL before invoking `managed_object_response`.
+
+The content-domain adapter retains its whole-object guard and exact existing
+validator identity. HEAD/304 lease metadata without opening a provider body;
+GET opens one lazy stream and retains byte/worker ownership through the final
+send or drained cancellation. The transport does not materialize, hash, cache or
+authorize content, and never exposes provider locations.
+
 ### Exact resource decoding and temporary files
 
 `content/core/managed_resource_read.py` decodes freshly admitted whole objects,
