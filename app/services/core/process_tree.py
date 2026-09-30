@@ -33,9 +33,9 @@ class ProcessTree:
         except ProcessLookupError:
             return
         except PermissionError:
-            # Darwin returns EPERM (not ESRCH) for an empty group whose root is
-            # still an unreaped zombie. Suppress only that proven terminal case,
-            # never a denial against a live root/descendant or an unknown root.
+            # Darwin can return EPERM while the unreaped root transitions from
+            # SIDL/idle to zombie. Allow only that bounded transition; suppress
+            # only a proven zombie/empty group, never a live or unknown tree.
             if sys.platform != "darwin" or not _root_is_zombie(self.pid):
                 raise
             if _group_has_live_members(self.pid):
@@ -49,10 +49,32 @@ class ProcessTree:
 
 
 def _root_is_zombie(pid: int) -> bool:
+    """Prove terminal identity, allowing only Darwin's brief idle exit phase.
+
+    The tree owner keeps the root unreaped throughout this rare EPERM proof.
+    Fresh observations must retain its creation time; idle alone is not death.
+    """
     import psutil
 
     try:
-        return psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+        process = psutil.Process(pid)
+        created = process.create_time()
+        deadline = time.monotonic() + 1.0
+        while True:
+            status = process.status()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            if status == psutil.STATUS_ZOMBIE:
+                return True
+            if status != psutil.STATUS_IDLE:
+                return False
+            time.sleep(min(0.01, remaining))
+            if time.monotonic() >= deadline:
+                return False
+            process = psutil.Process(pid)
+            if process.create_time() != created:
+                return False
     except (psutil.NoSuchProcess, psutil.AccessDenied):
         return False  # Absence/unknown identity is not proof of this terminal case.
 
