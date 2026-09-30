@@ -5,6 +5,7 @@ import { useMediaReadModel } from "./useMediaReadModel";
 import { WarmMediaLeases } from "../clientCache/media/warmMediaLeases";
 import {
   MEDIA_CACHE_LIMITS,
+  CacheReadError,
   type MediaCacheChange,
   type MediaReadCache,
   type MediaReadResult,
@@ -51,16 +52,18 @@ function View({
   enabled = true,
   warmKey,
   cacheOnly = false,
+  fallbackUri = "https://backend.test/cover",
 }: {
   enabled?: boolean;
   warmKey?: string;
   cacheOnly?: boolean;
+  fallbackUri?: string | null;
 }) {
   model = useMediaReadModel({
     cache,
     identity: "cover-a",
     resource: factory,
-    fallbackUri: "https://backend.test/cover",
+    fallbackUri,
     enabled,
     warmKey,
     cacheOnly,
@@ -110,6 +113,75 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
+
+it.each([false, true])(
+  "settles a null file without a fallback as unavailable (cacheOnly=%s)",
+  async (cacheOnly) => {
+    read.mockResolvedValueOnce({ ...image(), file: null });
+    await act(async () => {
+      renderer = create(<View cacheOnly={cacheOnly} fallbackUri={null} />);
+    });
+    await flush();
+    expect(model.data).toEqual({
+      uri: null,
+      status: cacheOnly ? "idle" : "unavailable",
+    });
+  },
+);
+
+it("retires cached and warm bytes on a managed terminal failure, with explicit retry only", async () => {
+  const cached = image();
+  read.mockImplementationOnce(async (_resource, options) => {
+    options?.onCached?.(cached);
+    throw new CacheReadError("delivery-terminal");
+  });
+  await act(async () => {
+    renderer = create(<View warmKey="cover" />);
+  });
+  await flush();
+  expect(model.data).toEqual({ uri: null, status: "unavailable" });
+  expect(cached.file!.release).toHaveBeenCalledOnce();
+  expect(cache.warm.peek("cover")).toBeUndefined();
+  await act(async () => {
+    expect(model.actions.failed()).toBe(false);
+    await model.actions.revalidate();
+    emit({ kind: "invalidate", scope, key: resource.key });
+    await vi.advanceTimersByTimeAsync(MEDIA_CACHE_LIMITS.displayMs);
+  });
+  expect(read).toHaveBeenCalledOnce();
+  expect(model.data.uri).toBeNull();
+  read.mockResolvedValueOnce(image("blob:explicit"));
+  await act(async () => model.actions.retry());
+  expect(model.data).toEqual({ uri: "blob:explicit", status: "ready" });
+});
+
+it.each(["delivery-terminal", "denied"] as const)(
+  "blocks late decode failures after %s event withdrawal",
+  async (kind) => {
+    const cached = image();
+    read.mockResolvedValueOnce(cached);
+    await act(async () => {
+      renderer = create(<View warmKey="cover" />);
+    });
+    await flush();
+    await act(async () => {
+      emit({ kind, scope, key: resource.key });
+    });
+    const expected = {
+      uri: null,
+      status: kind === "denied" ? "denied" : "unavailable",
+    };
+    expect(model.data).toEqual(expected);
+    await act(async () => {
+      expect(model.actions.failed()).toBe(false);
+      await model.actions.revalidate();
+    });
+    expect(read).toHaveBeenCalledOnce();
+    expect(model.data).toEqual(expected);
+    expect(cached.file!.release).toHaveBeenCalledOnce();
+    expect(cache.warm.peek("cover")).toBeUndefined();
+  },
+);
 
 it.each(["miss", "failure", "unsupported"])(
   "keeps a cache-only %s silent without a remote fallback, then loads when selected",

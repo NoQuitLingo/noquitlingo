@@ -6,7 +6,10 @@ import {
   type MediaResource,
   type MediaReadResult,
 } from "./mediaReadCache";
-import type { ConditionalImage } from "./conditionalImage";
+import {
+  fetchConditionalImage,
+  type ConditionalImage,
+} from "./conditionalImage";
 import {
   MEDIA_CACHE_LIMITS,
   PAGE_IMAGE_CACHE_LIMITS,
@@ -104,6 +107,379 @@ function harness(limits: MediaCacheLimits = MEDIA_CACHE_LIMITS) {
     now: () => now,
   };
 }
+
+function deliveryHarness(h: ReturnType<typeof harness>) {
+  const validator = "a".repeat(64);
+  const server = {
+    url: `/api/content/delivery/read/book-cover/42/cover-thumb?revision=r1&validator=${validator}`,
+    authorization: "session",
+    capability: null,
+    expires_at: null,
+  };
+  const resolution = () =>
+    new Response(
+      JSON.stringify({
+        version: 1,
+        selection: {
+          kind: "book-cover",
+          item_id: 42,
+          variant: "cover-thumb",
+          revision: "r1",
+        },
+        validator,
+        read: {
+          url: "https://edge.test/v1/read",
+          authorization: "capability",
+          capability: "ephemeral",
+          expires_at: Math.floor(Date.now() / 1000) + 60,
+        },
+        server,
+      }),
+      {
+        headers: {
+          "Content-Type": "application/vnd.lumora.delivery+json",
+          "Cache-Control": "private, no-store",
+        },
+      },
+    );
+  const bytes = new Uint8Array([82, 73, 70, 70, 4, 0, 0, 0, 87, 69, 66, 80]);
+  const image = (status = 200) =>
+    new Response(status === 304 ? null : bytes, {
+      status,
+      headers: {
+        "Content-Type": "image/webp",
+        ETag: `"${validator}"`,
+        "Cache-Control": "private, no-store",
+      },
+    });
+  const request = vi.fn(async () => resolution());
+  const edgeRequest = vi.fn(async (_url: string, _init: RequestInit) =>
+    image(),
+  );
+  const sessionRequest = vi.fn(async (_url: string, _init: RequestInit) =>
+    image(),
+  );
+  const fetch = vi.fn<MediaResource["fetch"]>((context) =>
+    fetchConditionalImage({
+      ...context,
+      request,
+      delivery: {
+        url: "https://backend.test/api/content/delivery/cover/42/cover-thumb?v=1",
+        backend: "https://backend.test",
+        edgeRequest,
+        sessionRequest,
+      },
+    }),
+  );
+  const media: MediaResource = {
+    ...resource(fetch),
+    createTransientFile: () => ({
+      uri: "blob:transient",
+      bytes: 12,
+      release: vi.fn(),
+    }),
+  };
+  const events: string[] = [];
+  h.cache.subscribe((event) => events.push(event.kind));
+  return {
+    image,
+    resolution,
+    request,
+    edgeRequest,
+    sessionRequest,
+    fetch,
+    media,
+    events,
+    bytes,
+  };
+}
+
+it.each(["missing", "reclaimed"])(
+  "shares the one renewal budget across %s 304 repair and retires detached warm bytes",
+  async (mode) => {
+    const h = harness();
+    if (mode === "reclaimed") {
+      const cached = await h.cache.read(resource());
+      h.cache.warm.remember("cover", resource().key, cached).file?.release();
+    }
+    const d = deliveryHarness(h);
+    const expired = () =>
+      new Response(
+        JSON.stringify({
+          version: 1,
+          error: {
+            code: "capability_expired",
+            category: "renewal",
+            recovery: "renew",
+          },
+        }),
+        {
+          status: 401,
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "private, no-store",
+          },
+        },
+      );
+    d.edgeRequest
+      .mockResolvedValueOnce(expired())
+      .mockImplementationOnce(async () => {
+        h.entries.clear();
+        return d.image(304);
+      })
+      .mockResolvedValueOnce(expired());
+    d.sessionRequest.mockResolvedValueOnce(d.resolution());
+    await expect(h.cache.read(d.media, { force: true })).rejects.toMatchObject({
+      code: "delivery-terminal",
+    });
+    expect(d.fetch).toHaveBeenCalledTimes(2);
+    expect(d.fetch.mock.calls[0][0].imageSession).toBe(
+      d.fetch.mock.calls[1][0].imageSession,
+    );
+    expect(d.fetch.mock.calls[1][0].validators).toEqual({});
+    expect(d.request).toHaveBeenCalledOnce();
+    expect(d.sessionRequest).toHaveBeenCalledOnce();
+    expect(d.edgeRequest).toHaveBeenCalledTimes(3);
+    expect(d.events).toEqual(["delivery-terminal", "invalidate"]);
+    expect(h.cache.warm.peek("cover")).toBeUndefined();
+    await vi.waitFor(() => expect(h.entries.size).toBe(0));
+    h.cache.dispose();
+  },
+);
+
+it.each(["missing", "reclaimed"])(
+  "keeps %s 304 repair on the pinned fallback without another edge request",
+  async (mode) => {
+    const h = harness();
+    if (mode === "reclaimed") (await h.cache.read(resource())).file?.release();
+    const d = deliveryHarness(h);
+    d.edgeRequest.mockRejectedValue(new TypeError("Failed to fetch"));
+    d.sessionRequest.mockImplementationOnce(async () => {
+      h.entries.clear();
+      return d.image(304);
+    });
+    const result = await h.cache.read(d.media, { force: true });
+    expect(result).toMatchObject({
+      file: { uri: "blob:transient" },
+      source: "network",
+      transient: true,
+    });
+    expect(d.fetch).toHaveBeenCalledTimes(2);
+    expect(d.fetch.mock.calls[0][0].imageSession).toBe(
+      d.fetch.mock.calls[1][0].imageSession,
+    );
+    expect(d.fetch.mock.calls[1][0].validators).toEqual({});
+    expect(d.sessionRequest).toHaveBeenCalledTimes(2);
+    expect(d.sessionRequest.mock.calls[0][0]).toBe(
+      d.sessionRequest.mock.calls[1][0],
+    );
+    expect(d.edgeRequest).toHaveBeenCalledOnce();
+    expect(d.request).toHaveBeenCalledOnce();
+    expect(h.entries.size).toBe(0);
+    expect(d.events).toEqual([]);
+    result.file?.release();
+    h.cache.dispose();
+  },
+);
+
+it("keeps the original 15s media deadline across a 304 body repair", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const d = deliveryHarness(h);
+  d.edgeRequest
+    .mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 14_000));
+      return d.image(304);
+    })
+    .mockImplementationOnce(async () => new Promise(() => undefined));
+  const failed = expect(h.cache.read(d.media)).rejects.toMatchObject({
+    code: "delivery-terminal",
+  });
+  await vi.advanceTimersByTimeAsync(14_000);
+  expect(d.fetch).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(1000);
+  await failed;
+  expect(d.edgeRequest.mock.calls[1][1].signal?.aborted).toBe(true);
+  expect(d.sessionRequest).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+  h.cache.dispose();
+});
+
+it("accepts a genuine managed 304 as a view-only lease and withdraws its durable entry", async () => {
+  const h = harness();
+  const d = deliveryHarness(h);
+  const old = await h.cache.read(
+    resource(async () => ({
+      ...response(`"${"a".repeat(64)}"`),
+      bytes: d.bytes,
+      mime: "image/webp",
+    })),
+  );
+  const uri = old.file!.uri;
+  old.file!.release();
+  d.edgeRequest.mockResolvedValueOnce(d.image(304));
+  const result = await h.cache.read(d.media, { force: true });
+  expect(result).toMatchObject({
+    file: { uri },
+    transient: true,
+    source: "validated",
+  });
+  expect(d.fetch).toHaveBeenCalledOnce();
+  expect(h.entries.size).toBe(0);
+  result.file?.release();
+  h.cache.dispose();
+});
+
+it.each(["descriptor", "image"])(
+  "holds a managed network slot until stalled %s cancellation actually drains",
+  async (phase) => {
+    vi.useFakeTimers();
+    const h = harness({ ...MEDIA_CACHE_LIMITS, maxRequests: 1 });
+    const d = deliveryHarness(h);
+    const cancelled = deferred<void>();
+    const cancel = vi.fn(() => cancelled.promise);
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    const stalled = new Response(body, {
+      headers: {
+        "Content-Type":
+          phase === "descriptor"
+            ? "application/vnd.lumora.delivery+json"
+            : "image/webp",
+        "Cache-Control": "private, no-store",
+        ETag: `"${"a".repeat(64)}"`,
+      },
+    });
+    if (phase === "descriptor") d.request.mockResolvedValueOnce(stalled);
+    else d.edgeRequest.mockResolvedValueOnce(stalled);
+    const failed = expect(h.cache.read(d.media)).rejects.toMatchObject({
+      code: "delivery-terminal",
+    });
+    await vi.advanceTimersByTimeAsync(15_000);
+    await failed; // The caller deadline is not actual work completion.
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(body.locked).toBe(true);
+    const nextFetch = vi.fn(async () => response());
+    const next = h.cache.read({ ...resource(nextFetch), key: "b".repeat(64) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(nextFetch).not.toHaveBeenCalled();
+    cancelled.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    (await next).file?.release();
+    expect(body.locked).toBe(false);
+    expect(nextFetch).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+    h.cache.dispose();
+  },
+);
+
+it("retires a managed UI consumer promptly while retaining cancelled-body admission until drain", async () => {
+  vi.useFakeTimers();
+  const h = harness({ ...MEDIA_CACHE_LIMITS, maxRequests: 1 });
+  const d = deliveryHarness(h);
+  const cancelled = deferred<void>();
+  const body = new ReadableStream<Uint8Array>({
+    cancel: () => cancelled.promise,
+  });
+  d.edgeRequest.mockResolvedValueOnce(
+    new Response(body, {
+      headers: {
+        "Content-Type": "image/webp",
+        "Cache-Control": "private, no-store",
+        ETag: `"${"a".repeat(64)}"`,
+      },
+    }),
+  );
+  const controller = new AbortController();
+  const failed = expect(
+    h.cache.read(d.media, { signal: controller.signal }),
+  ).rejects.toMatchObject({ code: "obsolete" });
+  await vi.advanceTimersByTimeAsync(0);
+  controller.abort();
+  await failed;
+  const nextFetch = vi.fn(async () => response());
+  const next = h.cache.read({ ...resource(nextFetch), key: "b".repeat(64) });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(nextFetch).not.toHaveBeenCalled();
+  expect(body.locked).toBe(true);
+  cancelled.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  (await next).file?.release();
+  expect(body.locked).toBe(false);
+  expect(d.events).toEqual([]);
+  h.cache.dispose();
+});
+
+it("still releases an ordinary uncooperative adapter at its caller deadline", async () => {
+  vi.useFakeTimers();
+  const h = harness({ ...MEDIA_CACHE_LIMITS, maxRequests: 1 });
+  const failed = expect(
+    h.cache.read(resource(async () => new Promise(() => undefined))),
+  ).rejects.toMatchObject({ code: "unavailable" });
+  await vi.advanceTimersByTimeAsync(15_000);
+  await failed;
+  const fetch = vi.fn(async () => response());
+  (
+    await h.cache.read({ ...resource(fetch), key: "b".repeat(64) })
+  ).file?.release();
+  expect(fetch).toHaveBeenCalledOnce();
+  h.cache.dispose();
+});
+
+it("does not reuse different-validator local bytes for a managed 304", async () => {
+  const h = harness();
+  (await h.cache.read(resource())).file?.release();
+  const d = deliveryHarness(h);
+  d.edgeRequest.mockResolvedValueOnce(d.image(304));
+  const result = await h.cache.read(d.media, { force: true });
+  expect(d.fetch).toHaveBeenCalledTimes(2);
+  expect(d.fetch.mock.calls[1][0].validators).toEqual({});
+  expect(result.file?.uri).toBe("blob:transient");
+  result.file?.release();
+  h.cache.dispose();
+});
+
+it("fails closed on unavailable transient capacity and permits a later explicit retry", async () => {
+  const h = harness();
+  (await h.cache.read(resource())).file?.release();
+  const d = deliveryHarness(h);
+  d.media.createTransientFile = () => null;
+  await expect(h.cache.read(d.media, { force: true })).rejects.toMatchObject({
+    code: "delivery-terminal",
+  });
+  expect(d.events).toEqual(["delivery-terminal", "invalidate"]);
+  d.media.createTransientFile = () => ({
+    uri: "blob:retry",
+    bytes: 12,
+    release: vi.fn(),
+  });
+  const result = await h.cache.read(d.media, { force: true });
+  expect(result.file?.uri).toBe("blob:retry");
+  expect(d.fetch.mock.calls[0][0].imageSession).not.toBe(
+    d.fetch.mock.calls[1][0].imageSession,
+  );
+  result.file?.release();
+  h.cache.dispose();
+});
+
+it("does not convert an unknown post-transport managed exception into stale outage display", async () => {
+  const h = harness();
+  (await h.cache.read(resource())).file?.release();
+  const d = deliveryHarness(h);
+  await expect(
+    h.cache.read(
+      {
+        ...d.media,
+        fetch: async (context) => {
+          await d.fetch(context);
+          throw new Error("unknown adapter failure");
+        },
+      },
+      { force: true },
+    ),
+  ).rejects.toMatchObject({ code: "delivery-terminal" });
+  expect(d.events).toEqual(["delivery-terminal", "invalidate"]);
+  h.cache.dispose();
+});
 
 it("drains a later unrelated image invalidation before reading and replacing a durable image", async () => {
   const h = harness();

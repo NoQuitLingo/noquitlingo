@@ -130,7 +130,12 @@ export function useMediaReadModel(options: {
           identity,
           uri: result.file?.uri ?? fallback,
           ...(result.transient ? { transient: true } : {}),
-          status: !result.file && cacheOnly ? "idle" : "ready",
+          status:
+            result.file || fallback
+              ? "ready"
+              : cacheOnly
+                ? "idle"
+                : "unavailable",
         });
         if (
           result.file &&
@@ -215,6 +220,16 @@ export function useMediaReadModel(options: {
           )
             continue;
           if (
+            error instanceof CacheReadError &&
+            ["delivery-terminal", "revision-changed"].includes(error.code)
+          ) {
+            denied.current = identity;
+            if (resourceKey.current) cache.warm?.clear(resourceKey.current);
+            release();
+            setState({ identity, uri: null, status: "unavailable" });
+            return;
+          }
+          if (
             denied.current === identity ||
             (error instanceof CacheReadError &&
               ["unauthorized", "forbidden", "not-found"].includes(error.code))
@@ -222,14 +237,6 @@ export function useMediaReadModel(options: {
             denied.current = identity;
             release();
             setState({ identity, uri: null, status: "denied" });
-            return;
-          }
-          if (
-            error instanceof CacheReadError &&
-            error.code === "revision-changed"
-          ) {
-            release();
-            setState({ identity, uri: null, status: "unavailable" });
             return;
           }
           if (held.current?.file) return;
@@ -275,7 +282,11 @@ export function useMediaReadModel(options: {
         (change.key && change.key !== resourceKey.current)
       )
         return;
-      if (change.kind === "denied" || change.kind === "revision-changed") {
+      if (
+        change.kind === "denied" ||
+        change.kind === "revision-changed" ||
+        change.kind === "delivery-terminal"
+      ) {
         denied.current = identity;
         controller.current?.abort();
         release();
@@ -303,7 +314,8 @@ export function useMediaReadModel(options: {
     void run();
   }, [enabled, cacheOnly, run]);
   const failed = useCallback(() => {
-    if (currentIdentity.current !== identity) return false;
+    if (currentIdentity.current !== identity || denied.current === identity)
+      return false;
     const local = !!held.current?.file;
     if (warmKey) cache.warm?.remove(warmKey);
     release();

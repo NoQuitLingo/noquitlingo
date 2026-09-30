@@ -9,15 +9,17 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { focusManager } from "@tanstack/react-query";
 import { CachedCoverImage } from "./CachedCoverImage";
-import type {
-  MediaCacheChange,
-  MediaReadCache,
-  MediaReadResult,
-  MediaResource,
+import {
+  CacheReadError,
+  type MediaCacheChange,
+  type MediaReadCache,
+  type MediaReadResult,
+  type MediaResource,
 } from "@lumoralingo/shared/client-cache";
 
 const fixture = vi.hoisted(() => ({
   scope: "alice" as string | null,
+  generation: 0,
   listeners: new Set<(event: MediaCacheChange) => void>(),
   read: vi.fn<MediaReadCache["read"]>(),
   authFetch: vi.fn(),
@@ -54,6 +56,10 @@ vi.mock("@lumoralingo/api", async (load) => ({
   ...(await load<typeof import("@lumoralingo/api")>()),
   authService: {
     getBaseUrl: () => "https://backend.test",
+    captureRuntimeGuard: () => {
+      const generation = fixture.generation;
+      return () => generation === fixture.generation;
+    },
     authFetch: fixture.authFetch,
   },
 }));
@@ -79,6 +85,7 @@ const emit = (change: MediaCacheChange) => {
 beforeEach(() => {
   fixture.warm?.clear();
   fixture.scope = "alice";
+  fixture.generation = 0;
   fixture.listeners.clear();
   fixture.read.mockReset();
   fixture.authFetch.mockReset();
@@ -390,4 +397,184 @@ it("uses fresh authenticated streaming fetch with validators, without URL creden
   fixture.fetch.mockResolvedValue(new Response(null, { status: 304 }));
   await transport(url, init);
   expect(fixture.fetch).toHaveBeenCalledWith(url, init);
+});
+
+const managedCoverUri =
+  "https://backend.test/api/content/delivery/cover/42/cover-thumb?v=recipe1";
+const coverValidator = "a".repeat(64);
+const coverBytes = Uint8Array.from(
+  atob("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"),
+  (character) => character.charCodeAt(0),
+);
+const coverResponse = () =>
+  new Response(coverBytes, {
+    headers: {
+      "Content-Type": "image/webp",
+      "Content-Length": String(coverBytes.length),
+      "Cache-Control": "private, no-store",
+      ETag: `"${coverValidator}"`,
+    },
+  });
+const coverResolution = () =>
+  new Response(
+    JSON.stringify({
+      version: 1,
+      selection: {
+        kind: "book-cover",
+        item_id: 42,
+        variant: "cover-thumb",
+        revision: "revision-1",
+      },
+      validator: coverValidator,
+      read: {
+        url: "https://delivery.test/v1/read",
+        authorization: "capability",
+        capability: "synthetic-cover-capability",
+        expires_at: Math.floor(Date.now() / 1000) + 120,
+      },
+      server: {
+        url: `/api/content/delivery/read/book-cover/42/cover-thumb?revision=revision-1&validator=${coverValidator}`,
+        authorization: "session",
+        capability: null,
+        expires_at: null,
+      },
+    }),
+    {
+      headers: {
+        "Content-Type": "application/vnd.lumora.delivery+json",
+        "Cache-Control": "private, no-store",
+      },
+    },
+  );
+
+it("uses one negotiated authenticated request and no native cache for managed server covers", async () => {
+  fixture.authFetch.mockResolvedValue(coverResponse());
+  fixture.read.mockImplementation(async (resource) => {
+    const response = await resource.fetch({
+      signal: new AbortController().signal,
+      validators: {},
+    });
+    expect(response.status).toBe("modified");
+    expect(response.cacheable).toBe(false);
+    return { ...cached(), transient: true };
+  });
+  render(
+    <CachedCoverImage
+      testID="cover"
+      source={`${managedCoverUri}&token=old&local_profile_id=old`}
+    />,
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+  );
+  expect(fixture.authFetch).toHaveBeenCalledOnce();
+  const [url, init] = fixture.authFetch.mock.calls[0]!;
+  expect(url).toBe(managedCoverUri);
+  expect(new Headers(init.headers).get("X-Lumora-Accept-Delivery")).toBe("v1");
+  expect(fixture.fetch).not.toHaveBeenCalled();
+  expect(screen.getByTestId("cover").props.cachePolicy).toBe("none");
+});
+
+it("uses credential-free streaming transport for the selected capability hop", async () => {
+  fixture.authFetch.mockResolvedValue(coverResolution());
+  fixture.fetch.mockResolvedValue(coverResponse());
+  fixture.read.mockImplementation(async (resource) => {
+    await resource.fetch({
+      signal: new AbortController().signal,
+      validators: {},
+    });
+    return { ...cached(), transient: true };
+  });
+  render(<CachedCoverImage testID="cover" source={managedCoverUri} />);
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+  );
+  expect(fixture.authFetch).toHaveBeenCalledOnce();
+  expect(fixture.fetch).toHaveBeenCalledOnce();
+  const [url, init] = fixture.fetch.mock.calls[0]!;
+  expect(url).toBe("https://delivery.test/v1/read");
+  const headers = new Headers(init.headers);
+  expect(headers.get("X-Lumora-Delivery-Capability")).toBe(
+    "synthetic-cover-capability",
+  );
+  for (const name of [
+    "Authorization",
+    "Cookie",
+    "X-Lumora-Local-Profile-Id",
+    "X-Lumora-Accept-Delivery",
+  ])
+    expect(headers.has(name)).toBe(false);
+  expect(init).toMatchObject({
+    credentials: "omit",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+  });
+});
+
+it("settles a managed cover without invoking parent/provider fallback when display bytes are unavailable", async () => {
+  fixture.read.mockResolvedValue({
+    ...cached(),
+    file: null,
+    source: "network",
+  });
+  const onError = vi.fn();
+  const onSettled = vi.fn();
+  render(
+    <CachedCoverImage
+      testID="cover"
+      source={managedCoverUri}
+      onError={onError}
+      onSettled={onSettled}
+    />,
+  );
+  await waitFor(() => expect(onSettled).toHaveBeenCalledOnce());
+  expect(screen.getByTestId("cover").props.source).toBeNull();
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("cannot start a captured managed resource under a later same-account runtime", async () => {
+  let resource!: MediaResource;
+  fixture.read.mockImplementation(async (input) => {
+    resource = input;
+    return cached();
+  });
+  render(<CachedCoverImage testID="cover" source={managedCoverUri} />);
+  await waitFor(() => expect(fixture.read).toHaveBeenCalledOnce());
+  fixture.generation += 2;
+  await expect(
+    resource.fetch({ signal: new AbortController().signal, validators: {} }),
+  ).rejects.toEqual(new CacheReadError("obsolete"));
+  expect(fixture.authFetch).not.toHaveBeenCalled();
+  expect(fixture.fetch).not.toHaveBeenCalled();
+});
+
+it("discards managed bytes completed after the initiating auth runtime retires", async () => {
+  let finish!: () => void;
+  fixture.authFetch.mockImplementation(
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(coverBytes);
+            finish = () => controller.close();
+          },
+        }),
+        { headers: coverResponse().headers },
+      ),
+  );
+  let resource!: MediaResource;
+  fixture.read.mockImplementation(async (input) => {
+    resource = input;
+    return cached();
+  });
+  render(<CachedCoverImage testID="cover" source={managedCoverUri} />);
+  await waitFor(() => expect(fixture.read).toHaveBeenCalledOnce());
+  const result = resource.fetch({
+    signal: new AbortController().signal,
+    validators: {},
+  });
+  await waitFor(() => expect(finish).toBeTypeOf("function"));
+  fixture.generation += 2;
+  finish();
+  await expect(result).rejects.toEqual(new CacheReadError("obsolete"));
 });

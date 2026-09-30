@@ -229,6 +229,12 @@ def test_managed_reading_upload_removal_and_reimport(tmp_path):
     _run_managed_content_browser(tmp_path, "reading-managed-live-backend.spec.ts")
 
 
+def test_managed_cover_negotiation_private_bytes_and_withdrawal(tmp_path):
+    _run_managed_content_browser(
+        tmp_path, "cover-delivery-managed-live-backend.spec.ts"
+    )
+
+
 def test_managed_podcast_review_browser_cut_private_playback_and_schedule(tmp_path):
     _run_managed_content_browser(
         tmp_path, "podcast-review-managed-live-backend.spec.ts"

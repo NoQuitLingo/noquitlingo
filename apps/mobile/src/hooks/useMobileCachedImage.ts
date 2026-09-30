@@ -2,7 +2,10 @@ import { useEffect, useRef } from "react";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { authService } from "@lumoralingo/api";
 import { useMediaReadModel } from "@lumoralingo/shared";
-import { createMediaDescriptor } from "@lumoralingo/shared/client-cache";
+import {
+  createMediaDescriptor,
+  isManagedCoverDeliveryUrl,
+} from "@lumoralingo/shared/client-cache";
 import {
   getMobileMediaCache,
   getMobilePageImageCache,
@@ -19,10 +22,12 @@ export function useMobileCachedImage(
   const backend = authService.getBaseUrl();
   const cache =
     kind === "pages" ? getMobilePageImageCache() : getMobileMediaCache();
+  const managedCover =
+    kind === "covers" && isManagedCoverDeliveryUrl(uri, backend);
   const model = useMediaReadModel({
     cache,
     identity: JSON.stringify([kind, uri, backend, version ?? null]),
-    fallbackUri: allowOnlineFallback ? uri : null,
+    fallbackUri: allowOnlineFallback && !managedCover ? uri : null,
     cacheOnly,
     warmKey:
       kind === "covers" ? createMediaDescriptor(uri, backend, version) : null,
@@ -52,5 +57,5 @@ export function useMobileCachedImage(
       online();
     };
   }, [cacheOnly]);
-  return { ...model, scope: cache.getScope() };
+  return { ...model, scope: cache.getScope(), managedCover };
 }

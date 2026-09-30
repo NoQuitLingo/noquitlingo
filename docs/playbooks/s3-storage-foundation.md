@@ -210,8 +210,22 @@ existing product files, assign library access or expose a new public object API.
 from S3 signing. `/api/content/delivery/resolve` accepts strict version-1 selections
 for managed prepared book covers or PDF documents. It returns provider-neutral
 read and independently authenticated server routes, bound to the exact current
-revision and representation validator. Ordinary content/media endpoints remain
-unchanged. This API is not an arbitrary object, URL, path or byte-offset proxy.
+revision and representation validator. Managed prepared book-cover metadata also
+uses `/api/content/delivery/cover/{SourceItem.id}/{variant}`. Existing content/media
+endpoints remain available. This API is not an arbitrary object, URL, path or
+byte-offset proxy.
+
+The stable cover GET serves ordinary image bytes in one request when edge is
+disabled, ineligible or not requested. Updated clients opt in with
+`X-Lumora-Accept-Delivery: v1`; only an eligible GET with a body can return
+`application/vnd.lumora.delivery+json` containing the existing resolution. HEAD,
+304 and invalid ranges are decided after live admission without minting a
+capability or fetching provider bytes. The route varies on the negotiation header
+and is private/no-store even on refusal. `v` is only an opaque cover cache buster;
+renewal must supply the original `revision` and `validator` together. The asset
+principal preserves the presented access token's verified epoch/expiry. Existing
+refresh-cookie and Local-Only image admission stay server-only; a reread account
+epoch can never upgrade an old token into a current capability.
 
 - `CONTENT_DELIVERY_BACKEND=server|edge` defaults to `server`, independently of
   storage. Edge settings are validated locally only when enabled; startup makes
@@ -258,10 +272,18 @@ unchanged. This API is not an arbitrary object, URL, path or byte-offset proxy.
   and its original validator. No route is a permission bypass.
 
 `tests/integration/test_content_delivery.py` exercises real SQL admission and
-local/deterministic-S3 metadata/signing boundaries. Worker deployment, client
-routing, live cache revocation, PDF/member/chapter delivery and real-provider
-end-to-end qualification remain separate gates. Do not enable edge merely because
-this backend contract or the underlying exact S3 signer passes its tests.
+local/deterministic-S3 metadata/signing boundaries. The separately Git-managed
+sibling `../lumoralingo-content-delivery/` contains the initial prepared-cover
+Worker, pinned tooling, runtime tests and its own configuration/verification README.
+It is not bundled into backend or Desktop startup. Its public gateway reauthorizes
+every read before the private completed-image cache; only verified bounded whole
+WebP covers can enter that cache. Local tests and a deployment dry run are not a
+cloud deployment or distributed-cache proof. The shared client cover owner handles
+negotiation and bounded renewal/server fallback; it never gives app credentials
+to the edge or persists capabilities. Worker deployment, native/Desktop and live
+cache revocation, PDF/member/chapter delivery and real-provider end-to-end
+qualification remain separate gates. Do not enable edge merely because this
+backend contract, local Worker or underlying exact S3 signer passes its tests.
 
 ### Managed account avatars
 

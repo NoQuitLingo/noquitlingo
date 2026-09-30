@@ -2,11 +2,25 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
+from starlette.datastructures import MutableHeaders
 
-from app.api.deps.auth import get_current_user_id
+from app.api.deps.auth import (
+    AuthenticatedAssetPrincipal,
+    get_current_asset_principal,
+    get_current_user_id,
+)
 from app.api.deps.content_runtime import get_content_delivery
 from app.api.security.auth_deps import AuthenticatedPrincipal, get_current_user
 from app.models.content.content_delivery_schemas import (
@@ -26,7 +40,26 @@ from app.services.content.core.content_delivery import (
 )
 
 
+_ACCEPT_DELIVERY = "X-Lumora-Accept-Delivery"
+
+
 class _PrivateDeliveryRoute(APIRoute):
+    async def handle(self, scope, receive, send):
+        # Wrap the ASGI route, not just the endpoint: auth/validation and lazy
+        # stream-open errors are rendered by Starlette after handler return.
+        if self.path.endswith("/cover/{item_id}/{variant}"):
+
+            async def private_send(message):
+                if message["type"] == "http.response.start":
+                    headers = MutableHeaders(scope=message)
+                    headers["Cache-Control"] = "private, no-store"
+                    headers.add_vary_header(_ACCEPT_DELIVERY)
+                await send(message)
+
+            await super().handle(scope, receive, private_send)
+        else:
+            await super().handle(scope, receive, send)
+
     def get_route_handler(self):
         handler = super().get_route_handler()
 
@@ -111,6 +144,52 @@ async def read_delivery(
         _actor(user_id, principal),
         selection,
         validator=validator,
+        method=request.method,
+        range_header=range_header,
+        if_none_match=if_none_match,
+        if_range=if_range,
+    )
+
+
+@router.get("/cover/{item_id}/{variant}", response_class=Response)
+@router.head(
+    "/cover/{item_id}/{variant}", response_class=Response, include_in_schema=False
+)
+async def read_cover_delivery(
+    request: Request,
+    variant: Literal["cover-thumb", "cover-large"],
+    item_id: str = Path(..., pattern=r"^[1-9][0-9]{0,9}$", max_length=10),
+    revision: Revision | None = None,
+    validator: Digest | None = None,
+    v: str | None = Query(
+        None, min_length=1, max_length=256, pattern=r"^[a-zA-Z0-9:_@.\-]+$"
+    ),
+    accept_delivery: Literal["v1"] | None = Header(None, alias=_ACCEPT_DELIVERY),
+    principal: AuthenticatedAssetPrincipal = Depends(get_current_asset_principal),
+    owner: ContentDelivery | None = Depends(get_content_delivery),
+    range_header: str | None = Header(None, alias="Range", max_length=1024),
+    if_none_match: str | None = Header(None, alias="If-None-Match", max_length=8192),
+    if_range: str | None = Header(None, alias="If-Range", max_length=8192),
+):
+    # `v` is only an opaque cache buster, never a publication revision. Explicit
+    # renewal instead binds both the revision and original transport validator.
+    if (
+        int(item_id) > 2**31 - 1
+        or (revision is None) != (validator is None)
+        or len(request.headers.getlist(_ACCEPT_DELIVERY)) > 1
+        or any(
+            len(request.query_params.getlist(key)) > 1
+            for key in ("revision", "validator", "v")
+        )
+    ):
+        raise delivery_error("content.delivery.invalid_request", 422)
+    return await _owner(owner).cover_response(
+        DeliveryActor(
+            principal.user_id, principal.token_version, principal.token_expires_at
+        ),
+        BookCoverSelection(item_id=int(item_id), variant=variant, revision=revision),
+        validator=validator,
+        negotiate=accept_delivery == "v1",
         method=request.method,
         range_header=range_header,
         if_none_match=if_none_match,

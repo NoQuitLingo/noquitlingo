@@ -2,9 +2,11 @@ import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 import { createMobileTransientCover } from "./mobileTransientCover";
 import { authService, type FetchImplementation } from "@lumoralingo/api";
 import {
+  CacheReadError,
   createMediaDescriptor,
   createPageImageDescriptor,
   fetchConditionalImage,
+  isManagedCoverDeliveryUrl,
   MEDIA_CACHE_LIMITS,
   PAGE_IMAGE_CACHE_LIMITS,
   type MediaResource,
@@ -26,6 +28,9 @@ export async function createMobileImageResource(
       ? createPageImageDescriptor(uri, backend)
       : createMediaDescriptor(uri, backend, version);
   if (!descriptor) return null;
+  const managedCover =
+    kind === "covers" && isManagedCoverDeliveryUrl(uri, backend);
+  const current = managedCover ? authService.captureRuntimeGuard() : () => true;
   const key = await digestStringAsync(CryptoDigestAlgorithm.SHA256, descriptor);
   const url = new URL(uri, backend);
   const base = new URL(backend);
@@ -35,21 +40,70 @@ export async function createMobileImageResource(
   if (own) {
     url.searchParams.delete("token");
     url.searchParams.delete("access_token");
+    if (managedCover)
+      for (const parameter of ["local_profile", "local_profile_id", "_auth"])
+        url.searchParams.delete(parameter);
   }
+  if (!current()) throw new CacheReadError("obsolete");
+  const request = async (
+    target: string,
+    init: RequestInit,
+    authenticated: boolean,
+  ): Promise<Response> => {
+    if (!current() || init.signal?.aborted)
+      throw new CacheReadError("obsolete");
+    try {
+      const response = await (authenticated
+        ? authService.authFetch(target, init, streamingFetch)
+        : streamingFetch(target, {
+            ...init,
+            credentials: "omit",
+            referrerPolicy: "no-referrer",
+          }));
+      if (!current() || init.signal?.aborted) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new CacheReadError("obsolete");
+      }
+      return response;
+    } catch (error) {
+      if (!current() || init.signal?.aborted)
+        throw new CacheReadError("obsolete");
+      throw error;
+    }
+  };
   return {
     key,
     ...(kind === "covers"
       ? { createTransientFile: createMobileTransientCover }
       : {}),
-    fetch: ({ signal, validators }) =>
-      fetchConditionalImage({
-        signal,
-        validators,
-        limits: kind === "pages" ? PAGE_IMAGE_CACHE_LIMITS : MEDIA_CACHE_LIMITS,
-        request: (init) =>
-          own
-            ? authService.authFetch(url.href, init, streamingFetch)
-            : streamingFetch(url.href, { ...init, credentials: "omit" }),
-      }),
+    fetch: async ({ signal, validators, imageSession }) => {
+      try {
+        const result = await fetchConditionalImage({
+          signal,
+          validators,
+          imageSession,
+          limits:
+            kind === "pages" ? PAGE_IMAGE_CACHE_LIMITS : MEDIA_CACHE_LIMITS,
+          ...(managedCover
+            ? {
+                delivery: {
+                  url: url.href,
+                  backend,
+                  sessionRequest: (target: string, init: RequestInit) =>
+                    request(target, init, true),
+                  edgeRequest: (target: string, init: RequestInit) =>
+                    request(target, init, false),
+                },
+              }
+            : {}),
+          request: (init) => request(url.href, init, own),
+        });
+        if (!current() || signal.aborted) throw new CacheReadError("obsolete");
+        return result;
+      } catch (error) {
+        if (!current() || signal.aborted) throw new CacheReadError("obsolete");
+        throw error;
+      }
+    },
   };
 }

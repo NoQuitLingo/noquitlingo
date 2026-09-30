@@ -332,6 +332,36 @@ Web/Desktop uses revocable Blob URLs; Mobile uses display-only encoded sources.
 Both bound active leases to 64 images / 16 MiB, including conversion overhead.
 Podcast rows must not race an eager native URL request against this owner.
 
+### Negotiated managed book covers
+
+Canonical `/api/content/delivery/cover/{item}/{cover-thumb|cover-large}` resources
+opt into delivery on their ordinary authenticated image GET. Disabled/ineligible
+server delivery remains one request; other covers and page images keep their
+existing transport. A private versioned resolution can select a capability hop
+or an independently authenticated server route. Only the backend receives session
+credentials. Edge reads omit cookies and carry the requested flight capability
+in a header, never a URL or cache key. Redirects and malformed descriptors fail
+closed.
+
+One `ImageReadSession` belongs to the coalesced media flight, including its
+missing-byte 304 repair. It retains the first resolved revision/validator, one
+renewal and one permitted server fallback under a single deadline. A revision-bound
+renewal may return the image directly after delivery is disabled; it must keep the
+original validator. After server fallback or direct-image renewal, a missing-byte
+304 repair stays on that exact server route rather than probing the edge again.
+All managed image responses require private/no-store, a strong digest ETag and the
+prepared WebP byte bound, including the initial server-only response. Capabilities
+and descriptors remain ephemeral. Denial, revision change, integrity/configuration
+failure and malformed responses cannot return retained bytes or raw/native URLs.
+The terminal owner clears matching visible/warm leases, blocks automatic
+focus/decode retries, and allows an explicit retry. Platform adapters fence both
+header receipt and completed bytes against the original API runtime, including
+A to B to A. Valid private/no-store bytes use existing bounded transient leases;
+failed optional display allocation is not permission to bypass delivery. Mobile
+keeps managed covers out of the native image cache and does not signal a parent's
+alternate provider fallback on terminal failure. These client tests do not qualify
+cloud cache collapse, native networking or Electron runtime behavior.
+
 Explicit audio downloads, full documents, playback caches, and local source files
 are separate stores. Cache settings and cleanup must preserve them.
 

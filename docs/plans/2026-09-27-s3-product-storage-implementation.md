@@ -477,14 +477,48 @@ audio owners remain server-routed. Shared pure HTTP planning prevents conditiona
 and Range drift, signed source requests stay service-only, and server fallback
 independently requires current session auth plus the original validator. Disabled
 configuration is provider-free; bounded credential overlap and backend-only
-capability signing are separate. Worker implementation/deployment, public client
-routing, projection/context schemas and live edge qualification below remain
-open; these backend seams do not establish optional-delivery acceptance.
+capability signing are separate. Initial prepared-cover client routing is described
+below; projection/context schemas, other resource clients and live edge qualification
+remain open. These backend seams do not establish optional-delivery acceptance.
 Focused backend qualification passed 801 cases together, including actual
 SQLite/PostgreSQL admission, local/deterministic-S3, real JWT epoch/expiry,
 conditional/range parity, cancellation/closure and existing auth/byte/runtime
 regressions. Exact source expiry is checked after signer admission against the
 actual SigV4 timestamps, so queue delay cannot extend the capability lifetime.
+
+**Prepared-cover Worker implemented locally:** the separate sibling repository
+`../lumoralingo-content-delivery/`, initial commit `9d3d11f`, owns pinned Wrangler,
+strict version-1 authority validation, a non-cacheable public gateway and a private
+completed-image entrypoint. Every request checks backend authority first, including
+hot-cache orchestration, HEAD and 304. Exact allowlisted B2 sources, bounded WebP
+bodies, validators, lengths, SHA-256 and cancellation are checked before internal
+cacheability. Finite error categories distinguish renewal, permitted server
+fallback and terminal refusal. Local workerd tests (133), typechecking and a
+Wrangler deployment dry run passed; no Worker has been deployed by this slice.
+The cache-double tests do not prove distributed caching/collapse, and four owned
+fill slots do not bound platform cache/output buffers. Live B2/Worker wire behavior,
+cloud disconnect/teardown, operator setup and other content forms remain open.
+PDF block caching and all audio edge delivery remain disabled.
+
+**Prepared-cover negotiation and clients implemented:** managed book metadata uses
+actual numeric SourceItem IDs on a stable cover GET. Web/Mobile negotiate on that
+ordinary authenticated request, so disabled/ineligible delivery returns bytes in
+one request without a resolver probe. HEAD/304 never mint capabilities or open a
+body. Original verified access-token epoch/expiry is retained; refresh/local
+identities stay server-only. One shared media-flight owner bounds renewal and
+permitted fallback, keeps the first revision/validator, and fences completed bodies
+against account/runtime retirement. Direct-image renewal after switch-off and
+missing-byte 304 repair remain on the exact server identity. Private/no-store WebP
+bytes use bounded view-only leases, not persistent/native caches or raw-URL escape
+paths; malformed/denied/changed content cannot use stale fallback.
+Focused backend qualification passed 724 cases together across actual
+SQLite/PostgreSQL and local/deterministic-S3 admission/transport where parametrized.
+Shared transport/cache/hook regression coverage passed 172 cases in five files.
+The full Web/Mobile fast gate passed (`pnpm test:ci`, 16 tasks). A stable-source,
+real-backend Chromium journey passed: actual picker/import, decoded 320×480 Blob,
+exactly one negotiated browser GET, and 64 GET/HEAD/conditional/access/withdrawal
+probes against SQLite/local storage. This is not a live edge journey. Live CF,
+native and Electron qualification remain open, not implied by these results.
 
 - [ ] Define the versioned authority/read-descriptor and immutable projection-context schemas in backend-owned models. Resolve live permission, exact publication, resource/variant and bounds in short DB phases. Keep large immutable TOC/context outside each permission response and personal state outside all shared projections. Reject missing/mismatched format or representation versions safely.
 - [ ] Add service-authenticated authority/context routes over domain services, not router-to-router orchestration. Issue resource/revision/account-bound live delivery capabilities through the admitted application runtime; verify their scope and current permission on each content request. Separate capability renewal from access checks. Provider credentials, locations and signed S3 reads stay out of public DTOs/logs. Only a deliberately requested live application capability may appear in its public response; logs must redact that capability too.

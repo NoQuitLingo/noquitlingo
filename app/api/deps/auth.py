@@ -3,8 +3,10 @@ from typing import Optional
 from fastapi import Depends
 
 from app.api.security.auth_deps import (
+    AuthenticatedAssetPrincipal,
     AuthenticatedPrincipal,
     UserAccessContext,
+    get_current_asset_principal as _get_current_asset_principal,
     get_current_user as _get_current_user,
     get_current_user_access as _get_current_user_access,
     get_current_user_id as _get_current_user_id,
@@ -48,3 +50,9 @@ async def get_current_user_id_with_access_or_refresh(
     user_id: str = Depends(_get_current_user_id_with_access_or_refresh),
 ) -> str:
     return user_id
+
+
+async def get_current_asset_principal(
+    principal: AuthenticatedAssetPrincipal = Depends(_get_current_asset_principal),
+) -> AuthenticatedAssetPrincipal:
+    return principal

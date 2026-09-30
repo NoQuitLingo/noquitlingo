@@ -32,29 +32,50 @@ def build_shelf_cover_resource(
     cover_meta = detail.get("cover") if isinstance(detail.get("cover"), dict) else {}
     version = _clean_optional_string(cover_meta.get("version"))
     image_url = _clean_cover_url(getattr(item, "cover_url", None))
-    thumbnail_url = _build_podcast_thumbnail_url(item, detail)
-    if thumbnail_url is None:
-        thumbnail_url = _build_comic_thumbnail_url(
-            item_id=getattr(item, "item_id", None),
-            item_type=getattr(item, "item_type", None),
-            cover_meta=cover_meta,
-            version=version,
+    if (
+        getattr(item, "item_type", None) == "book"
+        and detail.get("storage_mode") == "managed"
+    ):
+        # Only the actual SourceItem primary key addresses delivery. Book aliases
+        # and derivative versions are neither numeric IDs nor publication revisions.
+        thumbnail_url = _build_managed_book_cover_url(
+            getattr(item, "id", None),
+            cover_meta,
+            "thumbnail_asset_key",
+            COVER_THUMB_ASSET_PATH,
+            version,
         )
-    if thumbnail_url is None:
-        thumbnail_url = _build_local_book_thumbnail_url(
+        large_url = _build_managed_book_cover_url(
+            getattr(item, "id", None),
+            cover_meta,
+            "large_asset_key",
+            COVER_LARGE_ASSET_PATH,
+            version,
+        )
+    else:
+        thumbnail_url = _build_podcast_thumbnail_url(item, detail)
+        if thumbnail_url is None:
+            thumbnail_url = _build_comic_thumbnail_url(
+                item_id=getattr(item, "item_id", None),
+                item_type=getattr(item, "item_type", None),
+                cover_meta=cover_meta,
+                version=version,
+            )
+        if thumbnail_url is None:
+            thumbnail_url = _build_local_book_thumbnail_url(
+                item_id=getattr(item, "item_id", None),
+                item_type=getattr(item, "item_type", None),
+                detail=detail,
+                cover_meta=cover_meta,
+                version=version,
+            )
+        large_url = _build_local_book_large_url(
             item_id=getattr(item, "item_id", None),
             item_type=getattr(item, "item_type", None),
             detail=detail,
             cover_meta=cover_meta,
             version=version,
         )
-    large_url = _build_local_book_large_url(
-        item_id=getattr(item, "item_id", None),
-        item_type=getattr(item, "item_type", None),
-        detail=detail,
-        cover_meta=cover_meta,
-        version=version,
-    )
     if large_url is not None:
         image_url = large_url
 
@@ -87,6 +108,23 @@ def build_shelf_cover_url(item: Any, *, include_cover: bool = True) -> str | Non
     if not include_cover:
         return None
     return build_payload_cover_url(item)
+
+
+def _build_managed_book_cover_url(
+    item_id: Any,
+    cover_meta: dict[str, Any],
+    asset_key: str,
+    variant: str,
+    version: str | None,
+) -> str | None:
+    if (
+        type(item_id) is not int
+        or not 0 < item_id <= 2**31 - 1
+        or _clean_optional_string(cover_meta.get(asset_key)) is None
+    ):
+        return None
+    suffix = f"?v={quote(version, safe='')}" if version else ""
+    return f"/api/content/delivery/cover/{item_id}/{variant}{suffix}"
 
 
 def _build_podcast_thumbnail_url(item: Any, detail: dict[str, Any]) -> str | None:

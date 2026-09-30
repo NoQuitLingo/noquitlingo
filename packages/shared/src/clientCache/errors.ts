@@ -4,6 +4,7 @@ export type CacheReadErrorCode =
   | "forbidden"
   | "not-found"
   | "invalid-response"
+  | "delivery-terminal"
   | "revision-changed"
   | "obsolete";
 

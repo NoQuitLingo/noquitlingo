@@ -21,6 +21,7 @@ import anyio
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import select
+from starlette.responses import JSONResponse, Response
 
 from app.config import Settings
 from app.core.db import AsyncSessionFactory, open_async_session
@@ -51,12 +52,13 @@ from app.services.content.core.managed_byte_response import _byte_read
 from app.services.content.index.content_index_query_service import (
     resolve_indexed_pdf_resource,
 )
-from app.services.content.reading.managed_cover_read import resolve_book_cover
 from app.services.content.reading.managed_pdf_read import resolve_pdf_resource
 from app.services.core.managed_byte_response import (
+    ManagedStreamingResponse,
     _check_receipt,
     _etag,
     _storage_error,
+    managed_object_iterator,
     managed_object_response,
     plan_managed_object_response,
 )
@@ -236,20 +238,33 @@ class ContentDelivery:
                     resource_key=selection.variant,
                     expected_revision=selection.revision,
                 )
-                item = await db.get(SourceItem, selection.item_id)
-                if (
-                    item is None
-                    or (item.detail_json or {}).get("storage_mode") != "managed"
-                ):
+                item = (
+                    await db.execute(
+                        select(
+                            SourceItem.item_id,
+                            SourceItem.item_type,
+                            SourceItem.detail_json["storage_mode"]
+                            .as_string()
+                            .label("storage_mode"),
+                            SourceItem.detail_json["source_format"]
+                            .as_string()
+                            .label("source_format"),
+                        ).where(SourceItem.id == selection.item_id)
+                    )
+                ).one_or_none()
+                if item is None or item.storage_mode != "managed":
                     raise delivery_error("content.delivery.unavailable", 404)
                 if isinstance(selection, BookCoverSelection):
-                    resource = await resolve_book_cover(
-                        db,
-                        user_id=actor.user_id,
-                        item=item,
-                        path=selection.variant,
-                        revision=selection.revision,
-                    )
+                    # The resource owner already bound the active indexed revision
+                    # and membership. Check the cover domain without resolving the
+                    # same publication a second time.
+                    kind = "pdf" if item.source_format == "pdf" else "epub"
+                    if (
+                        item.item_type != "book"
+                        or resource.kind != kind
+                        or resource.resource.role != "cover"
+                    ):
+                        raise delivery_error("content.delivery.unavailable", 404)
                 else:
                     if resource.kind != "pdf":
                         raise delivery_error("content.delivery.unavailable", 404)
@@ -336,37 +351,111 @@ class ContentDelivery:
         admitted = await self._admit(
             actor, request.selection, request.expected_validator
         )
-        server = _server_route(admitted)
-        read = server
         async with self.files.lease(admitted.resource.resource.object_id) as receipt:
             _check_receipt(_byte_read(admitted.resource), receipt)
-            if (
+            edge = (
                 request.preference == "auto"
                 and actor.token_expires_at is not None
                 and actor.token_version is not None
                 and self._edge_eligible(admitted, receipt)
-            ):
-                issued = self.security.mint(
-                    user_id=int(actor.user_id),
-                    token_version=actor.token_version,
-                    token_expires_at=actor.token_expires_at,
-                    kind=admitted.selection.kind,
-                    item_id=admitted.selection.item_id,
-                    variant=admitted.selection.variant,
-                    revision=admitted.selection.revision,
-                    validator=admitted.validator,
-                )
-                read = DeliveryRoute(
-                    url=self.security.edge_url + "/v1/read",
-                    authorization="capability",
-                    capability=issued.value.get_secret_value(),
-                    expires_at=issued.expires_at,
-                )
+            )
+            return self._resolution(actor, admitted, edge=edge)
+
+    def _resolution(self, actor, admitted, *, edge: bool) -> DeliveryResolution:
+        server = _server_route(admitted)
+        read = server
+        if edge:
+            issued = self.security.mint(
+                user_id=int(actor.user_id),
+                token_version=actor.token_version,
+                token_expires_at=actor.token_expires_at,
+                kind=admitted.selection.kind,
+                item_id=admitted.selection.item_id,
+                variant=admitted.selection.variant,
+                revision=admitted.selection.revision,
+                validator=admitted.validator,
+            )
+            read = DeliveryRoute(
+                url=self.security.edge_url + "/v1/read",
+                authorization="capability",
+                capability=issued.value.get_secret_value(),
+                expires_at=issued.expires_at,
+            )
         return DeliveryResolution(
             selection=admitted.selection,
             validator=admitted.validator,
             read=read,
             server=server,
+        )
+
+    async def cover_response(
+        self,
+        actor: DeliveryActor,
+        selection: BookCoverSelection,
+        *,
+        validator: str | None = None,
+        negotiate: bool = False,
+        method: str,
+        range_header: str | None = None,
+        if_none_match: str | None = None,
+        if_range: str | None = None,
+    ) -> Response:
+        """One live cover admission, then negotiated metadata or lazy server bytes."""
+        return await self._run(
+            self._cover_response,
+            actor,
+            selection,
+            validator=validator,
+            negotiate=negotiate,
+            method=method,
+            range_header=range_header,
+            if_none_match=if_none_match,
+            if_range=if_range,
+        )
+
+    async def _cover_response(
+        self, actor, selection, *, validator, negotiate, method, **headers
+    ) -> Response:
+        if (selection.revision is None) != (validator is None):
+            raise delivery_error("content.delivery.invalid_request", 422)
+        admitted = await self._admit(actor, selection, validator)
+        byte_read = _byte_read(admitted.resource)
+        resolution = None
+        async with self.files.lease(byte_read.object_id) as receipt:
+            _check_receipt(byte_read, receipt)
+            # Authenticate and validate the live receipt before conditionals or
+            # invalid ranges. HEAD/304 must never mint a grant or open any body.
+            plan = plan_managed_object_response(byte_read, method=method, **headers)
+            if (
+                negotiate
+                and method == "GET"
+                and plan.has_body
+                and actor.token_expires_at is not None
+                and actor.token_version is not None
+                and self._edge_eligible(admitted, receipt)
+            ):
+                resolution = self._resolution(actor, admitted, edge=True)
+        # Release metadata ownership before returning. The ordinary transport
+        # opens its own single lazy stream, with the original content validator.
+        if resolution is not None:
+            return JSONResponse(
+                resolution.model_dump(mode="json"),
+                media_type="application/vnd.lumora.delivery+json",
+                headers=_PRIVATE,
+            )
+        if not plan.has_body:
+            return Response(status_code=plan.status_code, headers=plan.headers)
+        return ManagedStreamingResponse(
+            managed_object_iterator(
+                self.files,
+                byte_read,
+                start=plan.start,
+                end=plan.end,
+                length=plan.length,
+            ),
+            buffer_budget=self.files.read_cache,
+            status_code=plan.status_code,
+            headers=plan.headers,
         )
 
     async def server_response(

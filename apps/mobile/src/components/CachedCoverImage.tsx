@@ -31,14 +31,15 @@ function RemoteCover({
     handlers.current = { onError, onSettled };
   }, [onError, onSettled]);
   useEffect(() => {
-    if (model.data.status === "unavailable") {
+    if (model.data.status === "unavailable" && !model.managedCover) {
       handlers.current.onError?.({ error: "cover_unavailable" });
     }
-    // Denial settles the loading surface, never the parent's provider fallback.
+    // Managed delivery owns any permitted fallback. Neither its failures nor
+    // denial may escape to the parent's alternate provider/raw-image source.
     if (model.data.status === "unavailable" || model.data.status === "denied") {
       handlers.current.onSettled?.();
     }
-  }, [model.data.status]);
+  }, [model.data.status, model.managedCover]);
   const uri = model.data.uri;
   const transient = model.data.transient === true;
   const identity = JSON.stringify([model.scope, source.uri, version ?? null]);
@@ -57,7 +58,7 @@ function RemoteCover({
       }
       // The scoped owner handles disk and network exactly once. Display-only
       // response bytes must not enter a second native cache.
-      cachePolicy={transient ? "none" : "memory"}
+      cachePolicy={transient || model.managedCover ? "none" : "memory"}
       recyclingKey={identity}
       onDisplay={
         onSettled

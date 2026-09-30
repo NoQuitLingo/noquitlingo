@@ -153,6 +153,86 @@ def _prepare_reading_fixture(root: Path) -> None:
     )
 
 
+def _prepare_cover_fixture(root: Path) -> None:
+    """Separate ordinary EPUB; never alter the existing Reading/Comic inputs.
+
+    Expected bytes pin the current derivative recipe independently of production
+    preparation. The actual picker import must still decode, prepare, publish
+    and activate both covers in the real native worker/storage/SQL pipeline.
+    """
+    title = "Managed browser prepared cover book"
+    filename = "managed-cover.epub"
+    variants = {}
+    with Image.new("RGB", (600, 900), (30, 80, 140)) as image:
+        image.paste((160, 70, 40), (0, 450, 600, 900))
+        image.paste((220, 190, 70), (120, 180, 480, 360))
+        with io.BytesIO() as output:
+            image.save(output, format="PNG")
+            png = output.getvalue()
+        # The large derivative fits without scaling; the thumbnail must shrink.
+        # Neither expected file is supplied to the importer or a serving route.
+        for variant, size in (
+            ("cover-large", (768, 1152)),
+            ("cover-thumb", (320, 480)),
+        ):
+            image.thumbnail(size)
+            with io.BytesIO() as output:
+                image.save(output, format="WEBP", quality=82, method=4)
+                data = output.getvalue()
+            expected_filename = f"{variant}.expected.webp"
+            with (root / expected_filename).open("xb") as output:
+                output.write(data)
+            variants[variant] = {
+                "filename": expected_filename,
+                "width": image.width,
+                "height": image.height,
+                "size_bytes": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+
+    entries = {
+        "mimetype": "application/epub+zip",
+        "META-INF/container.xml": """<?xml version="1.0" encoding="utf-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+ <rootfiles><rootfile full-path="EPUB/package.opf"
+ media-type="application/oebps-package+xml" /></rootfiles></container>""",
+        "EPUB/package.opf": f"""<?xml version="1.0" encoding="utf-8"?>
+<package version="3.0" xmlns="http://www.idpf.org/2007/opf" unique-identifier="book-id">
+ <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+ <dc:identifier id="book-id">urn:managed-browser:prepared-cover</dc:identifier>
+ <dc:title>{title}</dc:title><dc:language>en</dc:language>
+ <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
+ <meta name="cover" content="cover-image" /></metadata>
+ <manifest>
+ <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
+ <item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml" />
+ <item id="cover-image" href="images/cover.png" media-type="image/png" properties="cover-image" />
+ </manifest><spine><itemref idref="chapter" /></spine></package>""",
+        "EPUB/nav.xhtml": """<html xmlns="http://www.w3.org/1999/xhtml"
+ xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head>
+ <body><nav epub:type="toc"><ol><li><a href="chapter.xhtml">A painted cover</a></li>
+ </ol></nav></body></html>""",
+        "EPUB/chapter.xhtml": """<html xmlns="http://www.w3.org/1999/xhtml">
+ <head><title>A painted cover</title></head><body><h1>A painted cover</h1>"""
+        + "".join(
+            f"<p>The reader opened book number {number} beside the garden window. "
+            "Its painted cover showed a golden patch above the quiet red field.</p>"
+            for number in range(1, 13)
+        )
+        + "</body></html>",
+        "EPUB/images/cover.png": png,
+    }
+    with ZipFile(root / filename, "x") as archive:
+        for name, payload in entries.items():
+            entry = ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            entry.compress_type = ZIP_STORED if name == "mimetype" else ZIP_DEFLATED
+            archive.writestr(entry, payload)
+    (root / "cover-fixture.json").write_text(
+        json.dumps({"filename": filename, "title": title, "variants": variants}),
+        encoding="utf-8",
+    )
+
+
 def prepare_fixture(root: Path) -> dict:
     tracks = {}
     with ZipFile(root / "managed-browser.zip", "x", compression=ZIP_STORED) as archive:
@@ -177,6 +257,7 @@ def prepare_fixture(root: Path) -> dict:
     (root / "fixture.json").write_text(json.dumps(expected), encoding="utf-8")
     _prepare_comic_fixtures(root)
     _prepare_reading_fixture(root)
+    _prepare_cover_fixture(root)
     return expected
 
 

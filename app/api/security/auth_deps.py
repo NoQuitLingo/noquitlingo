@@ -30,6 +30,15 @@ class AuthenticatedPrincipal:
 
 
 @dataclass(frozen=True, slots=True)
+class AuthenticatedAssetPrincipal:
+    """Detached asset identity; only access tokens can supply a capability expiry."""
+
+    user_id: str
+    token_version: int | None = None
+    token_expires_at: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class UserAccessContext:
     user_id: str
     is_admin_or_local: bool
@@ -195,13 +204,41 @@ async def get_current_user_id_with_access_or_refresh(
     This is intended for authenticated GET assets loaded via <img>, where
     Authorization headers are unavailable.
     """
+    principal = await get_current_asset_principal(
+        token=token,
+        token_query=token_query,
+        access_token_query=access_token_query,
+        local_profile_id_query=local_profile_id_query,
+        refresh_token_cookie=refresh_token_cookie,
+        local_profile_id=local_profile_id,
+        session_factory=session_factory,
+    )
+    return principal.user_id
+
+
+async def get_current_asset_principal(
+    token: Optional[str] = Depends(oauth2_scheme),
+    token_query: Optional[str] = Query(None, alias="token"),
+    access_token_query: Optional[str] = Query(None, alias="access_token"),
+    local_profile_id_query: Optional[str] = Query(None, alias="local_profile_id"),
+    refresh_token_cookie: Optional[str] = Cookie(None, alias="refresh_token"),
+    local_profile_id: Optional[str] = Header(None, alias=LOCAL_PROFILE_ID_HEADER),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+) -> AuthenticatedAssetPrincipal:
+    """Resolve asset auth, retaining only the selected token's verified metadata.
+
+    Local profiles take precedence over access header/query tokens, then the
+    refresh cookie. Refresh and legacy access without expiry stay server-only.
+    The account validation session is closed before returning the principal.
+    """
     token_data = None
+    token_expires_at = None
 
     local_user_id = resolve_local_profile_user_id(local_profile_id)
     if not local_user_id:
         local_user_id = resolve_local_profile_user_id(local_profile_id_query)
     if local_user_id:
-        return local_user_id
+        return AuthenticatedAssetPrincipal(user_id=local_user_id)
 
     access_candidates = [token, token_query, access_token_query]
     for candidate in access_candidates:
@@ -209,6 +246,7 @@ async def get_current_user_id_with_access_or_refresh(
             continue
         token_data = verify_token(candidate, expected_type="access")
         if token_data:
+            token_expires_at = getattr(token_data, "expires_at", None)
             break
 
     if not token_data and refresh_token_cookie:
@@ -248,7 +286,11 @@ async def get_current_user_id_with_access_or_refresh(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    return str(row.id)
+    return AuthenticatedAssetPrincipal(
+        user_id=str(row.id),
+        token_version=token_data.token_version,
+        token_expires_at=token_expires_at,
+    )
 
 
 get_optional_authenticated_principal = get_current_user

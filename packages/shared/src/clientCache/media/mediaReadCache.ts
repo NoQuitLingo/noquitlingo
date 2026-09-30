@@ -9,6 +9,11 @@ import {
 import type { CacheDenialReason, CacheValidators } from "../types";
 import type { ConditionalImage } from "./conditionalImage";
 import {
+  COVER_DELIVERY_MAX_BYTES,
+  createImageReadSession,
+  type ImageReadSession,
+} from "./coverDelivery";
+import {
   MEDIA_CACHE_LIMITS,
   type CachedImageMime,
   type MediaEntry,
@@ -24,6 +29,8 @@ export interface MediaResource {
   fetch(context: {
     signal: AbortSignal;
     validators: CacheValidators;
+    /** Forward unchanged to fetchConditionalImage, including 304 repair calls. */
+    imageSession?: ImageReadSession;
   }): Promise<ConditionalImage>;
   /** Optional bounded, memory-only display of validated bytes. Never persists
    * or caches the source; the last consumer owns release through its file lease. */
@@ -41,7 +48,12 @@ export interface MediaReadResult {
   refreshFailed: boolean;
 }
 export interface MediaCacheChange {
-  kind: "scope" | "invalidate" | "denied" | "revision-changed";
+  kind:
+    | "scope"
+    | "invalidate"
+    | "denied"
+    | "revision-changed"
+    | "delivery-terminal";
   scope: string | null;
   reason?: CacheDenialReason;
   key?: string;
@@ -182,7 +194,10 @@ export class MediaReadCache {
     this.emit({ kind: "invalidate", scope, reason, key });
     return this.clearStorage(scope, reason, key);
   }
-  private cancelKey(key: string, reason?: CacheDenialReason) {
+  private cancelKey(
+    key: string,
+    reason?: CacheDenialReason | "delivery-terminal",
+  ) {
     for (const flightKey of [key, cachedFlightKey(key)]) {
       const flight = this.flights.get(flightKey);
       if (flight && reason) flight.failure = new CacheReadError(reason);
@@ -410,6 +425,71 @@ export class MediaReadCache {
       return held;
     };
     check();
+    const imageSession = createImageReadSession();
+    const failureFor = (error: unknown) => {
+      const failure =
+        error instanceof CacheReadError
+          ? error
+          : new CacheReadError("unavailable");
+      if (
+        imageSession.managed &&
+        ![
+          "obsolete",
+          "unauthorized",
+          "forbidden",
+          "not-found",
+          "revision-changed",
+        ].includes(failure.code)
+      )
+        return new CacheReadError("delivery-terminal");
+      return failure;
+    };
+    const withdraw = (failure: CacheReadError) => {
+      if (failure.code === "delivery-terminal") {
+        flight.failure = failure;
+        this.emit({ kind: "delivery-terminal", scope, key: resource.key });
+        this.cancelKey(resource.key, "delivery-terminal");
+        this.emit({ kind: "invalidate", scope, key: resource.key });
+        void this.clearStorage(scope, undefined, resource.key);
+      } else if (
+        ["unauthorized", "forbidden", "not-found", "revision-changed"].includes(
+          failure.code,
+        )
+      ) {
+        flight.failure = failure;
+        void this.invalidateScope(
+          scope,
+          failure.code as CacheDenialReason,
+          failure.code === "unauthorized" ? undefined : resource.key,
+        );
+      }
+    };
+    const fetchImage = (validators: CacheValidators) =>
+      runWithRequestDeadline(
+        async (signal) => {
+          const release = await this.acquire(signal);
+          try {
+            check();
+            // Preserve the generic adapter's deadline even when it ignores
+            // abort. Managed transport separately owns its actual completion.
+            return await runWithRequestDeadline(
+              (fetchSignal) =>
+                resource.fetch({
+                  signal: fetchSignal,
+                  validators,
+                  imageSession,
+                }),
+              imageSession.remainingMs(),
+              signal,
+            );
+          } finally {
+            if (imageSession.managed) await imageSession.drain();
+            release();
+          }
+        },
+        imageSession.remainingMs(),
+        flight.controller.signal,
+      );
     let generation: number | undefined;
     let entry: MediaEntry | null = null;
     let cached: HeldResult | undefined;
@@ -472,63 +552,30 @@ export class MediaReadCache {
       };
     let response: ConditionalImage;
     try {
-      const release = await this.acquire(flight.controller.signal);
-      try {
+      response = await fetchImage({
+        ...(entry?.etag ? { etag: entry.etag } : {}),
+        ...(entry?.lastModified ? { lastModified: entry.lastModified } : {}),
+      });
+      check();
+      if (
+        response.status === "not-modified" &&
+        (!entry ||
+          (imageSession.managed &&
+            (entry.mime !== "image/webp" ||
+              entry.bytes > COVER_DELIVERY_MAX_BYTES ||
+              (response.etag && response.etag !== entry.etag))))
+      ) {
+        response = await fetchImage({});
         check();
-        response = await runWithRequestDeadline(
-          (signal) =>
-            resource.fetch({
-              signal,
-              validators: {
-                ...(entry?.etag ? { etag: entry.etag } : {}),
-                ...(entry?.lastModified
-                  ? { lastModified: entry.lastModified }
-                  : {}),
-              },
-            }),
-          15_000,
-          flight.controller.signal,
-        );
-        check();
-        if (response.status === "not-modified" && !entry) {
-          response = await runWithRequestDeadline(
-            (signal) =>
-              resource.fetch({
-                signal,
-                validators: {},
-              }),
-            15_000,
-            flight.controller.signal,
-          );
-          check();
-          if (response.status === "not-modified")
-            throw new CacheReadError("invalid-response");
-        }
-      } finally {
-        release();
+        if (response.status === "not-modified")
+          throw new CacheReadError("invalid-response");
       }
     } catch (error) {
       check();
-      const failure =
-        error instanceof CacheReadError
-          ? error
-          : new CacheReadError("unavailable");
-      if (failure.code === "revision-changed") {
-        flight.failure = failure;
-        void this.invalidateScope(scope, "revision-changed", resource.key);
-        throw failure;
-      }
-      if (["unauthorized", "forbidden", "not-found"].includes(failure.code)) {
-        flight.failure = failure;
-        // Fail closed. Denial is emitted before cancellation so UI blocks an
-        // automatic retry loop and removes already published image leases.
-        void this.invalidateScope(
-          scope,
-          failure.code as CacheDenialReason,
-          failure.code === "unauthorized" ? undefined : resource.key,
-        );
-        throw failure;
-      }
+      const failure = failureFor(error);
+      // Publish terminal withdrawal before cancellation; never label transport
+      // integrity/configuration failure as account denial or revision change.
+      withdraw(failure);
       if (
         failure.code === "unavailable" &&
         cached &&
@@ -549,6 +596,8 @@ export class MediaReadCache {
       }
       const held = hold(file);
       check();
+      if (!held && imageSession.managed)
+        throw new CacheReadError("delivery-terminal");
       return {
         file: held,
         ...(held ? { transient: true } : {}),
@@ -562,6 +611,29 @@ export class MediaReadCache {
       canRetry = true,
     ): Promise<HeldResult> => {
       if (!response.cacheable) {
+        let validatedFile: ReturnType<typeof holdFile> | null = null;
+        if (imageSession.managed && response.status === "not-modified") {
+          // Reconfirm local bytes before destroying the reusable entry. A
+          // no-store 304 validates a view lease, never a new durable/warm entry.
+          try {
+            if (
+              !imageSession.resolved ||
+              (response.etag && response.etag === entry?.etag)
+            )
+              validatedFile = hold((await readStorage()).file);
+          } catch (error) {
+            if (error instanceof CacheReadError) throw error;
+          }
+          check();
+          if (!validatedFile) {
+            if (!canRetry) throw new CacheReadError("delivery-terminal");
+            const replacement = await fetchImage({});
+            check();
+            if (replacement.status === "not-modified")
+              throw new CacheReadError("delivery-terminal");
+            return publish(replacement, false);
+          }
+        }
         // Withdraw the old entity through the shared clear owner without
         // cancelling this valid no-store response or refreshing it in a loop.
         this.warm.clear(resource.key);
@@ -573,6 +645,14 @@ export class MediaReadCache {
           () => undefined,
         );
         check();
+        if (validatedFile)
+          return {
+            file: validatedFile,
+            transient: true,
+            updatedAt: this.now(),
+            source: "validated",
+            refreshFailed: false,
+          };
         return transientResponse(response);
       }
       check();
@@ -651,47 +731,15 @@ export class MediaReadCache {
             response.status === "not-modified" &&
             canRetry
           ) {
-            const release = await this.acquire(flight.controller.signal);
             let replacement: ConditionalImage;
             try {
-              replacement = await runWithRequestDeadline(
-                (signal) => resource.fetch({ signal, validators: {} }),
-                15_000,
-                flight.controller.signal,
-              );
+              replacement = await fetchImage({});
               check();
               if (replacement.status === "not-modified")
                 throw new CacheReadError("invalid-response");
             } catch (error) {
               check();
-              const failure =
-                error instanceof CacheReadError
-                  ? error
-                  : new CacheReadError("unavailable");
-              if (failure.code === "revision-changed") {
-                flight.failure = failure;
-                void this.invalidateScope(
-                  scope,
-                  "revision-changed",
-                  resource.key,
-                );
-                throw failure;
-              }
-              if (
-                ["unauthorized", "forbidden", "not-found"].includes(
-                  failure.code,
-                )
-              ) {
-                flight.failure = failure;
-                void this.invalidateScope(
-                  scope,
-                  failure.code as CacheDenialReason,
-                  failure.code === "unauthorized" ? undefined : resource.key,
-                );
-              }
-              throw failure;
-            } finally {
-              release();
+              throw failureFor(error);
             }
             return publish(replacement, false);
           }
@@ -714,7 +762,14 @@ export class MediaReadCache {
       // them again. Platforms without a transient adapter retain the live fallback.
       return transientResponse(response);
     };
-    return publish(response);
+    try {
+      return await publish(response);
+    } catch (error) {
+      check();
+      const failure = failureFor(error);
+      withdraw(failure);
+      throw failure;
+    }
   }
   private async acquire(signal: AbortSignal): Promise<() => void> {
     while (this.active >= this.limits.maxRequests)

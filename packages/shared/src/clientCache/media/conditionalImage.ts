@@ -7,6 +7,13 @@ import {
   type MediaCacheLimits,
 } from "./types";
 import { sniffCachedImage } from "./validation";
+import {
+  COVER_DELIVERY_MAX_BYTES,
+  createImageReadSession,
+  type CoverDeliveryTransport,
+  type ImageReadSession,
+  type ImageRequestInit,
+} from "./coverDelivery";
 
 export type ConditionalImage = CacheValidators &
   (
@@ -20,119 +27,174 @@ export type ConditionalImage = CacheValidators &
   );
 
 export async function fetchConditionalImage(options: {
-  request(init: {
-    signal: AbortSignal;
-    headers: Record<string, string>;
-    cache: "no-cache";
-  }): Promise<Response>;
+  request(init: ImageRequestInit): Promise<Response>;
   signal: AbortSignal;
   validators: CacheValidators;
   limits?: MediaCacheLimits;
+  delivery?: CoverDeliveryTransport;
+  imageSession?: ImageReadSession;
 }): Promise<ConditionalImage> {
-  const limits = options.limits ?? MEDIA_CACHE_LIMITS;
+  let limits = options.limits ?? MEDIA_CACHE_LIMITS;
+  const imageSession = options.imageSession ?? createImageReadSession();
   try {
     return await runWithRequestDeadline(
-      async (signal) => {
-        const headers: Record<string, string> = {
-          Accept: "image/avif,image/webp,image/png,image/jpeg,image/gif",
-        };
-        if (options.validators.etag)
-          headers["If-None-Match"] = options.validators.etag;
-        else if (options.validators.lastModified)
-          headers["If-Modified-Since"] = options.validators.lastModified;
-        const response = await options.request({
-          signal,
-          headers,
-          cache: "no-cache",
-        });
-        if (signal.aborted) throw new CacheReadError("obsolete");
-        const cacheable = !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(
-          response.headers.get("Cache-Control") ?? "",
-        );
-        const validators = {
-          ...(response.headers.get("ETag")
-            ? { etag: response.headers.get("ETag")! }
-            : {}),
-          ...(response.headers.get("Last-Modified")
-            ? { lastModified: response.headers.get("Last-Modified")! }
-            : {}),
-        };
-        if (response.status === 304)
-          return { status: "not-modified", cacheable, ...validators };
-        if (response.status !== 200)
-          throw response.ok
-            ? new CacheReadError("invalid-response")
-            : cacheReadErrorForStatus(response.status);
-        const lengthHeader = response.headers.get("Content-Length");
-        const length = lengthHeader == null ? null : Number(lengthHeader);
-        if (
-          length !== null &&
-          (!Number.isSafeInteger(length) ||
-            length < 12 ||
-            length > limits.maxEntryBytes)
-        ) {
-          void response.body?.cancel().catch(() => undefined);
-          throw new CacheReadError("invalid-response");
-        }
-        let bytes: Uint8Array;
-        if (response.body?.getReader) {
-          const reader = response.body.getReader();
-          const chunks: Uint8Array[] = [];
-          let size = 0;
-          const abort = () => {
-            void reader.cancel().catch(() => undefined);
+      (signal) =>
+        imageSession.track(async (): Promise<ConditionalImage> => {
+          const headers: Record<string, string> = {
+            Accept: "image/avif,image/webp,image/png,image/jpeg,image/gif",
           };
-          signal.addEventListener("abort", abort, { once: true });
-          try {
-            while (true) {
-              const part = await reader.read();
-              if (signal.aborted) throw new CacheReadError("obsolete");
-              if (part.done) break;
-              size += part.value.byteLength;
-              if (size > limits.maxEntryBytes) {
-                void reader.cancel().catch(() => undefined);
-                throw new CacheReadError("invalid-response");
-              }
-              chunks.push(part.value);
-            }
-            bytes = new Uint8Array(size);
-            let offset = 0;
-            for (const chunk of chunks) {
-              bytes.set(chunk, offset);
-              offset += chunk.byteLength;
-            }
-          } finally {
-            signal.removeEventListener("abort", abort);
-            reader.releaseLock();
+          if (options.validators.etag)
+            headers["If-None-Match"] = options.validators.etag;
+          else if (options.validators.lastModified)
+            headers["If-Modified-Since"] = options.validators.lastModified;
+          const response = await imageSession.request(
+            options.delivery,
+            options.request,
+            {
+              signal,
+              headers,
+              cache: "no-cache",
+            },
+          );
+          if (signal.aborted) {
+            if (imageSession.managed)
+              await response.body?.cancel().catch(() => undefined);
+            throw new CacheReadError("obsolete");
           }
-        } else {
-          // Legacy native fetch has no streaming body. Do not buffer an unbounded
-          // response without a declared length; direct-image fallback remains usable.
-          if (length === null) throw new CacheReadError("unavailable");
-          bytes = new Uint8Array(await response.arrayBuffer());
-        }
-        if (signal.aborted) throw new CacheReadError("obsolete");
-        const mime = sniffCachedImage(bytes, limits);
-        const declared = response.headers
-          .get("Content-Type")
-          ?.split(";")[0]
-          .trim()
-          .toLowerCase();
-        if (
-          !mime ||
-          (declared &&
-            declared !== mime &&
-            declared !== "application/octet-stream" &&
-            !(declared === "image/jpg" && mime === "image/jpeg"))
-        )
-          throw new CacheReadError("invalid-response");
-        return { status: "modified", cacheable, bytes, mime, ...validators };
-      },
-      15_000,
+          if (imageSession.managed)
+            limits = {
+              ...limits,
+              maxEntryBytes: Math.min(
+                limits.maxEntryBytes,
+                COVER_DELIVERY_MAX_BYTES,
+              ),
+            };
+          const cacheable = !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(
+            response.headers.get("Cache-Control") ?? "",
+          );
+          const validators = {
+            ...(response.headers.get("ETag")
+              ? { etag: response.headers.get("ETag")! }
+              : {}),
+            ...(response.headers.get("Last-Modified")
+              ? { lastModified: response.headers.get("Last-Modified")! }
+              : {}),
+          };
+          if (response.status === 304 && !imageSession.managed)
+            return { status: "not-modified", cacheable, ...validators };
+          if (response.status !== 200 && response.status !== 304)
+            throw response.ok
+              ? new CacheReadError("invalid-response")
+              : cacheReadErrorForStatus(response.status);
+          const lengthHeader = response.headers.get("Content-Length");
+          const length = lengthHeader == null ? null : Number(lengthHeader);
+          if (
+            length !== null &&
+            ((imageSession.managed && !/^[0-9]+$/.test(lengthHeader!)) ||
+              !Number.isSafeInteger(length) ||
+              length < 12 ||
+              length > limits.maxEntryBytes)
+          ) {
+            const cancelled = response.body?.cancel().catch(() => undefined);
+            if (imageSession.managed) await cancelled;
+            throw new CacheReadError("invalid-response");
+          }
+          if (response.status === 304) {
+            const declared = response.headers
+              .get("Content-Type")
+              ?.split(";")[0]
+              .trim()
+              .toLowerCase();
+            if (imageSession.managed && declared && declared !== "image/webp")
+              throw new CacheReadError("delivery-terminal");
+            return { status: "not-modified", cacheable, ...validators };
+          }
+          let bytes: Uint8Array;
+          if (response.body?.getReader) {
+            const reader = response.body.getReader();
+            const chunks: Uint8Array[] = [];
+            let size = 0;
+            let cancellation: Promise<void> | undefined;
+            const abort = () => {
+              cancellation ??= reader.cancel().catch(() => undefined);
+            };
+            signal.addEventListener("abort", abort, { once: true });
+            try {
+              while (true) {
+                const part = await reader.read();
+                if (signal.aborted) throw new CacheReadError("obsolete");
+                if (part.done) break;
+                size += part.value.byteLength;
+                if (size > limits.maxEntryBytes) {
+                  abort();
+                  throw new CacheReadError("invalid-response");
+                }
+                chunks.push(part.value);
+              }
+              bytes = new Uint8Array(size);
+              let offset = 0;
+              for (const chunk of chunks) {
+                bytes.set(chunk, offset);
+                offset += chunk.byteLength;
+              }
+            } catch (error) {
+              if (imageSession.managed) abort();
+              throw error;
+            } finally {
+              signal.removeEventListener("abort", abort);
+              if (imageSession.managed) await cancellation;
+              reader.releaseLock();
+            }
+          } else {
+            // Legacy native fetch has no streaming body. Do not buffer an unbounded
+            // response without a declared length; direct-image fallback remains usable.
+            if (length === null) throw new CacheReadError("unavailable");
+            bytes = new Uint8Array(await response.arrayBuffer());
+          }
+          if (signal.aborted) throw new CacheReadError("obsolete");
+          const mime = sniffCachedImage(bytes, limits);
+          const declared = response.headers
+            .get("Content-Type")
+            ?.split(";")[0]
+            .trim()
+            .toLowerCase();
+          if (
+            !mime ||
+            (imageSession.managed &&
+              (mime !== "image/webp" ||
+                declared !== "image/webp" ||
+                (length !== null && length !== bytes.byteLength))) ||
+            (declared &&
+              declared !== mime &&
+              declared !== "application/octet-stream" &&
+              !(declared === "image/jpg" && mime === "image/jpeg"))
+          )
+            throw new CacheReadError("invalid-response");
+          return { status: "modified", cacheable, bytes, mime, ...validators };
+        }),
+      imageSession.remainingMs(),
       options.signal,
     );
   } catch (error) {
-    if (options.signal.aborted) throw new CacheReadError("obsolete");
+    if (
+      options.signal.aborted ||
+      (error instanceof Error && error.name === "AbortError")
+    )
+      throw new CacheReadError("obsolete");
+    if (imageSession.managed) {
+      if (
+        error instanceof CacheReadError &&
+        [
+          "obsolete",
+          "unauthorized",
+          "forbidden",
+          "not-found",
+          "revision-changed",
+        ].includes(error.code)
+      )
+        throw error;
+      throw new CacheReadError("delivery-terminal");
+    }
     if (error instanceof CacheReadError) throw error;
     const status = (error as { status?: unknown } | null)?.status;
     throw typeof status === "number"
