@@ -54,7 +54,9 @@ async def test_blocked_authenticated_explanation_does_not_starve_profile_request
     monkeypatch.setattr(
         auth_deps,
         "verify_token",
-        lambda *_args, **_kwargs: SimpleNamespace(user_id=1, token_version=0),
+        lambda *_args, **_kwargs: SimpleNamespace(
+            user_id=1, token_version=0, expires_at=None
+        ),
     )
 
     async def upstream():

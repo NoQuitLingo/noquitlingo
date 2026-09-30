@@ -891,6 +891,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/delivery/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Delivery */
+        post: operations["resolve_delivery_api_content_delivery_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/delivery/read/{kind}/{item_id}/{variant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Delivery */
+        get: operations["read_delivery_api_content_delivery_read__kind___item_id___variant__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/annotations": {
         parameters: {
             query?: never;
@@ -5397,6 +5431,23 @@ export interface components {
             /** Source Sha256 */
             source_sha256: string;
         };
+        /** BookCoverSelection */
+        BookCoverSelection: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "book-cover";
+            /** Item Id */
+            item_id: number;
+            /**
+             * Variant
+             * @enum {string}
+             */
+            variant: "cover-thumb" | "cover-large";
+            /** Revision */
+            revision?: string | null;
+        };
         /** Category */
         Category: {
             /** Slug */
@@ -7214,6 +7265,54 @@ export interface components {
              */
             due_at: string;
         };
+        /** DeliveryResolution */
+        DeliveryResolution: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Selection */
+            selection: components["schemas"]["BookCoverSelection"] | components["schemas"]["PdfDocumentSelection"];
+            /** Validator */
+            validator: string;
+            read: components["schemas"]["DeliveryRoute"];
+            server: components["schemas"]["DeliveryRoute"];
+        };
+        /** DeliveryResolveRequest */
+        DeliveryResolveRequest: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Selection */
+            selection: components["schemas"]["BookCoverSelection"] | components["schemas"]["PdfDocumentSelection"];
+            /**
+             * Preference
+             * @default auto
+             * @enum {string}
+             */
+            preference: "auto" | "server";
+            /** Expected Validator */
+            expected_validator?: string | null;
+        };
+        /** DeliveryRoute */
+        DeliveryRoute: {
+            /** Url */
+            url: string;
+            /**
+             * Authorization
+             * @enum {string}
+             */
+            authorization: "session" | "capability";
+            /** Capability */
+            capability?: string | null;
+            /** Expires At */
+            expires_at?: number | null;
+        };
         /** DesktopLocalMutationRequest */
         DesktopLocalMutationRequest: {
             /** Client Mutation Id */
@@ -8915,6 +9014,24 @@ export interface components {
             expires_in: number;
             /** Message */
             message: string;
+        };
+        /** PdfDocumentSelection */
+        PdfDocumentSelection: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "pdf-document";
+            /** Item Id */
+            item_id: number;
+            /**
+             * Variant
+             * @default document
+             * @constant
+             */
+            variant: "document";
+            /** Revision */
+            revision?: string | null;
         };
         /** PdfPageTreeNode */
         PdfPageTreeNode: {
@@ -13954,6 +14071,80 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_delivery_api_content_delivery_resolve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryResolution"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_delivery_api_content_delivery_read__kind___item_id___variant__get: {
+        parameters: {
+            query: {
+                revision: string;
+                validator: string;
+            };
+            header?: {
+                Range?: string | null;
+                "If-None-Match"?: string | null;
+                "If-Range"?: string | null;
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                kind: "book-cover" | "pdf-document";
+                item_id: number;
+                variant: "cover-thumb" | "cover-large" | "document";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

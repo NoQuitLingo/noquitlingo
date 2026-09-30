@@ -3,7 +3,14 @@ import os
 from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
 from typing import Annotated, Literal
-from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    Field,
+    SecretStr,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.db.local_schema import DEFAULT_LOCAL_SCHEMA_MARKER
@@ -74,6 +81,14 @@ class Settings(BaseSettings):
     CONTENT_STORAGE_MIN_FREE_BYTES: int = Field(default=2 * 1024**3, ge=0)
     CONTENT_STORAGE_MEMORY_BYTES: int = Field(default=64 * 1024**2, ge=1)
     CONTENT_STORAGE_READ_CACHE_BYTES: int = Field(default=32 * 1024**2, ge=0)
+    # Delivery is independent of new-publication storage. Mixed local/S3 receipts
+    # remain valid; the resolver, not configuration, selects eligible resources.
+    CONTENT_DELIVERY_BACKEND: Literal["server", "edge"] = "server"
+    CONTENT_DELIVERY_CLOUDFLARE_URL: str = Field(default="", repr=False)
+    CONTENT_DELIVERY_DEPLOYMENT_ID: str = ""
+    CONTENT_DELIVERY_SERVICE_SECRET: SecretStr = SecretStr("")
+    CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS: SecretStr = SecretStr("")
+    CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS_EXPIRES_AT: int = 0
     AWS_ACCESS_KEY_ID: SecretStr = SecretStr("")
     AWS_SECRET_ACCESS_KEY: SecretStr = SecretStr("")
     AWS_BUCKET_NAME: str = ""
@@ -169,6 +184,34 @@ class Settings(BaseSettings):
                 "CONTENT_UPLOAD_MAX_ACTIVE_PER_USER cannot exceed "
                 "CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL"
             )
+        return self
+
+    @field_validator(
+        "CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS_EXPIRES_AT", mode="before"
+    )
+    @classmethod
+    def validate_delivery_secret_expiry(cls, value, info: ValidationInfo):
+        if info.data.get("CONTENT_DELIVERY_BACKEND") == "edge":
+            # Environment strings are supported, but never coerce bools/floats
+            # into epoch seconds. Server mode ignores incomplete edge settings.
+            if isinstance(value, str) and value.isascii() and value.isdecimal():
+                return int(value)
+            if type(value) is not int:
+                raise ValueError(
+                    "Delivery service secret expiry must be integer seconds"
+                )
+        return value
+
+    @model_validator(mode="after")
+    def validate_content_delivery(self):
+        if self.CONTENT_DELIVERY_BACKEND == "edge":
+            from app.services.content.core.content_delivery_security import (
+                DeliverySecurity,
+            )
+
+            # Pure local validation: no DNS, provider construction or remote
+            # startup dependency. The security owner also validates direct use.
+            self.CONTENT_DELIVERY_CLOUDFLARE_URL = DeliverySecurity(self).edge_url
         return self
 
     # LLM Settings
@@ -390,7 +433,10 @@ class Settings(BaseSettings):
 
     # Authentication Settings
     # IMPORTANT: Change SECRET_KEY in production! Generate with: openssl rand -hex 32
-    SECRET_KEY: str = "dev-secret-key-change-in-production-use-openssl-rand-hex-32"
+    SECRET_KEY: str = Field(
+        default="dev-secret-key-change-in-production-use-openssl-rand-hex-32",
+        repr=False,
+    )
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15  # Short-lived access token
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7  # Longer-lived refresh token
@@ -553,7 +599,10 @@ class Settings(BaseSettings):
     WORD_BOOK_MAX_ENTRY_LENGTH: int = 200
 
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,
     )
 
     @property

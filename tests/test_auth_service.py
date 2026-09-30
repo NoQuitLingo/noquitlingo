@@ -19,6 +19,15 @@ from app.services.core.auth import (
 )
 
 
+def _freeze_jwt_time(monkeypatch, now):
+    class _FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz) if tz else now.replace(tzinfo=None)
+
+    monkeypatch.setattr(jwt.api_jwt, "datetime", _FrozenDatetime)
+
+
 def _session_factory(db_session):
     @asynccontextmanager
     async def context():
@@ -94,13 +103,95 @@ def test_verify_token_rejects_non_numeric_sub():
             "email": "x@example.com",
             "role": "user",
             "type": "access",
-            "exp": datetime.now(timezone.utc).timestamp() + 300,
+            "exp": int(datetime.now(timezone.utc).timestamp()) + 300,
         },
         settings.SECRET_KEY,
         algorithm=settings.ALGORITHM,
     )
 
     assert verify_token(token, expected_type="access") is None
+
+
+@pytest.mark.parametrize("token_type", ["access", "refresh"])
+@pytest.mark.parametrize("seconds_remaining", [1, 0, -1])
+def test_verify_token_preserves_exact_signed_expiry_until_expired(
+    monkeypatch, token_type, seconds_remaining
+):
+    now = datetime(2030, 1, 1, tzinfo=timezone.utc)
+    _freeze_jwt_time(monkeypatch, now)
+    expires_at = int(now.timestamp()) + seconds_remaining
+    token = jwt.encode(
+        {
+            "sub": "42",
+            "type": token_type,
+            "token_version": 7,
+            "exp": expires_at,
+        },
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+
+    token_data = verify_token(token, expected_type=token_type)
+
+    if seconds_remaining <= 0:
+        assert token_data is None
+    else:
+        assert token_data == TokenData(
+            user_id=42,
+            token_type=token_type,
+            token_version=7,
+            expires_at=expires_at,
+        )
+        assert type(token_data.expires_at) is int
+
+
+@pytest.mark.parametrize("token_type", ["access", "refresh"])
+def test_verify_token_keeps_absent_expiry_legacy_valid(token_type):
+    token = jwt.encode(
+        {"sub": "42", "type": token_type},
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+
+    token_data = verify_token(token, expected_type=token_type)
+
+    assert token_data == TokenData(user_id=42, token_type=token_type)
+    assert token_data.token_version == 0
+    assert token_data.expires_at is None
+
+
+@pytest.mark.parametrize("token_type", ["access", "refresh"])
+@pytest.mark.parametrize(
+    "expires_at",
+    [
+        pytest.param(None, id="null"),
+        pytest.param(True, id="true"),
+        pytest.param(False, id="false"),
+        pytest.param("4102444800", id="numeric-string"),
+        pytest.param("invalid", id="invalid-string"),
+        pytest.param(4102444800.0, id="integral-float"),
+        pytest.param(4102444800.5, id="fractional-float"),
+        pytest.param([], id="array"),
+        pytest.param({}, id="object"),
+        pytest.param(float("nan"), id="nan"),
+        pytest.param(float("inf"), id="infinity"),
+        pytest.param(float("-inf"), id="negative-infinity"),
+    ],
+)
+def test_verify_token_rejects_malformed_supplied_expiry(
+    monkeypatch, token_type, expires_at
+):
+    # Both boolean values are future-dated here, so expiry alone cannot reject them.
+    _freeze_jwt_time(
+        monkeypatch, datetime(1969, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+    )
+    token = jwt.encode(
+        {"sub": "42", "type": token_type, "token_version": 7, "exp": expires_at},
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+
+    assert verify_token(token, expected_type=token_type) is None
 
 
 @pytest.mark.asyncio
@@ -154,3 +245,14 @@ def test_create_token_pair_shape_expiry_and_version():
     assert refresh_token_data is not None
     assert access_token_data.token_version == 7
     assert refresh_token_data.token_version == 7
+    for token_type, token_data in (
+        ("access", access_token_data),
+        ("refresh", refresh_token_data),
+    ):
+        signed_payload = jwt.decode(
+            payload[f"{token_type}_token"],
+            settings.SECRET_KEY,
+            algorithms=[settings.ALGORITHM],
+        )
+        assert token_data.expires_at == signed_payload["exp"]
+        assert type(token_data.expires_at) is int

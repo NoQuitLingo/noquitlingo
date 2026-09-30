@@ -133,6 +133,7 @@ class TokenData(BaseModel):
     role: str = "user"
     token_type: str = "access"  # "access" or "refresh"
     token_version: int = 0
+    expires_at: int | None = None
 
 
 # --- Profile Update ---

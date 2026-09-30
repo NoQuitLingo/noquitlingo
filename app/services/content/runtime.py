@@ -17,6 +17,7 @@ from app.services.content.upload.module import (
     build_content_upload_module,
 )
 from app.services.core.configured_managed_files import create_managed_files
+from app.services.content.core.content_delivery import ContentDelivery
 from app.services.content.ocr.content_ocr_service import ContentOcrService
 from app.services.content.ocr.content_ocr_job_service import ContentOcrJobService
 from app.services.transcription.job_limiter import (
@@ -52,6 +53,7 @@ class ContentRuntime:
         avatars: ManagedUserAvatars | None = None,
         podcast_review_assets: ManagedPodcastReviewAssets | None = None,
         generated_images: ImageGenerationService | None = None,
+        delivery: ContentDelivery | None = None,
     ):
         self.files = files
         self.uploads = uploads
@@ -61,6 +63,7 @@ class ContentRuntime:
         self.avatars = avatars
         self.podcast_review_assets = podcast_review_assets
         self.generated_images = generated_images
+        self.delivery = delivery
         self._shutdown: asyncio.Task | None = None
         self._recovery: asyncio.Task | None = None
         self._maintenance: asyncio.Task | None = None
@@ -109,6 +112,7 @@ class ContentRuntime:
                     files, session_factory
                 ),
                 generated_images=ImageGenerationService(files, session_factory, config),
+                delivery=ContentDelivery(files, session_factory, config),
             )
         except BaseException:
             await drain_task(asyncio.create_task(files.aclose()))
@@ -199,6 +203,13 @@ class ContentRuntime:
             self._maintenance.cancel()
         if background:
             await asyncio.gather(*background, return_exceptions=True)
+        try:
+            if self.delivery is not None:
+                await self.delivery.aclose()
+        finally:
+            await self._stop_domain_owners()
+
+    async def _stop_domain_owners(self) -> None:
         try:
             await self.uploads.shutdown()
         finally:

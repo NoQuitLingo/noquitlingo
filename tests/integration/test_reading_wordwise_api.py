@@ -44,7 +44,9 @@ async def test_authenticated_hints_release_auth_connection_and_do_not_write_lear
     monkeypatch.setattr(
         auth_deps,
         "verify_token",
-        lambda *_args, **_kwargs: SimpleNamespace(user_id=1, token_version=0),
+        lambda *_args, **_kwargs: SimpleNamespace(
+            user_id=1, token_version=0, expires_at=None
+        ),
     )
     entered, release = asyncio.Event(), asyncio.Event()
 

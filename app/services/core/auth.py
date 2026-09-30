@@ -122,10 +122,14 @@ def verify_token(token: str, expected_type: str = "access") -> Optional[TokenDat
         role = payload.get("role", "user")
         token_type = payload.get("type", "access")
         token_version = payload.get("token_version", 0)
+        expires_at = payload.get("exp")
 
         if user_id is None or token_type != expected_type:
             return None
         if type(token_version) is not int or token_version < 0:
+            return None
+        # Preserve only the signed integer bound; an absent exp remains legacy-valid.
+        if "exp" in payload and type(expires_at) is not int:
             return None
 
         return TokenData(
@@ -134,8 +138,9 @@ def verify_token(token: str, expected_type: str = "access") -> Optional[TokenDat
             role=role,
             token_type=token_type,
             token_version=token_version,
+            expires_at=expires_at,
         )
-    except (jwt.InvalidTokenError, ValueError, KeyError) as e:
+    except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError, KeyError) as e:
         # Log for debugging in tests
         import logging
 

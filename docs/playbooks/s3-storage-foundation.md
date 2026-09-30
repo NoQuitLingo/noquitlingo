@@ -201,7 +201,67 @@ existing product files, assign library access or expose a new public object API.
   `CONTENT_STORAGE_READ_CACHE_BYTES` (32 MiB; zero disables retention). Retention
   cannot exceed the total memory allowance. These are finite initial limits, not
   measured user-capacity guarantees. Credentials remain the existing `AWS_*`
-  settings. CF delivery configuration is still a later implementation slice.
+  settings. Optional delivery configuration is independent; its initial authority
+  contract is described below. Configuration alone does not qualify a Worker.
+
+### Optional delivery authority (initial whole-object contract)
+
+`content/core/content_delivery.py` is App-owned and keeps logical access separate
+from S3 signing. `/api/content/delivery/resolve` accepts strict version-1 selections
+for managed prepared book covers or PDF documents. It returns provider-neutral
+read and independently authenticated server routes, bound to the exact current
+revision and representation validator. Ordinary content/media endpoints remain
+unchanged. This API is not an arbitrary object, URL, path or byte-offset proxy.
+
+- `CONTENT_DELIVERY_BACKEND=server|edge` defaults to `server`, independently of
+  storage. Edge settings are validated locally only when enabled; startup makes
+  no Cloudflare request. Configure a trusted HTTPS origin in
+  `CONTENT_DELIVERY_CLOUDFLARE_URL`, a stable deployment slug in
+  `CONTENT_DELIVERY_DEPLOYMENT_ID`, and a securely injected
+  `CONTENT_DELIVERY_SERVICE_SECRET`. Production-strength backend `SECRET_KEY`
+  must be distinct from service credentials. Disable/recreate to return new
+  resolutions to server transport; no publication or upload changes are needed.
+- Current eligibility is deliberately narrow: whole prepared WebP book covers,
+  at most 2 MiB, on receipts bound to the configured B2 store. Local and other
+  providers return server routes. PDF also stays server-routed until the Worker
+  stream-lifecycle gate is qualified. Chapters, archive members, account images
+  and all audio keep existing server owners; this selector does not accept them.
+- The public capability is sent only in `X-Lumora-Delivery-Capability` to the
+  selected read endpoint, never as a backend access/refresh token or URL query.
+  Its lifetime is at most five minutes and never exceeds the verified access
+  token's expiry. Its signature uses a backend-only domain-separated key, not
+  the credential given to the Worker. It binds deployment, audience, account,
+  original token epoch, logical item, revision and representation validator.
+  Legacy tokens without an expiry and Local-Only profiles remain server-only.
+- `/api/content/delivery/authority` is excluded from public OpenAPI. Every call
+  requires `X-Lumora-Delivery-Service` plus a valid capability. It freshly checks
+  active account/epoch, Library Entry, publication, resource and PDF indexed-unit
+  identity before honoring GET, HEAD, Range or conditional metadata. No authority
+  decision is cached. The shared pure byte planner preserves server semantics;
+  HEAD/304 require neither provider reads nor signed body URLs.
+- An optional distinct `CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS` is accepted
+  only until `CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS_EXPIRES_AT` (UTC epoch
+  seconds). This is one bounded overlap, not an indefinite credential list.
+  Rotating the service credential does not confer capability-minting authority.
+- Receipt-checked exact signed sources are service-only, valid for at most
+  60 seconds and no longer than the remaining capability. SQL closes before the
+  bounded signer worker runs. Thirty-two authority/resolution operations can
+  own work, with no extra queue; cancellation/shutdown drains SQL checkout,
+  metadata leases and signing before releasing ownership. Authority bodies are
+  bounded before parsing; validation never echoes capabilities or unknown input.
+- All public/authority responses are private/no-store. Immutable internal cache
+  keys contain deployment/representation identity, not account credentials or
+  signed URLs. Denial, withdrawal, revision mismatch, invalid range and integrity
+  failure must not trigger a stale fallback. `content.delivery.capability.expired`
+  and `content.delivery.route.retired` allow a bounded fresh backend resolution;
+  that server request still requires independent current session authorization
+  and its original validator. No route is a permission bypass.
+
+`tests/integration/test_content_delivery.py` exercises real SQL admission and
+local/deterministic-S3 metadata/signing boundaries. Worker deployment, client
+routing, live cache revocation, PDF/member/chapter delivery and real-provider
+end-to-end qualification remain separate gates. Do not enable edge merely because
+this backend contract or the underlying exact S3 signer passes its tests.
 
 ### Managed account avatars
 

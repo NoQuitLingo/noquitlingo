@@ -27,6 +27,11 @@ def get_managed_podcast_review_assets(request: Request):
     return getattr(runtime, "podcast_review_assets", None)
 
 
+def get_content_delivery(request: Request):
+    runtime = getattr(request.app.state, "content_runtime", None)
+    return getattr(runtime, "delivery", None)
+
+
 def get_managed_generated_images(request: Request):
     runtime = getattr(request.app.state, "content_runtime", None)
     return getattr(runtime, "generated_images", None)

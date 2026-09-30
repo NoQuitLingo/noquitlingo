@@ -25,6 +25,8 @@ _LOCAL_PROFILE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 @dataclass(frozen=True, slots=True)
 class AuthenticatedPrincipal:
     user_id: int
+    token_version: int = 0
+    token_expires_at: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,7 +97,11 @@ async def get_current_user(
     ):
         return None
 
-    return AuthenticatedPrincipal(user_id=row.id)
+    return AuthenticatedPrincipal(
+        user_id=row.id,
+        token_version=token_data.token_version,
+        token_expires_at=token_data.expires_at,
+    )
 
 
 async def require_current_user(

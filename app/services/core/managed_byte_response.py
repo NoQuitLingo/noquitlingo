@@ -63,6 +63,23 @@ class ManagedByteRead:
     validator: tuple[str | int, ...]
 
 
+@dataclass(frozen=True)
+class ManagedBytePlan:
+    """HTTP metadata, not an access grant or a receipt check.
+
+    Bounds are inclusive for a single range and None for whole objects/304.
+    HEAD retains GET's selected length and bounds but has no body; an empty GET
+    still has a body. Each plan owns its headers, including the final media type.
+    """
+
+    status_code: int
+    headers: dict[str, str]
+    start: int | None
+    end: int | None
+    length: int
+    has_body: bool
+
+
 def _error(code: str, status: int, message: str, *, retryable: bool = False):
     return ApplicationError(
         code=code,
@@ -114,6 +131,16 @@ def _check_method(method: str) -> None:
             safe_message="Use GET or HEAD to read this content.",
             headers={**_PRIVATE_HEADERS, "Allow": "GET, HEAD"},
         )
+
+
+def _check_metadata(admitted: ManagedByteRead) -> None:
+    if (
+        type(admitted.size_bytes) is not int
+        or not 0 <= admitted.size_bytes <= MAX_OBJECT_BYTES
+        or not isinstance(admitted.sha256, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", admitted.sha256)
+    ):
+        raise _integrity_error()
 
 
 def _check_receipt(admitted: ManagedByteRead, receipt: ObjectReceipt) -> None:
@@ -176,6 +203,43 @@ def _range(value: str, size: int) -> tuple[int, int]:
             "Content-Range": f"bytes */{size}",
         },
     )
+
+
+def plan_managed_object_response(
+    admitted: ManagedByteRead,
+    *,
+    method: str,
+    range_header: str | None = None,
+    if_none_match: str | None = None,
+    if_range: str | None = None,
+) -> ManagedBytePlan:
+    """Pure GET/HEAD, conditional and single-range metadata planning.
+
+    No storage, authorization or leases run here. Before honoring any result
+    (including 304 or a range error), callers must perform live authorization
+    and check the current receipt. A descriptor/plan is not a reusable grant.
+    Method and immutable size/hash validation precede conditional evaluation.
+    """
+    _check_method(method)
+    _check_metadata(admitted)
+    etag = _etag(admitted)
+    headers = {**_PRIVATE_HEADERS, "Accept-Ranges": "bytes", "ETag": etag}
+    if _not_modified(if_none_match, etag):
+        return ManagedBytePlan(304, headers, None, None, 0, False)
+    start = end = None
+    length = admitted.size_bytes
+    status = 200
+    if range_header is not None and (if_range is None or if_range.strip(" \t") == etag):
+        start, end = _range(range_header, admitted.size_bytes)
+        length = end - start + 1
+        status = 206
+        headers["Content-Range"] = f"bytes {start}-{end}/{admitted.size_bytes}"
+    headers["Content-Length"] = str(length)
+    # Let Starlette own its media-type/charset rules, without reading any bytes.
+    content_type = Response(media_type=admitted.media_type).headers.get("content-type")
+    if content_type is not None:
+        headers["Content-Type"] = content_type
+    return ManagedBytePlan(status, headers, start, end, length, method == "GET")
 
 
 async def _finish(operation: Awaitable[T]) -> T:
@@ -343,40 +407,29 @@ async def managed_object_response(
     after headers it cannot replace a partial body with a JSON error or fallback.
     """
     _check_method(method)
-    if (
-        type(admitted.size_bytes) is not int
-        or not 0 <= admitted.size_bytes <= MAX_OBJECT_BYTES
-        or not isinstance(admitted.sha256, str)
-        or not re.fullmatch(r"[0-9a-f]{64}", admitted.sha256)
-    ):
-        raise _integrity_error()
+    _check_metadata(admitted)
     try:
         async with files.lease(admitted.object_id) as receipt:
             _check_receipt(admitted, receipt)
     except Exception as exc:
         raise _storage_error(exc) from None
 
-    etag = _etag(admitted)
-    headers = {**_PRIVATE_HEADERS, "Accept-Ranges": "bytes", "ETag": etag}
-    if _not_modified(if_none_match, etag):
-        return Response(status_code=304, headers=headers)
-    start = end = None
-    length = admitted.size_bytes
-    status = 200
-    if range_header is not None and (if_range is None or if_range.strip(" \t") == etag):
-        start, end = _range(range_header, admitted.size_bytes)
-        length = end - start + 1
-        status = 206
-        headers["Content-Range"] = f"bytes {start}-{end}/{admitted.size_bytes}"
-    headers["Content-Length"] = str(length)
-    if method == "HEAD":
-        return Response(
-            status_code=status, headers=headers, media_type=admitted.media_type
-        )
+    # Invalid metadata/method must fail before leasing; conditional/range results
+    # must wait for a live receipt, even though the planner itself is pure.
+    plan = plan_managed_object_response(
+        admitted,
+        method=method,
+        range_header=range_header,
+        if_none_match=if_none_match,
+        if_range=if_range,
+    )
+    if not plan.has_body:
+        return Response(status_code=plan.status_code, headers=plan.headers)
     return ManagedStreamingResponse(
-        managed_object_iterator(files, admitted, start=start, end=end, length=length),
+        managed_object_iterator(
+            files, admitted, start=plan.start, end=plan.end, length=plan.length
+        ),
         buffer_budget=files.read_cache,
-        status_code=status,
-        headers=headers,
-        media_type=admitted.media_type,
+        status_code=plan.status_code,
+        headers=plan.headers,
     )

@@ -54,7 +54,7 @@ The proposed persistence/interface names below are design seams, not claims that
 | Shared upload experience / API contract           | `app/models/content/content_upload_schemas.py`, `packages/api`, `packages/shared/src/utils/contentUploadQueue.ts`                                                                     |
 | Web/Desktop and Mobile                            | `apps/web/src/features/content-upload/`, `apps/mobile/src/features/content-upload/`, media/cache/avatar/library owners                                                                |
 | Optional delivery authority and descriptors       | New narrow backend service over existing domain admission/publication owners; thin service-authenticated router and Pydantic descriptor schemas, never Worker-owned permissions       |
-| CF gateway, projection and internal caches        | New isolated Worker package under `apps/services/content-delivery/` with its own pinned Wrangler/configuration and deterministic parity/transport tests; not the ignored harness      |
+| CF gateway, projection and internal caches        | Isolated sibling `../lumoralingo-content-delivery/` (separate Git repository) with pinned Wrangler/configuration and deterministic parity/transport tests; not the ignored harness    |
 | Backend-selected client delivery and fallback     | `packages/api`, shared domain resource owners, Web `apps/web/src/utils/mediaUrl.ts`, and admitted native/Desktop adapters; one bounded delivery owner, not a second global API client |
 | Operations                                        | Existing rebuild/adoption tools, explicit managed-content import/migration, optional Worker deployment/rollback, and Self-host/Desktop recovery boundaries                            |
 
@@ -464,8 +464,27 @@ It preserves exact version/location checks without changing existing URL-only
 callers, fetching bytes or granting application access. Deterministic SDK tests
 bind headers, range, version and method; a synthetic live B2 probe verifies
 whole/HEAD/range reads, rejects changed/omitted signed headers and removes its
-exact test object. Backend authority, deployment settings, Worker and client
-routing below remain unimplemented; this is not edge delivery acceptance.
+exact test object. This prerequisite is not edge delivery acceptance.
+
+**Initial backend authority implemented:** App-owned logical resolution now
+supports prepared book covers and whole PDF server routes. Public descriptors
+contain only provider-neutral routes and an explicitly requested, short-lived
+capability; the internal authority requires a separate deployment credential and
+rechecks the original account epoch, current permission and exact representation
+on every GET/HEAD/conditional request. Only qualified whole prepared covers on B2
+are currently eligible; PDF, local/other providers and existing chapter/member/
+audio owners remain server-routed. Shared pure HTTP planning prevents conditional
+and Range drift, signed source requests stay service-only, and server fallback
+independently requires current session auth plus the original validator. Disabled
+configuration is provider-free; bounded credential overlap and backend-only
+capability signing are separate. Worker implementation/deployment, public client
+routing, projection/context schemas and live edge qualification below remain
+open; these backend seams do not establish optional-delivery acceptance.
+Focused backend qualification passed 801 cases together, including actual
+SQLite/PostgreSQL admission, local/deterministic-S3, real JWT epoch/expiry,
+conditional/range parity, cancellation/closure and existing auth/byte/runtime
+regressions. Exact source expiry is checked after signer admission against the
+actual SigV4 timestamps, so queue delay cannot extend the capability lifetime.
 
 - [ ] Define the versioned authority/read-descriptor and immutable projection-context schemas in backend-owned models. Resolve live permission, exact publication, resource/variant and bounds in short DB phases. Keep large immutable TOC/context outside each permission response and personal state outside all shared projections. Reject missing/mismatched format or representation versions safely.
 - [ ] Add service-authenticated authority/context routes over domain services, not router-to-router orchestration. Issue resource/revision/account-bound live delivery capabilities through the admitted application runtime; verify their scope and current permission on each content request. Separate capability renewal from access checks. Provider credentials, locations and signed S3 reads stay out of public DTOs/logs. Only a deliberately requested live application capability may appear in its public response; logs must redact that capability too.
