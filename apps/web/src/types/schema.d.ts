@@ -1485,8 +1485,7 @@ export interface paths {
         put?: never;
         /**
          * Transcribe Audiobook
-         * @description Trigger AI transcription for an audiobook track.
-         *     Generates an SRT subtitle file in the book's directory.
+         * @description Transcribe an admitted track through its managed or legacy domain owner.
          */
         post: operations["transcribe_audiobook_api_content_audiobook__book_id__transcribe_post"];
         delete?: never;

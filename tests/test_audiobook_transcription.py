@@ -10,9 +10,14 @@ from app.services.transcription import TranscriptionResult, TranscriptionSegment
 
 @pytest.fixture
 async def audiobook_authority(audiobook_transcription_service):
+    from app.models.content.content_publication_orm import ContentPublication
     from tests.helpers.audiobook_access import seed_private_audiobook
 
     sessions = audiobook_transcription_service.session_factory
+    # Managed/legacy discrimination is a live SQL publication lookup even for
+    # this legacy operator book; absence of a table is not an unversioned book.
+    async with sessions.kw["bind"].begin() as connection:
+        await connection.run_sync(ContentPublication.__table__.create)
     async with sessions() as db:
         await seed_private_audiobook(db, book_id="test_book", owners=("default_user",))
         await db.commit()

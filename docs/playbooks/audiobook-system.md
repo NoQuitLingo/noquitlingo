@@ -43,8 +43,9 @@ Related contracts:
   responses are private/no-store. Local ASR rechecks admission after its queue
   wait and again under the shared item-first lock before final publication;
   removal during ASR discards the staged result without changing another
-  account's entry. No DB connection spans ASR or staging. Managed ASR inputs and
-  normalized database transcript authority remain storage-conversion work.
+  account's entry. No DB connection spans ASR or staging. Managed ASR instead
+  leases exact immutable recording bytes and publishes normalized database text;
+  historical/operator conversion remains a separate migration gate.
 - RSS feed identity and membership are distinct. `audiobook_feeds` and aliases
   are shared source facts; `audiobook_subscriptions` is private per-user
   membership. Unsubscribe removes membership, not shared source data, retained
@@ -122,11 +123,25 @@ by capability creation; small books use a smaller charge. This is not whole-proc
 RSS/load qualification. Private bundles ignore conditional validators.
 
 Managed transcript status is SQL-only and reflects the account choice or fixed
-imported default. Until the managed ASR owner is connected, transcription requests
-fail safely rather than dispatching a known managed recording to the legacy SRT
-writer. Managed ASR, historical normalized conversion, live-provider/native-client
-qualification and operator migration remain implementation gates. Audio delivery stays server-owned in V1, including
-when its durable bytes use S3.
+imported default plus only that account/chapter/source revision's job.
+`managed_transcription.py` is App-owned and shares the existing global ASR limiter,
+durable jobs and heartbeats. It re-admits after queue/input waits, materializes one
+verified recording into an exact disk reservation, and retains it through engine
+completion and repeated cancellation. Normalization keeps the engine result in its
+worker and returns only a canonical file receipt; bounded SQL transport publishes
+text without a generated SRT authority. Native model/temp memory is still the
+engine's responsibility, not a reader-budget claim.
+
+Final publication locks the item before the job and rechecks membership, source,
+lease and prior selection. Chapter publication, generated evidence, requesting
+account choice and job completion commit atomically. Another account's or chapter's
+physical job yields retryable busy, never a false accepted response or foreign job.
+Shutdown drains starts, engines and terminal cleanup before storage closes, including
+cancellation before a job coroutine starts. Provider failures emit only safe event
+fields, not implicit exception text. Startup/orphan reconciliation, historical
+normalized conversion, live-provider/native-client qualification and operator
+migration remain implementation gates. Audio delivery stays server-owned in V1,
+including when its durable bytes use S3.
 
 ## RSS Feed Lifecycle
 
@@ -240,7 +255,7 @@ silently replace it. These references are not membership grants.
 The schema conversion preserves legacy publication IDs, revisions, paths and
 timestamps. It reads no subtitle files and invents no selected transcript from
 history. Downgrade refuses normalized documents, selections and identities not
-representable in the old schema. ASR callers, explicit authorized selection APIs
+representable in the old schema. RSS conversion, explicit authorized selection APIs
 and legacy data conversion remain separate gates;
 the schema does not itself retire generated-file authority.
 
@@ -251,8 +266,19 @@ account/job/provider details. Migration infers nothing from existing publication
 retains selections and pending preparation, and refuses a populated downgrade.
 `generated_transcripts.py` supplies narrow SQL-only append/reuse primitives: exact
 replays converge, incompatible inputs never match, and newer evidence only affects
-future explicit requests, not retained choices. The domain must fence evidence with
-successful publication; the schema alone does not enable ASR reuse or admit audio.
+future explicit requests, not retained choices. Managed ASR now fences that evidence
+with successful publication. An explicit non-forced request can bind compatible
+text to its own chapter without audio/provider/workspace I/O; forced regeneration
+runs the engine and changes only the requester's choice. Equal recordings in distinct
+verified editions can share text without sharing publication identity or admission.
+
+Local engines opt in with opaque, versioned `reuse_fingerprint` policies covering
+model/segmentation settings and pinned aligned-model revisions. Bump the policy
+when generation semantics change. Unknown engines and user-supplied provider/key
+overrides opt out; a display name or URL is not compatibility proof. The existing
+request API uses automatic/unspecified language (`und`), independent of UI locale;
+this does not add a requested-language selector or claim deterministic ASR output.
+Whole-recording evidence retains absolute times for M4B chapter bindings.
 
 `subtitle_codec.py` now owns the pure imported/provider SRT/VTT/LRC parser.
 Provider path wrappers retain UTF-8 and universal-newline behavior, format-specific
@@ -320,8 +346,8 @@ scanning/emission lives in `content/core/canonical_json_stream.py`, also used by
 EPUB without changing its codec or errors. The caller must admit directory
 metadata and output disk, run this work off-loop, recheck access and own the final
 response teardown. The managed bundle owner now supplies these boundaries for
-both existing bundle routes; RSS/historical conversion and managed ASR still need
-their own domain admission and publication wiring.
+both existing bundle routes. Managed ASR uses the same canonical file transport;
+RSS/historical conversion still needs its own domain admission and publication wiring.
 
 ### Existing RSS publication owner
 

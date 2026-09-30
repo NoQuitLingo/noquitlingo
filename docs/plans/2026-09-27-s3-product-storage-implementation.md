@@ -400,8 +400,9 @@ unversioned grants remain legacy-only, and missing managed data cannot fall back
 to scanner paths. Capability creation reads bounded immutable metadata only.
 SQLite/PostgreSQL × local/fake-S3 HTTP tests cover received upload, input removal,
 ranges/validators, withdrawal/stale grants, no path/hash/materialization work and
-disconnect cleanup. Managed ASR/transcripts, unified bundles, native clients and
-live-provider qualification remain pending. Audio remains server-delivered in V1.
+disconnect cleanup. Normalized bundles and managed ASR are now integrated below;
+native clients, historical conversion and live-provider qualification remain
+pending. Audio remains server-delivered in V1.
 
 - [ ] Resolve an authorized DB content/publication snapshot, close the session, then perform storage/file work. Recheck the publication where activation/derived writes require it.
 - [ ] Update Reading, Comic, PDF, and Audiobook providers/read services to consume storage-backed content/resource references instead of discovering files by path. Preserve exact active artifact/document revision checks.
@@ -476,18 +477,28 @@ bundle routes now use SQL-only admission/default selection and request-owned fil
 projection, retaining private progress and choices. Exact membership, unit,
 publication and choice are rechecked before headers; disconnect/cancellation and
 maximum-directory/dense-cue/giant-text tests cover both SQL and storage adapters.
-Status reads no subtitle files. Managed ASR currently fails safely instead of
-falling through to the legacy writer. Domain-operation reconciliation, ASR wiring,
-explicit selection APIs, historical conversion and real-client/provider load
-qualification remain acceptance gates.
+Status reads no subtitle files. The App-owned managed ASR path now reuses existing
+bounded jobs/leases, acquires one verified recording workspace, retains native work
+through cancellation, and normalizes into SQL without generated SRT authority.
+Item-first final fencing rechecks membership/source/lease/selection; normalized
+chapter publication, account choice and job completion are atomic. Physical work
+owned by another account/chapter returns retryable busy without private job data.
+Domain-operation reconciliation, explicit selection APIs, historical conversion and
+real-client/provider load qualification remain acceptance gates.
 
 `2ce5f8a0d3b4` / Desktop 20 adds generated-text evidence for exact verified audio
 bytes, whole-recording coverage, language and generation profile. SQL-only append
 and lookup never hydrate text, select for an account, or infer evidence from imported
 or historical publications. SQLite/PostgreSQL tests cover incompatible inputs,
 concurrent replay, retained account choices, migration/reopen/failure invariants and
-guarded downgrade. Runtime generation/reuse fencing remains separate from this
-schema prerequisite.
+guarded downgrade. Managed ASR now appends evidence under its publication fence and
+reuses it only for explicit compatible non-forced requests. Reuse performs no audio
+or workspace I/O, preserves distinct edition/chapter identities, and never replaces
+another account's choice. Forced regeneration runs the engine. Server-owned local
+engines expose versioned compatibility fingerprints; unknown or user-overridden
+providers opt out. The current request-language policy remains automatic (`und`),
+not the UI locale or an inferred new language-selection API. Native engine memory,
+startup/orphan reconciliation and real-provider qualification remain open.
 
 - [ ] Replace audiobook generated-SRT/path authority with immutable normalized database publications. Retain domain jobs/leases, language, source evidence, and transcript revision; keep text out of shelf/list queries.
 - [ ] Normalize retained imported subtitle originals into application transcripts without changing their selected semantics/timings. Create exports on demand; do not keep a second generated-file source of truth.

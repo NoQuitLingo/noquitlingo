@@ -67,6 +67,79 @@ async def test_same_physical_resource_joins_without_exposing_another_users_job(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"book_id": "other-book"},
+        {"track_id": "other-track"},
+        {"media_revision": "c" * 64},
+    ],
+)
+async def test_managed_physical_recording_job_never_substitutes_for_another_scope(
+    audiobook_transcription_service, changed
+):
+    service = audiobook_transcription_service
+    scope = dict(book_id="book", track_id="track", media_revision="b" * 64)
+    accepted = await service.accept_identity(
+        resource_key="a" * 64,
+        user_id="alice",
+        track_index=0,
+        source_kind="managed",
+        **scope,
+    )
+    try:
+        assert (
+            await service.latest("a" * 64, user_id="alice", **scope)
+        ).id == accepted.job.id
+        altered = {**scope, **changed}
+        assert await service.latest("a" * 64, user_id="alice", **altered) is None
+        blocked = await service.accept_identity(
+            resource_key="a" * 64,
+            user_id="alice",
+            track_index=0,
+            source_kind="managed",
+            **altered,
+        )
+        assert blocked.job is None and blocked.reservation is None
+        assert service.limiter.reserved_count == 1
+    finally:
+        await accepted.reservation.release()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("retryable", [True, False])
+async def test_storage_pressure_is_retryable_busy_not_an_unsupported_content_limit(
+    audiobook_transcription_service, retryable
+):
+    from app.services.core.managed_storage import StorageError
+
+    service = audiobook_transcription_service
+    accepted = await service.accept_identity(
+        resource_key="a" * 64,
+        user_id="alice",
+        book_id="book",
+        track_index=0,
+        track_id="track",
+        media_revision="b" * 64,
+        source_kind="managed",
+    )
+
+    async def operation(_assert_current):
+        raise StorageError(
+            "storage.capacity_exhausted" if retryable else "storage.integrity_failed",
+            retryable=retryable,
+        )
+
+    assert await service.run_operation(accepted, operation) is False
+    job = await service.latest("a" * 64, user_id="alice")
+    assert (job.status, job.error_code) == (
+        "failed",
+        "busy" if retryable else "transcription_failed",
+    )
+    assert service.limiter.reserved_count == 0
+
+
+@pytest.mark.asyncio
 async def test_queue_limit_releases_on_failure_and_does_not_insert_job(
     target, audiobook_transcription_service
 ):

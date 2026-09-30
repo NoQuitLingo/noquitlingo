@@ -148,6 +148,11 @@ async def test_transcribe_preflight_uses_threadpool(
         service=audiobook_transcription_service,
     )
 
-    assert response.status == "pending"
-    assert threadpool_calls == ["get_transcription_target", "<lambda>"]
-    await background_tasks.tasks[0][1].reservation.release()
+    try:
+        assert response.status == "pending"
+        assert threadpool_calls == [
+            "get_transcription_target",
+            "_resolve_audiobook_transcription_engine",
+        ]
+    finally:
+        await background_tasks.tasks[0][1].reservation.release()

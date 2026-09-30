@@ -167,7 +167,7 @@ async def resolve_audiobook_bundle(
     )
 
 
-async def _initialize_default(session_factory, read, user_id):
+async def initialize_audiobook_transcript_default(session_factory, read, user_id):
     if read.selected is not None or read.default is None:
         return read
     # The measured read-session helper eagerly checks out a connection, which
@@ -324,7 +324,7 @@ class _BundleBody:
     async def _bytes(self):
         try:
             self.owners.enter_context(self.files.read_cache.reserve(3 * _CHUNK))
-            self.read = await _initialize_default(
+            self.read = await initialize_audiobook_transcript_default(
                 self.session_factory, self.read, self.user_id
             )
             content = await self.owners.enter_async_context(

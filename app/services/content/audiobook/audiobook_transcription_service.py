@@ -27,6 +27,9 @@ from app.services.content.audiobook.audiobook_subtitles import (
     publish_subtitles,
     stage_subtitles,
 )
+from app.services.core.managed_storage import StorageError
+from app.services.core.observability import log_event
+from app.services.core.storage_work import drain_task
 from app.services.transcription import AudioInput, BaseTranscriptionEngine
 from app.services.transcription.job_limiter import BoundedJobLimiter, JobReservation
 
@@ -113,7 +116,13 @@ class AudiobookTranscriptionService:
         self.limiter = limiter
 
     async def latest(
-        self, resource_key: str, *, user_id: str | None = None
+        self,
+        resource_key: str,
+        *,
+        user_id: str | None = None,
+        book_id: str | None = None,
+        track_id: str | None = None,
+        media_revision: str | None = None,
     ) -> AudiobookTranscriptionJobResponse | None:
         async with self.session_factory() as session:
             now = utc_now()
@@ -134,6 +143,12 @@ class AudiobookTranscriptionService:
             statement = select(Job).where(Job.resource_key == resource_key)
             if user_id is not None:
                 statement = statement.where(Job.user_id == user_id)
+            if book_id is not None:
+                statement = statement.where(Job.book_id == book_id)
+            if track_id is not None:
+                statement = statement.where(Job.track_id == track_id)
+            if media_revision is not None:
+                statement = statement.where(Job.media_revision == media_revision)
             job = await session.scalar(
                 statement.order_by(Job.created_at.desc(), Job.id.desc()).limit(1)
             )
@@ -164,7 +179,14 @@ class AudiobookTranscriptionService:
         media_revision: str | None = None,
         source_kind: str = "local",
     ) -> AcceptedTranscription:
-        existing = await self.latest(resource_key, user_id=user_id)
+        # A shared physical job may block another chapter's request, but must
+        # never be presented as that chapter/account's own accepted work.
+        scope = (
+            {"book_id": book_id, "track_id": track_id, "media_revision": media_revision}
+            if source_kind == "managed"
+            else {}
+        )
+        existing = await self.latest(resource_key, user_id=user_id, **scope)
         if existing and existing.status in ACTIVE:
             return AcceptedTranscription(existing, None)
         async with self.session_factory() as session:
@@ -206,7 +228,7 @@ class AudiobookTranscriptionService:
         except IntegrityError:
             await reservation.release()
             # A different worker won the unique physical-resource admission race.
-            existing = await self.latest(resource_key, user_id=user_id)
+            existing = await self.latest(resource_key, user_id=user_id, **scope)
             if existing and existing.status in ACTIVE:
                 return AcceptedTranscription(existing, None)
             async with self.session_factory() as session:
@@ -224,6 +246,22 @@ class AudiobookTranscriptionService:
             raise
 
     async def _touch(self, job_id: str, *, start: bool = False) -> None:
+        # A canceled aiosqlite checkout can leave an initializing worker outside
+        # pool disposal. Own the ENTIRE short session, including connect hooks and
+        # exit, until it drains; an awaited canceled coroutine is not worker drain.
+        task = asyncio.create_task(self._touch_owned(job_id, start=start))
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            try:
+                await drain_task(task)
+            except Exception:
+                # A late connection/lease error is consumed; the initiating
+                # cancellation remains authoritative and terminalization follows.
+                pass
+            raise
+
+    async def _touch_owned(self, job_id: str, *, start: bool = False) -> None:
         now = utc_now()
         async with self.session_factory() as session:
             result = await session.execute(
@@ -336,8 +374,11 @@ class AudiobookTranscriptionService:
                 raise
             except Exception:
                 lease_lost.set()
-                logger.warning(
-                    "Audiobook transcription lease lost: job=%s", accepted.job.id
+                log_event(
+                    logger,
+                    "audiobook.transcription.lease_lost",
+                    level=logging.WARNING,
+                    fields={"job_id": accepted.job.id},
                 )
 
         task = asyncio.create_task(heartbeat())
@@ -369,6 +410,8 @@ class AudiobookTranscriptionService:
                 if isinstance(exc, (asyncio.CancelledError, TranscriptionLeaseLost))
                 else "busy"
                 if isinstance(exc, TimeoutError)
+                or isinstance(exc, StorageError)
+                and exc.retryable
                 else "content_unavailable"
                 if isinstance(exc, AudiobookAccessRemoved)
                 else "content_changed"
@@ -378,13 +421,20 @@ class AudiobookTranscriptionService:
             try:
                 await self._fail(accepted.job.id, error_code)
             except Exception:
-                logger.warning(
-                    "Could not finalize audiobook job: job=%s", accepted.job.id
+                log_event(
+                    logger,
+                    "audiobook.transcription.finalization_failed",
+                    level=logging.WARNING,
+                    fields={"job_id": accepted.job.id},
                 )
-            logger.warning(
-                "Audiobook transcription failed: job=%s code=%s",
-                accepted.job.id,
-                error_code,
+            # Ordinary warning calls inherit the active exception traceback from
+            # the production LogRecord factory. Provider text/native paths are not
+            # domain diagnostics: emit only stable codes via the safe event owner.
+            log_event(
+                logger,
+                "audiobook.transcription.failed",
+                level=logging.WARNING,
+                fields={"job_id": accepted.job.id, "error_code": error_code},
             )
             if isinstance(exc, (asyncio.CancelledError, KeyboardInterrupt, SystemExit)):
                 raise

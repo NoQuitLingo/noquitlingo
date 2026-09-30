@@ -31,7 +31,11 @@ from app.api.deps.auth import (
     get_current_user_id_with_access_or_refresh,
     get_optional_current_user_id,
 )
-from app.api.deps.content_runtime import get_content_read_stack, get_managed_files
+from app.api.deps.content_runtime import (
+    get_content_read_stack,
+    get_managed_files,
+    get_managed_audiobook_transcription,
+)
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.core.db import (
     AsyncSessionFactory,
@@ -67,6 +71,12 @@ from app.services.content.audiobook.audiobook_identity import (
     is_rss_audiobook_book_id,
 )
 from app.services.content.audiobook import managed_audiobook_read
+from app.services.content.audiobook.managed_transcription import (
+    ManagedAudiobookTranscription,
+)
+from app.services.content.audiobook.audiobook_subtitles import (
+    AudiobookContentChangedError,
+)
 from app.services.content.audiobook.managed_audiobook_bundle import (
     audiobook_bundle_response,
     resolve_audiobook_bundle,
@@ -1373,6 +1383,22 @@ def _resolve_audiobook_transcription_engine(
         raise AudiobookTranscriptionRuntimeUnavailable from exc
 
 
+async def _configured_audiobook_engine(req: TranscribeRequest | None):
+    try:
+        return await run_in_threadpool(
+            _resolve_audiobook_transcription_engine,
+            req.remote_url if req else None,
+            req.api_key if req else None,
+        )
+    except AudiobookTranscriptionRuntimeUnavailable:
+        raise ApplicationError(
+            code="audiobook.transcription_runtime_unavailable",
+            status_code=503,
+            safe_message="Audiobook transcription is not configured.",
+            headers={"Cache-Control": "private, no-store"},
+        ) from None
+
+
 def get_audiobook_transcription_service(
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> AudiobookTranscriptionService:
@@ -1390,6 +1416,10 @@ async def get_audiobook_transcription(
     service: AudiobookTranscriptionService = Depends(
         get_audiobook_transcription_service
     ),
+    managed_asr: Annotated[
+        ManagedAudiobookTranscription | None,
+        Depends(get_managed_audiobook_transcription),
+    ] = None,
 ):
     try:
         async with open_async_session(session_factory) as db:
@@ -1403,9 +1433,27 @@ async def get_audiobook_transcription(
             headers={"Cache-Control": "private, no-store"},
         ) from None
     if managed is not None:
+        job = None
+        if managed_asr is not None:
+            try:
+                managed, job = await managed_asr.status(managed, user_id=user_id)
+            except FileNotFoundError:
+                raise HTTPException(
+                    404,
+                    "Audiobook track not found",
+                    headers={"Cache-Control": "private, no-store"},
+                ) from None
+            except AudiobookContentChangedError:
+                raise ApplicationError(
+                    code="audiobook.chapter.changed",
+                    status_code=409,
+                    safe_message="This chapter changed. Reopen it and try again.",
+                    headers={"Cache-Control": "private, no-store"},
+                ) from None
         selected = managed.selected or managed.default
         return AudiobookTranscriptionStatusResponse(
-            subtitle_revision=selected.transcript_revision if selected else "missing"
+            subtitle_revision=selected.transcript_revision if selected else "missing",
+            job=job,
         )
     provider = get_audiobook_provider()
     try:
@@ -1437,11 +1485,12 @@ async def transcribe_audiobook(
     service: AudiobookTranscriptionService = Depends(
         get_audiobook_transcription_service
     ),
+    managed_asr: Annotated[
+        ManagedAudiobookTranscription | None,
+        Depends(get_managed_audiobook_transcription),
+    ] = None,
 ):
-    """
-    Trigger AI transcription for an audiobook track.
-    Generates an SRT subtitle file in the book's directory.
-    """
+    """Transcribe an admitted track through its managed or legacy domain owner."""
     try:
         async with open_async_session(session_factory) as db:
             managed = await resolve_audiobook_bundle(
@@ -1454,15 +1503,43 @@ async def transcribe_audiobook(
             headers={"Cache-Control": "private, no-store"},
         ) from None
     if managed is not None:
-        # The normalized managed ASR owner is a separate cutover. Never dispatch
-        # a known managed recording to the mutable legacy SRT/path publisher.
-        raise ApplicationError(
-            code="audiobook.transcription_runtime_unavailable",
-            status_code=503,
-            safe_message="Audiobook transcription is temporarily unavailable.",
-            retryable=True,
-            headers={"Cache-Control": "private, no-store"},
-        )
+        if managed_asr is None:
+            raise ApplicationError(
+                code="audiobook.transcription_runtime_unavailable",
+                status_code=503,
+                safe_message="Audiobook transcription is temporarily unavailable.",
+                retryable=True,
+                headers={"Cache-Control": "private, no-store"},
+            )
+        engine = await _configured_audiobook_engine(req)
+        try:
+            job = await managed_asr.start(
+                managed,
+                user_id=user_id,
+                engine=engine,
+                force=req.force if req else False,
+                # A user-configured provider has no server-owned compatibility
+                # contract. Neither its URL nor credentials qualify shared reuse.
+                allow_reuse=not (
+                    req
+                    and ((req.remote_url or "").strip() or (req.api_key or "").strip())
+                ),
+            )
+        except AudiobookTranscriptionBusy:
+            raise ApplicationError(
+                code="audiobook.transcription_busy",
+                status_code=429,
+                safe_message="Transcription queue is full. Try again later.",
+                retryable=True,
+                headers={"Cache-Control": "private, no-store"},
+            ) from None
+        except FileNotFoundError:
+            raise HTTPException(
+                404,
+                "Audiobook track not found",
+                headers={"Cache-Control": "private, no-store"},
+            ) from None
+        return AudiobookTranscriptionStartResponse(job=job)
     provider = get_audiobook_provider()
 
     try:
@@ -1481,20 +1558,7 @@ async def transcribe_audiobook(
             detail="Subtitle file already exists. Use force=true to overwrite.",
         )
 
-    # Parse options
-    remote_url = req.remote_url if req else None
-    api_key = req.api_key if req else None
-
-    try:
-        engine = await run_in_threadpool(
-            lambda: _resolve_audiobook_transcription_engine(remote_url, api_key)
-        )
-    except AudiobookTranscriptionRuntimeUnavailable:
-        raise ApplicationError(
-            code="audiobook.transcription_runtime_unavailable",
-            status_code=503,
-            safe_message="Audiobook transcription is not configured.",
-        ) from None
+    engine = await _configured_audiobook_engine(req)
 
     try:
         accepted = await service.accept(target, user_id)

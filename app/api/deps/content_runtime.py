@@ -12,6 +12,11 @@ def get_managed_files(request: Request) -> ManagedFiles | None:
     return runtime.files if runtime is not None else None
 
 
+def get_managed_audiobook_transcription(request: Request):
+    runtime = getattr(request.app.state, "content_runtime", None)
+    return getattr(runtime, "audiobook_transcription", None)
+
+
 async def get_content_read_stack():
     """Keep decoded-memory reservations until the response has actually completed."""
     async with AsyncExitStack() as stack:

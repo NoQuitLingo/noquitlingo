@@ -193,7 +193,7 @@ class AudiobookProgressMutation(Base):
 
 
 class AudiobookTranscriptionJob(Base):
-    """Task state only; generated subtitles remain owned content files."""
+    """Task state only; text authority belongs to each domain's publication owner."""
 
     __tablename__ = "audiobook_transcription_jobs"
     __table_args__ = (

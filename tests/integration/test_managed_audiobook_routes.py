@@ -383,7 +383,9 @@ async def test_media_access_without_cover_and_safe_provider_failure(
             )
 
         with monkeypatch.context() as failure:
-            failure.setattr(audio.files.storage, "read_range", failed)
+            # Capability metadata now uses the bounded file-backed directory
+            # lane, not the retired in-memory read_range decoder.
+            failure.setattr(audio.files.storage, "open_read", failed)
             response = await client.get(f"{root}/media-access", headers=AUTH)
             assert response.status_code == 503
             assert_private(response)
