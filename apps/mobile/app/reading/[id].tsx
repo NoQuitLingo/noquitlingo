@@ -9,6 +9,7 @@ import {
 import {
   useFocusEffect,
   useLocalSearchParams,
+  useNavigation,
   Stack,
   useRouter,
 } from "expo-router";
@@ -181,7 +182,7 @@ import {
   settleReadingRestore,
 } from "../../src/features/reading/readingProgressReporting";
 import { ReadingLocalSaveNotice } from "../../src/features/reading/ReadingLocalSaveNotice";
-import { ReadingNextChapterPrefetch } from "../../src/features/reading/ReadingNextChapterPrefetch";
+import { useReadingNavigationFlow } from "../../src/features/reading/ReadingNavigationFlow";
 import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { ReadingReviewSheet } from "../../src/features/reading/native/ReadingReviewSheet";
@@ -384,12 +385,16 @@ const areStringSetsEqual = (left: Set<string>, right: Set<string>): boolean => {
 };
 
 function ReadingScreen() {
-  const { id, review_item_id, review_mode } = useLocalSearchParams<{
-    id: string;
-    review_item_id?: string;
-    review_mode?: string;
-  }>();
+  const { id, review_item_id, review_mode, resume, resume_nonce } =
+    useLocalSearchParams<{
+      id: string;
+      review_item_id?: string;
+      review_mode?: string;
+      resume?: string;
+      resume_nonce?: string;
+    }>();
   const router = useRouter();
+  const { retire } = useReadingNavigationFlow();
   const review = review_mode === "content_review" && Boolean(review_item_id);
   return (
     <>
@@ -397,11 +402,15 @@ function ReadingScreen() {
       <ReadingCacheBoundary
         sourceId={id || ""}
         trackingOwner={review ? "review" : "reading"}
+        isResumeEntry={resume === "1" || Boolean(resume_nonce)}
         includeCollocationBootstrap={shouldUseReadingCollocationBootstrap({
           sourceId: id || "",
           isReviewMode: review,
         })}
-        onBack={() => router.back()}
+        onBack={() => {
+          retire();
+          router.back();
+        }}
       >
         {(reader) => <ReadyReadingScreen reader={reader} />}
       </ReadingCacheBoundary>
@@ -432,6 +441,9 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     marker_mode?: string | string[];
   }>();
   const router = useRouter();
+  const chapterNavigation = useNavigation();
+  const { prepareChapterNavigation, retire: retireNavigation } =
+    useReadingNavigationFlow();
   const isContentReviewMode =
     review_mode === "content_review" && Boolean(review_item_id);
   const routeMarkerModeEnabled =
@@ -653,6 +665,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   });
 
   const returnToReadingReview = useCallback(async () => {
+    retireNavigation();
     if (isContentReviewMode) {
       const contextSessionId =
         reviewSessionId === null ? null : String(reviewSessionId);
@@ -683,7 +696,13 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       return;
     }
     router.back();
-  }, [isContentReviewMode, reviewSessionId, router, stopArticleReviewActivity]);
+  }, [
+    isContentReviewMode,
+    retireNavigation,
+    reviewSessionId,
+    router,
+    stopArticleReviewActivity,
+  ]);
 
   const reviewSignalsList = useMemo(
     () => Object.values(reviewSignals),
@@ -869,6 +888,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           severity: "warning",
         });
       }
+      retireNavigation();
       router.replace(nextRoute as never);
     } catch (error) {
       const feedback = getMobileActionFailureFeedback(
@@ -893,6 +913,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   }, [
     isContentReviewMode,
     pendingReviewSignalWrites,
+    retireNavigation,
     router,
     reviewItemId,
     reviewSessionId,
@@ -3257,13 +3278,34 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
 
   const handleNavigateToSourceId = useCallback(
     (sourceId: string) => {
+      prepareChapterNavigation({
+        targetSourceId: sourceId,
+        reader,
+        tocItems,
+        isReviewMode: isContentReviewMode,
+        isFocused: isReaderFocused && chapterNavigation.isFocused(),
+        isSettled:
+          readerBootstrapReady &&
+          !shouldSuppressAnchorReportForRestore(restorePhase),
+      });
       router.replace(
         buildReadingArticleRoute(sourceId, lookupSourceTitle, {
           markerModeEnabled: markerTapModeRef.current.markerModeEnabled,
         }) as never,
       );
     },
-    [lookupSourceTitle, router],
+    [
+      chapterNavigation,
+      isContentReviewMode,
+      isReaderFocused,
+      lookupSourceTitle,
+      prepareChapterNavigation,
+      reader,
+      readerBootstrapReady,
+      restorePhase,
+      router,
+      tocItems,
+    ],
   );
 
   const handleLookupPress = useCallback(
@@ -3310,6 +3352,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const handleTocSelect = useCallback(
     (sourceId: string, actionType: "current" | "navigate") => {
       if (actionType === "current" || sourceId === articleSourceId) {
+        retireNavigation();
         claimReaderProgressOwnership();
         if (isPageReader) {
           pageRendererRef.current?.jumpToPage(0);
@@ -3325,6 +3368,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       claimReaderProgressOwnership,
       handleNavigateToSourceId,
       isPageReader,
+      retireNavigation,
     ],
   );
 
@@ -3600,22 +3644,6 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       onTouchStart={recordArticleReviewInteraction}
     >
       <Stack.Screen options={{ headerShown: false }} />
-      {!isContentReviewMode &&
-      nextPageSection &&
-      nextPageSection.sourceId !== articleSourceId ? (
-        <ReadingNextChapterPrefetch
-          key={nextPageSection.sourceId}
-          sourceId={nextPageSection.sourceId}
-          active={
-            isReaderFocused &&
-            wordWiseForeground &&
-            readerBootstrapReady &&
-            !isReaderScrolling &&
-            (isPageReader ||
-              !shouldSuppressAnchorReportForRestore(restorePhase))
-          }
-        />
-      ) : null}
 
       <View style={{ flex: 1, overflow: "hidden" }}>
         <CollapsibleReadingToolbar
@@ -3634,6 +3662,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             onBack={() => void returnToReadingReview()}
             onOpenSentenceStudy={() => {
               if (!readingSentenceStudySourceId) return;
+              retireNavigation();
               router.push(
                 `/study/${encodeURIComponent(readingSentenceStudySourceId)}`,
               );

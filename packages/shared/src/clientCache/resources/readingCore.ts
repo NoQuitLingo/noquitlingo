@@ -2,6 +2,7 @@ import type { components } from "@lumoralingo/api";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { CacheReadError } from "../errors";
 import type { CacheResource } from "../types";
+import type { ReadingNavigationIntent } from "../readingNavigationIntent";
 import { cacheSafeResourceUrl, type NavigationRequest } from "./navigation";
 
 export type ReadingCore = components["schemas"]["ReadingCoreResponse"];
@@ -9,6 +10,7 @@ export interface ReadingCoreOptions {
   sourceId: string;
   includeSentences: boolean;
   locale: string;
+  navigationIntent?: ReadingNavigationIntent;
 }
 
 const invalid = (): never => {
@@ -322,7 +324,33 @@ export function readingCoreResource(
       fetchConditionalCacheJson({
         signal,
         validators,
-        request: (init) => request(`/api/content/reading/core?${params}`, init),
+        request: (init) => {
+          // Only an actual, unconditional foreground request can consume intent.
+          // Keep it out of resource identity and rebuild params for every retry.
+          const requestParams = new URLSearchParams(params);
+          if (
+            validators.etag !== undefined ||
+            validators.lastModified !== undefined
+          )
+            options.navigationIntent?.retire();
+          else {
+            const navigation = options.navigationIntent?.take(
+              options.sourceId,
+              init.signal,
+            );
+            if (navigation) {
+              requestParams.set(
+                "navigation_from_source_id",
+                navigation.previousSourceId,
+              );
+              requestParams.set(
+                "navigation_from_revision",
+                navigation.previousRevision,
+              );
+            }
+          }
+          return request(`/api/content/reading/core?${requestParams}`, init);
+        },
         project: (value) => projectReadingCore(value, options),
       }),
   };

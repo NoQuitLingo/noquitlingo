@@ -151,8 +151,9 @@ pressure vs optional omission, canonical/alias identity and post-file withdrawal
 are covered by a 538-test SQLite/PostgreSQL × local/deterministic-S3 focused gate.
 The new personal path currently performs three exact streams and transient file
 work even on warm small chapters; this is not performance acceptance. Arbitrary
-individual account values/final output alternatives, compressed-spool reuse,
-forward-only batching and real-client/provider qualification remain open.
+individual account values/final output alternatives, compressed-spool reuse
+and real-client/provider qualification remain open. Small core forward batching
+is described below; personal response spools remain exact.
 
 **Whole-object server response primitive implemented, remaining domain cutovers pending:**
 `content/core/managed_byte_response.py` accepts a freshly authorized resource
@@ -191,10 +192,34 @@ The shared budget currently rejects oversized in-process projections with safe
 qualification remain release gates**, not a new supported-book limit. Oversized
 Reading core/state and decorated bundles have the alternate lanes detailed below;
 unadmittable individual wordbook/account/cache-hit alternatives are still incomplete. Image transport now has
-the alternate HTTP lane described below. Forward-only read-ahead, file-only
-consumers and real client/provider qualification are also pending; prepared
+the alternate HTTP lane described below. File-only consumers and real
+client/provider qualification are also pending; the small-core read-ahead slice
+below does not establish performance or full-reader acceptance. Prepared
 shelf-cover delivery is implemented below. No full EPUB acceptance is claimed
 by this slice.
+
+**Foreground-only small-core read-ahead:** the existing core demand accepts an
+advisory previous canonical unit/revision, not arbitrary offsets. A SQL-only
+planner re-admits that predecessor and at most two following units from the same
+live publication/object; missing or over-budget neighbors shorten the optional
+prefix. Candidate limits are three members, 128 KiB total compressed span, 1 MiB
+summed decoded bytes and 16 KiB cumulative gaps. Shared range borrowing keeps one
+physical buffer/charge and decodes only the requested member. Containing hits
+never force a batch; pressure falls back to the mandatory exact range. Prepared
+large cores, conditional reads and personal responses do not expand.
+Web and Mobile replace eager settle-time core prefetch with an ephemeral,
+one-shot intent on the actual known next navigation. Entry/resume/back/jump,
+review, refresh and retries do not create intent. Cache/Query hits and joined
+reads retire unused hints; account/focus/cancellation retirement cannot revive
+them or cancel another consumer. Intent is not persisted or added to cache keys.
+SQLite/PostgreSQL × local/fake-S3 route tests verify exact physical spans, neighbor
+reuse without recursive fills, optional refusal, conditional reads, live withdrawal
+and single-connection separation. Shared and native-component tests cover demand
+handoff and retirement; browser navigation covers the actual TOC actions without
+mocking the reader. The complete frontend/mobile fast gate passes. These are not
+live-provider or native-runtime results.
+Native/Electron and live-provider timing/amplification qualification remain open;
+this is not a universal latency or provider-cost claim.
 
 **Managed EPUB alias cutover implemented:** image routes resolve book/filename
 aliases through the existing ranked SQL admission without inventing a chapter.
@@ -601,7 +626,7 @@ client journeys and the remaining transport gates below are still separate work.
 - [ ] Preserve actual chapter-core response parity and compose personal overlays separately. Respect edge browser `private, no-store` in rebuildable caches and native images; keep explicit download/offline admission separate. Cache/resource identity stays token-free across URL renewal, account switching and CF enable/disable.
 - [ ] Qualify CORS origin/header exposure and bounded preflight caching without caching permission. Test first interactive canvas separately from raster preview and full app startup on Web, native PDF and Desktop. CF must preserve real PDF load policies, not fabricate eligibility or replace renderer optimizations.
 - [ ] Preserve device download/offline admission rules independently of backend storage. An existing device download is not a reason to authorize a new server request.
-- [ ] Align existing Web/Mobile content-only prefetch with the selected forward-navigation-only policy, rather than add independent eager client/server chains. Distinguish actual foreground next-chapter navigation from first opens, resumes, backward/non-consecutive jumps, and speculative requests. Carry that intent through the existing reading/prefetch flow; do not infer it from global cache state or GET ordering across users. Intent is a hint, never authorization or permission to exceed backend limits. Share in-flight reads and never recursively expand the window from a prefetch. Retire speculation on focus/account/revision changes and cancellation without disrupting another foreground consumer. Preserve zero learning/progress mutations from speculative work. Qualify the initial three-member/128 KiB candidate and final memory/concurrency budgets on the actual client/backend path.
+- [x] Align existing Web/Mobile content-only prefetch with the selected forward-navigation-only policy, rather than add independent eager client/server chains. Distinguish actual foreground next-chapter navigation from first opens, resumes, backward/non-consecutive jumps, and speculative requests. Carry that intent through the existing reading/prefetch flow; do not infer it from global cache state or GET ordering across users. Intent is a hint, never authorization or permission to exceed backend limits. Share in-flight reads and never recursively expand the window from a prefetch. Retire speculation on focus/account/revision changes and cancellation without disrupting another foreground consumer. Preserve zero learning/progress mutations from speculative work. Qualify the initial three-member/128 KiB candidate and final memory/concurrency budgets on the actual client/backend path.
 - [ ] Update shared view-model logic, localization catalogs, and actual production Storybook presentations for newly changed flows. Do not add a second per-platform upload business implementation.
 
 **Focused evidence:** two real accounts, imports/removal/reimport on each client, Comic first page/OCR, EPUB text/images, PDF Range reads, audiobook long/background playback, protected avatars and review clips, offline retained downloads, and account A -> B -> A retirement. Repeat eligible reads with CF on/off, cold/warm edge state, forced retryable edge failure and hot-cache revocation. Confirm managed audio never contacts CF, denied/cancelled requests never fallback, and unsupported units do not become unreadable. Test the actual renderer/native/Electron boundaries, not only API mocks.

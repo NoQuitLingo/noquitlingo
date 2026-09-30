@@ -22,7 +22,9 @@ import { authService, subscribeApiMutations } from "@lumoralingo/api";
 import { getWebClientCache } from "../../lib/webClientCache";
 import {
   CacheReadError,
+  createReadingNavigationIntent,
   type ReadingCore,
+  type ReadingNavigationIntent,
 } from "@lumoralingo/shared/client-cache";
 import { createContentProgressApiClient } from "../../utils/contentProgressAdapter";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
@@ -96,6 +98,7 @@ import {
   buildEnrichedEpubToc,
   buildReadingTocProgressBySourceId,
   flattenEpubToc,
+  getAdjacentNavigableEpubTocItems,
   getArticleReaderErrorCode,
   getArticleReaderErrorDescriptor,
   getReadingReviewHighlightNavigationTarget,
@@ -353,6 +356,37 @@ const ScopedReadingMode = () => {
   const { t, formatMessage, formatter, locale } = useI18n();
   const cache = getWebClientCache();
   const readAbortRef = useRef<AbortController | null>(null);
+  const navigationIntentRef = useRef<ReadingNavigationIntent | undefined>(
+    undefined,
+  );
+  useEffect(() => {
+    // Retire only the optional hint. Another reader may own the same demand.
+    const retire = () => {
+      navigationIntentRef.current?.retire();
+      navigationIntentRef.current = undefined;
+    };
+    const visibility = () => {
+      if (document.hidden) retire();
+    };
+    const unsubscribe = cache.subscribe((change) => {
+      if (
+        change.kind === "scope" ||
+        (change.mode !== "refresh" &&
+          (!change.domains || change.domains.includes("reading-core")))
+      )
+        retire();
+    });
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("blur", retire);
+    window.addEventListener("offline", retire);
+    return () => {
+      retire();
+      unsubscribe();
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("blur", retire);
+      window.removeEventListener("offline", retire);
+    };
+  }, [cache]);
   const activeReadingDocumentRef = useRef<{
     id: string;
     revision?: string;
@@ -1259,8 +1293,18 @@ const ScopedReadingMode = () => {
   const loadArticle = useCallback(
     async (
       sourceId: string,
-      options: { background?: boolean } = {},
+      options: {
+        background?: boolean;
+        navigationIntent?: ReadingNavigationIntent;
+      } = {},
     ): Promise<void> => {
+      navigationIntentRef.current?.retire();
+      const navigationIntent =
+        !options.background && !isContentReviewMode
+          ? options.navigationIntent
+          : undefined;
+      if (!navigationIntent) options.navigationIntent?.retire();
+      navigationIntentRef.current = navigationIntent;
       readingRequestBusyRef.current = true;
       requestedReadingSourceRef.current = sourceId;
       if (!options.background) refreshReadingQueuedRef.current = false;
@@ -1298,6 +1342,7 @@ const ScopedReadingMode = () => {
           sourceId,
           locale,
           signal: controller.signal,
+          navigationIntent,
           request: async (path, init) => {
             if (!readCurrent()) throw new CacheReadError("obsolete");
             const response = await authFetch(path, init);
@@ -1660,6 +1705,9 @@ const ScopedReadingMode = () => {
           });
         }
       } finally {
+        navigationIntent?.retire();
+        if (navigationIntentRef.current === navigationIntent)
+          navigationIntentRef.current = undefined;
         if (loadEpoch === articleLoadEpochRef.current) {
           readingRequestBusyRef.current = false;
           setIsLoading(false);
@@ -2949,15 +2997,42 @@ const ScopedReadingMode = () => {
 
   const handleReaderNavigateToSource = useCallback(
     (sourceId: string, fragment?: string | null, depth?: number) => {
+      const previous = activeReadingDocumentRef.current;
+      const article = selectedArticleRef.current;
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      // Only a user's next-unit action can annotate this foreground demand.
+      // Entry, resume, refresh, retry and review all call loadArticle without it.
+      const navigationIntent =
+        !isContentReviewMode &&
+        !readingRequestBusyRef.current &&
+        previous?.binding.isCurrent() &&
+        previous.id === article?.id &&
+        previous.revision === article?.core_revision
+          ? createReadingNavigationIntent({
+              cache,
+              previousSourceId: previous.id,
+              previousRevision: previous.revision,
+              nextSourceId: getAdjacentNavigableEpubTocItems(
+                article?.metadata?.toc,
+                previous.id,
+              ).next?.sourceId,
+              targetSourceId: sourceId,
+              isCurrent: () =>
+                runtimeCurrent() &&
+                !isUnmountedRef.current &&
+                !document.hidden &&
+                navigator.onLine !== false,
+            })
+          : undefined;
       const normalizedFragment = fragment?.trim() || null;
       setPendingTocFragmentTarget(
         normalizedFragment
           ? { sourceId, fragment: normalizedFragment, depth }
           : null,
       );
-      void loadArticle(sourceId);
+      void loadArticle(sourceId, { navigationIntent });
     },
-    [loadArticle],
+    [cache, isContentReviewMode, loadArticle],
   );
 
   const initialTocFragment =

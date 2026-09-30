@@ -1,9 +1,22 @@
-import { act, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { StrictMode, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SentenceRange } from "./readingNodes";
+import { authService } from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  createCacheScope,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+
+const cacheOwner = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+}));
+vi.mock("../../lib/webClientCache", () => ({
+  getWebClientCache: () => cacheOwner.cache,
+}));
 
 const renderer = vi.hoisted(() => ({
   publishOnMount: true,
@@ -18,9 +31,14 @@ vi.mock("./ReadingVirtualizedRenderer", async (importOriginal) => {
     ...actual,
     default: function MockVirtualizedRenderer({
       onVisibleSentenceRangeChange,
+      onInitialPositionReady,
     }: {
       onVisibleSentenceRangeChange: (range: SentenceRange | null) => void;
+      onInitialPositionReady?: () => void;
     }) {
+      React.useLayoutEffect(() => {
+        onInitialPositionReady?.();
+      }, [onInitialPositionReady]);
       React.useLayoutEffect(() => {
         renderer.publish = onVisibleSentenceRangeChange;
         if (renderer.publishOnMount) {
@@ -69,6 +87,10 @@ const reader = (props: ComponentProps<typeof ReaderView>) => (
 
 describe("ReaderView visible sentence ownership", () => {
   beforeEach(() => {
+    cacheOwner.cache = new ClientReadCache(createMemoryCacheStorage());
+    const scope = createCacheScope("https://reader.test", "foreground");
+    cacheOwner.cache.setScope(scope);
+    authService.setSessionScope(scope);
     renderer.publishOnMount = true;
     renderer.publish = null;
     vi.stubGlobal(
@@ -80,7 +102,31 @@ describe("ReaderView visible sentence ownership", () => {
     );
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    cleanup();
+    cacheOwner.cache.dispose();
+    authService.setSessionScope(null);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("does not prefetch the next core when the foreground chapter settles", async () => {
+    vi.useFakeTimers();
+    const props = makeProps();
+    props.article.metadata = {
+      ...props.article.metadata,
+      toc: [
+        { id: "first", source_id: props.article.id, title: "First" },
+        { id: "second", source_id: "epub:book:2", title: "Second" },
+      ],
+    };
+    props.onInitialPositionReady = vi.fn();
+    const read = vi.spyOn(cacheOwner.cache, "read");
+    render(reader(props));
+    expect(props.onInitialPositionReady).toHaveBeenCalledWith(props.article.id);
+    await act(async () => vi.advanceTimersByTimeAsync(1500));
+    expect(read).not.toHaveBeenCalled();
+  });
 
   it.each([false, true])(
     "retains the first layout publication for collocation loading (StrictMode: %s)",

@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useCacheAdmission } from "./useCacheAdmission";
 import { authService } from "@lumoralingo/api";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
+import type { ReadingNavigationIntent } from "../clientCache/readingNavigationIntent";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { getPlatformAdapter } from "../platform/adapter";
 import {
@@ -40,9 +41,10 @@ export function useCachedArticleReader(
     request: NavigationRequest;
     locale: string;
     queryClient?: QueryClient;
+    navigationIntent?: ReadingNavigationIntent;
   },
 ) {
-  const { cache, request, locale, queryClient } = options;
+  const { cache, request, locale, queryClient, navigationIntent } = options;
   const admission = useCacheAdmission(cache);
   const { scope } = admission;
   const owner = useRef<{
@@ -74,6 +76,9 @@ export function useCachedArticleReader(
   }
   const { binding, epoch } = owner.current;
   const trackingOwner = options.trackingOwner ?? "reading";
+  useEffect(() => {
+    if (trackingOwner !== "reading") navigationIntent?.retire();
+  }, [navigationIntent, trackingOwner]);
   const boundRequest = useCallback<NavigationRequest>(
     async (path, init) => {
       if (!binding?.isCurrent()) throw new CacheReadError("obsolete");
@@ -134,6 +139,8 @@ export function useCachedArticleReader(
     createBookmark: trackingOwner === "reading" ? createBookmark : undefined,
     enabled: Boolean(binding?.isCurrent()),
     ownerEpoch: epoch,
+    navigationIntent:
+      trackingOwner === "reading" ? navigationIntent : undefined,
   });
   const article = useMemo(
     () => (data.article ? normalizeArticleDetail(data.article) : undefined),

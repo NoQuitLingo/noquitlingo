@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import { readingCoreResource } from "../clientCache/resources/readingCore";
+import type { NavigationRequest } from "../clientCache/resources/navigation";
+import { createReadingNavigationIntent } from "../clientCache/readingNavigationIntent";
 import { loadReadingContent } from "./loadReadingContent";
 
 const id = "epub:book@u8:0",
@@ -43,10 +45,22 @@ const deferred = <T>() => {
   return { promise, resolve };
 };
 let cache: ClientReadCache;
-let coreRequest: ReturnType<typeof vi.fn>;
-let liveRequest: ReturnType<typeof vi.fn>;
-const request = (path: string) =>
-  path.includes("/reading/core?") ? coreRequest() : liveRequest();
+let coreRequest: ReturnType<typeof vi.fn<NavigationRequest>>;
+let liveRequest: ReturnType<typeof vi.fn<NavigationRequest>>;
+const request: NavigationRequest = (path, init) =>
+  path.includes("/reading/core?")
+    ? coreRequest(path, init)
+    : liveRequest(path, init);
+const navigation = () =>
+  createReadingNavigationIntent({
+    cache,
+    previousSourceId: "epub:book@u8:9",
+    previousRevision: revision,
+    nextSourceId: id,
+    targetSourceId: id,
+    isCurrent: () => true,
+  })!;
+const exactCorePath = `/api/content/reading/core?${new URLSearchParams({ source_id: id, include_sentences: "false" })}`;
 const options = () => ({
   cache,
   request,
@@ -71,6 +85,110 @@ beforeEach(() => {
 afterEach(() => cache.dispose());
 
 describe("imperative Reading content adapter", () => {
+  it("hints once on foreground demand and never hints state or an explicit retry", async () => {
+    const navigationIntent = navigation();
+    await loadReadingContent({ ...options(), navigationIntent });
+    expect(coreRequest.mock.calls[0][0]).toContain(
+      "navigation_from_source_id=",
+    );
+    expect(coreRequest.mock.calls[0][0]).toContain(
+      `navigation_from_revision=${revision}`,
+    );
+    expect(liveRequest.mock.calls[0][0]).not.toContain("navigation_from");
+    await loadReadingContent({ ...options(), navigationIntent, force: true });
+    expect(coreRequest.mock.calls[1][0]).toBe(exactCorePath);
+  });
+
+  it.each(["disk", "joined"])(
+    "retires a %s hit before a mismatched-state repair can use it",
+    async (hit) => {
+      const held = deferred<Response>();
+      if (hit === "joined") coreRequest.mockReturnValueOnce(held.promise);
+      const existing = seed();
+      if (hit === "disk") {
+        await existing;
+        await vi.waitFor(async () =>
+          expect((await cache.usage()).entries).toBe(1),
+        );
+      } else
+        await vi.waitFor(() => expect(coreRequest).toHaveBeenCalledTimes(1));
+      liveRequest.mockImplementation(async () =>
+        Response.json(state(nextRevision)),
+      );
+      coreRequest.mockImplementation(async () =>
+        Response.json(core(nextRevision)),
+      );
+      const navigationIntent = navigation();
+      const retired = vi.spyOn(navigationIntent, "retire");
+      const prepareProgress = vi.fn(async () => {
+        expect(retired).toHaveBeenCalled();
+        return false;
+      });
+      const loading = loadReadingContent({
+        ...options(),
+        navigationIntent,
+        prepareProgress,
+      });
+      held.resolve(Response.json(core()));
+      await existing;
+      expect((await loading).core.core_revision).toBe(nextRevision);
+      expect(coreRequest.mock.calls.map(([path]) => path)).toEqual([
+        exactCorePath,
+        exactCorePath,
+      ]);
+    },
+  );
+
+  it("retires cancellation without aborting a different consumer's joined core flight", async () => {
+    const held = deferred<Response>();
+    coreRequest.mockReturnValueOnce(held.promise);
+    const existing = seed();
+    await vi.waitFor(() => expect(coreRequest).toHaveBeenCalledTimes(1));
+    const controller = new AbortController();
+    const navigationIntent = navigation();
+    const retired = vi.spyOn(navigationIntent, "retire");
+    const loading = loadReadingContent({
+      ...options(),
+      navigationIntent,
+      signal: controller.signal,
+    });
+    const rejected = expect(loading).rejects.toMatchObject({
+      code: "obsolete",
+    });
+    controller.abort();
+    await rejected;
+    expect(retired).toHaveBeenCalled();
+    expect(coreRequest.mock.calls[0][1].signal.aborted).toBe(false);
+    held.resolve(Response.json(core()));
+    expect((await existing).data.id).toBe(id);
+    await loadReadingContent({ ...options(), navigationIntent, force: true });
+    expect(coreRequest.mock.calls[1][0]).toBe(exactCorePath);
+  });
+
+  it.each(["aborted", "unadmitted", "invalid-source"])(
+    "retires early %s entry failures",
+    async (failure) => {
+      const navigationIntent = navigation();
+      const retired = vi.spyOn(navigationIntent, "retire");
+      const controller = new AbortController();
+      if (failure === "aborted") controller.abort();
+      if (failure === "unadmitted") cache.setScope(null);
+      await expect(
+        loadReadingContent({
+          ...options(),
+          sourceId: failure === "invalid-source" ? "invalid" : id,
+          signal: controller.signal,
+          navigationIntent,
+        }),
+      ).rejects.toMatchObject({
+        code: failure === "invalid-source" ? "invalid-response" : "obsolete",
+      });
+      expect(retired).toHaveBeenCalled();
+      expect(coreRequest).not.toHaveBeenCalled();
+      expect(liveRequest).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps the core visible while preparation waits and rereads live state after replay", async () => {
     await seed();
     const prepared = deferred<boolean>(),

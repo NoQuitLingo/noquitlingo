@@ -1,6 +1,7 @@
 import { runWithRequestDeadline } from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
+import type { ReadingNavigationIntent } from "../clientCache/readingNavigationIntent";
 import {
   readingCoreResource,
   type ReadingCore,
@@ -37,6 +38,7 @@ export async function loadReadingContent({
   onCore,
   force = false,
   includeSentences = false,
+  navigationIntent,
 }: {
   cache: ClientReadCache;
   request: NavigationRequest;
@@ -48,14 +50,13 @@ export async function loadReadingContent({
   onCore?: (result: CacheReadResult<ReadingCore>) => void;
   force?: boolean;
   includeSentences?: boolean;
+  navigationIntent?: ReadingNavigationIntent;
 }) {
   const scope = cache.getScope();
-  if (!scope || signal.aborted) throw new CacheReadError("obsolete");
-  const resource = readingCoreResource(request, {
-    sourceId,
-    locale,
-    includeSentences,
-  });
+  if (!scope || signal.aborted) {
+    navigationIntent?.retire();
+    throw new CacheReadError("obsolete");
+  }
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal.addEventListener("abort", cancel, { once: true });
@@ -78,17 +79,26 @@ export async function loadReadingContent({
     throw error;
   };
   try {
+    const resource = readingCoreResource(request, {
+      sourceId,
+      locale,
+      includeSentences,
+      navigationIntent,
+    });
     for (let attempt = 0; attempt < 3; attempt++) {
       assertCurrent();
       // Settle both branches: a fast transient state failure must not cancel a
       // slower eligible disk preview. Denial cancels and retires it immediately.
       const results = await Promise.allSettled([
         (async () => {
-          const result = await cache.read(resource, {
-            force: force || attempt > 0,
-            signal: controller.signal,
-            onCached: publish,
-          });
+          const result = await cache
+            .read(resource, {
+              force: force || attempt > 0,
+              signal: controller.signal,
+              onCached: publish,
+            })
+            .finally(() => navigationIntent?.retire());
+          // A cache hit or joined flight must not leave intent for a repair.
           publish(result);
           const replayed = prepareProgress
             ? await prepareProgress(
@@ -161,6 +171,7 @@ export async function loadReadingContent({
       ? error
       : new CacheReadError("unavailable");
   } finally {
+    navigationIntent?.retire();
     signal.removeEventListener("abort", cancel);
   }
 }

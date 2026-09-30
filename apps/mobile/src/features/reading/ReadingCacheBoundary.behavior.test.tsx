@@ -1,5 +1,5 @@
-import React, { useEffect } from "react";
-import { Text } from "react-native";
+import React, { useEffect, useState } from "react";
+import { Pressable, Text } from "react-native";
 import {
   act,
   cleanupAsync,
@@ -35,13 +35,17 @@ import {
   createMemoryCacheStorage,
   readingCoreResource,
   type ReadingCore,
+  type ReadingNavigationIntent,
 } from "@lumoralingo/shared/client-cache";
 import {
   ReadingCacheBoundary,
   type CachedMobileReader,
 } from "./ReadingCacheBoundary";
 import { ReadingLocalSaveNotice } from "./ReadingLocalSaveNotice";
-import { ReadingNextChapterPrefetch } from "./ReadingNextChapterPrefetch";
+import {
+  ReadingNavigationFlowProvider,
+  useReadingNavigationFlow,
+} from "./ReadingNavigationFlow";
 
 const fixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
@@ -53,6 +57,12 @@ const fixture = vi.hoisted(() => ({
   preview: vi.fn(),
   mounted: vi.fn(),
   unmounted: vi.fn(),
+  params: { id: "" },
+}));
+vi.mock("expo-router", () => ({
+  useFocusEffect: vi.fn(),
+  useGlobalSearchParams: () => fixture.params,
+  useNavigation: () => ({ isFocused: () => true }),
 }));
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => fixture.cache,
@@ -89,12 +99,17 @@ vi.mock("./native/NativeReadingRenderer", async () => {
 });
 
 const id = "epub:book@u8:0";
+const nextId = "epub:book@u8:7";
+const navigationToc = [
+  { id: "current", title: "Current", source_id: id },
+  { id: "next", title: "Next", source_id: nextId },
+];
 const revision = "a".repeat(64);
 const scope = createCacheScope("https://reader.test", "account-a");
 const pendingKey = `lumoralingo:content-progress-pending:v1:account-a:https%3A%2F%2Freader.test:epub:${encodeURIComponent(id)}`;
-const core = (title = "Saved chapter"): ReadingCore => ({
-  requested_source_id: id,
-  id,
+const core = (title = "Saved chapter", sourceId = id): ReadingCore => ({
+  requested_source_id: sourceId,
+  id: sourceId,
   source_type: "epub",
   core_revision: revision,
   title,
@@ -108,11 +123,15 @@ const core = (title = "Saved chapter"): ReadingCore => ({
       sentences: ["One.", "Two.", "Three."],
     },
   ],
-  metadata: { filename: "book.epub", artifact_key: revision },
+  metadata: {
+    filename: "book.epub",
+    artifact_key: revision,
+    toc: navigationToc,
+  },
 });
-const state = (index = 1) => ({
-  requested_source_id: id,
-  id,
+const state = (index = 1, sourceId = id) => ({
+  requested_source_id: sourceId,
+  id: sourceId,
   source_type: "epub",
   core_revision: revision,
   study_highlights: ["two"],
@@ -210,6 +229,72 @@ function mount(trackingOwner: "reading" | "review" = "reading") {
     </QueryClientProvider>,
   );
 }
+let observedIntent: ReadingNavigationIntent | undefined;
+function NavigationObserver() {
+  const { handoff } = useReadingNavigationFlow();
+  useEffect(() => {
+    if (handoff) observedIntent = handoff.intent;
+  }, [handoff]);
+  return null;
+}
+function ForwardReader({
+  reader,
+  onReplace,
+}: {
+  reader: CachedMobileReader;
+  onReplace: () => void;
+}) {
+  const { prepareChapterNavigation } = useReadingNavigationFlow();
+  return (
+    <>
+      <Text testID="flow-chapter">{reader.article?.source_id}</Text>
+      <Pressable
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel="Next chapter"
+        onPress={() => {
+          prepareChapterNavigation({
+            targetSourceId: nextId,
+            reader,
+            tocItems: navigationToc,
+            isReviewMode: false,
+            isFocused: true,
+            isSettled: true,
+          });
+          onReplace();
+        }}
+      />
+      <InteractiveReader reader={reader} />
+    </>
+  );
+}
+function NavigationHost() {
+  const [sourceId, setSourceId] = useState(id);
+  return (
+    <QueryClientProvider client={queries.client}>
+      <ReadingNavigationFlowProvider>
+        <NavigationObserver />
+        <ReadingCacheBoundary
+          key={sourceId}
+          sourceId={sourceId}
+          trackingOwner="reading"
+          includeCollocationBootstrap={false}
+          onBack={vi.fn()}
+        >
+          {(reader) => (
+            <ForwardReader
+              reader={reader}
+              onReplace={() => {
+                fixture.params = { id: nextId };
+                setSourceId(nextId);
+              }}
+            />
+          )}
+        </ReadingCacheBoundary>
+      </ReadingNavigationFlowProvider>
+    </QueryClientProvider>
+  );
+}
 async function seed() {
   await fixture.cache.read(
     readingCoreResource(fixture.request, {
@@ -225,15 +310,23 @@ beforeEach(async () => {
   progressIndex = 1;
   progressVersion = "b".repeat(64);
   readyReader = undefined;
+  observedIntent = undefined;
+  fixture.params = { id };
   fixture.cache = new ClientReadCache(createMemoryCacheStorage());
   authService.setSessionScope(scope);
   fixture.cache.setScope(scope);
   vi.spyOn(authService, "getAccessToken").mockResolvedValue("test-token");
   queries = createClientReadQueryClient(fixture.cache);
-  coreRequest = vi.fn(async () =>
-    Response.json(core(), { headers: { ETag: 'W/"core"' } }),
+  const requestedSource = (path: string) =>
+    new URL(path, "https://reader.test").searchParams.get("source_id") ?? id;
+  coreRequest = vi.fn(async (path) =>
+    Response.json(core(undefined, requestedSource(path)), {
+      headers: { ETag: 'W/"core"' },
+    }),
   );
-  liveRequest = vi.fn(async () => Response.json(state(progressIndex)));
+  liveRequest = vi.fn(async (path) =>
+    Response.json(state(progressIndex, requestedSource(path))),
+  );
   fixture.request.mockImplementation((path, init) =>
     path.includes("/reading/core?")
       ? coreRequest(path, init)
@@ -296,6 +389,94 @@ afterEach(async () => {
 });
 
 describe("Mobile Reading cache boundary with real read model and tracker", () => {
+  it("annotates only the destination's existing demand across a chapter remount", async () => {
+    const prefetch = vi.spyOn(fixture.cache, "prefetch");
+    render(<NavigationHost />);
+    await waitFor(() => expect(readyReader?.learningStateReady).toBe(true));
+    expect(coreRequest).toHaveBeenCalledTimes(1);
+    expect(coreRequest.mock.calls[0][0]).not.toContain("navigation_from_");
+    expect(observedIntent).toBeUndefined();
+
+    const nextCore = deferred<Response>();
+    coreRequest.mockReturnValueOnce(nextCore.promise);
+    await fireEvent.press(screen.getByRole("button", { name: "Next chapter" }));
+    await waitFor(() => expect(coreRequest).toHaveBeenCalledTimes(2));
+    expect(fixture.unmounted).toHaveBeenCalledTimes(1);
+    const destinationRequest = new URL(
+      coreRequest.mock.calls[1][0],
+      "https://reader.test",
+    );
+    expect(destinationRequest.searchParams.get("source_id")).toBe(nextId);
+    expect(
+      destinationRequest.searchParams.get("navigation_from_source_id"),
+    ).toBe(id);
+    expect(
+      destinationRequest.searchParams.get("navigation_from_revision"),
+    ).toBe(revision);
+    expect(coreRequest.mock.calls[1][1]?.signal?.aborted).toBe(false);
+    await act(async () =>
+      nextCore.resolve(Response.json(core("Next chapter", nextId))),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("flow-chapter").props.children).toBe(nextId),
+    );
+    expect(coreRequest).toHaveBeenCalledTimes(2);
+    expect(prefetch).not.toHaveBeenCalled();
+    expect(observedIntent).toBeDefined();
+    expect(
+      observedIntent?.take(nextId, new AbortController().signal),
+    ).toBeUndefined();
+    expect(
+      liveRequest.mock.calls.every(
+        ([path]) => !path.includes("navigation_from_"),
+      ),
+    ).toBe(true);
+  });
+
+  it.each(["disk", "query"])(
+    "does not replay an unconsumed intent after a fresh %s hit",
+    async (warm) => {
+      if (warm === "disk") {
+        await fixture.cache.read(
+          readingCoreResource(fixture.request, {
+            sourceId: nextId,
+            locale: "en-US",
+            includeSentences: false,
+          }),
+        );
+      } else {
+        const prepared = render(
+          <QueryClientProvider client={queries.client}>
+            <ReadingCacheBoundary
+              sourceId={nextId}
+              trackingOwner="reading"
+              includeCollocationBootstrap={false}
+              onBack={vi.fn()}
+            >
+              {(reader) => <InteractiveReader reader={reader} />}
+            </ReadingCacheBoundary>
+          </QueryClientProvider>,
+        );
+        await waitFor(() => expect(readyReader?.learningStateReady).toBe(true));
+        await prepared.unmount();
+      }
+      readyReader = undefined;
+      render(<NavigationHost />);
+      await waitFor(() => expect(readyReader?.learningStateReady).toBe(true));
+      const before = coreRequest.mock.calls.length;
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Next chapter" }),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("flow-chapter").props.children).toBe(nextId),
+      );
+      expect(coreRequest).toHaveBeenCalledTimes(before);
+      expect(observedIntent).toBeDefined();
+      expect(
+        observedIntent?.take(nextId, new AbortController().signal),
+      ).toBeUndefined();
+    },
+  );
   it("does not publish a temporary reader while the durable entry bookmark is pending", async () => {
     await seed();
     const selected = deferred<string | null>();
@@ -376,26 +557,7 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
   });
 
   it("restores the durable cursor before live decorations and only saves genuine navigation", async () => {
-    const prefetch = render(
-      <QueryClientProvider client={queries.client}>
-        <ReadingNextChapterPrefetch sourceId={id} active />
-      </QueryClientProvider>,
-    );
-    await waitFor(
-      () =>
-        expect(
-          queries.client.getQueryCache().find({
-            queryKey: ["reading-core"],
-            exact: false,
-          })?.state.status,
-        ).toBe("success"),
-      { timeout: 3000 },
-    );
-    expect(liveRequest).not.toHaveBeenCalled();
-    expect(fixture.resolve).not.toHaveBeenCalled();
-    expect(fixture.mounted).not.toHaveBeenCalled();
-    expect(fixture.activity).not.toHaveBeenCalled();
-    await prefetch.unmount();
+    await seed();
     const live = deferred<Response>();
     liveRequest.mockReturnValueOnce(live.promise);
     await mount();

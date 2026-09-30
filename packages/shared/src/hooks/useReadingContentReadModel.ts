@@ -20,6 +20,7 @@ import {
 } from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
+import type { ReadingNavigationIntent } from "../clientCache/readingNavigationIntent";
 import {
   readingCoreResource,
   type ReadingCore,
@@ -77,6 +78,7 @@ export function useReadingContentReadModel({
   enabled = true,
   ownerEpoch = 0,
   queryClient,
+  navigationIntent,
 }: {
   cache: ClientReadCache;
   request: NavigationRequest;
@@ -90,6 +92,7 @@ export function useReadingContentReadModel({
   enabled?: boolean;
   ownerEpoch?: number;
   queryClient?: QueryClient;
+  navigationIntent?: ReadingNavigationIntent;
 }) {
   const client = useQueryClient(queryClient);
   const alive = useRef(false);
@@ -130,9 +133,20 @@ export function useReadingContentReadModel({
       sourceId: valid ? sourceId : "epub:pending:0",
       locale,
       includeSentences,
+      navigationIntent,
     }),
     queryKey: ["reading-core"],
+    onReadSettled: navigationIntent?.retire,
   });
+  useEffect(() => {
+    // Fresh Query snapshots do not run queryFn. Inactive owners also cannot
+    // retain an unused hint for a later refresh or reactivation.
+    if (!active || !core.isFetching) navigationIntent?.retire();
+  }, [active, core.isFetching, navigationIntent]);
+  useEffect(
+    () => () => navigationIntent?.retire(),
+    [cache, identity, navigationIntent],
+  );
   const pendingSource: Source = {
     source_id: core.data?.id ?? sourceId,
     source_type: sourceId.startsWith("plain_text:") ? "plain_text" : "epub",

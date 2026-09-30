@@ -7,12 +7,14 @@ import {
 } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { ReadingEntryState } from "./ReadingEntryState";
+import { useReadingNavigationIntent } from "./ReadingNavigationFlow";
 
 export type CachedMobileReader = ReturnType<typeof useCachedArticleReader>;
 type Props = {
   sourceId: string;
   trackingOwner: ArticleReaderTrackingOwner;
   includeCollocationBootstrap: boolean;
+  isResumeEntry?: boolean;
   onBack: () => void;
   children: (reader: CachedMobileReader) => React.ReactNode;
 };
@@ -38,10 +40,15 @@ function ScopedReadingCacheBoundary({
   sourceId,
   trackingOwner,
   includeCollocationBootstrap,
+  isResumeEntry = false,
   onBack,
   children,
 }: Props) {
   const { locale } = useI18n();
+  const navigationIntent = useReadingNavigationIntent(
+    sourceId,
+    trackingOwner === "reading" && !isResumeEntry,
+  );
   const reader = useCachedArticleReader(sourceId, {
     cache: getMobileClientCache(),
     request: authFetch,
@@ -49,6 +56,7 @@ function ScopedReadingCacheBoundary({
     trackingOwner,
     includeCollocationBootstrap,
     includeSentences: false,
+    navigationIntent,
   });
   if (reader.stateReady) return children(reader);
   return (

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ClientReadCache } from "../clientReadCache";
 import { createMemoryCacheStorage } from "../memoryStorage";
 import { createCacheKey } from "../identity";
+import { createReadingNavigationIntent } from "../readingNavigationIntent";
 import {
   projectReadingCore,
   readingCoreResource,
@@ -97,6 +98,133 @@ function bundle() {
 }
 
 describe("Reading content representation", () => {
+  function navigation(cache: ClientReadCache) {
+    return createReadingNavigationIntent({
+      cache,
+      previousSourceId: "epub:book@u7:9",
+      previousRevision: "b".repeat(64),
+      nextSourceId: options.sourceId,
+      targetSourceId: options.sourceId,
+      isCurrent: () => true,
+    })!;
+  }
+  const requestParams = (path: string) =>
+    new URL(path, "https://reading.test").searchParams;
+
+  it("adds intent only to the first real request, never cache identity or stored data", async () => {
+    const storage = createMemoryCacheStorage();
+    const cache = new ClientReadCache(storage);
+    cache.setScope("account-a");
+    try {
+      const intent = navigation(cache);
+      const take = vi.spyOn(intent, "take");
+      const request = vi.fn(async (_path: string) => Response.json(bundle()));
+      const plain = readingCoreResource(request, options);
+      const resource = readingCoreResource(request, {
+        ...options,
+        navigationIntent: intent,
+      });
+      expect(createCacheKey(resource)).toBe(createCacheKey(plain));
+      expect(resource.validate(projectReadingCore(bundle(), options))).toBe(
+        true,
+      );
+      expect(take).not.toHaveBeenCalled();
+      await cache.read(resource);
+      expect(
+        requestParams(request.mock.calls[0][0]).get(
+          "navigation_from_source_id",
+        ),
+      ).toBe("epub:book@u7:9");
+      expect(
+        requestParams(request.mock.calls[0][0]).get("navigation_from_revision"),
+      ).toBe("b".repeat(64));
+      await vi.waitFor(async () =>
+        expect((await storage.usage()).entries).toBe(1),
+      );
+      const stored = await storage.read(
+        "account-a",
+        createCacheKey(resource),
+        Date.now(),
+      );
+      expect(JSON.stringify(stored.entry)).not.toContain("navigation_from");
+      await cache.read(resource);
+      expect(request).toHaveBeenCalledTimes(1);
+      await resource.fetch({
+        signal: new AbortController().signal,
+        validators: {},
+      });
+      expect(request.mock.calls[1][0]).toBe(
+        `/api/content/reading/core?${new URLSearchParams({ source_id: options.sourceId, include_sentences: "true" })}`,
+      );
+    } finally {
+      cache.dispose();
+    }
+  });
+
+  it.each([
+    { etag: '"v1"' },
+    { lastModified: "Tue, 01 Sep 2026 00:00:00 GMT" },
+  ])(
+    "retires intent on a conditional request (%j), including a later unconditional fetch",
+    async (validators) => {
+      const cache = new ClientReadCache(createMemoryCacheStorage());
+      cache.setScope("account-a");
+      try {
+        const intent = navigation(cache);
+        const take = vi.spyOn(intent, "take");
+        const request = vi.fn(async (_path: string) => Response.json(bundle()));
+        const resource = readingCoreResource(request, {
+          ...options,
+          navigationIntent: intent,
+        });
+        await resource.fetch({
+          signal: new AbortController().signal,
+          validators,
+        });
+        expect(take).not.toHaveBeenCalled();
+        await resource.fetch({
+          signal: new AbortController().signal,
+          validators: {},
+        });
+        expect(
+          request.mock.calls.every(
+            ([path]) => !path.includes("navigation_from"),
+          ),
+        ).toBe(true);
+      } finally {
+        cache.dispose();
+      }
+    },
+  );
+
+  it("does not repeat navigation evidence on the cache's 304-without-entity retry", async () => {
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope("account-a");
+    try {
+      const request = vi
+        .fn(async (_path: string) => Response.json(bundle()))
+        .mockResolvedValueOnce(new Response(null, { status: 304 }));
+      const resource = readingCoreResource(request, {
+        ...options,
+        navigationIntent: navigation(cache),
+      });
+      expect((await cache.read(resource)).data.title).toBe("Chapter");
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(
+        requestParams(request.mock.calls[0][0]).has(
+          "navigation_from_source_id",
+        ),
+      ).toBe(true);
+      expect(
+        requestParams(request.mock.calls[1][0]).has(
+          "navigation_from_source_id",
+        ),
+      ).toBe(false);
+    } finally {
+      cache.dispose();
+    }
+  });
+
   it("preserves the canonical alias, prose, TOC, spans and anchors without user or provider state", () => {
     const core = projectReadingCore(bundle(), options);
     expect(core.id).toBe("epub:book@u8:0");

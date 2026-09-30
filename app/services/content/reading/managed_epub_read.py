@@ -1,9 +1,10 @@
 """Exact admitted EPUB chapters/images, independent of permanent local files.
 
 SQL supplies one immutable revision's maps. Only its shared context and selected
-chapter are fetched. No canonical/source scan, parser, native seek index, repair
-or personal overlay cache lives here. Large-unit transport qualification remains
-separate from this byte-bounded in-process projection lane.
+chapter are decoded; admitted forward neighbors may share a bounded compressed
+read. No canonical/source scan, parser, native seek index, repair or personal
+overlay cache lives here. Large-unit transport qualification remains separate
+from this byte-bounded in-process projection lane.
 """
 
 from contextlib import AsyncExitStack
@@ -67,6 +68,7 @@ class EpubRead:
     chapter: ContentResourceRead
     package: ContentResourceRead
     directory: ContentResourceRead
+    chapter_batch_end: int | None = None
 
 
 async def resolve_epub_resource(db, *, user_id, indexed, key=None, source_id=None):
@@ -271,7 +273,12 @@ async def epub_bundle(files: ManagedFiles, read: EpubRead, stack: AsyncExitStack
                 read_resource_bytes(files, read.package, maximum=MAX_FRAGMENT_BYTES)
             )
             article = await raw.enter_async_context(
-                read_resource_bytes(files, read.chapter, maximum=MAX_FRAGMENT_BYTES)
+                read_resource_bytes(
+                    files,
+                    read.chapter,
+                    maximum=MAX_FRAGMENT_BYTES,
+                    batch_end=read.chapter_batch_end,
+                )
             )
             return await files.work.run(_project, read, directory, package, article)
     except StorageError as exc:

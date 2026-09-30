@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 from collections.abc import Iterator
 from contextlib import AsyncExitStack
+from dataclasses import replace
 import inspect
 import logging
 import os
@@ -10,7 +11,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Annotated, BinaryIO, Callable, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,7 @@ from app.services.content.core.bundle_projection import (
 from app.services.content.reading import (
     epub_bundle_response,
     epub_core_response,
+    epub_read_ahead,
     epub_state_response,
     managed_cover_read,
     managed_epub_read,
@@ -838,6 +840,8 @@ async def get_reading_core(
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
     managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
     read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
+    navigation_from_source_id: Annotated[str | None, Query(max_length=2048)] = None,
+    navigation_from_revision: Annotated[str | None, Query(max_length=128)] = None,
 ):
     admitted_epub_read = None
     parsed = parse_source_id(source_id)
@@ -861,6 +865,25 @@ async def get_reading_core(
                 if_none_match=if_none_match,
                 session_factory=session_factory,
                 user_id=user_id,
+            )
+        if (
+            admitted_epub_read is not None
+            and navigation_from_source_id is not None
+            and navigation_from_revision is not None
+            and if_none_match is None
+        ):
+            # Optional SQL-only planning belongs to this freshly admitted small
+            # demand. Projection closes SQL before byte work; rechecks still
+            # compare the actual resources, never this advisory expansion.
+            admitted_epub_read = replace(
+                admitted_epub_read,
+                chapter_batch_end=await epub_read_ahead.resolve_forward_batch_end(
+                    db,
+                    user_id=user_id,
+                    read=admitted_epub_read,
+                    previous_source_id=navigation_from_source_id,
+                    previous_revision=navigation_from_revision,
+                ),
             )
     payload = await _read_reading_projection_source(
         source_id=source_id,

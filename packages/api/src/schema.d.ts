@@ -13037,6 +13037,8 @@ export interface operations {
             query: {
                 source_id: string;
                 include_sentences?: boolean;
+                navigation_from_source_id?: string | null;
+                navigation_from_revision?: string | null;
             };
             header?: {
                 "if-none-match"?: string | null;

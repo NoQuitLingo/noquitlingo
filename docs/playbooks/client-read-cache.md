@@ -441,14 +441,24 @@ and are never echoed back.
 
 ## Domain Boundaries
 
-Normal Mobile and Web/Desktop Reading prefetch only the immediate next chapter's
-`reading-core` projection after the foreground reader restores its initial position
-and settles. Both use the entry resource options (`includeSentences: false`).
-Mobile reuses the entry Query; Web/Desktop's imperative entry reuses the shared
-flight or persisted core. Hidden/unmounted readers cancel speculative work; image-page
-Reading keeps its separate adjacent-section owner. Do not instantiate a reader,
-preload live learning/progress state, or download chapter assets just to warm text.
-Review is excluded; account/access/revision withdrawal still applies, and progress
+Normal Mobile and Web/Desktop Reading do not warm chapter cores on open or on a
+settle timer. An actual next-unit action may attach one ephemeral navigation intent
+to the existing foreground `reading-core` demand (`includeSentences: false`). The
+intent names the previous canonical unit/revision and exact known next target;
+it is advisory, not authorization, persistent DTO data or a cache/Query identity.
+First opens, resumes, backward/jump navigation, review, refresh and retry stay exact.
+Fresh client/Query hits and joined reads retire unused intent; it can annotate at
+most one HTTP attempt, never a later validation or a recursive prefetch chain.
+Account-admission changes (including A→B→A), focus loss, cancellation and owner
+retirement cannot revive it or cancel another consumer's shared demand.
+
+The server independently admits the predecessor and bounded following units in the
+same publication before proposing a compressed range on a foreground cache miss.
+Cache hits never force a new batch; capacity pressure drops optional expansion.
+The Mobile reading-layout owner hands off one in-memory intent across chapter route
+replacement; Web binds it directly to the imperative load. Image-page Reading
+keeps its separate adjacent-section owner. Do not instantiate another reader,
+preload learning/progress state or download chapter assets to warm text. Progress
 reconciliation remains an entry-time operation rather than a cache hit.
 
 Keep cross-cutting lifecycle here and resource-specific semantics with their

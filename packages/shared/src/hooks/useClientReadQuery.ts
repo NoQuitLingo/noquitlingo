@@ -28,12 +28,15 @@ export function useClientReadQuery<T>({
   queryKey,
   enabled = true,
   queryClient,
+  onReadSettled,
 }: {
   cache: ClientReadCache;
   resource: CacheResource<T>;
   queryKey: QueryKey;
   enabled?: boolean;
   queryClient?: QueryClient;
+  /** Settles this consumer only; never cancels a shared cache flight. */
+  onReadSettled?: () => void;
 }) {
   const client = useQueryClient(queryClient);
   const admission = useCacheAdmission(cache);
@@ -44,9 +47,6 @@ export function useClientReadQuery<T>({
     epoch,
     createCacheKey(resource),
   ]);
-  // Keep resource closures current without subscribing again on every render.
-  const resourceRef = useRef(resource);
-  resourceRef.current = resource;
   const key = useMemo<QueryKey>(
     () => JSON.parse(identity) as QueryKey,
     [identity],
@@ -80,20 +80,26 @@ export function useClientReadQuery<T>({
       queryFn: async ({ signal }) => {
         const force = forceRef.current;
         forceRef.current = false;
-        const result = await cache.read(resourceRef.current, {
-          signal,
-          force,
-          onCached: (cached) => {
-            if (!signal.aborted && cache.getAdmission() === admission) {
-              client.setQueryData<Snapshot<T>>(key, (latest) =>
-                latest?.result && latest.result.updatedAt > cached.updatedAt
-                  ? latest
-                  : { result: cached },
-              );
-            }
-          },
-        });
-        return { result };
+        // Capture this invocation's callback/resource, not a later render's.
+        const readSettled = onReadSettled;
+        try {
+          const result = await cache.read(resource, {
+            signal,
+            force,
+            onCached: (cached) => {
+              if (!signal.aborted && cache.getAdmission() === admission) {
+                client.setQueryData<Snapshot<T>>(key, (latest) =>
+                  latest?.result && latest.result.updatedAt > cached.updatedAt
+                    ? latest
+                    : { result: cached },
+                );
+              }
+            },
+          });
+          return { result };
+        } finally {
+          readSettled?.();
+        }
       },
     },
     client,
@@ -103,11 +109,7 @@ export function useClientReadQuery<T>({
     () =>
       cache.subscribe((change) => {
         if (change.scope !== scope || !scope || change.kind === "scope") return;
-        if (
-          change.domains &&
-          !change.domains.includes(resourceRef.current.domain)
-        )
-          return;
+        if (change.domains && !change.domains.includes(resource.domain)) return;
         if (change.kind === "denied") {
           denialRef.current = identity;
           setDeniedIdentity(identity);
@@ -135,7 +137,7 @@ export function useClientReadQuery<T>({
           }
         }
       }),
-    [cache, client, identity, key, scope],
+    [cache, client, identity, key, scope, resource.domain],
   );
 
   const result = query.data?.result;

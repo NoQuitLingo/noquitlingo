@@ -130,6 +130,20 @@ Callers should not access private EPUB internals outside the provider:
   Ordinary chapters fetch only directory, package and selected member, never the
   source, whole canonical, parse report or native seek index. Raw immutable bytes
   share the App cache; decoded models are not retained in the old core cache.
+- Small managed `/reading/core` demands may carry one-shot
+  `navigation_from_source_id` / `navigation_from_revision` hints. The SQL-only
+  `reading/epub_read_ahead.py` planner verifies an exact live predecessor and at
+  most two gap-free following units in the same item/publication/object/revision.
+  Qualification defaults cap a batch at three members, 128 KiB compressed span,
+  1 MiB summed decoded bytes and 16 KiB total gaps. Every optional member uses the
+  ordinary live admission owner; a stale/missing optional map shortens or declines
+  the batch without rejecting the demand. Database failure/cancellation propagates.
+  SQL closes before byte work. Only the selected chapter passes the proposal to
+  shared range borrowing; package/directory, prepared-large, personal and
+  conditional requests remain exact. A containing cache hit does not start another
+  batch, and pressure refuses optional expansion before mandatory admission.
+  Clients supply intent only on actual next navigation, never a settle timer.
+  Physical range reuse is not a cached authorization grant or whole-book warming.
 - Managed aliases resolve exact indexed units first, then the existing ranked
   SQL local-book identity lookup. Image aliases retain only a book snapshot, not
   an invented chapter zero. Chapter/core/state aliases reuse indexed-only progress
@@ -172,8 +186,8 @@ Callers should not access private EPUB internals outside the provider:
   lane; native/client and live-provider qualification still gates acceptance.
   Chapter/shared-context projection still requires its incremental alternative
   before release; it must not reduce previously supported logical chapter sizes.
-  Forward-only read-ahead, file-only consumers and legacy-sidecar retirement
-  also remain gates in the
+  Read-ahead client/live-provider qualification, file-only consumers and
+  legacy-sidecar retirement also remain gates in the
   [implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md).
 
 ### Incremental reader projection prerequisite

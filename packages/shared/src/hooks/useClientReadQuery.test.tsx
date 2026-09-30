@@ -43,21 +43,24 @@ let cache: ClientReadCache;
 let fetcher: ReturnType<typeof vi.fn<CacheResource<Data>["fetch"]>>;
 let resource: CacheResource<Data>;
 let hook: ReturnType<typeof useClientReadQuery<Data>>;
+let onReadSettled: (() => void) | undefined;
 
 async function flush() {
   await act(async () => {
     for (let i = 0; i < 10; i++) await vi.advanceTimersByTimeAsync(1);
   });
 }
+function Harness({ suspend }: { suspend?: Promise<void> }) {
+  hook = useClientReadQuery({
+    cache,
+    resource,
+    queryKey: ["test-read"],
+    onReadSettled,
+  });
+  if (suspend) throw suspend;
+  return React.createElement("title", null, hook.data?.title ?? "empty");
+}
 async function mount() {
-  function Harness() {
-    hook = useClientReadQuery({
-      cache,
-      resource,
-      queryKey: ["test-read"],
-    });
-    return React.createElement("title", null, hook.data?.title ?? "empty");
-  }
   await act(async () => {
     renderer = create(
       <QueryClientProvider client={client}>
@@ -82,6 +85,7 @@ beforeEach(() => {
   cache = new ClientReadCache(createMemoryCacheStorage());
   cache.setScope("account-a");
   fetcher = vi.fn(async () => changed("cached"));
+  onReadSettled = undefined;
   resource = {
     domain: "user-state-preview",
     representation: "test-v1",
@@ -103,6 +107,124 @@ afterEach(async () => {
 });
 
 describe("cache-backed live queries", () => {
+  it("snapshots the settlement callback for each invocation, not the latest render", async () => {
+    const held = deferred<CacheFetchResult<Data>>();
+    fetcher.mockReturnValueOnce(held.promise);
+    const first = vi.fn(),
+      second = vi.fn();
+    onReadSettled = first;
+    await mount();
+    expect(first).not.toHaveBeenCalled();
+    onReadSettled = second;
+    await act(async () => {
+      renderer!.update(
+        <QueryClientProvider client={client}>
+          <Harness />
+        </QueryClientProvider>,
+      );
+    });
+    held.resolve(changed("settled"));
+    await flush();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+    await act(async () => {
+      await hook.refetch();
+    });
+    await flush();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("settles disk reads but does not fabricate a queryFn for fresh Query snapshots", async () => {
+    await cache.read(resource);
+    const settled = vi.fn();
+    onReadSettled = settled;
+    await mount();
+    expect(settled).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      renderer!.unmount();
+    });
+    renderer = undefined;
+    await mount();
+    expect(settled).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await hook.refetch();
+    });
+    await flush();
+    expect(settled).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("settles a failed cache read", async () => {
+    const settled = vi.fn();
+    onReadSettled = settled;
+    fetcher.mockRejectedValue(new CacheReadError("unavailable"));
+    await mount();
+    expect(hook.error).toMatchObject({ code: "unavailable" });
+    expect(settled).toHaveBeenCalledTimes(1);
+  });
+
+  it("settles a cancelled consumer without cancelling another consumer's shared flight", async () => {
+    const held = deferred<CacheFetchResult<Data>>();
+    fetcher.mockReturnValueOnce(held.promise);
+    const existing = cache.read(resource);
+    const settled = vi.fn();
+    onReadSettled = settled;
+    await mount();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(settled).not.toHaveBeenCalled();
+    await act(async () => {
+      renderer!.unmount();
+    });
+    renderer = undefined;
+    await flush();
+    expect(settled).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][0].signal.aborted).toBe(false);
+    held.resolve(changed("other consumer"));
+    expect((await existing).data.title).toBe("other consumer");
+    expect(settled).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not publish a suspended render's resource or callback to committed refetches", async () => {
+    const committed = vi.fn(),
+      speculative = vi.fn();
+    const uncommittedFetch = vi.fn(async () => changed("uncommitted"));
+    onReadSettled = committed;
+    await act(async () => {
+      renderer = create(
+        <QueryClientProvider client={client}>
+          <React.Suspense>
+            <Harness />
+          </React.Suspense>
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+    const committedHook = hook;
+    resource = { ...resource, fetch: uncommittedFetch };
+    onReadSettled = speculative;
+    await act(async () => {
+      React.startTransition(() =>
+        renderer!.update(
+          <QueryClientProvider client={client}>
+            <React.Suspense>
+              <Harness suspend={new Promise(() => {})} />
+            </React.Suspense>
+          </QueryClientProvider>,
+        ),
+      );
+    });
+    await act(async () => {
+      await committedHook.refetch();
+    });
+    await flush();
+    expect(uncommittedFetch).not.toHaveBeenCalled();
+    expect(speculative).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(committed).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["settled", "pending"])(
     "retires and refreshes a retained navigation owner when a %s failed clear widens recovery to its scope",
     async (timing) => {

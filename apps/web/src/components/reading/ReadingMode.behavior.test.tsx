@@ -307,6 +307,12 @@ vi.mock("./ReaderView", async () => {
           </div>
           <button
             type="button"
+            onClick={() => props.onNavigateToSource?.("epub:book-one:0")}
+          >
+            Navigate chapter one
+          </button>
+          <button
+            type="button"
             onClick={() => props.onNavigateToSource?.("epub:book-one:1")}
           >
             Navigate chapter two
@@ -1073,6 +1079,151 @@ describe("ReadingMode behavior", () => {
       },
     );
 
+    const useNavigationResponses = () => {
+      apiAuthMocks.authFetch.mockImplementation(async (path: string) => {
+        const sourceId = new URL(path, "https://reader.test").searchParams.get(
+          "source_id",
+        )!;
+        return Response.json(
+          {
+            ...(path.includes("/reading/core?")
+              ? core(revision, sourceId)
+              : live(serverIndex, revision, sourceId)),
+            requested_source_id: sourceId,
+          },
+          { headers: { "Cache-Control": "private, no-store" } },
+        );
+      });
+    };
+    const coreRequests = () =>
+      apiAuthMocks.authFetch.mock.calls
+        .map(([path]) => new URL(path, "https://reader.test"))
+        .filter((url) => url.pathname === "/api/content/reading/core")
+        .map((url) => ({
+          source: url.searchParams.get("source_id"),
+          previous: url.searchParams.get("navigation_from_source_id"),
+          revision: url.searchParams.get("navigation_from_revision"),
+        }));
+
+    it("annotates only consecutive foreground chapter demands, never entry, back, jump or refresh", async () => {
+      const user = userEvent.setup();
+      useNavigationResponses();
+      open();
+      await ready();
+      expect(coreRequests()).toEqual([
+        { source: id, previous: null, revision: null },
+      ]);
+      // The initial request also restored a non-zero resume cursor.
+      expect(screen.getByTestId("resume-anchor")).toHaveTextContent(
+        '"index":1',
+      );
+      for (const [label, sourceId] of [
+        ["two", "epub:book-one:1"],
+        ["three", "epub:book-one:2"],
+        ["one", id],
+        ["three", "epub:book-one:2"],
+      ]) {
+        await user.click(
+          screen.getByRole("button", { name: `Navigate chapter ${label}` }),
+        );
+        await waitFor(() =>
+          expect(screen.getByTestId("reader-tracker-state")).toHaveTextContent(
+            sourceId,
+          ),
+        );
+      }
+      expect(coreRequests()).toEqual([
+        { source: id, previous: null, revision: null },
+        { source: "epub:book-one:1", previous: id, revision },
+        { source: "epub:book-one:2", previous: "epub:book-one:1", revision },
+        { source: id, previous: null, revision: null },
+        { source: "epub:book-one:2", previous: null, revision: null },
+      ]);
+      await act(async () => window.dispatchEvent(new Event("online")));
+      await waitFor(() => expect(coreRequests()).toHaveLength(6));
+      expect(coreRequests().at(-1)).toEqual({
+        source: "epub:book-one:2",
+        previous: null,
+        revision: null,
+      });
+    });
+
+    it.each(["blur", "offline", "visibility"])(
+      "irreversibly retires a queued navigation hint on %s without canceling the demand",
+      async (event) => {
+        const user = userEvent.setup();
+        useNavigationResponses();
+        open();
+        await ready();
+        const entered = createDeferred<void>();
+        const release = createDeferred<void>();
+        const originalRead = cacheFixture.cache.read.bind(cacheFixture.cache);
+        const held = vi
+          .spyOn(cacheFixture.cache, "read")
+          .mockImplementation(async (resource, options) => {
+            if (resource.id === "epub:book-one:1") {
+              entered.resolve();
+              await release.promise;
+            }
+            return originalRead(resource, options);
+          });
+        const hidden = Object.getOwnPropertyDescriptor(document, "hidden");
+        try {
+          await user.click(
+            screen.getByRole("button", { name: "Navigate chapter two" }),
+          );
+          await entered.promise;
+          await act(async () => {
+            if (event === "visibility") {
+              Object.defineProperty(document, "hidden", {
+                configurable: true,
+                value: true,
+              });
+              document.dispatchEvent(new Event("visibilitychange"));
+              // Becoming visible again cannot resurrect an earlier intent.
+              Object.defineProperty(document, "hidden", {
+                configurable: true,
+                value: false,
+              });
+            } else window.dispatchEvent(new Event(event));
+            release.resolve();
+          });
+          await waitFor(() =>
+            expect(
+              screen.getByTestId("reader-tracker-state"),
+            ).toHaveTextContent("epub:book-one:1"),
+          );
+          expect(coreRequests().at(-1)).toEqual({
+            source: "epub:book-one:1",
+            previous: null,
+            revision: null,
+          });
+        } finally {
+          release.resolve();
+          held.mockRestore();
+          if (hidden) Object.defineProperty(document, "hidden", hidden);
+          else Reflect.deleteProperty(document, "hidden");
+        }
+      },
+    );
+
+    it("does not create a forward hint for a review navigation", async () => {
+      const user = userEvent.setup();
+      useNavigationResponses();
+      open(true);
+      // The review sidebar can mount before the chapter has finished opening.
+      // Wait for the reader's actual navigation action, not only that shell.
+      await user.click(
+        await screen.findByRole("button", { name: "Navigate chapter two" }),
+      );
+      await waitFor(() => expect(coreRequests()).toHaveLength(2));
+      expect(
+        coreRequests().every(
+          (request) => request.previous === null && request.revision === null,
+        ),
+      ).toBe(true);
+    });
+
     it("automatically resolves aliases to the server without transplanting coordinates", async () => {
       const canonical = "epub:book-new:0";
       await writeReadingProgressOutbox(
@@ -1359,7 +1510,9 @@ describe("ReadingMode behavior", () => {
     expect(readingApiMocks.getEpubUnitsWithStatus).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(await screen.findByPlaceholderText("Filter articles…")).toBeVisible();
+    expect(
+      await screen.findByPlaceholderText("Filter articles…"),
+    ).toBeVisible();
     expect(screen.queryByText("Reading Mode")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalled();
