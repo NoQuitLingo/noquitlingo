@@ -26,7 +26,10 @@ from pydantic import (
     model_validator,
 )
 
-from app.models.content.content_delivery_schemas import ORIGINAL_IMAGE_VARIANT_PATTERN
+from app.models.content.content_delivery_schemas import (
+    ORIGINAL_IMAGE_VARIANT_PATTERN,
+    ChapterCoreScope,
+)
 
 if TYPE_CHECKING:
     from app.config import Settings
@@ -136,13 +139,18 @@ class DeliveryCapabilityClaims(BaseModel):
     audience: str = Field(min_length=1, max_length=266)
     user_id: int = Field(gt=0)
     token_version: int = Field(ge=0)
-    kind: Literal["book-cover", "pdf-document", "original-image"]
+    kind: Literal["book-cover", "pdf-document", "original-image", "chapter-core"]
     item_id: int = Field(gt=0)
     variant: str = Field(min_length=1, max_length=71)
     revision: str = Field(min_length=1, max_length=200)
     validator: str = Field(min_length=64, max_length=64)
     issued_at: int = Field(ge=0)
     expires_at: int = Field(gt=0)
+    # Omit absent scope entirely: already minted legacy JSON has no chapter key.
+    # Canonical verification consequently rejects an explicitly supplied null.
+    chapter: ChapterCoreScope | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @field_validator("deployment_id")
     @classmethod
@@ -170,10 +178,21 @@ class DeliveryCapabilityClaims(BaseModel):
             if self.kind == "book-cover"
             else self.variant == "document"
             if self.kind == "pdf-document"
+            else self.variant in {"core", "core-sentences"}
+            if self.kind == "chapter-core"
             else re.fullmatch(ORIGINAL_IMAGE_VARIANT_PATTERN, self.variant) is not None
         )
         if not valid_variant:
             raise ValueError("Invalid delivery representation")
+        if self.kind == "chapter-core":
+            if (
+                self.chapter is None
+                or self.item_id > 2**31 - 1
+                or _SHA256.fullmatch(self.revision) is None
+            ):
+                raise ValueError("Invalid chapter delivery scope")
+        elif self.chapter is not None:
+            raise ValueError("Unexpected chapter delivery scope")
         if not 0 < self.expires_at - self.issued_at <= _CAPABILITY_LIFETIME:
             raise ValueError("Invalid capability interval")
         return self
@@ -311,12 +330,13 @@ class DeliverySecurity:
         user_id: int,
         token_version: int,
         token_expires_at: int,
-        kind: Literal["book-cover", "pdf-document", "original-image"],
+        kind: Literal["book-cover", "pdf-document", "original-image", "chapter-core"],
         item_id: int,
         variant: str,
         revision: str,
         validator: str,
         now: int | None = None,
+        chapter: ChapterCoreScope | None = None,
     ) -> IssuedCapability:
         self._require_enabled()
         issued_at = _epoch(now, "content.delivery.invalid_capability")
@@ -336,6 +356,7 @@ class DeliverySecurity:
                 variant=variant,
                 revision=revision,
                 validator=validator,
+                chapter=chapter,
                 issued_at=issued_at,
                 expires_at=min(issued_at + _CAPABILITY_LIFETIME, token_expires_at),
             )

@@ -210,7 +210,7 @@ existing product files, assign library access or expose a new public object API.
   settings. Optional delivery configuration is independent; its initial authority
   contract is described below. Configuration alone does not qualify a Worker.
 
-### Optional delivery authority (bounded image profiles)
+### Optional delivery authority (bounded images and chapter cores)
 
 `content/core/content_delivery.py` is App-owned and keeps logical access separate
 from S3 signing. `/api/content/delivery/resolve` accepts strict version-1 selections
@@ -249,7 +249,8 @@ epoch can never upgrade an old token into a current capability.
   members carry their import-qualified stored/deflate extent and CRC. No archive
   discovery/extraction happens at the edge. Local and other providers return
   server bytes. PDF stays server-routed until its stream-lifecycle gate is
-  qualified. Chapters, account images and all audio keep their server owners.
+  qualified. Bounded chapter cores use the separate contract below; account images
+  and all audio keep their server owners.
 - The public capability is sent only in `X-Lumora-Delivery-Capability` to the
   selected read endpoint, never as a backend access/refresh token or URL query.
   Its lifetime is at most five minutes and never exceeds the verified access
@@ -262,7 +263,9 @@ epoch can never upgrade an old token into a current capability.
   active account/epoch, Library Entry, publication, resource and PDF indexed-unit
   identity before honoring GET, HEAD, Range or conditional metadata. No authority
   decision is cached. The shared pure byte planner preserves server semantics;
-  HEAD/304 require neither provider reads nor signed body URLs.
+  Image HEAD/304 require neither provider reads nor signed body URLs. Chapter
+  authority instead returns the exact signed member for every method: only the
+  completed chapter result can establish its actual HTTP metadata.
 - An optional distinct `CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS` is accepted
   only until `CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS_EXPIRES_AT` (UTC epoch
   seconds). This is one bounded overlap, not an indefinite credential list.
@@ -316,9 +319,43 @@ Pinned pako uses bounded input/output chunks and explicit codec cleanup under th
 same finite fill owner. Originals retain exact import-qualified bytes, while
 prepared covers retain strict RIFF-length validation. No pixel decoder runs at
 the edge. Local tests and dry builds are not cloud deployment/cache proof.
-Worker deployment, native/Desktop, live revocation, PDF/chapter delivery and
+Worker deployment, native/Desktop, live revocation, PDF delivery and
 real-provider end-to-end qualification remain separate gates. Do not enable edge
 merely because the backend, local Worker or exact S3 signer passes tests.
+
+#### Chapter-core contract
+
+Chapter selections are deliberately separate from generic cover/image/PDF resolve
+DTOs. The existing `/api/content/reading/core` accepts optional
+`X-Lumora-Accept-Delivery: v1` on eligible unconditional managed EPUB GETs and may
+return `application/vnd.lumora.chapter-delivery+json`. Ordinary core JSON, large
+units, Plain Text and separate live learning state remain supported. No permanent
+per-chapter objects are published.
+
+`packed-gzip-chapter-core-v1` authority binds exact member/receipt, context key and
+all output-varying controls without hydrating chapter bodies. Its strict shape has
+no guessed HTTP headers/body length. The service-authenticated context POST reads
+only directory/package, uses the shared immutable-byte cache and rechecks live
+account/publication/control identity after work even on a cache hit. Leases remain
+owned through send/disconnect. The Worker fetches context only on a chapter MISS;
+Python owns projected TOC/image aliases, not the Worker.
+
+Portable limits (1 MiB summed decoded inputs and compressed chapter, 256 KiB
+context, 4 MiB output, depth 32, 32,768 JSON tokens) select optional eligibility,
+not supported-book size. The Worker shares the existing four-fill owner through
+context fetch, range/decode, bounded projection, digest and cancellation drain.
+Private `CompletedChapter` stores only complete content cores; the uncached gateway
+checks authority again after acquiring output before GET/HEAD/304. Its ETag hashes
+actual output, never the archive receipt or public descriptor `binding`.
+
+The pinned session GET `/api/content/delivery/chapter/{item_id}/{variant}` is an
+independent file-backed fallback. Revision, canonical/requested IDs and binding
+are mandatory and re-admitted. Opt-in on that same unconditional route renews the
+capability or returns ordinary JSON when edge is off. Public binding is
+intentionally deployment-neutral, whereas internal cache/context keys are not.
+Profile refusal (`content.delivery.profile.unqualified` / Worker
+`profile_unqualified`) is finite and fallback-eligible; integrity/permission/
+revision failures remain terminal. See [EPUB delivery](content-protocol-epub.md#optional-bounded-chapter-delivery).
 
 The sibling's maintained setup entrypoint is
 `npm run operator -- --input <absolute-target-json>`. Default mode only validates

@@ -4,6 +4,100 @@ import { ClientReadCache } from "./clientReadCache";
 import { createMemoryCacheStorage } from "./memoryStorage";
 
 describe("explicit conditional JSON requests", () => {
+  it.each(["deadline", "abort"])(
+    "drains late headers and reader cancellation after %s without changing its mapped result",
+    async (reason) => {
+      vi.useFakeTimers();
+      const controller = new AbortController();
+      let headers!: (response: Response) => void;
+      let finishCancel!: () => void;
+      let transportSignal: AbortSignal | undefined;
+      const late = new Promise<Response>((resolve) => {
+        headers = resolve;
+      });
+      const cancellation = new Promise<void>((resolve) => {
+        finishCancel = resolve;
+      });
+      const cancel = vi.fn(() => cancellation);
+      const project = vi.fn();
+      let settled = false;
+      const pending = fetchConditionalCacheJson({
+        signal: controller.signal,
+        validators: {},
+        drainOnAbort: true,
+        request: ({ signal }) => {
+          transportSignal = signal;
+          return late;
+        },
+        project,
+      }).finally(() => {
+        settled = true;
+      });
+      const failed = expect(pending).rejects.toMatchObject({
+        code: reason === "deadline" ? "unavailable" : "obsolete",
+      });
+      try {
+        if (reason === "deadline") await vi.advanceTimersByTimeAsync(15_000);
+        else controller.abort();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(transportSignal?.aborted).toBe(true);
+        expect(settled).toBe(false);
+        headers(new Response(new ReadableStream({ cancel })));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(cancel).toHaveBeenCalledOnce();
+        expect(settled).toBe(false);
+        finishCancel();
+        await failed;
+        expect(project).not.toHaveBeenCalled();
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        finishCancel();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("projects a response-specific body reader once under the existing deadline", async () => {
+    const response = Response.json({ title: "unread" });
+    const json = vi.spyOn(response, "json");
+    const readJson = vi.fn(async () => ({ title: "safe" }));
+    const project = vi.fn((value: unknown) => value);
+    const result = await fetchConditionalCacheJson({
+      signal: new AbortController().signal,
+      validators: {},
+      request: async () => response,
+      readJson,
+      project,
+    });
+    expect(result).toMatchObject({ data: { title: "safe" } });
+    expect(readJson).toHaveBeenCalledWith(response, expect.any(AbortSignal));
+    expect(json).not.toHaveBeenCalled();
+    expect(project).toHaveBeenCalledExactlyOnceWith({ title: "safe" });
+  });
+
+  it("bounds a response-specific reader with the same whole-request deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      const readJson = vi.fn(() => new Promise<unknown>(() => undefined));
+      const pending = fetchConditionalCacheJson({
+        signal: new AbortController().signal,
+        validators: {},
+        request: async () => Response.json({}),
+        readJson,
+        project: (value) => value,
+      });
+      const failed = expect(pending).rejects.toMatchObject({
+        code: "unavailable",
+      });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await failed;
+      expect(readJson).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("bounds a stuck body read and reports it as a recoverable outage", async () => {
     vi.useFakeTimers();
     try {

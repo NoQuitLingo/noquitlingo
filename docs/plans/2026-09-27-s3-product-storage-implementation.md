@@ -586,7 +586,7 @@ runtime qualification gap. Bounded safe failure evidence is retained by the
 fixture. Native/Electron and live enable/disable/revocation remain separate
 release gates; this is not completion of chapter/PDF edge delivery.
 
-**Next chapter-core slice — implementation boundary (not yet connected):**
+**Chapter-core slice — implementation boundary:**
 
 - Use one `packed-gzip-chapter-core-v1` representation over the existing exact
   chapter member. Keep `ReadingCoreResponse`, parser/learning identities and the
@@ -632,8 +632,58 @@ assertion during pure projection and a missing Windows-spawn guard in the ignore
 runner, not repaired product behavior. Separate cache ownership tests pass **138**.
 The sibling single-member gzip and pre-hydration JSON primitives are committed;
 its full local gate passes **589 Worker / 96 operator tests**, typecheck and both
-packaging dry runs. Chapter HTTP, capability, Worker projection and client wiring
-are not connected by these prerequisites. Live/cross-client acceptance is open.
+packaging dry runs. These prerequisite counts predate the connected slice below.
+Live/cross-client acceptance remains open.
+
+**Connected chapter-delivery checkpoint:** the existing core GET now negotiates a
+separate strict chapter descriptor without exposing provider receipts or mixing
+personal state. Service authority/context and the independently session-authorized
+file-backed fallback bind canonical/requested IDs, revision and every output
+control. The pinned fallback route may renew on opt-in, or serve normal JSON after
+edge is disabled; its public binding is deployment-neutral, not an ETag. Context
+hits and server preparation recheck account epoch/publication/maps after work.
+Generated OpenAPI declarations are synchronized.
+
+The frozen 17-module Ubuntu gate passes **1,273 tests with no failures or skips**,
+including **197 PostgreSQL** parameter cases, from `54f9889ee` plus exactly eleven
+backend/schema/test overlays. An earlier local large-fixture 503 was traced to its
+256 MiB workspace allowance; using the product-default 4 GiB allowance for that
+fixture preserves production limits and passes the real file-backed large path.
+This is distinct from the unexplained earlier original-image browser 503 above.
+
+Sibling commit `12a55f7` adds the pure projector and private `CompletedChapter`.
+Eleven independent Python goldens match parsed core JSON. Context, provider range,
+single-member gzip, preflight, projection and actual-body hashing share the
+four-fill owner. Both initial and post-cache live authority checks precede public
+GET/HEAD/304; Unicode MISS input uses bounded base64url rather than raw header JSON.
+The final guarded gate passes **871 Worker / 98 operator tests**, typecheck and
+both source/generated dry builds. Its first full attempt failed a new test's
+ordinary-object versus null-prototype JSON assertion, not configuration semantics;
+the corrected assertion preserves strict parsing and export validation. All 35
+gate source hashes stayed unchanged; only maintained README documentation changed
+afterward. Cloud cache/collapse/disconnect, real-provider CPU/cost and native/
+cross-client delivery acceptance remain open.
+
+Shared `chapterDelivery.ts` now connects Web/Mobile Reading and Sentence Study
+without a second content cache. It strictly validates descriptors, pinned renewal
+and independent fallback, hashes actual bounded edge bytes with platform crypto,
+and leaves ordinary/large server JSON uncapped by edge limits. External requests
+omit session credentials and refuse redirects. Mobile uses Expo streaming fetch
+for protected negotiation too. One deadline owns bounded recovery and drains late
+headers, body cancellation and native digest completion; client fetch capacity
+remains charged until underlying work settles, including account retirement.
+
+The complete credential-free `pnpm test:ci` gate passes **all 16 tasks with no
+cache reuse**, with **5,049 source hashes unchanged** during verification. Its
+repeated Podcast first-test timeout was isolated to cold lazy React Native
+`TouchableOpacity`/Animated module loading; eager real-component initialization in
+test-module setup preserves every interaction, assertion and deadline. The full
+Mobile Jest suite then passes **888 tests**, followed by the complete gate. The
+isolated-port Web bootstrap contract also passes **both tests** without touching
+the existing development server. Failed runs and instrumentation evidence remain
+retained. These automated gates do not establish actual browser/native cookie and
+redirect enforcement, live cloud or cross-client behavior; those acceptance tasks
+remain open.
 
 - [ ] Define the versioned authority/read-descriptor and immutable projection-context schemas in backend-owned models. Resolve live permission, exact publication, resource/variant and bounds in short DB phases. Keep large immutable TOC/context outside each permission response and personal state outside all shared projections. Reject missing/mismatched format or representation versions safely.
 - [ ] Add service-authenticated authority/context routes over domain services, not router-to-router orchestration. Issue resource/revision/account-bound live delivery capabilities through the admitted application runtime; verify their scope and current permission on each content request. Separate capability renewal from access checks. Provider credentials, locations and signed S3 reads stay out of public DTOs/logs. Only a deliberately requested live application capability may appear in its public response; logs must redact that capability too.
@@ -641,7 +691,7 @@ are not connected by these prerequisites. Live/cross-client acceptance is open.
 - [x] Provide one maintained setup/deploy entrypoint using pinned Wrangler, plus a redacted preflight/doctor. Validate the explicit account, hostname and reachable HTTPS authority, configure matching Worker vars/secrets without manual source edits, and support workers.dev without mandatory custom DNS. Accept secrets through protected inputs, never command-line values or logs; output only safe backend-setting guidance. Keep setup outside ordinary Self-host/sidecar startup and prohibit automatic paid upgrades or unrelated-resource changes.
 - [ ] Prove enable/disable after one-time setup needs only the normal backend configuration reload/recreate, not per-item changes, re-uploads, a content migration, Worker source edits or new client binaries. Retire previously issued routes through bounded provider-neutral renewal/fallback; an operator can return to server delivery even while CF is unavailable. Validate configuration without making a remote CF call an ordinary server-startup dependency.
 - [ ] Create the isolated Worker package with pinned tooling/configuration and local deterministic tests. Implement an explicitly uncached public gateway and non-public internal cache entrypoints; authenticate before GET/HEAD/conditional handling, including hits. Reject unknown descriptor fields/variants, disallowed destinations and unexpected redirects. Raw signed provider Range fetches use `cache: "no-store"` and exact receipt/range/length checks.
-- [ ] Implement bounded packed-member decode and pure chapter projection with Python/JS parity goldens: complete chapter core, sentence/block anchors, alias/representation variants and oversized-unit routing. Cache completed successful content-only responses. Obtain revision-bound shared context separately on a miss; do not port the full EPUB parser/provider into the Worker.
+- [x] Implement bounded packed-member decode and pure chapter projection with Python/JS parity goldens: complete chapter core, sentence/block anchors, alias/representation variants and oversized-unit routing. Cache completed successful content-only responses. Obtain revision-bound shared context separately on a miss; do not port the full EPUB parser/provider into the Worker.
 - [ ] Implement qualified EPUB/CBZ/image-page EPUB member reads and standalone prepared-image delivery with complete decodable images, existing integrity/output bounds and variant identity. Cache completed images; unsupported-but-valid import forms use the server or prepared-object representation rather than disappear. RAR/CBR extraction remains at import, not the edge.
 - [ ] Implement correct PDF HEAD/Range/whole-response streaming with intrinsic known lengths where required (`FixedLengthStream` or an equivalently verified runtime contract), validators, single/suffix/open-ended/invalid ranges, `If-Range`/conditional semantics, bounded backpressure and final cleanup. No compulsory PDF disk copy, body fetch for HEAD, per-range SHA scheme or whole-file edge fill. Preserve backend-attested loading policy through metadata; streams do not generate it.
 - [ ] Cache immutable content internally with configurable 24-hour freshness and deployment/revision/resource/representation keys, not credentials/signatures. Browser output is private/no-store. Start with built-in request collapsing, no cached authority or distributed lock; expiry/eviction remains a normal miss. Couple read-ahead to the same bounded foreground-navigation intent as the server, not edge hit order or an independent prefetch loop.

@@ -34,5 +34,6 @@ export * from "./ocrReaderState";
 export * from "./diagnostics";
 export * from "./controls";
 export * from "./resources/readingCore";
+export type { ChapterDeliveryTransport } from "./chapterDelivery";
 export * from "./readingNavigationIntent";
 export { cacheGenerationScope, cacheInvalidationScopes } from "./generations";

@@ -21,6 +21,7 @@ import {
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
 import type { ReadingNavigationIntent } from "../clientCache/readingNavigationIntent";
+import type { ChapterDeliveryTransport } from "../clientCache/chapterDelivery";
 import {
   readingCoreResource,
   type ReadingCore,
@@ -79,6 +80,7 @@ export function useReadingContentReadModel({
   ownerEpoch = 0,
   queryClient,
   navigationIntent,
+  delivery,
 }: {
   cache: ClientReadCache;
   request: NavigationRequest;
@@ -93,6 +95,7 @@ export function useReadingContentReadModel({
   ownerEpoch?: number;
   queryClient?: QueryClient;
   navigationIntent?: ReadingNavigationIntent;
+  delivery?: ChapterDeliveryTransport;
 }) {
   const client = useQueryClient(queryClient);
   const alive = useRef(false);
@@ -134,6 +137,7 @@ export function useReadingContentReadModel({
       locale,
       includeSentences,
       navigationIntent,
+      delivery,
     }),
     queryKey: ["reading-core"],
     onReadSettled: navigationIntent?.retire,

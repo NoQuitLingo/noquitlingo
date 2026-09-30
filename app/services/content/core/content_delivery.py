@@ -3,7 +3,8 @@
 Prepared book covers and small imported original images can use edge transport.
 PDF documents retain their independently authorized server route. Admission uses
 only live SQL maps; import activation owns their immutable byte qualification.
-Chapters, account assets and audio remain with their existing server owners.
+Bounded EPUB cores negotiate a separate immutable context/member lane; account
+assets and audio retain their existing server owners.
 """
 
 from __future__ import annotations
@@ -33,6 +34,11 @@ from app.models.content.content_publication_schemas import (
 )
 from app.models.content.content_delivery_schemas import (
     BookCoverSelection,
+    ChapterContextRequest,
+    ChapterCoreResolution,
+    ChapterCoreScope,
+    ChapterCoreSelection,
+    PackedChapterCoreAuthorityResponse,
     DeliveryAuthorityRequest,
     DeliveryAuthorityResponse,
     DeliveryAuthorityResult,
@@ -47,6 +53,7 @@ from app.models.content.content_delivery_schemas import (
     ZipMemberImageAuthorityResponse,
 )
 from app.services.content.core.content_delivery_security import (
+    DeliveryCapabilityClaims,
     DeliverySecurity,
     DeliverySecurityError,
 )
@@ -64,6 +71,20 @@ from app.services.content.index.content_index_query_service import (
     resolve_indexed_pdf_resource,
 )
 from app.services.content.reading.managed_pdf_read import resolve_pdf_resource
+from app.services.content.reading.epub_core_delivery import (
+    ChapterAdmission,
+    chapter_admission,
+    chapter_context_response,
+    projection_error,
+)
+from app.services.content.reading.epub_delivery_projection import (
+    EpubCoreProjectionError,
+)
+from app.services.content.reading.epub_core_response import epub_core_response
+from app.services.content.reading.managed_epub_read import (
+    EpubRead,
+    resolve_managed_epub_read,
+)
 from app.services.core.managed_byte_response import (
     ManagedStreamingResponse,
     _check_metadata,
@@ -416,12 +437,7 @@ class ContentDelivery:
     def _edge_eligible(self, admitted: _Admission, receipt: ObjectReceipt) -> bool:
         # Qualification never narrows otherwise supported server content. PDF
         # and audio eligibility are unchanged.
-        if (
-            not self.security.enabled
-            or admitted.selection.kind not in {"book-cover", "original-image"}
-            or receipt.backend != "s3"
-            or self.files.storage.s3 is None
-        ):
+        if admitted.selection.kind not in {"book-cover", "original-image"}:
             return False
         if isinstance(admitted.selection, OriginalImageSelection):
             resource = admitted.resource
@@ -436,6 +452,15 @@ class ContentDelivery:
                 or not 0 < span <= _MAX_EDGE_IMAGE_BYTES
             ):
                 return False
+        return self._edge_receipt_eligible(receipt)
+
+    def _edge_receipt_eligible(self, receipt: ObjectReceipt) -> bool:
+        if (
+            not self.security.enabled
+            or receipt.backend != "s3"
+            or self.files.storage.s3 is None
+        ):
+            return False
         try:
             location = urlsplit(receipt.location)
             port = location.port
@@ -668,6 +693,304 @@ class ContentDelivery:
         admitted = await self._admit(actor, selection, validator)
         return await self._server_bytes(admitted, **headers)
 
+    async def _admit_chapter(
+        self,
+        actor: DeliveryActor,
+        selection: ChapterCoreSelection,
+        binding: str,
+    ) -> ChapterAdmission:
+        try:
+            async with open_async_session(self._sessions) as db:
+                await self._check_account(db, actor)
+                read = await resolve_managed_epub_read(
+                    db, user_id=actor.user_id, source_id=selection.source_id
+                )
+                if read is None or read.chapter.item_id != selection.item_id:
+                    raise delivery_error("content.delivery.unavailable", 404)
+                if (
+                    read.source_id != selection.source_id
+                    or read.chapter.revision != selection.revision
+                ):
+                    raise delivery_error("content.revision_changed", 409)
+        except ApplicationError:
+            raise
+        except HTTPException as exc:
+            raise delivery_error(
+                "content.delivery.unavailable", 409 if exc.status_code == 409 else 404
+            ) from None
+        try:
+            admitted = chapter_admission(
+                read,
+                deployment_id=self.security.deployment_id,
+                requested_source_id=selection.requested_source_id,
+                include_sentences=selection.variant == "core-sentences",
+            )
+        except EpubCoreProjectionError as exc:
+            if exc.profile:
+                raise delivery_error("content.revision_changed", 409) from None
+            raise projection_error(exc) from None
+        if admitted.binding != binding or admitted.selection != selection:
+            raise delivery_error("content.revision_changed", 409)
+        return admitted
+
+    async def negotiate_chapter(
+        self,
+        actor: DeliveryActor,
+        read: EpubRead,
+        *,
+        requested_source_id: str,
+        include_sentences: bool,
+    ) -> Response | None:
+        """Optional transport only; caller has closed its ordinary read session.
+
+        No chapter/context body is fetched to decide this route. Well-formed
+        values outside the portable profile retain the ordinary server owner.
+        """
+        return await self._run(
+            self._negotiate_chapter,
+            actor,
+            read,
+            requested_source_id=requested_source_id,
+            include_sentences=include_sentences,
+        )
+
+    async def _negotiate_chapter(
+        self, actor, read, *, requested_source_id, include_sentences
+    ):
+        if (
+            not self.security.enabled
+            or actor.token_version is None
+            or actor.token_expires_at is None
+        ):
+            return None
+        try:
+            initial = chapter_admission(
+                read,
+                deployment_id=self.security.deployment_id,
+                requested_source_id=requested_source_id,
+                include_sentences=include_sentences,
+            )
+        except EpubCoreProjectionError as exc:
+            if exc.profile:
+                return None
+            raise projection_error(exc) from None
+        admitted = await self._admit_chapter(actor, initial.selection, initial.binding)
+        byte_read = _byte_read(admitted.read.chapter)
+        async with self.files.lease(byte_read.object_id) as receipt:
+            _check_receipt(byte_read, receipt)
+            if not self._edge_receipt_eligible(receipt):
+                return None
+        try:
+            issued = self.security.mint(
+                user_id=int(actor.user_id),
+                token_version=actor.token_version,
+                token_expires_at=actor.token_expires_at,
+                kind="chapter-core",
+                item_id=admitted.selection.item_id,
+                variant=admitted.selection.variant,
+                revision=admitted.selection.revision,
+                validator=admitted.binding,
+                chapter=ChapterCoreScope(
+                    source_id=admitted.selection.source_id,
+                    requested_source_id=admitted.selection.requested_source_id,
+                ),
+            )
+        except DeliverySecurityError as exc:
+            # Long but otherwise valid identities may exceed the signed-envelope
+            # budget. They stay on the already authorized server lane, never get
+            # truncated or rebound. Expiry/retirement are not profile refusals.
+            if exc.code == "content.delivery.invalid_capability":
+                return None
+            raise
+        query = urlencode(
+            {
+                "source_id": admitted.selection.source_id,
+                "requested_source_id": admitted.selection.requested_source_id,
+                "revision": admitted.selection.revision,
+                "binding": admitted.binding,
+            }
+        )
+        resolution = ChapterCoreResolution(
+            selection=admitted.selection,
+            binding=admitted.binding,
+            read=DeliveryRoute(
+                url=self.security.edge_url + "/v1/read",
+                authorization="capability",
+                capability=issued.value.get_secret_value(),
+                expires_at=issued.expires_at,
+            ),
+            server=DeliveryRoute(
+                url=f"/api/content/delivery/chapter/{admitted.selection.item_id}/"
+                f"{admitted.selection.variant}?{query}",
+                authorization="session",
+            ),
+        )
+        return JSONResponse(
+            resolution.model_dump(mode="json"),
+            media_type="application/vnd.lumora.chapter-delivery+json",
+            headers={**_PRIVATE, "Vary": "Authorization, X-Lumora-Accept-Delivery"},
+        )
+
+    async def chapter_server_response(
+        self,
+        actor: DeliveryActor,
+        selection: ChapterCoreSelection,
+        *,
+        binding: str,
+        if_none_match: str | None = None,
+        negotiate: bool = False,
+    ) -> Response:
+        return await self._run(
+            self._chapter_server_response,
+            actor,
+            selection,
+            binding=binding,
+            if_none_match=if_none_match,
+            negotiate=negotiate,
+        )
+
+    async def _chapter_server_response(
+        self, actor, selection, *, binding, if_none_match, negotiate
+    ):
+        admitted = await self._admit_chapter(actor, selection, binding)
+        if negotiate and if_none_match is None:
+            response = await self._negotiate_chapter(
+                actor,
+                admitted.read,
+                requested_source_id=selection.requested_source_id,
+                include_sentences=selection.variant == "core-sentences",
+            )
+            if response is not None:
+                return response
+
+        async def recheck():
+            await self._admit_chapter(actor, selection, binding)
+
+        # The existing file-backed owner is complete for valid unqualified values;
+        # this is a fresh session read, never a proxy or splice of Worker output.
+        response = epub_core_response(
+            self.files,
+            admitted.read,
+            requested_source_id=selection.requested_source_id,
+            include_sentences=selection.variant == "core-sentences",
+            if_none_match=if_none_match,
+            session_factory=self._sessions,
+            user_id=actor.user_id,
+            recheck=recheck,
+        )
+        response.headers.add_vary_header("X-Lumora-Accept-Delivery")
+        return response
+
+    async def _chapter_grant(
+        self, capability: str
+    ) -> tuple[DeliveryCapabilityClaims, ChapterAdmission]:
+        claims = self.security.verify(capability)
+        if (
+            claims.kind != "chapter-core"
+            or claims.chapter is None
+            or not 0 < claims.user_id <= 2**31 - 1
+        ):
+            raise delivery_error("content.delivery.invalid_capability", 401)
+        selection = ChapterCoreSelection(
+            item_id=claims.item_id,
+            variant=claims.variant,
+            revision=claims.revision,
+            source_id=claims.chapter.source_id,
+            requested_source_id=claims.chapter.requested_source_id,
+        )
+        admitted = await self._admit_chapter(
+            DeliveryActor(str(claims.user_id), claims.token_version),
+            selection,
+            claims.validator,
+        )
+        return claims, admitted
+
+    async def chapter_context_response(
+        self,
+        request: ChapterContextRequest,
+        *,
+        service_credential: str | None,
+    ) -> Response:
+        self.authenticate_service(service_credential)
+        return await self._run(self._chapter_context_response, request)
+
+    async def _chapter_context_response(self, request):
+        _, admitted = await self._chapter_grant(request.capability)
+        if admitted.context_key != request.context_key:
+            raise delivery_error("content.revision_changed", 409)
+
+        async def recheck():
+            _, current = await self._chapter_grant(request.capability)
+            if current.context_key != request.context_key:
+                raise delivery_error("content.revision_changed", 409)
+
+        return chapter_context_response(
+            self.files,
+            admitted,
+            deployment_id=self.security.deployment_id,
+            recheck=recheck,
+        )
+
+    async def _authorize_chapter(self, claims):
+        if claims.chapter is None or not 0 < claims.user_id <= 2**31 - 1:
+            raise delivery_error("content.delivery.invalid_capability", 401)
+        selection = ChapterCoreSelection(
+            item_id=claims.item_id,
+            variant=claims.variant,
+            revision=claims.revision,
+            source_id=claims.chapter.source_id,
+            requested_source_id=claims.chapter.requested_source_id,
+        )
+        admitted = await self._admit_chapter(
+            DeliveryActor(str(claims.user_id), claims.token_version),
+            selection,
+            claims.validator,
+        )
+        byte_read = _byte_read(admitted.read.chapter)
+        member = admitted.read.chapter.resource.delivery
+        async with self.files.lease(byte_read.object_id) as receipt:
+            _check_receipt(byte_read, receipt)
+            if not self._edge_receipt_eligible(receipt):
+                raise delivery_error("content.delivery.route_retired", 410)
+            # Even HEAD/conditional requests need a complete projected body (or
+            # its immutable cache entry) before deriving its actual HTTP metadata.
+            # Signing never opens provider bytes; client Range cannot widen it.
+            signed, expires_at = await self.files.work.run(
+                _sign_source,
+                self.files.storage.s3,
+                receipt,
+                start=member.offset,
+                end=member.offset + member.length - 1,
+                capability_expires_at=claims.expires_at,
+            )
+        cache_key = hashlib.sha256(
+            json.dumps(
+                [
+                    self.security.deployment_id,
+                    "packed-gzip-chapter-core-v1",
+                    admitted.binding,
+                ],
+                separators=(",", ":"),
+            ).encode("ascii")
+        ).hexdigest()
+        return PackedChapterCoreAuthorityResponse(
+            cache_key=cache_key,
+            cache_mode="complete-chapter",
+            context_key=admitted.context_key,
+            controls=admitted.controls,
+            object_size=byte_read.size_bytes,
+            object_sha256=byte_read.sha256,
+            member=member,
+            source=DeliverySource(
+                url=signed.url.get_secret_value(),
+                method=signed.method,
+                headers=dict(signed.headers),
+                etag=receipt.etag,
+                version_id=receipt.version_id,
+                expires_at=expires_at,
+            ),
+        )
+
     async def authorize(
         self, request: DeliveryAuthorityRequest, *, service_credential: str | None
     ) -> DeliveryAuthorityResult:
@@ -678,6 +1001,8 @@ class ContentDelivery:
 
     async def _authorize(self, request):
         claims = self.security.verify(request.capability)
+        if claims.kind == "chapter-core":
+            return await self._authorize_chapter(claims)
         selection_type = {
             "book-cover": BookCoverSelection,
             "pdf-document": PdfDocumentSelection,

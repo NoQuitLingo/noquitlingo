@@ -2,6 +2,7 @@ import { runWithRequestDeadline } from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
 import type { ReadingNavigationIntent } from "../clientCache/readingNavigationIntent";
+import type { ChapterDeliveryTransport } from "../clientCache/chapterDelivery";
 import {
   readingCoreResource,
   type ReadingCore,
@@ -39,6 +40,7 @@ export async function loadReadingContent({
   force = false,
   includeSentences = false,
   navigationIntent,
+  delivery,
 }: {
   cache: ClientReadCache;
   request: NavigationRequest;
@@ -51,6 +53,7 @@ export async function loadReadingContent({
   force?: boolean;
   includeSentences?: boolean;
   navigationIntent?: ReadingNavigationIntent;
+  delivery?: ChapterDeliveryTransport;
 }) {
   const scope = cache.getScope();
   if (!scope || signal.aborted) {
@@ -84,6 +87,7 @@ export async function loadReadingContent({
       locale,
       includeSentences,
       navigationIntent,
+      delivery,
     });
     for (let attempt = 0; attempt < 3; attempt++) {
       assertCurrent();

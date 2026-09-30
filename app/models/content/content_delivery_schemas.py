@@ -6,9 +6,19 @@ again; the internal authority requires a service credential AND a live capabilit
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
-from app.models.content.content_publication_schemas import ZipMemberDelivery
+from app.models.content.content_publication_schemas import (
+    GzipMemberDelivery,
+    ZipMemberDelivery,
+)
 
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Revision = Annotated[
@@ -33,6 +43,57 @@ ORIGINAL_IMAGE_VARIANT_PATTERN = (
 OriginalImageVariant = Annotated[
     str, Field(max_length=71, pattern=ORIGINAL_IMAGE_VARIANT_PATTERN)
 ]
+
+
+def _chapter_source_id_utf8(value: str) -> str:
+    # Exact identities: do not normalize paths, Unicode or requested aliases.
+    # Encoding also rejects lone surrogates before any signed serialization.
+    if len(value.encode("utf-8")) > 1024:
+        raise ValueError("Chapter source identity exceeds UTF-8 byte limit")
+    return value
+
+
+_ChapterSourceId = Annotated[
+    str,
+    Field(min_length=1, max_length=1024),
+    AfterValidator(_chapter_source_id_utf8),
+]
+
+
+class ChapterCoreScope(_Strict):
+    source_id: _ChapterSourceId
+    requested_source_id: _ChapterSourceId
+
+
+class ChapterCoreSelection(_Strict):
+    """Separate opt-in selection, not accepted by the generic resolve API."""
+
+    kind: Literal["chapter-core"] = "chapter-core"
+    item_id: int = Field(gt=0, le=2**31 - 1)
+    variant: Literal["core", "core-sentences"]
+    revision: Digest
+    source_id: _ChapterSourceId
+    requested_source_id: _ChapterSourceId
+
+
+class ChapterCoreProjectionControls(_Strict):
+    """Bounded optional edge profile, not limits on ordinary Reading content."""
+
+    artifact_key: Digest
+    item_id: int = Field(gt=0, le=2**31 - 1)
+    filename: str = Field(max_length=4096)
+    chapter_index: int = Field(ge=0, le=9999)
+    source_id: _ChapterSourceId
+    requested_source_id: _ChapterSourceId
+    classification_sentence_count: int = Field(ge=0, le=2**53 - 1)
+    include_sentences: bool
+
+    @field_validator("filename")
+    @classmethod
+    def filename_utf8(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 4096:
+            raise ValueError("Chapter filename exceeds UTF-8 byte limit")
+        return value
 
 
 class OriginalImageSelection(_Strict):
@@ -84,6 +145,25 @@ class DeliveryResolution(_Strict):
     read: DeliveryRoute
     # This URL still requires ordinary live account auth and exact revision.
     server: DeliveryRoute
+
+
+class ChapterCoreResolution(_Strict):
+    """Descriptor/control identity, not an HTTP validator for the projected body.
+
+    The Worker hashes the completed serialized core for its actual body ETag.
+    """
+
+    version: Literal[1] = 1
+    selection: ChapterCoreSelection
+    binding: Digest
+    read: DeliveryRoute
+    server: DeliveryRoute
+
+
+class ChapterContextRequest(_Strict):
+    version: Literal[1] = 1
+    capability: str = Field(min_length=1, max_length=4096, repr=False)
+    context_key: Digest
 
 
 class DeliveryAuthorityRequest(_Strict):
@@ -161,10 +241,42 @@ class ZipMemberImageAuthorityResponse(_Strict):
         return self
 
 
+class PackedChapterCoreAuthorityResponse(_Strict):
+    """Exact member plus immutable context/controls, never projected HTTP metadata.
+
+    Conditionals and HEAD follow completed-body hashing and a live access fence
+    at the Worker; this plan does not know the serialized core's size or ETag.
+    """
+
+    version: Literal[1] = 1
+    representation: Literal["packed-gzip-chapter-core-v1"] = (
+        "packed-gzip-chapter-core-v1"
+    )
+    cache_key: Digest
+    cache_mode: Literal["complete-chapter"]
+    context_key: Digest
+    controls: ChapterCoreProjectionControls
+    object_size: int = Field(gt=0, le=2**53 - 1)
+    object_sha256: Digest
+    member: GzipMemberDelivery
+    source: DeliverySource = Field(repr=False)
+
+    @model_validator(mode="after")
+    def exact_chapter_span(self):
+        if (
+            not 0 < self.member.length <= 1024 * 1024
+            or not 0 < self.member.decoded_length <= 1024 * 1024
+            or self.member.offset + self.member.length > self.object_size
+        ):
+            raise ValueError("Invalid packed chapter core plan")
+        return self
+
+
 # Keep the existing named whole-object model and constructor wire-compatible.
 DeliveryAuthorityResult = Annotated[
     DeliveryAuthorityResponse
     | WholeOriginalImageAuthorityResponse
-    | ZipMemberImageAuthorityResponse,
+    | ZipMemberImageAuthorityResponse
+    | PackedChapterCoreAuthorityResponse,
     Field(discriminator="representation"),
 ]

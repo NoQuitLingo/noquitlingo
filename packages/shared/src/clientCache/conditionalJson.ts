@@ -16,14 +16,24 @@ interface ConditionalJsonOptions<T> {
   }) => Promise<Response>;
   project: (json: unknown) => T;
   maxResponseBytes?: number;
+  /** A negotiated resource may bound only its edge response, not server JSON.
+   * Runs under the same whole-request deadline and projects exactly once. */
+  readJson?: (response: Response, signal: AbortSignal) => Promise<unknown>;
+  /** Retain physical request/body ownership after a deadline or parent abort.
+   * Chapter delivery opts in; ordinary callers retain their existing wait. */
+  drainOnAbort?: boolean;
 }
 
 export async function fetchConditionalCacheJson<T>(
   options: ConditionalJsonOptions<T>,
 ): Promise<CacheFetchResult<T>> {
+  let completion: Promise<CacheFetchResult<T>> | undefined;
   try {
     return await runWithRequestDeadline(
-      (signal) => readConditionalCacheJson({ ...options, signal }),
+      (signal) => {
+        completion = readConditionalCacheJson({ ...options, signal });
+        return completion;
+      },
       15_000,
       options.signal,
     );
@@ -31,6 +41,10 @@ export async function fetchConditionalCacheJson<T>(
     if (options.signal.aborted) throw new CacheReadError("obsolete");
     if (error instanceof CacheReadError) throw error;
     throw new CacheReadError("unavailable");
+  } finally {
+    // Preserve the mapped race outcome, but never let late headers, a digest,
+    // or native cancellation silently outlive the owning resource.fetch slot.
+    if (options.drainOnAbort) await completion?.catch(() => undefined);
   }
 }
 
@@ -53,7 +67,11 @@ async function readConditionalCacheJson<T>(
       ? cacheReadErrorForStatus(status)
       : new CacheReadError("unavailable");
   }
-  if (options.signal.aborted) throw new CacheReadError("obsolete");
+  if (options.signal.aborted) {
+    if (options.drainOnAbort)
+      await response.body?.cancel().catch(() => undefined);
+    throw new CacheReadError("obsolete");
+  }
   const cacheable = !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(
     response.headers.get("Cache-Control") ?? "",
   );
@@ -70,13 +88,15 @@ async function readConditionalCacheJson<T>(
   if (!response.ok) throw cacheReadErrorForStatus(response.status);
   try {
     const data = options.project(
-      options.maxResponseBytes === undefined
-        ? await response.json()
-        : await readBoundedCacheJson(
-            response,
-            options.signal,
-            options.maxResponseBytes,
-          ),
+      options.readJson
+        ? await options.readJson(response, options.signal)
+        : options.maxResponseBytes === undefined
+          ? await response.json()
+          : await readBoundedCacheJson(
+              response,
+              options.signal,
+              options.maxResponseBytes,
+            ),
     );
     if (options.signal.aborted) throw new CacheReadError("obsolete");
     return { status: "modified", data, cacheable, ...validators };

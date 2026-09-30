@@ -183,7 +183,11 @@ Do not turn a denial into a focus/reconnect retry loop.
 
 At most 64 logical flights and four network fetches run in one cache owner. Equal
 scope/key reads share work. One consumer abort does not cancel remaining
-consumers; the last consumer releases the flight.
+consumers; the last consumer retires its flight immediately. A network-fetch
+slot is released only when the underlying resource promise actually settles,
+including delayed cancellation and missing-entity repair. Retiring a scope does
+not reset physical fetch accounting. Chapter delivery also drains the owned
+request/body/digest completion after its deadline wins the caller wait.
 
 ## Screen Publication
 
@@ -207,6 +211,39 @@ An explicitly selected Books page restores alongside directory/state reads.
 Matching page metadata can render before the directory, but collection controls
 remain pending until the directory is known. Never silently substitute a different
 source or reset a selected collection because its directory has not arrived.
+
+## Optional Chapter Transport
+
+`clientCache/chapterDelivery.ts` is a per-flight transport helper below the existing
+`readingCoreResource`, not a second content cache. Web and Mobile Reading and
+Sentence Study supply `ChapterDeliveryTransport`; no provider picker, token or
+capability becomes resource/Query identity. Plain Text and conditional reads keep
+the ordinary backend path. An unconditional EPUB read may opt in with
+`X-Lumora-Accept-Delivery: v1`; ordinary JSON (including large units) remains valid.
+
+Strict chapter descriptors pin canonical/requested IDs, variant, revision and
+binding. Only the relative, field-validated server route goes through authenticated
+navigation transport. The external edge GET receives only its capability and JSON
+Accept header, with cookies/referrer/session headers omitted and redirects refused.
+Web uses plain Fetch and available WebCrypto. Mobile uses Expo streaming fetch for
+both protected negotiation and external reads, and native binary SHA-256; standard
+RN Fetch cannot provide the required bounded reader. A Web runtime without a digest
+implementation simply retains the ordinary server path. Runtime/binding fences
+cover asynchronous imports, requests and hashing, including A→B→A retirement.
+
+Control/error envelopes are bounded to 24 KiB; actual edge core bytes to 4 MiB,
+independently of Content-Length. Completed-body SHA must match its core ETag and
+projected IDs/revision must match the descriptor. These bounds do not cap the
+independent ordinary/large server JSON path. Private/no-store responses are not
+persisted into the rebuildable content cache; personal state remains separate.
+
+One 15-second operation owns negotiation, one pinned renewal, one permitted server
+fallback and any missing-entity repair. Only finite transport/capacity/profile
+failures permit fallback; permission/revision/integrity/unknown failures do not.
+Neither renewal nor fallback can replay the one-shot foreground navigation hint.
+Cancellation retires the consumer promptly but retains physical fetch capacity
+through late headers, reader cancellation and digest completion. Tests of these
+adapters do not establish native cookie/redirect behavior or live cloud delivery.
 
 ## JSON Policies
 

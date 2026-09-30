@@ -3,6 +3,7 @@ import { useCacheAdmission } from "./useCacheAdmission";
 import { authService } from "@lumoralingo/api";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
+import type { ChapterDeliveryTransport } from "../clientCache/chapterDelivery";
 import { CacheReadError } from "../clientCache/errors";
 import type { ReadingNavigationIntent } from "../clientCache/readingNavigationIntent";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
@@ -39,12 +40,14 @@ export function useCachedArticleReader(
   options: ArticleReaderOptions & {
     cache: ClientReadCache;
     request: NavigationRequest;
+    delivery?: ChapterDeliveryTransport;
     locale: string;
     queryClient?: QueryClient;
     navigationIntent?: ReadingNavigationIntent;
   },
 ) {
-  const { cache, request, locale, queryClient, navigationIntent } = options;
+  const { cache, request, delivery, locale, queryClient, navigationIntent } =
+    options;
   const admission = useCacheAdmission(cache);
   const { scope } = admission;
   const owner = useRef<{
@@ -81,12 +84,62 @@ export function useCachedArticleReader(
   }, [navigationIntent, trackingOwner]);
   const boundRequest = useCallback<NavigationRequest>(
     async (path, init) => {
-      if (!binding?.isCurrent()) throw new CacheReadError("obsolete");
-      const response = await request(path, init);
-      if (!binding.isCurrent()) throw new CacheReadError("obsolete");
-      return response;
+      if (!binding?.isCurrent() || init.signal.aborted)
+        throw new CacheReadError("obsolete");
+      try {
+        const response = await request(path, init);
+        if (!binding.isCurrent() || init.signal.aborted) {
+          await response.body?.cancel().catch(() => undefined);
+          throw new CacheReadError("obsolete");
+        }
+        return response;
+      } catch (error) {
+        if (!binding.isCurrent() || init.signal.aborted)
+          throw new CacheReadError("obsolete");
+        throw error;
+      }
     },
     [binding, request],
+  );
+  const boundDelivery = useMemo<ChapterDeliveryTransport | undefined>(
+    () =>
+      delivery
+        ? {
+            sha256: delivery.sha256
+              ? async (bytes) => {
+                  if (!binding?.isCurrent())
+                    throw new CacheReadError("obsolete");
+                  try {
+                    const digest = await delivery.sha256!(bytes);
+                    if (!binding.isCurrent())
+                      throw new CacheReadError("obsolete");
+                    return digest;
+                  } catch (error) {
+                    if (!binding.isCurrent())
+                      throw new CacheReadError("obsolete");
+                    throw error;
+                  }
+                }
+              : undefined,
+            async edgeRequest(url, init) {
+              if (!binding?.isCurrent() || init.signal?.aborted)
+                throw new CacheReadError("obsolete");
+              try {
+                const response = await delivery.edgeRequest(url, init);
+                if (!binding.isCurrent() || init.signal?.aborted) {
+                  await response.body?.cancel().catch(() => undefined);
+                  throw new CacheReadError("obsolete");
+                }
+                return response;
+              } catch (error) {
+                if (!binding.isCurrent() || init.signal?.aborted)
+                  throw new CacheReadError("obsolete");
+                throw error;
+              }
+            },
+          }
+        : undefined,
+    [binding, delivery],
   );
   const readPending = useCallback<ReadPendingReadingProgress>(
     async (source, signal) => {
@@ -129,6 +182,7 @@ export function useCachedArticleReader(
   const { data, actions } = useReadingContentReadModel({
     cache,
     request: boundRequest,
+    delivery: boundDelivery,
     sourceId: articleId,
     locale,
     queryClient,

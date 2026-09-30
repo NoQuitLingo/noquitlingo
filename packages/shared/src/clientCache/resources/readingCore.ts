@@ -1,5 +1,9 @@
 import type { components } from "@lumoralingo/api";
 import { fetchConditionalCacheJson } from "../conditionalJson";
+import {
+  fetchChapterDelivery,
+  type ChapterDeliveryTransport,
+} from "../chapterDelivery";
 import { CacheReadError } from "../errors";
 import { projectOriginalImageDeliveryUrls } from "../media/originalImageDelivery";
 import type { CacheResource } from "../types";
@@ -12,6 +16,7 @@ export interface ReadingCoreOptions {
   includeSentences: boolean;
   locale: string;
   navigationIntent?: ReadingNavigationIntent;
+  delivery?: ChapterDeliveryTransport;
 }
 
 const invalid = (): never => {
@@ -334,38 +339,57 @@ export function readingCoreResource(
         return false;
       }
     },
-    fetch: ({ signal, validators }) =>
-      fetchConditionalCacheJson({
+    fetch: ({ signal, validators }) => {
+      let attempted = false;
+      const conditional =
+        validators.etag !== undefined || validators.lastModified !== undefined;
+      const initialRequest = (init: Parameters<NavigationRequest>[1]) => {
+        // Only the actual initial unconditional foreground request consumes
+        // intent. Repair, renewal and fallback cannot replay it.
+        const requestParams = new URLSearchParams(params);
+        if (attempted || conditional) options.navigationIntent?.retire();
+        else {
+          const navigation = options.navigationIntent?.take(
+            options.sourceId,
+            init.signal,
+          );
+          if (navigation) {
+            requestParams.set(
+              "navigation_from_source_id",
+              navigation.previousSourceId,
+            );
+            requestParams.set(
+              "navigation_from_revision",
+              navigation.previousRevision,
+            );
+          }
+        }
+        attempted = true;
+        return request(`/api/content/reading/core?${requestParams}`, init);
+      };
+      const project = (value: unknown) => projectReadingCore(value, options);
+      if (
+        options.delivery &&
+        (typeof options.delivery.sha256 === "function" ||
+          typeof globalThis.crypto?.subtle?.digest === "function") &&
+        options.sourceId.startsWith("epub:") &&
+        !conditional
+      )
+        return fetchChapterDelivery({
+          request,
+          initialRequest,
+          delivery: options.delivery,
+          sourceId: options.sourceId,
+          includeSentences: options.includeSentences,
+          signal,
+          project,
+        });
+      return fetchConditionalCacheJson({
         signal,
         validators,
-        request: (init) => {
-          // Only an actual, unconditional foreground request can consume intent.
-          // Keep it out of resource identity and rebuild params for every retry.
-          const requestParams = new URLSearchParams(params);
-          if (
-            validators.etag !== undefined ||
-            validators.lastModified !== undefined
-          )
-            options.navigationIntent?.retire();
-          else {
-            const navigation = options.navigationIntent?.take(
-              options.sourceId,
-              init.signal,
-            );
-            if (navigation) {
-              requestParams.set(
-                "navigation_from_source_id",
-                navigation.previousSourceId,
-              );
-              requestParams.set(
-                "navigation_from_revision",
-                navigation.previousRevision,
-              );
-            }
-          }
-          return request(`/api/content/reading/core?${requestParams}`, init);
-        },
-        project: (value) => projectReadingCore(value, options),
-      }),
+        request: initialRequest,
+        project,
+      });
+    },
   };
 }

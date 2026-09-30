@@ -202,7 +202,7 @@ Callers should not access private EPUB internals outside the provider:
   legacy-sidecar retirement also remain gates in the
   [implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md).
 
-### Optional chapter-delivery projection prerequisite
+### Optional bounded chapter delivery
 
 `reading/epub_delivery_projection.py` prepares `epub-core-context-v1` from exact
 verified directory/package bytes and projects a selected article through the
@@ -218,10 +218,40 @@ reader. A profile refusal before the end does not validate the unread suffix.
 item, revision and exact shared resource maps. It uses the App's single byte cache
 and separate projection admission, retains no decoded model cache, reads no
 chapter and drains worker failures/cancellation before retiring charges. Its
-caller must perform live admission and the exact post-work recheck on every hit
-or miss. These helpers do not yet connect a negotiated core route or qualify
-Worker/client delivery. The versioned fixture under `tests/fixtures/content_delivery/`
-keeps ordinary and independent span-backed JSON as projection oracles.
+caller performs live admission and the exact post-work recheck on every hit or
+miss. The versioned fixture under `tests/fixtures/content_delivery/` keeps ordinary
+and independent span-backed JSON as projection oracles.
+
+An eligible unconditional managed EPUB `/reading/core` GET may opt in with
+`X-Lumora-Accept-Delivery: v1`. It returns
+`application/vnd.lumora.chapter-delivery+json` with a strict chapter selection,
+output-control binding, capability read route and independently session-authorized
+server route. Nonparticipants, Plain Text, conditional reads and valid large or
+unqualified inputs retain the existing core owner. Plain Text headers remain
+unchanged. Negotiation never returns personal state or provider receipts.
+
+`content/core/content_delivery.py` owns chapter admission, capability authority
+and the protected context endpoint. `reading/epub_core_delivery.py` retains context
+byte-cache leases through final send/disconnect. SQL closes before byte/signing/
+projection work; account epoch, publication/maps and output-varying controls are
+checked again before output. The deployment-neutral public `binding` is not an
+ETag. Context/cache identities remain deployment-scoped, and completed-body hashes
+alone determine HTTP validators.
+
+`GET /api/content/delivery/chapter/{item_id}/{variant}` requires canonical and
+requested source IDs, exact revision and binding. It runs a fresh file-backed
+server read with the same post-work fence; it never splices or proxies Worker
+bytes. An unconditional opt-in GET on this pinned route may renew the descriptor,
+or returns normal core JSON when edge is disabled. This allows rollback without
+requiring old edge settings or weakening revision/alias/control checks.
+
+The sibling Worker uses private `CompletedChapter`, one shared four-fill owner,
+bounded context/member JSON and pure core projection. It checks live authority
+both before cache acquisition and after the completed result, including HIT,
+HEAD and 304. TOC/image-alias resolution stays in Python; actual body bytes determine
+its weak core ETag. Valid portable-profile refusal permits the independently
+authorized server lane; corrupt or mismatched content does not. Local tests and
+cache doubles do not establish live cloud/native/cross-client qualification.
 
 ### Incremental reader projection prerequisite
 

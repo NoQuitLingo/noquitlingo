@@ -50,6 +50,11 @@ const fixture = vi.hoisted(() => ({
   unmounted: vi.fn(),
   preview: vi.fn(),
 }));
+vi.mock("expo/fetch", () => ({
+  fetch: () => {
+    throw new Error("Unexpected native fetch in the boundary fixture");
+  },
+}));
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => fixture.cache,
 }));
@@ -234,6 +239,7 @@ beforeEach(() => {
   authService.setSessionScope(scope);
   fixture.cache.setScope(scope);
   vi.spyOn(authService, "getAccessToken").mockResolvedValue("test-token");
+  vi.spyOn(authService, "authFetch").mockImplementation(fixture.request);
   queries = createClientReadQueryClient(fixture.cache);
   coreRequest = vi.fn(async () => Response.json(core()));
   liveRequest = vi.fn(async () => Response.json(state()));

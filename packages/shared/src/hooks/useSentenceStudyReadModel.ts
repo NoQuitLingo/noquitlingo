@@ -3,6 +3,7 @@ import { useCacheAdmission } from "./useCacheAdmission";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { authService, subscribeApiMutations } from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
+import type { ChapterDeliveryTransport } from "../clientCache/chapterDelivery";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { CacheReadError } from "../clientCache/errors";
 import { getPlatformAdapter } from "../platform/adapter";
@@ -24,12 +25,14 @@ import { clientReadQueryMeta } from "./clientReadQueryLifecycle";
 export function useSentenceStudyReadModel({
   cache,
   request,
+  delivery,
   sourceId,
   locale,
   queryClient,
 }: {
   cache: ClientReadCache;
   request: NavigationRequest;
+  delivery?: ChapterDeliveryTransport;
   sourceId: string;
   locale: string;
   queryClient?: QueryClient;
@@ -66,12 +69,62 @@ export function useSentenceStudyReadModel({
   const { binding, epoch } = identity.current;
   const boundRequest = useCallback<NavigationRequest>(
     async (path, init) => {
-      if (!binding?.isCurrent()) throw new CacheReadError("obsolete");
-      const response = await request(path, init);
-      if (!binding.isCurrent()) throw new CacheReadError("obsolete");
-      return response;
+      if (!binding?.isCurrent() || init.signal.aborted)
+        throw new CacheReadError("obsolete");
+      try {
+        const response = await request(path, init);
+        if (!binding.isCurrent() || init.signal.aborted) {
+          await response.body?.cancel().catch(() => undefined);
+          throw new CacheReadError("obsolete");
+        }
+        return response;
+      } catch (error) {
+        if (!binding.isCurrent() || init.signal.aborted)
+          throw new CacheReadError("obsolete");
+        throw error;
+      }
     },
     [binding, request],
+  );
+  const boundDelivery = useMemo<ChapterDeliveryTransport | undefined>(
+    () =>
+      delivery
+        ? {
+            sha256: delivery.sha256
+              ? async (bytes) => {
+                  if (!binding?.isCurrent())
+                    throw new CacheReadError("obsolete");
+                  try {
+                    const digest = await delivery.sha256!(bytes);
+                    if (!binding.isCurrent())
+                      throw new CacheReadError("obsolete");
+                    return digest;
+                  } catch (error) {
+                    if (!binding.isCurrent())
+                      throw new CacheReadError("obsolete");
+                    throw error;
+                  }
+                }
+              : undefined,
+            async edgeRequest(url, init) {
+              if (!binding?.isCurrent() || init.signal?.aborted)
+                throw new CacheReadError("obsolete");
+              try {
+                const response = await delivery.edgeRequest(url, init);
+                if (!binding.isCurrent() || init.signal?.aborted) {
+                  await response.body?.cancel().catch(() => undefined);
+                  throw new CacheReadError("obsolete");
+                }
+                return response;
+              } catch (error) {
+                if (!binding.isCurrent() || init.signal?.aborted)
+                  throw new CacheReadError("obsolete");
+                throw error;
+              }
+            },
+          }
+        : undefined,
+    [binding, delivery],
   );
   const readPending = useCallback(
     async (
@@ -97,6 +150,7 @@ export function useSentenceStudyReadModel({
   const reading = useReadingContentReadModel({
     cache,
     request: boundRequest,
+    delivery: boundDelivery,
     sourceId,
     locale,
     queryClient,

@@ -53,11 +53,13 @@ class _CoreBody:
         if_none_match,
         session_factory,
         user_id,
+        recheck=None,
     ):
         self.files, self.read = files, read
         self.requested_source_id = requested_source_id
         self.include_sentences, self.if_none_match = include_sentences, if_none_match
         self.session_factory, self.user_id = session_factory, user_id
+        self.recheck = recheck
         self.response = None
         self.owners = AsyncExitStack()
         self.iterator = self._bytes()
@@ -77,7 +79,7 @@ class _CoreBody:
         except Exception as exc:
             raise _storage_error(exc) from None
         finally:
-            self.response = None
+            self.response = self.recheck = None
 
     async def _bytes(self):
         try:
@@ -92,10 +94,15 @@ class _CoreBody:
             )
             # Preparation may outlive entry withdrawal, unit replacement or
             # publication activation. This exact snapshot is never a cached grant.
-            async with open_async_session(self.session_factory) as db:
-                await recheck_managed_epub_read(
-                    db, user_id=self.user_id, read=self.read
-                )
+            if self.recheck is not None:
+                # Delivery fallback also fences account epoch and output-varying
+                # selection fields. Its callback owns the complete short SQL phase.
+                await self.recheck()
+            else:
+                async with open_async_session(self.session_factory) as db:
+                    await recheck_managed_epub_read(
+                        db, user_id=self.user_id, read=self.read
+                    )
             etag = f'W/"reading-core-v1-{content.sha256}"'
             response = self.response
             response.headers["ETag"] = etag
@@ -129,6 +136,7 @@ def epub_core_response(
     if_none_match,
     session_factory,
     user_id,
+    recheck=None,
 ):
     """Construct without acquiring IO/RAM/disk; retain output through final send.
 
@@ -145,6 +153,7 @@ def epub_core_response(
         if_none_match=if_none_match,
         session_factory=session_factory,
         user_id=user_id,
+        recheck=recheck,
     )
     response = ManagedStreamingResponse(
         body, headers=_HEADERS, media_type="application/json"

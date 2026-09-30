@@ -1,13 +1,16 @@
 import React, { useCallback, useSyncExternalStore } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { message } from "@lumoralingo/i18n";
-import { authFetch } from "@lumoralingo/api";
 import { useSentenceStudyReadModel } from "@lumoralingo/shared";
 import type {
   SentenceStudyReadyContent,
   ReadingProgressBinding,
 } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
+import {
+  mobileChapterDelivery,
+  mobileReadingRequest,
+} from "../../lib/mobileChapterDelivery";
 import { ReadingEntryState } from "./ReadingEntryState";
 
 type Props = {
@@ -38,7 +41,8 @@ function ScopedBoundary({ sourceId, onBack, children }: Props) {
   const cache = getMobileClientCache();
   const { data, actions } = useSentenceStudyReadModel({
     cache,
-    request: authFetch,
+    request: mobileReadingRequest,
+    delivery: mobileChapterDelivery,
     sourceId,
     locale,
   });

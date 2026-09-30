@@ -25,6 +25,11 @@ import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import { setupUser } from "../../test/renderWithProviders";
 import { MobileLiveCaptionController } from "./mobileLiveCaptionController";
 
+// RN exports are lazy. Load the real touchable/Animated dependency graph during
+// module setup, not inside the first interaction test's behavioral deadline.
+void jest.requireActual<typeof import("react-native")>("react-native")
+  .TouchableOpacity;
+
 type CaptionOptions = ConstructorParameters<
   typeof MobileLiveCaptionController
 >[0];

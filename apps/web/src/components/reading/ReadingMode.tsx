@@ -20,6 +20,7 @@ import { ReadingEntryState } from "./ReadingEntryState";
 import { authFetch } from "../../api/auth";
 import { authService, subscribeApiMutations } from "@lumoralingo/api";
 import { getWebClientCache } from "../../lib/webClientCache";
+import { createWebChapterDelivery } from "../../lib/webChapterDelivery";
 import {
   CacheReadError,
   createReadingNavigationIntent,
@@ -1339,6 +1340,7 @@ const ScopedReadingMode = () => {
         const pendingBinding = createReadingProgressBinding(scope, readCurrent);
         const loaded = await loadReadingContent({
           cache,
+          delivery: createWebChapterDelivery(readCurrent),
           sourceId,
           locale,
           signal: controller.signal,

@@ -1,11 +1,14 @@
 import React, { useCallback, useSyncExternalStore } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { authFetch } from "@lumoralingo/api";
 import {
   useCachedArticleReader,
   type ArticleReaderTrackingOwner,
 } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
+import {
+  mobileChapterDelivery,
+  mobileReadingRequest,
+} from "../../lib/mobileChapterDelivery";
 import { ReadingEntryState } from "./ReadingEntryState";
 import { useReadingNavigationIntent } from "./ReadingNavigationFlow";
 
@@ -51,7 +54,8 @@ function ScopedReadingCacheBoundary({
   );
   const reader = useCachedArticleReader(sourceId, {
     cache: getMobileClientCache(),
-    request: authFetch,
+    request: mobileReadingRequest,
+    delivery: mobileChapterDelivery,
     locale,
     trackingOwner,
     includeCollocationBootstrap,

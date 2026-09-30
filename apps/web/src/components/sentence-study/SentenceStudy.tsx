@@ -30,6 +30,7 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import { getWebClientCache } from "../../lib/webClientCache";
+import { createWebChapterDelivery } from "../../lib/webChapterDelivery";
 import { contentProgressAdapter } from "../../utils/contentProgressAdapter";
 import { ReadingEntryState } from "../reading/ReadingEntryState";
 import type { Collocation } from "../content/types";
@@ -1139,6 +1140,7 @@ const ScopedSentenceStudy = () => {
       let stoppingPrevious: Promise<void> | undefined;
       const loaded = await loadSentenceStudyContent({
         cache,
+        delivery: createWebChapterDelivery(readCurrent),
         sourceId,
         locale,
         signal: controller.signal,

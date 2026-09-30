@@ -98,6 +98,31 @@ function bundle() {
 }
 
 describe("Reading content representation", () => {
+  it("keeps delivery out of identity and leaves stored conditional reads unchanged", async () => {
+    const edgeRequest = vi.fn();
+    const request = vi.fn(
+      async (_path: string, _init: unknown) =>
+        new Response(null, { status: 304 }),
+    );
+    const base = readingCoreResource(request, options);
+    const delivered = readingCoreResource(request, {
+      ...options,
+      delivery: { edgeRequest },
+    });
+    expect(createCacheKey(delivered)).toBe(createCacheKey(base));
+    expect(delivered.parameters).toEqual(base.parameters);
+    await expect(
+      delivered.fetch({
+        signal: new AbortController().signal,
+        validators: { etag: 'W/"reading-core-v1-old"' },
+      }),
+    ).resolves.toMatchObject({ status: "not-modified" });
+    expect(request.mock.calls[0][1]).toMatchObject({
+      headers: { "If-None-Match": 'W/"reading-core-v1-old"' },
+    });
+    expect(edgeRequest).not.toHaveBeenCalled();
+  });
+
   function navigation(cache: ClientReadCache) {
     return createReadingNavigationIntent({
       cache,
@@ -196,6 +221,41 @@ describe("Reading content representation", () => {
       }
     },
   );
+
+  it("keeps negotiated 304 repair on one hint-free old server route", async () => {
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope("account-a");
+    const edgeRequest = vi.fn();
+    const request = vi
+      .fn(
+        async (
+          _path: string,
+          _init: Parameters<import("./navigation").NavigationRequest>[1],
+        ) => Response.json(bundle()),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 304 }));
+    try {
+      const resource = readingCoreResource(request, {
+        ...options,
+        delivery: { edgeRequest },
+        navigationIntent: navigation(cache),
+      });
+      expect((await cache.read(resource)).data.title).toBe("Chapter");
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(request.mock.calls[0][0]).toContain("navigation_from_source_id");
+      expect(request.mock.calls[0][1].headers).toEqual({
+        "X-Lumora-Accept-Delivery": "v1",
+      });
+      expect(request.mock.calls[1][0]).not.toContain("navigation_from");
+      expect(request.mock.calls[1][1].headers).toEqual({});
+      expect(request.mock.calls[0][1].signal).toBe(
+        request.mock.calls[1][1].signal,
+      );
+      expect(edgeRequest).not.toHaveBeenCalled();
+    } finally {
+      cache.dispose();
+    }
+  });
 
   it("does not repeat navigation evidence on the cache's 304-without-entity retry", async () => {
     const cache = new ClientReadCache(createMemoryCacheStorage());

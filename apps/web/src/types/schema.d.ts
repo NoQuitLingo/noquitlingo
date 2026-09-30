@@ -959,6 +959,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/delivery/chapter/{item_id}/{variant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Chapter Delivery */
+        get: operations["read_chapter_delivery_api_content_delivery_chapter__item_id___variant__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/annotations": {
         parameters: {
             query?: never;
@@ -13209,6 +13226,7 @@ export interface operations {
             };
             header?: {
                 "if-none-match"?: string | null;
+                "X-Lumora-Accept-Delivery"?: "v1" | null;
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path?: never;
@@ -14273,6 +14291,45 @@ export interface operations {
             cookie?: {
                 refresh_token?: string | null;
             };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_chapter_delivery_api_content_delivery_chapter__item_id___variant__get: {
+        parameters: {
+            query: {
+                revision: string;
+                binding: string;
+                source_id: string;
+                requested_source_id: string;
+            };
+            header?: {
+                "X-Lumora-Accept-Delivery"?: "v1" | null;
+                "If-None-Match"?: string | null;
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                variant: "core" | "core-sentences";
+                item_id: string;
+            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {

@@ -64,6 +64,11 @@ vi.mock("expo-router", () => ({
   useGlobalSearchParams: () => fixture.params,
   useNavigation: () => ({ isFocused: () => true }),
 }));
+vi.mock("expo/fetch", () => ({
+  fetch: () => {
+    throw new Error("Unexpected native fetch in the boundary fixture");
+  },
+}));
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => fixture.cache,
 }));
@@ -316,6 +321,7 @@ beforeEach(async () => {
   authService.setSessionScope(scope);
   fixture.cache.setScope(scope);
   vi.spyOn(authService, "getAccessToken").mockResolvedValue("test-token");
+  vi.spyOn(authService, "authFetch").mockImplementation(fixture.request);
   queries = createClientReadQueryClient(fixture.cache);
   const requestedSource = (path: string) =>
     new URL(path, "https://reader.test").searchParams.get("source_id") ?? id;

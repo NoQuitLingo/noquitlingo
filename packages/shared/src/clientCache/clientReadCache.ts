@@ -126,6 +126,7 @@ export class ClientReadCache {
   >();
   private readonly unsubscribeStorage?: () => void;
   private activeFetches = 0;
+  private readonly maxFetch: number;
   private readonly fetchWaiters = new Set<() => void>();
   private readonly now: () => number;
   private readonly limits: CacheLimits;
@@ -137,10 +138,16 @@ export class ClientReadCache {
       now?: () => number;
       limits?: CacheLimits;
       diagnostics?: CacheDiagnostics;
+      /** May lower, never raise, the owner-wide four-request bound. */
+      maxFetch?: number;
     } = {},
   ) {
     this.now = options.now ?? Date.now;
     this.limits = options.limits ?? CLIENT_CACHE_LIMITS;
+    this.maxFetch =
+      Number.isSafeInteger(options.maxFetch) && options.maxFetch! > 0
+        ? Math.min(4, options.maxFetch!)
+        : 4;
     this.unsubscribeStorage = storage.subscribe?.(
       ({ scope, domains, reason, mode }) => {
         if (!reason && mode === "repair") {
@@ -702,31 +709,33 @@ export class ClientReadCache {
       let response;
       try {
         const release = await this.acquireFetch(flight.controller.signal);
+        let completion: ReturnType<typeof resource.fetch> | undefined;
         try {
           check();
           this.record(resource.domain, "revalidate");
-          response = await abortable(
-            resource.fetch({
-              signal: flight.controller.signal,
-              validators: validators(restored.entry),
-            }),
-            flight.controller.signal,
-          );
+          completion = resource.fetch({
+            signal: flight.controller.signal,
+            validators: validators(restored.entry),
+          });
+          response = await abortable(completion, flight.controller.signal);
           check();
           if (response.status === "not-modified" && !restored.entry) {
-            response = await abortable(
-              resource.fetch({
-                signal: flight.controller.signal,
-                validators: {},
-              }),
-              flight.controller.signal,
-            );
+            completion = resource.fetch({
+              signal: flight.controller.signal,
+              validators: {},
+            });
+            response = await abortable(completion, flight.controller.signal);
             check();
             if (response.status === "not-modified")
               throw new CacheReadError("invalid-response");
           }
         } finally {
-          release();
+          // Consumers retire promptly, but a cancelled fetch still owns its
+          // slot until physical work (including 304 repair/teardown) settles.
+          // Keep this count across runtime changes; never lend an old slot to
+          // the next account merely because the outer abort race completed.
+          if (completion) void completion.then(release, release);
+          else release();
         }
       } catch (error) {
         check();
@@ -1019,7 +1028,7 @@ export class ClientReadCache {
   }
 
   private async acquireFetch(signal: AbortSignal): Promise<() => void> {
-    while (this.activeFetches >= 4) {
+    while (this.activeFetches >= this.maxFetch) {
       await new Promise<void>((resolve, reject) => {
         const done = () => {
           this.fetchWaiters.delete(done);

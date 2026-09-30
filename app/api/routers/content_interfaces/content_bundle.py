@@ -9,15 +9,25 @@ import os
 from email.utils import formatdate
 from pathlib import Path
 from threading import Lock
-from typing import Annotated, BinaryIO, Callable, Optional
+from typing import Annotated, BinaryIO, Callable, Literal, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
-from app.api.deps.content_runtime import get_content_read_stack, get_managed_files
+from app.api.deps.content_runtime import (
+    get_content_delivery,
+    get_content_read_stack,
+    get_managed_files,
+)
+from app.api.security.auth_deps import AuthenticatedPrincipal, get_current_user
+from app.services.content.core.content_delivery import (
+    ContentDelivery,
+    DeliveryActor,
+    delivery_error,
+)
 from app.services.core.managed_files import ManagedFiles
 from app.services.content.core.managed_byte_response import managed_byte_response
 from app.services.content.core.bundle_projection import (
@@ -842,7 +852,18 @@ async def get_reading_core(
     read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
     navigation_from_source_id: Annotated[str | None, Query(max_length=2048)] = None,
     navigation_from_revision: Annotated[str | None, Query(max_length=128)] = None,
+    accept_delivery: Annotated[
+        Literal["v1"] | None, Header(alias="X-Lumora-Accept-Delivery")
+    ] = None,
+    delivery: Annotated[ContentDelivery | None, Depends(get_content_delivery)] = None,
+    principal: AuthenticatedPrincipal | None = Depends(get_current_user),
+    request: Request = None,
 ):
+    if (
+        request is not None
+        and len(request.headers.getlist("X-Lumora-Accept-Delivery")) > 1
+    ):
+        raise delivery_error("content.delivery.invalid_request", 422)
     admitted_epub_read = None
     parsed = parse_source_id(source_id)
     if (
@@ -857,7 +878,7 @@ async def get_reading_core(
             admitted_epub_read
         ):
             await _close_content_db_session_before_file_work(db)
-            return epub_core_response.epub_core_response(
+            response = epub_core_response.epub_core_response(
                 managed_files,
                 admitted_epub_read,
                 requested_source_id=source_id,
@@ -866,6 +887,8 @@ async def get_reading_core(
                 session_factory=session_factory,
                 user_id=user_id,
             )
+            response.headers.add_vary_header("X-Lumora-Accept-Delivery")
+            return response
         if (
             admitted_epub_read is not None
             and navigation_from_source_id is not None
@@ -885,6 +908,25 @@ async def get_reading_core(
                     previous_revision=navigation_from_revision,
                 ),
             )
+    if (
+        admitted_epub_read is not None
+        and accept_delivery == "v1"
+        and if_none_match is None
+        and delivery is not None
+    ):
+        await _close_content_db_session_before_file_work(db)
+        response = await delivery.negotiate_chapter(
+            DeliveryActor(
+                user_id,
+                principal.token_version if principal is not None else None,
+                principal.token_expires_at if principal is not None else None,
+            ),
+            admitted_epub_read,
+            requested_source_id=source_id,
+            include_sentences=include_sentences,
+        )
+        if response is not None:
+            return response
     payload = await _read_reading_projection_source(
         source_id=source_id,
         user_id=user_id,
@@ -914,7 +956,8 @@ async def get_reading_core(
         "Cache-Control": "private, no-store"
         if managed_files is not None
         else "private, no-cache",
-        "Vary": "Authorization, Accept-Encoding",
+        "Vary": "Authorization, Accept-Encoding"
+        + (", X-Lumora-Accept-Delivery" if admitted_epub_read is not None else ""),
     }
     candidates = [
         part.strip().removeprefix("W/") for part in (if_none_match or "").split(",")

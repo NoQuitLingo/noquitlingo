@@ -26,6 +26,8 @@ from app.api.deps.content_runtime import get_content_delivery
 from app.api.security.auth_deps import AuthenticatedPrincipal, get_current_user
 from app.models.content.content_delivery_schemas import (
     BookCoverSelection,
+    ChapterContextRequest,
+    ChapterCoreSelection,
     DeliveryAuthorityRequest,
     DeliveryAuthorityResult,
     DeliveryResolution,
@@ -83,6 +85,7 @@ class _PrivateDeliveryRoute(APIRoute):
                     (
                         "/image/{item_id}/{variant:path}",
                         "/read/{kind}/{item_id}/{variant:path}",
+                        "/chapter/{item_id}/{variant}",
                     )
                 ):
                     _validate_read_controls(request)
@@ -116,6 +119,9 @@ def _validate_read_controls(request: Request) -> None:
     query_limits = {
         "revision": 200,
         "validator": 64,
+        "binding": 64,
+        "source_id": 1024,
+        "requested_source_id": 1024,
         "token": 8192,
         "access_token": 8192,
         "local_profile_id": 256,
@@ -277,6 +283,50 @@ async def read_original_image_delivery(
         range_header=range_header,
         if_none_match=if_none_match,
         if_range=if_range,
+    )
+
+
+@router.get("/chapter/{item_id}/{variant}", response_class=Response)
+async def read_chapter_delivery(
+    variant: Literal["core", "core-sentences"],
+    revision: Digest,
+    binding: Digest,
+    item_id: str = Path(..., pattern=r"^[1-9][0-9]{0,9}$", max_length=10),
+    source_id: str = Query(..., min_length=1, max_length=1024),
+    requested_source_id: str = Query(..., min_length=1, max_length=1024),
+    accept_delivery: Literal["v1"] | None = Header(None, alias=_ACCEPT_DELIVERY),
+    user_id: str = Depends(get_current_user_id),
+    principal: AuthenticatedPrincipal | None = Depends(get_current_user),
+    owner: ContentDelivery | None = Depends(get_content_delivery),
+    if_none_match: str | None = Header(None, alias="If-None-Match", max_length=8192),
+):
+    try:
+        selection = ChapterCoreSelection(
+            item_id=int(item_id),
+            variant=variant,
+            revision=revision,
+            source_id=source_id,
+            requested_source_id=requested_source_id,
+        )
+    except ValidationError:
+        raise delivery_error("content.delivery.invalid_request", 422) from None
+    return await _owner(owner).chapter_server_response(
+        _actor(user_id, principal),
+        selection,
+        binding=binding,
+        if_none_match=if_none_match,
+        negotiate=accept_delivery == "v1",
+    )
+
+
+@router.post("/chapter/context", response_class=Response, include_in_schema=False)
+async def read_chapter_context(
+    payload: ChapterContextRequest,
+    service_credential: str | None = Header(None, alias="X-Lumora-Delivery-Service"),
+    owner: ContentDelivery | None = Depends(get_content_delivery),
+):
+    return await _owner(owner).chapter_context_response(
+        payload, service_credential=service_credential
     )
 
 

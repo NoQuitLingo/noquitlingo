@@ -61,6 +61,67 @@ function harness(storage: ClientCacheStorage = createMemoryCacheStorage()) {
 }
 
 describe("client read cache", () => {
+  it.each([
+    ["resolve", false],
+    ["reject", false],
+    ["resolve", true],
+    ["reject", true],
+  ] as const)(
+    "retains a maxFetch=1 slot until %s after abort, including 304 repair=%s and A→B→A",
+    async (settlement, repair) => {
+      vi.useFakeTimers();
+      const storage = createMemoryCacheStorage();
+      const cache = new ClientReadCache(storage, { maxFetch: 1 });
+      const physical = deferred<CacheFetchResult<Data>>();
+      const fetchOld = vi.fn<CacheResource<Data>["fetch"]>(
+        () => physical.promise,
+      );
+      if (repair) fetchOld.mockResolvedValueOnce({ status: "not-modified" });
+      const fetchNew = vi.fn(async () => changed("current"));
+      const current = resource(fetchNew);
+      const controller = new AbortController();
+      const published = vi.fn();
+      cache.setScope(scopeA);
+      try {
+        const old = cache.read(resource(fetchOld), {
+          signal: controller.signal,
+        });
+        void old.then(published, () => undefined);
+        const cancelled = expect(old).rejects.toMatchObject({
+          code: "obsolete",
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fetchOld).toHaveBeenCalledTimes(repair ? 2 : 1);
+        controller.abort();
+        await cancelled; // Caller retirement does not wait for physical teardown.
+        cache.setScope(scopeB);
+        cache.setScope(scopeA);
+        const queued = cache.read(current);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(fetchNew).not.toHaveBeenCalled();
+        expect(published).not.toHaveBeenCalled();
+        expect((await storage.usage()).entries).toBe(0);
+        if (settlement === "reject")
+          physical.reject(new Error("retired transport"));
+        else physical.resolve(changed("obsolete"));
+        expect((await queued).data.title).toBe("current");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fetchNew).toHaveBeenCalledOnce();
+        expect(published).not.toHaveBeenCalled();
+        const saved = await storage.read(
+          scopeA,
+          createCacheKey(current),
+          Date.now(),
+        );
+        expect(JSON.parse(saved.entry!.payload)).toEqual({ title: "current" });
+      } finally {
+        physical.resolve(changed("obsolete"));
+        cache.dispose();
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it.each(["persist", "clear", "retire"] as const)(
     "keeps a queued storage snapshot alive after network success, respecting later %s",
     async (afterSuccess) => {
@@ -890,22 +951,37 @@ describe("client read cache", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("bounds network concurrency and releases aborted old-scope work", async () => {
+  it("bounds network concurrency through actual completion of aborted old-scope work", async () => {
+    vi.useFakeTimers();
     const { cache } = harness();
-    const never = deferred<CacheFetchResult<Data>>();
-    const fetch = vi.fn(() => never.promise);
-    const reads = Array.from({ length: 12 }, (_, index) =>
-      cache
-        .read({ ...resource(fetch), id: String(index) })
-        .catch((error: CacheReadError) => error.code),
-    );
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
-    cache.setScope(scopeB);
-    expect(await Promise.all(reads)).toEqual(Array(12).fill("obsolete"));
-    await expect(cache.read(resource())).resolves.toMatchObject({
-      source: "network",
-    });
-    expect(fetch).toHaveBeenCalledTimes(4);
+    const physical = deferred<CacheFetchResult<Data>>();
+    const fetch = vi.fn(() => physical.promise);
+    try {
+      const reads = Array.from({ length: 12 }, (_, index) =>
+        cache
+          .read({ ...resource(fetch), id: String(index) })
+          .catch((error: CacheReadError) => error.code),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetch).toHaveBeenCalledTimes(4);
+      cache.setScope(scopeB);
+      expect(await Promise.all(reads)).toEqual(Array(12).fill("obsolete"));
+      const nextFetch = vi.fn(async () => changed("new scope"));
+      const next = cache.read(resource(nextFetch));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(nextFetch).not.toHaveBeenCalled();
+      physical.resolve(changed("retired scope"));
+      await expect(next).resolves.toMatchObject({
+        source: "network",
+        data: { title: "new scope" },
+      });
+      expect(fetch).toHaveBeenCalledTimes(4);
+      expect(nextFetch).toHaveBeenCalledOnce();
+    } finally {
+      physical.resolve(changed("retired scope"));
+      cache.dispose();
+      vi.useRealTimers();
+    }
   });
 });
 
