@@ -393,6 +393,13 @@ remain non-overlapping across task-set restarts, and runtime/admission epochs fe
 late results, including A-to-B-to-A. Mobile Intensive's core, live subtitle status,
 playback and transcription requests must all retain the selected track index.
 
+Upload queues suppress per-file mutation refreshes while reporting one settled
+batch. Mounted Web/Desktop and shared Mobile audiobook shelves therefore subscribe
+through `useContentUploadShelfRefresh`: refresh only the initiating account's
+backend catalog, fence retired admission/runtime epochs, and preserve the admitted
+shelf on an optional refresh failure. Do not refresh unrelated Desktop device or
+download catalogs, or mistake accepted transfer/ASR commands for readiness.
+
 ## Playback Ownership and UI
 
 ### Web/Desktop

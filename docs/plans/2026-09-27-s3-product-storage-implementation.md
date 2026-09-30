@@ -503,6 +503,17 @@ providers opt out. The current request-language policy remains automatic (`und`)
 not the UI locale or an inferred new language-selection API. Native engine memory,
 startup/orphan reconciliation and real-provider qualification remain open.
 
+The managed Audiobook Web workflow now has a real-process/browser gate at
+`tests/e2e/test_managed_audiobook_browser.py`: independent account uploads converge
+on the same book, actual chapter-two audio plays, own transcription becomes ready
+without reopening or restarting playback, Intensive Listening loads matching text,
+and withdrawal rejects a still-unexpired conditional HEAD capability. The fixture
+uses production auth/runtime/SQL/media with a controlled ASR engine, not mocked API
+or media responses. Upload-batch shelf refresh and selected-track/status refresh
+are wired for Web and shared Mobile logic. This does not qualify a live provider,
+S3 route performance, native Mobile/Desktop, historical/RSS conversion or migration;
+those gates remain open despite the passing backend and frontend suites.
+
 - [ ] Replace audiobook generated-SRT/path authority with immutable normalized database publications. Retain domain jobs/leases, language, source evidence, and transcript revision; keep text out of shelf/list queries.
 - [ ] Normalize retained imported subtitle originals into application transcripts without changing their selected semantics/timings. Create exports on demand; do not keep a second generated-file source of truth.
 - [ ] Keep Podcast shared episode publication and revision behavior. Do not turn Podcast jobs or personal study data into globally visible records.
