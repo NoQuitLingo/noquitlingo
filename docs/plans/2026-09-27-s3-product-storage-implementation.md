@@ -565,16 +565,22 @@ authenticated, bounded, revocable Blob images; Mobile uses admission-fenced bear
 images without persistent caching. Both picker flows retire late account work.
 The real local-browser journey verifies upload/replacement, decoded 512-square
 images, matching private HTTP bytes, saved-account switching/logout and old/foreign
-GET/HEAD/conditional denial. The complete frontend fast gate also passed. Explicit
-legacy-byte conversion, native/Electron and live-provider qualification remain
-required before this is considered a complete avatar cutover.
+GET/HEAD/conditional denial. The complete frontend fast gate also passed.
+`scripts/migrate_user_avatars.py` now supplies dry-run-first offline relocation:
+verified original WebP bytes, fingerprint-bound source/target/owner inventory,
+independent account activation and retained originals. Nonterminal receipt recovery
+never repeats PUT; a terminal failed attempt needs an explicitly chosen new UUID
+and separately reviewed inventory, never an implicit retry or journal reset.
+Focused SQLite/PostgreSQL × local/deterministic-S3 qualification covers migration,
+private domain ownership and real HTTP routes. Native/Electron, live-provider and
+restored-production-backup qualification remain required before a complete cutover.
 
 - [ ] Replace audiobook generated-SRT/path authority with immutable normalized database publications. Retain domain jobs/leases, language, source evidence, and transcript revision; keep text out of shelf/list queries.
 - [ ] Normalize retained imported subtitle originals into application transcripts without changing their selected semantics/timings. Create exports on demand; do not keep a second generated-file source of truth.
 - [ ] Keep Podcast shared episode publication and revision behavior. Do not turn Podcast jobs or personal study data into globally visible records.
 - [ ] Support compatible transcript reuse for server-verified uploaded audio, language, and track/range coverage; keep a user's selected transcript stable when another account regenerates. Do not claim exact-byte identity for unchanged publisher URLs or RSS metadata.
 - [ ] Move normalized avatar bytes behind the managed-file boundary and current user ownership. Handle replacement cleanup and account-switch/login presentation without retaining public random-key access as an unnoticed bypass.
-- [ ] Move Podcast review clip assets behind the same byte lifecycle while retaining clip validation, owner-scoped logical records, exact upload evidence, and independent review semantics.
+- [ ] Move Podcast review clip assets behind the same byte lifecycle while retaining clip validation, owner-scoped logical records, exact upload evidence, and independent review semantics. The schema prerequisite (`4ea7b0c2f5d6` / Desktop 22) and bounded standalone-media preparation helper are implemented; domain publication, authorized HTTP and retained-byte conversion remain separate completion gates.
 - [ ] Move generated image bytes out of `GeneratedImage.image_data` into stored-object references, preserving generation/cache behavior and authorized access. Provide a data-preserving conversion and non-empty migration fixtures; never rely on a historical empty-table observation.
 - [ ] Keep plain text, OCR results, wordbooks, OPML records, live TTS/CC, external publisher audio, and device-owned downloads outside the new blob-persistence scope.
 

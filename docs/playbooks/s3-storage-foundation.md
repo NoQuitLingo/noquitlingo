@@ -209,9 +209,9 @@ has its own key and permission. Old unreferenced bytes follow normal retirement.
 current key on GET, HEAD and conditional requests. Responses are private/no-store;
 random keys, other accounts, retired keys and cached validators grant no access.
 Known legacy key-only or incomplete managed records fail closed rather than read
-an old public file. The schema migration does not convert those files: the
-explicit legacy-byte migration and client/runtime qualification are separate
-cutover gates. Never delete old inputs merely because the new schema exists.
+an old public file. The schema migration does not convert those files. Use the
+explicit avatar relocation below and complete client/runtime qualification before
+cutover. Never delete old inputs merely because the new schema exists.
 
 Web reads canonical avatar paths through authenticated no-store fetch, then
 renders bounded, view-owned Blob URLs and revokes them on replacement/retirement.
@@ -228,6 +228,49 @@ The App releases only exact interrupted `user-avatar:{uuidhex}` request holds
 before generic journal recovery. It does not resume a failed HTTP replacement or
 sweep operator/migration keys. Shutdown drains native/provider/SQL ownership
 before closing shared storage.
+
+#### Explicit legacy-avatar relocation
+
+`scripts/migrate_user_avatars.py` converts only key-only account avatars. It does
+not upgrade schemas or start the App. Normal settings select the database and
+new-publication storage; the legacy source defaults to `settings.home_dir/avatars`.
+An explicit `--legacy-root` approves another directory. Never print or copy secret
+environment files to run it.
+
+1. Rehearse the complete release/schema interval against a current backup first.
+   Preserve the legacy avatar directory as recovery material. Stop every App and
+   avatar writer for the approved conversion; `--acknowledge-offline` records an
+   operator assertion, not a distributed maintenance lock.
+2. Review a dry-run's counts and fingerprint:
+   `uv run scripts/migrate_user_avatars.py --dry-run`.
+   Missing, invalid, unsafe or changed inputs block application. The fingerprint
+   binds account/key identities, verified bytes, source root and target location.
+3. Apply only that inventory:
+   `uv run scripts/migrate_user_avatars.py --apply --expected-fingerprint <sha256> --acknowledge-offline`.
+   Repeat the same explicit source-root option if used. Each account commits
+   independently; a partial run is not success. Review a fresh dry-run of remaining
+   accounts before another apply, since successful accounts are no longer candidates.
+4. Verify unchanged keys/account fields/timestamps and authenticated avatar reads
+   after the conversion. Inactive/deleted accounts retain their data without
+   gaining access. This command never reencodes or deletes the originals.
+
+SQL is paged (128 rows by default, maximum 256), the temporary inventory is bounded,
+and only one verified 512-square WebP is staged at a time. Symlink/junction inputs
+and changing files are refused. Publication and activation preserve the existing
+private URL; equal bytes may converge without merging accounts.
+
+An interrupted **nonterminal** operation can recover its verified receipt without
+another PUT. A handled failed/ambiguous PUT remains terminal: repeating the same
+operation never retries it. After diagnosing that failure, an operator may choose
+a new canonical lowercase UUID and pass `--attempt-id <uuid>` to both a **new
+dry-run** and its separately approved apply. The attempt is fingerprint-bound and
+creates new operation keys; it never resets/deletes old journals. Reusing a failed
+attempt cannot PUT again. No attempt ID is generated automatically, and ordinary
+App startup does not sweep these migration operations.
+
+Focused coverage is `tests/integration/test_user_avatar_data_migration.py` on
+SQLite/PostgreSQL and local/deterministic-S3. It does not replace a restored-backup
+rehearsal, live-provider conversion or native/Desktop presentation verification.
 
 ### Podcast review audio preparation prerequisite
 
