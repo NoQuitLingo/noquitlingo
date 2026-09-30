@@ -152,6 +152,14 @@
     }
   },
   "uploads": {
+    "destination": {
+      "title": "選擇資料庫",
+      "message": "選擇每個檔案要加入的資料庫。確認之前不會上傳。",
+      "dropMessage": "將書籍、漫畫或有聲書加入資料庫。",
+      "unsupported": "請選擇支援的書籍、漫畫或有聲書檔案。",
+      "formats": "漫畫：CBZ、CBR、ZIP、RAR 或圖片頁面 EPUB。",
+      "storage": "無法儲存此檔案，資料庫未變更。請重新選擇檔案或稍後再試。"
+    },
     "actions": {
       "chooseFiles": "新增檔案",
       "chooseAnother": "選擇其他檔案",

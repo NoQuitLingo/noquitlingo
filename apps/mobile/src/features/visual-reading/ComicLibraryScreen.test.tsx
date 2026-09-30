@@ -19,8 +19,12 @@ const mocks = vi.hoisted(() => {
     getJob: vi.fn(),
     startJob: vi.fn(),
     syncToken: vi.fn(),
+    chooseFiles: vi.fn(),
   };
 });
+vi.mock("../content-upload/MobileContentUploadProvider", () => ({
+  useMobileContentUploadActions: () => ({ chooseFiles: mocks.chooseFiles }),
+}));
 vi.mock("./comicApi", () => ({
   getComicOcrItemJob: mocks.getJob,
   startComicOcrItemJob: mocks.startJob,
@@ -79,6 +83,7 @@ beforeEach(() => {
   mocks.library.mockReset();
   mocks.startJob.mockReset();
   mocks.syncToken.mockReset();
+  mocks.chooseFiles.mockReset();
   mocks.listeners.clear();
 });
 
@@ -124,6 +129,8 @@ describe("ComicLibraryScreen OCR ownership", () => {
     );
     expect(screen.getByLabelText("Search comics")).toBeTruthy();
     expect(screen.getByLabelText("Refresh")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Add files"));
+    expect(mocks.chooseFiles).toHaveBeenCalledExactlyOnceWith("comic");
     expect(screen.queryByText(/\d+ items?$/)).toBeNull();
 
     view.unmount();

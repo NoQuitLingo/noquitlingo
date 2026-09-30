@@ -1409,7 +1409,7 @@ export default function SourceLibraryView() {
               actions={
                 <>
                   <WebContentUploadPickerButton
-                    onClick={openFilePicker}
+                    onClick={() => openFilePicker("reading")}
                     variant="primary"
                   />
                   <button

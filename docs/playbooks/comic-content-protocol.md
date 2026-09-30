@@ -248,6 +248,16 @@ items. Received restart, fresh reimport and retirement/rebuild preserve stable
 item/unit IDs; historical completion never revives a removed entry. See
 [upload contract](content-upload.md#resumable-comic-and-audiobook-sessions).
 
+Web/Desktop and Mobile Comic shelves now open their existing upload owner with
+an explicit Comic destination. Generic EPUB/ZIP selection uses the shared
+`useContentUploadSelection` chooser before enqueueing; no unresolved batch starts
+implicitly. Comic ZIP/EPUB keeps `input_kind="file"` on creation and reselect.
+The existing sequential queue handles pause/resume/cancel, refreshed committed
+offsets and finalizing-session polling. Own-account batch completion refreshes
+both Comic catalog and progress preview; retired pickers, drafts and notifications
+cannot mutate the replacement account. Native picker/gesture, Electron and live
+provider journeys remain separate qualification requirements.
+
 Publication retains the source and a path-free durable directory. Qualified ZIP
 pages reference original archive spans; alternate-codec ZIP and RAR pages are
 prepared, verified, published and removed **one original page at a time**. RAR
@@ -299,8 +309,8 @@ OCR service and batch scheduler also consume this directory and exact original
 page path, with fresh admission after queue waits and final publication rechecks;
 see [Content OCR](content-ocr-runtime.md#managed-locals3-inputs). Actual received
 upload-to-bundle/page tests also cover CBZ, alternate-codec ZIP, image-page EPUB
-and RAR4. Client UI, live providers and full native RAR5/platform qualification
-remain implementation-plan gates.
+and RAR4. Cross-client runtime journeys, live providers and full native RAR5/platform
+qualification remain implementation-plan gates.
 
 ## Progress
 
@@ -368,9 +378,15 @@ Rules:
   unavailable or completed candidates before selecting the three most recent
   eligible comics; do not let stale recent rows hide valid older resumes. This
   projection reads the index only and never rehashes archives or migrates cursors.
-- Hash/snapshot verification runs outside the DB transaction. Versioned hot
-  progress reads/writes reuse a verified immutable lease without rehashing the
-  whole archive. The final write locks the active indexed file/revision;
+- Managed progress resolves live membership, exact active unit/publication and
+  source receipt entirely in SQL. It never asks the scanned-library provider for
+  a filename, manifest body or source hash. Missing managed maps fail safely;
+  they cannot select legacy file fallback. Before writes, the initial read
+  session closes, then the shared item lock is acquired and managed maps are
+  re-admitted under that lock through progress commit.
+- Legacy scanned-content hash/snapshot verification stays outside the DB
+  transaction. Hot legacy progress reuses a verified immutable lease without
+  rehashing the whole archive. Final writes lock the active indexed revision;
   PostgreSQL uses row locks, SQLite acquires its writer with a timestamp-neutral
   update before rereading. An unindexed replacement cannot publish progress.
 - Web and Mobile readers submit best-effort active reading time through `/api/content/activity` with `source_type: "comic"`, the canonical Comic `source_id`, `mode: "reading"`, the client's local date, and a positive `active_seconds_delta`.

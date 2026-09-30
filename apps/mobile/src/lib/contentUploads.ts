@@ -6,13 +6,18 @@ import {
   CONTENT_UPLOAD_FILE_EXTENSIONS,
   CONTENT_UPLOAD_FORMATS,
   ApiError,
+  AuthRuntimeChangedError,
+  authService,
+  COMIC_CONTENT_UPLOAD_FORMATS,
   CONTENT_UPLOAD_MEDIA_TYPES,
   classifyContentUploadFilename,
   contentUploadsApi,
+  getContentUploadDestinations,
   getContentUploadFormatFromFilename,
   isSupportedContentUploadFilename,
   notifyContentUploadBatchCompleted,
   type ContentUpload,
+  type ContentUploadKind,
   type ContentUploadListOptions,
   type ContentUploadRequestOptions,
   type ContentUploadSession,
@@ -22,10 +27,12 @@ import {
 import type { ContentUploadQueueExecutionOptions } from "@lumoralingo/shared";
 
 export {
+  COMIC_CONTENT_UPLOAD_FORMATS,
   CONTENT_UPLOAD_FILE_EXTENSIONS,
   CONTENT_UPLOAD_FORMATS,
   CONTENT_UPLOAD_MEDIA_TYPES,
   classifyContentUploadFilename,
+  getContentUploadDestinations,
   getContentUploadFormatFromFilename,
   isSupportedContentUploadFilename,
   notifyContentUploadBatchCompleted,
@@ -33,6 +40,7 @@ export {
 export type {
   ContentUpload,
   ContentUploadFormat,
+  ContentUploadKind,
   ContentUploadList,
   ContentUploadListOptions,
   ContentUploadRequestOptions,
@@ -53,19 +61,31 @@ export interface MobileAudiobookUploadSource {
   totalSizeBytes: number;
 }
 
-export type MobileContentUploadSource =
-  MobileContentUploadAsset | MobileAudiobookUploadSource;
+export interface MobileComicUploadSource {
+  name: string;
+  asset: MobileContentUploadAsset;
+  contentKind: "comic";
+  inputKind: "file";
+  totalSizeBytes: number;
+}
 
-function isAudiobookSource(
+export type MobileContentUploadSource =
+  | MobileContentUploadAsset
+  | MobileAudiobookUploadSource
+  | MobileComicUploadSource;
+
+function isSessionSource(
   source: MobileContentUploadSource,
-): source is MobileAudiobookUploadSource {
-  return "contentKind" in source && source.contentKind === "audiobook";
+): source is MobileAudiobookUploadSource | MobileComicUploadSource {
+  return "contentKind" in source;
 }
 
 function sourceAsset(
   source: MobileContentUploadSource,
 ): MobileContentUploadAsset {
-  return isAudiobookSource(source) ? source.asset : source;
+  const asset = isSessionSource(source) ? source.asset : source;
+  if (!asset) throw sourceMismatch();
+  return asset;
 }
 
 type MobileUploadFile = File | import("expo-file-system").File;
@@ -99,16 +119,23 @@ async function resolvedAssetSize(
 
 export function createMobileContentUploadSource(
   asset: MobileContentUploadAsset,
+  destination?: ContentUploadKind,
 ): MobileContentUploadSource {
-  const classification = classifyContentUploadFilename(asset.name);
-  if (classification?.contentKind !== "audiobook") return asset;
-  return {
+  const classification = classifyContentUploadFilename(asset.name, destination);
+  if (!classification) throw unsupportedSource();
+  if (classification.contentKind === "reading") return asset;
+  const common = {
     name: asset.name,
     asset,
-    contentKind: "audiobook",
-    inputKind: classification.inputKind,
     totalSizeBytes: declaredAssetSize(asset),
   };
+  return classification.contentKind === "comic"
+    ? { ...common, contentKind: "comic", inputKind: "file" }
+    : {
+        ...common,
+        contentKind: "audiobook",
+        inputKind: classification.inputKind,
+      };
 }
 
 // Some Android document providers expose ebook files as generic binary data.
@@ -168,11 +195,64 @@ function abortError(): Error {
 }
 
 function sessionFailure(session: ContentUploadSession): ApiError {
-  return new ApiError(422, "The audiobook could not be added.", undefined, {
-    code: session.error?.code ?? "content_upload.invalid_audiobook_package",
+  return new ApiError(422, "The content could not be added.", undefined, {
+    code: session.error?.code ?? "content_upload.session_failed",
     params: Object.freeze({}),
     retryable: Boolean(session.error?.retryable),
   });
+}
+
+function unsupportedSource(): ApiError {
+  return new ApiError(
+    415,
+    "Choose a supported file for this destination.",
+    undefined,
+    {
+      code: "content_upload.unsupported_format",
+      params: Object.freeze({}),
+      retryable: false,
+    },
+  );
+}
+
+function sourceMismatch(): ApiError {
+  return new ApiError(
+    409,
+    "Select the same source and destination to continue.",
+    undefined,
+    {
+      code: "content_upload.source_mismatch",
+      params: Object.freeze({}),
+      retryable: false,
+    },
+  );
+}
+
+function classifySource(source: MobileContentUploadSource) {
+  const classification = classifyContentUploadFilename(
+    source.name,
+    isSessionSource(source) ? source.contentKind : undefined,
+  );
+  if (!classification) throw unsupportedSource();
+  if (
+    isSessionSource(source) &&
+    source.inputKind !== classification.inputKind
+  ) {
+    throw sourceMismatch();
+  }
+  return classification;
+}
+
+function requireMatchingSessionKind(
+  source: MobileContentUploadSource,
+  session: ContentUploadSession,
+): void {
+  const classification = classifySource(source);
+  if (
+    classification.contentKind !== session.content_kind ||
+    classification.inputKind !== session.input_kind
+  )
+    throw sourceMismatch();
 }
 
 async function requireMatchingAsset(
@@ -189,55 +269,60 @@ async function requireMatchingAsset(
     sessionFile.relative_path !== asset.name ||
     sessionFile.size_bytes !== sizeBytes
   ) {
-    throw new ApiError(
-      409,
-      "Select the same audiobook file to continue.",
-      undefined,
-      {
-        code: "content_upload.source_mismatch",
-        params: Object.freeze({}),
-        retryable: false,
-      },
-    );
+    throw sourceMismatch();
   }
   return { asset, file };
 }
 
-async function uploadMobileAudiobookAndWait(
+async function uploadMobileSessionAndWait(
   source: MobileContentUploadSource,
   options: ContentUploadQueueExecutionOptions = {},
 ): Promise<ContentUpload> {
+  const isRuntimeCurrent = authService.captureRuntimeGuard();
+  const assertCurrent = () => {
+    if (options.signal?.aborted) throw abortError();
+    if (!isRuntimeCurrent()) throw new AuthRuntimeChangedError();
+  };
+  assertCurrent();
   let session = options.session;
+  if (session?.status === "receiving") {
+    requireMatchingSessionKind(source, session);
+    // Pause may race a committed chunk. Resume only from authoritative offsets.
+    session = await contentUploadsApi.sessions.get(session.session_id, {
+      signal: options.signal,
+    });
+    assertCurrent();
+  }
   if (!session) {
     const asset = sourceAsset(source);
-    const classification = classifyContentUploadFilename(asset.name);
-    if (classification?.contentKind !== "audiobook") {
-      throw new ApiError(415, "Choose a supported audiobook file.", undefined, {
-        code: "content_upload.unsupported_audio_format",
-        params: Object.freeze({}),
-        retryable: false,
-      });
-    }
+    const classification = classifySource(source);
+    if (classification.contentKind === "reading") throw unsupportedSource();
     const sizeBytes = await resolvedAssetSize(asset);
+    assertCurrent();
     session = await contentUploadsApi.sessions.create(
       {
-        content_kind: "audiobook",
+        content_kind: classification.contentKind,
         input_kind: classification.inputKind,
         name: asset.name,
         files: [{ relative_path: asset.name, size_bytes: sizeBytes }],
       },
       { signal: options.signal },
     );
+    assertCurrent();
+    requireMatchingSessionKind(source, session);
     options.onSession?.(session);
   }
 
+  assertCurrent();
   if (session.status === "receiving") {
+    requireMatchingSessionKind(source, session);
     const { file } = await requireMatchingAsset(source, session);
+    assertCurrent();
     const sessionFile = session.files[0]!;
     let offset = sessionFile.received_size_bytes;
     options.onPhase?.("uploading");
     while (offset < sessionFile.size_bytes) {
-      if (options.signal?.aborted) throw abortError();
+      assertCurrent();
       const end = Math.min(
         sessionFile.size_bytes,
         offset + session.max_chunk_bytes,
@@ -250,18 +335,22 @@ async function uploadMobileAudiobookAndWait(
         fetchImplementation: mobileStreamingFetch,
         signal: options.signal,
       });
+      assertCurrent();
       offset = result.received_size_bytes;
       options.onProgress?.(
         result.session_received_size_bytes,
         result.session_total_size_bytes,
       );
     }
+    assertCurrent();
     session = await contentUploadsApi.sessions.complete(session.session_id, {
       signal: options.signal,
     });
+    assertCurrent();
     options.onSession?.(session);
   }
 
+  assertCurrent();
   if (["failed", "canceled", "expired"].includes(session.status)) {
     throw sessionFailure(session);
   }
@@ -270,17 +359,21 @@ async function uploadMobileAudiobookAndWait(
       ? "indexing"
       : "checking",
   );
+  assertCurrent();
   const terminal = await contentUploadsApi.sessions.waitForTerminal(session, {
     signal: options.signal,
     pollIntervalMs: options.pollIntervalMs,
     timeoutMs: options.timeoutMs,
     mutationNotification: options.mutationNotification,
     onUpdate: (next) => {
+      assertCurrent();
       options.onSession?.(next);
+      assertCurrent();
       if (next.status === "finalizing") options.onPhase?.("checking");
       if (next.upload?.status === "indexing") options.onPhase?.("indexing");
     },
   });
+  assertCurrent();
   if (!terminal.upload) throw sessionFailure(terminal);
   return terminal.upload;
 }
@@ -289,12 +382,10 @@ export async function uploadMobileContentSourceAndWait(
   source: MobileContentUploadSource,
   options: ContentUploadQueueExecutionOptions = {},
 ): Promise<ContentUpload> {
-  if (
-    options.session ||
-    isAudiobookSource(source) ||
-    classifyContentUploadFilename(source.name)?.contentKind === "audiobook"
-  ) {
-    return uploadMobileAudiobookAndWait(source, options);
+  // Restored finalizing sessions need no picker grant, filename classification or bytes.
+  if (options.session) return uploadMobileSessionAndWait(source, options);
+  if (classifySource(source).contentKind !== "reading") {
+    return uploadMobileSessionAndWait(source, options);
   }
   return uploadMobileLearningContentAndWait(sourceAsset(source), options);
 }

@@ -55,6 +55,7 @@ import {
 } from "./comicApi";
 import { getComicSourceId } from "./comicReaderState";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
+import { useMobileContentUploadActions } from "../content-upload/MobileContentUploadProvider";
 
 const COMIC_COLLECTION_SOURCE_ID = "builtin:visual-reading:local";
 const NO_COMIC_SOURCE_IDS: readonly string[] = [];
@@ -77,6 +78,7 @@ export default function ComicLibraryScreen({
   embeddedInLibraryPager?: boolean;
 } = {}) {
   const { formatter, locale, t } = useI18n();
+  const { chooseFiles } = useMobileContentUploadActions();
   const { surfaces, colors } = useMobileTheme();
   const styles = useThemedStyles(comicLibraryStyles);
   const router = useRouter();
@@ -342,6 +344,10 @@ export default function ComicLibraryScreen({
       ListHeaderComponent={
         <View>
           <MobileLibraryToolbar
+            addAction={{
+              accessibilityLabel: t("sources:uploads.actions.chooseFiles"),
+              onPress: () => void chooseFiles("comic"),
+            }}
             isRefreshPending={indexRefreshing || manualRefresh.refreshing}
             onRefresh={refreshCatalogIndex}
             search={{
@@ -413,7 +419,7 @@ export default function ComicLibraryScreen({
               {t("content:comic.empty")}
             </Text>
             <Text style={styles.stateMessage}>
-              {t("content:comic.mobileAddHint")}
+              {t("sources:uploads.destination.formats")}
             </Text>
           </View>
         ) : (

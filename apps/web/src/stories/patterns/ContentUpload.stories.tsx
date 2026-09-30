@@ -1,10 +1,13 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ContentUpload } from "@lumoralingo/api";
 import type {
+  ContentUploadDestinationChoice,
   ContentUploadQueueItem,
   ContentUploadQueueSnapshot,
 } from "@lumoralingo/shared";
+import { ContentUploadDestinationDialog } from "../../features/content-upload/ContentUploadDestinationDialog";
+import { applyWebTheme, useWebTheme } from "../../theme";
 import {
   ContentUploadDropOverlay,
   ContentUploadProgressPanel,
@@ -164,6 +167,86 @@ function audiobookSnapshot(
   ]);
 }
 
+const pausedComic = queueSnapshot([
+  {
+    ...queueItem("comic", "Illustrated Adventures.cbz", "paused"),
+    contentKind: "comic",
+    totalSizeBytes: 268_435_456,
+    committedSizeBytes: 100_663_296,
+  },
+]);
+
+const ambiguousEpubChoices: readonly ContentUploadDestinationChoice[] = [
+  {
+    id: 1,
+    name: "Illustrated Adventures.epub",
+    destinations: ["reading", "comic"],
+    selected: null,
+  },
+];
+
+const ambiguousZipChoices: readonly ContentUploadDestinationChoice[] = [
+  {
+    id: 2,
+    name: "Weekend Collection.zip",
+    destinations: ["audiobook", "comic"],
+    selected: null,
+  },
+];
+
+const readyDestinationChoices: readonly ContentUploadDestinationChoice[] = [
+  { ...ambiguousEpubChoices[0]!, selected: "comic" },
+  { ...ambiguousZipChoices[0]!, selected: "audiobook" },
+];
+
+function UploadDestinationPreview({
+  initialChoices,
+}: {
+  initialChoices: readonly ContentUploadDestinationChoice[];
+}) {
+  const [choices, setChoices] =
+    useState<readonly ContentUploadDestinationChoice[]>(initialChoices);
+  const { themeId } = useWebTheme();
+
+  // The real Dialog portals outside Storybook's scoped theme.
+  useLayoutEffect(() => {
+    const target = document.body;
+    const previousTheme = target.getAttribute("data-theme");
+    const previousColorScheme = target.style.colorScheme;
+    applyWebTheme(target, themeId);
+    return () => {
+      if (previousTheme === null) target.removeAttribute("data-theme");
+      else target.setAttribute("data-theme", previousTheme);
+      target.style.colorScheme = previousColorScheme;
+    };
+  }, [themeId]);
+
+  // Only control the fixture; no upload queue or picker transport is mounted.
+  return (
+    <div className="p-6">
+      <WebContentUploadPickerButton
+        onClick={() => setChoices(initialChoices)}
+      />
+      <ContentUploadDestinationDialog
+        choices={choices}
+        canConfirm={
+          choices.length > 0 &&
+          choices.every((choice) => choice.selected !== null)
+        }
+        onChoose={(id, destination) =>
+          setChoices((current) =>
+            current.map((choice) =>
+              choice.id === id ? { ...choice, selected: destination } : choice,
+            ),
+          )
+        }
+        onConfirm={() => setChoices([])}
+        onCancel={() => setChoices([])}
+      />
+    </div>
+  );
+}
+
 function LibraryBackdrop({ children }: { children?: ReactNode }) {
   return (
     <div className="min-h-screen bg-surface-canvas px-5 py-6 md:px-10 lg:bg-surface-desktopCanvas">
@@ -234,6 +317,52 @@ function UnsupportedSelectionPreview() {
     </LibraryBackdrop>
   );
 }
+
+export const AmbiguousEpubLight: Story = {
+  parameters: { theme: "light" },
+  render: () => (
+    <UploadDestinationPreview initialChoices={ambiguousEpubChoices} />
+  ),
+};
+
+export const AmbiguousEpubDark: Story = {
+  ...AmbiguousEpubLight,
+  parameters: { theme: "dark" },
+};
+
+export const AmbiguousZipLight: Story = {
+  parameters: { theme: "light" },
+  render: () => (
+    <UploadDestinationPreview initialChoices={ambiguousZipChoices} />
+  ),
+};
+
+export const AmbiguousZipDark: Story = {
+  ...AmbiguousZipLight,
+  parameters: { theme: "dark" },
+};
+
+export const DestinationsReadyLight: Story = {
+  parameters: { theme: "light" },
+  render: () => (
+    <UploadDestinationPreview initialChoices={readyDestinationChoices} />
+  ),
+};
+
+export const DestinationsReadyDark: Story = {
+  ...DestinationsReadyLight,
+  parameters: { theme: "dark" },
+};
+
+export const ComicPausedLight: Story = {
+  parameters: { theme: "light" },
+  render: () => <UploadProgressPreview snapshot={pausedComic} />,
+};
+
+export const ComicPausedDark: Story = {
+  ...ComicPausedLight,
+  parameters: { theme: "dark" },
+};
 
 export const DragBeforeRelease: Story = {
   render: () => (

@@ -9,6 +9,7 @@ import {
 import {
   useAudiobookLibraryReadModel as useSharedAudiobookLibrary,
   useContentUploadShelfRefresh,
+  useComicLibraryReadModel,
 } from "@lumoralingo/shared";
 import {
   ClientReadCache,
@@ -137,6 +138,53 @@ describe.each([
     await waitFor(() => expect(view.result.current.data.books).toHaveLength(2));
     expect(transport.request).toHaveBeenCalledTimes(3);
   });
+});
+
+it("refreshes both Comic catalog and progress after an own-account upload batch", async () => {
+  let comics: object[] = [];
+  transport.request.mockImplementation(async () =>
+    Response.json({ items: comics }),
+  );
+  const view = renderHook(() =>
+    useComicLibraryReadModel({
+      cache,
+      queryClient: queries.client,
+      request: transport.request,
+      locale: "en-US",
+    }),
+  );
+  await waitFor(() => expect(view.result.current.data.hasState).toBe(true));
+  expect(view.result.current.data.items).toEqual([]);
+  expect(transport.request).toHaveBeenCalledTimes(2);
+  comics = [
+    {
+      id: "new-comic",
+      source_id: "comic:new-comic:0",
+      title: "New comic",
+      page_count: 2,
+      progress: {
+        source_id: "comic:new-comic:0",
+        source_type: "comic",
+        anchor: { kind: "page", index: 1 },
+        is_completed: false,
+        updated_at: null,
+        completed_at: null,
+      },
+    },
+  ];
+  act(() => notifyContentUploadBatchCompleted("account-b"));
+  expect(transport.request).toHaveBeenCalledTimes(2);
+  act(() => notifyContentUploadBatchCompleted("account-a"));
+  await waitFor(() =>
+    expect(view.result.current.data.items).toMatchObject([
+      {
+        id: "new-comic",
+        progressKnown: true,
+        progress: { anchor: { kind: "page", index: 1 } },
+      },
+    ]),
+  );
+  expect(transport.request).toHaveBeenCalledTimes(4);
 });
 
 it("fences a retired A-to-B-to-A subscription and releases it on unmount", () => {

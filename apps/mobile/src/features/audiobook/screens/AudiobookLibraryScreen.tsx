@@ -409,7 +409,7 @@ export default function AudiobookTabScreen({
       />
       <AudiobookAddSheet
         visible={addVisible}
-        onAddFile={user ? chooseFiles : undefined}
+        onAddFile={user ? () => chooseFiles("audiobook") : undefined}
         onClose={() => setAddVisible(false)}
         onSubscribed={() => {
           void actions.refresh();

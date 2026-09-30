@@ -265,12 +265,20 @@ export class ContentUploadQueue<TSource extends ContentUploadQueueSource> {
   reselect(id: string, source: TSource): boolean {
     const entry = this.entries.find((item) => item.id === id);
     if (!entry || entry.phase !== "reselect") return false;
+    if (
+      entry.session &&
+      ((source.contentKind ?? "reading") !== entry.session.content_kind ||
+        (source.inputKind ?? "file") !== entry.session.input_kind)
+    ) {
+      return false;
+    }
     this.replaceEntry(id, (item) => ({
       ...item,
       name: source.name,
       phase: "waiting",
-      contentKind: source.contentKind ?? item.contentKind,
-      inputKind: source.inputKind ?? item.inputKind,
+      contentKind:
+        item.session?.content_kind ?? source.contentKind ?? item.contentKind,
+      inputKind: item.session?.input_kind ?? source.inputKind ?? item.inputKind,
       totalSizeBytes: source.totalSizeBytes ?? item.totalSizeBytes,
       source,
     }));
@@ -285,7 +293,7 @@ export class ContentUploadQueue<TSource extends ContentUploadQueueSource> {
       !run ||
       run.id !== id ||
       !entry ||
-      entry.contentKind !== "audiobook" ||
+      (entry.contentKind !== "audiobook" && entry.contentKind !== "comic") ||
       entry.phase !== "uploading"
     ) {
       return false;

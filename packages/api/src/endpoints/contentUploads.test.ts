@@ -48,17 +48,20 @@ vi.mock("../apiMutations", () => ({
 }));
 
 import {
+  COMIC_CONTENT_UPLOAD_FORMATS,
   CONTENT_UPLOAD_ACCEPT,
   CONTENT_UPLOAD_FILE_EXTENSIONS,
   CONTENT_UPLOAD_MEDIA_TYPES,
   classifyContentUploadFilename,
   contentUploadsApi,
+  getContentUploadDestinations,
   getContentUploadFormatFromFilename,
   isSupportedContentUploadFilename,
   isTerminalContentUploadStatus,
   notifyContentUploadBatchCompleted,
   subscribeContentUploadBatchCompletions,
   type ContentUpload,
+  type ContentUploadKind,
   type ContentUploadSession,
 } from "./contentUploads";
 
@@ -118,7 +121,7 @@ function uploadSession(
 
 describe("contentUploadsApi", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mocks.captureRuntimeGuard.mockReturnValue(() => true);
     mocks.getSessionScope.mockReturnValue("account-a");
   });
@@ -139,6 +142,9 @@ describe("contentUploadsApi", () => {
       ".m4b",
       ".wav",
       ".zip",
+      ".cbz",
+      ".cbr",
+      ".rar",
     ]);
     expect(CONTENT_UPLOAD_MEDIA_TYPES).toEqual([
       "application/epub+zip",
@@ -149,7 +155,21 @@ describe("contentUploadsApi", () => {
       "audio/mp4",
       "audio/wav",
       "application/zip",
+      "application/vnd.comicbook+zip",
+      "application/vnd.comicbook-rar",
+      "application/vnd.rar",
     ]);
+    expect(COMIC_CONTENT_UPLOAD_FORMATS).toEqual([
+      "cbz",
+      "cbr",
+      "zip",
+      "rar",
+      "epub",
+    ]);
+    for (const format of COMIC_CONTENT_UPLOAD_FORMATS) {
+      expect(CONTENT_UPLOAD_ACCEPT.split(",")).toContain(`.${format}`);
+    }
+    expect(CONTENT_UPLOAD_ACCEPT).not.toContain(".7z");
     expect(CONTENT_UPLOAD_ACCEPT).toContain(".azw3");
     expect(getContentUploadFormatFromFilename("C:\\Books\\Study.AZW3")).toBe(
       "azw3",
@@ -172,6 +192,49 @@ describe("contentUploadsApi", () => {
     expect(isTerminalContentUploadStatus("indexing")).toBe(false);
     expect(isTerminalContentUploadStatus("ready")).toBe(true);
   });
+
+  it.each([
+    ["epub", ["reading", "comic"]],
+    ["zip", ["audiobook", "comic"]],
+    ["cbz", ["comic"]],
+    ["cbr", ["comic"]],
+    ["rar", ["comic"]],
+    ["pdf", ["reading"]],
+    ["mobi", ["reading"]],
+    ["azw", ["reading"]],
+    ["azw3", ["reading"]],
+    ["mp3", ["audiobook"]],
+    ["m4a", ["audiobook"]],
+    ["m4b", ["audiobook"]],
+    ["wav", ["audiobook"]],
+    ["7z", []],
+    ["txt", []],
+  ] as const)(
+    "classifies every explicit destination and default for %s",
+    (format, valid) => {
+      const filename = `C:\\Books\\BOOK.${format.toUpperCase()}`;
+      expect(getContentUploadDestinations(filename)).toEqual(valid);
+      for (const destination of ["reading", "audiobook", "comic"] as const) {
+        const classification = classifyContentUploadFilename(
+          filename,
+          destination,
+        );
+        if ((valid as readonly ContentUploadKind[]).includes(destination)) {
+          expect(classification).toEqual({
+            contentKind: destination,
+            inputKind:
+              destination === "audiobook" && format === "zip" ? "zip" : "file",
+            format,
+          });
+        } else {
+          expect(classification).toBeNull();
+        }
+      }
+      expect(classifyContentUploadFilename(filename)?.contentKind ?? null).toBe(
+        valid[0] ?? null,
+      );
+    },
+  );
 
   it("creates a multipart upload without announcing an accepted job as complete", async () => {
     const accepted = upload("queued");
@@ -197,112 +260,118 @@ describe("contentUploadsApi", () => {
     expect(mocks.publishApiMutation).not.toHaveBeenCalled();
   });
 
-  it("creates, resumes, completes, and cancels audiobook sessions", async () => {
-    const receiving = uploadSession();
-    const finalizing = uploadSession("finalizing", {
-      received_size_bytes: 12,
-      files: [
-        {
-          file_id: "file/one",
-          ordinal: 0,
-          relative_path: "book.mp3",
-          size_bytes: 12,
-          received_size_bytes: 12,
-        },
-      ],
-    });
-    const canceled = uploadSession("canceled");
-    mocks.apiPost
-      .mockResolvedValueOnce(receiving)
-      .mockResolvedValueOnce(finalizing);
-    mocks.apiGet
-      .mockResolvedValueOnce({ items: [receiving] })
-      .mockResolvedValueOnce(receiving);
-    mocks.authFetch
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
+  it.each(["audiobook", "comic"] as const)(
+    "creates, resumes, completes, and cancels %s sessions",
+    async (contentKind) => {
+      const receiving = uploadSession("receiving", {
+        content_kind: contentKind,
+      });
+      const finalizing = uploadSession("finalizing", {
+        content_kind: contentKind,
+        received_size_bytes: 12,
+        files: [
+          {
             file_id: "file/one",
-            received_size_bytes: 7,
-            session_received_size_bytes: 7,
-            session_total_size_bytes: 12,
+            ordinal: 0,
+            relative_path: "book.mp3",
+            size_bytes: 12,
+            received_size_bytes: 12,
+          },
+        ],
+      });
+      const canceled = uploadSession("canceled", { content_kind: contentKind });
+      mocks.apiPost
+        .mockResolvedValueOnce(receiving)
+        .mockResolvedValueOnce(finalizing);
+      mocks.apiGet
+        .mockResolvedValueOnce({ items: [receiving] })
+        .mockResolvedValueOnce(receiving);
+      mocks.authFetch
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              file_id: "file/one",
+              received_size_bytes: 7,
+              session_received_size_bytes: 7,
+              session_total_size_bytes: 12,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(canceled), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
           }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(canceled), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
+        );
+      const signal = new AbortController().signal;
+      const createRequest = {
+        content_kind: contentKind,
+        input_kind: "file" as const,
+        name: "book.mp3",
+        files: [{ relative_path: "book.mp3", size_bytes: 12 }],
+      };
+
+      await expect(
+        contentUploadsApi.sessions.create(createRequest, { signal }),
+      ).resolves.toEqual(receiving);
+      await expect(
+        contentUploadsApi.sessions.list({ limit: 500, signal }),
+      ).resolves.toEqual({ items: [receiving] });
+      await expect(
+        contentUploadsApi.sessions.get("session/one", { signal }),
+      ).resolves.toEqual(receiving);
+      const body = new Blob(["next"]);
+      const fetchImplementation = vi.fn();
+      await expect(
+        contentUploadsApi.sessions.appendChunk({
+          sessionId: "session/one",
+          fileId: "file/one",
+          offset: 3,
+          body,
+          fetchImplementation,
+          signal,
+        }),
+      ).resolves.toMatchObject({ received_size_bytes: 7 });
+      await expect(
+        contentUploadsApi.sessions.complete("session/one", { signal }),
+      ).resolves.toEqual(finalizing);
+      await expect(
+        contentUploadsApi.sessions.cancel("session/one", { signal }),
+      ).resolves.toEqual(canceled);
+
+      expect(mocks.apiPost).toHaveBeenNthCalledWith(
+        1,
+        "/api/content/uploads/sessions",
+        createRequest,
+        expect.objectContaining({ mutationNotification: "none", signal }),
+      );
+      expect(mocks.apiGet).toHaveBeenNthCalledWith(
+        1,
+        "/api/content/uploads/sessions?active=true&limit=100",
+        { cache: "no-store", signal },
+      );
+      expect(mocks.authFetch).toHaveBeenNthCalledWith(
+        1,
+        "/api/content/uploads/sessions/session%2Fone/files/file%2Fone",
+        expect.objectContaining({
+          method: "PATCH",
+          body,
+          mutationNotification: "none",
+          signal,
+        }),
+        fetchImplementation,
+      );
+      expect(mocks.authFetch).toHaveBeenNthCalledWith(
+        2,
+        "/api/content/uploads/sessions/session%2Fone",
+        expect.objectContaining({
+          method: "DELETE",
+          mutationNotification: "none",
         }),
       );
-    const signal = new AbortController().signal;
-    const createRequest = {
-      content_kind: "audiobook" as const,
-      input_kind: "file" as const,
-      name: "book.mp3",
-      files: [{ relative_path: "book.mp3", size_bytes: 12 }],
-    };
-
-    await expect(
-      contentUploadsApi.sessions.create(createRequest, { signal }),
-    ).resolves.toEqual(receiving);
-    await expect(
-      contentUploadsApi.sessions.list({ limit: 500, signal }),
-    ).resolves.toEqual({ items: [receiving] });
-    await expect(
-      contentUploadsApi.sessions.get("session/one", { signal }),
-    ).resolves.toEqual(receiving);
-    const body = new Blob(["next"]);
-    const fetchImplementation = vi.fn();
-    await expect(
-      contentUploadsApi.sessions.appendChunk({
-        sessionId: "session/one",
-        fileId: "file/one",
-        offset: 3,
-        body,
-        fetchImplementation,
-        signal,
-      }),
-    ).resolves.toMatchObject({ received_size_bytes: 7 });
-    await expect(
-      contentUploadsApi.sessions.complete("session/one", { signal }),
-    ).resolves.toEqual(finalizing);
-    await expect(
-      contentUploadsApi.sessions.cancel("session/one", { signal }),
-    ).resolves.toEqual(canceled);
-
-    expect(mocks.apiPost).toHaveBeenNthCalledWith(
-      1,
-      "/api/content/uploads/sessions",
-      createRequest,
-      expect.objectContaining({ mutationNotification: "none", signal }),
-    );
-    expect(mocks.apiGet).toHaveBeenNthCalledWith(
-      1,
-      "/api/content/uploads/sessions?active=true&limit=100",
-      { cache: "no-store", signal },
-    );
-    expect(mocks.authFetch).toHaveBeenNthCalledWith(
-      1,
-      "/api/content/uploads/sessions/session%2Fone/files/file%2Fone",
-      expect.objectContaining({
-        method: "PATCH",
-        body,
-        mutationNotification: "none",
-        signal,
-      }),
-      fetchImplementation,
-    );
-    expect(mocks.authFetch).toHaveBeenNthCalledWith(
-      2,
-      "/api/content/uploads/sessions/session%2Fone",
-      expect.objectContaining({
-        method: "DELETE",
-        mutationNotification: "none",
-      }),
-    );
-  });
+    },
+  );
 
   it("encodes identifiers and bounds cursor history requests", async () => {
     const signal = new AbortController().signal;
@@ -357,37 +426,43 @@ describe("contentUploadsApi", () => {
     );
   });
 
-  it("polls a linked audiobook session and publishes a narrow completion", async () => {
-    vi.useFakeTimers();
-    const finalizing = uploadSession("finalizing", {
-      received_size_bytes: 12,
-    });
-    const indexing = uploadSession("linked", {
-      received_size_bytes: 12,
-      upload: { ...upload("indexing"), content_kind: "audiobook" },
-    });
-    const ready = uploadSession("linked", {
-      received_size_bytes: 12,
-      upload: { ...upload("ready"), content_kind: "audiobook" },
-    });
-    mocks.apiGet.mockResolvedValueOnce(indexing).mockResolvedValueOnce(ready);
-    const updates: ContentUploadSession["status"][] = [];
+  it.each(["audiobook", "comic"] as const)(
+    "polls a linked %s session and publishes a narrow completion",
+    async (contentKind) => {
+      vi.useFakeTimers();
+      const finalizing = uploadSession("finalizing", {
+        content_kind: contentKind,
+        received_size_bytes: 12,
+      });
+      const indexing = uploadSession("linked", {
+        received_size_bytes: 12,
+        content_kind: contentKind,
+        upload: { ...upload("indexing"), content_kind: contentKind },
+      });
+      const ready = uploadSession("linked", {
+        received_size_bytes: 12,
+        content_kind: contentKind,
+        upload: { ...upload("ready"), content_kind: contentKind },
+      });
+      mocks.apiGet.mockResolvedValueOnce(indexing).mockResolvedValueOnce(ready);
+      const updates: ContentUploadSession["status"][] = [];
 
-    const pending = contentUploadsApi.sessions.waitForTerminal(finalizing, {
-      pollIntervalMs: 25,
-      timeoutMs: 1_000,
-      onUpdate: (session) => updates.push(session.status),
-    });
-    await vi.advanceTimersByTimeAsync(50);
+      const pending = contentUploadsApi.sessions.waitForTerminal(finalizing, {
+        pollIntervalMs: 25,
+        timeoutMs: 1_000,
+        onUpdate: (session) => updates.push(session.status),
+      });
+      await vi.advanceTimersByTimeAsync(50);
 
-    await expect(pending).resolves.toEqual(ready);
-    expect(updates).toEqual(["finalizing", "linked", "linked"]);
-    expect(mocks.publishApiMutation).toHaveBeenCalledExactlyOnceWith(
-      "account-a",
-      "POST",
-      "/api/content/uploads/sessions/session%2Fone/complete",
-    );
-  });
+      await expect(pending).resolves.toEqual(ready);
+      expect(updates).toEqual(["finalizing", "linked", "linked"]);
+      expect(mocks.publishApiMutation).toHaveBeenCalledExactlyOnceWith(
+        "account-a",
+        "POST",
+        "/api/content/uploads/sessions/session%2Fone/complete",
+      );
+    },
+  );
 
   it("defers per-file invalidation without publishing a broad batch mutation", async () => {
     const ready = upload("ready");
@@ -471,6 +546,43 @@ describe("contentUploadsApi", () => {
     ).rejects.toMatchObject({ name: "AuthRuntimeChangedError" });
     expect(mocks.publishApiMutation).not.toHaveBeenCalled();
   });
+
+  it.each(["abort", "timeout", "account"] as const)(
+    "retires comic session polling on %s without late publication",
+    async (reason) => {
+      vi.useFakeTimers();
+      let current = true;
+      mocks.captureRuntimeGuard.mockReturnValue(() => current);
+      const controller = new AbortController();
+      const onUpdate = vi.fn();
+      const pending = contentUploadsApi.sessions.waitForTerminal(
+        uploadSession("finalizing", { content_kind: "comic" }),
+        {
+          signal: controller.signal,
+          pollIntervalMs: 25,
+          timeoutMs: 100,
+          onUpdate,
+        },
+      );
+      const rejection = expect(pending).rejects.toMatchObject({
+        name:
+          reason === "abort"
+            ? "AbortError"
+            : reason === "timeout"
+              ? "RequestTimeoutError"
+              : "AuthRuntimeChangedError",
+      });
+      if (reason === "abort") controller.abort();
+      if (reason === "account") current = false;
+      if (reason === "timeout")
+        mocks.apiGet.mockReturnValue(new Promise(() => undefined));
+      await vi.advanceTimersByTimeAsync(100);
+      await rejection;
+      expect(onUpdate).toHaveBeenCalledTimes(1);
+      expect(mocks.publishApiMutation).not.toHaveBeenCalled();
+      expect(mocks.apiGet).toHaveBeenCalledTimes(reason === "timeout" ? 1 : 0);
+    },
+  );
 
   it("bounds the whole poll operation when a status request stalls", async () => {
     vi.useFakeTimers();

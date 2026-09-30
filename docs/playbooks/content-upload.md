@@ -350,27 +350,49 @@ retire the old queue. Filename filtering is only an early UX check; backend
 signature, codec, structure, protection, and size validation remain
 authoritative.
 
+`useContentUploadSelection` is the shared destination owner. Generic EPUB
+selections require Reading or Comic; ZIP requires Audiobook or Comic. No part of
+a batch with unresolved destinations uploads before **Add** confirms every file.
+Later selections cannot implicitly confirm an open chooser. Shelf-specific Add
+actions supply their explicit destination; incompatible formats are rejected,
+never reclassified silently. Cancel/account retirement/unmount discard retained
+picker grants and drafts. A retired A -> B -> A picker or chooser callback cannot
+submit or clear a newer selection.
+
+The API filename classifier retains its compatibility defaults (EPUB -> Reading,
+ZIP -> Audiobook), but product generic pickers/drop flows must use this explicit
+selection owner before constructing upload sources. Comic ZIP/EPUB always use
+`content_kind="comic", input_kind="file"`; they are not Audiobook ZIP packages.
+
 Web and the Desktop renderer own the global experience in
 `apps/web/src/features/content-upload/ContentUploadExperience.tsx`:
 
-- app-wide drag/drop and the Library picker accept Reading files, direct audio,
-  and audiobook ZIPs; multiple loose audio files become separate books;
+- app-wide drag/drop and generic pickers accept Reading, Comic and Audiobook
+  formats, asking for ambiguous destinations; multiple loose audio files become
+  separate books;
+- Books, Comics and Audiobooks shelf actions select their own destination;
+  Comic accepts CBZ/CBR/ZIP/RAR/image-page EPUB;
 - the Audiobook library exposes **Add file** and, where the browser supports
   directory selection, **Add folder**;
-- audiobook transfer shows committed bytes/percentage and supports pause,
-  resume, cancel, and same-source reselect, followed by honest Checking and
-  Adding to Audiobooks phases;
+- Comic/Audiobook transfer shows committed bytes/percentage and supports pause,
+  resume, cancel, and same-source reselect, followed by validation/indexing;
+  reselect cannot change a session's destination or input kind. Resume refreshes
+  server-committed offsets before sending more bytes; already-finalizing sessions
+  poll without accessing expired picker grants;
 - one compact bottom-corner status names the current source and exposes safe
   retry/replacement actions without showing backend exception text;
 - multiple selections remain sequential even though the UI presents one current
   source at a time;
 - queue-owned uploads suppress per-file library invalidation; a successful batch
-  refreshes only the relevant mounted Reading/Audiobook views and source summary.
+  refreshes mounted own-account Reading/Audiobook/Comic views and source summary.
+  Comic refreshes both catalog and progress previews. Retired-account completions
+  do not publish a fresh-account notification.
 
 Mobile owns its queue provider, global progress bubble, and tab indicator under
-`apps/mobile/src/features/content-upload/`. The native picker accepts Reading
-files, direct audiobook audio, and ZIPs without first copying a potentially
-2 GiB source into app cache. Mobile has **Add file**, but no folder selector.
+`apps/mobile/src/features/content-upload/`. The native picker accepts the same
+single-file destinations without first copying a potentially 2 GiB source into
+app cache. Its native destination sheet uses the shared selection policy.
+Mobile has **Add file**, but no folder selector.
 The persistent bubble shows byte progress and pause/resume/cancel/reselect
 controls above tab/player chrome. The Library tab remains stable while work is
 active and shows attention only for unresolved failures. Do not turn each chunk
@@ -386,7 +408,8 @@ Use the Storybook groups `Patterns/Web/Content Upload` and
 `Patterns/Mobile/Content Upload` to review every upload presentation state:
 pre-drop guidance, picker actions, byte progress, paused/reselect/checking
 states, multi-file processing, completion, retryable and replacement failures,
-neutral unsupported selection, and Mobile Library-tab indicators. Stories must
+neutral unsupported selection, explicit EPUB/ZIP destination choices and paused
+Comic transfers in Light/Dark, and Mobile Library-tab indicators. Stories must
 render the production presentation components rather than copied markup.
 
 ## Validation and Security

@@ -156,6 +156,14 @@
     }
   },
   "uploads": {
+    "destination": {
+      "title": "Bibliothek auswählen",
+      "message": "Wähle für jede Datei eine Bibliothek. Erst nach deiner Bestätigung wird etwas hochgeladen.",
+      "dropMessage": "Füge deiner Bibliothek Bücher, Comics oder Hörbücher hinzu.",
+      "unsupported": "Wähle eine unterstützte Buch-, Comic- oder Hörbuchdatei.",
+      "formats": "Comics: CBZ, CBR, ZIP, RAR oder EPUB mit Bildseiten.",
+      "storage": "Diese Datei konnte nicht gespeichert werden. Deine Bibliothek ist unverändert. Wähle sie erneut aus oder versuche es später noch einmal."
+    },
     "actions": {
       "chooseFiles": "Dateien hinzufügen",
       "chooseAnother": "Andere auswählen",

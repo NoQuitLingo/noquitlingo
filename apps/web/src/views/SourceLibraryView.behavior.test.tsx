@@ -381,7 +381,9 @@ describe("SourceLibraryView", () => {
 
     await user.click(await screen.findByRole("button", { name: "Add files" }));
 
-    expect(contentUploadMocks.openFilePicker).toHaveBeenCalledOnce();
+    expect(contentUploadMocks.openFilePicker).toHaveBeenCalledExactlyOnceWith(
+      "reading",
+    );
   });
 
   it("hides private load details and offers an inline retry", async () => {

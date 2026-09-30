@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -32,17 +33,24 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import {
   ContentUploadQueue,
   getActionFailureFeedback,
+  useContentUploadSelection,
+  type SelectedContentUpload,
   type ContentUploadQueueExecutor,
   type ContentUploadQueueItem,
   type ContentUploadQueueSnapshot,
 } from "@lumoralingo/shared";
 
 import {
+  authService,
+  getContentUploadDestinations,
+  type ContentUploadKind,
+} from "@lumoralingo/api";
+import { ContentUploadDestinationDialog } from "./ContentUploadDestinationDialog";
+import {
   CONTENT_UPLOAD_ACCEPT,
   cancelContentUploadSession,
   createWebAudiobookFolderSource,
   createWebContentUploadSource,
-  isSupportedContentUploadFilename,
   listActiveContentUploadSessions,
   notifyContentUploadBatchCompleted,
   uploadWebContentSourceAndWait,
@@ -60,9 +68,12 @@ type AddFilesResult = {
 
 interface WebContentUploadContextValue {
   snapshot: ContentUploadQueueSnapshot;
-  addFiles: (files: readonly File[]) => AddFilesResult;
+  addFiles: (
+    files: readonly File[],
+    destination?: ContentUploadKind,
+  ) => AddFilesResult;
   addFolder: (files: readonly File[]) => AddFilesResult;
-  openFilePicker: () => void;
+  openFilePicker: (destination?: ContentUploadKind) => void;
   openFolderPicker: () => void;
   canSelectFolders: boolean;
   pause: (id: string) => boolean;
@@ -109,7 +120,7 @@ function getUploadErrorDescriptor(
     code === "content_upload.insufficient_storage" ||
     code === "content_upload.storage_failed"
   ) {
-    return describeMessage("sources:uploads.errors.storage");
+    return describeMessage("sources:uploads.destination.storage");
   }
   if (code === "content_upload.protected_file") {
     return describeMessage("sources:uploads.errors.protectedFile");
@@ -160,7 +171,7 @@ function phaseLabel(
     case "paused":
       return t("sources:uploads.status.paused");
     case "checking":
-      return t("sources:uploads.status.checking");
+      return t("sources:uploads.status.validating");
     case "reselect":
       return t("sources:uploads.status.reselect");
     case "queued":
@@ -411,7 +422,7 @@ export function ContentUploadProgressPanel({
       ) : null}
       {["uploading", "paused", "reselect"].includes(displayItem.phase) &&
       cancel &&
-      displayItem.contentKind === "audiobook" ? (
+      displayItem.contentKind !== "reading" ? (
         <button
           type="button"
           aria-label={t("common:actions.cancel")}
@@ -471,11 +482,11 @@ export function ContentUploadUnsupportedNotice({
 }) {
   const { t } = useI18n();
   const detail =
-    rejectedCount > 1 ? t("sources:uploads.selection.unsupported") : fileName;
+    rejectedCount > 1 ? t("sources:uploads.destination.unsupported") : fileName;
 
   return (
     <aside
-      aria-label={t("sources:uploads.selection.unsupported")}
+      aria-label={t("sources:uploads.destination.unsupported")}
       data-testid="content-upload-unsupported"
       data-tone="neutral"
       role="alert"
@@ -532,7 +543,7 @@ export function WebContentUploadPickerButton({
       type="button"
       aria-label={label}
       title={label}
-      onClick={onClick}
+      onClick={() => onClick()}
       className={
         variant === "primary"
           ? libraryHubPrimaryActionClass
@@ -609,11 +620,12 @@ export function ContentUploadDropOverlay() {
           {t("sources:uploads.drop.title")}
         </h2>
         <p className="mt-2 text-sm text-text-muted">
-          {t("sources:uploads.drop.message")}
+          {t("sources:uploads.destination.dropMessage")}
         </p>
         <span className="sr-only">
           {t("sources:uploads.drop.supportedA11y")}{" "}
-          {t("sources:uploads.selection.audiobookFormats")}
+          {t("sources:uploads.selection.audiobookFormats")}{" "}
+          {t("sources:uploads.destination.formats")}
         </span>
       </section>
     </div>
@@ -626,8 +638,41 @@ export function WebContentUploadProvider({
   scopeKey,
   executor = uploadWebContentSourceAndWait,
 }: WebContentUploadProviderProps) {
+  const ownerToken = useMemo(
+    () => ({ enabled, scopeKey }),
+    [enabled, scopeKey],
+  );
+  const owner = useRef({
+    token: ownerToken,
+    current: authService.captureRuntimeGuard(),
+  });
+  useLayoutEffect(() => {
+    owner.current = {
+      token: ownerToken,
+      current: authService.captureRuntimeGuard(),
+    };
+    return () => {
+      owner.current = { token: ownerToken, current: () => false };
+    };
+  }, [ownerToken]);
+  const isCurrentOwner = useCallback(
+    () =>
+      enabled &&
+      Boolean(scopeKey) &&
+      owner.current.token === ownerToken &&
+      owner.current.current(),
+    [enabled, ownerToken, scopeKey],
+  );
   const inputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const pickerRef = useRef<{
+    destination?: ContentUploadKind;
+    isCurrent: () => boolean;
+  } | null>(null);
+  const batchScopeRef = useRef<{
+    scope: string | null;
+    isCurrent: () => boolean;
+  } | null>(null);
   const canSelectFolders = useMemo(
     () =>
       typeof document !== "undefined" &&
@@ -638,14 +683,24 @@ export function WebContentUploadProvider({
   const dragDepthRef = useRef(0);
   const previousScopeRef = useRef(scopeKey);
   const reportedFailuresRef = useRef(new Set<string>());
+  const onBatchSettled = useCallback(
+    ({ readyCount }: { readyCount: number }) => {
+      const completedScope = batchScopeRef.current;
+      batchScopeRef.current = null;
+      if (readyCount > 0 && completedScope?.isCurrent()) {
+        notifyContentUploadBatchCompleted(completedScope.scope);
+      }
+    },
+    [],
+  );
   const [queue] = useState(
+    // Constructor only stores event callbacks; it never invokes them or reads refs.
+    // eslint-disable-next-line react-hooks/refs
     () =>
       new ContentUploadQueue(executor, {
         cancelSession: (session, options) =>
           cancelContentUploadSession(session, options),
-        onBatchSettled: ({ readyCount }) => {
-          if (readyCount > 0) notifyContentUploadBatchCompleted();
-        },
+        onBatchSettled,
       }),
   );
   const snapshot = useSyncExternalStore(
@@ -653,36 +708,61 @@ export function WebContentUploadProvider({
     queue.getSnapshot,
     queue.getSnapshot,
   );
+  const enqueueSelected = useCallback(
+    (sources: readonly SelectedContentUpload<File>[]) => {
+      batchScopeRef.current ??= { scope: scopeKey, isCurrent: isCurrentOwner };
+      queue.enqueue(
+        sources.map(({ source, destination }) =>
+          createWebContentUploadSource(source, destination),
+        ),
+      );
+    },
+    [isCurrentOwner, queue, scopeKey],
+  );
+  const selection = useContentUploadSelection<File>({
+    scopeKey: enabled ? scopeKey : null,
+    onConfirmed: enqueueSelected,
+  });
+  const requestSelection = selection.actions.request;
   const [dropActive, setDropActive] = useState(false);
   const [unsupportedSelection, setUnsupportedSelection] = useState<{
     fileName: string;
     rejectedCount: number;
   } | null>(null);
 
-  const openFilePicker = useCallback(() => {
-    if (!enabled) return;
-    reselectTargetRef.current = null;
-    inputRef.current?.click();
-  }, [enabled]);
+  const openFilePicker = useCallback(
+    (destination?: ContentUploadKind) => {
+      if (!isCurrentOwner()) return;
+      reselectTargetRef.current = null;
+      pickerRef.current = { destination, isCurrent: isCurrentOwner };
+      inputRef.current?.click();
+    },
+    [isCurrentOwner],
+  );
 
   const openFolderPicker = useCallback(() => {
-    if (!enabled || !canSelectFolders) return;
+    if (!isCurrentOwner() || !canSelectFolders) return;
     reselectTargetRef.current = null;
+    pickerRef.current = {
+      destination: "audiobook",
+      isCurrent: isCurrentOwner,
+    };
     folderInputRef.current?.click();
-  }, [canSelectFolders, enabled]);
+  }, [canSelectFolders, isCurrentOwner]);
 
   const addFiles = useCallback(
-    (files: readonly File[]): AddFilesResult => {
-      if (!enabled) return { accepted: 0, rejected: files.length };
-      const accepted = files.filter((file) =>
-        isSupportedContentUploadFilename(file.name),
-      );
-      const rejectedFiles = files.filter(
-        (file) => !isSupportedContentUploadFilename(file.name),
-      );
-      if (accepted.length > 0) {
-        queue.enqueue(accepted.map(createWebContentUploadSource));
-      }
+    (
+      files: readonly File[],
+      destination?: ContentUploadKind,
+    ): AddFilesResult => {
+      if (!isCurrentOwner()) return { accepted: 0, rejected: files.length };
+      const result = requestSelection(files, destination);
+      const rejectedFiles = files.filter((file) => {
+        const choices = getContentUploadDestinations(file.name);
+        return (
+          !choices.length || (destination && !choices.includes(destination))
+        );
+      });
       if (rejectedFiles.length > 0) {
         setUnsupportedSelection({
           fileName: rejectedFiles[0]?.name ?? "",
@@ -691,37 +771,48 @@ export function WebContentUploadProvider({
       } else if (files.length > 0) {
         setUnsupportedSelection(null);
       }
-      return { accepted: accepted.length, rejected: rejectedFiles.length };
+      return result;
     },
-    [enabled, queue],
+    [isCurrentOwner, requestSelection],
   );
 
   const addFolder = useCallback(
     (files: readonly File[]): AddFilesResult => {
-      if (!enabled) return { accepted: 0, rejected: files.length };
+      if (!isCurrentOwner()) return { accepted: 0, rejected: files.length };
       const source = createWebAudiobookFolderSource(files);
       if (!source) return { accepted: 0, rejected: files.length };
+      batchScopeRef.current ??= { scope: scopeKey, isCurrent: isCurrentOwner };
       queue.enqueue([source]);
       setUnsupportedSelection(null);
       return { accepted: files.length, rejected: 0 };
     },
-    [enabled, queue],
+    [isCurrentOwner, queue, scopeKey],
   );
 
   const reselect = useCallback(
     (id: string) => {
-      const item = snapshot.items.find((candidate) => candidate.id === id);
+      if (!isCurrentOwner()) return;
+      const item = queue
+        .getSnapshot()
+        .items.find((candidate) => candidate.id === id);
       if (!item || item.phase !== "reselect") return;
       reselectTargetRef.current = id;
+      pickerRef.current = {
+        destination: item.contentKind,
+        isCurrent: isCurrentOwner,
+      };
       if (item.inputKind === "folder") folderInputRef.current?.click();
       else inputRef.current?.click();
     },
-    [snapshot.items],
+    [isCurrentOwner, queue],
   );
 
   useEffect(() => {
     if (previousScopeRef.current === scopeKey) return;
     previousScopeRef.current = scopeKey;
+    pickerRef.current = null;
+    reselectTargetRef.current = null;
+    batchScopeRef.current = null;
     reportedFailuresRef.current.clear();
     setUnsupportedSelection(null);
     queue.reset();
@@ -729,6 +820,9 @@ export function WebContentUploadProvider({
 
   useEffect(() => {
     if (!enabled) {
+      pickerRef.current = null;
+      reselectTargetRef.current = null;
+      batchScopeRef.current = null;
       dragDepthRef.current = 0;
       setDropActive(false);
       setUnsupportedSelection(null);
@@ -753,17 +847,24 @@ export function WebContentUploadProvider({
       signal: controller.signal,
     })
       .then((result) => {
-        if (!controller.signal.aborted) queue.reattach(result.items);
+        if (controller.signal.aborted || !isCurrentOwner()) return;
+        if (result.items.length) {
+          batchScopeRef.current ??= {
+            scope: scopeKey,
+            isCurrent: isCurrentOwner,
+          };
+        }
+        queue.reattach(result.items);
       })
       .catch((error) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || !isCurrentOwner()) return;
         reportWebActionFailure(error, {
           operation: "content_upload.session.restore",
           severity: "warning",
         });
       });
     return () => controller.abort();
-  }, [enabled, queue, scopeKey]);
+  }, [enabled, isCurrentOwner, queue, scopeKey]);
 
   useEffect(() => {
     for (const item of snapshot.items) {
@@ -830,6 +931,26 @@ export function WebContentUploadProvider({
     };
   }, [addFiles, enabled]);
 
+  const retry = useCallback(
+    (id: string) => {
+      if (!isCurrentOwner()) return false;
+      const previousScope = batchScopeRef.current;
+      batchScopeRef.current = { scope: scopeKey, isCurrent: isCurrentOwner };
+      const retried = queue.retry(id);
+      if (!retried) batchScopeRef.current = previousScope;
+      return retried;
+    },
+    [isCurrentOwner, queue, scopeKey],
+  );
+  const retryAll = useCallback(() => {
+    if (!isCurrentOwner()) return 0;
+    const previousScope = batchScopeRef.current;
+    batchScopeRef.current = { scope: scopeKey, isCurrent: isCurrentOwner };
+    const retried = queue.retryAll();
+    if (!retried) batchScopeRef.current = previousScope;
+    return retried;
+  }, [isCurrentOwner, queue, scopeKey]);
+
   const contextValue = useMemo<WebContentUploadContextValue>(
     () => ({
       snapshot,
@@ -842,8 +963,8 @@ export function WebContentUploadProvider({
       resume: (id) => queue.resume(id),
       cancel: (id) => queue.cancel(id),
       reselect,
-      retry: (id) => queue.retry(id),
-      retryAll: () => queue.retryAll(),
+      retry,
+      retryAll,
       clearSettled: () => queue.clearSettled(),
     }),
     [
@@ -854,6 +975,8 @@ export function WebContentUploadProvider({
       openFolderPicker,
       queue,
       reselect,
+      retry,
+      retryAll,
       snapshot,
     ],
   );
@@ -874,11 +997,28 @@ export function WebContentUploadProvider({
         onChange={(event) => {
           const files = Array.from(event.currentTarget.files ?? []);
           const targetId = reselectTargetRef.current;
+          const picker = pickerRef.current;
           reselectTargetRef.current = null;
-          if (targetId && files[0]) {
-            queue.reselect(targetId, createWebContentUploadSource(files[0]));
-          } else addFiles(files);
+          pickerRef.current = null;
           event.currentTarget.value = "";
+          if (!picker?.isCurrent()) return;
+          if (targetId && files[0]) {
+            const destination = picker.destination;
+            if (
+              !destination ||
+              !getContentUploadDestinations(files[0].name).includes(destination)
+            ) {
+              setUnsupportedSelection({
+                fileName: files[0].name,
+                rejectedCount: 1,
+              });
+              return;
+            }
+            queue.reselect(
+              targetId,
+              createWebContentUploadSource(files[0], destination),
+            );
+          } else addFiles(files, picker.destination);
         }}
       />
       <input
@@ -895,11 +1035,21 @@ export function WebContentUploadProvider({
           const files = Array.from(event.currentTarget.files ?? []);
           const source = createWebAudiobookFolderSource(files);
           const targetId = reselectTargetRef.current;
+          const picker = pickerRef.current;
           reselectTargetRef.current = null;
+          pickerRef.current = null;
+          event.currentTarget.value = "";
+          if (!picker?.isCurrent()) return;
           if (targetId && source) queue.reselect(targetId, source);
           else addFolder(files);
-          event.currentTarget.value = "";
         }}
+      />
+      <ContentUploadDestinationDialog
+        choices={selection.data.choices}
+        canConfirm={selection.data.canConfirm}
+        onChoose={selection.actions.choose}
+        onConfirm={selection.actions.confirm}
+        onCancel={selection.actions.cancel}
       />
       {dropActive ? <ContentUploadDropOverlay /> : null}
       {unsupportedSelection ? (
@@ -921,7 +1071,7 @@ export function WebContentUploadProvider({
         pause={(id) => queue.pause(id)}
         reselect={reselect}
         resume={(id) => queue.resume(id)}
-        retry={(id) => queue.retry(id)}
+        retry={retry}
         snapshot={snapshot}
       />
     </WebContentUploadContext.Provider>

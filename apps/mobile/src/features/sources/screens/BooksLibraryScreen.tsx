@@ -1080,7 +1080,7 @@ export function BooksLibraryScreen({
       <MobileLibraryToolbar
         addAction={{
           accessibilityLabel: t("sources:uploads.actions.chooseFiles"),
-          onPress: () => void chooseContentUploadFiles(),
+          onPress: () => void chooseContentUploadFiles("reading"),
         }}
         isRefreshPending={refreshing}
         onRefresh={() => void handleRefreshShelf()}

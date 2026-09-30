@@ -50,6 +50,10 @@ import {
   getWebClientReadQueryClient,
 } from "../../lib/webClientCache";
 import { LibraryCollectionOrganizer } from "../sourceLibrary/LibraryCollectionOrganizer";
+import {
+  useOptionalWebContentUploads,
+  WebContentUploadPickerButton,
+} from "../../features/content-upload/ContentUploadExperience";
 
 type LibraryComic = ReturnType<
   typeof useComicLibraryReadModel
@@ -86,6 +90,7 @@ export default function ComicLibraryView() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { addToast } = useToast();
+  const uploads = useOptionalWebContentUploads();
   const library = useComicLibraryReadModel({
     cache: getWebClientCache(),
     request: authFetch,
@@ -390,18 +395,26 @@ export default function ComicLibraryView() {
               ) : undefined
             }
             actions={
-              <button
-                type="button"
-                aria-label={t("content:comic.refreshLibrary")}
-                title={t("content:comic.refreshLibrary")}
-                onClick={() => void loadComics("refresh")}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
-                  aria-hidden="true"
-                />
-              </button>
+              <>
+                {uploads ? (
+                  <WebContentUploadPickerButton
+                    variant="primary"
+                    onClick={() => uploads.openFilePicker("comic")}
+                  />
+                ) : null}
+                <button
+                  type="button"
+                  aria-label={t("content:comic.refreshLibrary")}
+                  title={t("content:comic.refreshLibrary")}
+                  onClick={() => void loadComics("refresh")}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </>
             }
           />
 
@@ -460,7 +473,7 @@ export default function ComicLibraryView() {
                 {t("content:comic.emptyWeb")}
               </p>
               <p className="mt-2 text-sm leading-relaxed text-text-muted">
-                {t("content:comic.addHint")}
+                {t("sources:uploads.destination.formats")}
               </p>
             </div>
           ) : visibleItems.length === 0 ? (

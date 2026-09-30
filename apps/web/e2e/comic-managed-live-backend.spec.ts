@@ -1,0 +1,693 @@
+import { randomUUID } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
+import { enableBetaFeatures } from "./helpers/apiMock";
+
+// The historical environment name now identifies a shared, Python-owned fixture:
+// fresh SQLite, content, actual App, accounts and Vite/backend process lifetimes.
+// enableBetaFeatures only sets the local user_settings preference; authentication,
+// HTTP, upload workers, image decoding and readers are real, with no interception.
+const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+test.skip(!root, "Run tests/e2e/test_managed_audiobook_browser.py");
+test.use({
+  trace: "off",
+  video: "off",
+  screenshot: "off",
+  actionTimeout: 15_000,
+  navigationTimeout: 30_000,
+});
+test.setTimeout(210_000);
+
+const catalogPath = "/api/content/catalog/comic";
+const sessionsPath = "/api/content/uploads/sessions";
+type Headers = Record<string, string>;
+type ComicFixture = {
+  filename: string;
+  title: string;
+  format: "zip" | "epub";
+  pages: Array<{ width: number; height: number }>;
+};
+type ReadyComic = {
+  item_id: string;
+  source_item_id: number;
+  asset_id: string;
+  title: string;
+};
+type CatalogItem = {
+  id: string;
+  title: string;
+  page_count: number;
+  thumbnail_url: string;
+};
+type ComicBundle = {
+  id: string;
+  metadata: {
+    document_revision: string;
+    page_count: number;
+    page_refs: Array<{ index: number; asset_path: string }>;
+  };
+};
+type QualifiedComic = {
+  fixture: ComicFixture;
+  upload: ReadyComic;
+  catalog: CatalogItem;
+  bundle: ComicBundle;
+  bundleUrl: string;
+  assets: Array<{ url: string; validator: string }>;
+};
+
+function observe(page: Page) {
+  const evidence = {
+    uploadRequests: [] as Array<{ method: string; path: string }>,
+    uploadResponses: [] as Array<{
+      status: number;
+      path: string;
+      sessionStatus?: string;
+      uploadStatus?: string;
+      errorCode?: string;
+    }>,
+    catalogs: [] as Array<{ status: number; items: CatalogItem[] }>,
+    contentReads: [] as Array<{
+      method: string;
+      path: string;
+      status: number;
+      resourceType: string;
+      sourceId: string | null;
+      assetPath: string | null;
+      revision: string | null;
+      errorCode?: string;
+    }>,
+    ocrScans: 0,
+  };
+  page.on("request", (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (pathname.startsWith("/api/content/uploads")) {
+      evidence.uploadRequests.push({
+        method: request.method(),
+        path: pathname,
+      });
+    }
+    if (pathname === "/api/content/ocr/scan" && request.method() === "POST") {
+      evidence.ocrScans++;
+    }
+  });
+  page.on("response", async (response) => {
+    const url = new URL(response.url());
+    const pathname = url.pathname;
+    if (
+      [
+        "/api/content/asset",
+        "/api/content/bundle",
+        "/api/content/progress",
+        "/api/content/progress/sync",
+      ].includes(pathname)
+    ) {
+      // Capture only public identity/status, never query tokens or binary bodies.
+      const read: (typeof evidence.contentReads)[number] = {
+        method: response.request().method(),
+        path: pathname,
+        status: response.status(),
+        resourceType: response.request().resourceType(),
+        sourceId: url.searchParams.get("source_id"),
+        assetPath: url.searchParams.get("path"),
+        revision: url.searchParams.get("document_revision"),
+      };
+      evidence.contentReads.push(read);
+      if (response.status() >= 400) {
+        const body = await response.json().catch(() => ({}));
+        read.errorCode =
+          typeof body.error === "string" ? body.error : body.error?.code;
+      }
+    } else if (pathname === catalogPath) {
+      const body = await response.json().catch(() => ({}));
+      evidence.catalogs.push({
+        status: response.status(),
+        items: body.items ?? [],
+      });
+    } else if (pathname.startsWith("/api/content/uploads")) {
+      const body = await response.json().catch(() => ({}));
+      evidence.uploadResponses.push({
+        status: response.status(),
+        path: pathname,
+        sessionStatus: body.status,
+        uploadStatus: body.upload?.status,
+        errorCode: body.error?.code ?? body.upload?.error?.code,
+      });
+    }
+  });
+  return evidence;
+}
+
+async function account(request: APIRequestContext, name: "alice" | "bob") {
+  const id = randomUUID();
+  const credentials = {
+    email: `managed-comic-${name}-${id}@example.com`,
+    username: `comic-${name}-${id.slice(0, 8)}`,
+    password: `${id}!Aa9`,
+  };
+  const created = await request.post("/api/auth/register", {
+    data: credentials,
+    timeout: 15_000,
+  });
+  expect(created.status()).toBe(201);
+  const login = await request.post("/api/auth/login", {
+    data: credentials,
+    timeout: 15_000,
+  });
+  expect(login.status()).toBe(200);
+  const { access_token } = await login.json();
+  return { credentials, headers: { Authorization: `Bearer ${access_token}` } };
+}
+
+async function signIn(
+  page: Page,
+  credentials: Awaited<ReturnType<typeof account>>["credentials"],
+) {
+  await enableBetaFeatures(page);
+  await page.goto("/login");
+  await page.locator('input[type="email"]').fill(credentials.email);
+  await page.locator('input[type="password"]').fill(credentials.password);
+  await page.getByRole("button", { name: /sign in/i }).click();
+  await page.waitForURL("**/nav");
+  const [catalog] = await Promise.all([
+    page.waitForResponse(
+      (response) => new URL(response.url()).pathname === catalogPath,
+    ),
+    page.goto("/comic"),
+  ]);
+  expect(catalog.status()).toBe(200);
+  expect((await catalog.json()).items).toEqual([]);
+  await expect(
+    page.getByText("Add comics or image-page EPUBs to start visual reading.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+}
+
+async function getJson(
+  request: APIRequestContext,
+  url: string,
+  headers: Headers,
+) {
+  const response = await request.get(url, { headers, timeout: 15_000 });
+  expect(response.status(), new URL(url, "http://fixture").pathname).toBe(200);
+  return response.json();
+}
+
+const destinationDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Choose a library", exact: true });
+const comicCard = (page: Page, title: string) =>
+  page
+    .getByRole("button")
+    .filter({ has: page.getByText(title, { exact: true }) });
+
+async function dropFile(page: Page, fixture: ComicFixture) {
+  const payload = await readFile(path.join(root!, fixture.filename));
+  const transfer = await page.evaluateHandle(
+    ({ bytes, name, type }) => {
+      const data = new DataTransfer();
+      data.items.add(new File([Uint8Array.from(bytes)], name, { type }));
+      return data;
+    },
+    {
+      bytes: Array.from(payload),
+      name: fixture.filename,
+      type:
+        fixture.format === "epub" ? "application/epub+zip" : "application/zip",
+    },
+  );
+  try {
+    // Dispatch a real File/DataTransfer through the app-wide DOM drag handlers,
+    // not the picker or a private upload function. Bytes come from the owned ZIP.
+    await page.dispatchEvent("body", "dragenter", { dataTransfer: transfer });
+    await expect(page.getByTestId("content-upload-drop-overlay")).toBeVisible();
+    await page.dispatchEvent("body", "dragover", { dataTransfer: transfer });
+    await page.dispatchEvent("body", "drop", { dataTransfer: transfer });
+  } finally {
+    await transfer.dispose();
+  }
+}
+
+async function uploadReady(
+  page: Page,
+  request: APIRequestContext,
+  headers: Headers,
+  fixture: ComicFixture,
+  submit: () => Promise<unknown>,
+): Promise<ReadyComic> {
+  const [created] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === sessionsPath &&
+        response.request().method() === "POST",
+    ),
+    submit(),
+  ]);
+  expect(created.status()).toBe(201);
+  expect(created.request().postDataJSON()).toMatchObject({
+    content_kind: "comic",
+    input_kind: "file",
+    files: [{ relative_path: fixture.filename }],
+  });
+  const { session_id } = await created.json();
+  expect(session_id).toEqual(expect.any(String));
+  const progress = page.getByTestId("content-upload-progress");
+  await expect(progress).toContainText("Files added", { timeout: 90_000 });
+  await expect(progress).toContainText("1 of 1 finished");
+  const session = await getJson(
+    request,
+    `${sessionsPath}/${encodeURIComponent(session_id)}`,
+    headers,
+  );
+  expect(session).toMatchObject({
+    status: "linked",
+    content_kind: "comic",
+    input_kind: "file",
+    upload: {
+      status: "ready",
+      content_kind: "comic",
+      format: fixture.format,
+      title: fixture.title,
+      item_id: expect.any(String),
+      source_item_id: expect.any(Number),
+      asset_id: expect.any(String),
+    },
+  });
+  await progress
+    .getByRole("button", { name: "Dismiss upload status", exact: true })
+    .click();
+  return session.upload;
+}
+
+async function refreshedItem(
+  page: Page,
+  evidence: ReturnType<typeof observe>,
+  since: number,
+  upload: ReadyComic,
+) {
+  const freshItems = () =>
+    evidence.catalogs
+      .slice(since)
+      .filter((read) => read.status === 200)
+      .flatMap((read) => read.items);
+  // No navigation, reload, explicit refresh or API-driven UI mutation between
+  // selection and these assertions. The still-mounted shelf must refresh itself.
+  await expect
+    .poll(() => freshItems().map((item) => item.id), {
+      timeout: 20_000,
+      message: "Ready upload must trigger a real mounted Comic catalog refresh",
+    })
+    .toContain(upload.item_id);
+  const item = freshItems().find((item) => item.id === upload.item_id)!;
+  expect(item).toMatchObject({ title: upload.title, page_count: 2 });
+  await expect(comicCard(page, item.title)).toBeVisible();
+  return item;
+}
+
+async function readComic(
+  page: Page,
+  request: APIRequestContext,
+  headers: Headers,
+  fixture: ComicFixture,
+  upload: ReadyComic,
+) {
+  const units = await getJson(
+    request,
+    `/api/content/units/comic/${encodeURIComponent(upload.item_id)}`,
+    headers,
+  );
+  expect(units.units).toHaveLength(1);
+  const sourceId = units.units[0].source_id;
+  expect(sourceId).toEqual(expect.any(String));
+  const [loaded, progress] = await Promise.all([
+    page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/api/content/bundle" &&
+        url.searchParams.get("source_id") === sourceId
+      );
+    }),
+    page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        response.request().method() === "GET" &&
+        url.pathname === "/api/content/progress" &&
+        url.searchParams.get("source_id") === sourceId
+      );
+    }),
+    comicCard(page, upload.title).click(),
+  ]);
+  expect(loaded.status()).toBe(200);
+  const bundle = (await loaded.json()) as ComicBundle;
+  expect(bundle.id).toBe(sourceId);
+  expect(bundle.metadata.document_revision).toMatch(/^sha256:[a-f0-9]{64}$/);
+  expect(bundle.metadata.page_count).toBe(2);
+  expect(bundle.metadata.page_refs.map((ref) => ref.index)).toEqual([0, 1]);
+  // A false progress denial intentionally retires the protected reader. Valid
+  // managed content must not depend on an archive in the old scanned library.
+  expect(progress.status()).toBe(200);
+  expect(progress.headers()["cache-control"]).toBe("no-store");
+  expect((await progress.json()).document_revision).toBe(
+    bundle.metadata.document_revision,
+  );
+  expect(new URL(page.url()).pathname).toBe(
+    `/comic/${encodeURIComponent(upload.item_id)}`,
+  );
+  for (const [index, dimensions] of fixture.pages.entries()) {
+    if (index)
+      await page
+        .getByRole("button", { name: "Next page", exact: true })
+        .click();
+    const label = `Page ${index + 1}/2`;
+    await expect(
+      page.getByRole("banner").getByText(label, { exact: true }),
+    ).toBeVisible();
+    const image = page.getByRole("img", { name: label, exact: true });
+    await expect(image).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          image.evaluate((element) => {
+            const img = element as HTMLImageElement;
+            return {
+              complete: img.complete,
+              width: img.naturalWidth,
+              height: img.naturalHeight,
+            };
+          }),
+        { timeout: 15_000 },
+      )
+      .toEqual({ complete: true, ...dimensions });
+    const imageUrl = new URL(
+      await image.evaluate(
+        (element) => (element as HTMLImageElement).currentSrc,
+      ),
+    );
+    expect(imageUrl.pathname).toBe("/api/content/asset");
+    expect(imageUrl.searchParams.get("source_id")).toBe(sourceId);
+    expect(imageUrl.searchParams.get("document_revision")).toBe(
+      bundle.metadata.document_revision,
+    );
+    expect(imageUrl.searchParams.get("path")).toBe(
+      bundle.metadata.page_refs[index].asset_path,
+    );
+  }
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Back", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/comic$/);
+  return bundle;
+}
+
+test("real Comic destination choice, shelf refresh, image reader and private withdrawal", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const fixtures = JSON.parse(
+    await readFile(path.join(root!, "comic-fixture.json"), "utf8"),
+  ) as ComicFixture[];
+  expect(fixtures.map((fixture) => fixture.format)).toEqual(["zip", "epub"]);
+  const aliceEvidence = observe(page);
+  const alice = await account(request, "alice");
+  await signIn(page, alice.credentials);
+  const peerContext = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+  });
+  const peer = await peerContext.newPage();
+  const bobEvidence = observe(peer);
+  const comics: QualifiedComic[] = [];
+  const accessChecks: Array<{
+    phase: string;
+    method: string;
+    status: number;
+    url: string;
+  }> = [];
+  const check = async (
+    phase: string,
+    method: "GET" | "HEAD",
+    url: string,
+    headers: Headers,
+    status: number,
+  ) => {
+    const response = await request.fetch(url, {
+      method,
+      headers,
+      timeout: 15_000,
+    });
+    accessChecks.push({ phase, method, status: response.status(), url });
+    expect(response.status(), `${phase} ${method} ${url}`).toBe(status);
+    return response;
+  };
+  try {
+    const aliceItems: Array<{
+      fixture: ComicFixture;
+      upload: ReadyComic;
+      catalog: CatalogItem;
+    }> = [];
+    for (const fixture of fixtures) {
+      await test.step(`Generic ${fixture.format} drag waits for explicit Comic confirmation`, async () => {
+        const beforeRequests = aliceEvidence.uploadRequests.length;
+        const beforeCatalogs = aliceEvidence.catalogs.length;
+        await dropFile(page, fixture);
+        const dialog = destinationDialog(page);
+        await expect(dialog).toBeVisible();
+        const confirm = dialog.getByRole("button", {
+          name: "Add",
+          exact: true,
+        });
+        await expect(confirm).toBeDisabled();
+        await expect(dialog.getByRole("radio")).toHaveCount(2);
+        await expect(
+          dialog.getByRole("radio", {
+            name: fixture.format === "zip" ? "Audiobooks" : "Books",
+            exact: true,
+          }),
+        ).toBeVisible();
+        expect(aliceEvidence.uploadRequests.slice(beforeRequests)).toEqual([]);
+        await dialog
+          .getByRole("radio", { name: "Comics", exact: true })
+          .check();
+        await expect(confirm).toBeEnabled();
+        await expect(page.getByTestId("content-upload-progress")).toHaveCount(
+          0,
+        );
+        expect(
+          aliceEvidence.uploadRequests.slice(beforeRequests),
+          "Even choosing a destination must not start an upload before Add confirms it",
+        ).toEqual([]);
+        const upload = await uploadReady(
+          page,
+          request,
+          alice.headers,
+          fixture,
+          () => confirm.click(),
+        );
+        await expect(dialog).toHaveCount(0);
+        const catalog = await refreshedItem(
+          page,
+          aliceEvidence,
+          beforeCatalogs,
+          upload,
+        );
+        aliceItems.push({ fixture, upload, catalog });
+      });
+    }
+
+    for (const item of aliceItems) {
+      await test.step(`Read both real ${item.fixture.format} image pages`, async () => {
+        const bundle = await readComic(
+          page,
+          request,
+          alice.headers,
+          item.fixture,
+          item.upload,
+        );
+        const identity = {
+          source_id: bundle.id,
+          document_revision: bundle.metadata.document_revision,
+        };
+        const bundleUrl = `/api/content/bundle?${new URLSearchParams(identity)}`;
+        const assets = bundle.metadata.page_refs.map((ref) => ({
+          url: `/api/content/asset?${new URLSearchParams({ ...identity, path: ref.asset_path })}`,
+          // Small display-page responses are no-store and need not have an ETag.
+          validator: "*",
+        }));
+        // The actual catalog supplies the cover path. Its prepared immutable
+        // derivative supports a real matching ETag/304, unlike display pages.
+        expect(item.catalog.thumbnail_url).toBeTruthy();
+        const cover = new URL(item.catalog.thumbnail_url, page.url());
+        expect(cover.origin).toBe(new URL(page.url()).origin);
+        expect(cover.pathname).toBe("/api/content/asset");
+        expect(cover.searchParams.get("source_id")).toBe(bundle.id);
+        cover.searchParams.set(
+          "document_revision",
+          bundle.metadata.document_revision,
+        );
+        const coverUrl = cover.pathname + cover.search;
+        const head = await check(
+          "Alice warm cover",
+          "HEAD",
+          coverUrl,
+          alice.headers,
+          200,
+        );
+        const validator = head.headers().etag;
+        expect(validator).toBeTruthy();
+        await check(
+          "Alice matching cover validator",
+          "GET",
+          coverUrl,
+          { ...alice.headers, "If-None-Match": validator },
+          304,
+        );
+        assets.push({ url: coverUrl, validator });
+        comics.push({ ...item, bundle, bundleUrl, assets });
+      });
+    }
+
+    const bob = await account(request, "bob");
+    await signIn(peer, bob.credentials);
+    for (const comic of comics) {
+      await check(
+        "Bob before independent upload",
+        "GET",
+        comic.bundleUrl,
+        bob.headers,
+        404,
+      );
+      for (const asset of comic.assets) {
+        await check(
+          "Bob before independent upload",
+          "GET",
+          asset.url,
+          bob.headers,
+          404,
+        );
+        await check(
+          "Bob before independent upload",
+          "HEAD",
+          asset.url,
+          bob.headers,
+          404,
+        );
+      }
+    }
+
+    for (const comic of comics) {
+      await test.step(`Comic shelf Add accepts overlapping ${comic.fixture.format} without a destination chooser`, async () => {
+        const beforeCatalogs = bobEvidence.catalogs.length;
+        const upload = await uploadReady(
+          peer,
+          request,
+          bob.headers,
+          comic.fixture,
+          async () => {
+            const picker = peer.waitForEvent("filechooser");
+            await peer
+              .getByRole("button", { name: "Add files", exact: true })
+              .click();
+            await (
+              await picker
+            ).setFiles(path.join(root!, comic.fixture.filename));
+            await expect(destinationDialog(peer)).toHaveCount(0);
+          },
+        );
+        await expect(destinationDialog(peer)).toHaveCount(0);
+        expect(upload).toMatchObject({
+          item_id: comic.upload.item_id,
+          source_item_id: comic.upload.source_item_id,
+          asset_id: comic.upload.asset_id,
+        });
+        await refreshedItem(peer, bobEvidence, beforeCatalogs, upload);
+        const bundle = await getJson(request, comic.bundleUrl, bob.headers);
+        expect(bundle.id).toBe(comic.bundle.id);
+        expect(bundle.metadata.document_revision).toBe(
+          comic.bundle.metadata.document_revision,
+        );
+      });
+    }
+
+    for (const comic of comics) {
+      await test.step(`API-only withdrawal of Alice's ${comic.fixture.format} leaves Bob readable`, async () => {
+        // Removal UI has not shipped: qualify the real account-scoped command,
+        // not a nonexistent UI or a synthetic local deletion/cache clear.
+        const removed = await request.delete(
+          `/api/content/library-entries/comic/${encodeURIComponent(comic.upload.item_id)}`,
+          { headers: alice.headers, timeout: 15_000 },
+        );
+        expect(removed.status()).toBe(200);
+        await check(
+          "Alice after withdrawal",
+          "GET",
+          comic.bundleUrl,
+          alice.headers,
+          404,
+        );
+        for (const asset of comic.assets) {
+          await check(
+            "Alice after withdrawal",
+            "HEAD",
+            asset.url,
+            alice.headers,
+            404,
+          );
+          await check(
+            "Alice conditional after withdrawal",
+            "GET",
+            asset.url,
+            { ...alice.headers, "If-None-Match": asset.validator },
+            404,
+          );
+          await check(
+            "Bob after Alice withdrawal",
+            "HEAD",
+            asset.url,
+            bob.headers,
+            200,
+          );
+          const readable = await check(
+            "Bob after Alice withdrawal",
+            "GET",
+            asset.url,
+            bob.headers,
+            200,
+          );
+          expect(readable.headers()["content-type"]).toMatch(/^image\//);
+          expect((await readable.body()).length).toBeGreaterThan(0);
+        }
+        const bundle = await readComic(
+          peer,
+          request,
+          bob.headers,
+          comic.fixture,
+          comic.upload,
+        );
+        expect(bundle.id).toBe(comic.bundle.id);
+        expect(bundle.metadata.document_revision).toBe(
+          comic.bundle.metadata.document_revision,
+        );
+      });
+    }
+    expect(aliceEvidence.ocrScans + bobEvidence.ocrScans).toBe(0);
+  } finally {
+    await peerContext.close();
+    // Owned synthetic evidence only; no credentials, authorization headers,
+    // browser traces, videos or screenshots. Survives a failing assertion.
+    await writeFile(
+      path.join(root!, "comic-browser-evidence.json"),
+      JSON.stringify(
+        { alice: aliceEvidence, bob: bobEvidence, comics, accessChecks },
+        null,
+        2,
+      ),
+    );
+  }
+});

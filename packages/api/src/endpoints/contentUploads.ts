@@ -33,15 +33,27 @@ export const AUDIOBOOK_CONTENT_UPLOAD_FORMATS = [
   "wav",
   "zip",
 ] as const;
+export const COMIC_CONTENT_UPLOAD_FORMATS = [
+  "cbz",
+  "cbr",
+  "zip",
+  "rar",
+  "epub",
+] as const;
 export const CONTENT_UPLOAD_FORMATS = [
-  ...READING_CONTENT_UPLOAD_FORMATS,
-  ...AUDIOBOOK_CONTENT_UPLOAD_FORMATS,
+  ...new Set([
+    ...READING_CONTENT_UPLOAD_FORMATS,
+    ...AUDIOBOOK_CONTENT_UPLOAD_FORMATS,
+    ...COMIC_CONTENT_UPLOAD_FORMATS,
+  ]),
 ] as const;
 
 export type ReadingContentUploadFormat =
   (typeof READING_CONTENT_UPLOAD_FORMATS)[number];
 export type AudiobookContentUploadFormat =
   (typeof AUDIOBOOK_CONTENT_UPLOAD_FORMATS)[number];
+export type ComicContentUploadFormat =
+  (typeof COMIC_CONTENT_UPLOAD_FORMATS)[number];
 export type ContentUploadFormat = (typeof CONTENT_UPLOAD_FORMATS)[number];
 export type ContentUpload = components["schemas"]["ContentUploadResponse"];
 export type ContentUploadStatus = ContentUpload["status"];
@@ -75,6 +87,9 @@ export const CONTENT_UPLOAD_MEDIA_TYPE_BY_FORMAT: Readonly<
   m4b: "audio/mp4",
   wav: "audio/wav",
   zip: "application/zip",
+  cbz: "application/vnd.comicbook+zip",
+  cbr: "application/vnd.comicbook-rar",
+  rar: "application/vnd.rar",
 });
 
 export const CONTENT_UPLOAD_MEDIA_TYPES = Object.freeze([
@@ -128,7 +143,7 @@ export interface ContentUploadSessionWaitOptions extends ContentUploadRequestOpt
 }
 
 export interface ContentUploadClassification {
-  contentKind: "reading" | "audiobook";
+  contentKind: ContentUploadKind;
   inputKind: "file" | "zip";
   format: ContentUploadFormat;
 }
@@ -292,23 +307,50 @@ export function getContentUploadFormatFromFilename(
   return CONTENT_UPLOAD_FORMATS.find((format) => format === extension) ?? null;
 }
 
-export function classifyContentUploadFilename(
+/** Valid destinations in legacy-default order; filename checks are not validation. */
+export function getContentUploadDestinations(
   filename: string,
-): ContentUploadClassification | null {
+): readonly ContentUploadKind[] {
   const format = getContentUploadFormatFromFilename(filename);
-  if (!format) return null;
+  if (!format) return [];
+  const destinations: ContentUploadKind[] = [];
+  if (
+    READING_CONTENT_UPLOAD_FORMATS.includes(
+      format as ReadingContentUploadFormat,
+    )
+  ) {
+    destinations.push("reading");
+  }
   if (
     AUDIOBOOK_CONTENT_UPLOAD_FORMATS.includes(
       format as AudiobookContentUploadFormat,
     )
   ) {
-    return {
-      contentKind: "audiobook",
-      inputKind: format === "zip" ? "zip" : "file",
-      format,
-    };
+    destinations.push("audiobook");
   }
-  return { contentKind: "reading", inputKind: "file", format };
+  if (
+    COMIC_CONTENT_UPLOAD_FORMATS.includes(format as ComicContentUploadFormat)
+  ) {
+    destinations.push("comic");
+  }
+  return destinations;
+}
+
+/** An incompatible explicit destination is rejected, never replaced by a default. */
+export function classifyContentUploadFilename(
+  filename: string,
+  destination?: ContentUploadKind,
+): ContentUploadClassification | null {
+  const format = getContentUploadFormatFromFilename(filename);
+  const destinations = getContentUploadDestinations(filename);
+  const contentKind = destination ?? destinations[0];
+  if (!format || !contentKind || !destinations.includes(contentKind))
+    return null;
+  return {
+    contentKind,
+    inputKind: contentKind === "audiobook" && format === "zip" ? "zip" : "file",
+    format,
+  };
 }
 
 export function isSupportedContentUploadFilename(filename: string): boolean {

@@ -1,4 +1,4 @@
-"""Owned real-app fixture for the managed audiobook browser journey.
+"""Owned real-app fixture shared by the managed audiobook and Comic journeys.
 
 Only the external ASR engine is substituted. Authentication, uploads, validation,
 publication, SQL, media, background jobs and request admission are production code.
@@ -14,7 +14,95 @@ import struct
 import sys
 import time
 import wave
-from zipfile import ZIP_STORED, ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
+
+from PIL import Image
+
+
+def _prepare_comic_fixtures(root: Path) -> None:
+    pages = [{"width": 96, "height": 144}, {"width": 112, "height": 160}]
+    images = []
+    for shape, color in zip(pages, [(30, 80, 140), (160, 70, 40)], strict=True):
+        output = io.BytesIO()
+        with Image.new("RGB", (shape["width"], shape["height"]), color) as image:
+            image.save(output, format="PNG")
+        images.append(output.getvalue())
+
+    zip_title = "Managed browser comic ZIP"
+    epub_title = "Managed browser comic EPUB"
+    zip_entries = {
+        "001.png": images[0],
+        "002.png": images[1],
+        "ComicInfo.xml": f"<ComicInfo><Title>{zip_title}</Title></ComicInfo>",
+    }
+    # Real image-page EPUB: stored mimetype first, namespaced package/container,
+    # navigation, manifest and two linear XHTML spine items. Image filenames run
+    # opposite to the spine so the browser also observes the parser's page order.
+    epub_entries = {
+        "mimetype": "application/epub+zip",
+        "META-INF/container.xml": """<?xml version="1.0" encoding="utf-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="EPUB/package.opf"
+    media-type="application/oebps-package+xml" /></rootfiles>
+</container>""",
+        "EPUB/package.opf": f"""<?xml version="1.0" encoding="utf-8"?>
+<package version="3.0" xmlns="http://www.idpf.org/2007/opf"
+  unique-identifier="book-id" prefix="rendition: http://www.idpf.org/vocab/rendition/#">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="book-id">urn:managed-browser:comic-epub</dc:identifier>
+    <dc:title>{epub_title}</dc:title>
+    <dc:language>en</dc:language>
+    <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
+    <meta property="rendition:layout">pre-paginated</meta>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />
+    <item id="p1" href="text/page1.xhtml" media-type="application/xhtml+xml" />
+    <item id="p2" href="text/page2.xhtml" media-type="application/xhtml+xml" />
+    <item id="i1" href="images/002.png" media-type="image/png" properties="cover-image" />
+    <item id="i2" href="images/001.png" media-type="image/png" />
+  </manifest>
+  <spine><itemref idref="p1" /><itemref idref="p2" /></spine>
+</package>""",
+        "EPUB/nav.xhtml": """<html xmlns="http://www.w3.org/1999/xhtml"
+  xmlns:epub="http://www.idpf.org/2007/ops">
+  <head><title>Contents</title></head><body><nav epub:type="toc"><ol>
+    <li><a href="text/page1.xhtml">Page 1</a></li>
+    <li><a href="text/page2.xhtml">Page 2</a></li>
+  </ol></nav></body>
+</html>""",
+    }
+    for number, (shape, image) in enumerate(zip(pages, images, strict=True), start=1):
+        image_name = f"{3 - number:03d}.png"
+        epub_entries[f"EPUB/text/page{number}.xhtml"] = f"""<html
+  xmlns="http://www.w3.org/1999/xhtml"><head><title>Page {number}</title>
+  <meta name="viewport" content="width={shape["width"]}, height={shape["height"]}" />
+  </head><body><img src="../images/{image_name}" alt="Page {number}" /></body>
+</html>"""
+        epub_entries[f"EPUB/images/{image_name}"] = image
+
+    fixtures = []
+    for format_name, title, entries in (
+        ("zip", zip_title, zip_entries),
+        ("epub", epub_title, epub_entries),
+    ):
+        filename = f"managed-comic.{format_name}"
+        with ZipFile(root / filename, "x") as archive:
+            for name, payload in entries.items():
+                # Fixed metadata makes the complete archive byte-identical across
+                # fixture runs, not only across Alice/Bob's independent uploads.
+                entry = ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+                entry.compress_type = ZIP_STORED if name == "mimetype" else ZIP_DEFLATED
+                archive.writestr(entry, payload)
+        fixtures.append(
+            {
+                "filename": filename,
+                "title": title,
+                "format": format_name,
+                "pages": pages,
+            }
+        )
+    (root / "comic-fixture.json").write_text(json.dumps(fixtures), encoding="utf-8")
 
 
 def prepare_fixture(root: Path) -> dict:
@@ -39,6 +127,7 @@ def prepare_fixture(root: Path) -> dict:
         "audio_sha256": tracks,
     }
     (root / "fixture.json").write_text(json.dumps(expected), encoding="utf-8")
+    _prepare_comic_fixtures(root)
     return expected
 
 

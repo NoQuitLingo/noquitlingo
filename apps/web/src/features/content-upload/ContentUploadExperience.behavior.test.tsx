@@ -4,10 +4,17 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ContentUpload, ContentUploadWaitOptions } from "@lumoralingo/api";
+import { authService } from "@lumoralingo/api";
+import type {
+  ContentUpload,
+  ContentUploadKind,
+  ContentUploadSession,
+  ContentUploadWaitOptions,
+} from "@lumoralingo/api";
 import type {
   ContentUploadQueueExecutionOptions,
   ContentUploadQueueExecutor,
@@ -37,6 +44,7 @@ import type { WebContentUploadSource } from "../../api/contentUploads";
 import {
   WebContentUploadPickerButton,
   WebContentUploadProvider,
+  useWebContentUploads,
 } from "./ContentUploadExperience";
 
 type Deferred<T> = {
@@ -101,6 +109,23 @@ function renderExperience(
   );
 }
 
+function ShelfPicker({ destination }: { destination: ContentUploadKind }) {
+  const { openFilePicker } = useWebContentUploads();
+  return (
+    <button onClick={() => openFilePicker(destination)}>
+      Select from shelf
+    </button>
+  );
+}
+
+function confirmBooksDestination() {
+  const dialog = screen.getByRole("dialog", { name: "Choose a library" });
+  for (const radio of within(dialog).getAllByRole("radio", { name: "Books" })) {
+    fireEvent.click(radio);
+  }
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+}
+
 describe("Web content upload experience", () => {
   beforeEach(() => {
     contentUploadAdapterMocks.cancelSession.mockReset();
@@ -142,6 +167,8 @@ describe("Web content upload experience", () => {
     ];
 
     fireEvent(window, fileDragEvent("drop", files));
+    expect(contentUploadAdapterMocks.uploadAndWait).not.toHaveBeenCalled();
+    confirmBooksDestination();
 
     await waitFor(() =>
       expect(contentUploadAdapterMocks.uploadAndWait).toHaveBeenCalledTimes(1),
@@ -166,7 +193,7 @@ describe("Web content upload experience", () => {
     await waitFor(() =>
       expect(
         contentUploadAdapterMocks.notifyBatchCompleted,
-      ).toHaveBeenCalledExactlyOnceWith(),
+      ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1"),
     );
   });
 
@@ -199,6 +226,8 @@ describe("Web content upload experience", () => {
     fireEvent(window, fileDragEvent("drop", [file]));
 
     expect(screen.queryByTestId("content-upload-drop-overlay")).toBeNull();
+    expect(executor).not.toHaveBeenCalled();
+    confirmBooksDestination();
     expect(executor).toHaveBeenCalledWith(file, expect.any(Object));
     expect(screen.getByTestId("content-upload-progress")).toHaveTextContent(
       "Uploading",
@@ -258,47 +287,47 @@ describe("Web content upload experience", () => {
     await screen.findByText("Files added");
   });
 
-  it("pauses and resumes an active audiobook transfer", async () => {
-    const user = userEvent.setup();
-    const resumedRequest = deferred<ContentUpload>();
-    let attempt = 0;
-    const executor: ContentUploadQueueExecutor<WebContentUploadSource> = vi.fn(
-      (_source, options) => {
-        attempt += 1;
-        options.onPhase?.("uploading");
-        if (attempt > 1) return resumedRequest.promise;
-        return new Promise<ContentUpload>((_resolve, reject) => {
-          options.signal?.addEventListener(
-            "abort",
-            () => reject(new DOMException("Paused", "AbortError")),
-            { once: true },
-          );
+  it.each([
+    { kind: "audiobook", name: "chapter.m4b", format: "m4b" },
+    { kind: "comic", name: "pages.cbz", format: "cbz" },
+  ] as const)(
+    "pauses and resumes an active $kind transfer",
+    async ({ kind, name, format }) => {
+      const user = userEvent.setup();
+      const resumedRequest = deferred<ContentUpload>();
+      let attempt = 0;
+      const executor: ContentUploadQueueExecutor<WebContentUploadSource> =
+        vi.fn((_source, options) => {
+          attempt += 1;
+          options.onPhase?.("uploading");
+          if (attempt > 1) return resumedRequest.promise;
+          return new Promise<ContentUpload>((_resolve, reject) => {
+            options.signal?.addEventListener(
+              "abort",
+              () => reject(new DOMException("Paused", "AbortError")),
+              { once: true },
+            );
+          });
         });
-      },
-    );
-    renderExperience(executor);
+      renderExperience(executor);
 
-    fireEvent(
-      window,
-      fileDragEvent("drop", [
-        new File(["audio"], "chapter.m4b", { type: "audio/mp4" }),
-      ]),
-    );
+      fireEvent(window, fileDragEvent("drop", [new File(["source"], name)]));
 
-    await user.click(await screen.findByRole("button", { name: "Pause" }));
-    expect(await screen.findByText(/Paused · 0%/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Resume" }));
-    await waitFor(() => expect(executor).toHaveBeenCalledTimes(2));
+      await user.click(await screen.findByRole("button", { name: "Pause" }));
+      expect(await screen.findByText(/Paused · 0%/)).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Resume" }));
+      await waitFor(() => expect(executor).toHaveBeenCalledTimes(2));
 
-    resumedRequest.resolve(
-      upload("ready", {
-        content_kind: "audiobook",
-        format: "m4b",
-        original_filename: "chapter.m4b",
-      }),
-    );
-    await screen.findByText("Files added");
-  });
+      resumedRequest.resolve(
+        upload("ready", {
+          content_kind: kind,
+          format,
+          original_filename: name,
+        }),
+      );
+      await screen.findByText("Files added");
+    },
+  );
 
   it("keeps one compact current-file status and closes only after completion", async () => {
     const user = userEvent.setup();
@@ -341,6 +370,7 @@ describe("Web content upload experience", () => {
     });
 
     fireEvent(window, fileDragEvent("drop", [first, second]));
+    confirmBooksDestination();
 
     expect(screen.getByText("first.epub")).toBeVisible();
     expect(screen.queryByText("second.pdf")).toBeNull();
@@ -357,6 +387,227 @@ describe("Web content upload experience", () => {
       expect(screen.getByTestId("content-upload-progress")).toHaveTextContent(
         "Files added",
       ),
+    );
+  });
+
+  it("requires an explicit destination for each ambiguous file before enqueueing", async () => {
+    const user = userEvent.setup();
+    const executor = vi.fn(async (_source: WebContentUploadSource) =>
+      upload("ready"),
+    );
+    renderExperience(executor);
+    const book = new File(["book"], "ambiguous.epub");
+    const comic = new File(["pages"], "ambiguous.zip");
+    fireEvent(window, fileDragEvent("drop", [book, comic]));
+    const dialog = screen.getByRole("dialog", { name: "Choose a library" });
+    expect(within(dialog).getByRole("button", { name: "Add" })).toBeDisabled();
+    expect(executor).not.toHaveBeenCalled();
+    await user.click(
+      within(screen.getByRole("group", { name: "ambiguous.epub" })).getByRole(
+        "radio",
+        { name: "Books" },
+      ),
+    );
+    await user.click(
+      within(screen.getByRole("group", { name: "ambiguous.zip" })).getByRole(
+        "radio",
+        { name: "Comics" },
+      ),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(executor).toHaveBeenCalledTimes(2));
+    expect(executor.mock.calls[0]?.[0]).toBe(book);
+    expect(executor.mock.calls[1]?.[0]).toMatchObject({
+      contentKind: "comic",
+      inputKind: "file",
+      file: comic,
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("cancels an ambiguous selection without uploading any file", async () => {
+    const executor = vi.fn(async () => upload("ready"));
+    renderExperience(executor);
+    fireEvent(
+      window,
+      fileDragEvent("drop", [new File(["book"], "private.epub")]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(executor).not.toHaveBeenCalled();
+  });
+
+  it("retires pending destination choices across account A to B to A", () => {
+    const executor = vi.fn(async () => upload("ready"));
+    const view = renderExperience(executor);
+    fireEvent(
+      window,
+      fileDragEvent("drop", [new File(["book"], "private.epub")]),
+    );
+    expect(screen.getByRole("dialog")).toBeVisible();
+    for (const scopeKey of [
+      "https://api.test::account-2",
+      "https://api.test::account-1",
+    ]) {
+      view.rerender(
+        <WebContentUploadProvider
+          enabled
+          scopeKey={scopeKey}
+          executor={executor}
+        >
+          <main>Library</main>
+        </WebContentUploadProvider>,
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
+    expect(executor).not.toHaveBeenCalled();
+  });
+
+  it.each(["epub", "zip"])(
+    "uses the Comic shelf destination for an ambiguous .%s picker file",
+    async (extension) => {
+      const executor = vi.fn(
+        (_source: WebContentUploadSource) =>
+          new Promise<ContentUpload>(() => undefined),
+      );
+      render(
+        <WebContentUploadProvider
+          enabled
+          scopeKey="account-a"
+          executor={executor}
+        >
+          <ShelfPicker destination="comic" />
+        </WebContentUploadProvider>,
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Select from shelf" }),
+      );
+      const file = new File(["pages"], `comic.${extension}`);
+      fireEvent.change(screen.getByTestId("content-upload-input"), {
+        target: { files: [file] },
+      });
+      await waitFor(() => expect(executor).toHaveBeenCalledOnce());
+      expect(executor.mock.calls[0]?.[0]).toMatchObject({
+        contentKind: "comic",
+        inputKind: "file",
+        file,
+      });
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
+
+  it("suppresses completion notifications after auth retirement before a render", async () => {
+    let epoch = 0;
+    const guard = vi
+      .spyOn(authService, "captureRuntimeGuard")
+      .mockImplementation(() => {
+        const captured = epoch;
+        return () => captured === epoch;
+      });
+    try {
+      const request = deferred<ContentUpload>();
+      renderExperience(() => request.promise);
+      fireEvent(
+        window,
+        fileDragEvent("drop", [new File(["pages"], "pages.cbz")]),
+      );
+      epoch++;
+      request.resolve(
+        upload("ready", { content_kind: "comic", format: "cbz" }),
+      );
+      await screen.findByText("Files added");
+      expect(
+        contentUploadAdapterMocks.notifyBatchCompleted,
+      ).not.toHaveBeenCalled();
+    } finally {
+      guard.mockRestore();
+    }
+  });
+
+  it("ignores a retired picker after account A to B to A", () => {
+    const executor = vi.fn(() => new Promise<ContentUpload>(() => undefined));
+    const view = render(
+      <WebContentUploadProvider
+        enabled
+        scopeKey="account-a"
+        executor={executor}
+      >
+        <ShelfPicker destination="comic" />
+      </WebContentUploadProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Select from shelf" }));
+    for (const scopeKey of ["account-b", "account-a"])
+      view.rerender(
+        <WebContentUploadProvider
+          enabled
+          scopeKey={scopeKey}
+          executor={executor}
+        >
+          <ShelfPicker destination="comic" />
+        </WebContentUploadProvider>,
+      );
+    fireEvent.change(screen.getByTestId("content-upload-input"), {
+      target: { files: [new File(["pages"], "private.cbz")] },
+    });
+    expect(executor).not.toHaveBeenCalled();
+  });
+
+  it("restores a Comic session, preserves its destination on reselect, and refreshes its own batch", async () => {
+    const session: ContentUploadSession = {
+      session_id: "comic-session",
+      content_kind: "comic",
+      input_kind: "file",
+      name: "comic.zip",
+      status: "receiving",
+      total_size_bytes: 5,
+      received_size_bytes: 2,
+      file_count: 1,
+      files: [
+        {
+          file_id: "comic-file",
+          ordinal: 0,
+          relative_path: "comic.zip",
+          size_bytes: 5,
+          received_size_bytes: 2,
+        },
+      ],
+      max_chunk_bytes: 2,
+      expires_at: "2026-10-01T00:00:00Z",
+      upload: null,
+      error: null,
+      created_at: "2026-09-29T00:00:00Z",
+      updated_at: "2026-09-29T00:00:00Z",
+    };
+    contentUploadAdapterMocks.listSessions.mockResolvedValue({
+      items: [session],
+    });
+    const request = deferred<ContentUpload>();
+    const executor = vi.fn(
+      (
+        _source: WebContentUploadSource,
+        _options: ContentUploadQueueExecutionOptions,
+      ) => request.promise,
+    );
+    renderExperience(executor);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Select files" }),
+    );
+    const file = new File(["pages"], "comic.zip");
+    fireEvent.change(screen.getByTestId("content-upload-input"), {
+      target: { files: [file] },
+    });
+    await waitFor(() => expect(executor).toHaveBeenCalledOnce());
+    expect(executor.mock.calls[0]?.[0]).toMatchObject({
+      contentKind: "comic",
+      inputKind: "file",
+      file,
+    });
+    expect(executor.mock.calls[0]?.[1]).toMatchObject({ session });
+    request.resolve(upload("ready", { content_kind: "comic", format: "zip" }));
+    await waitFor(() =>
+      expect(
+        contentUploadAdapterMocks.notifyBatchCompleted,
+      ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1"),
     );
   });
 

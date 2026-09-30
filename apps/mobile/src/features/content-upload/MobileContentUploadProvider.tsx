@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -10,10 +11,18 @@ import {
   type ReactNode,
 } from "react";
 import * as DocumentPicker from "expo-document-picker";
+import {
+  authService,
+  getContentUploadDestinations,
+  type ContentUploadKind,
+} from "@lumoralingo/api";
+import { MobileContentUploadDestinationSheet } from "./MobileContentUploadDestinationSheet";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useAuthStore } from "@lumoralingo/store";
 import {
   ContentUploadQueue,
+  useContentUploadSelection,
+  type SelectedContentUpload,
   type ContentUploadQueueExecutor,
   type ContentUploadQueueSnapshot,
 } from "@lumoralingo/shared";
@@ -22,7 +31,6 @@ import {
   cancelContentUploadSession,
   createMobileContentUploadSource,
   getMobileContentUploadPickerOptions,
-  isSupportedContentUploadFilename,
   listActiveContentUploadSessions,
   notifyContentUploadBatchCompleted,
   uploadMobileContentSourceAndWait,
@@ -43,8 +51,9 @@ export type AddMobileContentUploadAssetsResult = {
 interface MobileContentUploadActions {
   addAssets: (
     assets: readonly MobileContentUploadAsset[],
+    destination?: ContentUploadKind,
   ) => AddMobileContentUploadAssetsResult;
-  chooseFiles: () => Promise<void>;
+  chooseFiles: (destination?: ContentUploadKind) => Promise<void>;
   pause: (id: string) => boolean;
   resume: (id: string) => boolean;
   cancel: (id: string) => Promise<boolean>;
@@ -73,20 +82,39 @@ export function MobileContentUploadProvider({
   executor = uploadMobileContentSourceAndWait,
 }: MobileContentUploadProviderProps) {
   const scopeKey = useAuthStore((state) => state.sessionScope);
-  const batchScopeRef = useRef<string | null>(null);
-  const reselectTargetRef = useRef<string | null>(null);
-  const previousScopeRef = useRef(scopeKey);
+  const owner = useMemo(() => {
+    const isRuntimeCurrent = authService.captureRuntimeGuard();
+    return {
+      scopeKey,
+      isCurrent: () =>
+        Boolean(scopeKey) &&
+        useAuthStore.getState().sessionScope === scopeKey &&
+        isRuntimeCurrent(),
+    };
+  }, [scopeKey]);
+  const currentOwnerRef = useRef<typeof owner | null>(null);
+  const batchOwnerRef = useRef<typeof owner | null>(null);
+  const pickerRef = useRef<object | null>(null);
   const reportedFailuresRef = useRef(new Set<string>());
+  const isCurrent = useCallback(
+    () => currentOwnerRef.current === owner && owner.isCurrent(),
+    [owner],
+  );
   const [queue] = useState(
     () =>
       new ContentUploadQueue(executor, {
         cancelSession: (session, options) =>
           cancelContentUploadSession(session, options),
         onBatchSettled: ({ readyCount }) => {
-          const completedScope = batchScopeRef.current;
-          batchScopeRef.current = null;
-          if (readyCount > 0) {
-            notifyContentUploadBatchCompleted(completedScope);
+          const completedOwner = batchOwnerRef.current;
+          batchOwnerRef.current = null;
+          if (
+            readyCount > 0 &&
+            completedOwner &&
+            currentOwnerRef.current === completedOwner &&
+            completedOwner.isCurrent()
+          ) {
+            notifyContentUploadBatchCompleted(completedOwner.scopeKey);
           }
         },
       }),
@@ -97,25 +125,19 @@ export function MobileContentUploadProvider({
     queue.getSnapshot,
   );
 
-  useEffect(() => {
-    if (previousScopeRef.current === scopeKey) return;
-    previousScopeRef.current = scopeKey;
-    batchScopeRef.current = null;
-    reselectTargetRef.current = null;
-    reportedFailuresRef.current.clear();
-    queue.reset();
-  }, [queue, scopeKey]);
+  useLayoutEffect(() => {
+    currentOwnerRef.current = owner;
+    return () => {
+      currentOwnerRef.current = null;
+      batchOwnerRef.current = null;
+      pickerRef.current = null;
+      reportedFailuresRef.current.clear();
+      queue.reset();
+    };
+  }, [owner, queue]);
 
   useEffect(() => {
-    if (scopeKey) return;
-    batchScopeRef.current = null;
-    reselectTargetRef.current = null;
-    reportedFailuresRef.current.clear();
-    queue.reset();
-  }, [queue, scopeKey]);
-
-  useEffect(() => {
-    if (!scopeKey) return;
+    if (!isCurrent()) return;
     const controller = new AbortController();
     void listActiveContentUploadSessions({
       active: true,
@@ -123,28 +145,22 @@ export function MobileContentUploadProvider({
       signal: controller.signal,
     })
       .then((result) => {
-        if (controller.signal.aborted) return;
-        batchScopeRef.current ??= scopeKey;
+        if (controller.signal.aborted || !isCurrent()) return;
+        if (result.items.length > 0) batchOwnerRef.current ??= owner;
         queue.reattach(result.items);
       })
       .catch((error) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || !isCurrent()) return;
         reportMobileActionFailure(error, {
           operation: "content_upload.session.restore",
           severity: "warning",
         });
       });
     return () => controller.abort();
-  }, [queue, scopeKey]);
-
-  useEffect(
-    () => () => {
-      queue.reset();
-    },
-    [queue],
-  );
+  }, [isCurrent, owner, queue]);
 
   useEffect(() => {
+    if (!isCurrent() || snapshot !== queue.getSnapshot()) return;
     for (const item of snapshot.items) {
       if (item.phase !== "failed" || !item.failure) continue;
       const reportKey = `${item.id}:${item.attempt}`;
@@ -155,104 +171,153 @@ export function MobileContentUploadProvider({
       });
     }
     if (snapshot.totalCount === 0) reportedFailuresRef.current.clear();
-  }, [snapshot]);
+  }, [isCurrent, queue, snapshot]);
 
-  const addAssets = useCallback(
-    (
-      assets: readonly MobileContentUploadAsset[],
-    ): AddMobileContentUploadAssetsResult => {
-      if (!scopeKey) return { accepted: 0, rejected: assets.length };
-      const accepted = assets.filter((asset) =>
-        isSupportedContentUploadFilename(asset.name),
+  const enqueueSelected = useCallback(
+    (sources: readonly SelectedContentUpload<MobileContentUploadAsset>[]) => {
+      if (!isCurrent()) return;
+      batchOwnerRef.current ??= owner;
+      queue.enqueue(
+        sources.map(({ source, destination }) =>
+          createMobileContentUploadSource(source, destination),
+        ),
       );
-      const rejected = assets.length - accepted.length;
-      if (accepted.length > 0) {
-        batchScopeRef.current ??= scopeKey;
-        queue.enqueue(accepted.map(createMobileContentUploadSource));
-      }
-      return { accepted: accepted.length, rejected };
     },
-    [queue, scopeKey],
+    [isCurrent, owner, queue],
   );
+  const selection = useContentUploadSelection<MobileContentUploadAsset>({
+    scopeKey,
+    onConfirmed: enqueueSelected,
+  });
+  const addAssets = selection.actions.request;
 
-  const chooseFiles = useCallback(async () => {
-    const targetId = reselectTargetRef.current;
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        ...getMobileContentUploadPickerOptions(),
-        multiple: targetId ? false : true,
-      });
-      if (result.canceled) return;
-      if (targetId) {
-        const selected = result.assets[0];
-        if (selected) {
-          queue.reselect(targetId, createMobileContentUploadSource(selected));
+  const pickFiles = useCallback(
+    async (destination?: ContentUploadKind, targetId?: string) => {
+      if (!isCurrent()) return;
+      const target = targetId
+        ? queue.getSnapshot().items.find((item) => item.id === targetId)
+        : null;
+      if (targetId && target?.phase !== "reselect") return;
+      const selectedDestination = target?.contentKind ?? destination;
+      // Each native picker owns its target and completion. An older picker can
+      // neither publish nor clear a replacement, even after A -> B -> A.
+      const picker = {};
+      pickerRef.current = picker;
+      const ownsPicker = () => pickerRef.current === picker && isCurrent();
+      try {
+        const result = await DocumentPicker.getDocumentAsync({
+          ...getMobileContentUploadPickerOptions(),
+          multiple: targetId ? false : true,
+        });
+        if (result.canceled || !ownsPicker()) return;
+        if (targetId) {
+          const selected = result.assets[0];
+          if (
+            selected &&
+            selectedDestination &&
+            getContentUploadDestinations(selected.name).includes(
+              selectedDestination,
+            )
+          ) {
+            queue.reselect(
+              targetId,
+              createMobileContentUploadSource(selected, selectedDestination),
+            );
+          } else if (selected) {
+            showNativeNotice({
+              message: describeMessage(
+                "sources:uploads.destination.unsupported",
+              ),
+              tone: "warning",
+              placement: "bottom",
+              durationMs: 5000,
+              dedupeKey: "content-upload-unsupported-selection",
+            });
+          }
+          return;
         }
-        return;
-      }
-      const selection = addAssets(result.assets);
-      if (selection.rejected > 0) {
+        const added = addAssets(result.assets, selectedDestination);
+        if (added.rejected > 0) {
+          showNativeNotice({
+            message: describeMessage("sources:uploads.destination.unsupported"),
+            tone: "warning",
+            placement: "bottom",
+            durationMs: 5000,
+            dedupeKey: "content-upload-unsupported-selection",
+          });
+        }
+      } catch (error) {
+        if (!ownsPicker()) return;
+        const feedback = getMobileActionFailureFeedback(
+          error,
+          {
+            titleDescriptor: describeMessage("sources:uploads.errors.title"),
+            messageDescriptor: describeMessage(
+              "sources:uploads.errors.defaultMessage",
+            ),
+          },
+          { operation: "content_upload.file.select" },
+        );
         showNativeNotice({
-          message: describeMessage("sources:uploads.selection.unsupported"),
+          title: feedback.titleDescriptor,
+          message: feedback.messageDescriptor,
           tone: "warning",
           placement: "bottom",
           durationMs: 5000,
-          dedupeKey: "content-upload-unsupported-selection",
+          dedupeKey: "content-upload-selection-failed",
         });
+      } finally {
+        if (pickerRef.current === picker) pickerRef.current = null;
       }
-    } catch (error) {
-      const feedback = getMobileActionFailureFeedback(
-        error,
-        {
-          titleDescriptor: describeMessage("sources:uploads.errors.title"),
-          messageDescriptor: describeMessage(
-            "sources:uploads.errors.defaultMessage",
-          ),
-        },
-        { operation: "content_upload.file.select" },
-      );
-      showNativeNotice({
-        title: feedback.titleDescriptor,
-        message: feedback.messageDescriptor,
-        tone: "warning",
-        placement: "bottom",
-        durationMs: 5000,
-        dedupeKey: "content-upload-selection-failed",
-      });
-    } finally {
-      reselectTargetRef.current = null;
-    }
-  }, [addAssets, queue]);
+    },
+    [addAssets, isCurrent, queue],
+  );
 
-  const pause = useCallback((id: string) => queue.pause(id), [queue]);
-  const resume = useCallback((id: string) => queue.resume(id), [queue]);
-  const cancel = useCallback((id: string) => queue.cancel(id), [queue]);
+  const chooseFiles = useCallback(
+    (destination?: ContentUploadKind) => pickFiles(destination),
+    [pickFiles],
+  );
+  const pause = useCallback(
+    (id: string) => isCurrent() && queue.pause(id),
+    [isCurrent, queue],
+  );
+  const resume = useCallback(
+    (id: string) => isCurrent() && queue.resume(id),
+    [isCurrent, queue],
+  );
+  const cancel = useCallback(
+    (id: string) => (isCurrent() ? queue.cancel(id) : Promise.resolve(false)),
+    [isCurrent, queue],
+  );
   const reselect = useCallback(
     (id: string) => {
-      reselectTargetRef.current = id;
-      void chooseFiles();
+      void pickFiles(undefined, id);
     },
-    [chooseFiles],
+    [pickFiles],
   );
 
   const retry = useCallback(
     (id: string) => {
-      const previousBatchScope = batchScopeRef.current;
-      batchScopeRef.current = scopeKey;
+      if (!isCurrent()) return false;
+      const previousBatchOwner = batchOwnerRef.current;
+      batchOwnerRef.current = owner;
       const retried = queue.retry(id);
-      if (!retried) batchScopeRef.current = previousBatchScope;
+      if (!retried) batchOwnerRef.current = previousBatchOwner;
       return retried;
     },
-    [queue, scopeKey],
+    [isCurrent, owner, queue],
   );
   const retryAll = useCallback(() => {
-    const previousBatchScope = batchScopeRef.current;
-    batchScopeRef.current = scopeKey;
+    if (!isCurrent()) return 0;
+    const previousBatchOwner = batchOwnerRef.current;
+    batchOwnerRef.current = owner;
     const retried = queue.retryAll();
-    if (retried === 0) batchScopeRef.current = previousBatchScope;
+    if (retried === 0) batchOwnerRef.current = previousBatchOwner;
     return retried;
-  }, [queue, scopeKey]);
-  const clearSettled = useCallback(() => queue.clearSettled(), [queue]);
+  }, [isCurrent, owner, queue]);
+  const clearSettled = useCallback(() => {
+    if (isCurrent()) queue.clearSettled();
+  }, [isCurrent, queue]);
   const actions = useMemo<MobileContentUploadActions>(
     () => ({
       addAssets,
@@ -282,6 +347,15 @@ export function MobileContentUploadProvider({
     <MobileContentUploadActionsContext.Provider value={actions}>
       <MobileContentUploadSnapshotContext.Provider value={snapshot}>
         {children}
+        {selection.data.choices.length > 0 ? (
+          <MobileContentUploadDestinationSheet
+            choices={selection.data.choices}
+            canConfirm={selection.data.canConfirm}
+            onChoose={selection.actions.choose}
+            onConfirm={selection.actions.confirm}
+            onCancel={selection.actions.cancel}
+          />
+        ) : null}
       </MobileContentUploadSnapshotContext.Provider>
     </MobileContentUploadActionsContext.Provider>
   );

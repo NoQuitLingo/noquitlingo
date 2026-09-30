@@ -1,4 +1,4 @@
-import type { ContentUploadSession } from "@lumoralingo/api";
+import { authService, type ContentUploadSession } from "@lumoralingo/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -40,12 +40,14 @@ vi.mock("@lumoralingo/api", async (importOriginal) => {
 import {
   createWebAudiobookFolderSource,
   createWebContentUploadFormData,
+  createWebContentUploadSource,
   getContentUpload,
   listContentUploads,
   uploadLearningContentFile,
   uploadLearningContentFileAndWait,
   uploadWebContentSourceAndWait,
   waitForTerminalContentUpload,
+  type WebContentUploadSource,
 } from "./contentUploads";
 
 const accepted = {
@@ -69,8 +71,8 @@ const audiobookReady = {
 };
 
 function uploadSession(
-  overrides: Record<string, unknown> = {},
-): Record<string, unknown> {
+  overrides: Partial<ContentUploadSession> = {},
+): ContentUploadSession {
   return {
     session_id: "session-1",
     content_kind: "audiobook",
@@ -99,9 +101,49 @@ function uploadSession(
   };
 }
 
+function comicSession(
+  name: string,
+  overrides: Partial<ContentUploadSession> = {},
+): ContentUploadSession {
+  return uploadSession({
+    content_kind: "comic",
+    name,
+    files: [
+      {
+        file_id: "file-1",
+        ordinal: 0,
+        relative_path: name,
+        size_bytes: 6,
+        received_size_bytes: 0,
+      },
+    ],
+    ...overrides,
+  });
+}
+
+function mockChunks(): void {
+  mocks.sessionAppendChunk.mockImplementation(
+    async ({ offset, body }: { offset: number; body: Blob }) => ({
+      file_id: "file-1",
+      received_size_bytes: offset + body.size,
+      session_received_size_bytes: offset + body.size,
+      session_total_size_bytes: 6,
+    }),
+  );
+}
+
+function expectNoWrites(): void {
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(mocks.sessionCreate).not.toHaveBeenCalled();
+  expect(mocks.sessionAppendChunk).not.toHaveBeenCalled();
+  expect(mocks.sessionComplete).not.toHaveBeenCalled();
+}
+
 describe("Web/Desktop content upload adapter", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.resetAllMocks();
+    vi.spyOn(authService, "captureRuntimeGuard").mockReturnValue(() => true);
   });
 
   it("preserves the browser File bytes and original filename in one multipart field", async () => {
@@ -199,6 +241,7 @@ describe("Web/Desktop content upload adapter", () => {
         session_total_size_bytes: 6,
       }),
     );
+    mocks.sessionGet.mockResolvedValue(receiving);
     mocks.sessionComplete.mockResolvedValue(finalizing);
     mocks.sessionWaitForTerminal.mockResolvedValue(linked);
 
@@ -300,6 +343,311 @@ describe("Web/Desktop content upload adapter", () => {
       { signal: undefined },
     );
   });
+
+  it("retains EPUB/ZIP defaults and accepts explicit overlapping destinations", () => {
+    const epub = new File(["abcdef"], "book.epub");
+    const zip = new File(["abcdef"], "book.zip");
+    expect(createWebContentUploadSource(epub)).toBe(epub);
+    expect(createWebContentUploadSource(epub, "reading")).toBe(epub);
+    expect(createWebContentUploadSource(zip)).toMatchObject({
+      contentKind: "audiobook",
+      inputKind: "zip",
+    });
+    expect(createWebContentUploadSource(zip, "audiobook")).toMatchObject({
+      contentKind: "audiobook",
+      inputKind: "zip",
+    });
+    for (const file of [epub, zip]) {
+      expect(createWebContentUploadSource(file, "comic")).toEqual({
+        name: file.name,
+        file,
+        totalSizeBytes: 6,
+        contentKind: "comic",
+        inputKind: "file",
+      });
+    }
+    for (const extension of ["cbz", "cbr", "rar"]) {
+      expect(
+        createWebContentUploadSource(new File(["abcdef"], `book.${extension}`)),
+      ).toMatchObject({ contentKind: "comic", inputKind: "file" });
+    }
+  });
+
+  it.each([
+    ["book.epub", "audiobook"],
+    ["book.zip", "reading"],
+    ["book.pdf", "comic"],
+    ["book.7z", "comic"],
+    ["book.mp3", "comic"],
+    ["book.cbz", "reading"],
+    ["book.cbr", "audiobook"],
+  ] as const)(
+    "rejects %s for %s rather than rerouting",
+    (name, destination) => {
+      expect(() =>
+        createWebContentUploadSource(new File(["abcdef"], name), destination),
+      ).toThrow(
+        expect.objectContaining({
+          code: "content_upload.unsupported_format",
+          retryable: false,
+        }),
+      );
+      expect(mocks.create).not.toHaveBeenCalled();
+      expect(mocks.sessionCreate).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["cbz", "cbr", "rar", "zip", "epub"])(
+    "creates and streams %s as one Comic file session",
+    async (format) => {
+      const file = new File(["abcdef"], `book.${format}`);
+      const receiving = comicSession(file.name);
+      const finalizing = { ...receiving, status: "finalizing" as const };
+      const comicReady = { ...ready, content_kind: "comic" as const, format };
+      const linked = {
+        ...receiving,
+        status: "linked" as const,
+        upload: comicReady,
+      };
+      const signal = new AbortController().signal;
+      const onSession = vi.fn();
+      const onProgress = vi.fn();
+      const onPhase = vi.fn();
+      mocks.sessionCreate.mockResolvedValue(receiving);
+      mockChunks();
+      mocks.sessionComplete.mockResolvedValue(finalizing);
+      mocks.sessionWaitForTerminal.mockImplementation(
+        async (_session, options) => {
+          options.onUpdate({
+            ...linked,
+            upload: { ...comicReady, status: "indexing" },
+          });
+          return linked;
+        },
+      );
+      await expect(
+        uploadWebContentSourceAndWait(
+          createWebContentUploadSource(file, "comic"),
+          {
+            signal,
+            pollIntervalMs: 5,
+            timeoutMs: 500,
+            mutationNotification: "none",
+            onSession,
+            onProgress,
+            onPhase,
+          },
+        ),
+      ).resolves.toBe(comicReady);
+      expect(mocks.create).not.toHaveBeenCalled();
+      expect(mocks.sessionCreate).toHaveBeenCalledExactlyOnceWith(
+        {
+          content_kind: "comic",
+          input_kind: "file",
+          name: file.name,
+          files: [{ relative_path: file.name, size_bytes: 6 }],
+        },
+        { signal },
+      );
+      expect(
+        mocks.sessionAppendChunk.mock.calls.map(([request]) => request.offset),
+      ).toEqual([0, 3]);
+      await expect(
+        Promise.all(
+          mocks.sessionAppendChunk.mock.calls.map(([request]) =>
+            request.body.text(),
+          ),
+        ),
+      ).resolves.toEqual(["abc", "def"]);
+      expect(
+        mocks.sessionAppendChunk.mock.calls.every(
+          ([request]) => request.signal === signal,
+        ),
+      ).toBe(true);
+      expect(onProgress.mock.calls).toEqual([
+        [3, 6],
+        [6, 6],
+      ]);
+      expect(onSession).toHaveBeenCalledWith(finalizing);
+      expect(onPhase.mock.calls).toEqual([
+        ["uploading"],
+        ["checking"],
+        ["indexing"],
+      ]);
+      expect(mocks.sessionComplete).toHaveBeenCalledExactlyOnceWith(
+        receiving.session_id,
+        { signal },
+      );
+      expect(mocks.sessionWaitForTerminal).toHaveBeenCalledWith(
+        finalizing,
+        expect.objectContaining({
+          signal,
+          pollIntervalMs: 5,
+          timeoutMs: 500,
+          mutationNotification: "none",
+        }),
+      );
+    },
+  );
+
+  it("resumes Comic EPUB from refreshed committed offsets without changing destination", async () => {
+    const file = new File(["abcdef"], "book.epub");
+    const stale = comicSession(file.name);
+    const receiving = {
+      ...stale,
+      received_size_bytes: 2,
+      files: [{ ...stale.files[0], received_size_bytes: 2 }],
+    };
+    mocks.sessionGet.mockResolvedValue(receiving);
+    mockChunks();
+    mocks.sessionComplete.mockResolvedValue({
+      ...receiving,
+      status: "finalizing",
+    });
+    mocks.sessionWaitForTerminal.mockResolvedValue({
+      ...receiving,
+      status: "linked",
+      upload: { ...ready, content_kind: "comic" },
+    });
+    await uploadWebContentSourceAndWait(
+      createWebContentUploadSource(file, "comic"),
+      { session: stale },
+    );
+    expect(mocks.sessionGet).toHaveBeenCalledExactlyOnceWith(stale.session_id, {
+      signal: undefined,
+    });
+    expect(
+      mocks.sessionAppendChunk.mock.calls.map(([request]) => request.offset),
+    ).toEqual([2, 5]);
+    await expect(
+      Promise.all(
+        mocks.sessionAppendChunk.mock.calls.map(([request]) =>
+          request.body.text(),
+        ),
+      ),
+    ).resolves.toEqual(["cde", "f"]);
+    expect(mocks.sessionCreate).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["book.epub", "reading", "comic", "file"],
+    ["book.zip", "audiobook", "comic", "file"],
+    ["book.zip", "comic", "audiobook", "zip"],
+    ["book.zip", "comic", "comic", "zip"],
+    ["book.zip", "audiobook", "audiobook", "file"],
+  ] as const)(
+    "rejects receiving %s (%s) against %s/%s with zero writes",
+    async (name, destination, contentKind, inputKind) => {
+      const receiving = comicSession(name, {
+        content_kind: contentKind,
+        input_kind: inputKind,
+      });
+      await expect(
+        uploadWebContentSourceAndWait(
+          createWebContentUploadSource(new File(["abcdef"], name), destination),
+          { session: receiving },
+        ),
+      ).rejects.toMatchObject({ code: "content_upload.source_mismatch" });
+      expectNoWrites();
+    },
+  );
+
+  it.each(["name", "size", "server-kind", "server-input"])(
+    "rejects a reselected %s mismatch before any chunk",
+    async (mismatch) => {
+      const receiving = comicSession("book.zip");
+      mocks.sessionGet.mockResolvedValue({
+        ...receiving,
+        ...(mismatch === "server-kind" ? { content_kind: "audiobook" } : {}),
+        ...(mismatch === "server-input" ? { input_kind: "zip" } : {}),
+      });
+      const file = new File(
+        [mismatch === "size" ? "wrong" : "abcdef"],
+        mismatch === "name" ? "other.zip" : "book.zip",
+      );
+      await expect(
+        uploadWebContentSourceAndWait(
+          createWebContentUploadSource(file, "comic"),
+          { session: receiving },
+        ),
+      ).rejects.toMatchObject({ code: "content_upload.source_mismatch" });
+      expectNoWrites();
+    },
+  );
+
+  it.each(["comic", "audiobook"] as const)(
+    "polls a restored finalizing %s placeholder without picker bytes",
+    async (contentKind) => {
+      const finalizing = uploadSession({
+        content_kind: contentKind,
+        name: "Restored source",
+        status: "finalizing",
+      });
+      const placeholder = {
+        name: finalizing.name,
+        contentKind,
+        inputKind: "file",
+      } as WebContentUploadSource;
+      Object.defineProperty(placeholder, "file", {
+        get() {
+          throw new Error("picker bytes unavailable");
+        },
+      });
+      const completed = { ...ready, content_kind: contentKind };
+      mocks.sessionWaitForTerminal.mockResolvedValue({
+        ...finalizing,
+        status: "linked",
+        upload: completed,
+      });
+      await expect(
+        uploadWebContentSourceAndWait(placeholder, { session: finalizing }),
+      ).resolves.toBe(completed);
+      expectNoWrites();
+      expect(mocks.sessionGet).not.toHaveBeenCalled();
+      expect(mocks.sessionWaitForTerminal).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("uses domain-neutral failure metadata without backend detail", async () => {
+    await expect(
+      uploadWebContentSourceAndWait(new File([], "book.cbz"), {
+        session: comicSession("book.cbz", { status: "failed", error: null }),
+      }),
+    ).rejects.toMatchObject({
+      code: "content_upload.session_failed",
+      message: "The content could not be added.",
+      retryable: false,
+    });
+    expectNoWrites();
+  });
+
+  it.each(["cancel", "account"] as const)(
+    "stops comic chunks on %s and never completes a retired run",
+    async (reason) => {
+      let current = true;
+      vi.mocked(authService.captureRuntimeGuard).mockReturnValue(() => current);
+      const controller = new AbortController();
+      const receiving = comicSession("book.cbz");
+      mocks.sessionCreate.mockResolvedValue(receiving);
+      mockChunks();
+      const onProgress = vi.fn(() => {
+        if (reason === "cancel") controller.abort();
+        else current = false;
+      });
+      await expect(
+        uploadWebContentSourceAndWait(
+          createWebContentUploadSource(new File(["abcdef"], "book.cbz")),
+          { signal: controller.signal, onProgress },
+        ),
+      ).rejects.toMatchObject({
+        name: reason === "cancel" ? "AbortError" : "AuthRuntimeChangedError",
+      });
+      expect(mocks.sessionAppendChunk).toHaveBeenCalledTimes(1);
+      expect(mocks.sessionComplete).not.toHaveBeenCalled();
+      expect(mocks.sessionWaitForTerminal).not.toHaveBeenCalled();
+    },
+  );
 
   it("exposes status, history, and standalone polling without UI state", async () => {
     const signal = new AbortController().signal;

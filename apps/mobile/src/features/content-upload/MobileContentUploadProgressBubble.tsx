@@ -57,7 +57,7 @@ function getUploadErrorDescriptor(
     code === "content_upload.insufficient_storage" ||
     code === "content_upload.storage_failed"
   ) {
-    return describeMessage("sources:uploads.errors.storage");
+    return describeMessage("sources:uploads.destination.storage");
   }
   if (code === "content_upload.protected_file") {
     return describeMessage("sources:uploads.errors.protectedFile");
@@ -108,7 +108,7 @@ function phaseLabel(
     case "paused":
       return t("sources:uploads.status.paused");
     case "checking":
-      return t("sources:uploads.status.checking");
+      return t("sources:uploads.status.validating");
     case "reselect":
       return t("sources:uploads.status.reselect");
     case "queued":
@@ -364,7 +364,7 @@ export function MobileContentUploadProgressCard({
         </Pressable>
       ) : null}
       {["uploading", "paused", "reselect"].includes(displayItem.phase) &&
-      displayItem.contentKind === "audiobook" &&
+      displayItem.contentKind !== "reading" &&
       onCancel ? (
         <Pressable
           accessibilityLabel={t("common:actions.cancel")}

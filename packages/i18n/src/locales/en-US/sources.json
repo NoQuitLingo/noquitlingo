@@ -156,6 +156,14 @@
     }
   },
   "uploads": {
+    "destination": {
+      "title": "Choose a library",
+      "message": "Choose where to add each file. Nothing uploads until you confirm.",
+      "dropMessage": "Add books, comics, or audiobooks to your library.",
+      "unsupported": "Choose a supported book, comic, or audiobook file.",
+      "formats": "Comics: CBZ, CBR, ZIP, RAR, or image-page EPUB.",
+      "storage": "We couldn't store this file. Your library is unchanged. Select it again or try later."
+    },
     "actions": {
       "chooseFiles": "Add files",
       "chooseAnother": "Try another file",

@@ -569,8 +569,30 @@ parser scheduling, or the migration/release gates below.
 
 ### Phase 8 — Cross-client imports, visibility, removal, and feedback
 
+**Explicit Comic intake connected in clients:** the existing API adapters and
+sequential shared queue accept Comic CBZ/CBR/ZIP/RAR/EPUB sessions, preserving
+`input_kind="file"`, reselect destination, committed-offset resume and
+finalizing-only polling. `useContentUploadSelection` owns generic EPUB/ZIP
+ambiguity; no unresolved batch submits before confirmation, and later selections
+cannot implicitly confirm it. Web/Desktop and Mobile shelf Add actions supply
+Reading/Comic/Audiobook intent. Drafts, native/browser picker results and batch
+notifications are fenced across account/runtime retirement. Comic catalog and
+progress previews refresh on own-account completion. All 15 locales and real
+Light/Dark chooser/paused-Comic Storybook surfaces are authored. The complete
+Web/Mobile fast gate passed (16 tasks), and the Web Storybook build/native story
+registry check passed. A real App/browser journey now covers generic ZIP/EPUB
+confirmation, explicit Comic-shelf intake, automatic shelf refresh, both decoded
+image pages, independent identical-byte ownership and conditional/HEAD withdrawal
+while the other account remains readable. Its initial failure exposed a managed
+progress path still consulting the scanned library; progress now uses SQL-only
+unit/publication/receipt admission, with final locked rechecks before writes.
+The new progress matrix passed 84 SQLite/PostgreSQL × local/fake-S3 cases without
+provider/file work. Native-host component tests do not prove OS picker/gesture
+behavior or Electron/runtime/provider acceptance. Owner-entry removal UI, native
+client journeys and the remaining transport gates below are still separate work.
+
 - [ ] Change backend Pydantic schemas first; generate API types before client code uses new kinds/entry/publication fields.
-- [ ] Extend the shared upload queue, Web/Desktop picker/drop flow, and Mobile picker for comics and explicit ambiguous-format destination. Keep account retirement, sequential transfer, progress, cancel/reselect/resume semantics, and the existing supported-platform limitations.
+- [x] Extend the shared upload queue, Web/Desktop picker/drop flow, and Mobile picker for comics and explicit ambiguous-format destination. Keep account retirement, sequential transfer, progress, cancel/reselect/resume semantics, and the existing supported-platform limitations.
 - [ ] Keep file reception, validation, parsing, publication, Ready, and terminal failure honest in the UI. S3 failure should offer a new upload, not an invisible long-lived retry task.
 - [ ] Add owner-entry removal with wording that names retained learning records. Remove admin-global deletion assumptions from ordinary library actions.
 - [ ] Update protected avatar/resource handling, centralized Web `mediaUrl.ts`, shared cache descriptors, native/desktop media adapters, and any approved download-route guards. Do not add raw bucket URLs or persist bearer capabilities.

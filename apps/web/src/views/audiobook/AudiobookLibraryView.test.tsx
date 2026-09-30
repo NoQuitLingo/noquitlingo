@@ -374,7 +374,7 @@ describe("AudiobookLibraryView card actions", () => {
       screen.getByRole("button", { name: "Add RSS audiobook" }),
     ).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add files" }));
-    expect(mocks.openFilePicker).toHaveBeenCalledOnce();
+    expect(mocks.openFilePicker).toHaveBeenCalledExactlyOnceWith("audiobook");
 
     fireEvent.click(screen.getByRole("button", { name: "Add audiobook" }));
     fireEvent.click(screen.getByRole("button", { name: "Add folder" }));

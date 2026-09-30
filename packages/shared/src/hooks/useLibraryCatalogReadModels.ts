@@ -90,6 +90,7 @@ export function useComicLibraryReadModel(options: Options) {
     () => Promise.all([core.refetch(), state.refetch()]),
     [core.refetch, state.refetch],
   );
+  useContentUploadShelfRefresh(options.cache, refresh);
   return {
     data: {
       items,

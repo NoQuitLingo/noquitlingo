@@ -70,7 +70,7 @@ def _stop_tree(process):
         process.wait(timeout=5)
 
 
-def test_managed_audiobook_upload_playback_private_asr_and_withdrawal(tmp_path):
+def _run_managed_content_browser(tmp_path: Path, spec_name: str):
     node = shutil.which("node")
     assert node, "Install Node for the real browser journey"
     resolved = subprocess.run(
@@ -162,7 +162,9 @@ def test_managed_audiobook_upload_playback_private_asr_and_withdrawal(tmp_path):
                         node,
                         str(cli),
                         "test",
-                        "e2e/audiobook-managed-live-backend.spec.ts",
+                        f"e2e/{spec_name}",
+                        "--output",
+                        str(tmp_path / "playwright-results"),
                         "--workers=1",
                         "--retries=0",
                     ],
@@ -198,3 +200,11 @@ def test_managed_audiobook_upload_playback_private_asr_and_withdrawal(tmp_path):
         with socket.socket() as probe:
             probe.settimeout(0.2)
             assert probe.connect_ex(("127.0.0.1", port)) != 0, "Owned listener leaked"
+
+
+def test_managed_audiobook_upload_playback_private_asr_and_withdrawal(tmp_path):
+    _run_managed_content_browser(tmp_path, "audiobook-managed-live-backend.spec.ts")
+
+
+def test_managed_comic_upload_reader_private_access_and_withdrawal(tmp_path):
+    _run_managed_content_browser(tmp_path, "comic-managed-live-backend.spec.ts")

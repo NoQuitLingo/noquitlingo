@@ -156,6 +156,14 @@
     }
   },
   "uploads": {
+    "destination": {
+      "title": "라이브러리 선택",
+      "message": "각 파일을 추가할 위치를 선택하세요. 확인하기 전에는 업로드되지 않습니다.",
+      "dropMessage": "책, 만화 또는 오디오북을 라이브러리에 추가하세요.",
+      "unsupported": "지원되는 책, 만화 또는 오디오북 파일을 선택하세요.",
+      "formats": "만화: CBZ, CBR, ZIP, RAR 또는 이미지 페이지 EPUB.",
+      "storage": "이 파일을 저장하지 못했습니다. 라이브러리는 변경되지 않았습니다. 파일을 다시 선택하거나 나중에 시도하세요."
+    },
     "actions": {
       "chooseFiles": "파일 추가",
       "chooseAnother": "다른 파일 선택",

@@ -22,6 +22,7 @@ export * from "./useSourceLibraryReadModel";
 export * from "./useNavigationReadModel";
 export * from "./useCacheAdmission";
 export * from "./useLibraryCatalogReadModels";
+export * from "./useContentUploadSelection";
 export * from "./useLibraryCollectionsReadModel";
 export * from "./useSentenceStudyReadModel";
 export * from "./useSentenceStudyCompletion";

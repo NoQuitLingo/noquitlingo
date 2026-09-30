@@ -1,13 +1,17 @@
+import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { ContentUpload } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import type {
+  ContentUploadDestinationChoice,
   ContentUploadQueueItem,
   ContentUploadQueueSnapshot,
 } from "@lumoralingo/shared";
 
 import { MobileLibraryToolbar } from "../../components/library/MobileLibraryToolbar";
 import { NativeNoticeCard, SurfaceCard } from "../../components/ui";
+import { MobileContentUploadDestinationSheet } from "../../features/content-upload/MobileContentUploadDestinationSheet";
 import { MobileContentUploadProgressCard } from "../../features/content-upload/MobileContentUploadProgressBubble";
 import { MobileLibraryUploadTabIconView } from "../../features/content-upload/MobileLibraryUploadTabIcon";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
@@ -149,6 +153,76 @@ function audiobookSnapshot(
   ]);
 }
 
+const pausedComic = queueSnapshot([
+  {
+    ...queueItem("comic", "Illustrated Adventures.cbz", "paused"),
+    contentKind: "comic",
+    totalSizeBytes: 268_435_456,
+    committedSizeBytes: 100_663_296,
+  },
+]);
+
+const ambiguousEpubChoices: readonly ContentUploadDestinationChoice[] = [
+  {
+    id: 1,
+    name: "Illustrated Adventures.epub",
+    destinations: ["reading", "comic"],
+    selected: null,
+  },
+];
+
+const ambiguousZipChoices: readonly ContentUploadDestinationChoice[] = [
+  {
+    id: 2,
+    name: "Weekend Collection.zip",
+    destinations: ["audiobook", "comic"],
+    selected: null,
+  },
+];
+
+const readyDestinationChoices: readonly ContentUploadDestinationChoice[] = [
+  { ...ambiguousEpubChoices[0]!, selected: "comic" },
+  { ...ambiguousZipChoices[0]!, selected: "audiobook" },
+];
+
+function UploadDestinationPreview({
+  initialChoices,
+}: {
+  initialChoices: readonly ContentUploadDestinationChoice[];
+}) {
+  const { t } = useI18n();
+  const [choices, setChoices] =
+    useState<readonly ContentUploadDestinationChoice[]>(initialChoices);
+
+  // Only control the fixture; no upload queue or picker transport is mounted.
+  return (
+    <View style={storyStyles.destinationPreview}>
+      <MobileLibraryToolbar
+        addAction={{
+          accessibilityLabel: t("sources:uploads.actions.chooseFiles"),
+          onPress: () => setChoices(initialChoices),
+        }}
+      />
+      <MobileContentUploadDestinationSheet
+        choices={choices}
+        canConfirm={
+          choices.length > 0 &&
+          choices.every((choice) => choice.selected !== null)
+        }
+        onChoose={(id, destination) =>
+          setChoices((current) =>
+            current.map((choice) =>
+              choice.id === id ? { ...choice, selected: destination } : choice,
+            ),
+          )
+        }
+        onConfirm={() => setChoices([])}
+        onCancel={() => setChoices([])}
+      />
+    </View>
+  );
+}
+
 function UploadScreenPreview({
   snapshot,
 }: {
@@ -229,6 +303,10 @@ function TabIndicatorPreview() {
 }
 
 const storyStyles = StyleSheet.create({
+  destinationPreview: {
+    flex: 1,
+    padding: 16,
+  },
   uploadBubbleRow: {
     alignItems: "flex-end",
     marginTop: 12,
@@ -250,6 +328,52 @@ const unsupportedNotice = {
   message: describeMessage("sources:uploads.selection.unsupported"),
   tone: "warning" as const,
   durationMs: 60_000,
+};
+
+export const AmbiguousEpubLight = {
+  parameters: { layout: "fullscreen", theme: "light" },
+  render: () => (
+    <UploadDestinationPreview initialChoices={ambiguousEpubChoices} />
+  ),
+};
+
+export const AmbiguousEpubDark = {
+  ...AmbiguousEpubLight,
+  parameters: { layout: "fullscreen", theme: "dark" },
+};
+
+export const AmbiguousZipLight = {
+  parameters: { layout: "fullscreen", theme: "light" },
+  render: () => (
+    <UploadDestinationPreview initialChoices={ambiguousZipChoices} />
+  ),
+};
+
+export const AmbiguousZipDark = {
+  ...AmbiguousZipLight,
+  parameters: { layout: "fullscreen", theme: "dark" },
+};
+
+export const DestinationsReadyLight = {
+  parameters: { layout: "fullscreen", theme: "light" },
+  render: () => (
+    <UploadDestinationPreview initialChoices={readyDestinationChoices} />
+  ),
+};
+
+export const DestinationsReadyDark = {
+  ...DestinationsReadyLight,
+  parameters: { layout: "fullscreen", theme: "dark" },
+};
+
+export const ComicPausedLight = {
+  parameters: { theme: "light" },
+  render: () => <UploadScreenPreview snapshot={pausedComic} />,
+};
+
+export const ComicPausedDark = {
+  ...ComicPausedLight,
+  parameters: { theme: "dark" },
 };
 
 export const FilePickerIdle = {

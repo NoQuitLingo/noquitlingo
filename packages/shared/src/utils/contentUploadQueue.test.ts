@@ -8,9 +8,10 @@ import type {
 import {
   ContentUploadQueue,
   type ContentUploadQueueExecutionOptions,
+  type ContentUploadQueueSource,
 } from "./contentUploadQueue";
 
-type Source = { name: string };
+type Source = ContentUploadQueueSource;
 
 type Deferred<T> = {
   promise: Promise<T>;
@@ -53,6 +54,7 @@ function upload(
 
 function session(
   status: ContentUploadSession["status"] = "receiving",
+  overrides: Partial<ContentUploadSession> = {},
 ): ContentUploadSession {
   return {
     session_id: "session-1",
@@ -78,6 +80,7 @@ function session(
     error: null,
     created_at: "2026-09-18T00:00:00Z",
     updated_at: "2026-09-18T00:00:01Z",
+    ...overrides,
   };
 }
 
@@ -196,58 +199,62 @@ describe("ContentUploadQueue", () => {
     expect(queue.retry(id)).toBe(false);
   });
 
-  it("reports byte progress and pauses an audiobook between attempts", async () => {
-    const second = deferred<ContentUpload>();
-    const options: ContentUploadQueueExecutionOptions[] = [];
-    const executor = vi.fn(
-      (
-        _source: Source & { contentKind: "audiobook" },
-        runOptions: ContentUploadQueueExecutionOptions,
-      ) => {
-        options.push(runOptions);
-        if (options.length === 2) return second.promise;
-        return new Promise<ContentUpload>((_resolve, reject) => {
-          runOptions.signal?.addEventListener(
-            "abort",
-            () => {
-              const error = new Error("Request aborted");
-              error.name = "AbortError";
-              reject(error);
-            },
-            { once: true },
-          );
-        });
-      },
-    );
-    const queue = new ContentUploadQueue(executor);
-    const [id] = queue.enqueue([
-      {
-        name: "book.mp3",
-        contentKind: "audiobook" as const,
-        inputKind: "file" as const,
+  it.each(["audiobook", "comic"] as const)(
+    "reports byte progress and pauses %s between attempts",
+    async (contentKind) => {
+      const second = deferred<ContentUpload>();
+      const options: ContentUploadQueueExecutionOptions[] = [];
+      const executor = vi.fn(
+        (_source: Source, runOptions: ContentUploadQueueExecutionOptions) => {
+          options.push(runOptions);
+          if (options.length === 2) return second.promise;
+          return new Promise<ContentUpload>((_resolve, reject) => {
+            runOptions.signal?.addEventListener(
+              "abort",
+              () => {
+                const error = new Error("Request aborted");
+                error.name = "AbortError";
+                reject(error);
+              },
+              { once: true },
+            );
+          });
+        },
+      );
+      const queue = new ContentUploadQueue(executor);
+      const [id] = queue.enqueue([
+        {
+          name: "book.mp3",
+          contentKind,
+          inputKind: "file" as const,
+          totalSizeBytes: 100,
+        },
+      ]);
+
+      options[0]?.onSession?.(
+        session("receiving", { content_kind: contentKind }),
+      );
+      options[0]?.onProgress?.(40, 100);
+      expect(queue.getSnapshot().items[0]).toMatchObject({
+        phase: "uploading",
+        committedSizeBytes: 40,
         totalSizeBytes: 100,
-      },
-    ]);
+        session: { session_id: "session-1" },
+      });
+      expect(queue.pause(id)).toBe(true);
+      expect(queue.getSnapshot().items[0]?.phase).toBe("paused");
+      options[0]?.onProgress?.(80, 100);
+      expect(queue.getSnapshot().items[0]?.committedSizeBytes).toBe(40);
+      expect(queue.resume(id)).toBe(true);
 
-    options[0]?.onSession?.(session());
-    options[0]?.onProgress?.(40, 100);
-    expect(queue.getSnapshot().items[0]).toMatchObject({
-      phase: "uploading",
-      committedSizeBytes: 40,
-      totalSizeBytes: 100,
-      session: { session_id: "session-1" },
-    });
-    expect(queue.pause(id)).toBe(true);
-    expect(queue.getSnapshot().items[0]?.phase).toBe("paused");
-    expect(queue.resume(id)).toBe(true);
-
-    await vi.waitFor(() => expect(executor).toHaveBeenCalledTimes(2));
-    expect(options[1]?.session?.session_id).toBe("session-1");
-    second.resolve(upload("ready", { content_kind: "audiobook" }));
-    await vi.waitFor(() =>
-      expect(queue.getSnapshot().items[0]?.phase).toBe("ready"),
-    );
-  });
+      await vi.waitFor(() => expect(executor).toHaveBeenCalledTimes(2));
+      expect(options[1]?.session?.session_id).toBe("session-1");
+      second.resolve(upload("ready", { content_kind: contentKind }));
+      await vi.waitFor(() =>
+        expect(queue.getSnapshot().items[0]?.phase).toBe("ready"),
+      );
+    },
+  );
 
   it("reattaches post-transfer sessions and asks for receiving sources again", async () => {
     const completed = deferred<ContentUpload>();
@@ -272,6 +279,104 @@ describe("ContentUploadQueue", () => {
         queue.getSnapshot().items.find((item) => item.id === finalizingId)
           ?.phase,
       ).toBe("ready"),
+    );
+  });
+
+  it("rejects reselect destination/input changes before invoking an executor", async () => {
+    const executor = vi
+      .fn<(source: Source) => Promise<ContentUpload>>()
+      .mockResolvedValue(upload("ready", { content_kind: "comic" }));
+    const queue = new ContentUploadQueue(executor);
+    const receiving = session("receiving", {
+      content_kind: "comic",
+      name: "book.zip",
+    });
+    const [id] = queue.reattach([receiving]);
+    for (const source of [
+      { name: "book.zip", contentKind: "audiobook", inputKind: "zip" },
+      { name: "book.zip", contentKind: "audiobook", inputKind: "file" },
+      { name: "book.zip", contentKind: "reading", inputKind: "file" },
+      { name: "book.zip", contentKind: "comic", inputKind: "zip" },
+      { name: "book.zip" },
+    ] as const) {
+      expect(queue.reselect(id, source)).toBe(false);
+      expect(queue.getSnapshot().items[0]).toMatchObject({
+        phase: "reselect",
+        contentKind: "comic",
+        inputKind: "file",
+        session: receiving,
+      });
+      expect(executor).not.toHaveBeenCalled();
+    }
+    const source: Source = {
+      name: "book.zip",
+      contentKind: "comic",
+      inputKind: "file",
+    };
+    expect(queue.reselect(id, source)).toBe(true);
+    expect(executor).toHaveBeenCalledExactlyOnceWith(
+      source,
+      expect.objectContaining({ session: receiving }),
+    );
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot().items[0]?.phase).toBe("ready"),
+    );
+    expect(queue.getSnapshot().items[0]?.contentKind).toBe("comic");
+  });
+
+  it("cancels an incomplete comic session through its owner", async () => {
+    const receiving = session("receiving", { content_kind: "comic" });
+    const cancelSession = vi
+      .fn()
+      .mockResolvedValue({ ...receiving, status: "canceled" });
+    const executor = vi.fn<() => Promise<ContentUpload>>();
+    const queue = new ContentUploadQueue(executor, { cancelSession });
+    const [id] = queue.reattach([receiving]);
+    await expect(queue.cancel(id)).resolves.toBe(true);
+    expect(cancelSession).toHaveBeenCalledExactlyOnceWith(receiving, {});
+    expect(queue.getSnapshot().items[0]?.phase).toBe("canceled");
+    expect(executor).not.toHaveBeenCalled();
+  });
+
+  it("ignores retired comic session callbacks and completion after account reset", async () => {
+    const oldRun = deferred<ContentUpload>();
+    const nextRun = deferred<ContentUpload>();
+    const options: ContentUploadQueueExecutionOptions[] = [];
+    const onBatchSettled = vi.fn();
+    const executor = vi.fn(
+      (_source: Source, current: ContentUploadQueueExecutionOptions) => {
+        options.push(current);
+        return options.length === 1 ? oldRun.promise : nextRun.promise;
+      },
+    );
+    const queue = new ContentUploadQueue(executor, { onBatchSettled });
+    queue.enqueue([
+      { name: "old.cbz", contentKind: "comic", inputKind: "file" },
+    ]);
+    queue.reset();
+    queue.enqueue([
+      { name: "new.cbz", contentKind: "comic", inputKind: "file" },
+    ]);
+    expect(options[0].signal?.aborted).toBe(true);
+    options[0].onSession?.(session("finalizing", { content_kind: "comic" }));
+    options[0].onProgress?.(100, 100);
+    options[0].onUpdate?.(upload("ready"));
+    oldRun.resolve(upload("ready", { content_kind: "comic" }));
+    await oldRun.promise;
+    expect(queue.getSnapshot().items).toEqual([
+      expect.objectContaining({
+        name: "new.cbz",
+        phase: "uploading",
+        committedSizeBytes: 0,
+      }),
+    ]);
+    expect(onBatchSettled).not.toHaveBeenCalled();
+    nextRun.resolve(upload("ready", { content_kind: "comic" }));
+    await vi.waitFor(() =>
+      expect(onBatchSettled).toHaveBeenCalledExactlyOnceWith({
+        readyCount: 1,
+        failedCount: 0,
+      }),
     );
   });
 

@@ -1,15 +1,20 @@
 import {
   ApiError,
+  AuthRuntimeChangedError,
+  authService,
+  COMIC_CONTENT_UPLOAD_FORMATS,
   CONTENT_UPLOAD_ACCEPT,
   CONTENT_UPLOAD_FILE_EXTENSIONS,
   CONTENT_UPLOAD_FORMATS,
   CONTENT_UPLOAD_MEDIA_TYPES,
   classifyContentUploadFilename,
   contentUploadsApi,
+  getContentUploadDestinations,
   getContentUploadFormatFromFilename,
   isSupportedContentUploadFilename,
   notifyContentUploadBatchCompleted,
   type ContentUpload,
+  type ContentUploadKind,
   type ContentUploadListOptions,
   type ContentUploadRequestOptions,
   type ContentUploadSession,
@@ -18,11 +23,13 @@ import {
 import type { ContentUploadQueueExecutionOptions } from "@lumoralingo/shared";
 
 export {
+  COMIC_CONTENT_UPLOAD_FORMATS,
   CONTENT_UPLOAD_ACCEPT,
   CONTENT_UPLOAD_FILE_EXTENSIONS,
   CONTENT_UPLOAD_FORMATS,
   CONTENT_UPLOAD_MEDIA_TYPES,
   classifyContentUploadFilename,
+  getContentUploadDestinations,
   getContentUploadFormatFromFilename,
   isSupportedContentUploadFilename,
   notifyContentUploadBatchCompleted,
@@ -30,6 +37,7 @@ export {
 export type {
   ContentUpload,
   ContentUploadFormat,
+  ContentUploadKind,
   ContentUploadList,
   ContentUploadListOptions,
   ContentUploadRequestOptions,
@@ -54,8 +62,16 @@ export interface WebAudiobookFolderSource {
   totalSizeBytes: number;
 }
 
+export interface WebComicFileSource {
+  name: string;
+  file: File;
+  contentKind: "comic";
+  inputKind: "file";
+  totalSizeBytes: number;
+}
+
 export type WebContentUploadSource =
-  File | WebAudiobookFileSource | WebAudiobookFolderSource;
+  File | WebAudiobookFileSource | WebAudiobookFolderSource | WebComicFileSource;
 
 function isFolderSource(
   source: WebContentUploadSource,
@@ -63,24 +79,21 @@ function isFolderSource(
   return !(source instanceof File) && source.inputKind === "folder";
 }
 
-function isAudiobookFileSource(
-  source: WebContentUploadSource,
-): source is WebAudiobookFileSource {
-  return !(source instanceof File) && source.inputKind !== "folder";
-}
-
 export function createWebContentUploadSource(
   file: File,
+  destination?: ContentUploadKind,
 ): WebContentUploadSource {
-  const classification = classifyContentUploadFilename(file.name);
-  if (classification?.contentKind !== "audiobook") return file;
-  return {
-    name: file.name,
-    file,
-    contentKind: "audiobook",
-    inputKind: classification.inputKind,
-    totalSizeBytes: file.size,
-  };
+  const classification = classifyContentUploadFilename(file.name, destination);
+  if (!classification) throw unsupportedSource();
+  if (classification.contentKind === "reading") return file;
+  const common = { name: file.name, file, totalSizeBytes: file.size };
+  return classification.contentKind === "comic"
+    ? { ...common, contentKind: "comic", inputKind: "file" }
+    : {
+        ...common,
+        contentKind: "audiobook",
+        inputKind: classification.inputKind,
+      };
 }
 
 function folderRelativePath(file: File): string {
@@ -132,11 +145,68 @@ export async function uploadLearningContentFileAndWait(
 }
 
 function sessionFailure(session: ContentUploadSession): ApiError {
-  return new ApiError(422, "The audiobook could not be added.", undefined, {
-    code: session.error?.code ?? "content_upload.invalid_audiobook_package",
+  return new ApiError(422, "The content could not be added.", undefined, {
+    code: session.error?.code ?? "content_upload.session_failed",
     params: Object.freeze({}),
     retryable: Boolean(session.error?.retryable),
   });
+}
+
+function unsupportedSource(): ApiError {
+  return new ApiError(
+    415,
+    "Choose a supported file for this destination.",
+    undefined,
+    {
+      code: "content_upload.unsupported_format",
+      params: Object.freeze({}),
+      retryable: false,
+    },
+  );
+}
+
+function sourceMismatch(): ApiError {
+  return new ApiError(
+    409,
+    "Select the same source and destination to continue.",
+    undefined,
+    {
+      code: "content_upload.source_mismatch",
+      params: Object.freeze({}),
+      retryable: false,
+    },
+  );
+}
+
+function classifySource(source: WebContentUploadSource) {
+  if (isFolderSource(source)) {
+    if (source.contentKind !== "audiobook") throw sourceMismatch();
+    return { contentKind: "audiobook", inputKind: "folder" } as const;
+  }
+  const classification = classifyContentUploadFilename(
+    source.name,
+    source instanceof File ? undefined : source.contentKind,
+  );
+  if (!classification) throw unsupportedSource();
+  if (
+    !(source instanceof File) &&
+    source.inputKind !== classification.inputKind
+  ) {
+    throw sourceMismatch();
+  }
+  return classification;
+}
+
+function requireMatchingSessionKind(
+  source: WebContentUploadSource,
+  session: ContentUploadSession,
+): void {
+  const classification = classifySource(source);
+  if (
+    classification.contentKind !== session.content_kind ||
+    classification.inputKind !== session.input_kind
+  )
+    throw sourceMismatch();
 }
 
 function sourceFiles(source: WebContentUploadSource): Array<{
@@ -144,13 +214,15 @@ function sourceFiles(source: WebContentUploadSource): Array<{
   file: File;
 }> {
   if (isFolderSource(source)) {
+    if (!Array.isArray(source.files)) throw sourceMismatch();
     return source.files.map((file) => ({
       relativePath: folderRelativePath(file),
       file,
     }));
   }
-  const file = isAudiobookFileSource(source) ? source.file : source;
-  return [{ relativePath: source.name, file }];
+  const file = source instanceof File ? source : source.file;
+  if (!(file instanceof File)) throw sourceMismatch();
+  return [{ relativePath: file.name, file }];
 }
 
 function requireMatchingSessionFiles(
@@ -162,51 +234,42 @@ function requireMatchingSessionFiles(
     selected.map((item) => [item.relativePath, item.file]),
   );
   const matches =
+    byPath.size === selected.length &&
     selected.length === session.files.length &&
     session.files.every(
       (item) => byPath.get(item.relative_path)?.size === item.size_bytes,
     );
-  if (!matches) {
-    throw new ApiError(
-      409,
-      "Select the same audiobook files to continue.",
-      undefined,
-      {
-        code: "content_upload.source_mismatch",
-        params: Object.freeze({}),
-        retryable: false,
-      },
-    );
-  }
+  if (!matches) throw sourceMismatch();
   return byPath;
 }
 
-async function uploadAudiobookSessionAndWait(
+async function uploadSessionAndWait(
   source: WebContentUploadSource,
   options: ContentUploadQueueExecutionOptions = {},
 ): Promise<ContentUpload> {
-  const classification = isFolderSource(source)
-    ? null
-    : classifyContentUploadFilename(source.name);
-  if (!isFolderSource(source) && classification?.contentKind !== "audiobook") {
-    throw new ApiError(415, "Choose a supported audiobook file.", undefined, {
-      code: "content_upload.unsupported_audio_format",
-      params: Object.freeze({}),
-      retryable: false,
-    });
-  }
-
+  const isRuntimeCurrent = authService.captureRuntimeGuard();
+  const assertCurrent = () => {
+    options.signal?.throwIfAborted();
+    if (!isRuntimeCurrent()) throw new AuthRuntimeChangedError();
+  };
+  assertCurrent();
   let session = options.session;
+  if (session?.status === "receiving") {
+    requireMatchingSessionKind(source, session);
+    // Pause may race a committed chunk. Resume only from authoritative offsets.
+    session = await contentUploadsApi.sessions.get(session.session_id, {
+      signal: options.signal,
+    });
+    assertCurrent();
+  }
   if (!session) {
+    const classification = classifySource(source);
+    if (classification.contentKind === "reading") throw unsupportedSource();
     const files = sourceFiles(source);
     session = await contentUploadsApi.sessions.create(
       {
-        content_kind: "audiobook",
-        input_kind: isFolderSource(source)
-          ? "folder"
-          : classification?.inputKind === "zip"
-            ? "zip"
-            : "file",
+        content_kind: classification.contentKind,
+        input_kind: classification.inputKind,
         name: source.name,
         files: files.map((item) => ({
           relative_path: item.relativePath,
@@ -215,10 +278,14 @@ async function uploadAudiobookSessionAndWait(
       },
       { signal: options.signal },
     );
+    assertCurrent();
+    requireMatchingSessionKind(source, session);
     options.onSession?.(session);
   }
 
+  assertCurrent();
   if (session.status === "receiving") {
+    requireMatchingSessionKind(source, session);
     const selectedByPath = requireMatchingSessionFiles(source, session);
     options.onPhase?.("uploading");
     for (const sessionFile of [...session.files].sort(
@@ -227,7 +294,7 @@ async function uploadAudiobookSessionAndWait(
       const file = selectedByPath.get(sessionFile.relative_path)!;
       let offset = sessionFile.received_size_bytes;
       while (offset < sessionFile.size_bytes) {
-        options.signal?.throwIfAborted();
+        assertCurrent();
         const end = Math.min(
           sessionFile.size_bytes,
           offset + session.max_chunk_bytes,
@@ -239,6 +306,7 @@ async function uploadAudiobookSessionAndWait(
           body: file.slice(offset, end),
           signal: options.signal,
         });
+        assertCurrent();
         offset = result.received_size_bytes;
         options.onProgress?.(
           result.session_received_size_bytes,
@@ -246,12 +314,15 @@ async function uploadAudiobookSessionAndWait(
         );
       }
     }
+    assertCurrent();
     session = await contentUploadsApi.sessions.complete(session.session_id, {
       signal: options.signal,
     });
+    assertCurrent();
     options.onSession?.(session);
   }
 
+  assertCurrent();
   if (["failed", "canceled", "expired"].includes(session.status)) {
     throw sessionFailure(session);
   }
@@ -260,17 +331,21 @@ async function uploadAudiobookSessionAndWait(
       ? "indexing"
       : "checking",
   );
+  assertCurrent();
   const terminal = await contentUploadsApi.sessions.waitForTerminal(session, {
     signal: options.signal,
     pollIntervalMs: options.pollIntervalMs,
     timeoutMs: options.timeoutMs,
     mutationNotification: options.mutationNotification,
     onUpdate: (next) => {
+      assertCurrent();
       options.onSession?.(next);
+      assertCurrent();
       if (next.status === "finalizing") options.onPhase?.("checking");
       if (next.upload?.status === "indexing") options.onPhase?.("indexing");
     },
   });
+  assertCurrent();
   if (!terminal.upload) throw sessionFailure(terminal);
   return terminal.upload;
 }
@@ -279,17 +354,14 @@ export async function uploadWebContentSourceAndWait(
   source: WebContentUploadSource,
   options: ContentUploadQueueExecutionOptions = {},
 ): Promise<ContentUpload> {
-  if (options.session || isFolderSource(source)) {
-    return uploadAudiobookSessionAndWait(source, options);
+  // Restored finalizing sessions need no picker grant, filename classification or bytes.
+  if (options.session) return uploadSessionAndWait(source, options);
+  const classification = classifySource(source);
+  if (classification.contentKind !== "reading") {
+    return uploadSessionAndWait(source, options);
   }
-  const classification = classifyContentUploadFilename(source.name);
-  if (classification?.contentKind === "audiobook") {
-    return uploadAudiobookSessionAndWait(source, options);
-  }
-  return uploadLearningContentFileAndWait(
-    isAudiobookFileSource(source) ? source.file : source,
-    options,
-  );
+  if (!(source instanceof File)) throw sourceMismatch();
+  return uploadLearningContentFileAndWait(source, options);
 }
 
 export function listActiveContentUploadSessions(

@@ -721,7 +721,9 @@ function AudiobookLibraryContent({
 
       {addDialogOpen ? (
         <AudiobookAddDialog
-          onAddFiles={uploads?.openFilePicker}
+          onAddFiles={
+            uploads ? () => uploads.openFilePicker("audiobook") : undefined
+          }
           onAddFolder={
             uploads?.canSelectFolders ? uploads.openFolderPicker : undefined
           }
