@@ -285,6 +285,28 @@ cache revocation, PDF/member/chapter delivery and real-provider end-to-end
 qualification remain separate gates. Do not enable edge merely because this
 backend contract, local Worker or underlying exact S3 signer passes its tests.
 
+The sibling's maintained setup entrypoint is
+`npm run operator -- --input <absolute-target-json>`. Default mode only validates
+and prints a redacted offline plan. Explicit `--doctor`/`--apply` additionally
+require protected `--cf-token-file` and `--service-secrets-file` inputs; use the
+sibling README and example target for the exact format and permissions. It
+supports an existing account workers.dev subdomain or one already-attached
+owned custom domain, never automatic DNS/domain takeover or paid upgrades.
+Apply requires reviewed version/settings/topology and previous-attempt
+acknowledgement, builds first, and atomically deploys code plus the dedicated
+service secret. Unknown Workers and ambiguous attempts fail closed; the operator
+never silently retries or removes an apply lock. Source configuration and backend
+settings are not edited.
+
+Backend server mode returns `content.delivery.route.retired` before checking the
+service credential. Doctor therefore reports reachable-but-unverified, not
+successful authentication, while delivery is disabled. After a separately
+approved deployment/configuration reload, repeat doctor and the live delivery
+journey. A green doctor establishes configuration/authentication preflight,
+not remote secret-value inspection, distributed-cache safety or complete client
+acceptance. Server-mode rollback remains a normal backend switch/reload and does
+not depend on Cloudflare availability.
+
 ### Managed account avatars
 
 `core/managed_user_avatar.py` owns new avatar replacements. It stages at most

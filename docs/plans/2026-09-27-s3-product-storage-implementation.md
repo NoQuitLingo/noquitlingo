@@ -497,8 +497,29 @@ fallback and terminal refusal. Local workerd tests (133), typechecking and a
 Wrangler deployment dry run passed; no Worker has been deployed by this slice.
 The cache-double tests do not prove distributed caching/collapse, and four owned
 fill slots do not bound platform cache/output buffers. Live B2/Worker wire behavior,
-cloud disconnect/teardown, operator setup and other content forms remain open.
+cloud disconnect/teardown, live operator qualification and other content forms remain open.
 PDF block caching and all audio edge delivery remain disabled.
+
+**Protected Worker setup implemented locally:** sibling commit `aefec45` adds
+`npm run operator -- --input <absolute-target-json>`, with explicit `--doctor`
+and `--apply` modes and protected token/service-secret file inputs. The default
+is a redacted offline plan: no credentials, network, writes or Wrangler execution.
+Generated named environments preserve gateway/cache isolation and carry explicit
+nonsecret ownership bindings. Doctor checks exact account/routing/settings and
+the backend service-authentication differential; missing/drifted Workers and
+server-mode authority never report ready. Apply checks reviewed remote identity,
+rechecks after building, records one durable attempt and performs one atomic
+code+secret deploy. No automatic retries, DNS takeover, account-subdomain
+registration, paid upgrades, rollback or stale-lock deletion occur. Existing
+workers.dev subdomains are supported; custom domains must already be attached
+and dedicated. The operator never enables backend delivery.
+The grouped local gate passed 96 operator tests, 133 workerd tests, typechecking,
+and both source/generated-config dry builds without configuration warnings.
+Windows native temp stays in short, private run directories; journal/deadline
+and child closure ownership are retained. No live doctor/deployment was run.
+Control-plane API behavior, live cache/provider flow, cloud plan eligibility and
+cross-client enable/disable remain qualification gates, not implied by these
+local results.
 
 **Prepared-cover negotiation and clients implemented:** managed book metadata uses
 actual numeric SourceItem IDs on a stable cover GET. Web/Mobile negotiate on that
@@ -517,13 +538,15 @@ Shared transport/cache/hook regression coverage passed 172 cases in five files.
 The full Web/Mobile fast gate passed (`pnpm test:ci`, 16 tasks). A stable-source,
 real-backend Chromium journey passed: actual picker/import, decoded 320×480 Blob,
 exactly one negotiated browser GET, and 64 GET/HEAD/conditional/access/withdrawal
-probes against SQLite/local storage. This is not a live edge journey. Live CF,
-native and Electron qualification remain open, not implied by these results.
+probes against SQLite/local storage. A frozen Mac portable backend gate on
+`91f07543f` passed 9,294 cases with 1,639 skips; that gate does not supply
+PostgreSQL coverage. This is not a live edge journey. Live CF, native and Electron
+qualification remain open, not implied by these results.
 
 - [ ] Define the versioned authority/read-descriptor and immutable projection-context schemas in backend-owned models. Resolve live permission, exact publication, resource/variant and bounds in short DB phases. Keep large immutable TOC/context outside each permission response and personal state outside all shared projections. Reject missing/mismatched format or representation versions safely.
 - [ ] Add service-authenticated authority/context routes over domain services, not router-to-router orchestration. Issue resource/revision/account-bound live delivery capabilities through the admitted application runtime; verify their scope and current permission on each content request. Separate capability renewal from access checks. Provider credentials, locations and signed S3 reads stay out of public DTOs/logs. Only a deliberately requested live application capability may appear in its public response; logs must redact that capability too.
 - [ ] Add independently validated deployment settings and one backend delivery resolver: `CONTENT_STORAGE_BACKEND=local|s3`, `CONTENT_DELIVERY_BACKEND=server|edge` (CF in V1), `CONTENT_DELIVERY_CLOUDFLARE_URL` and securely injected `CONTENT_DELIVERY_SERVICE_SECRET`. Defaults are local/server; validate trusted edge/service/provider origins and rotated service secrets only when needed. CF disabled requires no CF configuration. Publish only provider-neutral URLs/capabilities, not a client CF flag or provider picker. Route local/unqualified receipts and all managed audio to the server; start edge provider qualification with B2. Do not infer eligibility from extension or silently change a receipt's location.
-- [ ] Provide one maintained setup/deploy entrypoint using pinned Wrangler, plus a redacted preflight/doctor. Validate the explicit account, hostname and reachable HTTPS authority, configure matching Worker vars/secrets without manual source edits, and support workers.dev without mandatory custom DNS. Accept secrets through protected inputs, never command-line values or logs; output only safe backend-setting guidance. Keep setup outside ordinary Self-host/sidecar startup and prohibit automatic paid upgrades or unrelated-resource changes.
+- [x] Provide one maintained setup/deploy entrypoint using pinned Wrangler, plus a redacted preflight/doctor. Validate the explicit account, hostname and reachable HTTPS authority, configure matching Worker vars/secrets without manual source edits, and support workers.dev without mandatory custom DNS. Accept secrets through protected inputs, never command-line values or logs; output only safe backend-setting guidance. Keep setup outside ordinary Self-host/sidecar startup and prohibit automatic paid upgrades or unrelated-resource changes.
 - [ ] Prove enable/disable after one-time setup needs only the normal backend configuration reload/recreate, not per-item changes, re-uploads, a content migration, Worker source edits or new client binaries. Retire previously issued routes through bounded provider-neutral renewal/fallback; an operator can return to server delivery even while CF is unavailable. Validate configuration without making a remote CF call an ordinary server-startup dependency.
 - [ ] Create the isolated Worker package with pinned tooling/configuration and local deterministic tests. Implement an explicitly uncached public gateway and non-public internal cache entrypoints; authenticate before GET/HEAD/conditional handling, including hits. Reject unknown descriptor fields/variants, disallowed destinations and unexpected redirects. Raw signed provider Range fetches use `cache: "no-store"` and exact receipt/range/length checks.
 - [ ] Implement bounded packed-member decode and pure chapter projection with Python/JS parity goldens: complete chapter core, sentence/block anchors, alias/representation variants and oversized-unit routing. Cache completed successful content-only responses. Obtain revision-bound shared context separately on a miss; do not port the full EPUB parser/provider into the Worker.
