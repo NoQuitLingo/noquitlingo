@@ -28,23 +28,31 @@ class ProcessTree:
         if self._job is not None:
             self._job.stop()
             return
+        # Supplement group ownership with identities observed immediately before
+        # signalling: loss of group lookup is not proof that a member is terminal.
+        members = _group_members(self.pid)
         try:
             os.killpg(self.pid, signal.SIGKILL)
         except ProcessLookupError:
-            return
+            pass  # Group absence does not prove the observed identities exited.
         except PermissionError:
             # Darwin can return EPERM while the unreaped root transitions from
             # SIDL/idle to zombie. Allow only that bounded transition; suppress
             # only a proven zombie/empty group, never a live or unknown tree.
             if sys.platform != "darwin" or not _root_is_zombie(self.pid):
                 raise
-            if _group_has_live_members(self.pid):
+            if _group_has_live_members(self.pid) or _members_are_live(members):
                 raise
             return
         # Keep the multiprocessing root unreaped until its group is drained, so
         # its PID/group identity cannot be reused during cleanup. Zombies hold no
         # files; their eventual OS reaping is not a workspace lease.
-        while _group_has_live_members(self.pid):
+        while True:
+            # The pre-kill snapshot is not the owner: retain late group members
+            # too, even after getpgid can no longer find them.
+            members.update(_group_has_live_members(self.pid))
+            if not _members_are_live(members):
+                return
             time.sleep(0.01)
 
 
@@ -79,21 +87,50 @@ def _root_is_zombie(pid: int) -> bool:
         return False  # Absence/unknown identity is not proof of this terminal case.
 
 
-def _group_has_live_members(pid: int) -> bool:
+def _group_members(pid: int) -> dict[int, float]:
     import psutil
 
-    for process in psutil.process_iter(["pid", "status"]):
+    members = {}
+    for candidate in psutil.process_iter(["pid"]):
         try:
-            if (
-                os.getpgid(process.pid) == pid
-                and process.info["status"] != psutil.STATUS_ZOMBIE
-            ):
-                return True
+            if os.getpgid(candidate.pid) != pid:
+                continue
+            # process_iter may cache Process objects and their creation times.
+            process = psutil.Process(candidate.pid)
+            created = process.create_time()
+            # Bind membership to this fresh identity, not a recycled iterator PID.
+            if os.getpgid(candidate.pid) == pid:
+                members[candidate.pid] = created
         except (ProcessLookupError, psutil.NoSuchProcess):
             continue
         # Permission denial is not evidence that a member has exited. Propagate
         # it rather than declaring an unknown group drained.
-    return False
+    return members
+
+
+def _members_are_live(members: dict[int, float]) -> bool:
+    """Discard only absent/reused identities or positively observed zombies."""
+    import psutil
+
+    for pid, created in list(members.items()):
+        try:
+            process = psutil.Process(pid)
+            if (
+                process.create_time() == created
+                and process.status() != psutil.STATUS_ZOMBIE
+            ):
+                continue
+        except psutil.NoSuchProcess:
+            pass
+        del members[pid]
+    return bool(members)
+
+
+def _group_has_live_members(pid: int) -> dict[int, float]:
+    """Return live identities, truthy while the group still has live members."""
+    members = _group_members(pid)
+    _members_are_live(members)
+    return members
 
 
 class _WindowsJob:
