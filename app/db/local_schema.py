@@ -43,6 +43,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (18, "normalized-audiobook-transcripts-v1"),
     (19, "audiobook-transcript-staging-v1"),
     (20, "audiobook-generated-transcripts-v1"),
+    (21, "managed-user-avatars-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1111,6 +1112,10 @@ async def ensure_local_sqlite_schema(
                 )
 
                 await conn.run_sync(upgrade_audiobook_generated_transcripts_v1)
+            elif revision == 21:
+                from app.db.user_avatar_migration import upgrade_user_avatar_v1
+
+                await conn.run_sync(upgrade_user_avatar_v1)
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

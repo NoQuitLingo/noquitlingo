@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import String, Integer, Boolean, Index
+from sqlalchemy import String, Integer, Boolean, CheckConstraint, ForeignKey, Index
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from app.core.db import Base
@@ -17,6 +17,10 @@ class User(Base):
     __table_args__ = (
         Index("idx_users_email", "email", unique=True),
         Index("idx_users_username", "username"),
+        CheckConstraint(
+            "avatar_object_id IS NULL OR avatar_key IS NOT NULL",
+            name="ck_users_avatar_object_requires_key",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -26,6 +30,13 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     username: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     avatar_key: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    avatar_object_id: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        ForeignKey(
+            "managed_objects.id", name="fk_users_avatar_object", ondelete="RESTRICT"
+        ),
+        nullable=True,
+    )
 
     # Role and permissions
     role: Mapped[str] = mapped_column(String(20), default="user")  # user, admin

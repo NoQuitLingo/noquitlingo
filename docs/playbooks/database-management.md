@@ -80,6 +80,21 @@ not change the old upload pipeline. A structural downgrade refuses populated
 operation identities rather than losing the ownership of staged or published
 work; recover coordinated data from the verified backup instead.
 
+## Managed Avatar Link
+
+`3df6a9b1e4c5` / Desktop revision 21 adds nullable
+`users.avatar_object_id`, referencing `managed_objects.id` with `RESTRICT`, and
+requires a non-null avatar key whenever that link exists. The schema conversion
+preserves all existing keys, account fields, timestamps and child records; it
+neither reads files nor infers ownership from a matching key or liveness record.
+A fresh Desktop baseline needs no user-table replacement. Existing SQLite stores
+use the exclusive schema transaction described below.
+
+This is a prerequisite, not the legacy-byte conversion or authorization cutover.
+A structural downgrade refuses populated object links; use coordinated backup
+recovery rather than discard the domain link. Production still requires the
+full-interval backup rehearsal above.
+
 ## Common Issues
 
 ## Desktop Local-Only SQLite
