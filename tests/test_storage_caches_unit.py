@@ -118,6 +118,67 @@ async def test_failed_fill_does_not_poison_cache_or_leak_capacity():
 
 
 @pytest.mark.asyncio
+async def test_generic_zero_length_and_arbitrary_keys_keep_exact_read_contract():
+    cache = StorageReadCache(total_bytes=16, retained_bytes=8)
+    try:
+        async with cache.read(
+            ("receipt", "representation", 0), 0, lambda: value(b"")
+        ) as empty:
+            assert empty == b"" and isinstance(empty, bytes)
+        async with cache.read(
+            ("receipt", "representation", 0), 0, lambda: pytest.fail("miss")
+        ) as empty:
+            assert empty == b""
+        key = ("receipt", 0, 3)
+        async with cache.read(key, 4, lambda: value(b"data")) as payload:
+            with pytest.raises(StorageError, match="storage.invalid_reference"):
+                async with cache.read(key, 3, lambda: pytest.fail("invalid loader")):
+                    pass
+            async with cache.borrow_range(
+                "receipt", 0, 3, lambda *_: pytest.fail("cache miss")
+            ) as view:
+                assert view == payload and view.obj is payload
+        assert payload == b"data"  # Generic bytes remain usable after the lease.
+        async with cache.read(("bad", 0, 3), 3, lambda: value(b"bad")):
+            with pytest.raises(StorageError, match="storage.invalid_reference"):
+                async with cache.borrow_range(
+                    "bad", 0, 3, lambda *_: pytest.fail("invalid loader")
+                ):
+                    pass
+    finally:
+        await cache.aclose()
+    assert payload == b"data" and cache.used_bytes == 0
+
+
+@pytest.mark.asyncio
+async def test_generic_exact_speculation_still_promotes_on_a_foreground_hit():
+    cache = StorageReadCache(total_bytes=20, retained_bytes=12)
+    calls = []
+
+    async def load(key):
+        calls.append(key)
+        return b"data"
+
+    try:
+        async with cache.read("older", 4, lambda: load("older")):
+            pass
+        async with cache.read("ahead", 4, lambda: load("ahead"), speculative=True):
+            pass
+        async with cache.read("ahead", 4, lambda: pytest.fail("cache miss")) as data:
+            assert data == b"data"
+        with cache.reserve(16):
+            # Unlike a widened parent, an ordinary exact speculative read becomes
+            # foreground: LRU now evicts the older foreground entry first.
+            async with cache.read("ahead", 4, lambda: pytest.fail("demotion lost")):
+                pass
+        async with cache.read("older", 4, lambda: load("older")):
+            pass
+        assert calls == ["older", "ahead", "older"]
+    finally:
+        await cache.aclose()
+
+
+@pytest.mark.asyncio
 async def test_last_canceled_reader_drains_blocking_work_before_release():
     entered, release = Event(), Event()
     cache = StorageReadCache(total_bytes=8, retained_bytes=0)

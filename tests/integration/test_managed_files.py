@@ -395,6 +395,101 @@ async def test_shared_read_cache_does_not_outlive_object_admission(runtime, tmp_
 
 
 @pytest.mark.asyncio
+async def test_borrowed_subranges_share_bytes_but_keep_current_object_leases(
+    runtime, tmp_path, monkeypatch
+):
+    files, factory, engine, _ = runtime
+    source = tmp_path / "packed"
+    source.write_bytes(b"first--second--third")
+    published = await files.publish(source, operation_key="borrow-test")
+    source.unlink()
+    now = utc_now()
+    async with factory() as db:
+        await files.release_publication(db, "borrow-test", now=now)
+        await db.commit()
+    calls = []
+    original = files.storage.read_range
+
+    def read(receipt, *, start, end):
+        assert engine.pool.checkedout() == 0
+        calls.append((start, end))
+        return original(receipt, start=start, end=end)
+
+    monkeypatch.setattr(files.storage, "read_range", read)
+    async with files.borrow_range(
+        published.object_id, start=0, end=4, batch_end=18
+    ) as first:
+        assert first.readonly and first == b"first"
+        assert engine.pool.checkedout() == 0
+        async with files.borrow_range(published.object_id, start=7, end=12) as second:
+            assert second == b"second" and first.obj is second.obj
+            assert calls == [(0, 18)]
+            assert files._readers[published.object_id] == 2
+            assert await files.collect(now=now + timedelta(days=31)) == 0
+        with pytest.raises(ValueError, match="released memoryview"):
+            _ = second.obj
+        assert first == b"first"
+    with pytest.raises(ValueError, match="released memoryview"):
+        _ = first.obj
+    # Cached immutable bytes never bypass fresh object state or live domain auth.
+    assert await files.collect(now=now + timedelta(days=31)) == 1
+    with pytest.raises(StorageError, match="storage.not_ready"):
+        async with files.borrow_range(published.object_id, start=7, end=12):
+            pytest.fail("Deleted object served from a retained compressed parent")
+    assert calls == [(0, 18)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("batch_end", [-1, 2, 99, True, "9"])
+async def test_unserviceable_batch_hint_keeps_exact_foreground_read(
+    runtime, tmp_path, monkeypatch, batch_end
+):
+    files, _, _, _ = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"first-second")
+    published = await files.publish(source, operation_key="invalid-batch")
+    calls = []
+    original = files.storage.read_range
+
+    def read(receipt, *, start, end):
+        calls.append((start, end))
+        return original(receipt, start=start, end=end)
+
+    monkeypatch.setattr(files.storage, "read_range", read)
+    async with files.borrow_range(
+        published.object_id, start=0, end=4, batch_end=batch_end
+    ) as value:
+        assert value == b"first"
+    assert calls == [(0, 4)]
+
+
+@pytest.mark.asyncio
+async def test_borrowed_demand_bounds_and_ordinary_bytes_contract(
+    runtime, tmp_path, monkeypatch
+):
+    files, _, _, _ = runtime
+    source = tmp_path / "source"
+    source.write_bytes(b"first-second")
+    published = await files.publish(source, operation_key="exact-bounds")
+    async with files.cached_range(published.object_id, start=0, end=4) as value:
+        assert isinstance(value, bytes) and value == b"first"
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("No provider read for an exact cached hit or invalid demand")
+
+    monkeypatch.setattr(files.storage, "read_range", forbidden)
+    async with files.borrow_range(
+        published.object_id, start=0, end=4, batch_end=11
+    ) as view:
+        assert view == b"first" and view.obj is value
+    for start, end in [(-1, 4), (0, 12), (5, 4), (False, 4), (0, "4")]:
+        with pytest.raises(StorageError, match="storage.invalid_range"):
+            async with files.borrow_range(published.object_id, start=start, end=end):
+                pytest.fail("Invalid mandatory bounds escaped")
+    assert not files._readers
+
+
+@pytest.mark.asyncio
 async def test_recovery_never_activates_a_receipt_with_different_intended_bytes(
     runtime, tmp_path
 ):

@@ -538,6 +538,49 @@ class ManagedFiles:
                 yield payload
 
     @asynccontextmanager
+    async def borrow_range(
+        self,
+        object_id: str,
+        *,
+        start: int,
+        end: int,
+        batch_end: int | None = None,
+    ):
+        """Borrow one exact immutable span, optionally filling a bounded neighbor span.
+
+        Domain owners authorize every member and choose any forward-only proposal
+        before closing SQL. The cache owns physical coalescing, never permission.
+        Only the requested subview escapes; its lease must cover decoding and any
+        worker drain. Ordinary bytes-returning ``cached_range`` stays unchanged.
+        """
+        async with self.lease(object_id) as receipt:
+            if (
+                type(start) is not int
+                or type(end) is not int
+                or not 0 <= start <= end < receipt.size_bytes
+                or end - start + 1 > MAX_READ_BYTES
+            ):
+                raise StorageError("storage.invalid_range")
+            # An unserviceable optional proposal cannot make an exact read fail.
+            # It also cannot expand beyond this immutable receipt or SDK bound.
+            if batch_end is not None and (
+                type(batch_end) is not int
+                or not end <= batch_end < receipt.size_bytes
+                or batch_end - start + 1 > MAX_READ_BYTES
+            ):
+                batch_end = None
+            async with self.read_cache.borrow_range(
+                receipt,
+                start,
+                end,
+                lambda first, last: self.work.run(
+                    self.storage.read_range, receipt, start=first, end=last
+                ),
+                batch_end=batch_end,
+            ) as payload:
+                yield payload
+
+    @asynccontextmanager
     async def materialize(self, object_id: str):
         async with self.lease(object_id) as receipt:
             if receipt.backend == "local":

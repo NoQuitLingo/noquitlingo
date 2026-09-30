@@ -222,9 +222,10 @@ async def test_large_response_with_tiny_ram_and_exact_one_get(
     forbidden = Mock(
         side_effect=AssertionError("source/cache materialization forbidden")
     )
-    for name in ("materialize", "cached_range", "read_range"):
+    for name in ("materialize", "borrow_range", "cached_range", "read_range"):
         monkeypatch.setattr(files, name, forbidden)
     monkeypatch.setattr(files.read_cache, "read", forbidden)
+    monkeypatch.setattr(files.read_cache, "borrow_range", forbidden)
     response = await owner.managed_resource_response(
         admitted, files, method="GET", maximum=len(payload)
     )

@@ -85,9 +85,12 @@ class Files:
         self.open_body = lambda: BytesIO(self.encoded)
 
     @asynccontextmanager
-    async def cached_range(self, object_id, **kwargs):
+    async def borrow_range(self, object_id, *, batch_end=None, **kwargs):
+        if batch_end is not None:
+            kwargs["batch_end"] = batch_end
         self.ranges.append(kwargs)
-        yield self.encoded
+        with memoryview(self.encoded) as view:
+            yield view
 
     @asynccontextmanager
     async def stream(self, object_id, **kwargs):
@@ -269,9 +272,17 @@ async def test_spool_exceeds_ram_budget_with_one_stream(
     reserve = Mock(wraps=files.read_cache.reserve)
     monkeypatch.setattr(files.read_cache, "reserve", reserve)
     forbidden = Mock(side_effect=AssertionError("whole/cached byte work is forbidden"))
-    for name in ("cached_range", "read_range", "materialize", "fingerprint", "verify"):
+    for name in (
+        "borrow_range",
+        "cached_range",
+        "read_range",
+        "materialize",
+        "fingerprint",
+        "verify",
+    ):
         monkeypatch.setattr(files, name, forbidden, raising=False)
     monkeypatch.setattr(files.read_cache, "read", forbidden)
+    monkeypatch.setattr(files.read_cache, "borrow_range", forbidden)
     if kind != "gzip":
         # Neither whole files nor ZIP members acquire a new SHA layer. gzip
         # alone must keep the existing incremental canonical fragment digest.
@@ -828,6 +839,102 @@ def test_managed_read_error_retries_only_temporary_unavailability(kind, status):
     error = (epub_error if kind == "epub" else managed_pdf_error)(status=status)
     assert error.retryable is (status == 503)
     assert error.headers["Cache-Control"] == "private, no-store"
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_cached_decoder_releases_zero_copy_chunks_even_in_retained_tracebacks(failure):
+    payload = b"a" * (2 * reader._CHUNK + 7)
+    _, admitted = resource("object", payload)
+    views = []
+    output = bytearray()
+    decoder = reader._Decoder(admitted.resource.delivery, len(payload), output.extend)
+    original = decoder.feed
+
+    def feed(chunk):
+        assert isinstance(chunk, memoryview) and chunk.readonly
+        assert chunk.obj is payload  # No per-chunk or parent copies.
+        views.append(chunk)
+        original(chunk)
+        if failure:
+            raise StorageError("storage.integrity_failed")
+
+    decoder.feed = feed
+    with memoryview(payload) as parent:
+        if failure:
+            with pytest.raises(StorageError) as caught:
+                decoder.consume(parent)
+            assert caught.value.__traceback__ is not None
+        else:
+            assert decoder.consume(parent) == len(payload)
+            assert output == payload
+        assert parent.obj is payload  # Decoder only releases its own exports.
+        for view in views:
+            with pytest.raises(ValueError, match="released memoryview"):
+                _ = view.obj
+
+
+class PackedFiles(Files):
+    """Real shared physical range-cache lifetime, deterministic transport only."""
+
+    def __init__(self, encoded):
+        super().__init__(encoded)
+        self.read_cache = StorageReadCache(total_bytes=1024**2, retained_bytes=65536)
+
+    @asynccontextmanager
+    async def borrow_range(self, object_id, *, start, end, batch_end=None):
+        async def load(first, last):
+            self.ranges.append({"start": first, "end": last})
+            return self.encoded[first : last + 1]
+
+        async with self.read_cache.borrow_range(
+            object_id, start, end, load, batch_end=batch_end
+        ) as view:
+            yield view
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrupt_neighbor", [False, True])
+async def test_batched_members_decode_only_demand_then_reuse_compressed_neighbor(
+    corrupt_neighbor, monkeypatch
+):
+    first, a = resource("gzip", b"first requested chapter" * 100)
+    second, b = resource("gzip", b"second requested chapter" * 100)
+    gap = b"not a gzip member: untouched padding"
+    offset = 17 + len(first) + len(gap)
+    packed = b"x" * 17 + first + gap + second
+    a = replace(a, object_size=len(packed))
+    b = replace(with_delivery(b, offset=offset), object_size=len(packed))
+    if corrupt_neighbor:
+        b = with_delivery(b, sha256="0" * 64)
+    files = PackedFiles(packed)
+    decoded = []
+    original = reader._Decoder.finish
+
+    def finish(decoder):
+        decoded.append(decoder.delivery.offset)
+        return original(decoder)
+
+    monkeypatch.setattr(reader._Decoder, "finish", finish)
+    try:
+        async with reader.read_resource_bytes(
+            files, a, maximum=10000, batch_end=len(packed) - 1
+        ) as value:
+            assert value == b"first requested chapter" * 100
+        assert decoded == [17]  # Speculative member/gaps never decoded early.
+        assert files.ranges == [{"start": 17, "end": len(packed) - 1}]
+        if corrupt_neighbor:
+            with pytest.raises(StorageError, match="storage.integrity_failed"):
+                async with reader.read_resource_bytes(files, b, maximum=10000):
+                    pytest.fail("An existing parent fill is not integrity validation")
+        else:
+            async with reader.read_resource_bytes(files, b, maximum=10000) as value:
+                assert value == b"second requested chapter" * 100
+        assert decoded == [17, offset]
+        assert len(files.ranges) == 1  # The later demand borrows the parent bytes.
+        assert files.read_cache.used_bytes == len(packed) - 17
+    finally:
+        await files.close()
+    assert files.read_cache.used_bytes == 0
 
 
 def test_image_aliases_preserve_exact_then_opf_relative_then_unique_basename():

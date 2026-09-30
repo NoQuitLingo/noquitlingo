@@ -101,8 +101,14 @@ class _Decoder:
         return self.decoded
 
     def consume(self, encoded):
-        for start in range(0, len(encoded), _CHUNK):
-            self.feed(encoded[start : start + _CHUNK])
+        # The input may be a borrowed subrange of one larger compressed fill.
+        # Never copy that parent or leave exported subviews in an error traceback
+        # after the cache's byte charge retires. Worker ownership drains this
+        # scope before its parent lease is released, even on cancellation.
+        with memoryview(encoded) as view:
+            for start in range(0, len(view), _CHUNK):
+                with view[start : start + _CHUNK] as chunk:
+                    self.feed(chunk)
         return self.finish()
 
 
@@ -217,11 +223,17 @@ async def write_resource(
 
 @asynccontextmanager
 async def read_resource_bytes(
-    files: ManagedFiles, admitted: ContentResourceRead, *, maximum: int
+    files: ManagedFiles,
+    admitted: ContentResourceRead,
+    *,
+    maximum: int,
+    batch_end: int | None = None,
 ):
-    """One exact range or stream; retain compressed bytes only within shared limits.
+    """Decode one exact member; optional neighbor bytes stay compressed and bounded.
 
-    Large compressed spans use one contiguous provider stream, not repeated GETs
+    Only a freshly authorized domain plan may supply ``batch_end``. No optional
+    neighbor is decoded, projected or authorized by a cache hit. Large compressed
+    spans use one contiguous provider stream, not repeated GETs
     or a full-object materialization. Global capacity exhaustion is a retryable
     admission failure, not a corrupt book or a new logical-unit size restriction.
     """
@@ -231,8 +243,11 @@ async def read_resource_bytes(
         output = bytearray()
         decoder = _Decoder(admitted.resource.delivery, size, output.extend)
         if length and length <= MAX_READ_BYTES:
-            async with files.cached_range(
-                admitted.resource.object_id, start=start, end=start + length - 1
+            async with files.borrow_range(
+                admitted.resource.object_id,
+                start=start,
+                end=start + length - 1,
+                batch_end=batch_end,
             ) as encoded:
                 await files.work.run(decoder.consume, encoded)
                 del encoded

@@ -135,8 +135,18 @@ existing product files, assign library access or expose a new public object API.
   decoding. One byte budget includes retained bytes, borrowed decoder workspace
   and fill/builder overhead. Retention may be disabled; that does not disable
   bounded foreground reads. Speculation has separate count/byte limits, cannot
-  evict foreground entries, and reserves a foreground fill slot. This primitive
-  does not itself decide to prefetch; navigation gating belongs to reader owners.
+  evict foreground entries, and reserves a foreground fill slot. `borrow_range`
+  can lease an exact readonly subview from a completed or in-flight containing
+  range with the same full receipt. One physical GET owns one buffer, task and
+  charge, including gaps; partial overlap falls back to an exact read rather
+  than stitching spans. An optional caller-proposed expansion is bounded to
+  128 KiB and actual spare retention/memory/fill capacity. It cannot trigger
+  eviction beyond the mandatory read's admission or make that admissible read
+  fail. Widened parents retain optional eviction priority. Decoder chunks release
+  their views before the shared parent charge retires, and last-consumer cancel
+  drains physical IO before object-lease release. Ordinary `cached_range` still
+  returns bytes. These primitives do not decide to prefetch or authorize cached
+  content; foreground-navigation intent and neighbor admission belong to readers.
 - `DiskBudget` is shared by `StorageMaterializations` and `StorageWorkspaces`.
   It accounts pending writes, total reserved bytes and physical free space.
   Materialization verifies downloads, shares equal misses and evicts idle files
