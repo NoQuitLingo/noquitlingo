@@ -21,6 +21,7 @@ import {
   type PageProgressStore,
 } from "../utils/pageProgress";
 import { notifyContentProgressChanged } from "../utils/contentProgressEvents";
+import { wakePageProgressSync } from "../utils/pageProgressSync";
 
 interface VisualDocumentDirectory {
   metadata: { document_revision: string; page_count: number };
@@ -92,6 +93,12 @@ export function useVisualDocumentReadModel<T extends VisualDocumentDirectory>({
           });
       },
     });
+    let retired = false;
+    const retire = () => {
+      if (retired) return;
+      retired = true;
+      void controller.dispose().then(() => wakePageProgressSync(progressStore));
+    };
     setOwner({ identity, controller });
     void controller.open();
     const focus = focusManager.subscribe((focused) => {
@@ -107,10 +114,10 @@ export function useVisualDocumentReadModel<T extends VisualDocumentDirectory>({
           change.mode !== "refresh" &&
           (!change.domains || change.domains.includes("visual-content")))
       )
-        controller.dispose();
+        retire();
     });
     return () => {
-      controller.dispose();
+      retire();
       focus();
       network();
       unsubscribe();

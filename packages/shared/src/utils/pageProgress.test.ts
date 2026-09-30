@@ -7,6 +7,16 @@ import {
 } from "./pageProgress";
 import { createPageProgressStore } from "./pageProgressStore";
 
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
 const identity: PageProgressIdentity = {
   scope: "alice@backend",
   sourceType: "comic",
@@ -264,6 +274,114 @@ describe("durable page bookmarks", () => {
     expect(row().pending).toBe(true);
     owner.dispose();
   });
+  it("aborts immediately and idempotently drains accepted saves, not a held remote response", async () => {
+    const owner = await open();
+    const remoteEntered = deferred<AbortSignal>();
+    const remoteRelease = deferred();
+    const respond = request.getMockImplementation()!;
+    request.mockImplementationOnce(async (path, init) => {
+      remoteEntered.resolve(init!.signal!);
+      await remoteRelease.promise;
+      return respond(path, init);
+    });
+    const remoteFlight = owner.sync();
+    const signal = await remoteEntered.promise;
+    const localEntered = deferred();
+    const localRelease = deferred();
+    const commit = store.compareAndSet;
+    vi.spyOn(store, "compareAndSet").mockImplementationOnce(async (...args) => {
+      localEntered.resolve();
+      await localRelease.promise;
+      return commit(...args);
+    });
+    const first = owner.save(30);
+    const last = owner.save(40);
+    await localEntered.promise;
+    const drain = owner.dispose();
+    expect(owner.dispose()).toBe(drain);
+    expect(signal.aborted).toBe(true);
+    expect(owner.canWrite()).toBe(false);
+    let drained = false;
+    void drain.then(() => {
+      drained = true;
+    });
+    expect(drained).toBe(false);
+    localRelease.resolve();
+    await Promise.all([first, last, drain]);
+    expect(drained).toBe(true);
+    expect(row()).toMatchObject({ pageIndex: 40, pending: true });
+    // No ACK (or even a completed GET) is needed to retire local ownership.
+    expect(
+      request.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(0);
+    remoteRelease.resolve();
+    await remoteFlight;
+    await owner.save(50);
+    expect(row().pageIndex).toBe(40);
+  });
+
+  it("fulfills disposal after a rejected accepted write without an unhandled rejection or retry", async () => {
+    const owner = await open();
+    const entered = deferred();
+    const release = deferred<boolean>();
+    vi.spyOn(store, "compareAndSet").mockImplementationOnce(() => {
+      entered.resolve();
+      return release.promise;
+    });
+    // The controller must observe failure even when a retired caller no longer waits.
+    void owner.save(30);
+    await entered.promise;
+    const drain = owner.dispose();
+    release.reject(new Error("storage unavailable"));
+    await expect(drain).resolves.toBeUndefined();
+    expect(row()).toMatchObject({ pageIndex: 20, pending: false });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["commit", "reject"] as const)(
+    "observes an actual local %s after the save deadline before completing disposal",
+    async (outcome) => {
+      const owner = await open();
+      const entered = deferred();
+      const release = deferred();
+      const commit = store.compareAndSet;
+      vi.spyOn(store, "compareAndSet").mockImplementationOnce(
+        async (...args) => {
+          entered.resolve();
+          await release.promise;
+          return commit(...args);
+        },
+      );
+      vi.useFakeTimers();
+      try {
+        const saved = owner.save(30).then(
+          () => "saved",
+          () => "failed",
+        );
+        await entered.promise;
+        const drain = owner.dispose();
+        let drained = false;
+        void drain.then(() => {
+          drained = true;
+        });
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(await saved).toBe("failed");
+        expect(drained).toBe(false);
+        if (outcome === "commit") release.resolve();
+        else release.reject(new Error("storage unavailable"));
+        await expect(drain).resolves.toBeUndefined();
+        expect(owner.dispose()).toBe(drain);
+        expect(row()).toMatchObject({
+          pageIndex: outcome === "commit" ? 30 : 20,
+          pending: outcome === "commit",
+        });
+        expect(request).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("retains malformed records rather than treating them as an empty bookmark", async () => {
     disk.set(pageProgressKey(identity), "corrupt");
     const owner = await open();

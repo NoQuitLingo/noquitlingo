@@ -143,6 +143,8 @@ export function createPageProgressController(options: {
   };
   const listeners = new Set<() => void>();
   let writes: Promise<unknown> = Promise.resolve();
+  const commits = new Set<Promise<void>>();
+  let disposal: Promise<void> | null = null;
   let flight: Promise<void> | null = null;
   const abort = new AbortController();
   const current = () => alive && options.isCurrent();
@@ -159,10 +161,18 @@ export function createPageProgressController(options: {
     return { raw, row };
   };
   const replace = async (raw: string | null, row: PageBookmark) =>
-    runWithRequestDeadline(
-      () => store.compareAndSet(key, raw, JSON.stringify(row)),
-      2_000,
-    );
+    runWithRequestDeadline(() => {
+      const commit = store.compareAndSet(key, raw, JSON.stringify(row));
+      // A local deadline is not a storage ACK. Retirement must also observe
+      // actual CAS settlement, including a late commit or rejection.
+      const settled = commit.then(
+        () => undefined,
+        () => undefined,
+      );
+      commits.add(settled);
+      void settled.then(() => commits.delete(settled));
+      return commit;
+    }, 2_000);
   const remote = async (
     method = "GET",
     row?: PageBookmark,
@@ -527,10 +537,22 @@ export function createPageProgressController(options: {
       void sync();
       return next.pageIndex;
     },
-    dispose() {
+    dispose(): Promise<void> {
+      if (disposal) return disposal;
       alive = false;
       abort.abort();
       listeners.clear();
+      // Drain accepted saves (including queued ones), never the remote flight.
+      // Both failure and success release the caller's retirement handoff.
+      disposal = writes
+        .then(
+          () => undefined,
+          () => undefined,
+        )
+        .then(async () => {
+          await Promise.all(commits);
+        });
+      return disposal;
     },
   };
 }

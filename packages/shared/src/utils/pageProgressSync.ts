@@ -7,8 +7,16 @@ import {
   type PageProgressStore,
 } from "./pageProgress";
 
-/** Synchronize existing pending bookmarks on admission/foreground/reconnect even
- * when no reader is mounted. No polling loop and no cache-clear ownership. */
+const wakes = new WeakMap<PageProgressStore, Set<() => void>>();
+
+/** A retired reader has drained its local writes. The runtime re-reads durable
+ * records under its current admission; no bookmark or transport is handed over. */
+export function wakePageProgressSync(store: PageProgressStore): void {
+  wakes.get(store)?.forEach((wake) => wake());
+}
+
+/** Synchronize existing pending bookmarks on admission/foreground/reconnect or
+ * reader retirement. No polling loop and no cache-clear ownership. */
 export function bindPageProgressSync(
   cache: ClientReadCache,
   store: PageProgressStore,
@@ -88,13 +96,22 @@ export function bindPageProgressSync(
   const online = onlineManager.subscribe((connected) => {
     if (connected) void run();
   });
+  const wake = () => {
+    void run();
+  };
+  const listeners = wakes.get(store) ?? new Set<() => void>();
+  wakes.set(store, listeners);
+  listeners.add(wake);
   void run();
   return () => {
+    if (disposed) return;
     disposed = true;
     generation++;
     active.forEach((controller) => controller.dispose());
     scope();
     focus();
     online();
+    listeners.delete(wake);
+    if (!listeners.size) wakes.delete(store);
   };
 }

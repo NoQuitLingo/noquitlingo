@@ -38,7 +38,13 @@ transactional CAS (also on HTTP origins without Web Locks); Mobile uses business
 MMKV, including embedded PDF through a separate session-scoped bridge. Cache
 clearing never deletes these records. Restoring eligible content may enable local
 progress saves without HTTP confirmation; remote writes still require the exact
-revision and an observed progress version. See
+revision and an observed progress version. Reader retirement aborts its transport
+immediately, then drains already-accepted local writes (including native CAS work
+that outlived a UI deadline) before waking the store-bound runtime synchronizer.
+That runtime re-reads pending records under current account admission; no reader
+transport or cached authorization is transferred. This is an event-driven handoff,
+not polling, and runtime controller disposal must not recursively wake itself.
+A local save is not a server acknowledgment. See
 [Local-first page progress](../plans/2026-09-13-local-first-page-progress.md).
 
 Normal Mobile EPUB/plain-text Reading uses a separate durable bookmark and the
