@@ -229,6 +229,21 @@ before generic journal recovery. It does not resume a failed HTTP replacement or
 sweep operator/migration keys. Shutdown drains native/provider/SQL ownership
 before closing shared storage.
 
+### Podcast review audio preparation prerequisite
+
+`learning/podcast_review_asset_preparation.py` stages already-cut client audio in
+at most 64 KiB reads, verifies finite duration and preserves fully decoded
+canonical AAC-LC/mono/32 kHz M4A bytes exactly. Other standalone media is normalized
+create-only; probe/decode commands exclude playlist/concat demuxers and network
+protocols. This is not a native filesystem sandbox. Resource ownership, SQL,
+publication and HTTP authorization belong to the domain owner, not this helper.
+
+Call preparation only through the bounded fresh-process supervisor. Reserve space
+for source, normalization candidate and final output together (each at most
+16 MiB), and retain the workspace through publication or drained cancellation.
+The schema link and this helper alone do not convert legacy assets or cut over
+the existing review-audio service. Review identities and scheduling stay separate.
+
 ### App-owned startup recovery and collection
 
 After database/schema readiness, `ContentRuntime.recover()` runs once before
