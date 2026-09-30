@@ -310,9 +310,12 @@ Assets are independent logical retention owners even after their Clips/Episode
 are removed. This cutover introduces no Asset pruning or review/scheduling policy.
 Startup releases only exact interrupted `podcast-review-upload:{uuidhex}` request
 holds before generic reconciliation, never operator/migration keys or HTTP replay.
-Shutdown drains these domain owners before closing storage. Explicit retained-byte
-conversion, actual client journeys and production/provider qualification remain
-separate release gates.
+Shutdown drains these domain owners before closing storage. A real local Chromium
+journey covers browser cutting/upload from an account-scoped offline fixture,
+byte-identical canonical M4A preservation, private Range playback and first-review
+scheduling retained across reload. It does not qualify download UI. Explicit
+retained-byte conversion, native/Desktop journeys and production/provider
+qualification remain separate release gates.
 
 ### App-owned startup recovery and collection
 

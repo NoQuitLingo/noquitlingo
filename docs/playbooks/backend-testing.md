@@ -52,7 +52,7 @@ uv run pytest -m external -v
 # Manual verification checks only when explicitly intended
 uv run pytest -m manual -v
 
-# Isolated real FastAPI + Chromium managed Reading/Comic/Audiobook workflows
+# Isolated real FastAPI + Chromium managed content, avatar and review-audio workflows
 # Requires installed Web dependencies, Playwright Chromium and FFmpeg.
 uv run pytest tests/e2e/test_managed_audiobook_browser.py -q
 ```
@@ -68,6 +68,14 @@ image decoding and browser media methods are not mocked. Reading uses public
 progress APIs to seed its retention assertion; Comic uses actual page navigation
 and waits for its matching server sync acknowledgment before removal. Other-account
 access and conditional/HEAD denial are exercised for Comic/Audiobook.
+Avatar covers actual picker uploads, protected Blob presentation and account
+retirement. Podcast review audio starts with an account-scoped offline fixture,
+then uses real evidence/plan confirmation, browser cutting/upload, native
+validation, private Range playback and first-answer scheduling retained across
+reload. It asserts byte-identical canonical M4A preservation. The offline fixture
+is admitted through the production scope owner; this does not test download UI.
+Await the answer-triggered inventory response before reloading so a response from
+the old document cannot satisfy the new page's readiness check.
 This is not PostgreSQL migration, real-provider, Electron or native playback
 qualification. Never point this fixture at shared content or a personal account.
 

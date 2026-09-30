@@ -1,4 +1,4 @@
-"""Owned real-app fixture shared by the managed audiobook and Comic journeys.
+"""Owned real-app fixture shared by the managed-content browser journeys.
 
 Only the external ASR engine is substituted. Authentication, uploads, validation,
 publication, SQL, media, background jobs and request admission are production code.
@@ -181,7 +181,8 @@ async def serve(root: Path, port: int) -> None:
     import app.models.orm  # noqa: F401
     from app.api.routers.content_interfaces import audiobook
     from app.app_factory import create_app
-    from app.core.db import Base, engine
+    from app.core.db import AsyncSessionLocal, Base, engine
+    from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
     from app.services.transcription import (
         BaseTranscriptionEngine,
         TranscriptionResult,
@@ -212,6 +213,44 @@ async def serve(root: Path, port: int) -> None:
     audiobook._resolve_audiobook_transcription_engine = lambda *_: ControlledEngine()
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
+    # Only content is seeded. Public evidence/plan/confirm endpoints must create
+    # the learner's Clip identities; authentication and learning state stay real.
+    # These loopback sentinels have no media route: the browser must admit the
+    # exact owned offline fixture, never fetch an external publisher recording.
+    async with AsyncSessionLocal.begin() as db:
+        feed = PodcastFeed(
+            rss_url=f"http://127.0.0.1:{port}/__podcast-offline-only__.xml",
+            title="Managed browser podcast feed",
+            episode_count=1,
+        )
+        db.add(feed)
+        await db.flush()
+        segments = [
+            {
+                "start_time": float(index),
+                "end_time": index + 0.9,
+                "text": f"Clip verification sentence {index + 1}.",
+            }
+            for index in range(4)
+        ]
+        episode = PodcastEpisode(
+            feed_id=feed.id,
+            guid="managed-browser-podcast-clip-source",
+            title="Managed browser podcast episode",
+            audio_url=f"http://127.0.0.1:{port}/__podcast-offline-only__.webm",
+            # RSS metadata stores whole seconds. Native browser metadata for
+            # podcast-clip-source.webm.base64 supplies the exact 4.108 seconds.
+            duration_seconds=4,
+            transcript_status="completed",
+            transcript_text=" ".join(segment["text"] for segment in segments),
+            transcript_segments=segments,
+        )
+        db.add(episode)
+        await db.flush()
+        podcast_fixture = {"id": episode.id, "title": episode.title}
+    (root / "podcast-fixture.json").write_text(
+        json.dumps(podcast_fixture), encoding="utf-8"
+    )
     app = create_app()
     server = uvicorn.Server(
         uvicorn.Config(app, host="127.0.0.1", port=port, access_log=False)
