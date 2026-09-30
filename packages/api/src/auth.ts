@@ -781,12 +781,24 @@ export class AuthService {
     return data;
   }
 
-  async uploadAvatar(formData: FormData): Promise<UserProfile> {
+  async uploadAvatar(
+    formData: FormData,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<UserProfile> {
+    const generation = this.runtimeGeneration;
+    options.signal?.throwIfAborted();
     const response = await this.authFetch(`${API_BASE}/me/avatar`, {
       method: "POST",
       body: formData,
+      signal: options.signal,
     });
-    return this.handleResponse<UserProfile>(response);
+    try {
+      return await this.handleResponse<UserProfile>(response);
+    } finally {
+      // Headers may arrive in A while the JSON body completes after A -> B -> A.
+      this.assertRuntime(generation);
+      options.signal?.throwIfAborted();
+    }
   }
 
   /**

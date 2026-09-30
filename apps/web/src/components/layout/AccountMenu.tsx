@@ -1,4 +1,10 @@
-import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -29,15 +35,27 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { buildAddAccountLoginPath } from "../../views/auth/loginRouteMode";
 import { ConfirmDialog } from "../ui";
-import { MAX_AVATAR_FILE_BYTES } from "@lumoralingo/api";
-import { getServerHostLabel, isLocalServerAddress } from "@lumoralingo/shared";
-import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
+import { authService, MAX_AVATAR_FILE_BYTES } from "@lumoralingo/api";
+import {
+  getServerHostLabel,
+  isLocalServerAddress,
+  useCacheAdmission,
+} from "@lumoralingo/shared";
+import { useProtectedAvatarUrl } from "../../hooks/useProtectedAvatarUrl";
+import { getWebClientCache } from "../../lib/webClientCache";
 import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../../utils/actionFailureReporting";
 
 type AccountMenuMode = "menu" | "settings";
+
+type AvatarSelection = {
+  id: number;
+  controller: AbortController;
+  isCurrent: () => boolean;
+  uploading: boolean;
+};
 
 export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const navigate = useNavigate();
@@ -67,10 +85,34 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
-  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-  const [avatarMessage, setAvatarMessage] = useState<MessageDescriptor | null>(
-    null,
-  );
+  const cache = getWebClientCache();
+  const admission = useCacheAdmission(cache);
+  const [avatarRuntime, setAvatarRuntime] = useState(() => ({
+    isCurrent: authService.captureRuntimeGuard(),
+    generation: 0,
+  }));
+  if (!avatarRuntime.isCurrent()) {
+    setAvatarRuntime({
+      isCurrent: authService.captureRuntimeGuard(),
+      generation: avatarRuntime.generation + 1,
+    });
+  }
+  const avatarOwnerRef = useRef<{
+    isCurrent: () => boolean;
+    selection: AvatarSelection | null;
+  } | null>(null);
+  const [avatarSelection, setAvatarSelection] =
+    useState<AvatarSelection | null>(null);
+  const [avatarStatus, setAvatarStatus] = useState<{
+    selection: AvatarSelection;
+    uploading: boolean;
+    message: MessageDescriptor | null;
+  } | null>(null);
+  const currentAvatarStatus = avatarStatus?.selection.isCurrent()
+    ? avatarStatus
+    : null;
+  const isUploadingAvatar = currentAvatarStatus?.uploading ?? false;
+  const avatarMessage = currentAvatarStatus?.message;
   const [accountMessage, setAccountMessage] =
     useState<MessageDescriptor | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
@@ -116,12 +158,59 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         t("auth:account.unknownServer"),
       )
     : t("auth:account.noServerSelected");
-  const avatarUrl = user?.avatar_url
-    ? resolveBackendResourceUrl(user.avatar_url, {
-        accessTokenFallback: "never",
-      })
-    : "";
+  const avatarUrl = useProtectedAvatarUrl(user?.avatar_url);
   const canEditAvatar = user?.isLocalProfile !== true;
+
+  useEffect(() => {
+    let retired = false;
+    const owner = {
+      selection: null as AvatarSelection | null,
+      isCurrent: () =>
+        !retired &&
+        canEditAvatar &&
+        Boolean(admission.scope) &&
+        cache.getAdmission() === admission &&
+        avatarRuntime.isCurrent(),
+    };
+    avatarOwnerRef.current = owner;
+    const retire = () => {
+      retired = true;
+      owner.selection?.controller.abort();
+      if (avatarOwnerRef.current === owner) avatarOwnerRef.current = null;
+    };
+    const unsubscribe = cache.subscribe(() => {
+      if (!owner.isCurrent()) retire();
+    });
+    return () => {
+      unsubscribe();
+      retire();
+    };
+  }, [cache, admission, avatarRuntime, canEditAvatar]);
+
+  const handlePickAvatar = () => {
+    const owner = avatarOwnerRef.current;
+    if (!owner?.isCurrent() || owner.selection?.uploading) return;
+    owner.selection?.controller.abort();
+    const controller = new AbortController();
+    const selection: AvatarSelection = {
+      id: (owner.selection?.id ?? 0) + 1,
+      controller,
+      uploading: false,
+      isCurrent: () =>
+        owner.isCurrent() &&
+        owner.selection === selection &&
+        !controller.signal.aborted,
+    };
+    owner.selection = selection;
+    setAvatarStatus(null);
+    setAvatarSelection(selection);
+  };
+
+  useLayoutEffect(() => {
+    // Each picker uses a new committed input. A late change event from a retired
+    // dialog cannot borrow another selection, even within the same account.
+    if (avatarSelection?.isCurrent()) avatarInputRef.current?.click();
+  }, [avatarSelection]);
 
   const handleAddAccount = () => {
     navigate(buildAddAccountLoginPath());
@@ -307,23 +396,37 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
 
   const handleAvatarFileChange = async (
     event: ChangeEvent<HTMLInputElement>,
+    selection: AvatarSelection | null,
   ) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || isUploadingAvatar || !canEditAvatar) return;
+    if (
+      !file ||
+      event.target !== avatarInputRef.current ||
+      !selection?.isCurrent() ||
+      selection.uploading
+    )
+      return;
     if (file.size > MAX_AVATAR_FILE_BYTES) {
-      setAvatarMessage(describeMessage("auth:account.avatar.tooLarge"));
+      setAvatarStatus({
+        selection,
+        uploading: false,
+        message: describeMessage("auth:account.avatar.tooLarge"),
+      });
       return;
     }
 
-    setIsUploadingAvatar(true);
-    setAvatarMessage(null);
+    selection.uploading = true;
+    setAvatarStatus({ selection, uploading: true, message: null });
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const nextUser = await uploadAvatar(formData);
-      setUser(nextUser);
+      const nextUser = await uploadAvatar(formData, {
+        signal: selection.controller.signal,
+      });
+      if (selection.isCurrent()) setUser(nextUser);
     } catch (error) {
+      if (!selection.isCurrent()) return;
       const feedback = resolveWebActionFailure(
         error,
         {
@@ -336,9 +439,20 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         },
         { operation: "account.avatar.update" },
       );
-      setAvatarMessage(feedback.messageDescriptor);
+      setAvatarStatus({
+        selection,
+        uploading: true,
+        message: feedback.messageDescriptor,
+      });
     } finally {
-      setIsUploadingAvatar(false);
+      if (selection.isCurrent()) {
+        selection.uploading = false;
+        setAvatarStatus((status) =>
+          status?.selection === selection
+            ? { ...status, uploading: false }
+            : status,
+        );
+      }
     }
   };
 
@@ -355,7 +469,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             type="button"
             aria-label={t("auth:account.avatar.label")}
             disabled={!canEditAvatar || isUploadingAvatar}
-            onClick={() => avatarInputRef.current?.click()}
+            onClick={handlePickAvatar}
             className="group relative flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-text-primary text-2xl font-bold text-text-inverse disabled:cursor-default md:h-16 md:w-16 md:text-xl"
           >
             {avatarUrl ? (
@@ -379,11 +493,14 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
           </button>
           {canEditAvatar ? (
             <input
+              key={`${admission.epoch}:${avatarRuntime.generation}:${avatarSelection?.id ?? 0}`}
               ref={avatarInputRef}
               type="file"
               accept="image/jpeg,image/png,image/webp"
               className="hidden"
-              onChange={(event) => void handleAvatarFileChange(event)}
+              onChange={(event) =>
+                void handleAvatarFileChange(event, avatarSelection)
+              }
             />
           ) : null}
           <div className="min-w-0 max-w-full md:flex-1">

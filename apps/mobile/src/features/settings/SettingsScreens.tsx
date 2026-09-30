@@ -15,7 +15,8 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { getInfoAsync } from "expo-file-system/legacy";
-import { Image } from "expo-image";
+import { ProtectedAvatarImage } from "../../components/ProtectedAvatarImage";
+import { getMobileClientCache } from "../../lib/mobileClientCache";
 import {
   authService,
   dictionaryApi,
@@ -63,6 +64,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -72,6 +74,7 @@ import {
   getDefaultDictionarySourceIds,
   getServerHostLabel,
   normalizeDictionaryRuntimeState,
+  useCacheAdmission,
   type AccountProfile,
   type CollocationDisplayLevel,
   type ExplanationLocale,
@@ -110,7 +113,6 @@ import {
   detachActiveWordbookSnapshot,
   refreshActiveWordbookSnapshot,
 } from "../../lib/activeWordbookSnapshot";
-import { resolveAssetUrl } from "../../utils/navHelpers";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -232,6 +234,83 @@ type SettingsRouteScreen =
   | "dictionaries"
   | "backend"
   | "podcast";
+
+type AvatarUploadAttempt = {
+  controller: AbortController;
+  isCurrent: () => boolean;
+};
+
+/** Native prompts cannot be cancelled, but their results belong to one admission. */
+function useAvatarUploadAttempt() {
+  const cache = getMobileClientCache();
+  const admission = useCacheAdmission(cache);
+  const owner = useMemo(
+    () => ({
+      mounted: false,
+      runtimeCurrent: authService.captureRuntimeGuard(),
+    }),
+    [admission],
+  );
+  const currentAttempt = useRef<AvatarUploadAttempt | null>(null);
+  const [pending, setPending] = useState<AvatarUploadAttempt | null>(null);
+
+  useLayoutEffect(() => {
+    owner.mounted = true;
+    const retire = (publish = true) => {
+      const attempt = currentAttempt.current;
+      if (!attempt || attempt.isCurrent()) return;
+      currentAttempt.current = null;
+      attempt.controller.abort();
+      if (publish) setPending((value) => (value === attempt ? null : value));
+    };
+    const onOwnershipChange = () => {
+      if (owner.mounted) retire();
+    };
+    const unsubscribeCache = cache.subscribe(onOwnershipChange);
+    const unsubscribeToken =
+      authService.subscribeAccessToken(onOwnershipChange);
+    return () => {
+      owner.mounted = false;
+      retire(false);
+      unsubscribeCache();
+      unsubscribeToken();
+    };
+  }, [cache, owner]);
+
+  const begin = () => {
+    if (
+      !owner.mounted ||
+      !owner.runtimeCurrent() ||
+      !admission.scope ||
+      cache.getAdmission() !== admission ||
+      currentAttempt.current?.isCurrent()
+    )
+      return null;
+    currentAttempt.current?.controller.abort();
+    const controller = new AbortController();
+    const attempt: AvatarUploadAttempt = {
+      controller,
+      isCurrent: () =>
+        owner.mounted &&
+        owner.runtimeCurrent() &&
+        cache.getAdmission() === admission &&
+        currentAttempt.current === attempt &&
+        !controller.signal.aborted,
+    };
+    // The ref closes same-tick duplicate presses before React publishes busy.
+    currentAttempt.current = attempt;
+    setPending(attempt);
+    return attempt;
+  };
+  const finish = (attempt: AvatarUploadAttempt) => {
+    if (attempt.isCurrent()) {
+      currentAttempt.current = null;
+      setPending((value) => (value === attempt ? null : value));
+    }
+    attempt.controller.abort();
+  };
+  return { begin, finish, busy: pending?.isCurrent() ?? false };
+}
 
 let cachedDictionarySources: DictionarySourceSummary[] = [];
 let cachedDictionaryRuntimeState: DictionaryRuntimeState | undefined;
@@ -666,7 +745,8 @@ function SettingsScreen({
   );
 
   const [passwordFormVisible, setPasswordFormVisible] = useState(false);
-  const [avatarBusy, setAvatarBusy] = useState(false);
+  const avatarAttempt = useAvatarUploadAttempt();
+  const avatarBusy = avatarAttempt.busy;
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [passwordError, setPasswordError] = useState<MessageDescriptor | null>(
@@ -747,93 +827,103 @@ function SettingsScreen({
     enabledDictionarySourceIds.length > 0
       ? enabledDictionarySourceIds
       : defaultDictionarySourceIds;
-  const avatarUri = resolveAssetUrl(user?.avatar_url);
-
   const renderAvatar = (size: "small" | "large") => {
     const containerStyle =
       size === "large"
         ? themedStyles.avatarLarge
         : themedStyles.accountHeroAvatar;
-    if (avatarUri) {
-      return (
-        <View style={containerStyle}>
-          <Image
-            contentFit="cover"
-            source={{ uri: avatarUri }}
-            style={themedStyles.avatarImage}
-          />
-        </View>
-      );
-    }
     return (
       <View style={containerStyle}>
-        <Text
-          className={
-            size === "large"
-              ? "text-text-inverse font-bold text-2xl"
-              : "text-text-inverse font-bold text-lg"
+        <ProtectedAvatarImage
+          avatarUrl={user?.avatar_url}
+          style={themedStyles.avatarImage}
+          testID="settings-profile-picture"
+          fallback={
+            <Text
+              className={
+                size === "large"
+                  ? "text-text-inverse font-bold text-2xl"
+                  : "text-text-inverse font-bold text-lg"
+              }
+            >
+              {(user?.username ||
+                user?.email ||
+                activeAccount?.email ||
+                "U")[0]?.toUpperCase() || "U"}
+            </Text>
           }
-        >
-          {(user?.username ||
-            user?.email ||
-            activeAccount?.email ||
-            "U")[0]?.toUpperCase() || "U"}
-        </Text>
+        />
       </View>
     );
   };
 
   const handleChooseAvatar = async () => {
-    if (avatarBusy) return;
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      const openSettings = await confirmNativeDialog({
-        title: describeMessage("auth:account.avatar.accessRequiredTitle"),
-        message: describeMessage("auth:account.avatar.accessRequiredMessage"),
-        confirmLabel: describeMessage("common:actions.openSettings"),
-        cancelLabel: describeMessage("common:actions.notNow"),
-      });
-      if (openSettings) void Linking.openSettings();
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      allowsEditing: true,
-      aspect: [1, 1],
-      exif: false,
-      mediaTypes: ["images"],
-      quality: 1,
-    });
-    if (result.canceled || !result.assets[0]) return;
-
-    const asset = result.assets[0];
-    const fileInfo =
-      asset.fileSize == null ? await getInfoAsync(asset.uri) : null;
-    const fileSize =
-      asset.fileSize ?? (fileInfo?.exists ? fileInfo.size : undefined);
-    if (fileSize != null && fileSize > MAX_AVATAR_FILE_BYTES) {
-      showNativeNotice({
-        message: describeMessage("auth:account.avatar.tooLarge"),
-        tone: "warning",
-      });
-      return;
-    }
-
-    setAvatarBusy(true);
+    const attempt = avatarAttempt.begin();
+    if (!attempt) return;
+    const { isCurrent, controller } = attempt;
     try {
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!isCurrent()) return;
+      if (!permission.granted) {
+        const openSettings = await confirmNativeDialog({
+          title: describeMessage("auth:account.avatar.accessRequiredTitle"),
+          message: describeMessage("auth:account.avatar.accessRequiredMessage"),
+          confirmLabel: describeMessage("common:actions.openSettings"),
+          cancelLabel: describeMessage("common:actions.notNow"),
+          signal: controller.signal,
+        });
+        if (!isCurrent()) return;
+        if (openSettings) await Linking.openSettings();
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        allowsEditing: true,
+        aspect: [1, 1],
+        exif: false,
+        mediaTypes: ["images"],
+        quality: 1,
+      });
+      if (!isCurrent() || result.canceled || !result.assets[0]) return;
+
+      const asset = result.assets[0];
+      const fileInfo =
+        asset.fileSize == null ? await getInfoAsync(asset.uri) : null;
+      if (!isCurrent()) return;
+      const fileSize =
+        asset.fileSize ?? (fileInfo?.exists ? fileInfo.size : undefined);
+      if (fileSize != null && fileSize > MAX_AVATAR_FILE_BYTES) {
+        showNativeNotice({
+          message: describeMessage("auth:account.avatar.tooLarge"),
+          tone: "warning",
+        });
+        return;
+      }
+
       const formData = new FormData();
       formData.append("file", new File(asset.uri));
-      await authService.uploadAvatar(formData);
+      if (!isCurrent()) return;
+      await authService.uploadAvatar(formData, { signal: controller.signal });
+      if (!isCurrent()) return;
       await refreshUser();
+      if (!isCurrent()) return;
     } catch (error) {
-      void showFailureAlert(
+      if (!isCurrent()) return;
+      const feedback = resolveFailure(
         error,
         "auth:account.errors.avatarTitle",
         "auth:account.errors.avatarMessage",
         "settings.profile_picture.update",
       );
+      if (!isCurrent()) return;
+      await showNativeAlert({
+        title: feedback.titleDescriptor,
+        message: feedback.messageDescriptor,
+        signal: controller.signal,
+      });
     } finally {
-      setAvatarBusy(false);
+      avatarAttempt.finish(attempt);
     }
   };
 

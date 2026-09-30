@@ -5,7 +5,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 
 import { useAuth } from "../../context/AuthContext";
 import { AccountMenu } from "./AccountMenu";
-import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
+import { useProtectedAvatarUrl } from "../../hooks/useProtectedAvatarUrl";
 import { APP_TOP_NAV_TABS, type TopNavTabId } from "./appTopNavConfig";
 import { AppTitlebarBrand, DesktopWindowControls } from "./AppTitlebarChrome";
 import {
@@ -113,11 +113,7 @@ export default function AppTopNav({
     user?.username ||
     user?.email?.split("@")[0] ||
     t("navigation:account.learnerFallback");
-  const avatarUrl = user?.avatar_url
-    ? resolveBackendResourceUrl(user.avatar_url, {
-        accessTokenFallback: "never",
-      })
-    : "";
+  const avatarUrl = useProtectedAvatarUrl(user?.avatar_url);
   const desktopShell = getDesktopWindowControls();
   const isMacDesktop = isMacDesktopShell();
 

@@ -481,8 +481,37 @@ async function getWebRequestHeaders(): Promise<Record<string, string>> {
 
 authService.setRequestHeadersProvider(getWebRequestHeaders);
 
-export function uploadAvatar(formData: FormData): Promise<UserProfile> {
-  return authService.uploadAvatar(formData);
+export function uploadAvatar(
+  formData: FormData,
+  options: { signal?: AbortSignal } = {},
+): Promise<UserProfile> {
+  return authService.uploadAvatar(formData, options);
+}
+
+/** Avatar GETs must never accept provider URLs, credentials in URLs, or redirects. */
+export async function fetchProtectedAvatar(
+  path: string,
+  options: { signal: AbortSignal },
+): Promise<Response> {
+  if (
+    path.length !== 54 ||
+    !/^\/api\/auth\/avatars\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(
+      path,
+    )
+  ) {
+    throw new Error("Invalid avatar path");
+  }
+  options.signal.throwIfAborted();
+  // The shared transport captures its runtime BEFORE awaiting the installed Web
+  // headers provider. Do not pre-await desktop headers and borrow a newer account.
+  return sharedAuthFetch(path, {
+    method: "GET",
+    signal: options.signal,
+    headers: { Accept: "image/webp" },
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+  });
 }
 
 async function withDesktopLocalProfileHeader(

@@ -560,9 +560,14 @@ preserves the previous picture. Authenticated GET/HEAD/304 recheck the current
 account and key, use private/no-store transport, and never fall back to the old
 public directory. Startup retires only exact interrupted request-operation holds.
 The focused SQLite/PostgreSQL × local/fake-S3 suite covers schema preservation,
-normalization, replacement, races, cancellation and HTTP denial. Explicit
-legacy-byte conversion, protected clients and real runtime/provider qualification
-must pass before this is considered a complete avatar cutover.
+normalization, replacement, races, cancellation and HTTP denial. Web now uses
+authenticated, bounded, revocable Blob images; Mobile uses admission-fenced bearer
+images without persistent caching. Both picker flows retire late account work.
+The real local-browser journey verifies upload/replacement, decoded 512-square
+images, matching private HTTP bytes, saved-account switching/logout and old/foreign
+GET/HEAD/conditional denial. The complete frontend fast gate also passed. Explicit
+legacy-byte conversion, native/Electron and live-provider qualification remain
+required before this is considered a complete avatar cutover.
 
 - [ ] Replace audiobook generated-SRT/path authority with immutable normalized database publications. Retain domain jobs/leases, language, source evidence, and transcript revision; keep text out of shelf/list queries.
 - [ ] Normalize retained imported subtitle originals into application transcripts without changing their selected semantics/timings. Create exports on demand; do not keep a second generated-file source of truth.

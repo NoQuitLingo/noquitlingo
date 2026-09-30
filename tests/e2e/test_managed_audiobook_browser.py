@@ -215,3 +215,9 @@ def test_managed_comic_upload_reader_private_access_and_withdrawal(tmp_path):
 
 def test_managed_reading_upload_removal_and_reimport(tmp_path):
     _run_managed_content_browser(tmp_path, "reading-managed-live-backend.spec.ts")
+
+
+def test_managed_avatar_picker_private_bytes_replacement_and_account_retirement(
+    tmp_path,
+):
+    _run_managed_content_browser(tmp_path, "avatar-managed-live-backend.spec.ts")

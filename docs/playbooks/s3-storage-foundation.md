@@ -213,6 +213,17 @@ an old public file. The schema migration does not convert those files: the
 explicit legacy-byte migration and client/runtime qualification are separate
 cutover gates. Never delete old inputs merely because the new schema exists.
 
+Web reads canonical avatar paths through authenticated no-store fetch, then
+renders bounded, view-owned Blob URLs and revokes them on replacement/retirement.
+Mobile's `ProtectedAvatarImage` uses a fresh bearer header and
+`cachePolicy="none"`, with account/runtime/foreground fencing and one bounded
+renewal. Neither puts credentials in URLs, falls back to public paths, nor uses
+the content cover cache. Picker attempts belong to the admission captured before
+the dialog opens; stale results/errors cannot affect a newer account or attempt.
+The real-browser avatar node in `tests/e2e/test_managed_audiobook_browser.py`
+exercises actual upload, normalized image decoding, private HTTP reads and saved
+account retirement. It does not substitute for native or Electron qualification.
+
 The App releases only exact interrupted `user-avatar:{uuidhex}` request holds
 before generic journal recovery. It does not resume a failed HTTP replacement or
 sweep operator/migration keys. Shutdown drains native/provider/SQL ownership

@@ -7,9 +7,13 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native/pure";
-import { Platform, StyleSheet } from "react-native";
+import { Linking, Platform, StyleSheet } from "react-native";
 import type { UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
 import {
@@ -21,6 +25,14 @@ import { colorTokensByTheme } from "../../styles/tokens";
 
 const settingsMocks = vi.hoisted(() => ({
   expoFileUris: [] as string[],
+  cache: null as ClientReadCache | null,
+  runtimeEpoch: 0,
+  tokenListeners: new Set<(token: string | null) => void>(),
+  getAccessToken: vi.fn(),
+  isTokenExpired: vi.fn(),
+  refreshAccessToken: vi.fn(),
+  getInfoAsync: vi.fn(),
+  user: { email: "reader@test.com", avatar_url: null as string | null },
   logout: vi.fn(),
   refreshUser: vi.fn(),
   detachActiveWordbookSnapshot: vi.fn(),
@@ -66,6 +78,11 @@ const settingsMocks = vi.hoisted(() => ({
 // These settings/control cases do not own SQLite or API mutation subscriptions.
 vi.mock("./ClientCacheSettingsPanel", () => ({
   ClientCacheSettingsPanel: () => null,
+}));
+
+// Avatars use real admission epochs without opening a native SQLite database.
+vi.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => settingsMocks.cache,
 }));
 
 const focusEffects = vi.hoisted(() => ({
@@ -467,7 +484,7 @@ vi.mock("expo-image-picker", () => ({
 }));
 
 vi.mock("expo-file-system/legacy", () => ({
-  getInfoAsync: vi.fn(),
+  getInfoAsync: settingsMocks.getInfoAsync,
 }));
 
 vi.mock("expo-file-system", () => ({
@@ -739,6 +756,17 @@ vi.mock("@expo/ui/community/menu", async () => {
 vi.mock("@lumoralingo/api", () => ({
   authService: {
     uploadAvatar: settingsMocks.uploadAvatar,
+    getAccessToken: settingsMocks.getAccessToken,
+    isTokenExpired: settingsMocks.isTokenExpired,
+    refreshAccessToken: settingsMocks.refreshAccessToken,
+    captureRuntimeGuard: () => {
+      const epoch = settingsMocks.runtimeEpoch;
+      return () => epoch === settingsMocks.runtimeEpoch;
+    },
+    subscribeAccessToken: (listener: (token: string | null) => void) => {
+      settingsMocks.tokenListeners.add(listener);
+      return () => settingsMocks.tokenListeners.delete(listener);
+    },
   },
   dictionaryApi: {
     listSources: settingsMocks.listSources,
@@ -763,7 +791,9 @@ vi.mock("@lumoralingo/store", async () => {
 
   const authState = {
     logout: settingsMocks.logout,
-    user: { email: "reader@test.com" },
+    get user() {
+      return settingsMocks.user;
+    },
     changePassword: settingsMocks.changePassword,
     isLoading: false,
     refreshUser: settingsMocks.refreshUser,
@@ -858,6 +888,7 @@ vi.mock("@lumoralingo/store", async () => {
 });
 
 vi.mock("../../../src/lib/platform-init", () => ({
+  getApiBaseUrl: () => "https://backend.test",
   activateMobileAccountById: settingsMocks.activateMobileAccountById,
   readMobileAccountRegistry: settingsMocks.readMobileAccountRegistry,
   removeMobileAccountById: settingsMocks.removeMobileAccountById,
@@ -906,10 +937,32 @@ import SettingsScreen, {
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
-  const promise = new Promise<T>((res) => {
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
+}
+
+const managedAvatarPath =
+  "/api/auth/avatars/1d4bf992-a10a-4564-970a-f32ef023b13a";
+const selectedAvatar = {
+  canceled: false,
+  assets: [{ fileSize: 1024, uri: "file:///cache/cropped-avatar.jpg" }],
+};
+class ExpoLikeFormData {
+  private readonly parts: [string, unknown][] = [];
+  append(name: string, value: unknown) {
+    this.parts.push([name, value]);
+  }
+  entries() {
+    return this.parts[Symbol.iterator]();
+  }
+}
+function switchAvatarAccount(scope: string | null) {
+  settingsMocks.runtimeEpoch += 1;
+  settingsMocks.cache!.setScope(scope);
 }
 
 async function settleAsyncStateUpdates() {
@@ -922,12 +975,33 @@ async function settleAsyncStateUpdates() {
 describe("SettingsScreen saved accounts", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   beforeEach(() => {
     vi.clearAllMocks();
     settingsMocks.dictionarySectionProps = null;
     settingsMocks.expoFileUris = [];
+    settingsMocks.cache = new ClientReadCache(createMemoryCacheStorage());
+    settingsMocks.cache.setScope("account-a");
+    settingsMocks.runtimeEpoch = 0;
+    settingsMocks.tokenListeners.clear();
+    settingsMocks.user = { email: "reader@test.com", avatar_url: null };
+    settingsMocks.getAccessToken.mockReset().mockResolvedValue("avatar-token");
+    settingsMocks.isTokenExpired.mockReset().mockResolvedValue(false);
+    settingsMocks.refreshAccessToken.mockReset().mockResolvedValue(undefined);
+    settingsMocks.getInfoAsync
+      .mockReset()
+      .mockResolvedValue({ exists: true, size: 1024 });
+    settingsMocks.requestMediaLibraryPermissionsAsync
+      .mockReset()
+      .mockResolvedValue({ granted: true });
+    settingsMocks.launchImageLibraryAsync
+      .mockReset()
+      .mockResolvedValue(selectedAvatar);
+    settingsMocks.uploadAvatar.mockReset().mockResolvedValue({});
+    settingsMocks.showNativeAlert.mockResolvedValue(undefined);
+    vi.stubGlobal("FormData", ExpoLikeFormData);
     expoUiMockState.hostStyles = [];
     expoUiMockState.pickerStyles = [];
     expoUiMockState.pickerItemStyles = [];
@@ -973,19 +1047,6 @@ describe("SettingsScreen saved accounts", () => {
   });
 
   it("uploads a cropped JPEG as an Expo file-backed form part", async () => {
-    class ExpoLikeFormData {
-      private readonly parts: [string, unknown][] = [];
-
-      append(name: string, value: unknown) {
-        this.parts.push([name, value]);
-      }
-
-      entries() {
-        return this.parts[Symbol.iterator]();
-      }
-    }
-
-    vi.stubGlobal("FormData", ExpoLikeFormData);
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -1031,6 +1092,335 @@ describe("SettingsScreen saved accounts", () => {
       "file:///cache/cropped-avatar.jpg",
     ]);
     expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
+    expect(settingsMocks.uploadAvatar.mock.calls[0][1].signal).toBeInstanceOf(
+      AbortSignal,
+    );
+  });
+
+  it.each([<SettingsScreen />, <AccountSettingsScreen />])(
+    "renders the Settings and Account avatars through the admitted private leaf",
+    async (element) => {
+      settingsMocks.user.avatar_url = managedAvatarPath;
+      renderWithProviders(element);
+      const image = await screen.findByTestId("settings-profile-picture");
+      expect(image.props.source).toEqual({
+        uri: `https://backend.test${managedAvatarPath}`,
+        headers: { Authorization: "Bearer avatar-token" },
+      });
+      expect(image.props.cachePolicy).toBe("none");
+      await act(async () => switchAvatarAccount(null));
+      expect(screen.queryByTestId("settings-profile-picture")).toBeNull();
+      expect(screen.getByText("R")).toBeTruthy();
+    },
+  );
+
+  it("requires admission before opening a native permission prompt", async () => {
+    settingsMocks.cache!.setScope(null);
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+    expect(
+      settingsMocks.requestMediaLibraryPermissionsAsync,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("claims the attempt before permission and blocks duplicate same-tick callbacks", async () => {
+    const permission = deferred<{ granted: boolean }>();
+    settingsMocks.requestMediaLibraryPermissionsAsync.mockReturnValueOnce(
+      permission.promise,
+    );
+    renderWithProviders(<AccountSettingsScreen />);
+    const press = (await screen.findByLabelText("Choose profile picture")).props
+      .onPress;
+    act(() => {
+      press();
+      press();
+    });
+    expect(
+      settingsMocks.requestMediaLibraryPermissionsAsync,
+    ).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Choose profile picture").props.disabled).toBe(
+      true,
+    );
+    await act(async () => permission.resolve({ granted: true }));
+    await waitFor(() =>
+      expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(1),
+    );
+    expect(settingsMocks.uploadAvatar).toHaveBeenCalledTimes(1);
+  });
+
+  const avatarStages = [
+    "permission",
+    "dialog",
+    "picker",
+    "file-info",
+    "upload",
+    "refresh",
+  ] as const;
+  describe.each(["account round trip", "runtime", "unmount"])(
+    "avatar retirement on %s",
+    (retirement) => {
+      it.each(avatarStages)(
+        "discards the late %s result and all subsequent effects",
+        async (stage) => {
+          const waiting = deferred<unknown>();
+          const openSettings = vi.spyOn(Linking, "openSettings");
+          const stageMock = {
+            permission: settingsMocks.requestMediaLibraryPermissionsAsync,
+            dialog: settingsMocks.confirmNativeDialog,
+            picker: settingsMocks.launchImageLibraryAsync,
+            "file-info": settingsMocks.getInfoAsync,
+            upload: settingsMocks.uploadAvatar,
+            refresh: settingsMocks.refreshUser,
+          }[stage];
+          stageMock.mockReturnValueOnce(waiting.promise);
+          if (stage === "dialog")
+            settingsMocks.requestMediaLibraryPermissionsAsync.mockResolvedValue(
+              { granted: false },
+            );
+          if (stage === "file-info")
+            settingsMocks.launchImageLibraryAsync.mockResolvedValue({
+              canceled: false,
+              assets: [{ uri: "file:///private/late-avatar.jpg" }],
+            });
+          const view = renderWithProviders(<AccountSettingsScreen />);
+          fireEvent.press(
+            await screen.findByLabelText("Choose profile picture"),
+          );
+          await waitFor(() => expect(stageMock).toHaveBeenCalledTimes(1));
+          const signal: AbortSignal | undefined =
+            stage === "dialog"
+              ? stageMock.mock.calls[0][0].signal
+              : settingsMocks.uploadAvatar.mock.calls[0]?.[1].signal;
+
+          if (retirement === "unmount") view.unmount();
+          else
+            act(() => {
+              if (retirement === "runtime") {
+                settingsMocks.runtimeEpoch += 1;
+                // No cache event: guards must still reject the asynchronous result.
+              } else {
+                switchAvatarAccount("account-b");
+                switchAvatarAccount("account-a");
+              }
+            });
+          if (retirement !== "runtime" && signal)
+            expect(signal.aborted).toBe(true);
+          const result = {
+            permission: { granted: false },
+            dialog: true,
+            picker: selectedAvatar,
+            "file-info": { exists: true, size: 100 * 1024 * 1024 },
+            upload: {},
+            refresh: undefined,
+          }[stage];
+          await act(async () => {
+            waiting.resolve(result);
+            await flushMicrotasks();
+          });
+          expect(settingsMocks.uploadAvatar).toHaveBeenCalledTimes(
+            stage === "upload" || stage === "refresh" ? 1 : 0,
+          );
+          expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(
+            stage === "refresh" ? 1 : 0,
+          );
+          expect(settingsMocks.confirmNativeDialog).toHaveBeenCalledTimes(
+            stage === "dialog" ? 1 : 0,
+          );
+          expect(settingsMocks.launchImageLibraryAsync).toHaveBeenCalledTimes(
+            stage === "permission" || stage === "dialog" ? 0 : 1,
+          );
+          expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
+          expect(settingsMocks.showNativeNotice).not.toHaveBeenCalled();
+          expect(openSettings).not.toHaveBeenCalled();
+          if (signal) expect(signal.aborted).toBe(true);
+        },
+      );
+    },
+  );
+
+  it.each(["resolve", "reject"])(
+    "does not let an old upload %s clear a newer attempt or publish an error",
+    async (settlement) => {
+      const old = deferred<unknown>();
+      const newer = deferred<unknown>();
+      settingsMocks.uploadAvatar
+        .mockReturnValueOnce(old.promise)
+        .mockReturnValueOnce(newer.promise);
+      renderWithProviders(<AccountSettingsScreen />);
+      const oldPress = (await screen.findByLabelText("Choose profile picture"))
+        .props.onPress;
+      act(() => oldPress());
+      await waitFor(() =>
+        expect(settingsMocks.uploadAvatar).toHaveBeenCalledTimes(1),
+      );
+      const oldSignal = settingsMocks.uploadAvatar.mock.calls[0][1].signal;
+      await act(async () => {
+        switchAvatarAccount("account-b");
+        switchAvatarAccount("account-a");
+      });
+      expect(oldSignal.aborted).toBe(true);
+      act(() => oldPress());
+      expect(
+        settingsMocks.requestMediaLibraryPermissionsAsync,
+      ).toHaveBeenCalledTimes(1);
+      fireEvent.press(screen.getByLabelText("Choose profile picture"));
+      await waitFor(() =>
+        expect(settingsMocks.uploadAvatar).toHaveBeenCalledTimes(2),
+      );
+      await act(async () => {
+        if (settlement === "resolve") old.resolve({});
+        else old.reject(new Error("account A /private/secret failed"));
+        await flushMicrotasks();
+      });
+      expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
+      expect(settingsMocks.refreshUser).not.toHaveBeenCalled();
+      expect(
+        screen.getByLabelText("Choose profile picture").props.disabled,
+      ).toBe(true);
+      expect(settingsMocks.uploadAvatar.mock.calls[1][1].signal.aborted).toBe(
+        false,
+      );
+      await act(async () => {
+        newer.resolve({});
+        await flushMicrotasks();
+      });
+      expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByLabelText("Choose profile picture").props.disabled,
+      ).toBe(false);
+    },
+  );
+
+  it("does not let a retired profile refresh release a newer upload", async () => {
+    const oldRefresh = deferred<void>();
+    const newer = deferred<unknown>();
+    settingsMocks.uploadAvatar
+      .mockResolvedValueOnce({})
+      .mockReturnValueOnce(newer.promise);
+    settingsMocks.refreshUser.mockReturnValueOnce(oldRefresh.promise);
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(1),
+    );
+    await act(async () => {
+      switchAvatarAccount("account-b");
+      switchAvatarAccount("account-a");
+    });
+    fireEvent.press(screen.getByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.uploadAvatar).toHaveBeenCalledTimes(2),
+    );
+    await act(async () => oldRefresh.resolve());
+    expect(screen.getByLabelText("Choose profile picture").props.disabled).toBe(
+      true,
+    );
+    expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
+    expect(settingsMocks.uploadAvatar.mock.calls[1][1].signal.aborted).toBe(
+      false,
+    );
+    await act(async () => {
+      newer.resolve({});
+      await flushMicrotasks();
+    });
+    expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Choose profile picture").props.disabled).toBe(
+      false,
+    );
+  });
+
+  it("offers settings for admitted permission denial and releases a cancelled picker", async () => {
+    const openSettings = vi.spyOn(Linking, "openSettings");
+    settingsMocks.requestMediaLibraryPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+    });
+    settingsMocks.confirmNativeDialog.mockResolvedValueOnce(true);
+    settingsMocks.launchImageLibraryAsync.mockResolvedValueOnce({
+      canceled: true,
+      assets: null,
+    });
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+    await waitFor(() => expect(openSettings).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("Choose profile picture").props.disabled,
+      ).toBe(false),
+    );
+    fireEvent.press(screen.getByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.launchImageLibraryAsync).toHaveBeenCalledTimes(1),
+    );
+    expect(settingsMocks.uploadAvatar).not.toHaveBeenCalled();
+    expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Choose profile picture").props.disabled).toBe(
+      false,
+    );
+  });
+
+  it("retires an upload signal on a runtime token notification before admission catches up", async () => {
+    const upload = deferred<unknown>();
+    settingsMocks.uploadAvatar.mockReturnValueOnce(upload.promise);
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.uploadAvatar).toHaveBeenCalledTimes(1),
+    );
+    const signal = settingsMocks.uploadAvatar.mock.calls[0][1].signal;
+    act(() => {
+      settingsMocks.runtimeEpoch += 1;
+      for (const listener of settingsMocks.tokenListeners) listener(null);
+    });
+    expect(signal.aborted).toBe(true);
+    await act(async () => upload.resolve({}));
+    expect(settingsMocks.refreshUser).not.toHaveBeenCalled();
+  });
+
+  it("keeps safe localized upload errors and allows another attempt", async () => {
+    settingsMocks.uploadAvatar.mockRejectedValueOnce(
+      new Error("private/token/file"),
+    );
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.showNativeAlert).toHaveBeenCalledTimes(1),
+    );
+    expect(settingsMocks.showNativeAlert.mock.calls[0][0]).toMatchObject({
+      title: { id: "auth:account.errors.avatarTitle" },
+      message: { id: "auth:account.errors.avatarMessage" },
+    });
+    expect(
+      JSON.stringify(settingsMocks.showNativeAlert.mock.calls),
+    ).not.toContain("private/token/file");
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("Choose profile picture").props.disabled,
+      ).toBe(false),
+    );
+    fireEvent.press(screen.getByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(1),
+    );
+  });
+
+  it("shows file-size guidance only for the admitted selection", async () => {
+    settingsMocks.launchImageLibraryAsync.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: "file:///cache/large.jpg" }],
+    });
+    settingsMocks.getInfoAsync.mockResolvedValue({
+      exists: true,
+      size: 100 * 1024 * 1024,
+    });
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+    await waitFor(() =>
+      expect(settingsMocks.showNativeNotice).toHaveBeenCalledWith({
+        message: { id: "auth:account.avatar.tooLarge" },
+        tone: "warning",
+      }),
+    );
+    expect(settingsMocks.uploadAvatar).not.toHaveBeenCalled();
   });
 
   it("shows only settings categories on the first layer", async () => {

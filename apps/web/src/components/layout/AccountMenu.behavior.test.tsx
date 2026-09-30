@@ -1,7 +1,19 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authService, MAX_AVATAR_FILE_BYTES } from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
 
@@ -12,7 +24,18 @@ const {
   mockGetCurrentUser,
   mockLogout,
   mockRemoveAccountProfile,
+  mockUploadAvatar,
+  mockSetUser,
+  mockUser,
 } = vi.hoisted(() => ({
+  mockUploadAvatar: vi.fn(),
+  mockSetUser: vi.fn(),
+  mockUser: {
+    username: "Ada",
+    email: "ada@example.com",
+    avatar_url: null as string | null,
+    isLocalProfile: false,
+  },
   mockActivateAccountById: vi.fn(),
   mockGetCurrentUser: vi.fn(),
   mockLogout: vi.fn().mockResolvedValue(undefined),
@@ -25,9 +48,9 @@ const {
 
 vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({
-    user: { username: "Ada", email: "ada@example.com" },
+    user: mockUser,
     logout: mockLogout,
-    setUser: vi.fn(),
+    setUser: mockSetUser,
   }),
 }));
 
@@ -57,8 +80,70 @@ vi.mock("../../api/auth", () => ({
   getCurrentUser: mockGetCurrentUser,
   initializeAuthBaseUrlFromStorage: vi.fn(),
   removeAccountById: mockRemoveAccountProfile,
-  uploadAvatar: vi.fn(),
+  uploadAvatar: mockUploadAvatar,
+  fetchProtectedAvatar: vi
+    .fn()
+    .mockRejectedValue(new Error("No avatar fixture")),
 }));
+
+let cache: ClientReadCache;
+vi.mock("../../lib/webClientCache", () => ({ getWebClientCache: () => cache }));
+
+beforeEach(() => {
+  cache = new ClientReadCache(createMemoryCacheStorage());
+  authService.invalidateRuntime();
+  authService.setSessionScope("active-account");
+  cache.setScope("active-account");
+  mockUploadAvatar.mockReset();
+  mockSetUser.mockReset();
+  mockLogout.mockClear();
+  mockRemoveAccountProfile.mockClear();
+  Object.assign(mockUser, {
+    username: "Ada",
+    email: "ada@example.com",
+    avatar_url: null,
+    isLocalProfile: false,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  cache.dispose();
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+function activate(scope: string) {
+  authService.setSessionScope(scope);
+  cache.setScope(scope);
+}
+
+function renderSettings() {
+  return render(
+    <MemoryRouter>
+      <AccountMenu mode="settings" />
+    </MemoryRouter>,
+  );
+}
+
+function chooseAvatar(
+  container: HTMLElement,
+  file = new File(["avatar"], "avatar.webp", { type: "image/webp" }),
+) {
+  fireEvent.click(screen.getByLabelText("Account avatar"));
+  const input =
+    container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  fireEvent.change(input, { target: { files: [file] } });
+  return input;
+}
 
 describe("AccountMenu settings mode", () => {
   beforeEach(() => {
@@ -138,6 +223,172 @@ describe("AccountMenu settings mode", () => {
     await user.click(screen.getByLabelText("Switch to other@example.com"));
 
     expect(mockActivateAccountById).toHaveBeenCalledWith("other-account");
+  });
+});
+
+describe("AccountMenu avatar selection ownership", () => {
+  it("uploads the selected file and publishes only the current profile", async () => {
+    const pending = deferred<unknown>();
+    mockUploadAvatar.mockReturnValue(pending.promise);
+    const view = renderSettings();
+    const input = chooseAvatar(view.container);
+    expect(input.value).toBe("");
+    expect(mockUploadAvatar).toHaveBeenCalledOnce();
+    const [form, options] = mockUploadAvatar.mock.calls[0];
+    expect(form.get("file").name).toBe("avatar.webp");
+    expect(options.signal.aborted).toBe(false);
+    expect(screen.getByLabelText("Account avatar")).toBeDisabled();
+    const nextUser = {
+      ...mockUser,
+      avatar_url: "/api/auth/avatars/11111111-1111-4111-8111-111111111111",
+    };
+    await act(async () => {
+      pending.resolve(nextUser);
+    });
+    expect(mockSetUser).toHaveBeenCalledExactlyOnceWith(nextUser);
+    expect(screen.getByLabelText("Account avatar")).toBeEnabled();
+  });
+
+  it("retains file-size feedback and lets the current selection retry", async () => {
+    const view = renderSettings();
+    const oversized = new File(["avatar"], "large.webp", {
+      type: "image/webp",
+    });
+    Object.defineProperty(oversized, "size", {
+      value: MAX_AVATAR_FILE_BYTES + 1,
+    });
+    chooseAvatar(view.container, oversized);
+    expect(mockUploadAvatar).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    mockUploadAvatar.mockResolvedValue(mockUser);
+    chooseAvatar(view.container);
+    await waitFor(() => expect(mockSetUser).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows safe current-upload failure feedback and permits another selection", async () => {
+    mockUploadAvatar.mockRejectedValue(
+      new Error("private backend path /secret"),
+    );
+    const view = renderSettings();
+    chooseAvatar(view.container);
+    await screen.findByRole("alert");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("/secret");
+    expect(screen.getByLabelText("Account avatar")).toBeEnabled();
+    mockUploadAvatar.mockResolvedValue(mockUser);
+    chooseAvatar(view.container);
+    await waitFor(() => expect(mockSetUser).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each(["success", "failure"])(
+    "ignores late %s and finally after A -> B -> A while a new upload is pending",
+    async (outcome) => {
+      const old = deferred<unknown>();
+      const current = deferred<unknown>();
+      mockUploadAvatar
+        .mockReturnValueOnce(old.promise)
+        .mockReturnValueOnce(current.promise);
+      const view = renderSettings();
+      chooseAvatar(view.container);
+      const oldSignal = mockUploadAvatar.mock.calls[0][1].signal as AbortSignal;
+      await act(async () => {
+        activate("other-account");
+        activate("active-account");
+      });
+      expect(oldSignal.aborted).toBe(true);
+      expect(screen.getByLabelText("Account avatar")).toBeEnabled();
+      chooseAvatar(view.container);
+      expect(mockUploadAvatar).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        if (outcome === "success") old.resolve({ username: "Stale" });
+        else old.reject(new Error("late failure"));
+      });
+      expect(mockSetUser).not.toHaveBeenCalled();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Account avatar")).toBeDisabled();
+      expect(mockUploadAvatar.mock.calls[1][1].signal.aborted).toBe(false);
+      await act(async () => {
+        current.resolve(mockUser);
+      });
+      expect(mockSetUser).toHaveBeenCalledExactlyOnceWith(mockUser);
+      expect(screen.getByLabelText("Account avatar")).toBeEnabled();
+    },
+  );
+
+  it("does not give a file-picker result from A to the new admission", async () => {
+    const view = renderSettings();
+    fireEvent.click(screen.getByLabelText("Account avatar"));
+    const oldInput =
+      view.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await act(async () => {
+      activate("other-account");
+      activate("active-account");
+    });
+    expect(oldInput.isConnected).toBe(false);
+    fireEvent.change(oldInput, {
+      target: { files: [new File(["old"], "old.webp")] },
+    });
+    const currentInput =
+      view.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    // A change without a picker initiated in this lifetime is not an upload.
+    fireEvent.change(currentInput, {
+      target: { files: [new File(["old"], "old.webp")] },
+    });
+    expect(mockUploadAvatar).not.toHaveBeenCalled();
+    mockUploadAvatar.mockResolvedValue(mockUser);
+    chooseAvatar(view.container);
+    await waitFor(() => expect(mockSetUser).toHaveBeenCalledOnce());
+  });
+
+  it("binds each picker result to its own input and selection", async () => {
+    mockUploadAvatar.mockResolvedValue(mockUser);
+    const view = renderSettings();
+    fireEvent.click(screen.getByLabelText("Account avatar"));
+    const retiredInput =
+      view.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.click(screen.getByLabelText("Account avatar"));
+    const currentInput =
+      view.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(currentInput).not.toBe(retiredInput);
+    expect(retiredInput.isConnected).toBe(false);
+    fireEvent.change(retiredInput, {
+      target: { files: [new File(["old"], "old.webp")] },
+    });
+    expect(mockUploadAvatar).not.toHaveBeenCalled();
+    fireEvent.change(currentInput, {
+      target: { files: [new File(["new"], "new.webp")] },
+    });
+    await waitFor(() => expect(mockSetUser).toHaveBeenCalledOnce());
+    expect(mockUploadAvatar.mock.calls[0][0].get("file").name).toBe("new.webp");
+  });
+
+  it("does not publish or show an error after unmount", async () => {
+    const pending = deferred<unknown>();
+    mockUploadAvatar.mockReturnValue(pending.promise);
+    const view = renderSettings();
+    chooseAvatar(view.container);
+    view.unmount();
+    expect(mockUploadAvatar.mock.calls[0][1].signal.aborted).toBe(true);
+    await act(async () => {
+      pending.resolve({ username: "Retired" });
+    });
+    expect(mockSetUser).not.toHaveBeenCalled();
+  });
+
+  it("does not upload for Local-Only or unadmitted accounts", () => {
+    cache.setScope(null);
+    const view = renderSettings();
+    chooseAvatar(view.container);
+    expect(mockUploadAvatar).not.toHaveBeenCalled();
+    mockUser.isLocalProfile = true;
+    view.rerender(
+      <MemoryRouter>
+        <AccountMenu mode="settings" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByLabelText("Account avatar")).toBeDisabled();
+    expect(view.container.querySelector('input[type="file"]')).toBeNull();
   });
 });
 

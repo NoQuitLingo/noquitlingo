@@ -114,7 +114,7 @@ import {
   SettingsSection,
   Toggle,
 } from "./settings/SettingsControls";
-import { resolveBackendResourceUrl } from "../utils/mediaUrl";
+import { useProtectedAvatarUrl } from "../hooks/useProtectedAvatarUrl";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 import {
   reportWebActionFailure,
@@ -236,11 +236,7 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
       )
     : t("auth:account.noServerSelected");
   const profileInitial = displayName[0]?.toUpperCase() || "U";
-  const avatarUrl = user?.avatar_url
-    ? resolveBackendResourceUrl(user.avatar_url, {
-        accessTokenFallback: "never",
-      })
-    : "";
+  const avatarUrl = useProtectedAvatarUrl(user?.avatar_url);
 
   return (
     <button
