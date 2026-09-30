@@ -3741,6 +3741,10 @@ class ContentUploadModule:
                 )
             item.title = title
             item.detail_json = {**(item.detail_json or {}), "storage_mode": "managed"}
+            # The publication owner refreshes the locked item with
+            # populate_existing. Preserve these validated metadata writes before
+            # that read in our autoflush=False sessions, within the same TX.
+            await db.flush()
             publication_id = await prepare_content_publication(
                 db,
                 item_id=item.id,

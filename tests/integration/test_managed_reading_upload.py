@@ -172,6 +172,9 @@ async def test_intake_publishes_directly_without_scanned_source_and_reuses_priva
         asset = await db.get(ContentUploadAsset, ready.asset_id)
         assert asset.storage_rel_path is None
         item = await db.get(SourceItem, ready.source_item_id)
+        # Publication rechecks refresh the identity map under autoflush=False;
+        # the public metadata extracted by native validation must survive them.
+        assert item.title == ready.title
         assert item.detail_json["storage_mode"] == "managed"
         assert "alice-private-name" not in json.dumps(item.detail_json)
         units = list(
@@ -221,8 +224,10 @@ async def test_intake_publishes_directly_without_scanned_source_and_reuses_priva
         user_id="alice", upload=uploaded(f"renamed.{kind}", payload)
     )
     assert again.status == "ready"
+    assert again.title == ready.title
     assert len(provider.calls) == puts
     async with sessions() as db:
+        assert (await db.get(SourceItem, ready.source_item_id)).title == ready.title
         assert set(await db.scalars(select(ManagedObject.state))) == {"ready"}
         assert (
             await db.scalar(select(func.count()).select_from(ContentPublication)) == 1
