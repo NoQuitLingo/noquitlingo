@@ -45,6 +45,41 @@ def test_s3_foundation_live_roundtrip(tmp_path, caplog):
                     response = client.head(head_url)
                     assert response.status_code == 200
                     assert int(response.headers["Content-Length"]) == len(payload)
+                    # Internal delivery requests sign the exact validator and,
+                    # for a member read, its Range. URL-only callers above stay
+                    # compatible; neither form is a product authorization grant.
+                    for method in ("GET", "HEAD"):
+                        signed = store.presign_exact_read(
+                            receipt, method=method, expires_seconds=60
+                        )
+                        response = client.request(
+                            signed.method,
+                            signed.url.get_secret_value(),
+                            headers=dict(signed.headers),
+                        )
+                        assert response.status_code == 200
+                        assert int(response.headers["Content-Length"]) == len(payload)
+                        assert response.content == (payload if method == "GET" else b"")
+                    signed = store.presign_exact_read(
+                        receipt, start=0, end=9, expires_seconds=60
+                    )
+                    response = client.get(
+                        signed.url.get_secret_value(), headers=dict(signed.headers)
+                    )
+                    assert response.status_code == 206
+                    assert response.content == payload[:10]
+                    assert (
+                        response.headers["Content-Range"] == f"bytes 0-9/{len(payload)}"
+                    )
+                    for altered in (
+                        {"If-Match": receipt.etag},  # Omitted signed Range.
+                        {**dict(signed.headers), "Range": "bytes=10-19"},
+                        {**dict(signed.headers), "If-Match": '"not-the-receipt"'},
+                    ):
+                        rejected = client.get(
+                            signed.url.get_secret_value(), headers=altered
+                        )
+                        assert rejected.status_code in {400, 401, 403, 412}
                     split = urlsplit(get_url)
                     anonymous = urlunsplit(
                         (split.scheme, split.netloc, split.path, "", "")

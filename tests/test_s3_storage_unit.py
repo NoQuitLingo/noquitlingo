@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import datetime, timezone
 import hashlib
 from io import BytesIO
 from pathlib import Path
@@ -335,6 +336,155 @@ def test_signed_urls_are_short_lived_version_scoped_and_redacted(sdk, method):
     assert method in {"GET", "HEAD"}
     with pytest.raises(S3StorageError, match="storage.invalid_request"):
         store.presign_read(reference(), expires_seconds=901)
+
+
+@pytest.mark.parametrize("version", [None, "version-1"])
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+def test_exact_signed_reads_bind_validator_and_method_without_fetch(
+    sdk, version, method
+):
+    store, _ = sdk
+    request = store.presign_exact_read(
+        reference(version_id=version), method=method, expires_seconds=90
+    )
+    query = parse_qs(urlsplit(request.url.get_secret_value()).query)
+    assert request.method == method
+    assert request.headers == (("If-Match", '"etag"'),)
+    assert query["X-Amz-SignedHeaders"] == ["host;if-match"]
+    assert query["X-Amz-Expires"] == ["90"]
+    assert query.get("versionId") == ([version] if version else None)
+    assert "etag" not in query and "IfMatch" not in query
+    assert repr(request) == "S3SignedRead(<redacted>)"
+    assert "test-key" not in repr(request)
+    assert "X-Amz-Signature" not in str(request.url)
+
+
+def test_exact_signature_binds_range_etag_version_and_http_method(sdk, monkeypatch):
+    store, _ = sdk
+    monkeypatch.setattr(
+        "botocore.auth.get_current_datetime",
+        lambda: datetime(2026, 9, 30, tzinfo=timezone.utc),
+    )
+    receipt = reference()
+    signed = store.presign_exact_read(receipt, start=2, end=7)
+    assert signed.headers == (("If-Match", '"etag"'), ("Range", "bytes=2-7"))
+    url = signed.url.get_secret_value()
+    query = parse_qs(urlsplit(url).query)
+    assert query["X-Amz-SignedHeaders"] == ["host;if-match;range"]
+    assert "Range" not in query
+    # Fixed clock: changes below alter the signature, not just its timestamp.
+    assert store.presign_exact_read(receipt, start=2, end=7).url == signed.url
+    for changed, start, end in (
+        (receipt, 3, 7),
+        (receipt, 2, 8),
+        (replace(receipt, etag='"other-etag"'), 2, 7),
+        (replace(receipt, version_id="other-version"), 2, 7),
+    ):
+        other = store.presign_exact_read(changed, start=start, end=end)
+        assert (
+            parse_qs(urlsplit(other.url.get_secret_value()).query)["X-Amz-Signature"]
+            != query["X-Amz-Signature"]
+        )
+    full_get = store.presign_exact_read(receipt, method="GET")
+    full_head = store.presign_exact_read(receipt, method="HEAD")
+    assert full_get.headers == full_head.headers
+    assert full_get.url != full_head.url
+
+
+def test_exact_signing_does_not_apply_buffered_read_size_limit(sdk):
+    store, _ = sdk
+    size = 32 * 1024**2
+    request = store.presign_exact_read(
+        reference(size_bytes=size), start=0, end=size - 1
+    )
+    assert dict(request.headers)["Range"] == f"bytes=0-{size - 1}"
+    # Whole empty objects can have metadata, but no nonempty range is invented.
+    assert (
+        store.presign_exact_read(reference(size_bytes=0), method="HEAD").method
+        == "HEAD"
+    )
+    with pytest.raises(S3StorageError, match="storage.invalid_range"):
+        store.presign_exact_read(reference(size_bytes=0), start=0, end=0)
+
+
+@pytest.mark.parametrize(
+    "start,end",
+    [
+        (None, 1),
+        (0, None),
+        (-1, 1),
+        (3, 2),
+        (0, len(PAYLOAD)),
+        (True, 1),
+        (0, False),
+        (0.0, 1),
+        (0, 1.0),
+        ("0", 1),
+        (0, "1"),
+    ],
+)
+def test_exact_signing_rejects_invalid_ranges(sdk, start, end):
+    store, _ = sdk
+    with pytest.raises(S3StorageError, match="storage.invalid_range"):
+        store.presign_exact_read(reference(), start=start, end=end)
+
+
+@pytest.mark.parametrize("expiry", [0, 901, True, 1.5, "60", None])
+def test_exact_signing_rejects_invalid_expiry(sdk, expiry):
+    store, _ = sdk
+    with pytest.raises(S3StorageError, match="storage.invalid_request"):
+        store.presign_exact_read(reference(), expires_seconds=expiry)
+
+
+@pytest.mark.parametrize("method", ["POST", "get", "OPTIONS", None])
+def test_exact_signing_rejects_invalid_method(sdk, method):
+    store, _ = sdk
+    with pytest.raises(S3StorageError, match="storage.invalid_request"):
+        store.presign_exact_read(reference(), method=method)
+
+
+def test_exact_signing_rejects_head_ranges_foreign_receipts_and_closed_owner(sdk):
+    store, _ = sdk
+    with pytest.raises(S3StorageError, match="storage.invalid_range"):
+        store.presign_exact_read(reference(), method="HEAD", start=0, end=1)
+    for changed in (
+        reference(bucket="foreign-bucket"),
+        reference(endpoint_url="https://foreign.example"),
+    ):
+        with pytest.raises(S3StorageError, match="storage.location_mismatch"):
+            store.presign_exact_read(changed)
+    with pytest.raises(S3StorageError, match="storage.invalid_reference"):
+        store.presign_exact_read(reference(etag='"etag"\r\nInjected: secret'))
+    store.close()
+    with pytest.raises(S3StorageError, match="storage.closed"):
+        store.presign_exact_read(reference())
+
+
+def test_exact_signing_hides_sdk_failure_and_retains_url_only_contract():
+    client = Mock()
+    client.generate_presigned_url.side_effect = EndpointConnectionError(
+        endpoint_url="https://private.example?signature=private"
+    )
+    with S3ObjectStore(config(), client=client) as store:
+        with pytest.raises(S3StorageError) as raised:
+            store.presign_exact_read(reference(), start=2, end=7)
+        assert raised.value.code == "storage.unavailable"
+        assert "private.example" not in "".join(
+            traceback.format_exception(raised.value)
+        )
+        client.generate_presigned_url.assert_called_once_with(
+            "get_object",
+            Params={**location(), "IfMatch": '"etag"', "Range": "bytes=2-7"},
+            ExpiresIn=300,
+            HttpMethod="GET",
+        )
+        client.generate_presigned_url.reset_mock()
+        client.generate_presigned_url.side_effect = None
+        client.generate_presigned_url.return_value = "https://signed.example/"
+        assert isinstance(store.presign_read(reference()), SecretStr)
+        client.generate_presigned_url.assert_called_once_with(
+            "get_object", Params=location(), ExpiresIn=300, HttpMethod="GET"
+        )
 
 
 @pytest.mark.parametrize(

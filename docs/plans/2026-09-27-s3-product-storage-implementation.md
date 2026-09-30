@@ -458,6 +458,15 @@ pending. Audio remains server-delivered in V1.
 
 Depends on the managed publication, admission and server-read boundaries in Phases 1–4. This phase does not move upload/processing to Workers or defer any audio storage work.
 
+**Internal signed-read prerequisite implemented:** `S3ObjectStore.presign_exact_read`
+returns a short-lived, redacted URL plus signed method/validator/range headers.
+It preserves exact version/location checks without changing existing URL-only
+callers, fetching bytes or granting application access. Deterministic SDK tests
+bind headers, range, version and method; a synthetic live B2 probe verifies
+whole/HEAD/range reads, rejects changed/omitted signed headers and removes its
+exact test object. Backend authority, deployment settings, Worker and client
+routing below remain unimplemented; this is not edge delivery acceptance.
+
 - [ ] Define the versioned authority/read-descriptor and immutable projection-context schemas in backend-owned models. Resolve live permission, exact publication, resource/variant and bounds in short DB phases. Keep large immutable TOC/context outside each permission response and personal state outside all shared projections. Reject missing/mismatched format or representation versions safely.
 - [ ] Add service-authenticated authority/context routes over domain services, not router-to-router orchestration. Issue resource/revision/account-bound live delivery capabilities through the admitted application runtime; verify their scope and current permission on each content request. Separate capability renewal from access checks. Provider credentials, locations and signed S3 reads stay out of public DTOs/logs. Only a deliberately requested live application capability may appear in its public response; logs must redact that capability too.
 - [ ] Add independently validated deployment settings and one backend delivery resolver: `CONTENT_STORAGE_BACKEND=local|s3`, `CONTENT_DELIVERY_BACKEND=server|edge` (CF in V1), `CONTENT_DELIVERY_CLOUDFLARE_URL` and securely injected `CONTENT_DELIVERY_SERVICE_SECRET`. Defaults are local/server; validate trusted edge/service/provider origins and rotated service secrets only when needed. CF disabled requires no CF configuration. Publish only provider-neutral URLs/capabilities, not a client CF flag or provider picker. Route local/unqualified receipts and all managed audio to the server; start edge provider qualification with B2. Do not infer eligibility from extension or silently change a receipt's location.

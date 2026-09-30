@@ -183,6 +183,23 @@ class S3ObjectReference:
             raise S3StorageError("storage.invalid_reference")
 
 
+@dataclass(frozen=True, repr=False)
+class S3SignedRead:
+    """Internal short-lived request, including headers bound by its signature.
+
+    Never return this to product clients, persist it, or use it as authorization.
+    The authority admits a domain resource before signing; its gateway must send
+    these exact headers without forwarding application credentials to storage.
+    """
+
+    url: SecretStr
+    method: Literal["GET", "HEAD"]
+    headers: tuple[tuple[str, str], ...]
+
+    def __repr__(self) -> str:
+        return "S3SignedRead(<redacted>)"
+
+
 def _cleanup_read(body: Any, temporary: Path | None = None) -> None:
     failed = False
     if body is not None:
@@ -580,6 +597,58 @@ class S3ObjectStore:
                 HttpMethod=method,
             )
             return SecretStr(url)
+        except (BotoCoreError, ClientError) as exc:
+            raise _provider_error(exc) from None
+
+    def presign_exact_read(
+        self,
+        reference: S3ObjectReference,
+        *,
+        start: int | None = None,
+        end: int | None = None,
+        expires_seconds: int = 300,
+        method: Literal["GET", "HEAD"] = "GET",
+    ) -> S3SignedRead:
+        """Sign an exact receipt/validator and optional inclusive GET range.
+
+        Signing performs no object request and does not verify current access.
+        This is the internal delivery seam, not a change to legacy URL-only
+        presign_read consumers. Range length is not an in-memory read limit.
+        """
+        location = self._location(reference)
+        if (
+            type(expires_seconds) is not int
+            or not 1 <= expires_seconds <= 900
+            or method not in {"GET", "HEAD"}
+        ):
+            raise S3StorageError("storage.invalid_request")
+        if any(ord(char) < 32 or ord(char) == 127 for char in reference.etag):
+            raise S3StorageError("storage.invalid_reference")
+        ranged = start is not None or end is not None
+        if ranged and (
+            method != "GET"
+            or type(start) is not int
+            or type(end) is not int
+            or not 0 <= start <= end < reference.size_bytes
+        ):
+            raise S3StorageError("storage.invalid_range")
+        params = {**location, "IfMatch": reference.etag}
+        headers = [("If-Match", reference.etag)]
+        if ranged:
+            value = f"bytes={start}-{end}"
+            params["Range"] = value
+            headers.append(("Range", value))
+        with self._lifecycle_lock:
+            if self._closed:
+                raise S3StorageError("storage.closed")
+        try:
+            url = self._client.generate_presigned_url(
+                "get_object" if method == "GET" else "head_object",
+                Params=params,
+                ExpiresIn=expires_seconds,
+                HttpMethod=method,
+            )
+            return S3SignedRead(SecretStr(url), method, tuple(headers))
         except (BotoCoreError, ClientError) as exc:
             raise _provider_error(exc) from None
 

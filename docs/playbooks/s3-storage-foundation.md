@@ -86,6 +86,15 @@ use `S3ObjectStore`; the injected SDK client is an internal testing seam.
 - Signed read URLs expire within 15 minutes and are returned as `SecretStr` to
   discourage accidental logging. They are bearer credentials, not durable
   references. Persist neither signed URLs nor provider exception messages.
+  `presign_exact_read` is the internal gateway seam: its redacted immutable result
+  carries the HTTP method, secret URL and exact signed `If-Match`/optional `Range`
+  headers. Send those headers unchanged; omitting/changing a signed header must
+  not yield content. Version binding remains in the signed query. HEAD cannot
+  request a range, and streaming ranges are not subject to the in-memory 8 MiB
+  helper limit. Signing performs no object read or permission check. Existing
+  URL-only `presign_read` behavior is unchanged. The external foundation probe
+  covers both contracts on a preallocated synthetic object with exact cleanup;
+  this does not qualify the Worker or replace live application admission.
 - Delete the exact recorded version when present. For unversioned AWS objects,
   deletion is by the module-generated immutable key; never overwrite these keys
   externally. Deletion does not sweep other versions, prefixes or buckets.
