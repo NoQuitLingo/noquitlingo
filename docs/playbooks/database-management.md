@@ -95,6 +95,18 @@ A structural downgrade refuses populated object links; use coordinated backup
 recovery rather than discard the domain link. Production still requires the
 full-interval backup rehearsal above.
 
+## Managed Generated Image Link
+
+`5fb8c1d3a6e7` / Desktop revision 23 adds nullable
+`generated_images.managed_object_id` with `RESTRICT` and requires exactly one of
+that link or the retained inline bytes. Cache UUIDs, unique word/context identity,
+metadata, timestamps and all historical byte sequences remain unchanged. The
+frozen conversion performs no provider/byte publication or content validation.
+Fresh Desktop baselines need no table replacement; existing stores use the
+exclusive SQLite schema owner. Populated links block structural downgrade.
+Runtime publication/read integration and explicit byte conversion are separate
+from DDL; production still requires the complete backup rehearsal above.
+
 ## Managed Podcast Review Asset Link
 
 `4ea7b0c2f5d6` / Desktop revision 22 adds nullable

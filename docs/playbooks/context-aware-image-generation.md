@@ -17,8 +17,20 @@ Use this playbook when changing visual-aid generation for word or sentence expla
 
 - The LLM analyzes sentence context to decide whether a visual aid helps understanding.
 - Image usefulness detection runs in parallel with text explanation to reduce perceived latency.
-- Generated images are stored as raw bytes in PostgreSQL (`generated_images`).
+- Generated images currently use inline bytes in `generated_images`; the managed-link schema below is a prerequisite, not a completed runtime cutover.
 - `WordInspector` receives `image_check` events via SSE and uses those events to trigger or display generation state.
+
+## Managed Storage Conversion
+
+`5fb8c1d3a6e7` / Desktop revision 23 adds a nullable `managed_object_id`
+with `RESTRICT` and permits exactly one storage representation: inline bytes or
+a typed managed link. Schema conversion preserves every cache UUID, word/context
+identity, sentence/prompt, model/MIME, timestamp and byte sequence, including
+empty or invalid historical values for later explicit review. It neither calls a
+provider nor removes duplicate physical bytes or invents liveness references.
+A structural downgrade refuses populated links; use coordinated backup recovery.
+The managed writer/authorized reader and explicit retained-byte conversion must
+land before treating this schema as a storage cutover.
 
 ## Guardrails
 

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from app.models.core.managed_storage_orm import ManagedObject
 from app.models.orm import GeneratedImage, SentenceCollocationCache
 from app.services.ai_tools.image_generation import ImageGenerationService
 from app.services.learning import sentence_study_service as sentence_service_module
@@ -173,6 +174,7 @@ async def test_postgres_generated_image_race_converges_to_one_winner():
         autoflush=False,
     )
     async with engine.begin() as connection:
+        await connection.run_sync(ManagedObject.__table__.create)
         await connection.run_sync(GeneratedImage.__table__.create)
 
     first = ImageGenerationService()

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.security import auth_deps
 from app.config import settings
+from app.models.core.managed_storage_orm import ManagedObject
 from app.models.orm import (
     ContentSource,
     ContextExplanationCache,
@@ -316,6 +317,7 @@ async def test_streamed_explanation_wait_releases_pool_connection(
 async def test_image_provider_wait_releases_pool_connection(tmp_path):
     engine, session_factory = await _pool_one_factory(
         tmp_path / "image-lifecycle.db",
+        ManagedObject.__table__,
         GeneratedImage.__table__,
     )
     provider_started = asyncio.Event()
