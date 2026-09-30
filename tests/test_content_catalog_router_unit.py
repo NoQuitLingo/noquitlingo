@@ -755,9 +755,29 @@ async def test_get_content_catalog_and_units_supports_comic(db_session):
 @pytest.mark.asyncio
 async def test_get_comic_catalog_includes_progress_and_missing_file_history(db_session):
     updated_at = datetime(2026, 5, 5, 9, 30)
-    await _seed_indexed_comic(db_session)
+    comic = await _seed_indexed_comic(db_session)
+    # A missing file retains indexed identity and membership, not just history.
+    missing_item = SourceItem(
+        source_db_id=comic.source_db_id,
+        item_id="missing-id",
+        title="Missing comic",
+        item_type="comic_book",
+        status="inactive",
+    )
+    db_session.add(missing_item)
+    await db_session.flush()
     db_session.add_all(
         [
+            LibraryEntry(user_id="u1", source_item_id=missing_item.id),
+            SourceItemUnit(
+                source_item_id=missing_item.id,
+                source_id="comic:missing-id:0",
+                source_type="comic",
+                unit_index=0,
+                title="Missing comic",
+                progress_unit="page",
+                status="inactive",
+            ),
             ContentProgress(
                 user_id="u1",
                 source_type="comic",

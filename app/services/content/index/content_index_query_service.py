@@ -1191,11 +1191,27 @@ async def list_indexed_units(
 async def _comic_progress_by_source_id(
     db: AsyncSession, user_id: str
 ) -> dict[str, ContentProgress]:
+    # History is not membership. Keep unavailable indexed units eligible only
+    # for current members, so their missing-file placeholders remain available.
+    admitted_unit = (
+        select(SourceItemUnit.id)
+        .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            SourceItemUnit.source_id == ContentProgress.source_id,
+            SourceItemUnit.source_type == "comic",
+            ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID,
+            accessible_indexed_item_clause(user_id),
+        )
+        .correlate(ContentProgress)
+        .exists()
+    )
     result = await db.execute(
         select(ContentProgress).where(
             ContentProgress.user_id == user_id,
             ContentProgress.source_type == "comic",
             ContentProgress.anchor_kind == "page",
+            admitted_unit,
         )
     )
     return {str(row.source_id): row for row in result.scalars().all()}
