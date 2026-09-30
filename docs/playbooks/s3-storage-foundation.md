@@ -272,25 +272,53 @@ Focused coverage is `tests/integration/test_user_avatar_data_migration.py` on
 SQLite/PostgreSQL and local/deterministic-S3. It does not replace a restored-backup
 rehearsal, live-provider conversion or native/Desktop presentation verification.
 
-### Podcast review audio preparation prerequisite
+### Managed Podcast review audio
 
-`learning/podcast_review_asset_preparation.py` stages already-cut client audio in
-at most 64 KiB reads, verifies finite duration and preserves fully decoded
+`learning/managed_podcast_review_assets.py` owns new Clip uploads through the
+App-lived runtime. `podcast_review_asset_preparation.py` stages already-cut client
+audio in at most 64 KiB reads, verifies finite duration and preserves fully decoded
 canonical AAC-LC/mono/32 kHz M4A bytes exactly. Other standalone media is normalized
 create-only; probe/decode commands exclude playlist/concat demuxers and network
-protocols. This is not a native filesystem sandbox. Resource ownership, SQL,
-publication and HTTP authorization belong to the domain owner, not this helper.
+protocols. This is not a native filesystem sandbox, an Episode fetcher or a
+server-side cutting path.
 
-Call preparation only through the bounded fresh-process supervisor. Reserve space
-for source, normalization candidate and final output together (each at most
-16 MiB), and retain the workspace through publication or drained cancellation.
-The schema link and this helper alone do not convert legacy assets or cut over
-the existing review-audio service. Review identities and scheduling stay separate.
+At most two uploads own preparation. Each reserves 64 MiB for source,
+normalization candidate and final output together (each at most 16 MiB); native
+work runs in a fresh bounded process. SQL closes before staging/native/provider
+waits, and cancellation retains input/workspace/publication ownership until drain.
+The final Clip lock rechecks identity and duration, then locks involved objects in
+sorted order. Link, liveness, ready state and publication release commit together;
+ambiguous commits never detach a successfully committed Asset.
+
+Owner/source-hash reuse precedes owner/canonical-hash reuse. The first accepted
+Asset source mapping stays immutable; every Clip retains its actual upload hash.
+Reusing an existing Asset validates that Asset's duration against the new Clip,
+not a discarded encoder candidate. Ready/scheduled replays preserve review state
+and attempts. Exact uniqueness races roll back the entire transaction before
+reacquiring Clip/object locks; unrelated persistence failures are not retried.
+Equal physical bytes can share a receipt from another domain/content type, while
+the Asset owns its `audio/mp4` representation and private logical identity.
+
+Every `/api/podcast-review/assets/{id}` GET/HEAD/304 rechecks the owner, typed link,
+exact `podcast_review_audio` reference and ready immutable metadata before shared
+server-only byte transport. Responses are private/no-store with single-Range and
+conditional support. Existing access/refresh and exact Local-Only profile
+admission remain supported. A known legacy path or incomplete managed record
+fails closed; there is no mutable-file fallback.
+
+Assets are independent logical retention owners even after their Clips/Episode
+are removed. This cutover introduces no Asset pruning or review/scheduling policy.
+Startup releases only exact interrupted `podcast-review-upload:{uuidhex}` request
+holds before generic reconciliation, never operator/migration keys or HTTP replay.
+Shutdown drains these domain owners before closing storage. Explicit retained-byte
+conversion, actual client journeys and production/provider qualification remain
+separate release gates.
 
 ### App-owned startup recovery and collection
 
 After database/schema readiness, `ContentRuntime.recover()` runs once before
-upload admission: release interrupted avatar-request and abandoned upload component holds, keyset-page pending
+upload admission: release interrupted avatar/review-audio request and abandoned
+upload component holds, keyset-page pending
 and failed managed-object journals, then resume durable upload jobs. Recovery
 never repeats PUT. A found exact receipt can complete an interrupted nonterminal
 operation; an explicitly failed operation stays failed and its bytes are retained

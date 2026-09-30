@@ -9,10 +9,10 @@ from fastapi import (
     Form,
     HTTPException,
     Query,
+    Request,
     Response,
     UploadFile,
 )
-from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -21,12 +21,12 @@ from app.api.deps.auth import (
     get_current_user_id,
     get_current_user_id_with_access_or_refresh,
 )
+from app.api.deps.content_runtime import get_managed_podcast_review_assets
 from app.core.db import get_db
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.learning.podcast_review_orm import (
     PodcastClipPlan,
     PodcastReviewClip,
-    PodcastReviewClipAsset,
     PodcastReviewEvidence,
     PodcastReviewSession,
 )
@@ -47,11 +47,10 @@ from app.models.learning.podcast_review_schemas import (
     PodcastReviewSessionItemResponse,
     PodcastReviewSessionResponse,
 )
-from app.services.learning.podcast_review_asset_service import (
-    MAX_UPLOADED_CLIP_BYTES,
-    PodcastClipAssetError,
-    asset_path,
-    save_uploaded_clip_asset,
+from app.services.core.managed_byte_response import managed_object_response
+from app.services.learning.managed_podcast_review_assets import (
+    ManagedPodcastReviewAssets,
+    clip_asset_error,
 )
 from app.services.learning.podcast_review_planner import (
     CLIP_COVERAGE_STEPS,
@@ -392,24 +391,20 @@ async def upload_podcast_clip_asset(
     source_sha256: str = Form(min_length=64, max_length=64),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
+    assets: ManagedPodcastReviewAssets | None = Depends(
+        get_managed_podcast_review_assets
+    ),
 ):
-    data = await audio.read(MAX_UPLOADED_CLIP_BYTES + 1)
-    try:
-        reused = await save_uploaded_clip_asset(
-            clip_id=clip_id,
-            user_id=user_id,
-            data=data,
-            declared_source_sha256=source_sha256,
-        )
-    except PodcastClipAssetError as exc:
-        status = (
-            404
-            if exc.code == "clip_not_found"
-            else 409
-            if exc.code == "upload_conflict"
-            else 422
-        )
-        raise HTTPException(status_code=status, detail=str(exc)) from exc
+    if assets is None:
+        raise clip_asset_error("clip_unavailable", retryable=True)
+    # The lazy projection session has not checked out a connection. The App owner
+    # drains staging/native/publication before this UploadFile can be closed.
+    reused = await assets.save_upload(
+        clip_id=clip_id,
+        user_id=user_id,
+        source=audio.file,
+        declared_source_sha256=source_sha256,
+    )
     clip = await db.scalar(
         select(PodcastReviewClip)
         .where(
@@ -429,33 +424,28 @@ async def upload_podcast_clip_asset(
     )
 
 
+@router.head("/assets/{asset_id}", include_in_schema=False)
 @router.get("/assets/{asset_id}")
 async def get_podcast_clip_asset(
     asset_id: int,
-    db: AsyncSession = Depends(get_db),
+    request: Request,
     user_id: str = Depends(get_current_user_id_with_access_or_refresh),
-):
-    asset = await db.scalar(
-        select(PodcastReviewClipAsset).where(
-            PodcastReviewClipAsset.id == asset_id,
-            PodcastReviewClipAsset.owner_user_id == user_id,
-        )
-    )
-    if asset is None:
-        raise HTTPException(status_code=404, detail="Podcast Clip asset not found")
-    path = asset_path(asset.relative_path)
-    if not path.is_file():
-        raise HTTPException(
-            status_code=404, detail="Podcast Clip asset file is missing"
-        )
-    return FileResponse(
-        path,
-        media_type=asset.mime_type,
-        headers={
-            "Cache-Control": "private, max-age=31536000, immutable",
-            "ETag": f'"{asset.sha256}"',
-            "Accept-Ranges": "bytes",
-        },
+    assets: ManagedPodcastReviewAssets | None = Depends(
+        get_managed_podcast_review_assets
+    ),
+) -> Response:
+    if assets is None:
+        raise clip_asset_error("clip_unavailable", retryable=True)
+    # Resolve live ownership even for HEAD/304. The returned descriptor owns no
+    # SQL session, cached permission, mutable path or provider capability.
+    admitted = await assets.resolve(asset_id=asset_id, user_id=user_id)
+    return await managed_object_response(
+        admitted,
+        assets.files,
+        method=request.method,
+        range_header=request.headers.get("range"),
+        if_none_match=request.headers.get("if-none-match"),
+        if_range=request.headers.get("if-range"),
     )
 
 

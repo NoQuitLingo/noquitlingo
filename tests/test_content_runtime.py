@@ -49,6 +49,9 @@ async def test_runtime_owns_one_module_and_storage_pool_without_provider_calls(
             assert other.uploads._tasks is not runtime.uploads._tasks
             assert other.uploads._admission is not runtime.uploads._admission
             assert other.files.work is not runtime.files.work
+            assert runtime.podcast_review_assets.files is runtime.files
+            assert runtime.avatars.files is runtime.files
+            assert other.podcast_review_assets is not runtime.podcast_review_assets
             assert other.files.materializations.root != cache_root
             assert runtime.ocr._files is runtime.files
             assert runtime.ocr_jobs._ocr_service is runtime.ocr
@@ -129,16 +132,17 @@ async def test_shutdown_drains_uploads_before_storage_despite_repeated_cancellat
 
 
 @pytest.mark.asyncio
-async def test_shutdown_drains_ocr_jobs_before_managed_storage_closes():
+@pytest.mark.parametrize("domain", ["ocr_jobs", "avatars", "podcast_review_assets"])
+async def test_shutdown_drains_asset_jobs_before_managed_storage_closes(domain):
     entered, release = asyncio.Event(), asyncio.Event()
     order = []
 
     class Jobs:
         async def aclose(self):
-            order.append("ocr draining")
+            order.append(f"{domain} draining")
             entered.set()
             await release.wait()
-            order.append("ocr drained")
+            order.append(f"{domain} drained")
 
     class Files:
         async def aclose(self):
@@ -148,7 +152,7 @@ async def test_shutdown_drains_ocr_jobs_before_managed_storage_closes():
         order.append("uploads drained")
 
     runtime = ContentRuntime(
-        Files(), SimpleNamespace(shutdown=uploads), ocr_jobs=Jobs()
+        Files(), SimpleNamespace(shutdown=uploads), **{domain: Jobs()}
     )
     close = asyncio.create_task(runtime.aclose())
     await entered.wait()
@@ -156,12 +160,17 @@ async def test_shutdown_drains_ocr_jobs_before_managed_storage_closes():
     await asyncio.sleep(0)
     close.cancel()
     await asyncio.sleep(0)
-    assert not close.done() and order == ["uploads drained", "ocr draining"]
+    assert not close.done() and order == ["uploads drained", f"{domain} draining"]
     release.set()
     with pytest.raises(asyncio.CancelledError):
         await close
     await runtime.aclose()
-    assert order == ["uploads drained", "ocr draining", "ocr drained", "storage closed"]
+    assert order == [
+        "uploads drained",
+        f"{domain} draining",
+        f"{domain} drained",
+        "storage closed",
+    ]
 
 
 @pytest.mark.asyncio

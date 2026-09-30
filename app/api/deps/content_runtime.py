@@ -22,6 +22,11 @@ def get_managed_user_avatars(request: Request):
     return getattr(runtime, "avatars", None)
 
 
+def get_managed_podcast_review_assets(request: Request):
+    runtime = getattr(request.app.state, "content_runtime", None)
+    return getattr(runtime, "podcast_review_assets", None)
+
+
 async def get_content_read_stack():
     """Keep decoded-memory reservations until the response has actually completed."""
     async with AsyncExitStack() as stack:

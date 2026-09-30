@@ -102,6 +102,12 @@ def test_staging_io_errors_only_carry_finite_codes(tmp_path: Path, operation: st
     _assert_safe_error(raised.value, "clip_io_failed")
 
 
+def test_preparation_has_no_episode_download_or_server_cut_entrypoint():
+    assert not hasattr(preparation, "_download_source_audio")
+    assert not hasattr(preparation, "prepare_clip_assets")
+    assert not hasattr(preparation, "_extract_wav")
+
+
 def test_error_constructor_rejects_arbitrary_native_messages():
     with pytest.raises(ValueError) as raised:
         preparation.ClipPreparationError(_NATIVE_ERROR)

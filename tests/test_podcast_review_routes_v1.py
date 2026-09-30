@@ -1,18 +1,12 @@
 from datetime import UTC, datetime
-import hashlib
-
 import pytest
 from sqlalchemy import select
 
-from app.api.deps.auth import get_current_user_id_with_access_or_refresh
-from app.api.routers.learning import podcast_review as podcast_review_router
-from app.main import app
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.learning.podcast_review_orm import (
     PodcastReviewClip,
     PodcastReviewClipAsset,
 )
-from app.services.learning import podcast_review_asset_service as asset_service
 
 
 async def _episode(db_session) -> PodcastEpisode:
@@ -50,9 +44,7 @@ async def _episode(db_session) -> PodcastEpisode:
 
 
 @pytest.mark.asyncio
-async def test_podcast_review_api_first_answer_workflow(
-    client, db_session, monkeypatch: pytest.MonkeyPatch
-):
+async def test_podcast_review_api_first_answer_workflow(client, db_session):
     episode = await _episode(db_session)
 
     evidence = await client.put(
@@ -93,44 +85,13 @@ async def test_podcast_review_api_first_answer_workflow(
     assert confirmed.json()["plan"]["status"] == "confirmed"
     assert confirmed.json()["clips"][0]["status"] == "awaiting_upload"
 
-    # Production uses short independent sessions around media work. Reuse the
-    # externally transacted fixture session so this route test sees the same DB.
-    class SessionContext:
-        async def __aenter__(self):
-            return db_session
-
-        async def __aexit__(self, _exc_type, _exc, _traceback):
-            return None
-
-    monkeypatch.setattr(asset_service, "AsyncSessionLocal", SessionContext)
-
-    def reject_media(_source_path, _destination_path):
-        raise asset_service.PodcastClipAssetError(
-            "upload_decode_unsupported", "Uploaded Clip audio could not be decoded"
-        )
-
-    monkeypatch.setattr(asset_service, "_prepare_uploaded_m4a", reject_media)
-    invalid_audio = b"not-a-real-m4a"
-    failed_upload = await client.put(
-        f"/api/podcast-review/clips/{confirmed.json()['clips'][0]['id']}/asset",
-        files={"audio": ("clip.m4a", invalid_audio, "audio/mp4")},
-        data={"source_sha256": hashlib.sha256(invalid_audio).hexdigest()},
-    )
-    assert failed_upload.status_code == 422
-
+    # This externally transacted fixture owns the learning workflow only.
+    # Real upload failures, persistence and private byte reads run with independent
+    # service sessions in integration/test_managed_podcast_review_routes.py.
     clip = await db_session.scalar(
         select(PodcastReviewClip).where(PodcastReviewClip.user_id == "default_user")
     )
     assert clip is not None
-    assert clip.status == "upload_failed"
-    assert clip.upload_error == "upload_decode_unsupported"
-    assert clip.upload_attempts == 1
-    pending_inventory = await client.get("/api/podcast-review/inventory")
-    assert pending_inventory.status_code == 200
-    assert pending_inventory.json()["pending_sync_count"] == 0
-    assert pending_inventory.json()["upload_failed_count"] == 1
-    assert pending_inventory.json()["new_count"] == 0
-
     asset = PodcastReviewClipAsset(
         owner_user_id="default_user",
         sha256="c" * 64,
@@ -168,40 +129,3 @@ async def test_podcast_review_api_first_answer_workflow(
     assert answer.status_code == 200
     assert answer.json()["rating"] == "Hard"
     assert answer.json()["session"]["status"] == "completed"
-
-
-@pytest.mark.asyncio
-async def test_clip_asset_is_private_and_immutable(
-    client, db_session, monkeypatch: pytest.MonkeyPatch, tmp_path
-):
-    asset_file = tmp_path / "clip.wav"
-    asset_file.write_bytes(b"private-audio")
-    asset = PodcastReviewClipAsset(
-        owner_user_id="default_user",
-        sha256="d" * 64,
-        source_sha256="4" * 64,
-        relative_path="default/clip.m4a",
-        mime_type="audio/mp4",
-        byte_size=asset_file.stat().st_size,
-        duration_seconds=8,
-    )
-    db_session.add(asset)
-    await db_session.flush()
-    monkeypatch.setattr(podcast_review_router, "asset_path", lambda _path: asset_file)
-
-    async def default_user():
-        return "default_user"
-
-    app.dependency_overrides[get_current_user_id_with_access_or_refresh] = default_user
-    response = await client.get(f"/api/podcast-review/assets/{asset.id}")
-    assert response.status_code == 200
-    assert response.content == b"private-audio"
-    assert response.headers["etag"] == f'"{asset.sha256}"'
-    assert "immutable" in response.headers["cache-control"]
-
-    async def other_user():
-        return "other-user"
-
-    app.dependency_overrides[get_current_user_id_with_access_or_refresh] = other_user
-    hidden = await client.get(f"/api/podcast-review/assets/{asset.id}")
-    assert hidden.status_code == 404

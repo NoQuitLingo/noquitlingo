@@ -412,6 +412,22 @@ pnpm --filter @lumoralingo/mobile typecheck
 - Web `usePodcastPlaybackSource` resolves explicit downloads before live playback metadata, cancels obsolete requests and releases owned Blob URLs. Both unified playback and episode review consume it, but retain separate progress/session authorities. Subtitle refresh does not recreate a review session, and changing backend/account unmounts the old review UI.
 - Web/Mobile unified players, Web episode review and active normal-playback prepared captions validate the published revision. They wait for an existing core refresh before deciding another is needed, retain old subtitles while replacement is pending, and do not refetch the full body for the same completed publication on every reopen. Feed completion invalidates only catalog snapshots and signals a version recheck; it does not blank the player's core.
 
+## Review Clip Audio Assets
+
+`learning/managed_podcast_review_assets.py` owns already-cut uploads, independently
+of Episode audio, transcript publication, Clip Plans and scheduling. Canonical
+M4A is fully validated without reencoding; other standalone media uses bounded
+native normalization. The App shares one managed-file runtime and finite upload
+admission; never restore the removed filesystem writer or perform native work in
+a caller-owned SQL session.
+
+The owner-scoped Asset retains its first source/canonical mapping and remains a
+retention owner even without a remaining Clip. Private GET/HEAD/304/Range admission
+uses the exact Asset owner and current managed link; managed audio stays
+server-delivered, not CF. Legacy paths need explicit conversion rather than an
+HTTP filesystem fallback. See [Managed Podcast review audio](s3-storage-foundation.md#managed-podcast-review-audio)
+for lifetime, concurrency, recovery and qualification details.
+
 ## Audio Format Support
 
 - Native (soundfile): WAV, FLAC, OGG, AIFF.

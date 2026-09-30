@@ -72,33 +72,35 @@ async def test_startup_reconciles_before_jobs_once_and_owns_bounded_collection()
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fails", [False, True])
-async def test_avatar_preparations_recover_before_generic_bytes_and_close_before_storage(
+@pytest.mark.parametrize("domain", ["avatars", "podcast_review_assets"])
+async def test_asset_preparations_recover_before_generic_bytes_and_close_before_storage(
     fails,
+    domain,
 ):
     calls = []
 
-    class Avatars:
+    class Assets:
         async def recover(self):
-            calls.append("avatars recovered")
+            calls.append(f"{domain} recovered")
             if fails:
-                raise RuntimeError("avatar recovery unavailable")
+                raise RuntimeError("asset recovery unavailable")
             return 2
 
         async def aclose(self):
-            calls.append("avatars closed")
+            calls.append(f"{domain} closed")
 
-    runtime = ContentRuntime(Files(calls), Uploads(calls), avatars=Avatars())
+    runtime = ContentRuntime(Files(calls), Uploads(calls), **{domain: Assets()})
     try:
         if fails:
-            with pytest.raises(RuntimeError, match="avatar recovery"):
+            with pytest.raises(RuntimeError, match="asset recovery"):
                 await runtime.recover()
-            assert calls == ["avatars recovered"]
+            assert calls == [f"{domain} recovered"]
         else:
             assert await runtime.recover() == 4
-            assert calls[:3] == ["avatars recovered", "preparations", ("bytes", None)]
+            assert calls[:3] == [f"{domain} recovered", "preparations", ("bytes", None)]
     finally:
         await runtime.aclose()
-    assert calls[-3:] == ["uploads closed", "avatars closed", "storage closed"]
+    assert calls[-3:] == ["uploads closed", f"{domain} closed", "storage closed"]
 
 
 @pytest.mark.asyncio
