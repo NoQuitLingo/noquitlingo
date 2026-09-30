@@ -621,6 +621,20 @@ release gates; this is not completion of chapter/PDF edge delivery.
   splice response bodies. Worker batching, live provider cost/CPU and cross-client
   qualification remain subsequent gates, not evidence supplied by codec/goldens.
 
+**Chapter foundation checkpoint:** the pure Python bundle and TOC owners now
+serve both ordinary reads and bounded context projection. Eleven frozen ordinary
+core goldens cover aliases, null/default metadata, sentence slots, Unicode spans,
+TOC policy and image precedence. Context preparation reads only directory/package,
+uses the shared generated-byte cache, and drains cancellation before releasing
+workspace charges. The corrected grouped local gate passes **203 tests**, with
+**28 opt-in PostgreSQL skips**; initial failures were an invalid provider-lease
+assertion during pure projection and a missing Windows-spawn guard in the ignored
+runner, not repaired product behavior. Separate cache ownership tests pass **138**.
+The sibling single-member gzip and pre-hydration JSON primitives are committed;
+its full local gate passes **589 Worker / 96 operator tests**, typecheck and both
+packaging dry runs. Chapter HTTP, capability, Worker projection and client wiring
+are not connected by these prerequisites. Live/cross-client acceptance is open.
+
 - [ ] Define the versioned authority/read-descriptor and immutable projection-context schemas in backend-owned models. Resolve live permission, exact publication, resource/variant and bounds in short DB phases. Keep large immutable TOC/context outside each permission response and personal state outside all shared projections. Reject missing/mismatched format or representation versions safely.
 - [ ] Add service-authenticated authority/context routes over domain services, not router-to-router orchestration. Issue resource/revision/account-bound live delivery capabilities through the admitted application runtime; verify their scope and current permission on each content request. Separate capability renewal from access checks. Provider credentials, locations and signed S3 reads stay out of public DTOs/logs. Only a deliberately requested live application capability may appear in its public response; logs must redact that capability too.
 - [ ] Add independently validated deployment settings and one backend delivery resolver: `CONTENT_STORAGE_BACKEND=local|s3`, `CONTENT_DELIVERY_BACKEND=server|edge` (CF in V1), `CONTENT_DELIVERY_CLOUDFLARE_URL` and securely injected `CONTENT_DELIVERY_SERVICE_SECRET`. Defaults are local/server; validate trusted edge/service/provider origins and rotated service secrets only when needed. CF disabled requires no CF configuration. Publish only provider-neutral URLs/capabilities, not a client CF flag or provider picker. Route local/unqualified receipts and all managed audio to the server; start edge provider qualification with B2. Do not infer eligibility from extension or silently change a receipt's location.

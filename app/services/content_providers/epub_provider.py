@@ -21,7 +21,6 @@ from app.config import settings
 from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
-    BlockType,
     ListKind,
     SourceType,
 )
@@ -56,9 +55,12 @@ from app.services.content.core.source_snapshot import (
     SourceSnapshotSizeLimitError,
     acquire_verified_source_snapshot,
 )
+from app.services.content_providers.epub.core_projection import (
+    assign_epub_stable_anchors,
+    project_epub_bundle,
+)
 from app.services.content_providers.epub.document_parser import parse_epub_document
 from app.services.content_providers.epub.article_metadata import (
-    EPUB_BUNDLE_METADATA_FIELDS,
     count_epub_article_sentences,
     epub_capabilities,
     split_epub_sentences,
@@ -80,18 +82,17 @@ from app.services.content_providers.epub.logical_units import (
 from app.services.content_providers.epub.package_reader import read_epub_package
 from app.services.content_providers.epub.projection import project_rich_blocks
 from app.services.content_providers.epub.rich_content import ParsedEpubArtifact
+from app.services.content_providers.epub.toc_metadata import (
+    _build_article_path_index,
+    _build_article_source_id,
+    _build_article_title_toc,
+    _map_toc_item,
+    project_epub_toc,
+)
 from app.services.content_providers.epub.types import (
     EpubManifestResource,
     EpubPackage,
     EpubTocItem,
-)
-from app.services.content.core.content_catalog_service import (
-    build_article_capabilities,
-    get_article_progress_unit,
-)
-from app.services.core.source_id import (
-    EPUB_UNIT_MODEL_VERSION,
-    build_epub_source_id,
 )
 
 logger = logging.getLogger(__name__)
@@ -632,22 +633,20 @@ class EpubProvider(BaseContentProvider):
             return []
         return self._build_toc_from_load(load_result, book_id)
 
+    def project_admitted_toc(
+        self, load_result: EpubLoadResult, *, source_item_id: str
+    ) -> list[dict[str, Any]]:
+        """Project decoded navigation with explicit identity and no discovery."""
+        if not isinstance(source_item_id, str) or not source_item_id.strip():
+            raise EpubArtifactConsistencyError("Managed EPUB identity is missing")
+        return self._build_toc_from_load(load_result, source_item_id)
+
     def _build_toc_from_load(
         self, load_result: EpubLoadResult, book_id: str
     ) -> List[Dict[str, Any]]:
-        package_toc = load_result.package.toc
-        if package_toc:
-            article_paths = self._build_article_path_index(load_result)
-            return [
-                self._map_toc_item(
-                    item,
-                    article_paths,
-                    book_id,
-                    load_result.articles,
-                )
-                for item in package_toc
-            ]
-        return self._build_article_title_toc(book_id, load_result.articles)
+        return project_epub_toc(
+            load_result.package, load_result.articles, source_item_id=book_id
+        )
 
     def get_parse_report(self, filename_or_id: str) -> Dict[str, Any]:
         """Return the parse-quality report produced while loading an EPUB."""
@@ -657,28 +656,7 @@ class EpubProvider(BaseContentProvider):
         return dict(load_result.parse_report)
 
     def _build_article_path_index(self, load_result: EpubLoadResult) -> Dict[str, int]:
-        path_index: Dict[str, int] = {}
-        opf_dir = load_result.package.opf_dir or ""
-        for chapter_index, article in enumerate(load_result.articles):
-            for raw_path in {
-                article.get("document_path"),
-                article.get("source_id"),
-                article.get("href"),
-                article.get("toc_href"),
-            }:
-                if not raw_path:
-                    continue
-                path = str(raw_path).replace("\\", "/")
-                path_index.setdefault(path, chapter_index)
-                if opf_dir and not path.startswith(f"{opf_dir}/"):
-                    normalized_path = posixpath.normpath(posixpath.join(opf_dir, path))
-                    path_index.setdefault(normalized_path, chapter_index)
-            document_path = str(article.get("document_path") or "").replace("\\", "/")
-            start_fragment = article.get("start_fragment")
-            if document_path and start_fragment:
-                for alias in self._toc_path_aliases(document_path, load_result.package):
-                    path_index[f"{alias}#{start_fragment}"] = chapter_index
-        return path_index
+        return _build_article_path_index(load_result.package, load_result.articles)
 
     def _map_toc_item(
         self,
@@ -688,36 +666,9 @@ class EpubProvider(BaseContentProvider):
         articles: Sequence[Mapping[str, Any]],
         inherited_article_path: Optional[str] = None,
     ) -> Dict[str, Any]:
-        path, fragment = self._split_toc_href(item.href)
-        exact_path = f"{path}#{fragment}" if path and fragment else None
-        article_path = exact_path if exact_path in article_paths else None
-        if article_path is None and path in article_paths:
-            article_path = path
-        target_path = article_path or (inherited_article_path if fragment else None)
-        payload: Dict[str, Any] = {
-            "id": item.id,
-            "title": item.title,
-            "href": item.href,
-            "children": [
-                self._map_toc_item(
-                    child,
-                    article_paths,
-                    book_id,
-                    articles,
-                    target_path or inherited_article_path,
-                )
-                for child in item.children
-            ],
-        }
-        if fragment:
-            payload["fragment"] = fragment
-        if target_path and target_path in article_paths:
-            chapter_index = article_paths[target_path]
-            payload["source_id"] = self._build_article_source_id(
-                book_id, chapter_index, articles
-            )
-            payload["chapter_index"] = chapter_index
-        return payload
+        return _map_toc_item(
+            item, article_paths, book_id, articles, inherited_article_path
+        )
 
     def _split_toc_href(
         self, href: Optional[str]
@@ -727,21 +678,7 @@ class EpubProvider(BaseContentProvider):
     def _build_article_title_toc(
         self, book_id: str, articles: Sequence[Mapping[str, Any]]
     ) -> List[Dict[str, Any]]:
-        items: List[Dict[str, Any]] = []
-        for chapter_index, article in enumerate(articles):
-            items.append(
-                {
-                    "id": f"chapter-{chapter_index}",
-                    "title": article.get("title") or f"Chapter {chapter_index + 1}",
-                    "href": article.get("document_path") or article.get("source_id"),
-                    "source_id": self._build_article_source_id(
-                        book_id, chapter_index, articles
-                    ),
-                    "chapter_index": chapter_index,
-                    "children": [],
-                }
-            )
-        return items
+        return _build_article_title_toc(book_id, articles)
 
     def _build_article_source_id(
         self,
@@ -749,14 +686,7 @@ class EpubProvider(BaseContentProvider):
         chapter_index: int,
         articles: Sequence[Mapping[str, Any]],
     ) -> str:
-        article = articles[chapter_index] if 0 <= chapter_index < len(articles) else {}
-        return build_epub_source_id(
-            book_id,
-            chapter_index,
-            unit_model_version=int(
-                article.get("unit_model_version") or EPUB_UNIT_MODEL_VERSION
-            ),
-        )
+        return _build_article_source_id(book_id, chapter_index, articles)
 
     def get_block_sentence_count(self, article: Dict[str, Any]) -> int:
         """
@@ -1613,14 +1543,7 @@ class EpubProvider(BaseContentProvider):
         bundle_id: str,
         progress_unit: str = "sentence",
     ) -> List[ContentBlock]:
-        page_index = 0
-        for block_index, block in enumerate(blocks):
-            block.block_id = f"b{block_index}"
-            block.anchor_id = f"{bundle_id}#{block.block_id}"
-            if progress_unit == "page" and block.type == BlockType.IMAGE:
-                block.page_index = page_index
-                page_index += 1
-        return blocks
+        return assign_epub_stable_anchors(blocks, bundle_id, progress_unit)
 
     def _bundle_from_load_result(
         self,
@@ -1641,20 +1564,6 @@ class EpubProvider(BaseContentProvider):
             )
 
         article = articles[chapter_index]
-        content_profile = article.get(
-            "content_profile"
-        ) or self._classify_content_profile(
-            sentence_count=self.get_block_sentence_count(article),
-            image_count=len(article.get("raw_images", [])),
-        )
-        progress_unit = article.get("progress_unit") or get_article_progress_unit(
-            content_profile
-        )
-        capabilities = self.get_capabilities()
-        capabilities.update(build_article_capabilities(content_profile))
-
-        blocks = [block.model_copy(deep=True) for block in article.get("blocks") or []]
-
         # Construct public identity from the same immutable artifact as the
         # bundle projection, never from a second read of mutable source bytes.
         stable_id = (
@@ -1667,42 +1576,16 @@ class EpubProvider(BaseContentProvider):
         if not stable_id:
             raise FileNotFoundError(f"Unable to resolve EPUB id: {file_ref}")
         stable_id = str(stable_id)
-        bundle_id = self._build_article_source_id(stable_id, chapter_index, articles)
-        blocks = self._assign_stable_anchors(blocks, bundle_id, progress_unit)
         toc = self._build_toc_from_load(load_result, stable_id)
-
-        metadata = {
-            "filename": load_result.filename,
-            "source_item_id": stable_id,
-            "chapter_index": chapter_index,
-            "total_chapters": len(articles),
-            "content_profile": content_profile,
-            "progress_unit": progress_unit,
-            "toc": toc,
-            "capabilities": capabilities,
-            "has_stable_anchors": True,
-            "anchor_version": 1,
-            "artifact_key": (
-                load_result.artifact.artifact_key
-                if load_result.artifact is not None
-                else article.get("artifact_key")
-            ),
-            "artifact_schema_version": article.get("artifact_schema_version"),
-            "parser_schema_version": article.get("parser_schema_version"),
-            "document_schema_version": article.get("document_schema_version"),
-            "index_schema_version": article.get("index_schema_version"),
-        }
-        for field in EPUB_BUNDLE_METADATA_FIELDS:
-            if field in article:
-                metadata[field] = article.get(field)
-
-        return ContentBundle(
-            id=bundle_id,
-            source_type=SourceType.EPUB,
-            title=article["title"],
-            full_text=article["full_text"],
-            blocks=blocks,
-            metadata=metadata,
+        if load_result.artifact is not None:
+            article = {**article, "artifact_key": load_result.artifact.artifact_key}
+        return project_epub_bundle(
+            article,
+            filename=load_result.filename,
+            source_item_id=stable_id,
+            chapter_index=chapter_index,
+            total_chapters=len(articles),
+            toc=toc,
         )
 
     def project_admitted_article(

@@ -13,18 +13,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.models.content.content_publication_schemas import SHA256, ZipMemberDelivery
 from app.models.content.cover_variant_schemas import PreparedCoverVariants
-from app.services.content_providers.epub.asset_service import _validate_relative_path
-
-ARTICLE_DESCRIPTOR_FIELDS = (
-    "title",
-    "source_id",
-    "document_path",
-    "href",
-    "toc_href",
-    "start_fragment",
-    "end_fragment",
-    "unit_model_version",
+from app.models.content.epub_core_context_schemas import (
+    ARTICLE_DESCRIPTOR_FIELDS as ARTICLE_DESCRIPTOR_FIELDS,
+    validate_article_descriptors,
 )
+from app.services.content_providers.epub.asset_service import _validate_relative_path
 
 
 def article_descriptor(article, *, unit_model_version):
@@ -120,16 +113,7 @@ class EpubDeliveryManifest(BaseModel):
     @field_validator("articles")
     @classmethod
     def descriptors_only(cls, value):
-        for item in value:
-            if set(item) - set(ARTICLE_DESCRIPTOR_FIELDS):
-                raise ValueError("navigation descriptor contains chapter data")
-            for key, field in item.items():
-                if key == "unit_model_version":
-                    if type(field) is not int or field < 1:
-                        raise ValueError("invalid unit version")
-                elif not isinstance(field, str):
-                    raise ValueError("invalid navigation field")
-        return value
+        return validate_article_descriptors(value)
 
     @model_validator(mode="after")
     def unique_images(self):

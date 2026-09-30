@@ -36,6 +36,20 @@ def _url(image, *, item_id, revision):
     )
 
 
+def project_image_alias_urls(manifest, *, item_id):
+    """All qualified aliases for a separately byte-admitted immutable context.
+
+    Resolve precedence before qualification: an ineligible exact image still
+    shadows a qualified OPF-relative/basename alias. Never infer permission here.
+    """
+    aliases = image_aliases(manifest.images, manifest.opf_dir)
+    urls = {
+        image.key: _url(image, item_id=item_id, revision=manifest.artifact_key)
+        for image in manifest.images
+    }
+    return {path: urls[key] for path, key in aliases.items() if urls[key] is not None}
+
+
 def project_image_urls(manifest, blocks, *, item_id):
     """Small-reader projection; its caller already owns all decoded models."""
     aliases = image_aliases(manifest.images, manifest.opf_dir)

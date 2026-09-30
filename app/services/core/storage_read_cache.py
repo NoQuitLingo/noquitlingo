@@ -10,11 +10,12 @@ from __future__ import annotations
 import asyncio
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable, Hashable
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from functools import partial
 from itertools import chain
 import traceback
+from typing import cast
 
 from app.services.core.managed_storage import StorageError
 from app.services.core.storage_work import drain_task
@@ -43,6 +44,8 @@ class _Entry:
     size: int
     speculative: bool
     charge: int
+    # Generated outputs know only their admission cap until the builder settles.
+    maximum: int | None = None
     users: int = 0
     data: bytes | None = None
     task: asyncio.Task | None = None
@@ -171,8 +174,14 @@ class StorageReadCache:
         payload = None
         try:
             payload = await loader()
-            if not isinstance(payload, bytes) or len(payload) != entry.size:
+            if not isinstance(payload, bytes):
                 raise StorageError("storage.integrity_failed")
+            size = len(payload)
+            if (entry.maximum is None and size != entry.size) or (
+                entry.maximum is not None and size > entry.maximum
+            ):
+                raise StorageError("storage.integrity_failed")
+            entry.size = size
             entry.data = payload
             if (
                 not self._closed
@@ -264,21 +273,54 @@ class StorageReadCache:
             if self._users == 0:
                 self._idle.set()
 
-    @asynccontextmanager
-    async def read(
+    def read(
         self,
         key: Hashable,
         size: int,
         loader: Callable[[], Awaitable[bytes]],
         *,
         speculative: bool = False,
+    ) -> AbstractAsyncContextManager[bytes | None]:
+        return self._read(key, size, loader, speculative=speculative)
+
+    def build(
+        self,
+        key: Hashable,
+        maximum: int,
+        loader: Callable[[], Awaitable[bytes]],
+    ) -> AbstractAsyncContextManager[bytes]:
+        """Lease a shared immutable output whose exact size is not yet known.
+
+        Admission reserves twice maximum for output/builder bytes, then shrinks
+        to the actual size only after the loader settles. The loader must own
+        separate decoder/projection workspace reservations INSIDE its lifetime
+        and drain physical work on cancellation. Consume the result under this
+        lease; no model or decoded workspace belongs in the retained cache.
+        """
+        # Generated fills are always foreground: they never yield a skipped None.
+        return cast(
+            AbstractAsyncContextManager[bytes],
+            self._read(key, maximum, loader, maximum=maximum),
+        )
+
+    @asynccontextmanager
+    async def _read(
+        self,
+        key: Hashable,
+        size: int,
+        loader: Callable[[], Awaitable[bytes]],
+        *,
+        speculative: bool = False,
+        maximum: int | None = None,
     ) -> AsyncIterator[bytes | None]:
         if self._closed:
             raise StorageError("storage.closed")
         if type(size) is not int or size < 0:
             raise StorageError("storage.invalid_request")
         entry = self._entries.get(key)
-        if entry is not None and entry.size != size:
+        if entry is not None and (
+            entry.maximum != maximum or (maximum is None and entry.size != size)
+        ):
             raise StorageError("storage.invalid_reference")
         if entry is None:
             if not speculative:
@@ -288,7 +330,13 @@ class StorageReadCache:
                     yield None
                     return
                 raise StorageError("storage.busy", retryable=True)
-            entry = _Entry(key=key, size=size, speculative=speculative, charge=2 * size)
+            entry = _Entry(
+                key=key,
+                size=size,
+                speculative=speculative,
+                charge=2 * size,
+                maximum=maximum,
+            )
             self._start(entry, loader)
         loader = None
         self._hold(entry)
@@ -306,6 +354,8 @@ class StorageReadCache:
 
     @staticmethod
     def _span(entry: _Entry) -> tuple[Hashable, int, int] | None:
+        if entry.maximum is not None:
+            return None
         if entry.span is not None:
             return entry.span
         # Ordinary read((receipt, start, end), size, ...) remains joinable. Do not
@@ -324,7 +374,9 @@ class StorageReadCache:
 
     def _find_range(self, receipt: Hashable, start: int, end: int) -> _Entry | None:
         exact = self._entries.get((receipt, start, end))
-        if exact is not None and exact.size != end - start + 1:
+        if exact is not None and (
+            exact.maximum is not None or exact.size != end - start + 1
+        ):
             raise StorageError("storage.invalid_reference")
         best = None
         for entry in self._entries.values():
@@ -347,7 +399,10 @@ class StorageReadCache:
         # Include pending fills in retention-room checks, not only completed
         # entries. Optional widening must not evict to acquire bytes or a slot.
         if (
-            not self._fits(size, speculative=True)
+            # Even a non-range (generated) entry must not lose its key/owner to
+            # optional expansion. Fall back to the already-admissible exact GET.
+            (receipt, start, end) in self._entries
+            or not self._fits(size, speculative=True)
             or len(self._entries) >= self._max_entries
             or sum(e.size for e in self._entries.values()) + size > self._retain
         ):

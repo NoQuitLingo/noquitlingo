@@ -156,6 +156,12 @@ existing product files, assign library access or expose a new public object API.
   drains physical IO before object-lease release. Ordinary `cached_range` still
   returns bytes. These primitives do not decide to prefetch or authorize cached
   content; foreground-navigation intent and neighbor admission belong to readers.
+  `build(key, maximum, loader)` shares a generated immutable byte result under the
+  same owner: reserve twice the strict output ceiling, then shrink to measured
+  bytes after the loader settles. Builders separately reserve their decoding and
+  projection workspace and drain it before returning. The cache retains bytes,
+  never model trees or admission. Exact/build mode or ceiling collisions fail
+  closed, and generated entries cannot participate in range reuse.
 - `DiskBudget` is shared by `StorageMaterializations` and `StorageWorkspaces`.
   It accounts pending writes, total reserved bytes and physical free space.
   Materialization verifies downloads, shares equal misses and evicts idle files

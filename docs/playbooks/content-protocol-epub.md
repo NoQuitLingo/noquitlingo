@@ -173,6 +173,9 @@ Callers should not access private EPUB internals outside the provider:
   [S3 delivery profiles](s3-storage-foundation.md#optional-delivery-authority-bounded-image-profiles).
 - Managed projection reuses `EpubProvider.project_admitted_article` and the
   canonical codec. An explicit admitted identity prevents mutable-file fallback.
+  `epub/core_projection.py` owns the pure bundle/anchor projection and
+  `epub/toc_metadata.py` owns the existing pure navigation policy; the provider
+  delegates while retaining legacy source discovery at the provider boundary.
   Personal overlays stay backend-owned. Exact source IDs, block/sentence anchors,
   TOC and decoded core are parity-tested against full canonical projection.
 - Image publication freezes full-path, OPF-relative and unique-basename aliases
@@ -198,6 +201,27 @@ Callers should not access private EPUB internals outside the provider:
   Read-ahead client/live-provider qualification, file-only consumers and
   legacy-sidecar retirement also remain gates in the
   [implementation plan](../plans/2026-09-27-s3-product-storage-implementation.md).
+
+### Optional chapter-delivery projection prerequisite
+
+`reading/epub_delivery_projection.py` prepares `epub-core-context-v1` from exact
+verified directory/package bytes and projects a selected article through the
+shared Python bundle owner. The context contains descriptors, already projected
+TOC and resolved qualified image aliases, not raw package trees, chapters or user
+state. Filename, requested alias, selected index and sentence variant remain
+per-read inputs. Canonical grammar/depth/token preflight precedes hydration;
+conservative input/context/output ceilings select this optional portable lane,
+never redefine valid books. Legacy model coercions retain the ordinary server
+reader. A profile refusal before the end does not validate the unread suffix.
+
+`reading/epub_delivery_context.py` binds reusable bytes to deployment, publication,
+item, revision and exact shared resource maps. It uses the App's single byte cache
+and separate projection admission, retains no decoded model cache, reads no
+chapter and drains worker failures/cancellation before retiring charges. Its
+caller must perform live admission and the exact post-work recheck on every hit
+or miss. These helpers do not yet connect a negotiated core route or qualify
+Worker/client delivery. The versioned fixture under `tests/fixtures/content_delivery/`
+keeps ordinary and independent span-backed JSON as projection oracles.
 
 ### Incremental reader projection prerequisite
 
