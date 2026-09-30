@@ -362,6 +362,33 @@ def _normalize_audio(source: Path, destination: Path, ffmpeg: str) -> None:
         raise ClipPreparationError("upload_decode_unsupported")
 
 
+def validate_retained_clip(path: Path, *, expected_duration: float) -> FileIdentity:
+    """Verify already-normalized retained bytes without ever rewriting them.
+
+    The offline migration owns the stable, bounded snapshot and runs this in its
+    fresh worker. Quiet canonical AAC may undershoot the encoder target; the
+    upload-only direct-reuse bitrate band is not a retained-data validity rule.
+    Identity/duration metadata comparison and link activation stay with the
+    migration owner. No alternate output or normalization fallback is permitted.
+    """
+    expected_duration = _positive_duration(
+        expected_duration, error_code="upload_duration_invalid"
+    )
+    _validate_duration(expected_duration)
+    try:
+        _check_file_size(path)
+        ffmpeg, ffprobe = _resolve_media_tools()
+        probe = _probe_audio(path, ffprobe)
+        _validate_duration(probe.duration_seconds, expected_duration=expected_duration)
+        if not _has_canonical_shape(path, probe):
+            raise ClipPreparationError("upload_decode_unsupported")
+        _decode_canonical_upload(path, ffmpeg)
+        with path.open("rb") as source:
+            return _copy_and_hash(source)
+    except (OSError, ValueError):
+        raise ClipPreparationError("clip_io_failed") from None
+
+
 def prepare_clip(
     source_path: Path, destination_path: Path, *, expected_duration: float
 ) -> PreparedClipAudio:

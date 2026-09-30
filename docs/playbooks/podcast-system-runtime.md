@@ -414,6 +414,10 @@ pnpm --filter @lumoralingo/mobile typecheck
 
 ## Review Clip Audio Assets
 
+For retained file conversion, use the [explicit offline review-audio runbook](s3-storage-foundation.md#explicit-retained-review-audio-conversion).
+It preserves independent Asset ownership and learning/review history, never
+reconstructs audio from an Episode, and does not delete the original directory.
+
 `learning/managed_podcast_review_assets.py` owns already-cut uploads, independently
 of Episode audio, transcript publication, Clip Plans and scheduling. Canonical
 M4A is fully validated without reencoding; other standalone media uses bounded

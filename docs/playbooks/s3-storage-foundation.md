@@ -313,9 +313,39 @@ holds before generic reconciliation, never operator/migration keys or HTTP repla
 Shutdown drains these domain owners before closing storage. A real local Chromium
 journey covers browser cutting/upload from an account-scoped offline fixture,
 byte-identical canonical M4A preservation, private Range playback and first-review
-scheduling retained across reload. It does not qualify download UI. Explicit
-retained-byte conversion, native/Desktop journeys and production/provider
-qualification remain separate release gates.
+scheduling retained across reload. It does not qualify download UI. Native/Desktop
+journeys and production/provider qualification remain separate release gates.
+
+#### Explicit retained review-audio conversion
+
+`scripts/migrate_podcast_review_assets.py` relocates every legacy Asset, including
+Assets without Clips or a current account. It preserves owner strings, both hash
+mappings, IDs, MIME/duration/size, timestamps and all learning/review state. It
+verifies the recorded relative file path, stable file identity, actual SHA/size and
+complete canonical audio decode without normalization; quiet normalized AAC does
+not need to meet the upload-only direct-reuse bitrate band. Originals are retained.
+Unsafe, missing, malformed or changed entries block application rather than being
+silently skipped or regenerated from Episode audio.
+
+1. Rehearse against a verified current backup; retain the source directory. Stop
+   every App and audio writer. The offline assertion is not a distributed lock.
+2. Review `uv run scripts/migrate_podcast_review_assets.py --dry-run`. The default
+   root is the configured content root's `review/podcast-clips`; `--legacy-root`
+   explicitly selects another root. Output contains aggregate counts and a
+   fingerprint, not owners, paths, provider locators or transcript text.
+3. Apply that inventory with
+   `uv run scripts/migrate_podcast_review_assets.py --apply --expected-fingerprint <sha256> --acknowledge-offline`.
+   Repeat the same root/attempt options used for review. Short Asset/object-locked
+   transactions replace the path with a link and exact liveness reference; no SQL
+   session survives staging, native validation or provider waits.
+4. A partial run is not success. Review a fresh remaining inventory. Nonterminal
+   verified-receipt recovery never repeats PUT; a terminal failed journal needs an
+   explicitly chosen new canonical UUID `--attempt-id`, supplied to both a new
+   dry-run and its approved apply. Old journals stay untouched and terminal.
+5. Verify actual owner-authorized reads, unchanged original bytes/metadata and
+   retained review history before releasing the maintenance window. SQLite and
+   PostgreSQL × local/deterministic-S3 tests cover this conversion, but do not
+   substitute for production-backup, live-provider or native-client qualification.
 
 ### App-owned startup recovery and collection
 

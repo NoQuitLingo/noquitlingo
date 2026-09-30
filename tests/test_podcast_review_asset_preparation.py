@@ -240,6 +240,68 @@ def test_direct_result_is_small_frozen_and_preserves_exact_source(media: _FakeMe
         prepared.canonical_direct = False
 
 
+@pytest.mark.parametrize("bit_rate", ["12000", "64000", None])
+def test_retained_validation_preserves_bytes_without_bitrate_reclassification(
+    media: _FakeMedia, bit_rate: str | None
+):
+    media.source_payload["streams"][0]["bit_rate"] = bit_rate
+    identity = preparation.validate_retained_clip(media.source, expected_duration=2.0)
+    assert identity == FileIdentity(
+        len(_CANONICAL_BYTES), hashlib.sha256(_CANONICAL_BYTES).hexdigest()
+    )
+    assert media.source.read_bytes() == _CANONICAL_BYTES
+    assert not media.destination.exists()
+    assert len(media.calls) == 2
+    assert "-xerror" in media.calls[-1]
+
+
+@pytest.mark.parametrize(
+    ("case", "code"),
+    [
+        ("empty", "upload_size_invalid"),
+        ("shape", "upload_decode_unsupported"),
+        ("header", "upload_decode_unsupported"),
+        ("probe", "upload_decode_unsupported"),
+        ("decode", "upload_decode_unsupported"),
+        ("duration", "upload_duration_mismatch"),
+        ("missing", "clip_io_failed"),
+    ],
+)
+def test_retained_validation_rejects_invalid_audio_without_normalizing(
+    media: _FakeMedia, case: str, code: str
+):
+    if case == "empty":
+        media.source.write_bytes(b"")
+    elif case == "shape":
+        media.require_normalization()
+    elif case == "header":
+        media.source.write_bytes(b"not-m4a")
+    elif case in {"probe", "decode"}:
+        media.failed_phase = case
+    elif case == "duration":
+        media.source_payload["format"]["duration"] = "7.0"
+    else:
+        media.source.unlink()
+    original = media.source.read_bytes() if media.source.exists() else None
+    with pytest.raises(preparation.ClipPreparationError) as raised:
+        preparation.validate_retained_clip(media.source, expected_duration=2.0)
+    _assert_safe_error(raised.value, code)
+    assert not media.destination.exists()
+    assert all("-n" not in call for call in media.calls)
+    if original is not None:
+        assert media.source.read_bytes() == original
+
+
+@pytest.mark.parametrize("duration", [float("nan"), 0, True, 30.501])
+def test_retained_validation_rejects_invalid_recorded_duration_before_native_work(
+    media: _FakeMedia, duration: float
+):
+    with pytest.raises(preparation.ClipPreparationError) as raised:
+        preparation.validate_retained_clip(media.source, expected_duration=duration)
+    _assert_safe_error(raised.value, "upload_duration_invalid")
+    assert media.calls == []
+
+
 @pytest.mark.parametrize("duration", [float("nan"), float("inf"), -float("inf"), 0, -1])
 def test_expected_duration_must_be_positive_and_finite(
     media: _FakeMedia, duration: float
@@ -656,6 +718,65 @@ def test_real_canonical_m4a_is_fully_decoded_and_byte_identical(
     assert "-xerror" in calls[-1]
     assert calls[-1][-3:] == ["-f", "null", "-"]
     assert not {"-ss", "-sseof", "-t", "-to"}.intersection(calls[-1])
+
+
+@pytest.mark.parametrize("quiet", [False, True])
+def test_real_retained_m4a_is_fully_validated_without_reencoding(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    real_media_tools: tuple[str, str],
+    quiet: bool,
+):
+    ffmpeg, _ = real_media_tools
+    source = tmp_path / "retained.m4a"
+    if quiet:
+        subprocess.run(
+            [
+                ffmpeg,
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=32000:cl=mono",
+                "-t",
+                "2",
+                "-c:a",
+                "aac",
+                "-profile:a",
+                "aac_low",
+                "-b:a",
+                "64k",
+                "-movflags",
+                "+faststart",
+                "-n",
+                str(source),
+            ],
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+    else:
+        _generate_tone(ffmpeg, source, canonical=True)
+    original = source.read_bytes()
+    before = source.stat()
+    calls = []
+    native_run = subprocess.run
+
+    def record_run(command, **kwargs):
+        calls.append(command)
+        return native_run(command, **kwargs)
+
+    monkeypatch.setattr(preparation.subprocess, "run", record_run)
+    identity = preparation.validate_retained_clip(source, expected_duration=2.0)
+    assert identity == FileIdentity(len(original), hashlib.sha256(original).hexdigest())
+    assert source.read_bytes() == original
+    assert source.stat().st_mtime_ns == before.st_mtime_ns
+    assert list(tmp_path.iterdir()) == [source]
+    assert len(calls) == 2 and "-xerror" in calls[-1]
+    assert all("-n" not in call for call in calls)
 
 
 @pytest.mark.parametrize("extension", [".wav", ".webm"])
