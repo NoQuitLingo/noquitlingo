@@ -1,0 +1,200 @@
+"""Real browser + isolated production App, with a controlled (not live) ASR engine.
+
+Requires installed Web dependencies, Playwright Chromium and FFmpeg on PATH:
+    uv run pytest tests/e2e/test_managed_audiobook_browser.py -q
+No production account, provider credentials, API mocks or fake media are used.
+"""
+
+import os
+from pathlib import Path
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture(scope="session")
+def base_url():
+    """Do not start the legacy shared E2E backend/frontend fixtures."""
+    return "http://127.0.0.1"
+
+
+def _port() -> int:
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        return listener.getsockname()[1]
+
+
+def _group_options():
+    return (
+        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        if os.name == "nt"
+        else {"start_new_session": True}
+    )
+
+
+def _stop_tree(process):
+    """Fallback for this owned subprocess only; do not leave Vite/Chromium alive."""
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=15,
+            check=False,
+        )
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            process.kill()
+        else:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        process.wait(timeout=5)
+
+
+def test_managed_audiobook_upload_playback_private_asr_and_withdrawal(tmp_path):
+    node = shutil.which("node")
+    assert node, "Install Node for the real browser journey"
+    resolved = subprocess.run(
+        [node, "-p", "require.resolve('@playwright/test/cli')"],
+        cwd=ROOT / "apps/web",
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert resolved.returncode == 0, "Install the repository Web dependencies first"
+    cli = Path(resolved.stdout.strip())
+    assert cli.is_file()
+    assert shutil.which("ffmpeg"), "Install FFmpeg for real audiobook validation"
+    backend_port, web_port = _port(), _port()
+    assert backend_port != web_port
+    # Allow only platform/tool lookup, never ambient provider/database settings.
+    allowed = {
+        "path",
+        "pathext",
+        "systemroot",
+        "windir",
+        "comspec",
+        "home",
+        "userprofile",
+        "appdata",
+        "localappdata",
+        "temp",
+        "tmp",
+        "lang",
+    }
+    env = {key: value for key, value in os.environ.items() if key.lower() in allowed}
+    env.update(
+        PYTHONPATH=str(ROOT),
+        PYTHONUNBUFFERED="1",
+        DATABASE_URL=f"sqlite+aiosqlite:///{(tmp_path / 'owned.db').as_posix()}",
+        USER_HOME=str(tmp_path / "home"),
+        CONTENT_ROOT=str(tmp_path / "content"),
+        SECRET_KEY=secrets.token_hex(32),
+        CONTENT_STORAGE_BACKEND="local",
+        CONTENT_STORAGE_WORK_BYTES=str(512 * 1024**2),
+        CONTENT_STORAGE_MIN_FREE_BYTES="0",
+        CONTENT_UPLOAD_MIN_FREE_BYTES="0",
+        CONTENT_UPLOAD_RATE_LIMIT_PER_HOUR="100",
+        CONTENT_INDEX_STARTUP_PREWARM_ENABLED="false",
+        CONTENT_INDEX_SCAN_INTERVAL_SECONDS="0",
+        PODCAST_AUTO_REFRESH_ENABLED="false",
+        AUDIOBOOK_RSS_AUTO_REFRESH_ENABLED="false",
+        PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED="false",
+        PODCAST_ARTWORK_CACHE_CLEANUP_INTERVAL_SECONDS="0",
+        COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED="false",
+        COMIC_PAGE_CACHE_CLEANUP_INTERVAL_SECONDS="0",
+        ALLOW_REGISTRATION="true",
+        DEBUG="false",
+        LOG_LEVEL="WARNING",
+        VITE_API_TARGET=f"http://127.0.0.1:{backend_port}",
+        LUMORALINGO_WEB_E2E_PORT=str(web_port),
+        LUMORALINGO_WEB_E2E_REUSE_SERVER="0",
+        LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE=str(tmp_path),
+        DISABLE_HTTPS="true",
+    )
+    with (tmp_path / "backend.log").open("w", encoding="utf-8") as log:
+        server = subprocess.Popen(
+            [
+                sys.executable,
+                str(ROOT / "tests/helpers/managed_audiobook_browser_server.py"),
+                str(tmp_path),
+                str(backend_port),
+            ],
+            cwd=tmp_path,
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            **_group_options(),
+        )
+        try:
+            deadline = time.monotonic() + 60
+            while not (tmp_path / "server-ready").exists():
+                assert server.poll() is None, (
+                    f"Fixture exited; see {tmp_path / 'backend.log'}"
+                )
+                assert time.monotonic() < deadline, (
+                    f"Fixture startup timed out; see {tmp_path}"
+                )
+                time.sleep(0.1)
+            browser_log = tmp_path / "browser.log"
+            with browser_log.open("w", encoding="utf-8") as output:
+                browser = subprocess.Popen(
+                    [
+                        node,
+                        str(cli),
+                        "test",
+                        "e2e/audiobook-managed-live-backend.spec.ts",
+                        "--workers=1",
+                        "--retries=0",
+                    ],
+                    cwd=ROOT / "apps/web",
+                    env=env,
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    **_group_options(),
+                )
+                try:
+                    browser.wait(timeout=300)
+                finally:
+                    _stop_tree(browser)
+            assert browser.returncode == 0, browser_log.read_text(
+                encoding="utf-8", errors="replace"
+            )
+        finally:
+            # Release the controlled engine even after a failed browser assertion.
+            # Graceful App shutdown must drain it, not abandon a native worker.
+            (tmp_path / "asr-release").touch()
+            (tmp_path / "server-stop").touch()
+            try:
+                server.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                _stop_tree(server)
+                pytest.fail(f"Fixture failed to drain; see {tmp_path / 'backend.log'}")
+        assert server.returncode == 0, f"Fixture shutdown failed; see {tmp_path}"
+    scratch = tmp_path / "content/.managed-work"
+    assert not any(path.is_file() for path in scratch.rglob("*")), (
+        "Owned work bytes leaked"
+    )
+    for port in (backend_port, web_port):
+        with socket.socket() as probe:
+            probe.settimeout(0.2)
+            assert probe.connect_ex(("127.0.0.1", port)) != 0, "Owned listener leaked"

@@ -51,7 +51,21 @@ uv run pytest -m external -v
 
 # Manual verification checks only when explicitly intended
 uv run pytest -m manual -v
+
+# Isolated real FastAPI + Chromium managed-audiobook workflow
+# Requires installed Web dependencies, Playwright Chromium and FFmpeg.
+uv run pytest tests/e2e/test_managed_audiobook_browser.py -q
 ```
+
+The managed-audiobook process test owns a fresh SQLite database, content root,
+synthetic two-chapter recordings, accounts and backend/Vite ports. It uses real
+login, upload, publication, audio playback, background transcription publication,
+Intensive Listening and membership withdrawal. Only the external ASR engine is
+controlled; no API responses or browser media methods are mocked. It verifies
+shelf refresh after upload and transcript readiness without restarting current
+audio, plus account isolation and live authorization of an existing capability.
+This is not PostgreSQL migration, real-provider, Electron or native playback
+qualification. Never point this fixture at shared content or a personal account.
 
 ## Console Output
 
