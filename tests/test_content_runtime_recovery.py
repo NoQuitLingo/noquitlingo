@@ -71,6 +71,37 @@ async def test_startup_reconciles_before_jobs_once_and_owns_bounded_collection()
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [False, True])
+async def test_avatar_preparations_recover_before_generic_bytes_and_close_before_storage(
+    fails,
+):
+    calls = []
+
+    class Avatars:
+        async def recover(self):
+            calls.append("avatars recovered")
+            if fails:
+                raise RuntimeError("avatar recovery unavailable")
+            return 2
+
+        async def aclose(self):
+            calls.append("avatars closed")
+
+    runtime = ContentRuntime(Files(calls), Uploads(calls), avatars=Avatars())
+    try:
+        if fails:
+            with pytest.raises(RuntimeError, match="avatar recovery"):
+                await runtime.recover()
+            assert calls == ["avatars recovered"]
+        else:
+            assert await runtime.recover() == 4
+            assert calls[:3] == ["avatars recovered", "preparations", ("bytes", None)]
+    finally:
+        await runtime.aclose()
+    assert calls[-3:] == ["uploads closed", "avatars closed", "storage closed"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("phase", ["preparations", "bytes", "resume"])
 async def test_failed_startup_does_not_schedule_collection(monkeypatch, phase):
     calls = []

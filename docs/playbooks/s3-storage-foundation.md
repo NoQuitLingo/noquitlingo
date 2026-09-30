@@ -194,10 +194,34 @@ existing product files, assign library access or expose a new public object API.
   measured user-capacity guarantees. Credentials remain the existing `AWS_*`
   settings. CF delivery configuration is still a later implementation slice.
 
+### Managed account avatars
+
+`core/managed_user_avatar.py` owns new avatar replacements. It stages at most
+5 MiB into an admitted workspace, normalizes JPEG/PNG/WebP in a bounded fresh
+worker to a 512-square WebP, and publishes only that normalized object. At most
+two requests own preparation concurrently. SQL closes before staging, native
+work and publication; the final account/object locks atomically replace the
+`User.avatar_object_id` link and `user_avatar` liveness reference. Failed work
+retains the previous picture. Equal bytes may share an object, but each account
+has its own key and permission. Old unreferenced bytes follow normal retirement.
+
+`/api/auth/avatars/{key}` requires the current authenticated account and its
+current key on GET, HEAD and conditional requests. Responses are private/no-store;
+random keys, other accounts, retired keys and cached validators grant no access.
+Known legacy key-only or incomplete managed records fail closed rather than read
+an old public file. The schema migration does not convert those files: the
+explicit legacy-byte migration and client/runtime qualification are separate
+cutover gates. Never delete old inputs merely because the new schema exists.
+
+The App releases only exact interrupted `user-avatar:{uuidhex}` request holds
+before generic journal recovery. It does not resume a failed HTTP replacement or
+sweep operator/migration keys. Shutdown drains native/provider/SQL ownership
+before closing shared storage.
+
 ### App-owned startup recovery and collection
 
 After database/schema readiness, `ContentRuntime.recover()` runs once before
-upload admission: release abandoned upload component holds, keyset-page pending
+upload admission: release interrupted avatar-request and abandoned upload component holds, keyset-page pending
 and failed managed-object journals, then resume durable upload jobs. Recovery
 never repeats PUT. A found exact receipt can complete an interrupted nonterminal
 operation; an explicitly failed operation stays failed and its bytes are retained

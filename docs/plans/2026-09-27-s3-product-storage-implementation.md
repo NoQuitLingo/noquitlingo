@@ -49,7 +49,7 @@ The proposed persistence/interface names below are design seams, not claims that
 | Comic parsing / assets / OCR                      | `app/services/content/comic/`, `app/services/content_providers/comic/`, `app/services/content/ocr/`                                                                                   |
 | Audiobook package / index / media / transcripts   | `app/services/content/audiobook/`, `app/services/content_providers/audiobook_provider.py`                                                                                             |
 | Protected byte routes                             | `app/api/routers/content_interfaces/{content_bundle,audiobook}.py`, avatar and review-audio routes                                                                                    |
-| Small durable assets                              | `app/services/core/user_avatar.py`, `app/services/learning/podcast_review_asset_service.py`, `app/services/ai_tools/image_generation.py`                                              |
+| Small durable assets                              | `app/services/core/managed_user_avatar.py`, `app/services/learning/podcast_review_asset_service.py`, `app/services/ai_tools/image_generation.py`                                      |
 | Scheduled work                                    | `app/services/content/index/{content_index_service,content_index_coordinator}.py`, `app/services/content/reading/epub_access_backfill.py`, `app/app_factory.py`                       |
 | Shared upload experience / API contract           | `app/models/content/content_upload_schemas.py`, `packages/api`, `packages/shared/src/utils/contentUploadQueue.ts`                                                                     |
 | Web/Desktop and Mobile                            | `apps/web/src/features/content-upload/`, `apps/mobile/src/features/content-upload/`, media/cache/avatar/library owners                                                                |
@@ -550,6 +550,19 @@ or media responses. Upload-batch shelf refresh and selected-track/status refresh
 are wired for Web and shared Mobile logic. This does not qualify a live provider,
 S3 route performance, native Mobile/Desktop, historical/RSS conversion or migration;
 those gates remain open despite the passing backend and frontend suites.
+
+**Managed avatar server path implemented; cutover qualification remains open:**
+`3df6a9b1e4c5` / Desktop 21 adds a nullable typed object link without changing
+legacy keys, account metadata or timestamps. New uploads normalize in owned
+bounded workers and atomically publish the account link/liveness reference.
+Equal bytes converge without sharing keys or permission; failed/canceled work
+preserves the previous picture. Authenticated GET/HEAD/304 recheck the current
+account and key, use private/no-store transport, and never fall back to the old
+public directory. Startup retires only exact interrupted request-operation holds.
+The focused SQLite/PostgreSQL × local/fake-S3 suite covers schema preservation,
+normalization, replacement, races, cancellation and HTTP denial. Explicit
+legacy-byte conversion, protected clients and real runtime/provider qualification
+must pass before this is considered a complete avatar cutover.
 
 - [ ] Replace audiobook generated-SRT/path authority with immutable normalized database publications. Retain domain jobs/leases, language, source evidence, and transcript revision; keep text out of shelf/list queries.
 - [ ] Normalize retained imported subtitle originals into application transcripts without changing their selected semantics/timings. Create exports on demand; do not keep a second generated-file source of truth.

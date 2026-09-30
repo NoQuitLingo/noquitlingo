@@ -165,7 +165,7 @@ export interface paths {
         put?: never;
         /**
          * Update Avatar
-         * @description Replace the current user's avatar with a normalized WebP image.
+         * @description Replace the current user's avatar with managed normalized WebP bytes.
          */
         post: operations["update_avatar_api_auth_me_avatar_post"];
         delete?: never;
@@ -183,7 +183,7 @@ export interface paths {
         };
         /**
          * Get Avatar
-         * @description Serve an immutable avatar by its non-enumerable identifier.
+         * @description Read only the current account's current avatar; a key grants no access.
          */
         get: operations["get_avatar_api_auth_avatars__avatar_key__get"];
         put?: never;

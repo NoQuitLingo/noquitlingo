@@ -1,3 +1,4 @@
+# ruff: noqa: F811 -- real storage/SQL avatar fixture
 from __future__ import annotations
 
 from io import BytesIO
@@ -7,6 +8,10 @@ import pytest
 from PIL import Image
 
 from app.api.routers.core import auth as auth_router
+from httpx import ASGITransport, AsyncClient
+from tests.integration.test_library_entries import library_database  # noqa: F401
+from tests.integration.test_managed_user_avatars import avatar_runtime  # noqa: F401
+from tests.integration.test_managed_avatar_routes import avatar_app
 
 pytestmark = pytest.mark.integration
 
@@ -259,45 +264,45 @@ async def test_update_profile_and_change_password_flow(db_only_client, monkeypat
 
 
 @pytest.mark.asyncio
-async def test_avatar_upload_and_replacement_flow(
-    db_only_client, monkeypatch, tmp_path
-):
+async def test_avatar_upload_and_replacement_flow(avatar_runtime, monkeypatch):
+    owner, _, sessions, _, _ = avatar_runtime
     monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
-    monkeypatch.setattr(auth_router.settings, "USER_HOME", tmp_path)
-    token_payload = await _register_and_login(
-        db_only_client,
-        f"integration-{uuid.uuid4().hex}@example.com",
-        "abc12345",
-        "avatar_user",
-    )
-    headers = {"Authorization": f"Bearer {token_payload['access_token']}"}
-
-    first_image = BytesIO()
-    Image.new("RGB", (800, 600), "#336699").save(first_image, format="PNG")
-    first_response = await db_only_client.post(
-        "/api/auth/me/avatar",
-        files={"file": ("avatar.png", first_image.getvalue(), "image/png")},
-        headers=headers,
-    )
-    assert first_response.status_code == 200
-    first_url = first_response.json()["avatar_url"]
-    assert first_url.startswith("/api/auth/avatars/")
-
-    stored_response = await db_only_client.get(first_url)
-    assert stored_response.status_code == 200
-    assert stored_response.headers["content-type"] == "image/webp"
-    with Image.open(BytesIO(stored_response.content)) as stored_image:
-        assert stored_image.size == (512, 512)
-
-    replacement = BytesIO()
-    Image.new("RGB", (400, 900), "#993366").save(replacement, format="JPEG")
-    replacement_response = await db_only_client.post(
-        "/api/auth/me/avatar",
-        files={"file": ("replacement.jpg", replacement.getvalue(), "image/jpeg")},
-        headers=headers,
-    )
-    assert replacement_response.status_code == 200
-    replacement_url = replacement_response.json()["avatar_url"]
-    assert replacement_url != first_url
-    assert (await db_only_client.get(replacement_url)).status_code == 200
-    assert (await db_only_client.get(first_url)).status_code == 404
+    async with AsyncClient(
+        transport=ASGITransport(app=avatar_app(owner, sessions)), base_url="http://test"
+    ) as client:
+        token_payload = await _register_and_login(
+            client,
+            f"integration-{uuid.uuid4().hex}@example.com",
+            "abc12345",
+            "avatar_user",
+        )
+        headers = {"Authorization": f"Bearer {token_payload['access_token']}"}
+        first_image = BytesIO()
+        Image.new("RGB", (800, 600), "#336699").save(first_image, format="PNG")
+        first_response = await client.post(
+            "/api/auth/me/avatar",
+            files={"file": ("avatar.png", first_image.getvalue(), "image/png")},
+            headers=headers,
+        )
+        assert first_response.status_code == 200, first_response.text
+        first_url = first_response.json()["avatar_url"]
+        assert first_url.startswith("/api/auth/avatars/")
+        assert (await client.get(first_url)).status_code == 401
+        stored_response = await client.get(first_url, headers=headers)
+        assert stored_response.status_code == 200
+        assert stored_response.headers["content-type"] == "image/webp"
+        assert stored_response.headers["cache-control"] == "private, no-store"
+        with Image.open(BytesIO(stored_response.content)) as stored_image:
+            assert stored_image.size == (512, 512)
+        replacement = BytesIO()
+        Image.new("RGB", (400, 900), "#993366").save(replacement, format="JPEG")
+        replacement_response = await client.post(
+            "/api/auth/me/avatar",
+            files={"file": ("replacement.jpg", replacement.getvalue(), "image/jpeg")},
+            headers=headers,
+        )
+        assert replacement_response.status_code == 200, replacement_response.text
+        replacement_url = replacement_response.json()["avatar_url"]
+        assert replacement_url != first_url
+        assert (await client.get(replacement_url, headers=headers)).status_code == 200
+        assert (await client.get(first_url, headers=headers)).status_code == 404

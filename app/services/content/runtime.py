@@ -27,6 +27,7 @@ from app.services.content.audiobook.managed_transcription import (
     ManagedAudiobookTranscription,
 )
 from app.services.core.managed_files import ManagedFiles
+from app.services.core.managed_user_avatar import ManagedUserAvatars
 from app.services.core.managed_storage import StorageError
 from app.services.core.observability import log_event
 from app.services.core.storage_work import drain_task
@@ -44,12 +45,14 @@ class ContentRuntime:
         ocr: ContentOcrService | None = None,
         ocr_jobs: ContentOcrJobService | None = None,
         audiobook_transcription: ManagedAudiobookTranscription | None = None,
+        avatars: ManagedUserAvatars | None = None,
     ):
         self.files = files
         self.uploads = uploads
         self.ocr = ocr
         self.ocr_jobs = ocr_jobs
         self.audiobook_transcription = audiobook_transcription
+        self.avatars = avatars
         self._shutdown: asyncio.Task | None = None
         self._recovery: asyncio.Task | None = None
         self._maintenance: asyncio.Task | None = None
@@ -93,6 +96,7 @@ class ContentRuntime:
                 ocr=ocr,
                 ocr_jobs=ocr_jobs,
                 audiobook_transcription=audiobook_transcription,
+                avatars=ManagedUserAvatars(files, session_factory),
             )
         except BaseException:
             await drain_task(asyncio.create_task(files.aclose()))
@@ -116,6 +120,8 @@ class ContentRuntime:
             raise
 
     async def _recover(self) -> int:
+        if self.avatars is not None:
+            await self.avatars.recover()
         prepared = await self.uploads.reconcile_preparations()
         after = None
         scanned = failed = 0
@@ -188,7 +194,11 @@ class ContentRuntime:
                     if self.audiobook_transcription is not None:
                         await self.audiobook_transcription.aclose()
                 finally:
-                    await self.files.aclose()
+                    try:
+                        if self.avatars is not None:
+                            await self.avatars.aclose()
+                    finally:
+                        await self.files.aclose()
 
     async def aclose(self) -> None:
         if self._shutdown is None:

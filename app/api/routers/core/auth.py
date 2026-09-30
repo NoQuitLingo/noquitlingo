@@ -10,11 +10,11 @@ from fastapi import (
     Depends,
     File,
     HTTPException,
+    Request,
     Response,
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,13 +47,9 @@ from app.services.core.auth import (
     get_password_hash,
     verify_password,
 )
-from app.services.core.user_avatar import (
-    MAX_AVATAR_BYTES,
-    InvalidAvatarError,
-    avatar_path,
-    delete_avatar,
-    save_avatar,
-)
+from app.api.deps.content_runtime import get_managed_user_avatars
+from app.services.core.managed_byte_response import managed_object_response
+from app.services.core.managed_user_avatar import ManagedUserAvatars, avatar_error
 from app.config import settings
 from app.api.security.auth_deps import (
     AuthenticatedPrincipal,
@@ -339,53 +335,33 @@ async def update_profile(
 async def update_avatar(
     file: UploadFile = File(...),
     principal: AuthenticatedPrincipal = Depends(require_current_user),
-    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    avatars: ManagedUserAvatars | None = Depends(get_managed_user_avatars),
 ) -> UserResponse:
-    """Replace the current user's avatar with a normalized WebP image."""
-    image_bytes = await file.read(MAX_AVATAR_BYTES + 1)
-    if len(image_bytes) > MAX_AVATAR_BYTES:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="Avatar image must be 5 MB or smaller",
-        )
-
-    try:
-        avatar_key = await asyncio.to_thread(save_avatar, image_bytes)
-    except InvalidAvatarError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
-
-    try:
-        async with open_async_session(session_factory) as db:
-            user = await _load_active_user(db, principal.user_id)
-            previous_avatar_key = user.avatar_key
-            user.avatar_key = avatar_key
-            await db.commit()
-            await db.refresh(user)
-            response = UserResponse.model_validate(user)
-    except Exception:
-        await asyncio.to_thread(delete_avatar, avatar_key)
-        raise
-
-    await asyncio.to_thread(delete_avatar, previous_avatar_key)
-    return response
+    """Replace the current user's avatar with managed normalized WebP bytes."""
+    if avatars is None:
+        raise avatar_error("auth.avatar.unavailable", retryable=True)
+    return await avatars.replace(user_id=principal.user_id, source=file.file)
 
 
+@router.head("/avatars/{avatar_key}", include_in_schema=False)
 @router.get("/avatars/{avatar_key}")
-async def get_avatar(avatar_key: str) -> FileResponse:
-    """Serve an immutable avatar by its non-enumerable identifier."""
-    try:
-        path = avatar_path(avatar_key)
-    except InvalidAvatarError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
-    if not path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    return FileResponse(
-        path,
-        media_type="image/webp",
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+async def get_avatar(
+    avatar_key: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(require_current_user),
+    avatars: ManagedUserAvatars | None = Depends(get_managed_user_avatars),
+) -> Response:
+    """Read only the current account's current avatar; a key grants no access."""
+    if avatars is None:
+        raise avatar_error("auth.avatar.unavailable", retryable=True)
+    admitted = await avatars.resolve(user_id=principal.user_id, avatar_key=avatar_key)
+    return await managed_object_response(
+        admitted,
+        avatars.files,
+        method=request.method,
+        range_header=request.headers.get("range"),
+        if_none_match=request.headers.get("if-none-match"),
+        if_range=request.headers.get("if-range"),
     )
 
 
