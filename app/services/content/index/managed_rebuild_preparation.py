@@ -204,20 +204,6 @@ def _metadata_charge(output, kind):
     return 32 * size + 256 * 1024
 
 
-def _comic_page_charge(output, summary, maximum):
-    candidate = comic.load_comic_import_candidate(output, summary)
-    # Publication prepares only one fallback page at a time. ZIP and qualified
-    # RAR listings supply measured sizes; unknown RAR sizes keep the owner limit.
-    return 2 * max(
-        (
-            page.byte_size if page.byte_size is not None else maximum
-            for page in candidate.pages
-            if page.member is None
-        ),
-        default=0,
-    )
-
-
 def _load_audio(path, directory, source, resources):
     with path.open("rb") as stream:
         encoded = stream.read(audio.AUDIOBOOK_MANIFEST_MAX_BYTES + 1)
@@ -483,20 +469,11 @@ async def prepare_managed_rebuild(
                         output_dir=output,
                         summary=summary,
                     )
-                page_charge = (
-                    await files.work.run(
-                        _comic_page_charge,
-                        output,
-                        summary,
-                        config.COMIC_ARCHIVE_MAX_PAGE_BYTES,
-                    )
-                    if source.kind == "comic"
-                    else 0
-                )
-                with files.read_cache.reserve(page_charge):
-                    async with scope as candidate:
-                        yield candidate
-                    candidate = None
+                # Comic publication owns one fallback page's working charge,
+                # including native preparation, provider work and teardown.
+                async with scope as candidate:
+                    yield candidate
+                candidate = None
             except BaseException as exc:
                 candidate = None
                 discard_reader_failure_frames(exc)

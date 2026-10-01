@@ -113,8 +113,8 @@ Callers should not access private EPUB internals outside the provider:
   journal's fingerprint to the explicit account, original/render/canonical bytes,
   current SQL rows and configured storage target. It never scans, reparses,
   reconverts, rewrites index/learning rows or removes original files. The same
-  journal also accepts exact original-only PDF inputs; Comic/Audiobook remain
-  rejected, not silently skipped. See the operator procedure below.
+  journal also accepts exact original-only PDF inputs and reviewed Comic page
+  maps; Audiobook remains rejected, not silently skipped. See the procedure below.
 - `reading/epub_import_builder.py` builds a targeted candidate from one accepted
   render input, not a provider/discovery cache. The canonical parser runs once;
   fresh-worker IPC returns only artifact identity/count. Chapter/rich bodies stay
@@ -539,7 +539,9 @@ primary key, not an artifact key. `owner_id` must name an active account; it has
 no default. EPUB requires the exact retained canonical and converted render.
 The same inventory can include PDF entries with only `kind`, `item_id`, and
 `original`; see [PDF relocation](pdf-runtime.md#offline-retained-pdf-relocation).
-Do not add EPUB-only `render`/`canonical` inputs to a PDF entry.
+Do not add EPUB-only `render`/`canonical` inputs to PDF or Comic entries. Comic
+requires its original and an explicit `page_map`; see
+[retained Comic relocation](comic-content-protocol.md#offline-retained-comic-relocation).
 
 ```json
 {
@@ -591,8 +593,8 @@ release rollback still requires the rehearsed database/runtime/files combination
 
 Preparation uses the existing shared workspace/RSS and metadata admission bounds.
 Capacity refusal is not permission to reparse a different book or drop metadata.
-Comic/Audiobook relocation, arbitrary oversized metadata, production backup
-rehearsal and live-provider acceptance remain separate gates.
+Audiobook relocation, arbitrary oversized metadata, production backup rehearsal
+and live-provider acceptance remain separate gates.
 
 ## EPUB Contract
 

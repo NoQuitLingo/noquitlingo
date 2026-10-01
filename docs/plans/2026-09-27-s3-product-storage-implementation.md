@@ -30,7 +30,7 @@ code. The remaining work is:
 | Transcripts/small assets | Managed/RSS normalized transcripts, startup recovery, private selection APIs and explicit Web/Mobile pickers; avatars, review audio, generated images and relocation tools        | Historical transcript conversion; RSS/managed native/runtime/live-provider acceptance.                                                                                                                     |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
 | Clients                  | Shared upload/removal and account-fenced chapter/image/PDF delivery; full client/package/build gates                                                                              | Real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement and live PDF stream termination.                                     |
-| Migration/release        | Membership/small-asset conversion; explicit retained EPUB/PDF journaled relocation with fenced resume/rollback                                                                    | Comic/Audiobook and historical transcript adapters, latest-backup rehearsal and final cross-client/provider/release gates.                                                                                 |
+| Migration/release        | Membership/small-asset conversion; explicit retained EPUB/PDF/Comic journaled relocation with fenced resume/rollback                                                              | Audiobook and historical transcript adapters, latest-backup rehearsal and final cross-client/provider/release gates.                                                                                       |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
@@ -1148,12 +1148,32 @@ source removed from its original path; rollback and interrupted-progress replay
 preserve exact original bytes and rows. These are local/deterministic-S3 checks,
 not live-provider, native-client or backup-rehearsal acceptance.
 
+**Retained-Comic adapter:** an explicit original plus a private revision-bound
+legacy page-entry map supplies the reviewed ordinal identity. Existing archive
+qualification checks the exact member/page set; migration then preserves the
+approved order, including when it differs from current natural/spine sorting.
+Indexed title/metadata/cover, source/unit IDs, historical null checksum, inactive
+history and learning remain unchanged. A different/missing page or cover cannot
+silently activate. ZIP members remain ranges; RAR/alternate-codec fallback uses
+one prepared original at a time. Its common publisher now owns a measured page
+RAM reservation through native work, provider publication and cleanup; rebuilds
+no longer duplicate that charge. Journal resume/rollback uses the same exact
+operation receipts. See [Comic relocation](../playbooks/comic-content-protocol.md#offline-retained-comic-relocation).
+The final thirteen-module Linux gate passed all 497 cases, including 212 real
+PostgreSQL cases, with no skips. It covers managed intake/read/rebuild regressions
+as well as actual relocated ZIP, alternate-codec ZIP, EPUB-comic and native RAR
+page HTTP bytes, admission/cleanup, inactive rows and rollback. The final Windows
+migration module passed 18 with 18 opt-in PostgreSQL skips; the earlier grouped
+unit/CLI check passed 45 with 16 opt-in PostgreSQL skips. Frozen sources, runtime
+and native tools remained unchanged. Live provider, backup and native-client
+acceptance are not inferred from these local/deterministic-S3 gates.
+
 One Windows final journal-write refusal has no captured historical native errno.
 The exact preserved synthetic journal resumed its completed rollback successfully
 without changing the database; a separate rerun does not identify the original
 cause. Native error-type capture and this qualification boundary remain explicit.
 
-- [ ] Add a dry-run-first, resumable **operator migration command**, distinct from automatic retry of a user upload. Require an explicit account, approved inventory mapping, and source/target storage configuration. EPUB/PDF are implemented above; Comic/Audiobook adapters remain.
+- [ ] Add a dry-run-first, resumable **operator migration command**, distinct from automatic retry of a user upload. Require an explicit account, approved inventory mapping, and source/target storage configuration. EPUB/PDF/Comic are implemented above; the Audiobook adapter remains.
 - [ ] Preserve stable source/item/unit IDs, active artifact keys, exact converted EPUB bytes, inactive rows, learning timestamps, aliases, and personal records. Retain historically distinct items even if object bytes converge.
 - [ ] Copy verified original/render inputs, repack exact existing canonical envelopes into the member format, and prepare exact chapter/image mappings. Verify full decoded envelope, semantic key, and every selected projection before physical-reference activation. Preserve old gzip/receipt evidence until rollback gates pass; do not force a new parser or chapter-identity change.
 - [ ] Record source and target receipts and cutover status durably. Interrupted operator work must be inspectable and safely resumed or rolled back; no broad directory or bucket cleanup.

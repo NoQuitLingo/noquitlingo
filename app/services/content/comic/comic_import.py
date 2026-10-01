@@ -37,6 +37,7 @@ from app.services.content.core.cover_preparation import (
 )
 from app.services.content.core.file_preparation import prepare_content_files
 from app.services.content.core.library_entries import lock_imported_item
+from app.services.content.core.reader_sql_snapshot import discard_reader_failure_frames
 from app.services.content.core.zip_members import ZipMemberArchive, ZipMemberLimits
 from app.services.content.index.content_index_repository import upsert_source_item_unit
 from app.services.content.index.managed_build_policy import record_managed_build_policy
@@ -328,8 +329,10 @@ def build_comic_import_candidate(
 
 
 def load_comic_import_candidate(output_dir, summary) -> ComicImportCandidate:
+    if not 0 < summary.candidate_size <= COMIC_DIRECTORY_MAX_BYTES:
+        raise ComicImportError()
     with (output_dir / COMIC_CANDIDATE_NAME).open("rb") as stream:
-        encoded = stream.read(COMIC_DIRECTORY_MAX_BYTES + 1)
+        encoded = stream.read(summary.candidate_size + 1)
     if (
         len(encoded) > COMIC_DIRECTORY_MAX_BYTES
         or len(encoded) != summary.candidate_size
@@ -389,6 +392,39 @@ def _prepare_page(source, output_dir, candidate, page) -> _PreparedPage:
         raise
 
 
+@asynccontextmanager
+async def _prepared_page(files, source, output_dir, candidate, page):
+    # Native RAR stdout can coexist with the returned bytes. One page is owned
+    # through publication/physical cleanup, including cancellation and failures.
+    size = (
+        page.byte_size
+        if page.byte_size is not None
+        else settings.COMIC_ARCHIVE_MAX_PAGE_BYTES
+    )
+    with files.read_cache.reserve(2 * size):
+        try:
+            prepared = await files.work.run(
+                _prepare_page,
+                source,
+                output_dir,
+                candidate,
+                page,
+                discard=lambda result: result.close(),
+            )
+            try:
+                yield prepared
+            finally:
+                cleanup = asyncio.create_task(files.work.run(prepared.close))
+                try:
+                    await asyncio.shield(cleanup)
+                except asyncio.CancelledError:
+                    await drain_task(cleanup)
+                    raise
+        except BaseException as exc:
+            discard_reader_failure_frames(exc)
+            raise
+
+
 def _write_directory(output_dir, manifest):
     encoded = _bounded_json(manifest)
     path = output_dir / COMIC_MANIFEST_NAME
@@ -397,7 +433,7 @@ def _write_directory(output_dir, manifest):
             stream.write(encoded)
     except FileExistsError:
         with path.open("rb") as stream:
-            if stream.read(COMIC_DIRECTORY_MAX_BYTES + 1) != encoded:
+            if stream.read(len(encoded) + 1) != encoded:
                 raise ComicImportError() from None
     return path, hashlib.sha256(encoded).hexdigest(), len(encoded)
 
@@ -443,15 +479,9 @@ async def publish_comic_candidate(
                 delivery, object_id = page.member, original
                 resolved = ComicDeliveryPage(**values, member=page.member)
             else:
-                prepared = await files.work.run(
-                    _prepare_page,
-                    source,
-                    output_dir,
-                    candidate,
-                    page,
-                    discard=lambda result: result.close(),
-                )
-                try:
+                async with _prepared_page(
+                    files, source, output_dir, candidate, page
+                ) as prepared:
                     object_id = await publish(
                         page.asset_path,
                         prepared.path,
@@ -464,13 +494,6 @@ async def publish_comic_candidate(
                         values["width"], values["height"] = prepared.dimensions
                     resolved = ComicDeliveryPage(**values, prepared=prepared.image)
                     delivery = WholeObjectDelivery()
-                finally:
-                    cleanup = asyncio.create_task(files.work.run(prepared.close))
-                    try:
-                        await asyncio.shield(cleanup)
-                    except asyncio.CancelledError:
-                        await drain_task(cleanup)
-                        raise
             pages.append(resolved)
             resources.append(
                 ContentResourceSpec(

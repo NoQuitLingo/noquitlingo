@@ -333,6 +333,53 @@ upload-to-bundle/page tests also cover CBZ, alternate-codec ZIP, image-page EPUB
 and RAR4/stored RAR5. Cross-client runtime journeys, live providers and remaining
 native compression-mode/platform qualification stay implementation-plan gates.
 
+### Offline Retained Comic Relocation
+
+The reviewed migration journal accepts a Comic original plus a private retained
+page map, captured from the legacy reader's archive-entry locators in exact
+page-index order. Do not regenerate this evidence by sorting entries with the
+new parser. For example, the inventory entry is:
+
+```json
+{
+  "kind": "comic",
+  "item_id": 42,
+  "original": "originals/book.cbz",
+  "page_map": "reviewed/pages.json"
+}
+```
+
+Its `page_map` file is:
+
+```json
+{
+  "version": 1,
+  "source_id": "comic:stable-book-id:0",
+  "document_revision": "sha256:EXACT_64_LOWERCASE_HEX_DIGEST",
+  "pages": ["cover.png", "10.png", "2.png"]
+}
+```
+
+Use the [same offline dry-run/review/apply/resume/rollback procedure](content-protocol-epub.md#offline-retained-epub-relocation).
+The selected account, all SQL controls, original bytes and page-map bytes are
+fingerprint-bound. The native worker reuses existing archive/member qualification,
+then binds its complete page set to the approved old order. Missing/extra/duplicate
+entries, wrong revision/source, mismatched indexed page count or a changed cover
+page fail closed; they cannot silently renumber learning or OCR targets. The
+indexed reader title, Comic metadata, cover identity, unit/source IDs, inactive
+history and timestamps remain unchanged. Legacy Comic rows may have a null
+checksum: their existing `document_revision` is the required byte identity.
+
+Only complete publication receipts can activate. ZIP-qualified originals stay
+members of the one archive; alternate-codec/RAR pages are prepared one at a time.
+The common publisher reserves each fallback page's measured working bytes through
+native work, PUT and physical cleanup, including cancellation. Rebuild callers
+must not reserve a second copy of that same page allowance. Public bundles do not
+expose the private retained entry map. Completed cutovers resume exact receipts;
+rollback restores only this run's physical references and new grant, retaining
+originals and learning. Inactive items stay private/prepared. This is not a backup
+rehearsal, proof of every historical archive shape, or live-provider acceptance.
+
 ## Progress
 
 Endpoints:

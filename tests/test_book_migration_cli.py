@@ -85,6 +85,15 @@ def test_manifest_refuses_duplicate_items_and_wrong_domain_inputs():
         [item, item],
         [{**item, "kind": "pdf"}],
         [{**item, "kind": "comic"}],
+        [{"kind": "comic", "item_id": 1, "original": "book.cbz"}],
+        [
+            {
+                "kind": "pdf",
+                "item_id": 1,
+                "original": "book.pdf",
+                "page_map": "pages.json",
+            }
+        ],
         [{**item, "item_id": True}],
     ):
         with pytest.raises(ValidationError):

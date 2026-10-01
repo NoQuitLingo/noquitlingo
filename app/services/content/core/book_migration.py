@@ -3,7 +3,7 @@
 The private journal binds reviewed SQL/input/target identities. Existing managed
 object intents own provider recovery; only exact operations from this run may be
 reconciled. A failed run is terminal. Original files and learning are read-only.
-EPUB/PDF are supported; other domains and schema rollback need reviewed adapters.
+EPUB/PDF/Comic are supported; Audiobook and schema rollback need reviewed adapters.
 """
 
 from __future__ import annotations
@@ -38,6 +38,12 @@ from app.models.content.content_publication_orm import (
 from app.models.content.content_publication_schemas import ContentPublicationSpec
 from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.managed_storage_orm import ManagedObject, ManagedObjectPublication
+from app.services.content.comic.comic_import import (
+    COMIC_CANDIDATE_NAME,
+    COMIC_DIRECTORY_MAX_BYTES,
+    publish_comic_candidate,
+)
+from app.services.content.comic.comic_relocation import build_comic_relocation_candidate
 from app.services.content.core.content_publications import (
     _fingerprint as publication_fingerprint,
     activate_content_publication,
@@ -86,19 +92,26 @@ class BookMigrationError(ValueError):
 
 class RetainedBook(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    kind: Literal["epub", "pdf"]
+    kind: Literal["epub", "pdf", "comic"]
     item_id: int = Field(gt=0)
     original: str = Field(min_length=1, max_length=4096)
     render: str | None = Field(default=None, min_length=1, max_length=4096)
     canonical: str | None = Field(default=None, min_length=1, max_length=4096)
+    page_map: str | None = Field(default=None, min_length=1, max_length=4096)
 
     @model_validator(mode="after")
     def inputs(self) -> Self:
         if self.kind == "epub":
-            if self.render is None or self.canonical is None:
+            if (
+                self.render is None
+                or self.canonical is None
+                or self.page_map is not None
+            ):
                 raise ValueError("retained render and canonical required")
         elif self.render is not None or self.canonical is not None:
-            raise ValueError("PDF has one original only")
+            raise ValueError("only EPUB has render and canonical inputs")
+        elif (self.kind == "comic") != (self.page_map is not None):
+            raise ValueError("only Comic requires a retained page map")
         return self
 
 
@@ -148,9 +161,11 @@ def _root(path: Path) -> Path:
 def _inputs(root: Path, item: RetainedBook) -> dict:
     root = _root(root)
     result = {}
-    roles = (
-        ("original", "render", "canonical") if item.kind == "epub" else ("original",)
-    )
+    roles = {
+        "epub": ("original", "render", "canonical"),
+        "pdf": ("original",),
+        "comic": ("original", "page_map"),
+    }[item.kind]
     for role in roles:
         path = input_path(root, getattr(item, role))
         before = path.stat()
@@ -178,7 +193,11 @@ def _metadata_charge(output: Path, kind: str) -> int:
             (RESOURCE_NAME, MAX_RESOURCE_BYTES),
         )
         if kind == "epub"
-        else ((PDF_MANIFEST_NAME, PDF_MANIFEST_MAX_BYTES),)
+        else (
+            ((PDF_MANIFEST_NAME, PDF_MANIFEST_MAX_BYTES),)
+            if kind == "pdf"
+            else ((COMIC_CANDIDATE_NAME, COMIC_DIRECTORY_MAX_BYTES),)
+        )
     )
     for name, maximum in names:
         size = (output / name).stat().st_size
@@ -216,18 +235,26 @@ def _shape(before, inputs, kind):
     item = _decoded(before["item"], "item")[0]
     source = _decoded(before["source"], "source")[0]
     detail = item["detail_json"] or {}
+    comic = kind == "comic"
+    source_type = "visual-reading" if comic else "reading"
+    revision = detail.get("document_revision") if comic else item["checksum"]
     if (
-        source["source_id"] != "builtin:reading:local"
-        or source["source_type"] != "reading"
+        source["source_id"] != f"builtin:{source_type}:local"
+        or source["source_type"] != source_type
         or source["status"] != "active"
-        or item["item_type"] != "book"
+        or item["item_type"] != ("comic_book" if comic else "book")
         or item["status"] not in {"active", "inactive"}
-        or detail.get("source_format")
-        not in ({"epub", "mobi", "azw", "azw3"} if kind == "epub" else {"pdf"})
+        or detail.get("format" if comic else "source_format")
+        not in {
+            "epub": {"epub", "mobi", "azw", "azw3"},
+            "pdf": {"pdf"},
+            "comic": {"cbz", "zip", "cbr", "rar", "epub"},
+        }[kind]
         or detail.get("storage_mode") == "managed"
-        or not detail.get("local_book_id")
+        or (not comic and not detail.get("local_book_id"))
         or (kind == "epub" and not item["active_epub_artifact_key"])
-        or item["checksum"] != "sha256:" + inputs["original"]["sha256"]
+        or revision != "sha256:" + inputs["original"]["sha256"]
+        or (comic and item["checksum"] not in (None, revision))
     ):
         raise BookMigrationError("unsupported_inventory")
     # Preserve inactive historical units, but only current-version members belong
@@ -244,16 +271,21 @@ def _shape(before, inputs, kind):
         and (row["detail_json"] or {}).get(
             "artifact_key" if kind == "epub" else "document_revision"
         )
-        == (item["active_epub_artifact_key"] if kind == "epub" else item["checksum"])
+        == (item["active_epub_artifact_key"] if kind == "epub" else revision)
         and (row["status"] == "active" or item["status"] == "inactive")
     ]
-    if kind == "pdf" and (
+    if kind in {"pdf", "comic"} and (
         detail.get("index_status") != "indexed"
-        or detail.get("indexed_pdf_item_id") != item["item_id"]
-        or detail.get("indexed_pdf_revision") != item["checksum"]
+        or (
+            kind == "pdf"
+            and (
+                detail.get("indexed_pdf_item_id") != item["item_id"]
+                or detail.get("indexed_pdf_revision") != revision
+            )
+        )
         or len(entries) != 1
         or entries[0]["unit_index"] != 0
-        or entries[0]["source_id"] != f"pdf:{item['item_id']}:0"
+        or entries[0]["source_id"] != f"{kind}:{item['item_id']}:0"
         or entries[0]["progress_unit"] != "page"
         or type(entries[0]["progress_total"]) is not int
         or entries[0]["progress_total"] <= 0
@@ -666,7 +698,7 @@ class BookMigration:
                 render_path=render,
                 output_dir=output,
             )
-        else:
+        elif selected.kind == "pdf":
             summary = await run_in_fresh_process(
                 partial(
                     build_pdf_import_candidate,
@@ -686,6 +718,35 @@ class BookMigration:
             ):
                 raise BookMigrationError("page_identity_changed")
             scope = publish_pdf_candidate(
+                self.files,
+                self.sessions,
+                operation_key=operation,
+                source=original,
+                output_dir=output,
+                summary=summary,
+            )
+        else:
+            page_map = await self.files.work.run(input_path, root, selected.page_map)
+            detail = item["detail_json"]
+            summary = await run_in_fresh_process(
+                partial(
+                    build_comic_relocation_candidate,
+                    item_id=item["item_id"],
+                    filename=filename,
+                    title=entries[0]["title"],
+                    revision=detail["document_revision"],
+                    page_count=entries[0]["progress_total"],
+                    cover_asset_path=detail.get("cover_asset_path"),
+                    comic_metadata=detail.get("metadata") or {},
+                ),
+                original,
+                page_map,
+                output,
+                workspace=workspace,
+                timeout_seconds=600,
+                max_rss_bytes=1024 * 1024 * 1024,
+            )
+            scope = publish_comic_candidate(
                 self.files,
                 self.sessions,
                 operation_key=operation,
