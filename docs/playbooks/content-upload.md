@@ -342,6 +342,57 @@ Do not directly rename managed directories or edit these rows during normal
 operation. Use the upload module so filesystem and database transitions remain
 recoverable.
 
+## Explicit Fresh Bulk Intake
+
+`scripts/import_managed_content.py` is an offline operator entrypoint for **new
+intake**, not a directory scanner or a historical-ID migration. It calls the same
+upload owner and validators as HTTP, so ordinary format, disk, concurrency and
+hourly-start limits still apply. It never deletes acquisition inputs, assigns an
+implicit owner, or retries terminal uploads.
+
+Select an active numeric account and every input explicitly in a version-1 JSON
+manifest. Paths are relative to the separately approved acquisition root:
+
+```json
+{
+  "version": 1,
+  "owner_id": 1,
+  "items": [
+    {
+      "kind": "reading",
+      "input_kind": "file",
+      "name": "My book",
+      "files": [{ "path": "books/book.epub", "relative_path": "book.epub" }]
+    }
+  ]
+}
+```
+
+Reading and Comic accept exactly one file; Comic ZIP/EPUB remains `kind: comic`
+with `input_kind: file`. Audiobook accepts `file`, `zip`, or `folder`, whose files
+are individually declared with their normalized package-relative names. There is
+no folder expansion. Manifests are capped at 8 MiB/1,024 items, with at most 2,048
+files per item; unsafe, linked, duplicate, missing or changed inputs fail closed.
+
+1. Stop App/writers before apply. The offline flag is an operator assertion, not
+   a distributed maintenance lock. Use the normal private configuration loader;
+   never print connection strings or copy secret files into a manifest.
+2. Review `uv run scripts/import_managed_content.py --manifest <manifest.json> --source-root <root> --dry-run`.
+   It checks the owner and hashes selected input without creating upload intent.
+3. Apply the exact reviewed inventory with the same arguments, replacing
+   `--dry-run` with `--apply --expected-fingerprint <sha256> --acknowledge-offline`.
+   The fingerprint binds root, owner, manifest and bytes. The bytes actually read
+   into intake are checked again before reception completes.
+4. Items run sequentially. Cancellation drains the current admitted item and
+   never starts another. A failure stops the batch, retains existing recovery
+   evidence, and exits nonzero; inspect its safe per-item result and poll the
+   ordinary upload owner before deciding on a new run.
+5. Re-running apply is **fresh intake**, not a resumable migration journal. It may
+   explicitly restore that owner's removed entry under ordinary deduplication
+   rules. Existing historical learning identities require the separate migration
+   procedure; this command does not promise to preserve identities of unmanaged
+   source folders. Keep originals and verify authenticated product reads.
+
 ## Client Upload Experience
 
 Client uploads use the shared `ContentUploadQueue` from
@@ -585,6 +636,7 @@ uv run pytest \
   tests/test_audiobook_playback_token_service_unit.py -v
 
 uv run pytest tests/integration/test_content_upload_api.py -m integration -v
+uv run pytest tests/test_managed_bulk_import.py tests/integration/test_managed_bulk_import.py
 pnpm check:api-types
 pnpm --filter @lumoralingo/api typecheck
 pnpm --filter @lumoralingo/shared test -- contentUploadQueue.test.ts
