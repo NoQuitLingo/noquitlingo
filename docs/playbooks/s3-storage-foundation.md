@@ -14,6 +14,9 @@ has domain adapters for [EPUB](content-protocol-epub.md#offline-retained-epub-re
 [Audiobook](audiobook-system.md#offline-retained-audiobook-relocation).
 They require approved input maps, an offline maintenance window and exact SQL/
 receipt fences; they are not startup discovery or automatic legacy repair.
+[Historical Audiobook/RSS transcript conversion](audiobook-system.md#offline-historical-transcript-conversion)
+is a separate reviewed SQL-text operation; it retains public identities and private
+choices without publishing media or a new permanent subtitle file.
 
 For the complete feature, read the [target design](../plans/2026-09-27-s3-product-storage-design.md),
 then the [implementation/migration plan](../plans/2026-09-27-s3-product-storage-implementation.md).

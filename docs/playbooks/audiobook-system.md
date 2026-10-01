@@ -154,10 +154,10 @@ account choice and job completion commit atomically. Another account's or chapte
 physical job yields retryable busy, never a false accepted response or foreign job.
 Shutdown drains starts, engines and terminal cleanup before storage closes, including
 cancellation before a job coroutine starts. Provider failures emit only safe event
-fields, not implicit exception text. Startup/orphan reconciliation, historical
-normalized conversion, live-provider/native-client qualification and operator
-migration remain implementation gates. Audio delivery stays server-owned in V1,
-including when its durable bytes use S3.
+fields, not implicit exception text. Startup reconciliation and explicit historical
+conversion are described below. Live-provider/native-client qualification and
+current-backup migration rehearsal remain separate gates. Audio delivery stays
+server-owned in V1, including when its durable bytes use S3.
 
 ## Offline retained Audiobook relocation
 
@@ -334,8 +334,8 @@ timestamps. It reads no subtitle files and invents no selected transcript from
 history. Downgrade refuses normalized documents, selections and identities not
 representable in the old schema. Managed and RSS runtime writers/readers now use
 normalized publications. Explicit authorized selection uses the existing-publication
-API below; legacy data conversion remains a separate gate. The schema alone does
-not convert historical paths or infer an account's choice.
+API below; legacy file conversion uses the separate offline command below. The
+schema alone does not convert historical paths or infer an account's choice.
 
 Alembic `2ce5f8a0d3b4` / Desktop 20 adds explicit generated-transcript evidence
 bound to server-verified audio digest/size, whole-recording coverage, language and
@@ -419,9 +419,64 @@ already-bound document are conflicts. A separate explicit default uses the journ
 ID, public revision and instant, and never adopts an unreviewed same-scope row.
 Both preserve private selections and leave commit/rollback, item-first locking,
 source verification and membership to the caller. Bounded private binding reads
-never hydrate transcript text. This is not a historical-file converter or an
-Audiobook operator command by itself; the reviewed adapter above owns those
-boundaries. No runtime reader invokes it as automatic repair.
+never hydrate transcript text. These primitives are not an operator command by
+themselves; the reviewed book adapter and historical converter below own those
+boundaries. No runtime reader invokes them as automatic repair.
+
+### Offline historical transcript conversion
+
+`scripts/migrate_retained_transcripts.py` converts only explicitly reviewed
+path-only `AudiobookPreparedTranscript` rows. Stop the App and other migration
+commands first. It neither discovers files nor chooses the newest/default text,
+creates a Library Entry/subscription, or replaces an account choice. Run it before
+retained-book cutover when a selected current-source publication still has only a
+legacy path. Retired source revisions can be converted as history without making
+them eligible for the current chapter.
+
+Use a private version-1 JSON inventory with an explicit active `owner_id` and
+`items`. Each item supplies SQL `item_id`, exact `publication_id`, root-relative
+`path`, `policy`, file `sha256` and `size_bytes`. The approved path may refer to an
+isolated backup copy; the publication's original path evidence remains unchanged.
+Policies are explicit, not guessed from a suffix or latest provider:
+
+- `rss-srt-v1` preserves the old forgiving RSS SRT grammar, UTF-8 replacement,
+  BOM/newline/whitespace and empty-cue policy. Its file digest must equal the old
+  public transcript revision.
+- `local-subtitle-v1` preserves the existing strict-UTF-8 SRT/VTT/LRC codec,
+  including format-specific malformed/empty behavior. Its historical stat-derived
+  public revision is retained, not recomputed from the moved file or document.
+
+```bash
+uv run python scripts/migrate_retained_transcripts.py --manifest reviewed.json --source-root ./retained-copy --journal ./private-transcript-run
+uv run python scripts/migrate_retained_transcripts.py --apply --journal ./private-transcript-run --expected-fingerprint REVIEWED_SHA256 --acknowledge-offline
+# Only while exact rows/choices/originals still match:
+uv run python scripts/migrate_retained_transcripts.py --rollback --journal ./private-transcript-run --expected-fingerprint REVIEWED_SHA256 --acknowledge-offline
+```
+
+Dry-run records exact bounded SQL/input/target controls in the private journal,
+without changing a document or selection. Apply verifies one original in a bounded
+native worker, preserves exact cue count and timings, and uses the existing
+canonical-file SQL transport. It imposes no fresh-upload 8 MiB limit on historical
+files; workspace/worker/memory capacity still governs admission. No SQL session
+spans hashing, native work or file transport. Original files stay untouched; no
+permanent generated SRT or new media/provider work is introduced.
+
+Only `document_id` changes under the shared item-first writer fence; publication
+ID, source/public revision, language, count, path and timestamps remain intact.
+Committed replay checks exact rows/document without reopening the original.
+Prepared-but-uncommitted replay re-derives the candidate rather than trusting an
+editable progress reference. An observed failed attempt requires rollback/review,
+not an automatic retry. Interrupted scratch cleanup is exact-operation-only.
+Rollback requires unchanged controls/choices and a verified original before
+removing this run's link; it retains shared immutable documents and all historical
+rows. Changed ownership, source, choice or publication stops the operation rather
+than overwriting new state. Cancellation drains an issued item before closing the
+journal/workspace and never advances to another item.
+
+This is an offline data operation, not a schema downgrade or substitute for the
+latest-backup/full-interval and cross-client rehearsal gates.
+
+### Normalized bundle projection
 
 `bundle_projection.py` projects a validated directory and selected normalized
 cues without filesystem access. It preserves legacy block defaults, full text,
@@ -440,7 +495,8 @@ EPUB without changing its codec or errors. The caller must admit directory
 metadata and output disk, run this work off-loop, recheck access and own the final
 response teardown. The managed bundle owner now supplies these boundaries for
 both existing bundle routes. Managed and RSS ASR reuse the same canonical file
-transport with separate domain admission; historical data conversion remains open.
+transport with separate domain admission; historical conversion is an explicit
+offline operation, never a read-time fallback.
 
 ### Private normalized RSS transcripts
 

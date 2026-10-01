@@ -27,10 +27,10 @@ code. The remaining work is:
 | Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                            |
 | Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                    | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
 | Optional delivery        | Image/chapter authority and private caches; uncached PDF streaming authority/Worker/consumer; shared/Web/Mobile transport and maintained operator setup                           | Live CF/B2/control-plane/cache/rollback/cancellation and native/Electron qualification. PDF blocks and all audio edge delivery remain out of this checkpoint.                                              |
-| Transcripts/small assets | Managed/RSS normalized transcripts, startup recovery, private selection APIs and explicit Web/Mobile pickers; avatars, review audio, generated images and relocation tools        | Historical transcript conversion; RSS/managed native/runtime/live-provider acceptance.                                                                                                                     |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation   | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                               |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
 | Clients                  | Shared upload/removal and account-fenced chapter/image/PDF delivery; full client/package/build gates                                                                              | Real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement and live PDF stream termination.                                     |
-| Migration/release        | Membership/small-asset conversion; explicit retained EPUB/PDF/Comic/Audiobook journaled relocation with fenced resume/rollback                                                    | Historical transcript file conversion, latest-backup rehearsal and final cross-client/provider/release gates.                                                                                              |
+| Migration/release        | Membership/small-asset conversion; retained EPUB/PDF/Comic/Audiobook relocation and historical transcript conversion with fenced resume/rollback                                  | Latest-backup rehearsal and final cross-client/provider/release gates.                                                                                                                                     |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
@@ -1232,7 +1232,26 @@ Earlier historical journal failures lack captured native errno and remain causal
 unproven; these later results do not identify an external actor or retroactively
 explain those failures.
 
-- [x] Add a dry-run-first, resumable **operator migration command**, distinct from automatic retry of a user upload. Require an explicit account, approved inventory mapping, and source/target storage configuration. Reviewed EPUB/PDF/Comic/Audiobook adapters are implemented; historical transcript file conversion and the full migration rehearsal remain separate.
+**Historical transcript file converter:** `scripts/migrate_retained_transcripts.py`
+now takes an explicit publication/item/file/receipt/parser inventory and private
+journal approval. Distinct forgiving RSS SRT and strict local SRT/VTT/LRC policies
+preserve legacy cues, source/public revisions, IDs, languages, path evidence,
+counts, timestamps and all account choices. Native output and existing SQL-text
+transport are bounded; no media/provider work, generated-file authority, default
+inference or automatic discovery is added. Committed replay needs no original;
+uncommitted progress is re-derived and exact rollback refuses intervening changes.
+See [historical conversion](../playbooks/audiobook-system.md#offline-historical-transcript-conversion).
+The final nine-module frozen Linux gate passed **600** cases, including all **171
+real PostgreSQL cases**, with four SQLite-only lock-interleaving skips and passing
+PostgreSQL counterparts. All 88 new integration cases passed, including explicit
+conversion unblocking reviewed Audiobook cutover and preserving the account's
+exact text/revision through both ordinary HTTP bundle routes after input removal.
+Windows compatibility passed 385 with 131 PostgreSQL-related skips; its focused
+new integration and cutover runs additionally passed 84 + 4 across both SQL engines.
+Six source overlays and earlier evidence remained unchanged. No live-provider,
+native-client or current-production-backup acceptance follows from these gates.
+
+- [x] Add a dry-run-first, resumable **operator migration command**, distinct from automatic retry of a user upload. Require an explicit account, approved inventory mapping, and source/target storage configuration. Reviewed EPUB/PDF/Comic/Audiobook adapters and historical transcript conversion are implemented; the full migration rehearsal remains separate.
 - [ ] Preserve stable source/item/unit IDs, active artifact keys, exact converted EPUB bytes, inactive rows, learning timestamps, aliases, and personal records. Retain historically distinct items even if object bytes converge.
 - [ ] Copy verified original/render inputs, repack exact existing canonical envelopes into the member format, and prepare exact chapter/image mappings. Verify full decoded envelope, semantic key, and every selected projection before physical-reference activation. Preserve old gzip/receipt evidence until rollback gates pass; do not force a new parser or chapter-identity change.
 - [ ] Record source and target receipts and cutover status durably. Interrupted operator work must be inspectable and safely resumed or rolled back; no broad directory or bucket cleanup.
