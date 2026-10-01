@@ -36,7 +36,12 @@ class ManagedBuildPage:
 
 
 async def stale_managed_builds(
-    db, *, scope: str, after_item_id: int = 0, limit: int = 32
+    db,
+    *,
+    scope: str,
+    after_item_id: int = 0,
+    limit: int = 32,
+    item_id: int | None = None,
 ):
     """Page only explicitly recorded stale policy; hydrate no item/unit JSON.
 
@@ -57,6 +62,7 @@ async def stale_managed_builds(
         or not 1 <= limit <= 128
         or type(after_item_id) is not int
         or after_item_id < 0
+        or (item_id is not None and (type(item_id) is not int or item_id <= 0))
     ):
         raise ValueError("Invalid managed rebuild page")
     expected = []
@@ -99,6 +105,7 @@ async def stale_managed_builds(
             .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
             .where(
                 SourceItem.id > after_item_id,
+                SourceItem.id == item_id if item_id is not None else True,
                 SourceItem.status == "active",
                 ContentSource.status == "active",
                 ContentPublication.state == "active",

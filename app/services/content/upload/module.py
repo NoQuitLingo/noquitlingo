@@ -72,7 +72,6 @@ from app.models.content.content_upload_schemas import (
     ContentUploadSessionResponse,
 )
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit, LibraryEntry
-from app.services.content.index.content_index_service import refresh_content_index
 from app.services.content.reading.book_conversion_service import (
     is_ebook_converter_available,
 )
@@ -519,15 +518,14 @@ async def _default_audiobook_validation_runner(
 
 
 async def _default_index_runner() -> dict[str, Any]:
-    return await refresh_content_index(
-        scope="reading", wait=True, reason="content_upload"
-    )
+    # App intake activates one prepared managed candidate directly. The legacy
+    # filesystem adapter remains an explicit test/migration seam, never an
+    # implicit inventory importer when storage was not injected.
+    raise StorageError("storage.unavailable")
 
 
 async def _default_audiobook_index_runner() -> dict[str, Any]:
-    return await refresh_content_index(
-        scope="audiobook", wait=True, reason="content_upload"
-    )
+    raise StorageError("storage.unavailable")
 
 
 async def _run_blocking_to_completion(function, /, *args, **kwargs):

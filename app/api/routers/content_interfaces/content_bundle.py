@@ -96,7 +96,11 @@ from app.services.content_providers.pdf.source_identity import (
     acquire_verified_pdf_snapshot,
 )
 from app.services.core.cache_service import cache_service
-from app.services.core.observability import ApplicationError, report_exception
+from app.services.core.observability import (
+    ApplicationError,
+    log_event,
+    report_exception,
+)
 from app.services.core.source_id import (
     EPUB_UNIT_MODEL_VERSION,
     parse_epub_source_id,
@@ -509,22 +513,17 @@ def _pdf_provider_item_id(item_id: str, filename: str) -> str | None:
 
 
 async def _trigger_epub_reindex(reason: str) -> None:
-    """Schedule diagnostics/reindexing without activating from a read path."""
+    """Record a controlled repair condition; a read cannot import or rebuild.
 
-    try:
-        from app.services.content.index.content_index_service import (
-            content_index_coordinator,
-        )
-
-        await content_index_coordinator.trigger("reading", reason=reason)
-    except Exception as exc:
-        report_exception(
-            logger,
-            "content.epub_reindex_schedule.failed",
-            exc,
-            level=logging.WARNING,
-            fields={"reason": reason},
-        )
+    Scheduled managed maintenance considers recorded version policies only.
+    Missing/corrupt maps require explicit repair, not a cache-miss parser job.
+    """
+    log_event(
+        logger,
+        "content.epub.repair_required",
+        level=logging.WARNING,
+        fields={"reason": reason},
+    )
 
 
 @router.get(

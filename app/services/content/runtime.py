@@ -18,6 +18,8 @@ from app.services.content.upload.module import (
 )
 from app.services.core.configured_managed_files import create_managed_files
 from app.services.content.core.content_delivery import ContentDelivery
+from app.services.content.index.managed_rebuild import ManagedRebuilds
+from app.services.content.index.content_index_service import ContentIndexService
 from app.services.content.ocr.content_ocr_service import ContentOcrService
 from app.services.content.ocr.content_ocr_job_service import ContentOcrJobService
 from app.services.transcription.job_limiter import (
@@ -56,6 +58,8 @@ class ContentRuntime:
         podcast_review_assets: ManagedPodcastReviewAssets | None = None,
         generated_images: ImageGenerationService | None = None,
         delivery: ContentDelivery | None = None,
+        rebuilds: ManagedRebuilds | None = None,
+        content_index: ContentIndexService | None = None,
     ):
         self.files = files
         self.uploads = uploads
@@ -67,6 +71,8 @@ class ContentRuntime:
         self.podcast_review_assets = podcast_review_assets
         self.generated_images = generated_images
         self.delivery = delivery
+        self.rebuilds = rebuilds
+        self.content_index = content_index
         self._shutdown: asyncio.Task | None = None
         self._recovery: asyncio.Task | None = None
         self._maintenance: asyncio.Task | None = None
@@ -104,6 +110,7 @@ class ContentRuntime:
             audiobook_transcription = ManagedAudiobookTranscription(
                 files, session_factory, transcription_job_limiter
             )
+            rebuilds = ManagedRebuilds(files, session_factory, config)
             return cls(
                 files,
                 uploads,
@@ -119,6 +126,8 @@ class ContentRuntime:
                 ),
                 generated_images=ImageGenerationService(files, session_factory, config),
                 delivery=ContentDelivery(files, session_factory, config),
+                rebuilds=rebuilds,
+                content_index=ContentIndexService(session_factory, rebuilds, config),
             )
         except BaseException:
             await drain_task(asyncio.create_task(files.aclose()))
@@ -142,6 +151,8 @@ class ContentRuntime:
             raise
 
     async def _recover(self) -> int:
+        if self.rebuilds is not None:
+            await self.rebuilds.recover()
         if self.avatars is not None:
             await self.avatars.recover()
         if self.podcast_review_assets is not None:
@@ -210,10 +221,18 @@ class ContentRuntime:
         if background:
             await asyncio.gather(*background, return_exceptions=True)
         try:
-            if self.delivery is not None:
-                await self.delivery.aclose()
+            try:
+                if self.content_index is not None:
+                    await self.content_index.aclose()
+            finally:
+                if self.rebuilds is not None:
+                    await self.rebuilds.aclose()
         finally:
-            await self._stop_domain_owners()
+            try:
+                if self.delivery is not None:
+                    await self.delivery.aclose()
+            finally:
+                await self._stop_domain_owners()
 
     async def _stop_domain_owners(self) -> None:
         try:

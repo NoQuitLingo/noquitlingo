@@ -455,7 +455,9 @@ async def test_resolve_legacy_epub_id_without_alias_rejects_same_ordinal_v6_unit
     )
     await db_session.commit()
 
-    monkeypatch.setattr(content_index_service, "refresh_content_index", _provider_boom)
+    monkeypatch.setattr(
+        content_index_service.ContentIndexService, "refresh", _provider_boom
+    )
     with pytest.raises(HTTPException) as exc:
         await service.resolve_content_unit_progress_metadata(
             db_session,
@@ -686,7 +688,9 @@ async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_read
         lambda *args, **kwargs: "local-cache/huge-book.epub",
     )
     monkeypatch.setattr(
-        content_index_service, "refresh_content_index", _trigger_content_index_refresh
+        content_index_service.ContentIndexService,
+        "refresh",
+        _trigger_content_index_refresh,
     )
     monkeypatch.setattr(epub_provider_module, "EpubProvider", _Provider)
 
@@ -1013,7 +1017,9 @@ async def test_resolve_epub_missing_index_unit_returns_index_not_ready(
     async def _fake_trigger(*args, **kwargs):
         scheduled_scopes.append((args, kwargs))
 
-    monkeypatch.setattr(content_index_service, "refresh_content_index", _fake_trigger)
+    monkeypatch.setattr(
+        content_index_service.ContentIndexService, "refresh", _fake_trigger
+    )
 
     with pytest.raises(HTTPException) as exc:
         await service.resolve_content_unit_progress_metadata(

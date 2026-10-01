@@ -906,15 +906,32 @@ restored-production-backup qualification remain required before a complete cutov
 
 ### Phase 7 — Targeted scheduling, removal, and cleanup
 
-**Managed build eligibility prerequisite implemented:** all four native activation
+**Managed targeted rebuild runtime implemented:** all four native activation
 owners record an independent version-policy digest; converted EPUBs also record
 the converter version. Bounded SQL-only candidate discovery selects active,
 included publications whose recorded policy is stale, without scanning paths or
 hydrating units. Unrecorded historical policies are not automatic rebuild work.
-One six-module SQLite/PostgreSQL and local/deterministic-S3 gate passed 204 tests,
-including 90 real-PostgreSQL cases (two expected SQLite row-lock skips). This does
-not yet connect scheduling, claim/activation fencing, same-failure suppression,
-or remove implicit scans; those checkboxes remain open.
+The App owns one active rebuild and at most three scope owners. Item-locked claims
+record exact input/target/operation evidence; unchanged failures are suppressed
+across Refresh/restart, and explicit retries require one operator-selected item.
+Managed receipt preparation retains originals, converted render identity and
+Audiobook order/clipping/private choices. Final activation rechecks live inclusion,
+publication, source and policy in the existing atomic domain transaction; old
+content remains active on refusal, cancellation or rollback. Startup releases only
+exact interrupted rebuild holds, after the previous App has stopped.
+
+Startup/hourly/Refresh and the rebuild CLI now use this owner, not inventory or
+shallow filesystem scans. Read-path corruption never schedules a parser job.
+Account status filters in SQL and exposes no global work counts. Coordinator and
+native ownership drain before storage closes. RSS/feed refresh remains separate.
+The corrected 25-module Linux/local/deterministic-S3 gate passed 715 tests,
+including all 174 real-PostgreSQL cases (two expected SQLite row-lock skips).
+It includes native receipt-only rebuilds and the actual Refresh HTTP route; the
+Windows route/runtime group separately passed 345 tests. The initial gate exposed
+a PostgreSQL bound-JSON GROUP BY mismatch; the fixed shared expression and both
+retained-source checksum regressions are qualified without discarding that failure.
+Historical library conversion and live provider crash behavior remain separate
+gates; this cutover does not discover/migrate unrecorded operator folders.
 
 **Received-upload startup recovery connected:** before opening upload admission,
 `ContentRuntime.recover()` releases abandoned known upload-component holds,
@@ -955,11 +972,11 @@ crash, concurrent cleaner and cancellation tests pass. This is deliberately not
 a general directory sweep, periodic fairness claim or permission to delete
 native-exposed residue without separate operator evidence.
 
-- [ ] Replace startup/hourly filesystem inventory scans in both modes with narrow DB eligibility checks and the existing bounded task/worker ownership.
-- [ ] Trigger accepted imports directly. Automatically schedule affected content when recorded parser/converter/index fingerprints require a rebuild. Do not key eligibility to local path/mtime or cache presence.
-- [ ] Keep the current valid publication while rebuilding; reuse compatible shared content work rather than rebuild once per account. Persist failed input/build/policy fingerprints and require explicit retry or a relevant change before trying them again.
+- [x] Replace startup/hourly filesystem inventory scans in both modes with narrow DB eligibility checks and the existing bounded task/worker ownership.
+- [x] Trigger accepted imports directly. Automatically schedule affected content when recorded parser/converter/index fingerprints require a rebuild. Do not key eligibility to local path/mtime or cache presence.
+- [x] Keep the current valid publication while rebuilding; reuse compatible shared content work rather than rebuild once per account. Persist failed input/build/policy fingerprints and require explicit retry or a relevant change before trying them again.
 - [ ] Retire native sidecar backfill as a remote serving requirement after the clean-cut packed-format conversion. Cache loss must not rehydrate every artifact. Required member maps are published before activation and repaired explicitly outside requests; purely optional local/build acceleration does not determine inventory or normal read eligibility.
-- [ ] Keep RSS/feed refresh separate. Rework library Refresh and rebuild tools so refresh does not perform implicit import or unnecessary reparsing.
+- [x] Keep RSS/feed refresh separate. Rework library Refresh and rebuild tools so refresh does not perform implicit import or unnecessary reparsing.
 - [x] Implement owner-entry removal and exact-content revival without deleting notes/progress/review history. Content-dependent reads/review links must report missing access honestly; do not erase history to hide broken links.
 - [x] Implement last-reference retirement with a 30-day deadline. Include all domain references and active publications, not just upload claims; retirement must stop when content is legitimately reattached before deletion wins.
 - [x] Persist cleanup intent, serialize deletion versus new references, and preserve exact receipts until deletion is confirmed. Sweep only owned tracked objects. Cache eviction and durable object deletion must have different code paths.

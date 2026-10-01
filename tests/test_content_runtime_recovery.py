@@ -49,6 +49,51 @@ class Uploads:
 
 
 @pytest.mark.asyncio
+async def test_rebuild_recovery_precedes_bytes_and_owned_scheduler_drains_before_files():
+    calls = []
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    class Rebuilds:
+        async def recover(self):
+            calls.append("rebuild recovery")
+
+        async def aclose(self):
+            calls.append("rebuilds closed")
+
+    class Index:
+        async def aclose(self):
+            entered.set()
+            await release.wait()
+            calls.append("scheduler drained")
+
+    files = Files(calls)
+    runtime = ContentRuntime(
+        files, Uploads(calls), rebuilds=Rebuilds(), content_index=Index()
+    )
+    await runtime.recover()
+    await files.collected.wait()
+    assert calls[:3] == ["rebuild recovery", "preparations", ("bytes", None)]
+    close = asyncio.create_task(runtime.aclose())
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        close.cancel()
+        await asyncio.sleep(0)
+        close.cancel()
+        assert not close.done() and "storage closed" not in calls
+    finally:
+        release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await close
+    await runtime.aclose()
+    assert calls[-4:] == [
+        "scheduler drained",
+        "rebuilds closed",
+        "uploads closed",
+        "storage closed",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_startup_reconciles_before_jobs_once_and_owns_bounded_collection():
     calls = []
     files = Files(calls)

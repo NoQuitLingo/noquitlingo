@@ -619,7 +619,7 @@ async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
     assert "stop_listener" not in calls
     assert all(not item.startswith("podcast_auto_refresh") for item in calls)
     assert "Skipping AUI Postgres listener" in caplog.text
-    assert "Skipping content index background scans" in caplog.text
+    assert "Skipping managed build maintenance" in caplog.text
     assert "Skipping context explanation cache auto-cleanup" in caplog.text
 
 

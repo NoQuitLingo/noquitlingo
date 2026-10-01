@@ -49,6 +49,9 @@ async def test_runtime_owns_one_module_and_storage_pool_without_provider_calls(
             assert other.uploads._tasks is not runtime.uploads._tasks
             assert other.uploads._admission is not runtime.uploads._admission
             assert other.files.work is not runtime.files.work
+            assert runtime.rebuilds._files is runtime.files
+            assert runtime.rebuilds is not other.rebuilds
+            assert runtime.content_index is not other.content_index
             assert runtime.podcast_review_assets.files is runtime.files
             assert runtime.avatars.files is runtime.files
             assert runtime.generated_images.files is runtime.files

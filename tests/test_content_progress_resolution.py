@@ -544,7 +544,7 @@ async def test_unmapped_anchor_does_not_trigger_an_index_refresh_or_provider_fal
     )
     from app.services.content.index import content_index_service
 
-    monkeypatch.setattr(content_index_service, "refresh_content_index", refresh)
+    monkeypatch.setattr(content_index_service.ContentIndexService, "refresh", refresh)
     monkeypatch.setattr(
         progress_service,
         "_resolve_too_large_local_epub_provider_unit_metadata",

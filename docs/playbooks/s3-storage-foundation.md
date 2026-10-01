@@ -608,13 +608,45 @@ recorded stale policies on active, included managed publications. It hydrates no
 unit bodies, consults no local paths and schedules each shared item only once.
 Unrecorded historical rows require explicit classification/migration, not a cold
 startup reparse. These candidates are not admission or activation permission.
-The App-owned claim/rebuild/failure-suppression and scan-retirement integration is
-still pending; this prerequisite alone does not change startup or Refresh.
+`index/managed_rebuild.py` now owns one active rebuild with at most three scope
+owners. Short item-locked SQL phases claim an exact active publication and record
+one bounded last attempt (input identity, target policy and unique operation).
+The same failed input/policy is suppressed across Refresh and restart. A relevant
+change admits new work; an explicit operator retry requires one database item ID
+and a new operation, never replay/reset of the failed journal.
+
+`managed_rebuild_preparation.py` reads only the admitted managed receipts after
+SQL closes. It preserves exact source bytes, retains converted EPUB renders for
+parser-only changes, and reruns conversion only when the recorded converter
+version differs. Audiobook rebuilds retain validated component/order/clipping
+identity and private transcript choices rather than reprobing or natural-sorting
+recordings. Shared workspaces, measured metadata memory and existing native workers
+remain owned through publication and cancellation drain. Capacity refusal leaves
+the old publication in place, not an unsupported-book result or a hidden retry.
+
+Final activation rechecks claim, publication, policy, source identity and remaining
+inclusion, then uses the existing domain index and typed publication transaction.
+No claim is a new Library Entry. Rollback, withdrawal or a changed recipe preserves
+the previous active publication. Startup abandons only exact interrupted
+`{kind}-import:rebuild:{uuidhex}:{component_sha256}` preparation holds and marks its
+running attempts failed before generic journal recovery. As with upload recovery,
+this assumes the previous App stopped; it is not a distributed maintenance lease.
+
+The App-owned `ContentIndexService` replaces startup/hourly filesystem inventory
+and shallow Refresh scans with these SQL candidates. It drains coordinator tasks
+before storage shutdown and starts only after successful content recovery. Public
+status is account-filtered; Refresh returns no global diagnostics or counts.
+`uv run scripts/rebuild_content_index.py --scope all` is DB-targeted; use
+`--item-id <id> --retry-failed` for a separately chosen failed item. The CLI does not
+invoke startup recovery alongside a live App. Read-path corruption/missing maps
+report a controlled repair condition, never trigger discovery or an eager parse.
+Legacy folders require explicit import/migration and remain untouched.
 
 ### App-owned startup recovery and collection
 
 After database/schema readiness, `ContentRuntime.recover()` runs once before
-upload admission: release interrupted avatar/review-audio/generated-image requests
+upload admission: retire interrupted rebuild preparations/attempts, release
+interrupted avatar/review-audio/generated-image requests
 and abandoned upload component holds, keyset-page pending
 and failed managed-object journals, then resume durable upload jobs. Recovery
 never repeats PUT. A found exact receipt can complete an interrupted nonterminal
@@ -646,9 +678,10 @@ only for cleanup. An absent pending object fails closed.
 - Shutdown lets the current startup SQL/page finish, prevents later pages and
   job resumption, then drains collection, upload/native jobs and storage. Caller
   cancellation cannot abandon provisional driver checkout or a provider worker.
-- This does not migrate files, rebuild stale parser versions or recover every
-  domain job. Those remain separate integration gates; live S3 crash/delete
-  behavior also requires qualification.
+- Recovery does not migrate files or recover every domain job. Stale managed
+  parser policies use the separate DB-targeted rebuild owner described above;
+  RSS and Podcast refresh keep their existing feed owners. Live S3 crash/delete
+  behavior and historical book conversion still require separate qualification.
 
 #### Disposable scratch recovery
 

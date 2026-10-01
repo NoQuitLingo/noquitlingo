@@ -60,16 +60,17 @@ description: Use when changing source-summary, local source library, shelf-item 
 
 ## Persistent Content Index Contracts
 
-- File parsing for Reading EPUB, visual-reading ZIP/CBZ, and Audiobook catalog/unit metadata belongs to background content indexers, not `/nav` request paths.
+- Rebuilding Reading EPUB/PDF, visual-reading, and Audiobook metadata belongs to the App-owned `ContentIndexService` and `ManagedRebuilds`, not `/nav` or bundle read paths. Startup, periodic work and Refresh select existing stale managed publications through SQL; none discovers files, imports operator folders or performs a shallow filesystem refresh.
 - `source_items` is the item-level index for books, comics, audiobooks, and podcast-adjacent source shelves.
 - `source_item_units` is the unit-level index for chapters/pages/tracks. Nav-facing continue, source-summary, catalog, units, and progress metadata paths should read this table instead of provider scans. RSS audiobook units retain an immutable per-book ordinal and opaque stable `track_id`; feed order is separate presentation metadata, and removed units are tombstoned rather than recycled.
-- `content_index_states` stores per-scope generation/status/rerun state. Repeated scans are idempotent; stale cleanup only runs after successful scans and only for the latest generation.
-- Scanner-discovered managed uploads begin as `processing`. Reading and Audiobook indexers may select only processing items carrying canonical `ingest_origin=user_upload` provenance for their domain; ordinary catalog, bundle, unit, asset, and media reads still require `active`. The upload module activates the item only after format-specific ready invariants pass.
+- `content_index_states` retains internal per-scope generation/status/rerun diagnostics. One App-owned task per scope coalesces repeated triggers; shutdown rejects later work and drains SQL/native ownership. Item claims and activation fencing, not a process-local coordinator, prevent duplicate cross-instance rebuilds.
+- Upload intake owns its initial publication and activation. Automatic rebuilds operate on already-active, included managed publications; they do not revive processing uploads, unknown historical policies or terminal failed attempts. A manual Refresh reason never forces failed-item retries.
+- Authenticated `/api/content/index/status` uses an account-filtered SQL projection, never global coordinator statistics or stored diagnostics. Refresh may schedule compatible shared work but returns only scheduled/completed acknowledgement; the public `pdf` refresh alias still schedules Reading work. Missing or unrecovered App ownership returns a controlled 503.
 - Manual rebuild command:
   ```powershell
   uv run python scripts/rebuild_content_index.py --scope all
   ```
-- Supported rebuild scopes are `reading`, `visual-reading`, `audiobook`, and `all`. The script runs synchronously, prints JSON stats, and exits non-zero if any selected scope fails.
+- CLI rebuild scopes are `reading`, `pdf`, `visual-reading`, `audiobook`, and `all`. `--item-id <SourceItem database ID>` targets one existing item; `--retry-failed` requires that explicit ID. The script runs synchronously, prints only safe aggregate counts, and exits non-zero on failure. `--wait` is retired; filesystem import and orphan-prune flags are rejected. It constructs and closes a runtime without calling startup recovery alongside a live App.
 - User-level aggregate responses (`/api/content/continue`, `/api/content/source-summary`) use in-memory stale-while-revalidate caching: fresh for 30 seconds, stale for 15 minutes, with refresh builders opening their own DB sessions.
 - Source-summary cache identity includes the requesting user's committed podcast
   feed membership whenever the response includes podcasts. Read only sorted feed
@@ -203,9 +204,8 @@ but must not reopen an old detail selection automatically.
 - Storage split:
   - remote Reading downloads stay under `CONTENT_ROOT/downloads/reading`
   - podcast offline audio/cache stays under `CONTENT_ROOT/downloads/podcasts`
-  - built-in local Reading scans `CONTENT_ROOT/library/books` for Calibre-style book folders and simple local book files; authenticated imports publish canonical files under its reserved `managed-uploads` subtree
-  - comics scan `CONTENT_ROOT/library/comics`
-  - built-in local audiobooks scan `CONTENT_ROOT/library/audiobooks`; the `managed-uploads` subtree is reserved for manifest-backed authenticated imports and excluded from ordinary operator-folder discovery
+  - legacy operator Reading, Comic and Audiobook directories remain under `CONTENT_ROOT/library/books`, `CONTENT_ROOT/library/comics` and `CONTENT_ROOT/library/audiobooks`; these paths are not automatically discovered by startup, Refresh or the rebuild CLI
+  - existing files need explicit managed import/migration and Library Entries before DB-targeted rebuilds can select them; a path or reserved `managed-uploads` subtree is not an admission or discovery mechanism
 - Local reading format contract:
   - The managed upload API accepts validated EPUB, PDF, and DRM-free MOBI/AZW/AZW3. It matches the operator-managed scanner's local Reading-format allowlist.
   - Managed audiobook sessions accept direct MP3/M4A/M4B/PCM WAV plus ZIP or Web/Desktop folder packages under the stricter cross-platform codec and package contract in `docs/playbooks/content-upload.md`; existing operator-owned OGG audiobooks remain supported but cannot be uploaded.
@@ -226,8 +226,5 @@ but must not reopen an old detail selection automatically.
   uv run python scripts/migrate_remote_downloads_to_local_library.py --dry-run
   uv run python scripts/migrate_remote_downloads_to_local_library.py --apply
   ```
-- After importing remote downloads, rebuild the Reading index:
-  ```powershell
-  uv run python scripts/rebuild_content_index.py --scope reading
-  ```
+- Copying remote downloads into an operator folder alone no longer makes them rebuild candidates. Complete explicit managed import/migration and account inclusion first; `rebuild_content_index.py --scope reading` only rebuilds existing stale managed publications and never discovers those copied files.
 - The migration script is operational data migration, not Alembic. It must remain idempotent and must not delete original files from `CONTENT_ROOT/downloads/reading`.

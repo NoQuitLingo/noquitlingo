@@ -841,8 +841,8 @@ async def test_get_content_units_does_not_blocking_refresh_when_units_missing(
     import app.services.content.index.content_index_service as content_index_service
 
     monkeypatch.setattr(
-        content_index_service,
-        "refresh_content_index",
+        content_index_service.ContentIndexService,
+        "refresh",
         _refresh_content_index,
     )
 
@@ -891,8 +891,8 @@ async def test_get_content_units_with_status_normalizes_legacy_articles_when_ind
     import app.services.content.index.content_index_service as content_index_service
 
     monkeypatch.setattr(
-        content_index_service,
-        "refresh_content_index",
+        content_index_service.ContentIndexService,
+        "refresh",
         _refresh_content_index,
     )
     monkeypatch.setattr(
@@ -949,8 +949,8 @@ async def test_get_content_units_with_status_falls_back_without_blocking_full_in
     import app.services.content.index.content_index_service as content_index_service
 
     monkeypatch.setattr(
-        content_index_service,
-        "refresh_content_index",
+        content_index_service.ContentIndexService,
+        "refresh",
         _refresh_content_index,
     )
     monkeypatch.setattr(
@@ -1039,8 +1039,8 @@ async def test_get_content_units_with_status_resolves_local_book_before_legacy_f
     import app.services.content.subscription.source_subscription_service as source_subscription_service
 
     monkeypatch.setattr(
-        content_index_service,
-        "refresh_content_index",
+        content_index_service.ContentIndexService,
+        "refresh",
         _refresh_content_index,
     )
     monkeypatch.setattr(
@@ -1336,8 +1336,8 @@ async def test_get_content_units_with_status_reports_failed_local_book_conversio
     import app.services.content.index.content_index_service as content_index_service
 
     monkeypatch.setattr(
-        content_index_service,
-        "refresh_content_index",
+        content_index_service.ContentIndexService,
+        "refresh",
         _refresh_content_index,
     )
     monkeypatch.setattr(

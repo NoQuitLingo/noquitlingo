@@ -428,15 +428,15 @@ async def _application_lifespan(app: FastAPI):
             )
 
     content_index_scan_interval = int(settings.CONTENT_INDEX_SCAN_INTERVAL_SECONDS or 0)
-    if database_ready:
-        from app.services.content.index.content_index_service import (
-            run_content_index_startup_prewarm,
-            run_periodic_content_index_scan,
-        )
-
+    index_service = getattr(app.state.content_runtime, "content_index", None)
+    if (
+        database_ready
+        and content_upload_module is not None
+        and index_service is not None
+    ):
         if settings.CONTENT_INDEX_STARTUP_PREWARM_ENABLED:
             content_index_prewarm_task = asyncio.create_task(
-                run_content_index_startup_prewarm()
+                index_service.startup_prewarm()
             )
             background_tasks.append(
                 ("content_index_prewarm", content_index_prewarm_task)
@@ -444,7 +444,7 @@ async def _application_lifespan(app: FastAPI):
 
         if content_index_scan_interval > 0:
             content_index_periodic_task = asyncio.create_task(
-                run_periodic_content_index_scan()
+                index_service.periodic_scan()
             )
             background_tasks.append(
                 ("content_index_periodic", content_index_periodic_task)
@@ -454,7 +454,7 @@ async def _application_lifespan(app: FastAPI):
         or content_index_scan_interval > 0
     ):
         logger.info(
-            "Skipping content index background scans because the database was unavailable at startup."
+            "Skipping managed build maintenance because content startup is not ready."
         )
 
     if database_ready:

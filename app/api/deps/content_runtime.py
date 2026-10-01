@@ -32,6 +32,14 @@ def get_managed_podcast_review_assets(request: Request):
     return getattr(runtime, "podcast_review_assets", None)
 
 
+def get_content_index_service(request: Request):
+    # Do not start fresh publishers when startup reconciliation failed.
+    if getattr(request.app.state, "content_upload_module", None) is None:
+        return None
+    runtime = getattr(request.app.state, "content_runtime", None)
+    return getattr(runtime, "content_index", None)
+
+
 def get_content_delivery(request: Request):
     runtime = getattr(request.app.state, "content_runtime", None)
     return getattr(runtime, "delivery", None)
