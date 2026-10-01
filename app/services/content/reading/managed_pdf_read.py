@@ -6,6 +6,7 @@ reuse PDFium limits without taking another mutable-source snapshot or rehash.
 """
 
 import re
+from urllib.parse import urlencode
 
 from pydantic import ValidationError
 
@@ -119,6 +120,12 @@ async def pdf_bundle(
         )
         if manifest.pdf_load_policy is not None:
             bundle.metadata["pdf_load_policy"] = manifest.pdf_load_policy.as_dict()
+        # Token-free logical hint only. The route always performs fresh account,
+        # publication and revision admission and works with edge disabled.
+        query = urlencode({"revision": document.revision})
+        bundle.metadata["document_delivery_url"] = (
+            f"/api/content/delivery/pdf/{document.item_id}?{query}"
+        )
         return bundle
     except StorageError:
         raise managed_pdf_error() from None

@@ -1,7 +1,7 @@
 """App-owned live delivery authority, separate from transport and byte liveness.
 
-Prepared book covers and small imported original images can use edge transport.
-PDF documents retain their independently authorized server route. Admission uses
+Prepared book covers, small original images and exact PDF bytes can use edge
+transport. PDF is uncached and retains its independently authorized server route. Admission uses
 only live SQL maps; import activation owns their immutable byte qualification.
 Bounded EPUB cores negotiate a separate immutable context/member lane; account
 assets and audio retain their existing server owners.
@@ -49,6 +49,7 @@ from app.models.content.content_delivery_schemas import (
     DeliverySource,
     OriginalImageSelection,
     PdfDocumentSelection,
+    PdfDocumentAuthorityResponse,
     WholeOriginalImageAuthorityResponse,
     ZipMemberImageAuthorityResponse,
 )
@@ -435,9 +436,13 @@ class ContentDelivery:
         )
 
     def _edge_eligible(self, admitted: _Admission, receipt: ObjectReceipt) -> bool:
-        # Qualification never narrows otherwise supported server content. PDF
-        # and audio eligibility are unchanged.
-        if admitted.selection.kind not in {"book-cover", "original-image"}:
+        # Qualification never narrows otherwise supported server content.
+        # PDF streams exact bytes without an image-size or cache admission limit.
+        if admitted.selection.kind not in {
+            "book-cover",
+            "original-image",
+            "pdf-document",
+        }:
             return False
         if isinstance(admitted.selection, OriginalImageSelection):
             resource = admitted.resource
@@ -610,7 +615,7 @@ class ContentDelivery:
     ) -> Response:
         """One admitted GET: exact original bytes, or an opted-in edge selection."""
         return await self._run(
-            self._image_response,
+            self._negotiated_resource_response,
             actor,
             selection,
             validator=validator,
@@ -621,7 +626,31 @@ class ContentDelivery:
             if_range=if_range,
         )
 
-    async def _image_response(
+    async def pdf_response(
+        self,
+        actor: DeliveryActor,
+        selection: PdfDocumentSelection,
+        *,
+        validator: str | None = None,
+        negotiate: bool = False,
+        method: str,
+        range_header: str | None = None,
+        if_none_match: str | None = None,
+        if_range: str | None = None,
+    ) -> Response:
+        return await self._run(
+            self._negotiated_resource_response,
+            actor,
+            selection,
+            validator=validator,
+            negotiate=negotiate,
+            method=method,
+            range_header=range_header,
+            if_none_match=if_none_match,
+            if_range=if_range,
+        )
+
+    async def _negotiated_resource_response(
         self, actor, selection, *, validator, negotiate, method, **headers
     ) -> Response:
         if selection.revision is None:
@@ -1063,6 +1092,8 @@ class ContentDelivery:
             if is_member
             else WholeOriginalImageAuthorityResponse
             if isinstance(admitted.selection, OriginalImageSelection)
+            else PdfDocumentAuthorityResponse
+            if isinstance(admitted.selection, PdfDocumentSelection)
             else DeliveryAuthorityResponse
         )
         representation = response_type.model_fields["representation"].default
@@ -1076,7 +1107,10 @@ class ContentDelivery:
         return response_type(
             **({"member": member} if is_member else {}),
             cache_key=cache_key,
-            cache_mode="complete-image" if plan.status_code == 200 else "bypass",
+            cache_mode="complete-image"
+            if plan.status_code == 200
+            and not isinstance(admitted.selection, PdfDocumentSelection)
+            else "bypass",
             status_code=plan.status_code,
             headers=plan.headers,
             object_size=byte_read.size_bytes,

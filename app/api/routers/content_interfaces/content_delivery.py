@@ -53,7 +53,11 @@ class _PrivateDeliveryRoute(APIRoute):
         # Wrap the ASGI route, not just the endpoint: auth/validation and lazy
         # stream-open errors are rendered by Starlette after handler return.
         if self.path.endswith(
-            ("/cover/{item_id}/{variant}", "/image/{item_id}/{variant:path}")
+            (
+                "/cover/{item_id}/{variant}",
+                "/image/{item_id}/{variant:path}",
+                "/pdf/{item_id}",
+            )
         ):
 
             async def private_send(message):
@@ -84,6 +88,7 @@ class _PrivateDeliveryRoute(APIRoute):
                 if self.path.endswith(
                     (
                         "/image/{item_id}/{variant:path}",
+                        "/pdf/{item_id}",
                         "/read/{kind}/{item_id}/{variant:path}",
                         "/chapter/{item_id}/{variant}",
                     )
@@ -242,6 +247,36 @@ async def read_cover_delivery(
             principal.user_id, principal.token_version, principal.token_expires_at
         ),
         BookCoverSelection(item_id=int(item_id), variant=variant, revision=revision),
+        validator=validator,
+        negotiate=accept_delivery == "v1",
+        method=request.method,
+        range_header=range_header,
+        if_none_match=if_none_match,
+        if_range=if_range,
+    )
+
+
+@router.get("/pdf/{item_id}", response_class=Response)
+@router.head("/pdf/{item_id}", response_class=Response, include_in_schema=False)
+async def read_pdf_delivery(
+    request: Request,
+    revision: Revision,
+    item_id: str = Path(..., pattern=r"^[1-9][0-9]{0,9}$", max_length=10),
+    validator: Digest | None = None,
+    accept_delivery: Literal["v1"] | None = Header(None, alias=_ACCEPT_DELIVERY),
+    principal: AuthenticatedAssetPrincipal = Depends(get_current_asset_principal),
+    owner: ContentDelivery | None = Depends(get_content_delivery),
+    range_header: str | None = Header(None, alias="Range", max_length=1024),
+    if_none_match: str | None = Header(None, alias="If-None-Match", max_length=8192),
+    if_range: str | None = Header(None, alias="If-Range", max_length=8192),
+):
+    if int(item_id) > 2**31 - 1:
+        raise delivery_error("content.delivery.invalid_request", 422)
+    return await _owner(owner).pdf_response(
+        DeliveryActor(
+            principal.user_id, principal.token_version, principal.token_expires_at
+        ),
+        PdfDocumentSelection(item_id=int(item_id), revision=revision),
         validator=validator,
         negotiate=accept_delivery == "v1",
         method=request.method,

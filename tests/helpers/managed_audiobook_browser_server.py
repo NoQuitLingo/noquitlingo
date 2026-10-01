@@ -562,6 +562,46 @@ def _install_generated_image_provider_seams(root: Path) -> None:
     llm_service.create_primary_json_completion = json_completion
 
 
+def _install_pdf_stream_observer(root: Path) -> None:
+    """Count actual owned PDF stream lifetimes, without replacing transport."""
+    from contextlib import asynccontextmanager
+
+    from app.services.core.managed_files import ManagedFiles
+
+    original = ManagedFiles.stream
+    counts = {"opened": 0, "closed": 0, "active": 0, "maximum_active": 0}
+
+    def record():
+        temporary = root / "pdf-streams.tmp"
+        temporary.write_text(json.dumps(counts), encoding="ascii")
+        temporary.replace(root / "pdf-streams.json")
+
+    record()
+
+    @asynccontextmanager
+    async def observed(self, *args, **kwargs):
+        pdf = False
+        try:
+            async with original(self, *args, **kwargs) as stream:
+                pdf = stream.receipt.content_type == "application/pdf"
+                if pdf:
+                    counts["opened"] += 1
+                    counts["active"] += 1
+                    counts["maximum_active"] = max(
+                        counts["maximum_active"], counts["active"]
+                    )
+                    record()
+                yield stream
+        finally:
+            if pdf:
+                # Only after the real byte-worker/provider/lease owner exits.
+                counts["closed"] += 1
+                counts["active"] -= 1
+                record()
+
+    ManagedFiles.stream = observed
+
+
 async def serve(root: Path, port: int) -> None:
     # The parent supplies a credential-free environment and an empty cwd before
     # any application import. No developer .env or shared content directory loads.
@@ -579,6 +619,8 @@ async def serve(root: Path, port: int) -> None:
     )
 
     expected = prepare_fixture(root)
+    if os.environ.get("LUMORALINGO_MANAGED_PDF") == "1":
+        _install_pdf_stream_observer(root)
     if os.environ.get("LUMORALINGO_MANAGED_ORIGINAL_IMAGES") == "1":
         _prepare_original_image_fixture(root)
         _install_original_image_read_observer(root)

@@ -109,6 +109,7 @@ export default function PdfReaderView() {
       onAccessDenied: reader.actions.denyAccess,
       documentAssetPath: bundle?.metadata?.document_asset_path,
       documentRevision: bundle?.metadata?.document_revision,
+      deliveryUrl: reader.data.manifest?.metadata.document_delivery_url,
       loadPolicy: bundle?.metadata?.pdf_load_policy,
     });
   const [pageIndex, setPageIndex] = useState(0);

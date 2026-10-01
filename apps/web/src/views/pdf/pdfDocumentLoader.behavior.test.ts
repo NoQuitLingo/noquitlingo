@@ -15,7 +15,10 @@ const nativeMocks = vi.hoisted(() => ({
   getNativePdfSession: vi.fn(),
   isNativePdfSessionActive: vi.fn(),
 }));
-const requestMocks = vi.hoisted(() => ({ authFetch: vi.fn() }));
+const requestMocks = vi.hoisted(() => ({
+  authFetch: vi.fn(),
+  captureRuntimeGuard: vi.fn(() => () => true),
+}));
 
 const mediaUrlMocks = vi.hoisted(() => ({
   buildContentAssetUrl: vi.fn(

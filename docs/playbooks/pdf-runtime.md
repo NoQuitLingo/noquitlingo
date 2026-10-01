@@ -17,6 +17,8 @@ PDF UI, or the Mobile PDF WebView.
 | Shared immutable source snapshots (legacy mutable PDF/EPUB) | `app/services/content/core/source_snapshot.py`                  |
 | Managed PDF directory and file-only jobs                    | `app/services/content/reading/managed_pdf_read.py`              |
 | Managed whole/Range/HEAD byte delivery                      | `app/services/content/core/managed_byte_response.py`            |
+| Optional delivery authority and negotiation                 | `app/services/content/core/content_delivery.py`                 |
+| Per-document optional delivery transport                    | `packages/shared/src/utils/pdfDelivery.ts`                      |
 | Flat/hierarchical page-tree attestation                     | `app/services/content_providers/pdf/page_tree_policy.py`        |
 | Serialized/bounded PDFium work                              | `app/services/content_providers/pdf/runtime.py`                 |
 | Authenticated bundle and asset HTTP boundary                | `app/api/routers/content_interfaces/content_bundle.py`          |
@@ -290,6 +292,43 @@ snapshot. Migration, remaining file-only consumers, actual PDF.js/native termina
 qualification, CF and live providers remain gates in the
 [managed-storage plan](../plans/2026-09-27-s3-product-storage-implementation.md).
 These synthetic HTTP tests are not native or live-provider acceptance.
+
+## Optional Uncached PDF Delivery
+
+A managed manifest may include `document_delivery_url`: a canonical token-free
+logical route pinned to the exact revision. Shared manifest projection rejects
+noncanonical/foreign hints and keeps the existing asset path when absent. The
+loader captures account/runtime identity before awaiting credentials and passes
+this hint through both Desktop/Web and native-hosted HTML. A changed hint retires
+the old document just like a changed source/revision; it never changes page-tree
+attestation or creates a second PDF cache.
+
+`PdfDeliverySession` negotiates only GET using `X-Lumora-Accept-Delivery: v1`.
+HEAD remains an independently authenticated backend metadata read. A validated
+24 KiB-bounded descriptor permits credential-free, no-referrer, no-redirect edge
+Fetch; backend access/refresh tokens never accompany the capability. Controls and
+bytes require exact revision, validators, lengths, ranges, MIME and private/no-store.
+Header/control transitions serialize within this document, but bodies remain
+parallel demand streams. One renewal and one allowlisted server fallback are
+shared across its ranges, not repeated per request. A fallback pins the remaining
+document to server delivery. Integrity/denial/cancellation and any failure after
+body exposure cannot retry, splice or reload it invisibly. Abort and scope retirement
+retain native reader cleanup. Native credential renewal and HEAD-first behavior
+continue through the same host-owned authenticated Fetch seam.
+
+The sibling Worker implements uncached `whole-pdf-v1` with one signed source stream,
+initial/final live authority, true known-length `FixedLengthStream`, backpressure
+and EOF/teardown checks. There is no PDF block/whole-file cache or per-range hash.
+Its current total request deadline also bounds body streaming (10 seconds default,
+15 maximum), so local tests do not establish large full-download or slow-client
+qualification. Server delivery remains the default; do not enable edge based only
+on package tests. See the [storage authority contract](s3-storage-foundation.md#uncached-pdf-contract).
+
+Full client tests/builds and SQLite/PostgreSQL product-route integration cover
+negotiation and exact bytes. The real local-backend browser test is
+`tests/e2e/test_managed_pdf_browser.py`; it owns its backend, import and accounts,
+not route mocks. Native OS, Electron, live provider/CF and downstream terminal-event
+qualification remain separate acceptance gates.
 
 ## Client Directory Cache And Resume
 

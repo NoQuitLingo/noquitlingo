@@ -942,6 +942,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/delivery/pdf/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Pdf Delivery */
+        get: operations["read_pdf_delivery_api_content_delivery_pdf__item_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/delivery/image/{item_id}/{variant}": {
         parameters: {
             query?: never;
@@ -14242,6 +14259,49 @@ export interface operations {
             };
             path: {
                 variant: "cover-thumb" | "cover-large";
+                item_id: string;
+            };
+            cookie?: {
+                refresh_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_pdf_delivery_api_content_delivery_pdf__item_id__get: {
+        parameters: {
+            query: {
+                revision: string;
+                validator?: string | null;
+                token?: string | null;
+                access_token?: string | null;
+                local_profile_id?: string | null;
+            };
+            header?: {
+                "X-Lumora-Accept-Delivery"?: "v1" | null;
+                Range?: string | null;
+                "If-None-Match"?: string | null;
+                "If-Range"?: string | null;
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
                 item_id: string;
             };
             cookie?: {

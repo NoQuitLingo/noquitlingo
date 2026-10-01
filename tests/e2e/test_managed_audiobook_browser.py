@@ -103,11 +103,17 @@ def _run_managed_content_browser(tmp_path: Path, spec_name: str):
         "temp",
         "tmp",
         "lang",
+        "node_options",
+        "playwright_browsers_path",
+        "playwright_skip_browser_gc",
     }
     env = {key: value for key, value in os.environ.items() if key.lower() in allowed}
     env.update(
         PYTHONPATH=str(ROOT),
         PYTHONUNBUFFERED="1",
+        PYTHONDONTWRITEBYTECODE="1",
+        # load_dotenv may walk from imported source, even with an empty cwd.
+        PYTHON_DOTENV_DISABLED="1",
         DATABASE_URL=f"sqlite+aiosqlite:///{(tmp_path / 'owned.db').as_posix()}",
         USER_HOME=str(tmp_path / "home"),
         CONTENT_ROOT=str(tmp_path / "content"),
@@ -150,6 +156,8 @@ def _run_managed_content_browser(tmp_path: Path, spec_name: str):
         # Independent deterministic prose/image fixture and pass-through storage
         # observation only; do not change existing journeys or provider controls.
         env["LUMORALINGO_MANAGED_ORIGINAL_IMAGES"] = "1"
+    if spec_name == "pdf-delivery-managed-live-backend.spec.ts":
+        env["LUMORALINGO_MANAGED_PDF"] = "1"
     with (tmp_path / "backend.log").open("w", encoding="utf-8") as log:
         server = subprocess.Popen(
             [

@@ -2,16 +2,22 @@ import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "./pdfWorkerCompat.mjs?worker&url";
 
 import { authService } from "@lumoralingo/api";
-import { getAccessToken } from "../../api/auth";
+import { getAccessToken, subscribeAuthSessionScope } from "../../api/auth";
 import {
   getNativePdfSession,
   isNativePdfSessionActive,
+  subscribeNativePdfSession,
 } from "../../lib/nativePdfSession";
 import {
   normalizePdfLoadPolicy,
+  PdfDeliverySession,
+  projectPdfDeliveryUrl,
   type PdfLoadPolicy,
 } from "@lumoralingo/shared/pdf-reader";
-import { buildContentAssetUrl } from "../../utils/mediaUrl";
+import {
+  buildContentAssetUrl,
+  resolveBackendResourceUrl,
+} from "../../utils/mediaUrl";
 
 let workerConfigured = false;
 
@@ -213,6 +219,7 @@ const configurePdfWorker = () => {
 type PdfDocumentLoadOptions = {
   signal?: AbortSignal;
   documentRevision?: string | null;
+  deliveryUrl?: string | null;
   loadPolicy?: PdfLoadPolicy | null;
   mobileWebView?: boolean;
 };
@@ -254,12 +261,21 @@ export const loadPdfDocument = async (
   assetPath: string,
   options: PdfDocumentLoadOptions = {},
 ) => {
+  // Capture before token lookup, imports, negotiation, or any other await. A to
+  // B to A is a retired runtime even when the account/backend strings match.
+  const runtimeCurrent = authService.captureRuntimeGuard();
   configurePdfWorker();
-  const url = options.documentRevision
-    ? buildContentAssetUrl(sourceId, assetPath, {
-        documentRevision: options.documentRevision,
-      })
-    : buildContentAssetUrl(sourceId, assetPath);
+  const deliveryUrl =
+    assetPath === "document"
+      ? projectPdfDeliveryUrl(options.deliveryUrl, options.documentRevision)
+      : undefined;
+  const url = deliveryUrl
+    ? resolveBackendResourceUrl(deliveryUrl, { accessTokenFallback: "never" })
+    : options.documentRevision
+      ? buildContentAssetUrl(sourceId, assetPath, {
+          documentRevision: options.documentRevision,
+        })
+      : buildContentAssetUrl(sourceId, assetPath);
   const nativeSession = getNativePdfSession();
   const assertNativeRequest = () => {
     if (
@@ -270,6 +286,10 @@ export const loadPdfDocument = async (
     ) {
       throw createAbortError();
     }
+  };
+  const assertCurrent = () => {
+    if (!runtimeCurrent() || options.signal?.aborted) throw createAbortError();
+    if (nativeSession) assertNativeRequest();
   };
   let lumoraFetch: typeof globalThis.fetch | undefined;
   if (nativeSession) {
@@ -288,11 +308,57 @@ export const loadPdfDocument = async (
   }
   // Browser token lookup already yields. Native loads must also allow a
   // same-turn cleanup (notably StrictMode) before allocating a PDF.js worker.
-  const token = nativeSession
-    ? await Promise.resolve("")
-    : await getAccessToken().catch(() => "");
-  if (nativeSession) assertNativeRequest();
-  if (options.signal?.aborted) throw createAbortError();
+  const token =
+    nativeSession || deliveryUrl
+      ? await Promise.resolve("")
+      : await getAccessToken().catch(() => "");
+  assertCurrent();
+  let delivery: PdfDeliverySession | undefined;
+  if (deliveryUrl) {
+    const expectedUrl = new URL(url, nativeSession?.baseUrl).href;
+    const scopedFetch: typeof globalThis.fetch = async (input, init) => {
+      assertCurrent();
+      if (init?.signal?.aborted) throw createAbortError();
+      const response = await globalThis.fetch(input, init);
+      try {
+        assertCurrent();
+        if (init?.signal?.aborted) throw createAbortError();
+        return response;
+      } catch (error) {
+        await response.body?.cancel().catch(() => undefined);
+        throw error;
+      }
+    };
+    delivery = new PdfDeliverySession({
+      url: deliveryUrl,
+      revision: options.documentRevision!,
+      signal: options.signal,
+      isCurrent: () => {
+        try {
+          assertCurrent();
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      sessionRequest: (relative, init) => {
+        assertCurrent();
+        return authService.authFetch(
+          resolveBackendResourceUrl(relative, { accessTokenFallback: "never" }),
+          { ...init, credentials: "omit" },
+          scopedFetch,
+        );
+      },
+      edgeRequest: (edgeUrl, init) => scopedFetch(edgeUrl, init),
+    });
+    const owner = delivery;
+    lumoraFetch = (input, init) => {
+      assertCurrent();
+      if (String(input) !== expectedUrl)
+        return Promise.reject(createAbortError());
+      return owner.request(init);
+    };
+  }
   const httpHeaders = token ? { Authorization: `Bearer ${token}` } : {};
   const verifiedPolicy = getVerifiedLoadPolicy(options);
   const verifiedFlatPageTree =
@@ -303,38 +369,87 @@ export const loadPdfDocument = async (
     verifiedPolicy?.version === 2
       ? { pageCount: verifiedPolicy.page_count, root: verifiedPolicy.root }
       : null;
-  const loadingTask = pdfjsLib.getDocument({
-    url,
-    httpHeaders,
-    ...(lumoraFetch ? { lumoraFetch } : {}),
-    // Exact native assets support authenticated HEAD. Discover ranges without
-    // starting a full-file body that can congest the first Range request even
-    // after PDF.js cancels it. Small/unsupported responses retain GET fallback.
-    ...(nativeSession &&
-    options.documentRevision &&
-    SHA256_DOCUMENT_REVISION_PATTERN.test(options.documentRevision)
-      ? { lumoraUseHeadProbe: true }
-      : {}),
-    disableStream: true,
-    disableAutoFetch: true,
-    ...(verifiedFlatPageTree
-      ? { lumoraVerifiedFlatPageTree: verifiedFlatPageTree }
-      : {}),
-    ...(verifiedPageTree ? { lumoraVerifiedPageTree: verifiedPageTree } : {}),
-    ...(options.mobileWebView && verifiedFlatPageTree
-      ? { rangeChunkSize: PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE }
-      : {}),
-    maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
-    canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
-  });
+  let loadingTask: ReturnType<typeof pdfjsLib.getDocument>;
+  try {
+    loadingTask = pdfjsLib.getDocument({
+      url,
+      httpHeaders,
+      ...(lumoraFetch ? { lumoraFetch } : {}),
+      // Exact native assets support authenticated HEAD. Discover ranges without
+      // starting a full-file body that can congest the first Range request even
+      // after PDF.js cancels it. Small/unsupported responses retain GET fallback.
+      ...(nativeSession &&
+      options.documentRevision &&
+      SHA256_DOCUMENT_REVISION_PATTERN.test(options.documentRevision)
+        ? { lumoraUseHeadProbe: true }
+        : {}),
+      disableStream: true,
+      disableAutoFetch: true,
+      ...(verifiedFlatPageTree
+        ? { lumoraVerifiedFlatPageTree: verifiedFlatPageTree }
+        : {}),
+      ...(verifiedPageTree ? { lumoraVerifiedPageTree: verifiedPageTree } : {}),
+      ...(options.mobileWebView && verifiedFlatPageTree
+        ? { rangeChunkSize: PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE }
+        : {}),
+      maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
+      canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
+    });
+  } catch (error) {
+    delivery?.dispose();
+    throw error;
+  }
+  let unsubscribe = () => {};
+  let taskDestroyed = false;
+  const retireDelivery = () => {
+    delivery?.dispose();
+    unsubscribe();
+    options.signal?.removeEventListener("abort", abortLoadingTask);
+  };
   const abortLoadingTask = () => {
-    void loadingTask.destroy();
+    retireDelivery();
+    if (!taskDestroyed) {
+      taskDestroyed = true;
+      void Promise.resolve(loadingTask.destroy()).catch(() => undefined);
+    }
   };
   options.signal?.addEventListener("abort", abortLoadingTask, { once: true });
+  if (delivery) {
+    const scopeChanged = () => {
+      try {
+        assertCurrent();
+      } catch {
+        abortLoadingTask();
+      }
+    };
+    unsubscribe = nativeSession
+      ? subscribeNativePdfSession(scopeChanged)
+      : subscribeAuthSessionScope(scopeChanged);
+  }
 
   try {
-    return await loadingTask.promise;
+    const document = (await loadingTask.promise) as Awaited<
+      typeof loadingTask.promise
+    > &
+      DestroyablePdfDocument;
+    assertCurrent();
+    if (delivery) {
+      const destroy =
+        document.destroy?.bind(document) ?? (() => loadingTask.destroy());
+      document.destroy = () => {
+        retireDelivery();
+        return destroy();
+      };
+    }
+    return document;
+  } catch (error) {
+    if (delivery) abortLoadingTask();
+    else retireDelivery();
+    throw delivery?.error ?? error;
   } finally {
-    options.signal?.removeEventListener("abort", abortLoadingTask);
+    // Managed byte ownership outlives initial PDF.js load. Keep its retirement
+    // fence until document destruction, not merely until the first page opens.
+    if (!delivery)
+      options.signal?.removeEventListener("abort", abortLoadingTask);
   }
 };

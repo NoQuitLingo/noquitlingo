@@ -2,6 +2,7 @@ import {
   normalizePdfLoadPolicy,
   type PdfLoadPolicy,
 } from "../../utils/pdfLoadPolicy";
+import { projectPdfDeliveryUrl } from "../../utils/pdfDelivery";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { CacheReadError } from "../errors";
 import type { CacheResource } from "../types";
@@ -14,6 +15,7 @@ export interface PdfManifest {
   metadata: {
     document_revision: string;
     document_asset_path?: "document";
+    document_delivery_url?: string;
     page_count: number;
     page_refs: Array<{
       index: number;
@@ -186,6 +188,10 @@ export function projectPdfManifest(
   });
   // Invalid/unknown attestation cannot opt into the patched PDF.js fast path.
   const policy = normalizePdfLoadPolicy(metadata.pdf_load_policy, pageCount);
+  const deliveryUrl = projectPdfDeliveryUrl(
+    metadata.document_delivery_url,
+    metadata.document_revision,
+  );
   return {
     id: sourceId,
     source_type: "pdf",
@@ -195,6 +201,7 @@ export function projectPdfManifest(
       ...(metadata.document_asset_path
         ? { document_asset_path: "document" as const }
         : {}),
+      ...(deliveryUrl ? { document_delivery_url: deliveryUrl } : {}),
       page_count: pageCount,
       page_refs: pageRefs,
       ...(policy ? { pdf_load_policy: policy } : {}),

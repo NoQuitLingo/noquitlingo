@@ -200,6 +200,14 @@ class DeliveryAuthorityResponse(_Strict):
     source: DeliverySource | None = Field(default=None, repr=False)
 
 
+class PdfDocumentAuthorityResponse(DeliveryAuthorityResponse):
+    """Uncached exact whole/range bytes; never a completed-image cache entry."""
+
+    representation: Literal["whole-pdf-v1"] = "whole-pdf-v1"
+    cache_mode: Literal["bypass"] = "bypass"
+    object_size: int = Field(gt=0, le=5 * 1024**3)
+
+
 class WholeOriginalImageAuthorityResponse(DeliveryAuthorityResponse):
     """Same whole-byte wire fields, distinct import-qualified original profile.
 
@@ -276,6 +284,7 @@ class PackedChapterCoreAuthorityResponse(_Strict):
 DeliveryAuthorityResult = Annotated[
     DeliveryAuthorityResponse
     | WholeOriginalImageAuthorityResponse
+    | PdfDocumentAuthorityResponse
     | ZipMemberImageAuthorityResponse
     | PackedChapterCoreAuthorityResponse,
     Field(discriminator="representation"),

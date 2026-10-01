@@ -72,6 +72,40 @@ describe("usePdfDocumentResource", () => {
     );
   });
 
+  it("passes the exact delivery hint and retires its document when the hint changes", async () => {
+    const document = createDocument(1);
+    loaderMocks.loadPdfDocument.mockResolvedValue(document);
+    const revision = `sha256:${"a".repeat(64)}`;
+    const hint = `/api/content/delivery/pdf/17?${new URLSearchParams({ revision })}`;
+    const { result, rerender, unmount } = renderHook(
+      ({ deliveryUrl }: { deliveryUrl: string | undefined }) =>
+        usePdfDocumentResource({
+          sourceId: "pdf:book:0",
+          documentAssetPath: "document",
+          documentRevision: revision,
+          deliveryUrl,
+        }),
+      { initialProps: { deliveryUrl: hint as string | undefined } },
+    );
+    await waitFor(() => expect(result.current.pdfDocument).toBe(document));
+    expect(loaderMocks.loadPdfDocument).toHaveBeenLastCalledWith(
+      "pdf:book:0",
+      "document",
+      expect.objectContaining({ deliveryUrl: hint }),
+    );
+    const signal = loaderMocks.loadPdfDocument.mock.calls[0][2]
+      .signal as AbortSignal;
+    rerender({ deliveryUrl: hint });
+    expect(loaderMocks.loadPdfDocument).toHaveBeenCalledOnce();
+    rerender({ deliveryUrl: undefined });
+    expect(signal.aborted).toBe(true);
+    await waitFor(() =>
+      expect(loaderMocks.loadPdfDocument).toHaveBeenCalledTimes(2),
+    );
+    expect(loaderMocks.destroyPdfDocument).toHaveBeenCalledWith(document);
+    unmount();
+  });
+
   it("retains the canvas document when a refreshed tree proof has the same value", async () => {
     const document = createDocument(1);
     loaderMocks.loadPdfDocument.mockResolvedValue(document);

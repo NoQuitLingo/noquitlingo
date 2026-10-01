@@ -10,6 +10,7 @@ type UsePdfDocumentResourceOptions = {
   scopeKey?: string | null;
   documentAssetPath: string | null | undefined;
   documentRevision?: string | null;
+  deliveryUrl?: string | null;
   loadPolicy?: PdfLoadPolicy | null;
   onAccessDenied?: (
     reason: "unauthorized" | "forbidden" | "not-found",
@@ -21,6 +22,7 @@ export const usePdfDocumentResource = ({
   scopeKey,
   documentAssetPath,
   documentRevision,
+  deliveryUrl,
   loadPolicy,
   onAccessDenied,
 }: UsePdfDocumentResourceOptions) => {
@@ -30,6 +32,7 @@ export const usePdfDocumentResource = ({
     sourceId,
     documentAssetPath,
     documentRevision,
+    deliveryUrl,
     loadPolicyJson,
   ]);
   const [loadedIdentity, setLoadedIdentity] = useState<string | null>(null);
@@ -63,6 +66,7 @@ export const usePdfDocumentResource = ({
     loadPdfDocument(sourceId, documentAssetPath, {
       signal: abortController.signal,
       documentRevision,
+      deliveryUrl,
       loadPolicy: JSON.parse(loadPolicyJson) as PdfLoadPolicy | null,
     })
       .then((documentProxy) => {
@@ -123,6 +127,7 @@ export const usePdfDocumentResource = ({
   }, [
     documentAssetPath,
     documentRevision,
+    deliveryUrl,
     loadPolicyJson,
     sourceId,
     identity,

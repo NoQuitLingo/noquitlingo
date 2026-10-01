@@ -555,6 +555,7 @@ function MobilePdfReaderLifetime({
     loadPdfDocument(sourceId, documentAssetPath, {
       signal: abortController.signal,
       documentRevision: activeBundle?.metadata?.document_revision,
+      deliveryUrl: reader.data.manifest?.metadata.document_delivery_url,
       loadPolicy,
       mobileWebView: true,
     })
@@ -596,6 +597,7 @@ function MobilePdfReaderLifetime({
   }, [
     activeBundle?.metadata?.document_asset_path,
     activeBundle?.metadata?.document_revision,
+    reader.data.manifest?.metadata.document_delivery_url,
     loadPolicy,
     authRetryGeneration,
     handleDocumentFailure,

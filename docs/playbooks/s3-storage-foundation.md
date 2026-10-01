@@ -210,7 +210,7 @@ existing product files, assign library access or expose a new public object API.
   settings. Optional delivery configuration is independent; its initial authority
   contract is described below. Configuration alone does not qualify a Worker.
 
-### Optional delivery authority (bounded images and chapter cores)
+### Optional delivery authority (images, chapter cores and PDF bytes)
 
 `content/core/content_delivery.py` is App-owned and keeps logical access separate
 from S3 signing. `/api/content/delivery/resolve` accepts strict version-1 selections
@@ -248,9 +248,10 @@ epoch can never upgrade an old token into a current capability.
   use exact `images/{64hex}` EPUB keys or opaque Comic `pages/{index}` keys; ZIP
   members carry their import-qualified stored/deflate extent and CRC. No archive
   discovery/extraction happens at the edge. Local and other providers return
-  server bytes. PDF stays server-routed until its stream-lifecycle gate is
-  qualified. Bounded chapter cores use the separate contract below; account images
-  and all audio keep their server owners.
+  server bytes. PDF has the separate uncached streaming contract below; enabling
+  edge delivery still requires its live stream-lifecycle qualification. Bounded
+  chapter cores use their own contract; account images and all audio keep their
+  server owners.
 - The public capability is sent only in `X-Lumora-Delivery-Capability` to the
   selected read endpoint, never as a backend access/refresh token or URL query.
   Its lifetime is at most five minutes and never exceeds the verified access
@@ -319,7 +320,7 @@ Pinned pako uses bounded input/output chunks and explicit codec cleanup under th
 same finite fill owner. Originals retain exact import-qualified bytes, while
 prepared covers retain strict RIFF-length validation. No pixel decoder runs at
 the edge. Local tests and dry builds are not cloud deployment/cache proof.
-Worker deployment, native/Desktop, live revocation, PDF delivery and
+Worker deployment, native/Desktop, live revocation, PDF stream lifecycle and
 real-provider end-to-end qualification remain separate gates. Do not enable edge
 merely because the backend, local Worker or exact S3 signer passes tests.
 
@@ -356,6 +357,39 @@ intentionally deployment-neutral, whereas internal cache/context keys are not.
 Profile refusal (`content.delivery.profile.unqualified` / Worker
 `profile_unqualified`) is finite and fallback-eligible; integrity/permission/
 revision failures remain terminal. See [EPUB delivery](content-protocol-epub.md#optional-bounded-chapter-delivery).
+
+#### Uncached PDF contract
+
+Managed PDF directories may advertise the token-free, revision-pinned
+`/api/content/delivery/pdf/{item_id}?revision=...`. Its GET/HEAD always performs
+live account/publication admission; without eligible opt-in it streams the same
+ordinary server bytes. HEAD, conditional 304 and invalid ranges mint no capability
+and open no provider body. Eligible B2 GET uses the existing resolution media type
+and an independently authorized `/read/pdf-document/...` server fallback.
+
+Internal `whole-pdf-v1` is bypass-only, with exact object/range lengths and PDF
+MIME. The uncached Worker opens one exact signed provider GET, checks live authority
+again before headers, and forwards demand through `FixedLengthStream`. It withholds
+the final byte until upstream EOF validation, retains shared admission through
+physical teardown, and never hashes, caches, buffers or splices a complete PDF.
+HEAD/304 require no provider body. PDF blocks and all audio edge delivery remain
+disabled. The current Worker deadline covers the entire response (10 seconds by
+default, 15 maximum); this does not qualify arbitrary-duration full-file delivery.
+
+`PdfDeliverySession` owns one PDF.js document's in-memory grant, one renewal and one
+allowlisted independent fallback. Every backend call obtains fresh authentication;
+edge fetch omits cookies, referrer and backend tokens. Range/revision/validators
+remain exact; denial, redirects, corrupt controls, truncation and post-body errors
+are terminal rather than retry/splice signals. After fallback the document stays
+on the server. Account/session/route retirement aborts and drains readers. Web,
+Electron's Web reader and native-hosted HTML share this owner; native HEAD-first
+and credential-host behavior remain intact. Only the token-free hint may enter the
+manifest cache, never a capability or PDF body.
+
+SQLite/PostgreSQL integration, local Worker streaming tests and full client gates
+cover these contracts. They are not live CF/B2 or native-runtime qualification;
+keep the deployment switch on `server` until the required acceptance matrix passes.
+See [PDF runtime](pdf-runtime.md#optional-uncached-pdf-delivery).
 
 The sibling's maintained setup entrypoint is
 `npm run operator -- --input <absolute-target-json>`. Default mode only validates

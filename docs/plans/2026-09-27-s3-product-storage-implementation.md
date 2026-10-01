@@ -26,10 +26,10 @@ code. The remaining work is:
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery | Converted-format/RAR5/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                    |
 | Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                         | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
-| Optional delivery        | Image/chapter authority, immutable context, private completed caches, shared/Web/Mobile transport and maintained operator setup                                        | PDF streaming and consumer integration; live CF/B2/control-plane/cache/rollback/cancellation qualification. PDF blocks and all audio edge delivery remain out of this checkpoint.                          |
+| Optional delivery        | Image/chapter authority and private caches; uncached PDF streaming authority/Worker/consumer; shared/Web/Mobile transport and maintained operator setup                | Live CF/B2/control-plane/cache/rollback/cancellation and native/Electron qualification. PDF blocks and all audio edge delivery remain out of this checkpoint.                                              |
 | Transcripts/small assets | Managed imported/ASR normalized transcripts and private choices; avatars, review audio, generated images and their three explicit relocation tools                     | RSS transcript path-authority cutover, existing-publication selection APIs, transcript/ASR startup-orphan recovery and historical transcript conversion; runtime/provider acceptance.                      |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte and unexposed scratch recovery            | Targeted stale-build scheduling/Refresh, native-exposed crashed-workspace review, domain-job recovery and live crash/delete qualification.                                                                 |
-| Clients                  | Shared upload/removal flows and account-fenced chapter/image delivery; Web and component-level gates                                                                   | PDF edge consumer work; real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement.                                             |
+| Clients                  | Shared upload/removal and account-fenced chapter/image/PDF delivery; full client/package/build gates                                                                   | Real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement and live PDF stream termination.                                     |
 | Migration/release        | Membership adoption and avatar/review-audio/generated-image conversion commands                                                                                        | Whole-book source/render/canonical/member-map migration with durable resume/rollback, latest-backup rehearsal and final cross-client/provider/release gates.                                               |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
@@ -731,7 +731,7 @@ remain open.
 - [ ] Create the isolated Worker package with pinned tooling/configuration and local deterministic tests. Implement an explicitly uncached public gateway and non-public internal cache entrypoints; authenticate before GET/HEAD/conditional handling, including hits. Reject unknown descriptor fields/variants, disallowed destinations and unexpected redirects. Raw signed provider Range fetches use `cache: "no-store"` and exact receipt/range/length checks.
 - [x] Implement bounded packed-member decode and pure chapter projection with Python/JS parity goldens: complete chapter core, sentence/block anchors, alias/representation variants and oversized-unit routing. Cache completed successful content-only responses. Obtain revision-bound shared context separately on a miss; do not port the full EPUB parser/provider into the Worker.
 - [ ] Implement qualified EPUB/CBZ/image-page EPUB member reads and standalone prepared-image delivery with complete decodable images, existing integrity/output bounds and variant identity. Cache completed images; unsupported-but-valid import forms use the server or prepared-object representation rather than disappear. RAR/CBR extraction remains at import, not the edge.
-- [ ] Implement correct PDF HEAD/Range/whole-response streaming with intrinsic known lengths where required (`FixedLengthStream` or an equivalently verified runtime contract), validators, single/suffix/open-ended/invalid ranges, `If-Range`/conditional semantics, bounded backpressure and final cleanup. No compulsory PDF disk copy, body fetch for HEAD, per-range SHA scheme or whole-file edge fill. Preserve backend-attested loading policy through metadata; streams do not generate it.
+- [x] Implement correct PDF HEAD/Range/whole-response streaming with intrinsic known lengths where required (`FixedLengthStream` or an equivalently verified runtime contract), validators, single/suffix/open-ended/invalid ranges, `If-Range`/conditional semantics, bounded backpressure and final cleanup. No compulsory PDF disk copy, body fetch for HEAD, per-range SHA scheme or whole-file edge fill. Preserve backend-attested loading policy through metadata; streams do not generate it. Local implementation gates pass; real transport/runtime acceptance remains unchecked below.
 - [ ] Cache immutable content internally with configurable 24-hour freshness and deployment/revision/resource/representation keys, not credentials/signatures. Browser output is private/no-store. Start with built-in request collapsing, no cached authority or distributed lock; expiry/eviction remains a normal miss. Couple read-ahead to the same bounded foreground-navigation intent as the server, not edge hit order or an independent prefetch loop.
 - [ ] Define stable error categories for bounded client fallback before wiring clients: eligible transport/edge-capacity failure versus denial/withdrawal, expired capability, invalid range, invalid/integrity-failed content and cancellation. Only the approved categories may request a fresh server read; no raw provider messages or recursive automatic retry.
 - [ ] Qualify real PDF.js/native stream lifecycle before enabling CF PDF. Retain the existing unexplained post-payload terminal-event findings as open acceptance work. Separately observe upstream bytes/EOF, writer progress, downstream cancellation and client receipt; neither one `complete` boolean nor a nonblank canvas is sufficient. Tests must reject truncation, incorrect ranges/validators and mixed revisions without misclassifying an explained intentional HEAD cancellation.
@@ -744,6 +744,36 @@ remain open.
 - [ ] Choose block size and total fill-byte, memory, concurrency and post-disconnect budgets from matched cold/warm/early-exit workloads, not the prototype's 1 MiB/four-read defaults. Measure internal copy amplification as well as B2 savings; background fill reuse cannot become unbounded work after every client leaves.
 - [ ] Resolve the PDF terminal-event/cancel-close qualification, prove exact conditional and end-of-file behavior, and run actual Web/Mobile/Desktop PDF journeys plus concurrent mixed workloads. Three successful warm samples are not production load or native acceptance.
 - [ ] Record the enablement decision separately. If this gate is incomplete, ship qualified uncached CF PDF streaming with blocks disabled, or retain server PDF delivery if the baseline itself is not qualified. Do not delay the rest of storage or add audio caching to satisfy this optional optimization.
+
+**Uncached PDF implementation checkpoint:** managed directories now advertise an
+exact token-free revision hint. Stable backend GET/HEAD negotiation preserves
+ordinary server bytes, no-body conditional behavior and independently admitted
+fallback. `whole-pdf-v1` binds a bypass-only exact source; Worker commit `bf4b903`
+uses one provider stream, initial/final live authority, `FixedLengthStream` and
+admission retained through teardown. No PDF cache, whole-file hash/buffer or byte
+splicing is introduced. The existing Worker deadline currently covers the whole
+body (10 seconds default, 15 maximum); slow/large full responses are not qualified.
+
+Shared `PdfDeliverySession` and both Web/native-hosted HTML entries retain fresh
+backend authentication, credential-free edge Fetch, account/session cancellation,
+exact Range/validator checks, and per-document finite renewal/fallback. Fallback
+pins that document to the server; terminal or exposed-body errors do not restart.
+The full Worker gate passed 946 tests plus 98 operator tests/typecheck/two dry
+builds. The complete Web/Mobile fast gate passed all 17 tasks with no cache reuse;
+Web build, asset-URL/lint and 122 ordinary browser cases also passed (32 dedicated
+fixture-gated skips). Real PostgreSQL/local/deterministic-S3 PDF integration passed
+within the frozen 556-test backend gate. A separate real local-backend Chromium
+journey also passes: actual picker/import, nonblank first/second canvases, exact
+Range bytes, retained page-two resume, other-account denial and withdrawal. All
+14 provider streams drain; nine browser Range readers reach exact-length EOF,
+and the two intentional full-response probes cancel before consuming bytes.
+Chromium's request event still reports `ERR_ABORTED` even for those completed
+range readers, so request-event status alone is not terminal-byte evidence. The
+test observes native reader calls without replacing bodies and records both
+signals independently. Initial observer/navigation assertion failures are
+preserved; this does not explain the historical cloud terminal-event finding.
+These results are not live CF/B2, native OS or Electron acceptance. Keep default
+server delivery and the PDF-block gate unchanged until those journeys pass.
 
 ### Phase 6 — Database transcripts and remaining durable file domains
 

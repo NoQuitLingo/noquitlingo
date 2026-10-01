@@ -425,7 +425,7 @@ def mint_scope(runtime, resolution, **changes):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("delivery", ["local", "s3", "b2"], indirect=True)
-async def test_resolution_uses_verified_jwt_and_only_b2_whole_covers_are_edge_eligible(
+async def test_resolution_uses_verified_jwt_and_only_b2_covers_and_pdfs_are_edge_eligible(
     delivery,
 ):
     rt = delivery
@@ -437,7 +437,7 @@ async def test_resolution_uses_verified_jwt_and_only_b2_whole_covers_are_edge_el
     for variant in ("cover-thumb", "cover-large", "document"):
         response = await resolve(rt, book, variant, headers=headers)
         result = assert_public_projection(response, rt, book, headers)
-        if rt.backend == "b2" and variant != "document":
+        if rt.backend == "b2":
             assert result["read"]["authorization"] == "capability"
             assert result["read"]["url"] == "https://delivery.example.test/v1/read"
             claims = rt.owner.security.verify(result["read"]["capability"])
@@ -478,15 +478,17 @@ async def test_resolution_uses_verified_jwt_and_only_b2_whole_covers_are_edge_el
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("variant", ["cover-thumb", "document"])
 async def test_authority_matches_server_http_plan_and_signs_exact_receipt_only_after_sql(
     delivery,
+    variant,
 ):
     rt = delivery
     book = await publish_book(rt)
-    result = resolved(await resolve(rt, book))
+    result = resolved(await resolve(rt, book, variant))
     etag = '"' + result["validator"] + '"'
-    payload = book.payloads["cover-thumb"]
-    receipt = book.objects["cover-thumb"].receipt
+    payload = book.payloads[variant]
+    receipt = book.objects[variant].receipt
     # Expected outcomes come from HTTP behavior, not the product's plan helper.
     cases = [
         ("GET", {}, 200, None, None),
@@ -549,8 +551,12 @@ async def test_authority_matches_server_http_plan_and_signs_exact_receipt_only_a
         assert plan["status_code"] == status
         assert plan["object_size"] == len(payload)
         assert plan["object_sha256"] == sha256(payload).hexdigest()
-        assert plan["representation"] == "whole-object-v1"
-        assert plan["cache_mode"] == ("complete-image" if status == 200 else "bypass")
+        assert plan["representation"] == (
+            "whole-pdf-v1" if variant == "document" else "whole-object-v1"
+        )
+        assert plan["cache_mode"] == (
+            "complete-image" if status == 200 and variant != "document" else "bypass"
+        )
         for key, value in plan["headers"].items():
             assert public.headers[key] == value
         assert plan["headers"]["ETag"] == etag
@@ -571,7 +577,9 @@ async def test_authority_matches_server_http_plan_and_signs_exact_receipt_only_a
             assert "content-range" not in public.headers
         else:
             assert plan["headers"]["Content-Length"] == str(len(expected))
-            assert plan["headers"]["Content-Type"] == "image/webp"
+            assert plan["headers"]["Content-Type"] == (
+                "application/pdf" if variant == "document" else "image/webp"
+            )
         if method == "HEAD" or status == 304:
             assert plan["source"] is None
             assert not rt.provider.calls and not rt.provider.signings
@@ -606,12 +614,14 @@ async def test_authority_matches_server_http_plan_and_signs_exact_receipt_only_a
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("variant", ["cover-thumb", "document"])
 async def test_accounts_select_independently_share_cache_identity_and_withdraw_independently(
     delivery,
+    variant,
 ):
     rt = delivery
     book = await publish_book(rt)
-    foreign = await resolve(rt, book, headers=user_headers(rt.users[1]))
+    foreign = await resolve(rt, book, variant, headers=user_headers(rt.users[1]))
     assert foreign.status_code == 404
     async with rt.sessions() as db:
         await activate_content_publication(
@@ -621,8 +631,8 @@ async def test_accounts_select_independently_share_cache_identity_and_withdraw_i
             user_id=str(rt.users[1].id),
         )
         await db.commit()
-    alice = resolved(await resolve(rt, book))
-    bob = resolved(await resolve(rt, book, headers=user_headers(rt.users[1])))
+    alice = resolved(await resolve(rt, book, variant))
+    bob = resolved(await resolve(rt, book, variant, headers=user_headers(rt.users[1])))
     assert alice["read"]["capability"] != bob["read"]["capability"]
     assert alice["validator"] == bob["validator"]
     left = resolved(await authority(rt, alice))
@@ -763,10 +773,11 @@ async def test_pdf_inactive_unit_denies_before_conditional_or_edge_eligibility(
     rt = delivery
     book = await publish_book(rt)
     result = resolved(await resolve(rt, book, "document"))
-    assert result["read"] == result["server"]
-    result["read"] = {**result["read"], "capability": mint_scope(rt, result)}
-    active = await authority(rt, result)
-    assert active.status_code == 410  # Valid PDF scope is still not an edge route.
+    assert result["read"]["authorization"] == "capability"
+    active = await authority(rt, result, method="HEAD")
+    assert active.status_code == 200
+    assert active.json()["representation"] == "whole-pdf-v1"
+    assert active.json()["source"] is None
     async with rt.sessions() as db:
         unit = await db.scalar(
             select(SourceItemUnit).where(SourceItemUnit.source_item_id == book.item_id)
@@ -1323,8 +1334,14 @@ async def test_one_native_pdf_preparation_publishes_the_same_cover_and_document_
         )
         assert response.status_code == 200
         if variant == "document":
-            assert result["read"] == result["server"]
+            assert result["read"]["authorization"] == "capability"
             assert response.content == source.read_bytes()
+            rt.provider.calls.clear()
+            plan = resolved(await authority(rt, result))
+            assert plan["representation"] == "whole-pdf-v1"
+            assert plan["cache_mode"] == "bypass"
+            assert plan["object_sha256"] == sha256(response.content).hexdigest()
+            assert not rt.provider.calls
         else:
             assert result["read"]["authorization"] == "capability"
             with Image.open(BytesIO(response.content)) as image:
