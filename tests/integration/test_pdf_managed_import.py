@@ -25,6 +25,7 @@ from app.services.content.reading.pdf_import import (
     publish_pdf_candidate,
     activate_managed_pdf_index,
 )
+from app.services.content.index.managed_build_policy import current_managed_build_policy
 from app.services.core.managed_storage import StorageError
 from tests.integration.test_content_publications import publications  # noqa: F401
 from tests.integration.test_library_entries import library_database  # noqa: F401
@@ -86,6 +87,11 @@ async def activate(
         )
         await activate_content_publication(
             db, item_id=item_id, publication_id=publication_id, user_id="alice"
+        )
+        item = await db.get(SourceItem, item_id)
+        assert (
+            item.detail_json["managed_build_policy"]
+            == current_managed_build_policy("pdf").fingerprint
         )
         if fail:
             raise RuntimeError("injected commit failure")
@@ -178,7 +184,9 @@ async def test_failed_activation_rolls_back_index_entry_and_byte_references(
         async with publish_scope(publications, source, output, summary) as candidate:
             await activate(sessions, ids[1], candidate, fail=True)
     async with sessions() as db:
-        assert (await db.get(SourceItem, ids[1])).status == "processing"
+        item = await db.get(SourceItem, ids[1])
+        assert item.status == "processing"
+        assert "managed_build_policy" not in item.detail_json
         assert (
             await db.scalar(
                 select(func.count())

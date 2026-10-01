@@ -20,6 +20,7 @@ from app.services.content.core.cover_resource_service import (
     build_local_book_cover_asset_url,
 )
 from app.services.content.core.content_publication_guard import lock_content_publication
+from app.services.content.index.managed_build_policy import record_managed_build_policy
 from app.services.content.index.content_index_repository import (
     cleanup_stale_units,
     update_generation_progress,
@@ -991,6 +992,7 @@ async def activate_managed_epub_index(
         epub_parse_quality_status=candidate.parse_quality_status,
         epub_parse_report=candidate.parse_report,
     )
+    record_managed_build_policy(item, kind="epub")
     await db.flush()
 
 

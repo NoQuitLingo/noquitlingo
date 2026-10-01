@@ -30,6 +30,7 @@ from app.services.content.core.content_publications import (
     resolve_content_resource,
     withdraw_content_entry,
 )
+from app.services.content.index.managed_build_policy import current_managed_build_policy
 from app.services.core.managed_storage import StorageError
 from app.services.core.storage_materialization import DiskBudget
 from app.services.core.storage_workspace import StorageWorkspaces
@@ -152,6 +153,11 @@ async def activate(
         )
         await activate_content_publication(
             db, item_id=item_id, publication_id=publication_id, user_id=user
+        )
+        item = await db.get(SourceItem, item_id)
+        assert (
+            item.detail_json["managed_build_policy"]
+            == current_managed_build_policy("audiobook").fingerprint
         )
         if fail:
             raise RuntimeError("injected activation failure")

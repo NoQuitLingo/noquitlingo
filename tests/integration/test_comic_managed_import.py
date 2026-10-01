@@ -25,6 +25,7 @@ from app.services.content.core.content_publications import (
     withdraw_content_entry,
 )
 from app.services.content.core.zip_members import iter_zip_member_bytes
+from app.services.content.index.managed_build_policy import current_managed_build_policy
 from app.services.content_providers.comic.archive_tool import (
     ArchiveToolConfig,
     resolve_archive_tool,
@@ -113,6 +114,11 @@ async def activate(
         )
         await activate_content_publication(
             db, item_id=item_id, publication_id=publication_id, user_id=user
+        )
+        item = await db.get(SourceItem, item_id)
+        assert (
+            item.detail_json["managed_build_policy"]
+            == current_managed_build_policy("comic").fingerprint
         )
         if fail:
             raise RuntimeError("injected activation failure")

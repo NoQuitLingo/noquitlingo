@@ -45,6 +45,8 @@ from app.services.content_providers.epub.package_reader import (
 )
 from app.services.core.managed_storage import fingerprint
 
+# Bump for changed managed resource/packing recipes, independently of parser IDs.
+EPUB_IMPORT_BUILD_VERSION = 1
 PACK_NAME = "canonical.json.gz"
 MAP_NAME = "canonical.map.json"
 RESOURCE_NAME = "resources.json"

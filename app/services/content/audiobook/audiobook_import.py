@@ -44,6 +44,7 @@ from app.services.content.core.content_publications import ContentPublicationErr
 from app.services.content.core.file_preparation import prepare_content_files
 from app.services.content.core.library_entries import lock_imported_item
 from app.services.content.index.content_index_repository import upsert_source_item_unit
+from app.services.content.index.managed_build_policy import record_managed_build_policy
 from app.services.content.upload.audiobook_validation import ValidatedAudiobookPackage
 from app.services.content_providers.audiobook_provider import (
     build_audiobook_capabilities,
@@ -443,4 +444,5 @@ async def activate_managed_audiobook_index(
     item.size_bytes = manifest.accepted_size_bytes
     item.status = "active"
     item.updated_at = utc_now()
+    record_managed_build_policy(item, kind="audiobook")
     await db.flush()

@@ -906,6 +906,16 @@ restored-production-backup qualification remain required before a complete cutov
 
 ### Phase 7 — Targeted scheduling, removal, and cleanup
 
+**Managed build eligibility prerequisite implemented:** all four native activation
+owners record an independent version-policy digest; converted EPUBs also record
+the converter version. Bounded SQL-only candidate discovery selects active,
+included publications whose recorded policy is stale, without scanning paths or
+hydrating units. Unrecorded historical policies are not automatic rebuild work.
+One six-module SQLite/PostgreSQL and local/deterministic-S3 gate passed 204 tests,
+including 90 real-PostgreSQL cases (two expected SQLite row-lock skips). This does
+not yet connect scheduling, claim/activation fencing, same-failure suppression,
+or remove implicit scans; those checkboxes remain open.
+
 **Received-upload startup recovery connected:** before opening upload admission,
 `ContentRuntime.recover()` releases abandoned known upload-component holds,
 keyset-pages pending/failed byte journals, and only then resumes durable domain

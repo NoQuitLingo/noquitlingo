@@ -39,6 +39,7 @@ from app.services.content.core.file_preparation import prepare_content_files
 from app.services.content.core.library_entries import lock_imported_item
 from app.services.content.core.zip_members import ZipMemberArchive, ZipMemberLimits
 from app.services.content.index.content_index_repository import upsert_source_item_unit
+from app.services.content.index.managed_build_policy import record_managed_build_policy
 from app.services.content_providers.comic.archive_reader import (
     ComicArchiveError,
     _normalize_entry_name,
@@ -605,4 +606,5 @@ async def activate_managed_comic_index(
     item.status = "active"
     item.size_bytes = metadata.source_size
     item.updated_at = utc_now()
+    record_managed_build_policy(item, kind="comic")
     await db.flush()

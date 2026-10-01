@@ -594,6 +594,23 @@ attempt rather than journal reset. See [the image playbook](context-aware-image-
 for bounds, recovery semantics and commands. Schema alone is not byte conversion;
 production-backup, live-provider and native/Desktop qualification remain required.
 
+### Recorded managed build eligibility
+
+Successful EPUB/PDF/Comic/Audiobook activation records a small version-policy digest
+in the existing item metadata. `index/managed_build_policy.py` owns that digest;
+it is distinct from source identity and output-dependent build fingerprints.
+Converted EPUBs additionally record the converter version, so a parser-only
+upgrade can retain the exact converted render. Unrelated versions do not trigger
+work in another domain.
+
+`index/managed_build_candidates.py` supplies bounded SQL-only keyset discovery of
+recorded stale policies on active, included managed publications. It hydrates no
+unit bodies, consults no local paths and schedules each shared item only once.
+Unrecorded historical rows require explicit classification/migration, not a cold
+startup reparse. These candidates are not admission or activation permission.
+The App-owned claim/rebuild/failure-suppression and scan-retirement integration is
+still pending; this prerequisite alone does not change startup or Refresh.
+
 ### App-owned startup recovery and collection
 
 After database/schema readiness, `ContentRuntime.recover()` runs once before
