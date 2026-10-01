@@ -146,8 +146,10 @@ def build_pdf_import_candidate(
 def load_pdf_import_candidate(
     output_dir: Path, summary: PdfImportSummary
 ) -> PdfDeliveryManifest:
+    if not 0 < summary.manifest_size <= PDF_MANIFEST_MAX_BYTES:
+        raise PdfImportError()
     with (output_dir / PDF_MANIFEST_NAME).open("rb") as source:
-        encoded = source.read(PDF_MANIFEST_MAX_BYTES + 1)
+        encoded = source.read(summary.manifest_size + 1)
     if (
         len(encoded) > PDF_MANIFEST_MAX_BYTES
         or len(encoded) != summary.manifest_size

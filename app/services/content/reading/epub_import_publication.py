@@ -83,10 +83,15 @@ class PublishedEpubCandidate:
 
 
 def _read_metadata(path, maximum):
-    with path.open("rb") as source:
-        value = source.read(maximum + 1)
-    if len(value) > maximum:
+    size = path.stat().st_size
+    if size > maximum:
         raise EpubImportError("content.candidate_metadata_limit")
+    with path.open("rb") as source:
+        # The caller admits measured metadata. Do not allocate the entire format
+        # ceiling (64 MiB for index controls) for a tiny candidate.
+        value = source.read(size + 1)
+    if len(value) != size:
+        raise EpubImportError("content.source_changed")
     return value
 
 

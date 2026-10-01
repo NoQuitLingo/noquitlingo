@@ -1,15 +1,15 @@
-"""Offline, explicit retained-EPUB relocation; never discovery or reindexing.
+"""Offline, explicit retained-book relocation; never discovery or reindexing.
 
 The private journal binds reviewed SQL/input/target identities. Existing managed
 object intents own provider recovery; only exact operations from this run may be
 reconciled. A failed run is terminal. Original files and learning are read-only.
-Other book formats and schema/runtime rollback need their own reviewed adapters.
+EPUB/PDF are supported; other domains and schema rollback need reviewed adapters.
 """
 
 from __future__ import annotations
 
 import asyncio
-from contextlib import ExitStack
+from contextlib import ExitStack, asynccontextmanager
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import datetime
@@ -57,6 +57,12 @@ from app.services.content.reading.epub_import_builder import (
     MAX_RESOURCE_BYTES,
 )
 from app.services.content.reading.epub_relocation import build_epub_relocation_candidate
+from app.services.content.reading.pdf_import import (
+    PDF_MANIFEST_NAME,
+    PDF_MANIFEST_MAX_BYTES,
+    build_pdf_import_candidate,
+    publish_pdf_candidate,
+)
 from app.services.content.upload.bulk_import import input_path
 from app.services.content.upload.reading_preparation import READING_PREPARATION_BYTES
 from app.services.core.managed_storage import FileIdentity, ObjectReceipt, fingerprint
@@ -80,11 +86,20 @@ class BookMigrationError(ValueError):
 
 class RetainedBook(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    kind: Literal["epub"]
+    kind: Literal["epub", "pdf"]
     item_id: int = Field(gt=0)
     original: str = Field(min_length=1, max_length=4096)
-    render: str = Field(min_length=1, max_length=4096)
-    canonical: str = Field(min_length=1, max_length=4096)
+    render: str | None = Field(default=None, min_length=1, max_length=4096)
+    canonical: str | None = Field(default=None, min_length=1, max_length=4096)
+
+    @model_validator(mode="after")
+    def inputs(self) -> Self:
+        if self.kind == "epub":
+            if self.render is None or self.canonical is None:
+                raise ValueError("retained render and canonical required")
+        elif self.render is not None or self.canonical is not None:
+            raise ValueError("PDF has one original only")
+        return self
 
 
 class BookMigrationManifest(BaseModel):
@@ -133,7 +148,10 @@ def _root(path: Path) -> Path:
 def _inputs(root: Path, item: RetainedBook) -> dict:
     root = _root(root)
     result = {}
-    for role in ("original", "render", "canonical"):
+    roles = (
+        ("original", "render", "canonical") if item.kind == "epub" else ("original",)
+    )
+    for role in roles:
         path = input_path(root, getattr(item, role))
         before = path.stat()
         if before.st_nlink != 1:
@@ -151,13 +169,18 @@ def _inputs(root: Path, item: RetainedBook) -> dict:
     return result
 
 
-def _metadata_charge(output: Path) -> int:
+def _metadata_charge(output: Path, kind: str) -> int:
     measured = 0
-    for name, maximum in (
-        (INDEX_NAME, MAX_INDEX_BYTES),
-        (MAP_NAME, MAX_RESOURCE_BYTES),
-        (RESOURCE_NAME, MAX_RESOURCE_BYTES),
-    ):
+    names = (
+        (
+            (INDEX_NAME, MAX_INDEX_BYTES),
+            (MAP_NAME, MAX_RESOURCE_BYTES),
+            (RESOURCE_NAME, MAX_RESOURCE_BYTES),
+        )
+        if kind == "epub"
+        else ((PDF_MANIFEST_NAME, PDF_MANIFEST_MAX_BYTES),)
+    )
+    for name, maximum in names:
         size = (output / name).stat().st_size
         if not 0 < size <= maximum:
             raise BookMigrationError("invalid_candidate")
@@ -189,7 +212,7 @@ def _decoded(rows, key):
     ]
 
 
-def _shape(before, inputs):
+def _shape(before, inputs, kind):
     item = _decoded(before["item"], "item")[0]
     source = _decoded(before["source"], "source")[0]
     detail = item["detail_json"] or {}
@@ -199,10 +222,11 @@ def _shape(before, inputs):
         or source["status"] != "active"
         or item["item_type"] != "book"
         or item["status"] not in {"active", "inactive"}
-        or detail.get("source_format") not in {"epub", "mobi", "azw", "azw3"}
+        or detail.get("source_format")
+        not in ({"epub", "mobi", "azw", "azw3"} if kind == "epub" else {"pdf"})
         or detail.get("storage_mode") == "managed"
         or not detail.get("local_book_id")
-        or not item["active_epub_artifact_key"]
+        or (kind == "epub" and not item["active_epub_artifact_key"])
         or item["checksum"] != "sha256:" + inputs["original"]["sha256"]
     ):
         raise BookMigrationError("unsupported_inventory")
@@ -216,11 +240,30 @@ def _shape(before, inputs):
             if key not in {"id", "source_item_id", "created_at", "updated_at"}
         }
         for row in units
-        if (row["detail_json"] or {}).get("artifact_key")
-        == item["active_epub_artifact_key"]
+        if row["source_type"] == kind
+        and (row["detail_json"] or {}).get(
+            "artifact_key" if kind == "epub" else "document_revision"
+        )
+        == (item["active_epub_artifact_key"] if kind == "epub" else item["checksum"])
         and (row["status"] == "active" or item["status"] == "inactive")
     ]
-    filename = detail.get("epub_filename") or detail.get("filename")
+    if kind == "pdf" and (
+        detail.get("index_status") != "indexed"
+        or detail.get("indexed_pdf_item_id") != item["item_id"]
+        or detail.get("indexed_pdf_revision") != item["checksum"]
+        or len(entries) != 1
+        or entries[0]["unit_index"] != 0
+        or entries[0]["source_id"] != f"pdf:{item['item_id']}:0"
+        or entries[0]["progress_unit"] != "page"
+        or type(entries[0]["progress_total"]) is not int
+        or entries[0]["progress_total"] <= 0
+        or entries[0]["detail_json"].get("page_count") != entries[0]["progress_total"]
+        or detail.get("page_count") != entries[0]["progress_total"]
+    ):
+        raise BookMigrationError("unsupported_inventory")
+    filename = (detail.get("epub_filename") if kind == "epub" else None) or detail.get(
+        "filename"
+    )
     if not entries or not isinstance(filename, str) or not filename:
         raise BookMigrationError("unsupported_inventory")
     return item, entries, filename
@@ -361,7 +404,7 @@ class BookMigration:
                         .limit(1)
                     ):
                         raise BookMigrationError("already_managed")
-                _shape(before, inputs)
+                _shape(before, inputs, selected.kind)
                 record = {"before": before, "inputs": inputs, "phase": "reviewed"}
                 # Validate explicit owner choice without reviving a removed entry.
                 _expected_after(record, manifest.owner_id, state["instant"])
@@ -547,54 +590,15 @@ class BookMigration:
         if self.files.workspaces is None:
             raise BookMigrationError("workspace_required")
         try:
-            await self._reconcile(operation)
-            item, entries, filename = _shape(row["before"], row["inputs"])
+            await self._reconcile(operation, selected.kind)
             root = Path(state["root"])
-            original = await self.files.work.run(input_path, root, selected.original)
-            render = await self.files.work.run(input_path, root, selected.render)
-            canonical = await self.files.work.run(input_path, root, selected.canonical)
             row["phase"] = "preparing"
             await self._journal_call(journal, "write", state)
             async with self.files.workspaces.acquire(
                 READING_PREPARATION_BYTES
             ) as workspace:
-                output = workspace.root / "candidate"
-                await run_in_fresh_process(
-                    partial(
-                        build_epub_relocation_candidate,
-                        artifact_key=item["active_epub_artifact_key"],
-                        filename=filename,
-                        entries=tuple(entries),
-                        parse_quality_status=(item["detail_json"] or {}).get(
-                            "parse_quality_status"
-                        ),
-                        parse_report=(item["detail_json"] or {}).get("parse_report")
-                        or {},
-                    ),
-                    canonical,
-                    render,
-                    output,
-                    workspace=workspace,
-                    timeout_seconds=600,
-                    max_rss_bytes=1024 * 1024 * 1024,
-                )
-                charge = await self.files.work.run(_metadata_charge, output)
-                memory.enter_context(self.files.read_cache.reserve(charge))
-                media = {
-                    "epub": "application/epub+zip",
-                    "mobi": "application/x-mobipocket-ebook",
-                    "azw": "application/vnd.amazon.ebook",
-                    "azw3": "application/vnd.amazon.ebook",
-                }[item["detail_json"]["source_format"]]
-                async with publish_epub_candidate(
-                    self.files,
-                    self.sessions,
-                    operation_key=operation,
-                    original_path=original,
-                    original_identity=FileIdentity(**row["inputs"]["original"]),
-                    original_media_type=media,
-                    render_path=render,
-                    output_dir=output,
+                async with self._candidate(
+                    root, selected, row, operation, workspace, memory
                 ) as candidate:
                     if (
                         await self.files.work.run(_inputs, root, selected)
@@ -620,8 +624,86 @@ class BookMigration:
                 await self._journal_call(journal, "write", state)
             raise
 
-    async def _reconcile(self, operation):
-        prefix = f"epub-import:{operation}:"
+    @asynccontextmanager
+    async def _candidate(self, root, selected, row, operation, workspace, memory):
+        item, entries, filename = _shape(row["before"], row["inputs"], selected.kind)
+        original = await self.files.work.run(input_path, root, selected.original)
+        output = workspace.root / "candidate"
+        if selected.kind == "epub":
+            render = await self.files.work.run(input_path, root, selected.render)
+            canonical = await self.files.work.run(input_path, root, selected.canonical)
+            await run_in_fresh_process(
+                partial(
+                    build_epub_relocation_candidate,
+                    artifact_key=item["active_epub_artifact_key"],
+                    filename=filename,
+                    entries=tuple(entries),
+                    parse_quality_status=(item["detail_json"] or {}).get(
+                        "parse_quality_status"
+                    ),
+                    parse_report=(item["detail_json"] or {}).get("parse_report") or {},
+                ),
+                canonical,
+                render,
+                output,
+                workspace=workspace,
+                timeout_seconds=600,
+                max_rss_bytes=1024 * 1024 * 1024,
+            )
+            media = {
+                "epub": "application/epub+zip",
+                "mobi": "application/x-mobipocket-ebook",
+                "azw": "application/vnd.amazon.ebook",
+                "azw3": "application/vnd.amazon.ebook",
+            }[item["detail_json"]["source_format"]]
+            scope = publish_epub_candidate(
+                self.files,
+                self.sessions,
+                operation_key=operation,
+                original_path=original,
+                original_identity=FileIdentity(**row["inputs"]["original"]),
+                original_media_type=media,
+                render_path=render,
+                output_dir=output,
+            )
+        else:
+            summary = await run_in_fresh_process(
+                partial(
+                    build_pdf_import_candidate,
+                    item_id=item["item_id"],
+                    filename=filename,
+                    title=entries[0]["title"],
+                ),
+                original,
+                output,
+                workspace=workspace,
+                timeout_seconds=600,
+                max_rss_bytes=1024 * 1024 * 1024,
+            )
+            if (
+                summary.revision != item["checksum"]
+                or summary.page_count != entries[0]["progress_total"]
+            ):
+                raise BookMigrationError("page_identity_changed")
+            scope = publish_pdf_candidate(
+                self.files,
+                self.sessions,
+                operation_key=operation,
+                source=original,
+                output_dir=output,
+                summary=summary,
+            )
+        charge = await self.files.work.run(_metadata_charge, output, selected.kind)
+        memory.enter_context(self.files.read_cache.reserve(charge))
+        async with scope as candidate:
+            if {(unit.source_id, unit.unit_index) for unit in candidate.spec.units} != {
+                (entry["source_id"], entry["unit_index"]) for entry in entries
+            }:
+                raise BookMigrationError("unit_identity_changed")
+            yield candidate
+
+    async def _reconcile(self, operation, kind):
+        prefix = f"{kind}-import:{operation}:"
         async with open_async_session(self.sessions) as db:
             rows = list(
                 await db.execute(
@@ -637,7 +719,7 @@ class BookMigration:
         for object_id in sorted({oid for oid, status in rows if status == "pending"}):
             await self.files.reconcile(object_id)
 
-    async def _abandon(self, operation):
+    async def _abandon(self, operation, kind):
         async with self.sessions() as db:
             if db.get_bind().dialect.name == "sqlite":
                 await begin_sqlite_write(db)
@@ -646,7 +728,7 @@ class BookMigration:
                     select(ManagedObjectPublication.operation_key)
                     .where(
                         ManagedObjectPublication.operation_key.startswith(
-                            f"epub-import:{operation}:"
+                            f"{kind}-import:{operation}:"
                         ),
                     )
                     .order_by(
@@ -760,7 +842,7 @@ class BookMigration:
         if publication is None:
             if current != _digest(row["before"]):
                 raise BookMigrationError("database_changed")
-            await self._abandon(operation)
+            await self._abandon(operation, selected.kind)
             row["phase"] = "rolled_back"
             await self._journal_call(journal, "write", state)
             return

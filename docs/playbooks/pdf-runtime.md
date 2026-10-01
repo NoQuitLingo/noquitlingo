@@ -293,6 +293,34 @@ qualification, CF and live providers remain gates in the
 [managed-storage plan](../plans/2026-09-27-s3-product-storage-implementation.md).
 These synthetic HTTP tests are not native or live-provider acceptance.
 
+## Offline Retained PDF Relocation
+
+`scripts/migrate_retained_books.py` accepts an explicitly reviewed PDF entry in
+its version-1 inventory:
+
+```json
+{ "kind": "pdf", "item_id": 42, "original": "originals/retained.pdf" }
+```
+
+Use the same explicit account, approved source root, stopped-App assertion,
+private dry-run journal, fingerprint, resume and rollback commands as
+[retained EPUB relocation](content-protocol-epub.md#offline-retained-epub-relocation).
+The original is the only PDF input; EPUB render/canonical paths are invalid here.
+The preflight requires an already indexed exact revision and a matching single
+page unit. In the admitted native worker, PDFium inspects the selected original,
+checks its page count against that existing unit and prepares the bounded
+managed directory, real page-tree attestation and optional covers. It does not
+invoke index activation or rewrite old unit-model versions, titles, timestamps,
+page/annotation/learning identities, inactive history or the original file.
+No per-page raster set or second retained PDF is created.
+
+Only complete verified receipts and unchanged reviewed SQL/input controls allow
+physical-reference activation. An inactive item remains inactive with a prepared
+publication and no new access grant. A completed cutover whose final journal
+write was lost resumes its exact receipts without another native inspection or
+PUT. Fenced rollback restores this run's physical mode/grant only. This is not a
+schema downgrade, latest-backup rehearsal, or live-provider qualification.
+
 ## Optional Uncached PDF Delivery
 
 A managed manifest may include `document_delivery_url`: a canonical token-free

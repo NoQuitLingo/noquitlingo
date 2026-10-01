@@ -73,7 +73,7 @@ def test_bad_arguments_never_echo_private_paths(values, capsys):
     assert capsys.readouterr().err == "book_migration.invalid_arguments\n"
 
 
-def test_manifest_refuses_duplicate_items_and_unimplemented_domains():
+def test_manifest_refuses_duplicate_items_and_wrong_domain_inputs():
     item = {
         "kind": "epub",
         "item_id": 1,
@@ -81,7 +81,12 @@ def test_manifest_refuses_duplicate_items_and_unimplemented_domains():
         "render": "original.epub",
         "canonical": "old.json.gz",
     }
-    for items in ([item, item], [{**item, "kind": "pdf"}], [{**item, "item_id": True}]):
+    for items in (
+        [item, item],
+        [{**item, "kind": "pdf"}],
+        [{**item, "kind": "comic"}],
+        [{**item, "item_id": True}],
+    ):
         with pytest.raises(ValidationError):
             BookMigrationManifest.model_validate(
                 {"version": 1, "owner_id": 1, "items": items}

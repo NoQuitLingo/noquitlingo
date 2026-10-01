@@ -1,4 +1,4 @@
-"""Offline retained-EPUB relocation, dry-run first. Never delete original files.
+"""Offline retained EPUB/PDF relocation, dry-run first. Never delete originals.
 
 Dry-run requires --manifest, --source-root and a NEW --journal directory. Review
 its private state.json and public fingerprint. Apply/resume uses that same journal
@@ -7,7 +7,8 @@ reverses only this run's physical cutover/grants under exact unchanged-row fence
 it does not downgrade the schema/runtime or replace a coordinated backup restore.
 Inactive items retain complete prepared publications without changing their status.
 Failures are terminal: explicitly roll back/review a new journal, never reset one.
-Only retained EPUB/converted-EPUB inputs are implemented. No scans or re-parsing.
+EPUB/converted-EPUB retains its canonical; PDF retains exact original/page identity.
+No scans, reindexing or EPUB re-parsing. Comic/Audiobook are not implemented.
 """
 
 from __future__ import annotations

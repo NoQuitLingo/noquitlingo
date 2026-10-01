@@ -112,8 +112,9 @@ Callers should not access private EPUB internals outside the provider:
   creates a private, locked, durable journal on dry-run. Apply/resume binds that
   journal's fingerprint to the explicit account, original/render/canonical bytes,
   current SQL rows and configured storage target. It never scans, reparses,
-  reconverts, rewrites index/learning rows or removes original files. Other book
-  domains are rejected, not silently skipped. See the operator procedure below.
+  reconverts, rewrites index/learning rows or removes original files. The same
+  journal also accepts exact original-only PDF inputs; Comic/Audiobook remain
+  rejected, not silently skipped. See the operator procedure below.
 - `reading/epub_import_builder.py` builds a targeted candidate from one accepted
   render input, not a provider/discovery cache. The canonical parser runs once;
   fresh-worker IPC returns only artifact identity/count. Chapter/rich bodies stay
@@ -535,7 +536,10 @@ backup first; follow the [migration plan](../plans/2026-09-27-s3-product-storage
 Prepare an explicit JSON manifest; paths are relative to the approved source
 root and may not traverse links. `item_id` is the existing numeric SourceItem
 primary key, not an artifact key. `owner_id` must name an active account; it has
-no default. The exact retained canonical and converted render are required.
+no default. EPUB requires the exact retained canonical and converted render.
+The same inventory can include PDF entries with only `kind`, `item_id`, and
+`original`; see [PDF relocation](pdf-runtime.md#offline-retained-pdf-relocation).
+Do not add EPUB-only `render`/`canonical` inputs to a PDF entry.
 
 ```json
 {
@@ -587,7 +591,7 @@ release rollback still requires the rehearsed database/runtime/files combination
 
 Preparation uses the existing shared workspace/RSS and metadata admission bounds.
 Capacity refusal is not permission to reparse a different book or drop metadata.
-PDF/Comic/Audiobook relocation, arbitrary oversized metadata, production backup
+Comic/Audiobook relocation, arbitrary oversized metadata, production backup
 rehearsal and live-provider acceptance remain separate gates.
 
 ## EPUB Contract
