@@ -1090,6 +1090,26 @@ remains separate from these focused gates.
 
 ### Phase 9 — Migration tooling and release qualification
 
+**Restored-backup schema admission:** the observed `d1a4b7c9e203` database has
+an older asset-backed transcript schema than a fresh database built from the
+same revision's current source. The complete restored-backup upgrade exposed
+this at `0ac3d6e8b192`; isolated synthetic source-only fixtures had not represented
+that historical shape. The unreleased normalized conversion now recognizes the
+known empty legacy table, locks/proves emptiness, and changes only its schema.
+It retains audio-asset/source evidence, rejects populated or hybrid history before
+DDL, and never substitutes an audio-byte hash for publisher-source identity.
+See [the migration boundary](../playbooks/database-management.md#historical-rss-audiobook-schema).
+The five-module SQLite/PostgreSQL qualification passes all 25 cases, including
+nonempty-history refusal and transactional rollback. The complete 14-revision
+upgrade from the current verified backup to `5fb8c1d3a6e7` also passes: every
+original persisted row/value and sequence is preserved, the only retired columns
+belong to the proven-empty historical table, expected private-entry conversion
+matches, and a second backup restore reproduces the baseline. Instrumentation
+views are not persisted-row invariants. No production schema, service, or content
+was changed; backup creation disabled retention deletion for that invocation.
+This is schema/recovery evidence, not ownership adoption, coordinated file
+relocation, cross-client acceptance, or production rollout.
+
 **Exact retained-EPUB preparation prerequisite:** `reading/epub_relocation.py`
 reuses the existing candidate/publisher formats. It verifies and repacks the exact
 retained canonical envelope, including rich documents and old build/schema/unit

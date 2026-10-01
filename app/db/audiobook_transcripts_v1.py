@@ -77,8 +77,92 @@ def _selection_table(metadata):
     )
 
 
+def _upgrade_empty_asset_backed_publications(connection):
+    """Admit the earlier deployed d1 schema without guessing revision semantics.
+
+    That d1 variant used a downloaded-byte hash as ``media_revision`` and an
+    audio-asset FK. The later source-only variant used publisher-source identity
+    instead. They are NOT interchangeable for an existing publication. The
+    unreleased normalized migration can repair the observed empty table; populated
+    legacy history requires an explicitly reviewed conversion, never a rename.
+    Retained audio-asset/source tables and their rows remain untouched.
+    """
+    inspector = sa.inspect(connection)
+    columns = {column["name"] for column in inspector.get_columns(_PUBLICATIONS)}
+    legacy = {"audio_asset_id", "media_revision"}
+    if "source_revision" in columns and not columns.intersection(legacy):
+        return
+    expected = {
+        "id",
+        "book_id",
+        "track_id",
+        "transcript_revision",
+        "language",
+        "storage_key",
+        "segment_count",
+        "created_at",
+        "updated_at",
+        *legacy,
+    }
+    if columns != expected:
+        raise RuntimeError("Unsupported historical audiobook transcript schema")
+    if connection.dialect.name == "postgresql":
+        # Keep the emptiness proof valid through DDL even if an operator failed
+        # to stop a concurrent writer. SQLite already holds its schema owner.
+        connection.execute(
+            sa.text(f"LOCK TABLE {_PUBLICATIONS} IN ACCESS EXCLUSIVE MODE")
+        )
+    if connection.scalar(sa.text(f"SELECT count(*) FROM {_PUBLICATIONS}")):
+        raise RuntimeError(
+            "Asset-backed audiobook transcripts require reviewed history conversion"
+        )
+    foreign_keys = inspector.get_foreign_keys(_PUBLICATIONS)
+    unique = {
+        row["name"]: row["column_names"]
+        for row in inspector.get_unique_constraints(_PUBLICATIONS)
+    }
+    indexes = {row["name"]: row for row in inspector.get_indexes(_PUBLICATIONS)}
+    revision_index = "uq_audiobook_prepared_transcripts_revision"
+    asset_unique = "uq_audiobook_prepared_transcripts_asset_language"
+    if (
+        len(foreign_keys) != 1
+        or foreign_keys[0]["constrained_columns"] != ["audio_asset_id"]
+        or foreign_keys[0]["referred_table"] != "audiobook_audio_assets"
+        or foreign_keys[0]["referred_columns"] != ["id"]
+        or unique.get(asset_unique) != ["audio_asset_id", "language"]
+        or indexes.get(revision_index, {}).get("column_names")
+        != ["book_id", "track_id", "media_revision", "transcript_revision"]
+        or not indexes.get(revision_index, {}).get("unique")
+    ):
+        raise RuntimeError("Unsupported historical audiobook transcript constraints")
+    op = Operations(MigrationContext.configure(connection))
+    naming = {"fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s"}
+    with op.batch_alter_table(_PUBLICATIONS, naming_convention=naming) as batch:
+        batch.drop_index(revision_index)
+        batch.drop_constraint(asset_unique, type_="unique")
+        batch.drop_constraint(
+            foreign_keys[0]["name"]
+            or "fk_audiobook_prepared_transcripts_audio_asset_id_audiobook_audio_assets",
+            type_="foreignkey",
+        )
+        batch.drop_column("audio_asset_id")
+        batch.alter_column(
+            "media_revision",
+            new_column_name="source_revision",
+            existing_type=sa.String(64),
+            existing_nullable=False,
+        )
+    op.create_index(
+        revision_index,
+        _PUBLICATIONS,
+        ["book_id", "track_id", "source_revision", "language", "transcript_revision"],
+        unique=True,
+    )
+
+
 def upgrade_audiobook_transcripts_v1(connection):
     _require_schema_owner(connection)
+    _upgrade_empty_asset_backed_publications(connection)
     metadata = sa.MetaData()
     _document_table(metadata).create(connection, checkfirst=True)
     inspector = sa.inspect(connection)

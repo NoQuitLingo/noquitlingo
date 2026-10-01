@@ -80,6 +80,28 @@ not change the old upload pipeline. A structural downgrade refuses populated
 operation identities rather than losing the ownership of staged or published
 work; recover coordinated data from the verified backup instead.
 
+## Historical RSS Audiobook Schema
+
+Revision `d1a4b7c9e203` was historically published with two different transcript
+schemas. The revision stamp alone is insufficient: the earlier table has an
+`audio_asset_id` foreign key and `media_revision`; the later table has
+`source_revision`. The former is a downloaded-audio byte hash, whereas the latter
+is publisher-source identity. Never rename or copy populated values between them.
+
+The unreleased `0ac3d6e8b192` / Desktop revision 18 conversion recognizes the
+known asset-backed shape and repairs it **only when the publication table is
+empty**. PostgreSQL takes an exclusive table lock before proving emptiness;
+SQLite uses its existing exclusive schema owner. The conversion removes obsolete
+publication constraints, replaces the revision index, then creates the normalized
+substrate. Retained audio-asset/source tables and their rows remain untouched.
+A populated historical table or an unknown hybrid shape refuses before DDL and
+requires separately reviewed history conversion. No file is read or deleted.
+
+Normalized downgrade returns to the source-only schema, not the earlier
+asset-backed runtime. Restoring that runtime requires the coordinated backup;
+do not edit/stamp the deployed `d1a4b7c9e203` migration or infer compatibility from
+a fresh database created by its current source file.
+
 ## Managed Avatar Link
 
 `3df6a9b1e4c5` / Desktop revision 21 adds nullable

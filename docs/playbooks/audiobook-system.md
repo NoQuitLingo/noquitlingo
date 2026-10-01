@@ -425,6 +425,13 @@ boundaries. No runtime reader invokes them as automatic repair.
 
 ### Offline historical transcript conversion
 
+First verify the [historical RSS schema shape](database-management.md#historical-rss-audiobook-schema).
+The old asset-backed `d1a4b7c9e203` variant is not the source-only publication
+contract below. Its audio-byte revision and stat-derived subtitle revision cannot
+be treated as source identity and subtitle-file SHA-256. Empty tables have a
+schema-only admission path; populated asset-backed history requires a separately
+reviewed conversion and is deliberately refused rather than guessed.
+
 `scripts/migrate_retained_transcripts.py` converts only explicitly reviewed
 path-only `AudiobookPreparedTranscript` rows. Stop the App and other migration
 commands first. It neither discovers files nor chooses the newest/default text,
