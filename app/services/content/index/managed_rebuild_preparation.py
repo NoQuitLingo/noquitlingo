@@ -13,7 +13,7 @@ import os
 import subprocess
 
 from app.services.content.audiobook import audiobook_import as audio
-from app.services.content.audiobook.delivery_manifest import AudiobookDeliveryManifest
+from app.services.content.audiobook.delivery_manifest import decode_delivery_manifest
 from app.services.content.audiobook.managed_audiobook_read import (
     directory_memory_charge,
 )
@@ -215,7 +215,7 @@ def _load_audio(path, directory, source, resources):
         or hashlib.sha256(encoded).hexdigest() != directory.object_sha256
     ):
         raise StorageError("storage.integrity_failed")
-    manifest = AudiobookDeliveryManifest.model_validate_json(encoded)
+    manifest = decode_delivery_manifest(encoded)
     if (manifest.book_id, manifest.fingerprint) != (
         source.item_key,
         directory.revision,
@@ -225,6 +225,7 @@ def _load_audio(path, directory, source, resources):
         role = {
             "audio": "audio",
             "subtitle": "subtitle",
+            "generated_subtitle": "subtitle",
             "cover": "cover",
             "metadata": "source",
         }[component.kind]
@@ -257,9 +258,7 @@ def _write_audio(manifest, output):
     # titles, recording IDs and clipping. Only the import recipe is refreshed.
     current = manifest.model_copy(
         update={
-            "build_fingerprint": audio.audiobook_import_build_fingerprint(
-                manifest.fingerprint
-            )
+            "build_fingerprint": audio.audiobook_delivery_build_fingerprint(manifest)
         }
     )
     encoded = canonical_json_bytes(current.model_dump(mode="json"))

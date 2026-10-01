@@ -95,11 +95,28 @@ def test_manifest_refuses_duplicate_items_and_wrong_domain_inputs():
             }
         ],
         [{**item, "item_id": True}],
+        [{"kind": "audiobook", "item_id": 1}],
+        [{**item, "kind": "audiobook", "audio_map": "reviewed.json"}],
+        [{**item, "audio_map": "reviewed.json"}],
     ):
         with pytest.raises(ValidationError):
             BookMigrationManifest.model_validate(
                 {"version": 1, "owner_id": 1, "items": items}
             )
+
+
+def test_audiobook_manifest_requires_only_the_reviewed_component_map():
+    manifest = BookMigrationManifest.model_validate(
+        {
+            "version": 1,
+            "owner_id": 1,
+            "items": [
+                {"kind": "audiobook", "item_id": 1, "audio_map": "reviewed.json"}
+            ],
+        }
+    )
+    assert manifest.items[0].audio_map == "reviewed.json"
+    assert manifest.items[0].original is None
 
 
 def test_unknown_failure_does_not_render_database_or_provider_message(

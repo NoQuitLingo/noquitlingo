@@ -7,7 +7,13 @@ domain intake/readers now integrate them; the implementation plan records the
 remaining cutovers and release gates. Configuring S3 alone neither migrates
 legacy files nor assigns library access. `CONTENT_ROOT` remains authoritative
 for unmigrated paths. Do not delete local originals or assume complete product
-S3 integration from these primitives alone.
+S3 integration from these primitives alone. The explicit retained-book journal
+has domain adapters for [EPUB](content-protocol-epub.md#offline-retained-epub-relocation),
+[PDF](pdf-runtime.md#offline-retained-pdf-relocation),
+[Comic](comic-content-protocol.md#offline-retained-comic-relocation), and
+[Audiobook](audiobook-system.md#offline-retained-audiobook-relocation).
+They require approved input maps, an offline maintenance window and exact SQL/
+receipt fences; they are not startup discovery or automatic legacy repair.
 
 For the complete feature, read the [target design](../plans/2026-09-27-s3-product-storage-design.md),
 then the [implementation/migration plan](../plans/2026-09-27-s3-product-storage-implementation.md).

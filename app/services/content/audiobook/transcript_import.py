@@ -30,7 +30,7 @@ async def publish_imported_transcript(
     source: Path,
     component: AudiobookDeliveryComponent,
 ) -> TranscriptDocumentReference:
-    if component.kind != "subtitle":
+    if component.kind not in {"subtitle", "generated_subtitle"}:
         raise StorageError("storage.invalid_request")
     if files.workspaces is None:
         raise StorageError("storage.workspace_unconfigured")

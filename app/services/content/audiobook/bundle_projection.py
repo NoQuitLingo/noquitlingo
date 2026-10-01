@@ -20,7 +20,10 @@ from app.services.content.audiobook.audiobook_identity import (
     build_audiobook_source_id,
     build_local_audiobook_track_id,
 )
-from app.services.content.audiobook.delivery_manifest import AudiobookDeliveryManifest
+from app.services.content.audiobook.delivery_manifest import (
+    AudiobookDeliveryManifest,
+    RetainedAudiobookTrack,
+)
 from app.services.content_providers.audiobook_provider import (
     build_audiobook_capabilities,
 )
@@ -91,9 +94,13 @@ def project_audiobook_bundle(
             "track_index": track_index,
             "track_id": build_local_audiobook_track_id(manifest.book_id, track_index),
             "track_count": len(manifest.tracks),
-            "audio_file": PurePosixPath(track.media_path).name,
+            "audio_file": track.audio_file
+            if isinstance(track, RetainedAudiobookTrack)
+            else PurePosixPath(track.media_path).name,
             "subtitle_file": (
-                PurePosixPath(track.subtitle_path).name
+                track.subtitle_file
+                if isinstance(track, RetainedAudiobookTrack)
+                else PurePosixPath(track.subtitle_path).name
                 if track.subtitle_path is not None
                 else None
             ),

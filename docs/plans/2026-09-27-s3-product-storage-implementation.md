@@ -30,7 +30,7 @@ code. The remaining work is:
 | Transcripts/small assets | Managed/RSS normalized transcripts, startup recovery, private selection APIs and explicit Web/Mobile pickers; avatars, review audio, generated images and relocation tools        | Historical transcript conversion; RSS/managed native/runtime/live-provider acceptance.                                                                                                                     |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
 | Clients                  | Shared upload/removal and account-fenced chapter/image/PDF delivery; full client/package/build gates                                                                              | Real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement and live PDF stream termination.                                     |
-| Migration/release        | Membership/small-asset conversion; explicit retained EPUB/PDF/Comic journaled relocation with fenced resume/rollback                                                              | Audiobook and historical transcript adapters, latest-backup rehearsal and final cross-client/provider/release gates.                                                                                       |
+| Migration/release        | Membership/small-asset conversion; explicit retained EPUB/PDF/Comic/Audiobook journaled relocation with fenced resume/rollback                                                    | Historical transcript file conversion, latest-backup rehearsal and final cross-client/provider/release gates.                                                                                              |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
@@ -1201,12 +1201,38 @@ sources and tools were unchanged. A saved evidence checker initially used the
 wrong parameter ordering for known SQLite skips; its narrow correction reconciled
 the existing receipts without rerunning pytest or weakening assertions.
 
-One Windows final journal-write refusal has no captured historical native errno.
-The exact preserved synthetic journal resumed its completed rollback successfully
-without changing the database; a separate rerun does not identify the original
-cause. Native error-type capture and this qualification boundary remain explicit.
+**Retained-Audiobook adapter:** the existing journal command now accepts an
+explicit, receipt-bound audio map instead of discovering or re-importing a folder.
+It preserves recordings, reviewed track order/clips, zero-length clips, original
+subtitle roles, generated defaults (including empty documents), public revisions,
+unit/source IDs, historical metadata and private choices. The retained V2 manifest
+is distinct from unchanged fresh-intake V1. Only technical managed references are
+added; inactive history stays inactive. Current-source selected path-only history
+must be explicitly normalized first, not silently treated as the latest default.
+Receipt-only rebuild, exact committed replay and unchanged-state rollback are
+covered; new private choices legitimately block rollback rather than being deleted.
+See [Audiobook relocation](../playbooks/audiobook-system.md#offline-retained-audiobook-relocation).
+The final twenty-module frozen Linux gate passed **910**, including all **260 real
+PostgreSQL cases**, with three expected Windows-only skips. The matching Windows
+gate passed **650**, with 260 opt-in PostgreSQL and three POSIX FIFO skips. Both
+used the same eighteen source overlays, which remained unchanged. Actual private
+HTTP range/bundle reads succeed with the retained folder removed; rollback restores
+legacy routing. Deterministic local/S3 storage and synthetic OGG-byte coverage do not
+establish native codec playback, live provider or current-backup acceptance.
 
-- [ ] Add a dry-run-first, resumable **operator migration command**, distinct from automatic retry of a user upload. Require an explicit account, approved inventory mapping, and source/target storage configuration. EPUB/PDF/Comic are implemented above; the Audiobook adapter remains.
+A later physical Windows journal stress run captured `PermissionError`, native
+error 5, specifically at atomic replacement after 621 writes. Replacement now
+retries only Windows errors 5/32/33, at most five attempts/340 ms of waits, retaining
+ownership and checking exact unchanged marker, source and destination controls.
+Persistent denial, changed inputs and unrelated failures still stop safely; this
+is not an import/provider/SQL retry. The new module passed all fourteen cases on
+Windows, including an actual held native reader handle, and thirteen on Linux
+(one Windows-only skip); the bounded physical stress completed 1,000 replacements.
+Earlier historical journal failures lack captured native errno and remain causally
+unproven; these later results do not identify an external actor or retroactively
+explain those failures.
+
+- [x] Add a dry-run-first, resumable **operator migration command**, distinct from automatic retry of a user upload. Require an explicit account, approved inventory mapping, and source/target storage configuration. Reviewed EPUB/PDF/Comic/Audiobook adapters are implemented; historical transcript file conversion and the full migration rehearsal remain separate.
 - [ ] Preserve stable source/item/unit IDs, active artifact keys, exact converted EPUB bytes, inactive rows, learning timestamps, aliases, and personal records. Retain historically distinct items even if object bytes converge.
 - [ ] Copy verified original/render inputs, repack exact existing canonical envelopes into the member format, and prepare exact chapter/image mappings. Verify full decoded envelope, semantic key, and every selected projection before physical-reference activation. Preserve old gzip/receipt evidence until rollback gates pass; do not force a new parser or chapter-identity change.
 - [ ] Record source and target receipts and cutover status durably. Interrupted operator work must be inspectable and safely resumed or rolled back; no broad directory or bucket cleanup.

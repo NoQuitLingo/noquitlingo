@@ -90,7 +90,7 @@ their exact empty-object receipt normalizes to a versioned empty document, not a
 missing transcript. Ordinary bundle reads and receipt-only rebuilds preserve that
 distinction. Only subtitle components may be empty; fresh upload validation still
 rejects empty or invalid supplied subtitles. This compatibility substrate is not
-the historical Audiobook migration command. Candidate, reader and rebuild directory
+the historical-file converter by itself. Candidate, reader and rebuild directory
 loads validate the existing byte ceiling, then read the measured receipt length
 plus one byte; tiny directories do not allocate the full 8 MiB format ceiling.
 
@@ -158,6 +158,67 @@ fields, not implicit exception text. Startup/orphan reconciliation, historical
 normalized conversion, live-provider/native-client qualification and operator
 migration remain implementation gates. Audio delivery stays server-owned in V1,
 including when its durable bytes use S3.
+
+## Offline retained Audiobook relocation
+
+`scripts/migrate_retained_books.py` shares the reviewed journal, explicit numeric
+owner and offline approval used by [retained EPUB relocation](content-protocol-epub.md#offline-retained-epub-relocation).
+An Audiobook inventory entry contains only `kind`, SQL `item_id`, and `audio_map`:
+
+```json
+{
+  "version": 1,
+  "owner_id": 1,
+  "items": [
+    { "kind": "audiobook", "item_id": 42, "audio_map": "reviewed-audio.json" }
+  ]
+}
+```
+
+The private version-1 audio map is explicit evidence, not directory discovery.
+`audiobook_relocation.py` defines its strict schema. It contains the stable book
+ID, existing package revision (or explicit null for an operator edition), indexed
+book metadata, exact root-relative component paths/digests/lengths/types and
+ordered track controls. Nullable/defaulted component and track fields must also
+be supplied. Each track retains its indexed ordinal/title/clipping, original
+subtitle binding, effective default binding, original basenames, language, public
+subtitle revision and finite readiness status. Paths cannot escape the approved
+root or follow links; map growth cannot exceed its admitted measured byte charge.
+
+The metadata-only builder emits internal directory V2, then existing publishers
+verify and store the exact approved originals. It never invokes fresh intake
+validation, natural sorting, media probing, chapter extraction or ASR. Chapters
+sharing a recording share one immutable audio object. Retained OGG and legacy
+zero/out-of-recording clips are representable without relaxing fresh V1 intake.
+Original supplied subtitles remain distinct from a generated effective default;
+an empty present override remains empty, not missing. Existing uploaded package
+revisions remain unchanged; an operator edition receives a deterministic identity
+from original component evidence and ordered recording/clipping bindings, excluding
+mutable titles and generated defaults. Public subtitle revisions are reviewed
+controls, not recomputed from a moved file's stat or normalized-document digest.
+
+Active cutover adds only required managed byte/default controls and the explicitly
+approved missing owner entry. Source/item/unit IDs, old business metadata, index
+versions, timestamps, learning and private choices are not reprojected. An exact
+legacy default publication may gain a normalized document while preserving its
+ID/revision/path/count/timestamps; an absent default gets a journal-owned binding.
+No import initializes a private selection. Current-source selected path-only text
+outside the approved defaults refuses cutover and requires explicit historical
+conversion first; unselected history is never silently promoted. Inactive items
+retain a complete prepared publication without changing units or granting access.
+
+Apply/resume rechecks input receipts and all source/item/unit/entry/transcript/
+selection controls. A committed candidate resumes without re-preparation. Rollback
+restores only this run's additions under an exact unchanged-state fence and removes
+its new publication maps so genuine legacy routing works again. Originals and
+shared immutable transcript documents remain. A reader-created selection, later
+rebuild or account/row change stops rollback rather than deleting that new state.
+This is physical cutover rollback during the maintenance window, not a schema
+or runtime downgrade. Receipt-only V2 rebuilds preserve the fixed default's public
+revision and account choices, without the historical folder or fresh ordering.
+
+Real-provider, native-client and latest-production-backup rehearsal are separate
+release gates; local/fake-S3 tests and synthetic codec receipts do not replace them.
 
 ## RSS Feed Lifecycle
 
@@ -359,7 +420,8 @@ ID, public revision and instant, and never adopts an unreviewed same-scope row.
 Both preserve private selections and leave commit/rollback, item-first locking,
 source verification and membership to the caller. Bounded private binding reads
 never hydrate transcript text. This is not a historical-file converter or an
-Audiobook operator command; no runtime reader invokes it as automatic repair.
+Audiobook operator command by itself; the reviewed adapter above owns those
+boundaries. No runtime reader invokes it as automatic repair.
 
 `bundle_projection.py` projects a validated directory and selected normalized
 cues without filesystem access. It preserves legacy block defaults, full text,

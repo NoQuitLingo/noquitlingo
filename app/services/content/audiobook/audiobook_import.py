@@ -32,6 +32,7 @@ from app.services.content.audiobook.audiobook_identity import (
 from app.services.content.audiobook.normalized_transcripts import (
     TranscriptDocumentReference,
     TranscriptIdentity,
+    get_normalized_transcript_publication,
     publish_normalized_transcript,
 )
 from app.services.content.audiobook.transcript_import import publish_imported_transcript
@@ -39,6 +40,8 @@ from app.services.content.audiobook.delivery_manifest import (
     AudiobookDeliveryComponent,
     AudiobookDeliveryManifest,
     AudiobookDeliveryTrack,
+    RetainedAudiobookManifest,
+    decode_delivery_manifest,
 )
 from app.services.content.core.content_publications import ContentPublicationError
 from app.services.content.core.file_preparation import prepare_content_files
@@ -84,6 +87,21 @@ def audiobook_import_build_fingerprint(package_fingerprint: str) -> str:
             {
                 "package": package_fingerprint,
                 "import_version": AUDIOBOOK_IMPORT_BUILD_VERSION,
+            }
+        )
+    ).hexdigest()
+
+
+def audiobook_delivery_build_fingerprint(manifest: AudiobookDeliveryManifest) -> str:
+    if not isinstance(manifest, RetainedAudiobookManifest):
+        return audiobook_import_build_fingerprint(manifest.fingerprint)
+    return hashlib.sha256(
+        canonical_json_bytes(
+            {
+                "import_version": AUDIOBOOK_IMPORT_BUILD_VERSION,
+                "retained": manifest.model_dump(
+                    mode="json", exclude={"build_fingerprint"}
+                ),
             }
         )
     ).hexdigest()
@@ -191,7 +209,7 @@ def load_audiobook_import_candidate(work_dir, summary) -> AudiobookDeliveryManif
         summary.manifest_size,
     )
     try:
-        manifest = AudiobookDeliveryManifest.model_validate_json(encoded)
+        manifest = decode_delivery_manifest(encoded)
     except ValidationError:
         raise AudiobookImportError() from None
     if (manifest.book_id, manifest.fingerprint, len(manifest.tracks)) != (
@@ -211,9 +229,27 @@ def _component_path(work_dir, key):
     return path
 
 
+def _retained_component_path(root, relative):
+    # The offline caller supplies an explicitly reviewed root-relative map. Keep
+    # the fresh-intake module outside normal publisher import initialization.
+    from app.services.content.upload.bulk_import import input_path
+
+    path = input_path(root, relative)
+    if path.stat().st_nlink != 1:
+        raise AudiobookImportError("content.incomplete_publication")
+    return path
+
+
 @asynccontextmanager
 async def publish_audiobook_candidate(
-    files, session_factory, *, operation_key, work_dir, summary
+    files,
+    session_factory,
+    *,
+    operation_key,
+    work_dir,
+    summary,
+    source_root: Path | None = None,
+    component_paths: dict[str, str] | None = None,
 ):
     async with prepare_content_files(
         files, session_factory, kind="audiobook", operation_key=operation_key
@@ -221,10 +257,27 @@ async def publish_audiobook_candidate(
         manifest = await files.work.run(
             load_audiobook_import_candidate, work_dir, summary
         )
+        if (source_root is None) != (component_paths is None) or (
+            component_paths is not None
+            and (
+                not isinstance(manifest, RetainedAudiobookManifest)
+                or set(component_paths)
+                != {component.key for component in manifest.components}
+            )
+        ):
+            raise AudiobookImportError("content.incomplete_publication")
         resources = []
         transcripts = []
         for component in manifest.components:
-            path = await files.work.run(_component_path, work_dir, component.key)
+            path = (
+                await files.work.run(
+                    _retained_component_path,
+                    source_root,
+                    component_paths[component.key],
+                )
+                if component_paths is not None
+                else await files.work.run(_component_path, work_dir, component.key)
+            )
             object_id = await publish(
                 component.key,
                 path,
@@ -232,7 +285,7 @@ async def publish_audiobook_candidate(
                 component.sha256,
                 component.size_bytes,
             )
-            if component.kind == "subtitle":
+            if component.kind in {"subtitle", "generated_subtitle"}:
                 document = await publish_imported_transcript(
                     files,
                     session_factory,
@@ -244,6 +297,7 @@ async def publish_audiobook_candidate(
             role = {
                 "audio": "audio",
                 "subtitle": "subtitle",
+                "generated_subtitle": "subtitle",
                 "cover": "cover",
                 "metadata": "source",
             }[component.kind]
@@ -325,6 +379,9 @@ async def activate_managed_audiobook_index(
             select(SourceItemUnit).where(SourceItemUnit.source_item_id == item.id)
         )
     )
+    if isinstance(manifest, RetainedAudiobookManifest):
+        await _activate_retained_rebuild(db, item, candidate, existing)
+        return
     active = {unit.unit_index: unit for unit in existing if unit.status == "active"}
     # A parser upgrade cannot silently reassign a retained ordinal's recording or
     # clipping interval. Historical/operator conversion needs its explicit frozen
@@ -446,5 +503,75 @@ async def activate_managed_audiobook_index(
     item.size_bytes = manifest.accepted_size_bytes
     item.status = "active"
     item.updated_at = utc_now()
+    record_managed_build_policy(item, kind="audiobook")
+    await db.flush()
+
+
+async def _activate_retained_rebuild(db, item, candidate, existing):
+    """Rebuild bytes/text without re-projecting an already-relocated legacy index."""
+    manifest = candidate.manifest
+    active = [unit for unit in existing if unit.status == "active"]
+    units = {unit.unit_index: unit for unit in active}
+    components = {component.key: component for component in manifest.components}
+    transcripts = dict(candidate.transcripts)
+    if (
+        len(units) != len(active)
+        or set(units) != {track.index for track in manifest.tracks}
+        or len(transcripts) != len(candidate.transcripts)
+        or set(transcripts)
+        != {
+            c.key
+            for c in manifest.components
+            if c.kind in {"subtitle", "generated_subtitle"}
+        }
+    ):
+        raise ContentPublicationError("content.unit_identity_changed")
+    for track in manifest.tracks:
+        unit = units[track.index]
+        detail = unit.detail_json or {}
+        media = components[track.media_path]
+        expected = {
+            "book_id": manifest.book_id,
+            "track_id": build_local_audiobook_track_id(manifest.book_id, track.index),
+            "track_index": track.index,
+            "display_order": track.index,
+            "start_time": track.start_time,
+            "end_time": track.end_time,
+            "has_subtitles": track.subtitle_path is not None,
+            "package_fingerprint": manifest.fingerprint,
+            "media_sha256": media.sha256,
+            "media_size_bytes": media.size_bytes,
+            "media_duration": media.duration,
+            "normalized_transcript_version": 1,
+            "imported_transcript_status": track.subtitle_status,
+        }
+        if (
+            unit.source_id != build_audiobook_source_id(manifest.book_id, track.index)
+            or unit.title != track.title
+            or any(detail.get(key) != value for key, value in expected.items())
+        ):
+            raise ContentPublicationError("content.unit_identity_changed")
+        default_id = detail.get("imported_transcript_publication_id")
+        if track.subtitle_path is None:
+            if default_id is not None:
+                raise ContentPublicationError("content.unit_identity_changed")
+        else:
+            default = await get_normalized_transcript_publication(
+                db,
+                publication_id=default_id,
+                identity=TranscriptIdentity(
+                    manifest.book_id, expected["track_id"], manifest.fingerprint
+                ),
+            )
+            if (
+                default.document != transcripts[track.subtitle_path]
+                or default.transcript_revision != track.subtitle_revision
+                or default.language != track.subtitle_language
+            ):
+                raise ContentPublicationError("content.unit_identity_changed")
+    item.detail_json = {
+        **item.detail_json,
+        "index_fingerprint": manifest.build_fingerprint,
+    }
     record_managed_build_policy(item, kind="audiobook")
     await db.flush()

@@ -1,9 +1,9 @@
 """Internal immutable accepted-package directory; not a public path/URL DTO."""
 
 import re
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from app.models.content.content_publication_schemas import SHA256
 
@@ -83,6 +83,55 @@ class AudiobookDeliveryComponent(_Frozen):
         return self
 
 
+class RetainedAudiobookComponent(AudiobookDeliveryComponent):
+    """Reviewed legacy bytes, not a way to bypass fresh upload validation."""
+
+    kind: Literal["audio", "subtitle", "generated_subtitle", "cover", "metadata"]
+
+    @model_validator(mode="after")
+    def bounded_component(self):
+        if self.kind == "audio":
+            match = re.fullmatch(r"media/[0-9]{6}\.(mp3|m4a|m4b|wav|ogg)", self.key)
+            if (
+                match is None
+                or self.duration is None
+                or self.size_bytes == 0
+                or self.embedded
+                or not isinstance(self.codec, str)
+                or re.fullmatch(r"[A-Za-z0-9_.+-]{1,80}", self.codec) is None
+                or self.media_type
+                != {
+                    "mp3": "audio/mpeg",
+                    "m4a": "audio/mp4",
+                    "m4b": "audio/mp4",
+                    "wav": "audio/wav",
+                    "ogg": "audio/ogg",
+                }[match[1]]
+            ):
+                raise ValueError("invalid retained audio")
+            return self
+        if self.kind == "generated_subtitle":
+            match = re.fullmatch(
+                r"generated-subtitles/[0-9]{6}\.(srt|vtt|lrc)", self.key
+            )
+            if (
+                match is None
+                or self.size_bytes > 8 * 1024 * 1024
+                or self.embedded
+                or self.duration is not None
+                or self.codec is not None
+                or self.media_type
+                != {
+                    "srt": "application/x-subrip",
+                    "vtt": "text/vtt",
+                    "lrc": "text/plain",
+                }[match[1]]
+            ):
+                raise ValueError("invalid retained generated subtitle")
+            return self
+        return super().bounded_component()
+
+
 class AudiobookDeliveryTrack(_Frozen):
     index: int = Field(ge=0, lt=4096)
     title: str = Field(min_length=1, max_length=200)
@@ -145,3 +194,118 @@ class AudiobookDeliveryManifest(_Frozen):
         if referenced_audio != audio or referenced_subtitles != subtitles:
             raise ValueError("unreferenced accepted media")
         return self
+
+
+class RetainedAudiobookTrack(AudiobookDeliveryTrack):
+    # Legacy chapter parsers can expose zero-duration or out-of-recording clips.
+    # Preserve their exact nonnegative controls; never clamp/rederive them.
+    end_time: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    original_subtitle_path: str | None
+    audio_file: str = Field(min_length=1, max_length=255, pattern=r"^[^/\\\x00-\x1f]+$")
+    subtitle_file: str | None = Field(
+        default=None, min_length=1, max_length=255, pattern=r"^[^/\\\x00-\x1f]+$"
+    )
+    subtitle_revision: SHA256 | None
+    subtitle_language: str = Field(default="und", min_length=1, max_length=35)
+    subtitle_status: Literal["has_original", "completed"] | None
+
+
+class RetainedAudiobookManifest(AudiobookDeliveryManifest):
+    """V2 keeps approved legacy originals distinct from the effective default.
+
+    Only the offline relocation builder creates this profile. V1 fresh intake
+    remains byte-compatible and retains its stricter codec/clipping validation.
+    """
+
+    format_version: Literal[2] = 2
+    components: tuple[RetainedAudiobookComponent, ...]
+    tracks: tuple[RetainedAudiobookTrack, ...]
+
+    @model_validator(mode="after")
+    def complete_package(self):
+        components = {item.key: item for item in self.components}
+        if len(components) != len(self.components) or not 1 <= len(self.tracks) <= 4096:
+            raise ValueError("invalid retained package directory")
+        audio = {item.key for item in self.components if item.kind == "audio"}
+        originals = {item.key for item in self.components if item.kind == "subtitle"}
+        generated = {
+            item.key for item in self.components if item.kind == "generated_subtitle"
+        }
+        covers = {item.key for item in self.components if item.kind == "cover"}
+        if len(audio) != self.physical_audio_count or covers != (
+            {self.cover_path} if self.cover_path else set()
+        ):
+            raise ValueError("incomplete retained audio or cover map")
+        if len([item for item in self.components if item.kind == "metadata"]) > 1:
+            raise ValueError("ambiguous retained metadata")
+        if (
+            sum(
+                item.size_bytes
+                for item in self.components
+                if not item.embedded and item.kind != "generated_subtitle"
+            )
+            != self.accepted_size_bytes
+        ):
+            raise ValueError("retained original size differs from evidence")
+        used_audio, used_originals, used_generated = set(), set(), set()
+        for index, track in enumerate(self.tracks):
+            if (
+                track.index != index
+                or track.media_path not in audio
+                or (track.end_time is not None and track.end_time < track.start_time)
+            ):
+                raise ValueError("invalid retained track identity")
+            used_audio.add(track.media_path)
+            if track.original_subtitle_path is not None:
+                if track.original_subtitle_path not in originals:
+                    raise ValueError("retained original subtitle is missing")
+                used_originals.add(track.original_subtitle_path)
+            if track.subtitle_path is None:
+                if (
+                    any(
+                        value is not None
+                        for value in (
+                            track.subtitle_file,
+                            track.subtitle_revision,
+                            track.subtitle_status,
+                        )
+                    )
+                    or track.original_subtitle_path is not None
+                ):
+                    raise ValueError("contradictory absent retained transcript")
+            else:
+                if track.subtitle_path not in originals | generated or any(
+                    value is None
+                    for value in (
+                        track.subtitle_file,
+                        track.subtitle_revision,
+                        track.subtitle_status,
+                    )
+                ):
+                    raise ValueError("incomplete retained default")
+                if (
+                    track.subtitle_path in originals
+                    and track.subtitle_path != track.original_subtitle_path
+                ):
+                    raise ValueError("unbound retained original default")
+                if track.subtitle_path in generated:
+                    used_generated.add(track.subtitle_path)
+        if (used_audio, used_originals, used_generated) != (
+            audio,
+            originals,
+            generated,
+        ):
+            raise ValueError("unreferenced retained media")
+        return self
+
+
+_DELIVERY_MANIFEST = TypeAdapter(
+    Annotated[
+        AudiobookDeliveryManifest | RetainedAudiobookManifest,
+        Field(discriminator="format_version"),
+    ]
+)
+
+
+def decode_delivery_manifest(encoded: bytes) -> AudiobookDeliveryManifest:
+    return _DELIVERY_MANIFEST.validate_json(encoded)

@@ -51,9 +51,9 @@ from app.services.core.managed_storage import StorageError
 
 _CHUNK = 64 * 1024
 # Only bounded directory/control models enter RAM, not transcript text. The
-# existing maximum (4096 Unicode-titled tracks, 2048 audio + 4096 sidecars) peaks
-# below 30 MiB in the decode/project regression. Include encode/model headroom;
-# spool transport is released before projection so the default 64 MiB admits it.
+# bounded V1/V2 controls (4096 tracks, 2048 recordings, original/retained default
+# sidecars within the directory envelope) have decode/project regressions.
+# Include encode/model headroom; release spool transport before projection.
 _PROJECT_RAM = DIRECTORY_MODEL_RAM
 
 

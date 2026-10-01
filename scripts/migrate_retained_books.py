@@ -1,4 +1,4 @@
-"""Offline retained EPUB/PDF/Comic relocation. Dry-run first; retain originals.
+"""Offline retained EPUB/PDF/Comic/Audiobook relocation. Dry-run first; retain originals.
 
 Dry-run requires --manifest, --source-root and a NEW --journal directory. Review
 its private state.json and public fingerprint. Apply/resume uses that same journal
@@ -9,7 +9,9 @@ Inactive items retain complete prepared publications without changing their stat
 Failures are terminal: explicitly roll back/review a new journal, never reset one.
 EPUB/converted-EPUB retains its canonical; PDF retains exact original/page identity.
 Comic requires an explicit retained page map, never inferred from current sorting.
-No scans, reindexing or EPUB re-parsing. Audiobook is not implemented.
+Audiobook requires an explicit reviewed audio_map (components and indexed tracks).
+It preserves supplied originals separately from the effective transcript default.
+No scans, reindexing, EPUB re-parsing or fresh Audiobook validation.
 """
 
 from __future__ import annotations

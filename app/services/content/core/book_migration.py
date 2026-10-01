@@ -3,7 +3,7 @@
 The private journal binds reviewed SQL/input/target identities. Existing managed
 object intents own provider recovery; only exact operations from this run may be
 reconciled. A failed run is terminal. Original files and learning are read-only.
-EPUB/PDF/Comic are supported; Audiobook and schema rollback need reviewed adapters.
+EPUB/PDF/Comic/Audiobook use reviewed adapters; this is not a schema rollback.
 """
 
 from __future__ import annotations
@@ -31,13 +31,31 @@ from app.db.pragmas import begin_sqlite_write
 from app.db.upsert import with_for_update_if_supported
 from app.models.auth.user_orm import User
 from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.content.audiobook_orm import AudiobookPreparedTranscript
+from app.models.content.audiobook_transcript_orm import AudiobookTranscriptSelection
 from app.models.content.content_publication_orm import (
     ContentPublication,
     ContentPublicationResource,
+    ContentPublicationUnit,
 )
 from app.models.content.content_publication_schemas import ContentPublicationSpec
 from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.managed_storage_orm import ManagedObject, ManagedObjectPublication
+from app.services.content.audiobook.audiobook_import import (
+    AUDIOBOOK_MANIFEST_MAX_BYTES,
+    AUDIOBOOK_MANIFEST_NAME,
+    publish_audiobook_candidate,
+)
+from app.services.content.audiobook.audiobook_relocation import (
+    audiobook_relocation_inputs,
+    build_audiobook_relocation_candidate,
+)
+from app.services.content.audiobook.audiobook_relocation_activation import (
+    prepare_audiobook_controls,
+    apply_audiobook_controls,
+    activate_audiobook_controls,
+    rollback_audiobook_controls,
+)
 from app.services.content.comic.comic_import import (
     COMIC_CANDIDATE_NAME,
     COMIC_DIRECTORY_MAX_BYTES,
@@ -81,6 +99,8 @@ _JSON_FIELDS = {
     "units": {"detail_json", "capabilities_json"},
     "source": {"detail_json"},
     "entries": set(),
+    "transcripts": set(),
+    "selections": set(),
 }
 
 
@@ -92,15 +112,25 @@ class BookMigrationError(ValueError):
 
 class RetainedBook(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    kind: Literal["epub", "pdf", "comic"]
+    kind: Literal["epub", "pdf", "comic", "audiobook"]
     item_id: int = Field(gt=0)
-    original: str = Field(min_length=1, max_length=4096)
+    original: str | None = Field(default=None, min_length=1, max_length=4096)
     render: str | None = Field(default=None, min_length=1, max_length=4096)
     canonical: str | None = Field(default=None, min_length=1, max_length=4096)
     page_map: str | None = Field(default=None, min_length=1, max_length=4096)
+    audio_map: str | None = Field(default=None, min_length=1, max_length=4096)
 
     @model_validator(mode="after")
     def inputs(self) -> Self:
+        if self.kind == "audiobook":
+            if self.audio_map is None or any(
+                value is not None
+                for value in (self.original, self.render, self.canonical, self.page_map)
+            ):
+                raise ValueError("only a reviewed component map is used for Audiobook")
+            return self
+        if self.original is None or self.audio_map is not None:
+            raise ValueError("original required; only Audiobook uses a component map")
         if self.kind == "epub":
             if (
                 self.render is None
@@ -158,8 +188,14 @@ def _root(path: Path) -> Path:
     return path
 
 
-def _inputs(root: Path, item: RetainedBook) -> dict:
+def _inputs(
+    root: Path, item: RetainedBook, maximum_map_bytes=AUDIOBOOK_MANIFEST_MAX_BYTES
+) -> dict:
     root = _root(root)
+    if item.kind == "audiobook":
+        return audiobook_relocation_inputs(
+            root, input_path(root, item.audio_map), maximum_map_bytes=maximum_map_bytes
+        )
     result = {}
     roles = {
         "epub": ("original", "render", "canonical"),
@@ -196,6 +232,8 @@ def _metadata_charge(output: Path, kind: str) -> int:
         else (
             ((PDF_MANIFEST_NAME, PDF_MANIFEST_MAX_BYTES),)
             if kind == "pdf"
+            else ((AUDIOBOOK_MANIFEST_NAME, AUDIOBOOK_MANIFEST_MAX_BYTES),)
+            if kind == "audiobook"
             else ((COMIC_CANDIDATE_NAME, COMIC_DIRECTORY_MAX_BYTES),)
         )
     )
@@ -235,6 +273,27 @@ def _shape(before, inputs, kind):
     item = _decoded(before["item"], "item")[0]
     source = _decoded(before["source"], "source")[0]
     detail = item["detail_json"] or {}
+    if kind == "audiobook":
+        if (
+            source["source_id"] != "builtin:audiobook:local"
+            or source["source_type"] != "audiobook"
+            or source["status"] != "active"
+            or item["item_type"] != "audiobook_book"
+            or item["status"] not in {"active", "inactive"}
+            or detail.get("index_status") != "indexed"
+            or detail.get("storage_mode") not in (None, "")
+            or detail.get("book_id") != item["item_id"]
+        ):
+            raise BookMigrationError("unsupported_inventory")
+        entries = [
+            row
+            for row in _decoded(before["units"], "units")
+            if row["source_type"] == "audiobook"
+            and (row["status"] == "active" or item["status"] == "inactive")
+        ]
+        if not entries or len({row["unit_index"] for row in entries}) != len(entries):
+            raise BookMigrationError("unsupported_inventory")
+        return item, entries, "retained-audiobook"
     comic = kind == "comic"
     source_type = "visual-reading" if comic else "reading"
     revision = detail.get("document_revision") if comic else item["checksum"]
@@ -305,6 +364,9 @@ def _expected_after(record, owner_id, instant):
     result = deepcopy(record["before"])
     item = _decoded(result["item"], "item")[0]
     if item["status"] == "active":
+        if "audiobook" in record:
+            result = apply_audiobook_controls(result, record["audiobook"])
+            item = _decoded(result["item"], "item")[0]
         detail = {**item["detail_json"], "storage_mode": "managed"}
         # SQL JSON encoders may choose different whitespace. Snapshots normalize
         # only these JSON strings, preserving every actual JSON value/type.
@@ -366,7 +428,8 @@ class BookMigration:
             .order_by(LibraryEntry.user_id),
         }
         result = {}
-        for key, statement in statements.items():
+
+        async def collect(key, statement):
             columns = list(statement.selected_columns.keys())
             raw = await read_reader_rows(
                 db,
@@ -381,10 +444,37 @@ class BookMigration:
                 dict(zip(columns, map(_scalar, row), strict=True)) for row in raw.rows
             ]
             result[key].sort(
-                key=lambda row: row["user_id"] if key == "entries" else row["id"]
+                key=lambda row: (
+                    (row["user_id"], row["track_id"], row["source_revision"])
+                    if key == "selections"
+                    else row["user_id"]
+                    if key == "entries"
+                    else row["id"]
+                )
             )
+
+        for key, statement in statements.items():
+            await collect(key, statement)
         if len(result["item"]) != 1 or len(result["source"]) != 1:
             raise BookMigrationError("item_unavailable")
+        if result["item"][0]["item_type"] == "audiobook_book":
+            book = result["item"][0]["item_id"]
+            await collect(
+                "transcripts",
+                select(AudiobookPreparedTranscript.__table__)
+                .where(AudiobookPreparedTranscript.book_id == book)
+                .order_by(AudiobookPreparedTranscript.id),
+            )
+            await collect(
+                "selections",
+                select(AudiobookTranscriptSelection.__table__)
+                .where(AudiobookTranscriptSelection.book_id == book)
+                .order_by(
+                    AudiobookTranscriptSelection.user_id,
+                    AudiobookTranscriptSelection.track_id,
+                    AudiobookTranscriptSelection.source_revision,
+                ),
+            )
         # Small, admitted SQL controls only: no provider, file, worker or parser
         # wait under the short SQL transaction. Decode no content bodies.
         for key, rows in result.items():
@@ -407,6 +497,22 @@ class BookMigration:
     async def _journal_call(self, journal, method, *args):
         return await self.files.work.run(getattr(journal, method), *args)
 
+    async def _input_snapshot(self, root, selected, owners=None):
+        if selected.kind != "audiobook":
+            return await self.files.work.run(_inputs, root, selected)
+        path = await self.files.work.run(input_path, root, selected.audio_map)
+        size = await self.files.work.run(lambda: path.stat().st_size)
+        if not 0 < size <= AUDIOBOOK_MANIFEST_MAX_BYTES:
+            raise BookMigrationError("invalid_candidate")
+        # Inventory retains its small receipt graph through the journal write.
+        # During apply the outer admitted journal already owns that graph; this
+        # temporary extra lane covers decoding the reviewed map in the worker.
+        with ExitStack() as transient:
+            (owners if owners is not None else transient).enter_context(
+                self.files.read_cache.reserve(size * 32 + 256 * 1024)
+            )
+            return await self.files.work.run(_inputs, root, selected, size)
+
     async def inventory(self, root, manifest, journal):
         """Create a dry-run receipt only; no provider calls, grants or DB writes."""
         if await self.files.work.run((journal.root / "state.json").exists):
@@ -423,7 +529,7 @@ class BookMigration:
         }
         with ExitStack() as owners:
             for selected in manifest.items:
-                inputs = await self.files.work.run(_inputs, root, selected)
+                inputs = await self._input_snapshot(root, selected, owners)
                 async with open_async_session(self.sessions) as db:
                     await self._owner(db, manifest.owner_id)
                     before = await self._snapshot(db, selected.item_id, owners)
@@ -431,7 +537,9 @@ class BookMigration:
                         select(ContentPublication.id)
                         .where(
                             ContentPublication.source_item_id == selected.item_id,
-                            ContentPublication.state.in_(("active", "prepared")),
+                            True
+                            if selected.kind == "audiobook"
+                            else ContentPublication.state.in_(("active", "prepared")),
                         )
                         .limit(1)
                     ):
@@ -543,7 +651,7 @@ class BookMigration:
                 if rollback:
                     continue
                 raise BookMigrationError("attempt_rolled_back")
-            if await self.files.work.run(_inputs, root, selected) != row["inputs"]:
+            if await self._input_snapshot(root, selected) != row["inputs"]:
                 raise BookMigrationError("source_changed")
             # One admitted item is shielded, including SQL commit and durable
             # progress. Cancellation stops only after this exact item drains.
@@ -589,7 +697,9 @@ class BookMigration:
                     select(ContentPublication.id)
                     .where(
                         ContentPublication.source_item_id == selected.item_id,
-                        ContentPublication.state.in_(("active", "prepared")),
+                        True
+                        if selected.kind == "audiobook"
+                        else ContentPublication.state.in_(("active", "prepared")),
                         ContentPublication.operation_key != operation,
                     )
                     .limit(1)
@@ -627,16 +737,26 @@ class BookMigration:
             row["phase"] = "preparing"
             await self._journal_call(journal, "write", state)
             async with self.files.workspaces.acquire(
-                READING_PREPARATION_BYTES
+                AUDIOBOOK_MANIFEST_MAX_BYTES
+                if selected.kind == "audiobook"
+                else READING_PREPARATION_BYTES
             ) as workspace:
                 async with self._candidate(
                     root, selected, row, operation, workspace, memory
                 ) as candidate:
-                    if (
-                        await self.files.work.run(_inputs, root, selected)
-                        != row["inputs"]
-                    ):
+                    if await self._input_snapshot(root, selected) != row["inputs"]:
                         raise BookMigrationError("source_changed")
+                    if (
+                        selected.kind == "audiobook"
+                        and row["before"]["item"][0]["status"] == "active"
+                    ):
+                        row["audiobook"] = await self.files.work.run(
+                            prepare_audiobook_controls,
+                            row["before"],
+                            candidate,
+                            run_id=state["run_id"],
+                            instant=state["instant"],
+                        )
                     row["spec"] = candidate.spec.model_dump(mode="json")
                     row["receipts"] = await self._receipts(candidate.spec)
                     row["phase"] = "prepared"
@@ -659,7 +779,11 @@ class BookMigration:
     @asynccontextmanager
     async def _candidate(self, root, selected, row, operation, workspace, memory):
         item, entries, filename = _shape(row["before"], row["inputs"], selected.kind)
-        original = await self.files.work.run(input_path, root, selected.original)
+        original = (
+            await self.files.work.run(input_path, root, selected.original)
+            if selected.kind != "audiobook"
+            else None
+        )
         output = workspace.root / "candidate"
         if selected.kind == "epub":
             render = await self.files.work.run(input_path, root, selected.render)
@@ -724,6 +848,35 @@ class BookMigration:
                 source=original,
                 output_dir=output,
                 summary=summary,
+            )
+        elif selected.kind == "audiobook":
+            map_path = await self.files.work.run(input_path, root, selected.audio_map)
+            summary = await run_in_fresh_process(
+                partial(
+                    build_audiobook_relocation_candidate,
+                    book_id=item["item_id"],
+                    source_revision=item["checksum"],
+                    title=item["title"],
+                    entries=tuple(entries),
+                ),
+                root,
+                map_path,
+                output,
+                workspace=workspace,
+                timeout_seconds=600,
+                max_rss_bytes=1024 * 1024 * 1024,
+            )
+            scope = publish_audiobook_candidate(
+                self.files,
+                self.sessions,
+                operation_key=operation,
+                work_dir=output,
+                summary=summary,
+                source_root=root,
+                component_paths={
+                    key: receipt["path"]
+                    for key, receipt in row["inputs"]["components"].items()
+                },
             )
         else:
             page_map = await self.files.work.run(input_path, root, selected.page_map)
@@ -860,7 +1013,9 @@ class BookMigration:
                     select(ContentPublication.id)
                     .where(
                         ContentPublication.source_item_id == selected.item_id,
-                        ContentPublication.state.in_(("active", "prepared")),
+                        True
+                        if selected.kind == "audiobook"
+                        else ContentPublication.state.in_(("active", "prepared")),
                     )
                     .limit(1)
                 ):
@@ -872,6 +1027,10 @@ class BookMigration:
                     spec=spec,
                 )
                 if row["before"]["item"][0]["status"] == "active":
+                    if selected.kind == "audiobook":
+                        await activate_audiobook_controls(
+                            db, row["before"], row["audiobook"]
+                        )
                     await include_verified_item(
                         db,
                         user_id=str(state["manifest"]["owner_id"]),
@@ -961,6 +1120,30 @@ class BookMigration:
                             updated_at=item.updated_at,
                         )
                     )
+                    if selected.kind == "audiobook":
+                        if "audiobook" in row:
+                            await rollback_audiobook_controls(
+                                db, row["before"], row["audiobook"]
+                            )
+                        # Any publication is managed evidence for Audiobook. Remove
+                        # only this run's freshly created map after detaching its
+                        # objects; keeping a retired row would block legacy reads.
+                        # The private journal retains the exact receipts for audit.
+                        await db.execute(
+                            delete(ContentPublicationUnit).where(
+                                ContentPublicationUnit.publication_id == pub.id
+                            )
+                        )
+                        await db.execute(
+                            delete(ContentPublicationResource).where(
+                                ContentPublicationResource.publication_id == pub.id
+                            )
+                        )
+                        await db.execute(
+                            delete(ContentPublication).where(
+                                ContentPublication.id == pub.id
+                            )
+                        )
                     owner = str(state["manifest"]["owner_id"])
                     if not any(
                         entry["user_id"] == owner for entry in row["before"]["entries"]

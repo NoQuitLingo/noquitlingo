@@ -148,7 +148,22 @@ def _unit_status_query(item_ids, user_id, *, include_jobs=False):
             case(
                 (
                     valid_text,
-                    case((chosen == default_id, "has_original"), else_="completed"),
+                    case(
+                        (
+                            chosen == default_id,
+                            case(
+                                (
+                                    Unit.detail_json[
+                                        "imported_transcript_status"
+                                    ].as_string()
+                                    == "completed",
+                                    "completed",
+                                ),
+                                else_="has_original",
+                            ),
+                        ),
+                        else_="completed",
+                    ),
                 ),
                 else_=without_text,
             ).label("transcript_status"),

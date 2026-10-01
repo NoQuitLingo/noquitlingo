@@ -27,7 +27,10 @@ from app.services.content.audiobook.audiobook_import import AUDIOBOOK_MANIFEST_M
 from app.services.content.audiobook.audiobook_playback_token_service import (
     AudiobookPlaybackClaims,
 )
-from app.services.content.audiobook.delivery_manifest import AudiobookDeliveryManifest
+from app.services.content.audiobook.delivery_manifest import (
+    AudiobookDeliveryManifest,
+    decode_delivery_manifest,
+)
 from app.services.content.core.content_publications import (
     ContentPublicationError,
     ContentResourceRead,
@@ -84,7 +87,7 @@ def _validate_resource(resource, directory, role):
         )
     else:
         match = re.fullmatch(
-            r"media/[0-9]{6}\.(mp3|m4a|m4b|wav)"
+            r"media/[0-9]{6}\.(mp3|m4a|m4b|wav|ogg)"
             if role == "audio"
             else r"cover/cover\.(jpg|png|webp)",
             resource.resource.key,
@@ -94,6 +97,7 @@ def _validate_resource(resource, directory, role):
             "m4a": "audio/mp4",
             "m4b": "audio/mp4",
             "wav": "audio/wav",
+            "ogg": "audio/ogg",
             "jpg": "image/jpeg",
             "png": "image/png",
             "webp": "image/webp",
@@ -214,9 +218,10 @@ DIRECTORY_MODEL_RAM = 48 * 1024**2
 
 
 def directory_memory_charge(size: int) -> int:
-    # Existing bounded controls only: 4096 Unicode titles / 2048 audio / 4096
-    # subtitles. The maximal decode + bundle controls regression peaks <30 MiB.
-    # Include scanner/model/encode headroom; small books use a smaller charge.
+    # Bounded V1/V2 controls only: at most 4096 tracks / 2048 recordings,
+    # plus original and retained generated defaults inside the 8 MiB envelope.
+    # Large-directory decode/project regressions cover both profiles; include
+    # scanner/model/encode headroom, with smaller charges for small books.
     return min(DIRECTORY_MODEL_RAM, 4 * 1024**2 + 24 * size)
 
 
@@ -241,7 +246,7 @@ def decode_audiobook_directory(encoded, read) -> AudiobookDeliveryManifest:
     try:
         if hashlib.sha256(encoded).hexdigest() != read.directory.object_sha256:
             raise ValueError("Invalid directory receipt")
-        manifest = AudiobookDeliveryManifest.model_validate_json(encoded)
+        manifest = decode_delivery_manifest(encoded)
         if (manifest.book_id, manifest.fingerprint) != (
             read.book_id,
             read.directory.revision,

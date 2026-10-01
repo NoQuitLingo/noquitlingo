@@ -542,6 +542,8 @@ The same inventory can include PDF entries with only `kind`, `item_id`, and
 Do not add EPUB-only `render`/`canonical` inputs to PDF or Comic entries. Comic
 requires its original and an explicit `page_map`; see
 [retained Comic relocation](comic-content-protocol.md#offline-retained-comic-relocation).
+Audiobook uses only a reviewed `audio_map`; see
+[retained Audiobook relocation](audiobook-system.md#offline-retained-audiobook-relocation).
 
 ```json
 {
@@ -576,6 +578,11 @@ new destination. No provider credentials are serialized. Existing component
 operations recover only exact pending receipts; failed publication remains terminal.
 Use a separately reviewed new journal after resolving a failure, not a journal edit
 or automatic retry. No broad upload reconciliation or provider-prefix cleanup runs.
+The journal's atomic file replacement alone has a bounded Windows retry for native
+access/sharing/lock denials (five attempts, at most 340 ms of wait). The same OS lock
+and worker remain owned; original destination, completed temporary and directory
+identities must remain unchanged. Changed paths or persistent denial stop safely.
+This does not retry imports, provider writes, SQL commits or directory durability.
 
 Active items acquire complete typed publication references and only the approved
 missing owner entry; removed entries are never revived. Inactive items retain a
@@ -593,8 +600,8 @@ release rollback still requires the rehearsed database/runtime/files combination
 
 Preparation uses the existing shared workspace/RSS and metadata admission bounds.
 Capacity refusal is not permission to reparse a different book or drop metadata.
-Audiobook relocation, arbitrary oversized metadata, production backup rehearsal
-and live-provider acceptance remain separate gates.
+Historical transcript conversion, arbitrary oversized metadata, production backup
+rehearsal and live-provider acceptance remain separate gates.
 
 ## EPUB Contract
 

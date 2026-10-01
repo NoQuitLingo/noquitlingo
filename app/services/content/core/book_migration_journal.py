@@ -18,12 +18,18 @@ import os
 from pathlib import Path
 import stat
 from threading import Lock
+import time
 from typing import BinaryIO
 
 _MAX_STATE_BYTES = 16 * 1024 * 1024
 _OWNER = "owner.lock"
 _STATE = "state.json"
 _TEMP = "state.json.tmp"
+# Windows may temporarily deny replacement of a closed, fsynced file. Never
+# retry other operations, POSIX errors, or a changed journal/temporary. Persistent
+# access/ACL/readonly failures still stop after this short finite window.
+_WINDOWS_REPLACE_ERRORS = frozenset({5, 32, 33}) if os.name == "nt" else frozenset()
+_REPLACE_DELAYS = (0.01, 0.03, 0.1, 0.2)
 _CODES = frozenset(
     {
         "book_migration.invalid_journal",
@@ -386,6 +392,49 @@ class BookMigrationJournal:
                     "book_migration.journal_io_failed"
                 ) from None
 
+    def _replace_state(self, temporary: Path, temporary_info: os.stat_result) -> None:
+        destination = self._root / _STATE
+        self._owned()
+        before = _entry(temporary)
+        if before is None or _identity(before) != _identity(temporary_info):
+            raise BookMigrationJournalError("book_migration.unsafe_path")
+
+        def controls(info):
+            return (
+                None
+                if info is None
+                else (
+                    info.st_dev,
+                    info.st_ino,
+                    info.st_mode,
+                    info.st_nlink,
+                    info.st_size,
+                    info.st_mtime_ns,
+                    info.st_ctime_ns,
+                )
+            )
+
+        expected_temporary = controls(before)
+        expected_destination = controls(_entry(destination))
+        for attempt in range(len(_REPLACE_DELAYS) + 1):
+            self._owned()
+            if (
+                controls(_entry(temporary)) != expected_temporary
+                or controls(_entry(destination)) != expected_destination
+            ):
+                raise BookMigrationJournalError("book_migration.unsafe_path")
+            try:
+                os.replace(temporary, destination)
+                return
+            except OSError as error:
+                if getattr(
+                    error, "winerror", None
+                ) not in _WINDOWS_REPLACE_ERRORS or attempt == len(_REPLACE_DELAYS):
+                    raise
+                # The caller already owns a blocking worker and journal mutex.
+                # Cancellation drains this bounded physical attempt before close.
+                time.sleep(_REPLACE_DELAYS[attempt])
+
     def write(self, value: dict) -> None:
         with self._mutex:
             try:
@@ -397,11 +446,7 @@ class BookMigrationJournal:
                     temporary_info = os.fstat(target.fileno())
                     _write_all(target, encoded)
                     os.fsync(target.fileno())
-                self._owned()
-                current = _entry(temporary)
-                if current is None or _identity(current) != _identity(temporary_info):
-                    raise BookMigrationJournalError("book_migration.unsafe_path")
-                os.replace(temporary, self._root / _STATE)
+                self._replace_state(temporary, temporary_info)
                 # replace is the commit point. A later directory-sync failure is
                 # ambiguous durability, not permission to roll back new state.
                 _sync_directory(self._root)
