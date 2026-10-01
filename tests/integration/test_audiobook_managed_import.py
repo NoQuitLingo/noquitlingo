@@ -3,7 +3,11 @@
 
 from dataclasses import replace
 from datetime import timedelta
+import hashlib
 import shutil
+from types import SimpleNamespace
+
+from httpx import ASGITransport, AsyncClient
 
 import pytest
 import pytest_asyncio
@@ -42,7 +46,7 @@ from tests.integration.test_content_publications import (
     publications as base_publications,  # noqa: F401
 )
 from tests.integration.test_library_entries import library_database  # noqa: F401
-from tests.test_audiobook_import import validate_input
+from tests.test_audiobook_import import retained_empty_candidate, validate_input
 from tests.test_audiobook_import_media import generated_audio
 
 pytestmark = pytest.mark.integration
@@ -93,7 +97,9 @@ async def candidate_input(publications, tmp_path, kind="folder"):
         assert result.ok
         package = result.package
     else:
-        work, package, _ = await files.work.run(validate_input, tmp_path, kind)
+        work, package, _ = await files.work.run(
+            validate_input, tmp_path, "folder" if kind == "retained-empty" else kind
+        )
     async with sessions() as db:
         item = await db.get(SourceItem, ids[1])
         book_id = item.item_id
@@ -103,6 +109,8 @@ async def candidate_input(publications, tmp_path, kind="folder"):
         book_id=book_id,
         package=package,
     )
+    if kind == "retained-empty":
+        summary = await files.work.run(retained_empty_candidate, work, summary)
     async with sessions() as db:
         source = ContentSource(
             source_id="builtin:audiobook:local",
@@ -116,7 +124,7 @@ async def candidate_input(publications, tmp_path, kind="folder"):
         item.source_db_id = source.id
         item.item_type = "audiobook_book"
         item.status = "processing"
-        item.checksum = package.fingerprint
+        item.checksum = summary.fingerprint
         item.detail_json = {}
         await db.commit()
     return work, summary
@@ -319,6 +327,81 @@ async def test_original_audio_subtitles_cover_and_metadata_survive_temporary_inp
             .select_from(SourceItemUnit)
             .where(SourceItemUnit.source_item_id == ids[1])
         ) == len(manifest.tracks)
+
+
+@pytest.mark.asyncio
+async def test_retained_empty_original_is_published_as_present_not_missing(
+    publications, tmp_path, monkeypatch
+):
+    from app.models.content.content_upload_orm import ContentUploadAsset
+    from tests.integration.test_managed_audiobook_bundle import client_app, route
+    from tests.integration.test_managed_audiobook_routes import AUTH, guard_reads
+
+    files, sessions, ids, provider = publications
+    work, summary = await candidate_input(publications, tmp_path, "retained-empty")
+    async with publish_scope(publications, work, summary) as candidate:
+        await activate(sessions, ids[1], candidate)
+    async with sessions() as db:
+        original = await resolve_content_resource(
+            db,
+            user_id="alice",
+            item_id=ids[1],
+            resource_key="source-subtitles/000001.srt",
+        )
+        assert original.object_size == 0
+        assert original.object_sha256 == hashlib.sha256(b"").hexdigest()
+        document = await db.scalar(select(AudiobookTranscriptDocument))
+        assert document.content_json == '{"format_version":1,"segments":[]}'
+        assert document.segment_count == 0
+        revision = document.id
+        assert (
+            await db.scalar(
+                select(func.count()).select_from(AudiobookTranscriptSelection)
+            )
+            == 0
+        )
+    async with files.stream(original.resource.object_id) as stream:
+        assert await stream.read() == b""
+    shutil.rmtree(work)
+    shutil.rmtree(tmp_path / "inputs")
+    runtime = SimpleNamespace(
+        files=files,
+        sessions=sessions,
+        engine=sessions.kw["bind"],
+        provider=provider,
+        module=None,
+    )
+    async with runtime.engine.begin() as connection:
+        await connection.run_sync(ContentUploadAsset.__table__.create)
+    app = await client_app(runtime)
+    opens = guard_reads(runtime, monkeypatch)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        for unified in (True, False):
+            result = await client.get(
+                route(summary.book_id, unified=unified), headers=AUTH
+            )
+            assert result.status_code == 200, result.text
+            assert result.json()["blocks"] == []
+            assert result.json()["full_text"] == ""
+            assert result.json()["metadata"]["subtitle_revision"] == revision
+        missing = await client.get(route(summary.book_id, track=1), headers=AUTH)
+        assert missing.status_code == 200, missing.text
+        assert missing.json()["metadata"]["subtitle_revision"] == "missing"
+    assert opens and all(
+        receipt.content_type == "application/json" for receipt, _ in opens
+    )
+    async with sessions() as db:
+        assert (
+            await db.scalar(
+                select(func.count()).select_from(AudiobookTranscriptSelection)
+            )
+            == 1
+        )
+    assert (
+        sessions.kw["bind"].pool.checkedout() == files.workspaces.budget.used_bytes == 0
+    )
 
 
 @pytest.mark.asyncio

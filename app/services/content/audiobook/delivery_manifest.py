@@ -16,7 +16,7 @@ class AudiobookDeliveryComponent(_Frozen):
     key: str
     kind: Literal["audio", "subtitle", "cover", "metadata"]
     sha256: SHA256
-    size_bytes: int = Field(gt=0, le=2 * 1024 * 1024 * 1024)
+    size_bytes: int = Field(ge=0, le=2 * 1024 * 1024 * 1024)
     media_type: str
     duration: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     codec: str | None = None
@@ -24,6 +24,10 @@ class AudiobookDeliveryComponent(_Frozen):
 
     @model_validator(mode="after")
     def bounded_component(self):
+        # A retained empty subtitle is present, not missing. Other originals must
+        # remain nonempty, and fresh intake keeps its own stricter validation.
+        if self.size_bytes == 0 and self.kind != "subtitle":
+            raise ValueError("only a retained subtitle may be empty")
         if self.embedded and self.kind != "cover":
             raise ValueError("only an extracted cover may be embedded")
         if self.kind == "audio":

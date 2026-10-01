@@ -222,9 +222,12 @@ def directory_memory_charge(size: int) -> int:
 
 def load_audiobook_directory(path, read) -> AudiobookDeliveryManifest:
     """Blocking, separately admitted control-model decode from a verified spool."""
+    size = read.directory.object_size
+    if not 0 < size <= AUDIOBOOK_MANIFEST_MAX_BYTES:
+        raise StorageError("storage.integrity_failed")
     with path.open("rb") as source:
-        encoded = source.read(AUDIOBOOK_MANIFEST_MAX_BYTES + 1)
-    if len(encoded) != read.directory.object_size:
+        encoded = source.read(size + 1)
+    if len(encoded) != size:
         raise StorageError("storage.integrity_failed")
     return decode_audiobook_directory(encoded, read)
 

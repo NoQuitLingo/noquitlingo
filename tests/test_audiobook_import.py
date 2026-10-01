@@ -7,6 +7,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import pytest
 
 from app.services.content.audiobook import audiobook_import as importer
+from app.services.content.audiobook.delivery_manifest import AudiobookDeliveryManifest
+from app.services.content_providers.epub.artifact_codec import canonical_json_bytes
 from app.services.content.upload import audiobook_validation as validator
 from tests.test_audiobook_upload_validation_unit import _pcm_wav_bytes
 from tests.test_comic_import import image_bytes
@@ -59,6 +61,39 @@ def validate_input(tmp_path, kind="folder"):
     return work, result.package, payloads
 
 
+def retained_empty_candidate(work, summary):
+    """Synthetic retained package, NOT a fresh upload accepted by the validator.
+
+    Reuse only its generated recording bytes. Mint separate reviewed evidence
+    after replacing the sidecar; never pretend the old accepted hash still holds.
+    """
+    manifest = importer.load_audiobook_import_candidate(work, summary)
+    raw = manifest.model_dump(mode="json")
+    for component in raw["components"]:
+        if component["kind"] == "subtitle":
+            (work / component["key"]).write_bytes(b"")
+            raw["accepted_size_bytes"] -= component["size_bytes"]
+            component["size_bytes"] = 0
+            component["sha256"] = hashlib.sha256(b"").hexdigest()
+    identity = hashlib.sha256(
+        canonical_json_bytes(
+            {"fixture": "retained-empty-v1", "components": raw["components"]}
+        )
+    ).hexdigest()
+    assert identity != summary.fingerprint
+    raw["fingerprint"] = identity
+    raw["build_fingerprint"] = importer.audiobook_import_build_fingerprint(identity)
+    manifest = AudiobookDeliveryManifest.model_validate_json(canonical_json_bytes(raw))
+    encoded = canonical_json_bytes(manifest.model_dump(mode="json"))
+    (work / importer.AUDIOBOOK_MANIFEST_NAME).write_bytes(encoded)
+    return replace(
+        summary,
+        fingerprint=identity,
+        manifest_sha256=hashlib.sha256(encoded).hexdigest(),
+        manifest_size=len(encoded),
+    )
+
+
 @pytest.mark.parametrize("kind", ["file", "folder", "zip"])
 def test_candidate_binds_validator_receipts_without_reprobing_or_copying_per_chapter(
     tmp_path, monkeypatch, kind
@@ -108,6 +143,51 @@ def test_candidate_binds_validator_receipts_without_reprobing_or_copying_per_cha
         )
         == summary
     )
+
+
+@pytest.mark.parametrize("kind", ["audio", "subtitle", "cover", "metadata"])
+def test_only_subtitle_originals_may_be_empty(tmp_path, kind):
+    work, package, _ = validate_input(tmp_path)
+    summary = importer.build_audiobook_import_candidate(
+        work, book_id="retained", package=package
+    )
+    manifest = importer.load_audiobook_import_candidate(work, summary)
+    component = next(value for value in manifest.components if value.kind == kind)
+    data = {
+        **component.model_dump(),
+        "size_bytes": 0,
+        "sha256": hashlib.sha256(b"").hexdigest(),
+    }
+    if kind == "subtitle":
+        assert type(component).model_validate(data).size_bytes == 0
+    else:
+        with pytest.raises(ValueError):
+            type(component).model_validate(data)
+
+
+@pytest.mark.parametrize("data", [b"", b"readable but not a subtitle"])
+def test_retained_compatibility_does_not_weaken_fresh_intake(tmp_path, data):
+    files, _ = audiobook_input(tmp_path)
+    path = tmp_path / "inputs/1.srt"
+    path.write_bytes(data)
+    files = [
+        replace(entry, size_bytes=len(data))
+        if entry.relative_path == "1.srt"
+        else entry
+        for entry in files
+    ]
+    work = tmp_path / "work"
+    work.mkdir()
+    result = validator.validate_audiobook_package(
+        files,
+        input_kind="folder",
+        original_name="Invalid fresh package",
+        work_dir=str(work),
+        max_bytes=32 * 1024 * 1024,
+    )
+    assert not result.ok
+    assert result.package is None
+    assert not (work / "manifest.json").exists()
 
 
 @pytest.mark.parametrize("mutation", ["audio", "subtitle", "metadata"])

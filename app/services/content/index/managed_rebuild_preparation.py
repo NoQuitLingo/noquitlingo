@@ -85,7 +85,8 @@ def _whole(resources, key, role):
         read is None
         or read.resource.role != role
         or read.resource.delivery.kind != "object"
-        or read.object_size <= 0
+        or read.object_size < 0
+        or (read.object_size == 0 and role != "subtitle")
     ):
         raise StorageError("storage.integrity_failed")
     return read
@@ -205,8 +206,10 @@ def _metadata_charge(output, kind):
 
 
 def _load_audio(path, directory, source, resources):
+    if not 0 < directory.object_size <= audio.AUDIOBOOK_MANIFEST_MAX_BYTES:
+        raise StorageError("storage.integrity_failed")
     with path.open("rb") as stream:
-        encoded = stream.read(audio.AUDIOBOOK_MANIFEST_MAX_BYTES + 1)
+        encoded = stream.read(directory.object_size + 1)
     if (
         len(encoded) != directory.object_size
         or hashlib.sha256(encoded).hexdigest() != directory.object_sha256

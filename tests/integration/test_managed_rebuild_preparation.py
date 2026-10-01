@@ -128,7 +128,13 @@ async def _seed(publications, tmp_path, kind):
         scope = comic_import.publish_scope(publications, original, output, summary)
         activator = comic_import.activate
     else:
-        shape = "m4b-subtitle" if kind == "m4b-subtitle" else "folder"
+        shape = (
+            "m4b-subtitle"
+            if kind == "m4b-subtitle"
+            else "retained-empty"
+            if kind == "audiobook-empty"
+            else "folder"
+        )
         work, summary = await audio_import.candidate_input(publications, inputs, shape)
         scope = audio_import.publish_scope(publications, work, summary)
         activator = audio_import.activate
@@ -250,6 +256,7 @@ def _trace_byte_work(files, sessions, monkeypatch):
         "comic-prepared",
         "comic-rar",
         "audiobook",
+        "audiobook-empty",
         "m4b-subtitle",
     ],
 )
@@ -294,7 +301,11 @@ async def test_receipt_only_rebuild_activates_stable_items_units_and_bytes(
             sessions, ids[1], candidate, previous=previous, operation=_OPERATION
         )
     assert Counter(reads) == Counter(
-        {(read.object_sha256, read.object_size): 1 for read in source.resources}
+        {
+            (read.object_sha256, read.object_size): 1
+            for read in source.resources
+            if read.object_size  # Verified zero-byte originals need no provider body.
+        }
     )
     _assert_drained(files)
     after = await _state(sessions, ids[1])

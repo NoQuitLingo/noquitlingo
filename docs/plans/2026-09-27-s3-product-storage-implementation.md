@@ -1168,6 +1168,21 @@ unit/CLI check passed 45 with 16 opt-in PostgreSQL skips. Frozen sources, runtim
 and native tools remained unchanged. Live provider, backup and native-client
 acceptance are not inferred from these local/deterministic-S3 gates.
 
+**Retained-Audiobook compatibility prerequisite:** zero-byte original subtitles
+now remain exact retained objects and normalize as empty present documents. Only
+subtitle components may be empty; fresh intake validation is unchanged. Ordinary
+player/compatibility routes and receipt-only rebuilds preserve empty vs missing
+without initializing a private choice during import. Candidate, reader and rebuild
+directory loads use measured bytes, retaining the existing ceilings and exact
+receipt checks. This does not implement the Audiobook journal adapter, historical
+publication conversion, original/derived-default precedence or backup rehearsal.
+The sixteen-module frozen Linux gate passed all 567 cases, including 126 real
+PostgreSQL cases and all four SQL/storage combinations, with no skips. The Windows
+five-module check passed 118 with 64 opt-in PostgreSQL skips. Checks include exact
+zero-byte stored receipts, private ordinary HTTP empty-vs-missing results, normalized
+defaults, input removal and receipt-only rebuilds. These are local/deterministic-S3
+checks, not native-client, live-provider or migration acceptance.
+
 One Windows final journal-write refusal has no captured historical native errno.
 The exact preserved synthetic journal resumed its completed rollback successfully
 without changing the database; a separate rerun does not identify the original

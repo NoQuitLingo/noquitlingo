@@ -100,7 +100,7 @@ def prepare_imported_transcript(
     """Normalize one original's verified bytes using the unchanged provider policy."""
     if (
         type(expected_size) is not int
-        or not 0 < expected_size <= _MAX_IMPORTED_SUBTITLE_BYTES
+        or not 0 <= expected_size <= _MAX_IMPORTED_SUBTITLE_BYTES
         or not isinstance(expected_sha256, str)
         or re.fullmatch(r"[0-9a-f]{64}", expected_sha256) is None
         or extension not in {".srt", ".vtt", ".lrc"}

@@ -116,6 +116,30 @@ def test_import_normalizes_verified_original_bytes_with_legacy_parser_semantics(
     assert actual.segment_count == expected.segment_count
 
 
+@pytest.mark.parametrize("extension", [".srt", ".vtt", ".lrc"])
+def test_retained_zero_byte_original_normalizes_to_present_empty_document(
+    tmp_path, extension
+):
+    source = tmp_path / ("retained" + extension)
+    source.write_bytes(b"")
+    actual = prepare_imported_transcript(
+        source,
+        tmp_path / "normalized.json",
+        expected_sha256=hashlib.sha256(b"").hexdigest(),
+        expected_size=0,
+        extension=extension,
+        maximum_output=34,
+    )
+    expected = b'{"format_version":1,"segments":[]}'
+    assert actual.path.read_bytes() == expected
+    assert (actual.id, actual.size_bytes, actual.segment_count) == (
+        hashlib.sha256(expected).hexdigest(),
+        len(expected),
+        0,
+    )
+    assert source.read_bytes() == b""
+
+
 @pytest.mark.parametrize("corruption", ["digest", "short", "long", "utf8"])
 def test_changed_or_undecodable_input_creates_no_normalized_candidate(
     tmp_path, corruption

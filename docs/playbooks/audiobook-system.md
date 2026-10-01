@@ -85,6 +85,15 @@ Explicit reimport can rebuild an older import contract without changing accepted
 package or unit identities. Failed activation may leave an unreferenced immutable
 document, but cannot expose a partial chapter default or Library Entry.
 
+Retained zero-byte SRT/VTT/LRC originals are representable as present subtitles:
+their exact empty-object receipt normalizes to a versioned empty document, not a
+missing transcript. Ordinary bundle reads and receipt-only rebuilds preserve that
+distinction. Only subtitle components may be empty; fresh upload validation still
+rejects empty or invalid supplied subtitles. This compatibility substrate is not
+the historical Audiobook migration command. Candidate, reader and rebuild directory
+loads validate the existing byte ceiling, then read the measured receipt length
+plus one byte; tiny directories do not allocate the full 8 MiB format ceiling.
+
 The shared component owner verifies receipts before the complete publication can
 activate. Item-locked SQL activation preserves local track/source IDs, rejects
 unreviewed ordinal/recording/clipping changes, and commits with typed maps and

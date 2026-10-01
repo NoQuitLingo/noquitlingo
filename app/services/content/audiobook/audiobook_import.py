@@ -90,8 +90,10 @@ def audiobook_import_build_fingerprint(package_fingerprint: str) -> str:
 
 
 def _read_directory(path, digest, size):
+    if not 0 < size <= AUDIOBOOK_MANIFEST_MAX_BYTES:
+        raise AudiobookImportError()
     with path.open("rb") as stream:
-        encoded = stream.read(AUDIOBOOK_MANIFEST_MAX_BYTES + 1)
+        encoded = stream.read(size + 1)
     if (
         len(encoded) > AUDIOBOOK_MANIFEST_MAX_BYTES
         or len(encoded) != size
