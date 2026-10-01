@@ -58,7 +58,9 @@ const deferred = <T>() => {
   return { promise, resolve };
 };
 let cache: ClientReadCache;
-let request: ReturnType<typeof vi.fn>;
+let request: ReturnType<
+  typeof vi.fn<(path: string, init: RequestInit) => Promise<Response>>
+>;
 const options = () => ({
   cache,
   request,

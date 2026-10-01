@@ -14,12 +14,12 @@ import { CacheReadError } from "../clientCache/errors";
 import { CLIENT_CACHE_LIMITS } from "../clientCache/policies";
 import type { CacheReadResult, CacheResource } from "../clientCache/types";
 
-interface Page<T> {
+export interface Page<T> {
   result: CacheReadResult<T>;
   /** Live-only fence, including when persistence is unavailable/no-store. */
   lineage: number;
 }
-interface PageParam<P> {
+export interface PageParam<P> {
   value: P;
   index: number;
   revision?: number;

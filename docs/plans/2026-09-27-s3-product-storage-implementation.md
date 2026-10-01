@@ -35,9 +35,10 @@ code. The remaining work is:
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
 fixes. The corrected chapter fixture's workspace allowance is a separate issue.
-Standalone Shared test-source typechecking also remains red; the Web/Mobile fast
-gate does not run a missing Shared `typecheck` script. Preserve these blockers
-rather than silently closing them during reconciliation. Temporary experimental
+Shared test-source contracts and exported query result types are now repaired;
+its maintained `typecheck` script runs in the complete Web/Mobile fast gate.
+The historical runtime failures remain open rather than being silently closed
+by later passing runs. Temporary experimental
 token revocation remains an operator confirmation, not unfinished feature code.
 
 ## 1. Constraints that must survive implementation

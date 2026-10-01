@@ -52,6 +52,7 @@ function fixture() {
       source_id: owner.identity.sourceId,
       anchor: { kind: "sentence", index: 80 },
       updated_at: null,
+      is_completed: false,
     },
   });
   const transport: ReadingBookmarkTransport = {

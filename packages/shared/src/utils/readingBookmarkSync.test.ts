@@ -61,6 +61,7 @@ function fixture(sourceType: "epub" | "plain_text" = "epub") {
           source_id: request.source_id,
           anchor: remote === null ? null : { kind: "sentence", index: remote },
           updated_at: null,
+          is_completed: false,
         },
       }) satisfies ReadingProgressResolution,
   );
@@ -88,7 +89,7 @@ function fixture(sourceType: "epub" | "plain_text" = "epub") {
         anchor: request.anchor,
         updated_at: null,
         progress_version: version,
-        is_completed: request.is_completed,
+        is_completed: request.is_completed ?? false,
       };
     },
   );
@@ -257,11 +258,14 @@ describe.each(["epub", "plain_text"] as const)(
         kind: "sentence",
         index: 10,
       });
-      const resolution = await f.transport.resolve({
-        source_type: sourceType,
-        source_id: f.owner.identity.sourceId,
-        anchor: saved.value.anchor,
-      });
+      const resolution = await f.transport.resolve(
+        {
+          source_type: sourceType,
+          source_id: f.owner.identity.sourceId,
+          anchor: saved.value.anchor,
+        },
+        f.owner.signal,
+      );
       f.transport.resolve.mockResolvedValueOnce({
         ...resolution,
         document_revision: "f".repeat(64),

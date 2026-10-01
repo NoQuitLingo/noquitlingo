@@ -16,7 +16,7 @@ let runtime: ReturnType<typeof createClientReadQueryClient>;
 let request: ReturnType<
   typeof vi.fn<(path: string, init: RequestInit) => Promise<Response>>
 >;
-let refresh: ReturnType<typeof vi.fn>;
+let refresh: ReturnType<typeof vi.fn<() => unknown>>;
 let renderer: ReactTestRenderer | undefined;
 let model: ReturnType<typeof useAudiobookSubtitleUpdates>;
 let revision: string | undefined;

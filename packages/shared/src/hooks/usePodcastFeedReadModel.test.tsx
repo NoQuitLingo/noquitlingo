@@ -194,7 +194,7 @@ describe("podcast feed read model", () => {
         ? Response.json(body(0, 10))
         : new Promise<Response>((done) => waiting.push(done));
     });
-    let refreshed!: Promise<void>;
+    let refreshed!: ReturnType<typeof model.actions.refresh>;
     await act(async () => {
       refreshed = model.actions.refresh();
     });

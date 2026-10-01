@@ -36,17 +36,25 @@ describe("feature release", () => {
   );
 
   it("filters restored data without altering cached summaries or removing PDF continue items", () => {
-    const summary = {
+    const summary: NavigationSummary = {
+      schema_version: "1.0",
       collections: {
         reading: { count: 1, previews: [] },
         audiobook: { count: 0, previews: [] },
         podcast: { count: 0, previews: [] },
         "visual-reading": {
           count: 3,
-          previews: [{ id: "comic:one", source_type: "comic", title: "Comic" }],
+          previews: [
+            {
+              id: "comic:one",
+              item_id: "one",
+              source_type: "comic",
+              title: "Comic",
+            },
+          ],
         },
       },
-    } as NavigationSummary;
+    };
     const records = ["comic", "pdf"].map((source_type) => ({
       id: source_type,
       content_id: "one",

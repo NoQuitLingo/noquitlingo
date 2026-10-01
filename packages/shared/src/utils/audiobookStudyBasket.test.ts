@@ -37,12 +37,13 @@ const bookmark = {
 
 describe("audiobook study basket state", () => {
   it("scopes by stable chapter rather than display order or revision", () => {
+    const revisedIdentity: AudiobookStudyIdentity = {
+      ...identity,
+      mediaRevision: "media-v2",
+      transcriptRevision: "transcript-v2",
+    };
     expect(buildAudiobookStudyScopeId(identity)).toBe(
-      buildAudiobookStudyScopeId({
-        ...identity,
-        mediaRevision: "media-v2",
-        transcriptRevision: "transcript-v2",
-      }),
+      buildAudiobookStudyScopeId(revisedIdentity),
     );
     expect(buildAudiobookStudyScopeId(identity)).not.toBe(
       buildAudiobookStudyScopeId({ ...identity, chapterId: "atrk_other" }),

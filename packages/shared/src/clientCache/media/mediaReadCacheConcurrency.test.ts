@@ -171,7 +171,7 @@ it.each([false, true])(
     ).file?.release();
     const gates = [deferred<void>(), deferred<void>()];
     const commit = h.storage.commit;
-    h.storage.commit = vi.fn(async (...args) => {
+    h.storage.commit = vi.fn(async (...args: Parameters<typeof commit>) => {
       const index = args[0].key === key(1) ? 0 : 1;
       await gates[index].promise;
       if (fails && index === 1) throw new Error("storage unavailable");

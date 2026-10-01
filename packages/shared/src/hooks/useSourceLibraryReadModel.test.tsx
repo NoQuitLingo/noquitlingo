@@ -249,7 +249,7 @@ describe("source library content and short-lived state model", () => {
   it("does not project the previous source page while the next source is loading", async () => {
     runtime.client.setDefaultOptions({
       queries: {
-        placeholderData: (previous) => previous,
+        placeholderData: (previous: object | undefined) => previous,
         retry: false,
       },
     });
@@ -347,7 +347,7 @@ describe("source library content and short-lived state model", () => {
     request.mockImplementation(
       () => new Promise<Response>((done) => waiting.push(done)),
     );
-    let refreshing!: Promise<void>;
+    let refreshing!: ReturnType<typeof model.actions.refresh>;
     await act(async () => {
       refreshing = model.actions.refresh();
     });

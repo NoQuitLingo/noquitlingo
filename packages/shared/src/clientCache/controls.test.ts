@@ -17,7 +17,10 @@ function setup() {
   const cache = new ClientReadCache(storage);
   cache.setScope("alice");
   const images = {
-    usage: vi.fn(async () => ({ bytes: 10, entries: 1 })),
+    usage: vi.fn(() => {
+      const completion = Promise.resolve({ bytes: 10, entries: 1 });
+      return Object.assign(completion, { completion });
+    }),
     invalidateScope: vi.fn(async () => true),
   };
   const pages = { ...images, invalidateScope: vi.fn(async () => false) };

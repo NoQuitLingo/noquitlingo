@@ -17,7 +17,7 @@ let renderer: ReactTestRenderer | undefined;
 let request: ReturnType<
   typeof vi.fn<(path: string, init: RequestInit) => Promise<Response>>
 >;
-let refresh: ReturnType<typeof vi.fn>;
+let refresh: ReturnType<typeof vi.fn<() => unknown>>;
 let revision: string | undefined;
 let refreshing: boolean;
 let model: ReturnType<typeof usePodcastSubtitleUpdates>;

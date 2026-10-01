@@ -28,7 +28,7 @@ logic.
 | Web                           | `test`, `test:ui`, `test:e2e`, `typecheck`, `lint` in `@lumoralingo/web` |
 | Mobile                        | `test`, `test:jest`, `typecheck`, `lint` in `@lumoralingo/mobile`        |
 | Shared API client             | `test`, `typecheck` in `@lumoralingo/api`                                |
-| Shared logic                  | `test` in `@lumoralingo/shared`                                          |
+| Shared logic                  | `test`, `typecheck` in `@lumoralingo/shared`                             |
 | Desktop                       | `pnpm test:desktop:smoke`, `pnpm test:desktop:e2e`                       |
 
 Packages without stable scripts are not silently represented as covered. Run
