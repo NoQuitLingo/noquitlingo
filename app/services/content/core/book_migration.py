@@ -1,0 +1,833 @@
+"""Offline, explicit retained-EPUB relocation; never discovery or reindexing.
+
+The private journal binds reviewed SQL/input/target identities. Existing managed
+object intents own provider recovery; only exact operations from this run may be
+reconciled. A failed run is terminal. Original files and learning are read-only.
+Other book formats and schema/runtime rollback need their own reviewed adapters.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from contextlib import ExitStack
+from copy import deepcopy
+from dataclasses import asdict
+from datetime import datetime
+from functools import partial
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+from typing import Literal, Self
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import delete, select, update
+
+from app.core.datetime_utils import utc_now
+from app.core.db import open_async_session
+from app.db.pragmas import begin_sqlite_write
+from app.db.upsert import with_for_update_if_supported
+from app.models.auth.user_orm import User
+from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.content.content_publication_orm import (
+    ContentPublication,
+    ContentPublicationResource,
+)
+from app.models.content.content_publication_schemas import ContentPublicationSpec
+from app.models.content.library_entry_orm import LibraryEntry
+from app.models.core.managed_storage_orm import ManagedObject, ManagedObjectPublication
+from app.services.content.core.content_publications import (
+    _fingerprint as publication_fingerprint,
+    activate_content_publication,
+    prepare_content_publication,
+)
+from app.services.content.core.library_entries import include_verified_item
+from app.services.content.core.reader_sql_snapshot import (
+    discard_reader_failure_frames,
+    read_reader_rows,
+)
+from app.services.content.reading.epub_import_publication import publish_epub_candidate
+from app.services.content.reading.epub_import_builder import (
+    INDEX_NAME,
+    MAP_NAME,
+    RESOURCE_NAME,
+    MAX_INDEX_BYTES,
+    MAX_RESOURCE_BYTES,
+)
+from app.services.content.reading.epub_relocation import build_epub_relocation_candidate
+from app.services.content.upload.bulk_import import input_path
+from app.services.content.upload.reading_preparation import READING_PREPARATION_BYTES
+from app.services.core.managed_storage import FileIdentity, ObjectReceipt, fingerprint
+from app.services.core.process_isolation import run_in_fresh_process
+from app.services.core.storage_work import drain_task
+
+_MAX_JOURNAL = 16 * 1024 * 1024
+_JSON_FIELDS = {
+    "item": {"detail_json", "resources_json", "capabilities_json"},
+    "units": {"detail_json", "capabilities_json"},
+    "source": {"detail_json"},
+    "entries": set(),
+}
+
+
+class BookMigrationError(ValueError):
+    def __init__(self, code: str):
+        self.code = "book_migration." + code
+        super().__init__(self.code)
+
+
+class RetainedBook(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["epub"]
+    item_id: int = Field(gt=0)
+    original: str = Field(min_length=1, max_length=4096)
+    render: str = Field(min_length=1, max_length=4096)
+    canonical: str = Field(min_length=1, max_length=4096)
+
+
+class BookMigrationManifest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    version: Literal[1]
+    owner_id: int = Field(gt=0)
+    items: list[RetainedBook] = Field(min_length=1, max_length=256)
+
+    @model_validator(mode="after")
+    def unique(self) -> Self:
+        if len({item.item_id for item in self.items}) != len(self.items):
+            raise ValueError("duplicate item")
+        return self
+
+
+def _encode(value) -> bytes:
+    return json.dumps(
+        value,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+        allow_nan=False,
+    ).encode("ascii")
+
+
+def _digest(value) -> str:
+    return hashlib.sha256(_encode(value)).hexdigest()
+
+
+def _scalar(value):
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
+def _root(path: Path) -> Path:
+    path = Path(os.path.abspath(path))
+    for part in (*reversed(path.parents), path):
+        info = part.lstat()
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & 0x400
+        ):
+            raise BookMigrationError("unsafe_source")
+    return path
+
+
+def _inputs(root: Path, item: RetainedBook) -> dict:
+    root = _root(root)
+    result = {}
+    for role in ("original", "render", "canonical"):
+        path = input_path(root, getattr(item, role))
+        before = path.stat()
+        if before.st_nlink != 1:
+            raise BookMigrationError("unsafe_source")
+        identity = fingerprint(path)
+        after = input_path(root, getattr(item, role)).stat()
+        if (before.st_dev, before.st_ino, before.st_mtime_ns, before.st_ctime_ns) != (
+            after.st_dev,
+            after.st_ino,
+            after.st_mtime_ns,
+            after.st_ctime_ns,
+        ):
+            raise BookMigrationError("source_changed")
+        result[role] = asdict(identity)
+    return result
+
+
+def _metadata_charge(output: Path) -> int:
+    measured = 0
+    for name, maximum in (
+        (INDEX_NAME, MAX_INDEX_BYTES),
+        (MAP_NAME, MAX_RESOURCE_BYTES),
+        (RESOURCE_NAME, MAX_RESOURCE_BYTES),
+    ):
+        size = (output / name).stat().st_size
+        if not 0 < size <= maximum:
+            raise BookMigrationError("invalid_candidate")
+        measured += size
+    return measured * 32 + 256 * 1024
+
+
+def _target(files) -> dict:
+    storage = files.storage
+    if storage.default == "local":
+        return {"backend": "local", "location": storage.local.location, "bucket": ""}
+    return {
+        "backend": "s3",
+        "location": storage.s3.config.endpoint_url,
+        "bucket": storage.s3.config.bucket,
+        "region": storage.s3.config.region,
+    }
+
+
+def _decoded(rows, key):
+    return [
+        {
+            name: json.loads(value)
+            if name in _JSON_FIELDS[key] and value is not None
+            else value
+            for name, value in row.items()
+        }
+        for row in rows
+    ]
+
+
+def _shape(before, inputs):
+    item = _decoded(before["item"], "item")[0]
+    source = _decoded(before["source"], "source")[0]
+    detail = item["detail_json"] or {}
+    if (
+        source["source_id"] != "builtin:reading:local"
+        or source["source_type"] != "reading"
+        or source["status"] != "active"
+        or item["item_type"] != "book"
+        or item["status"] not in {"active", "inactive"}
+        or detail.get("source_format") not in {"epub", "mobi", "azw", "azw3"}
+        or detail.get("storage_mode") == "managed"
+        or not detail.get("local_book_id")
+        or not item["active_epub_artifact_key"]
+        or item["checksum"] != "sha256:" + inputs["original"]["sha256"]
+    ):
+        raise BookMigrationError("unsupported_inventory")
+    # Preserve inactive historical units, but only current-version members belong
+    # to the active delivery map. No row is rewritten or reactivated.
+    units = _decoded(before["units"], "units")
+    entries = [
+        {
+            key: value
+            for key, value in row.items()
+            if key not in {"id", "source_item_id", "created_at", "updated_at"}
+        }
+        for row in units
+        if (row["detail_json"] or {}).get("artifact_key")
+        == item["active_epub_artifact_key"]
+        and (row["status"] == "active" or item["status"] == "inactive")
+    ]
+    filename = detail.get("epub_filename") or detail.get("filename")
+    if not entries or not isinstance(filename, str) or not filename:
+        raise BookMigrationError("unsupported_inventory")
+    return item, entries, filename
+
+
+def _expected_after(record, owner_id, instant):
+    result = deepcopy(record["before"])
+    item = _decoded(result["item"], "item")[0]
+    if item["status"] == "active":
+        detail = {**item["detail_json"], "storage_mode": "managed"}
+        # SQL JSON encoders may choose different whitespace. Snapshots normalize
+        # only these JSON strings, preserving every actual JSON value/type.
+        result["item"][0]["detail_json"] = _encode(detail).decode()
+        owner = next(
+            (e for e in result["entries"] if e["user_id"] == str(owner_id)), None
+        )
+        if owner is None:
+            result["entries"].append(
+                {
+                    "user_id": str(owner_id),
+                    "source_item_id": item["id"],
+                    "status": "active",
+                    "created_at": instant,
+                    "updated_at": instant,
+                    "removed_at": None,
+                }
+            )
+            result["entries"].sort(key=lambda row: row["user_id"])
+        elif owner["status"] != "active":
+            raise BookMigrationError("owner_withdrawn")
+    return result
+
+
+class BookMigration:
+    """One offline run; durable journal is private data, public reports are counts."""
+
+    def __init__(self, files, sessions):
+        self.files, self.sessions = files, sessions
+
+    async def _owner(self, db, owner):
+        if (
+            await db.scalar(
+                select(User.id).where(
+                    User.id == owner,
+                    User.is_active.is_(True),
+                    User.deleted_at.is_(None),
+                )
+            )
+            is None
+        ):
+            raise BookMigrationError("owner_unavailable")
+
+    async def _snapshot(self, db, item_id, owners):
+        item = SourceItem.__table__
+        statements = {
+            "item": select(item).where(item.c.id == item_id),
+            "source": select(ContentSource.__table__).where(
+                ContentSource.id
+                == select(SourceItem.source_db_id)
+                .where(SourceItem.id == item_id)
+                .scalar_subquery()
+            ),
+            "units": select(SourceItemUnit.__table__)
+            .where(SourceItemUnit.source_item_id == item_id)
+            .order_by(SourceItemUnit.id),
+            "entries": select(LibraryEntry.__table__)
+            .where(LibraryEntry.source_item_id == item_id)
+            .order_by(LibraryEntry.user_id),
+        }
+        result = {}
+        for key, statement in statements.items():
+            columns = list(statement.selected_columns.keys())
+            raw = await read_reader_rows(
+                db,
+                statement,
+                read_cache=self.files.read_cache,
+                owners=owners,
+                json_columns=[
+                    i for i, name in enumerate(columns) if name in _JSON_FIELDS[key]
+                ],
+            )
+            result[key] = [
+                dict(zip(columns, map(_scalar, row), strict=True)) for row in raw.rows
+            ]
+            result[key].sort(
+                key=lambda row: row["user_id"] if key == "entries" else row["id"]
+            )
+        if len(result["item"]) != 1 or len(result["source"]) != 1:
+            raise BookMigrationError("item_unavailable")
+        # Small, admitted SQL controls only: no provider, file, worker or parser
+        # wait under the short SQL transaction. Decode no content bodies.
+        for key, rows in result.items():
+            for row in rows:
+                for name in _JSON_FIELDS[key]:
+                    if row[name] is not None:
+                        row[name] = _encode(json.loads(row[name])).decode()
+        return result
+
+    async def _locked(self, db, item_id):
+        if db.get_bind().dialect.name == "sqlite":
+            await begin_sqlite_write(db)
+        await db.execute(
+            with_for_update_if_supported(
+                select(SourceItem.id).where(SourceItem.id == item_id),
+                db,
+            )
+        )
+
+    async def _journal_call(self, journal, method, *args):
+        return await self.files.work.run(getattr(journal, method), *args)
+
+    async def inventory(self, root, manifest, journal):
+        """Create a dry-run receipt only; no provider calls, grants or DB writes."""
+        if await self.files.work.run((journal.root / "state.json").exists):
+            raise BookMigrationError("journal_not_empty")
+        root = await self.files.work.run(_root, root)
+        state = {
+            "version": 1,
+            "run_id": uuid4().hex,
+            "root": str(root),
+            "manifest": manifest.model_dump(mode="json"),
+            "target": _target(self.files),
+            "instant": utc_now().isoformat(),
+            "items": [],
+        }
+        with ExitStack() as owners:
+            for selected in manifest.items:
+                inputs = await self.files.work.run(_inputs, root, selected)
+                async with open_async_session(self.sessions) as db:
+                    await self._owner(db, manifest.owner_id)
+                    before = await self._snapshot(db, selected.item_id, owners)
+                    if await db.scalar(
+                        select(ContentPublication.id)
+                        .where(
+                            ContentPublication.source_item_id == selected.item_id,
+                            ContentPublication.state.in_(("active", "prepared")),
+                        )
+                        .limit(1)
+                    ):
+                        raise BookMigrationError("already_managed")
+                _shape(before, inputs)
+                record = {"before": before, "inputs": inputs, "phase": "reviewed"}
+                # Validate explicit owner choice without reviving a removed entry.
+                _expected_after(record, manifest.owner_id, state["instant"])
+                state["items"].append(record)
+            state["fingerprint"] = _digest(state)
+            await self._journal_call(journal, "write", state)
+        return self.report(state)
+
+    @staticmethod
+    def report(state):
+        phases = [row["phase"] for row in state["items"]]
+        return {
+            "fingerprint": state["fingerprint"],
+            "items": len(phases),
+            "completed": phases.count("completed"),
+            "retained_inactive": sum(
+                row["phase"] == "completed"
+                and row["before"]["item"][0]["status"] == "inactive"
+                for row in state["items"]
+            ),
+            "rolled_back": phases.count("rolled_back"),
+            "failed": phases.count("failed"),
+            "complete": all(phase == "completed" for phase in phases),
+        }
+
+    async def run(
+        self, journal, *, expected_fingerprint, acknowledge_offline, rollback=False
+    ):
+        if not acknowledge_offline:
+            raise BookMigrationError("offline_approval_required")
+        task = asyncio.create_task(self._run(journal, expected_fingerprint, rollback))
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            # Drain an issued item/commit/journal write before releasing the lock
+            # or workspace; never start a new item after cancellation.
+            task.cancel()
+            try:
+                await drain_task(task)
+            except (Exception, asyncio.CancelledError):
+                pass
+            raise
+
+    async def _run(self, journal, expected, rollback):
+        size = await self.files.work.run(
+            lambda: (journal.root / "state.json").stat().st_size
+        )
+        if not 0 < size <= _MAX_JOURNAL:
+            raise BookMigrationError("invalid_journal")
+        # Journal before/after copies, JSON decoding and detached candidate maps
+        # share the same admitted memory budget, not a per-run unbounded cache.
+        with ExitStack() as memory:
+            memory.enter_context(self.files.read_cache.reserve(size * 64 + 1024 * 1024))
+            try:
+                return await self._run_admitted(journal, expected, rollback, memory)
+            except BaseException as exc:
+                discard_reader_failure_frames(exc)
+                raise
+
+    async def _run_admitted(self, journal, expected, rollback, memory):
+        state = await self._journal_call(journal, "read")
+        if not isinstance(state, dict) or state.get("version") != 1:
+            raise BookMigrationError("invalid_journal")
+        # Reconstruct the immutable reviewed identity, not mutable progress fields.
+        reviewed = {
+            key: state[key]
+            for key in ("version", "run_id", "root", "manifest", "target", "instant")
+        }
+        reviewed["items"] = [
+            {"before": row["before"], "inputs": row["inputs"], "phase": "reviewed"}
+            for row in state["items"]
+        ]
+        if _digest(reviewed) != expected or state.get("fingerprint") != expected:
+            raise BookMigrationError("inventory_changed")
+        if state["target"] != _target(self.files):
+            raise BookMigrationError("target_changed")
+        manifest = BookMigrationManifest.model_validate(state["manifest"])
+        if len(manifest.items) != len(state["items"]):
+            raise BookMigrationError("invalid_journal")
+        root = Path(state["root"])
+        positions = (
+            range(len(manifest.items) - 1, -1, -1)
+            if rollback
+            else range(len(manifest.items))
+        )
+        for position in positions:
+            selected, row = manifest.items[position], state["items"][position]
+            operation = f"book-migration:{state['run_id']}:{selected.item_id}"
+            if row.get("phase") not in {
+                "reviewed",
+                "preparing",
+                "prepared",
+                "completed",
+                "failed",
+                "rolling_back",
+                "rolled_back",
+            }:
+                raise BookMigrationError("invalid_journal")
+            if row["phase"] == "rolling_back" and not rollback:
+                raise BookMigrationError("rollback_incomplete")
+            if row["phase"] == "failed" and not rollback:
+                raise BookMigrationError("attempt_failed")
+            if row["phase"] == "rolled_back":
+                if rollback:
+                    continue
+                raise BookMigrationError("attempt_rolled_back")
+            if await self.files.work.run(_inputs, root, selected) != row["inputs"]:
+                raise BookMigrationError("source_changed")
+            # One admitted item is shielded, including SQL commit and durable
+            # progress. Cancellation stops only after this exact item drains.
+            task = asyncio.create_task(
+                self._item(
+                    journal,
+                    state,
+                    position,
+                    selected,
+                    operation,
+                    rollback,
+                    memory,
+                )
+            )
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                await drain_task(task)
+                raise
+        return self.report(state)
+
+    async def _controls(self, state, selected, record, operation):
+        with ExitStack() as owners:
+            async with open_async_session(self.sessions) as db:
+                await self._owner(db, state["manifest"]["owner_id"])
+                current = await self._snapshot(db, selected.item_id, owners)
+                publication = await db.scalar(
+                    select(ContentPublication).where(
+                        ContentPublication.operation_key == operation,
+                    )
+                )
+                info = (
+                    None
+                    if publication is None
+                    else {
+                        "id": publication.id,
+                        "fingerprint": publication.fingerprint,
+                        "state": publication.state,
+                        "item_id": publication.source_item_id,
+                    }
+                )
+                foreign = await db.scalar(
+                    select(ContentPublication.id)
+                    .where(
+                        ContentPublication.source_item_id == selected.item_id,
+                        ContentPublication.state.in_(("active", "prepared")),
+                        ContentPublication.operation_key != operation,
+                    )
+                    .limit(1)
+                )
+            if foreign:
+                raise BookMigrationError("publication_changed")
+            return _digest(current), info
+
+    async def _item(
+        self, journal, state, position, selected, operation, rollback, memory
+    ):
+        row = state["items"][position]
+        after = _expected_after(row, state["manifest"]["owner_id"], state["instant"])
+        current, publication = await self._controls(state, selected, row, operation)
+        if rollback:
+            await self._rollback(
+                journal, state, row, selected, operation, current, publication, after
+            )
+            return
+        if publication is not None:
+            self._matching_publication(row, selected, publication)
+            if current != _digest(after):
+                raise BookMigrationError("database_changed")
+            await self._verify_targets(row)
+            row["phase"] = "completed"
+            await self._journal_call(journal, "write", state)
+            return
+        if current != _digest(row["before"]) or row["phase"] == "completed":
+            raise BookMigrationError("database_changed")
+        if self.files.workspaces is None:
+            raise BookMigrationError("workspace_required")
+        try:
+            await self._reconcile(operation)
+            item, entries, filename = _shape(row["before"], row["inputs"])
+            root = Path(state["root"])
+            original = await self.files.work.run(input_path, root, selected.original)
+            render = await self.files.work.run(input_path, root, selected.render)
+            canonical = await self.files.work.run(input_path, root, selected.canonical)
+            row["phase"] = "preparing"
+            await self._journal_call(journal, "write", state)
+            async with self.files.workspaces.acquire(
+                READING_PREPARATION_BYTES
+            ) as workspace:
+                output = workspace.root / "candidate"
+                await run_in_fresh_process(
+                    partial(
+                        build_epub_relocation_candidate,
+                        artifact_key=item["active_epub_artifact_key"],
+                        filename=filename,
+                        entries=tuple(entries),
+                        parse_quality_status=(item["detail_json"] or {}).get(
+                            "parse_quality_status"
+                        ),
+                        parse_report=(item["detail_json"] or {}).get("parse_report")
+                        or {},
+                    ),
+                    canonical,
+                    render,
+                    output,
+                    workspace=workspace,
+                    timeout_seconds=600,
+                    max_rss_bytes=1024 * 1024 * 1024,
+                )
+                charge = await self.files.work.run(_metadata_charge, output)
+                memory.enter_context(self.files.read_cache.reserve(charge))
+                media = {
+                    "epub": "application/epub+zip",
+                    "mobi": "application/x-mobipocket-ebook",
+                    "azw": "application/vnd.amazon.ebook",
+                    "azw3": "application/vnd.amazon.ebook",
+                }[item["detail_json"]["source_format"]]
+                async with publish_epub_candidate(
+                    self.files,
+                    self.sessions,
+                    operation_key=operation,
+                    original_path=original,
+                    original_identity=FileIdentity(**row["inputs"]["original"]),
+                    original_media_type=media,
+                    render_path=render,
+                    output_dir=output,
+                ) as candidate:
+                    if (
+                        await self.files.work.run(_inputs, root, selected)
+                        != row["inputs"]
+                    ):
+                        raise BookMigrationError("source_changed")
+                    row["spec"] = candidate.spec.model_dump(mode="json")
+                    row["receipts"] = await self._receipts(candidate.spec)
+                    row["phase"] = "prepared"
+                    await self._journal_call(journal, "write", state)
+                    await self._activate(
+                        state, row, selected, operation, candidate.spec
+                    )
+                    row["phase"] = "completed"
+                    await self._journal_call(journal, "write", state)
+        except Exception:
+            # A failed post-commit journal write is recoverable from the exact
+            # prepared spec and DB operation, not a reason to label commit failed.
+            current, publication = await self._controls(state, selected, row, operation)
+            if publication is None:
+                row["phase"] = "failed"
+                row["failure"] = "book_migration.item_failed"
+                await self._journal_call(journal, "write", state)
+            raise
+
+    async def _reconcile(self, operation):
+        prefix = f"epub-import:{operation}:"
+        async with open_async_session(self.sessions) as db:
+            rows = list(
+                await db.execute(
+                    select(
+                        ManagedObjectPublication.object_id,
+                        ManagedObjectPublication.state,
+                    ).where(ManagedObjectPublication.operation_key.startswith(prefix))
+                )
+            )
+        # Exact immutable operation prefix, never reconcile another upload/run.
+        if any(state == "failed" for _, state in rows):
+            raise BookMigrationError("attempt_failed")
+        for object_id in sorted({oid for oid, status in rows if status == "pending"}):
+            await self.files.reconcile(object_id)
+
+    async def _abandon(self, operation):
+        async with self.sessions() as db:
+            if db.get_bind().dialect.name == "sqlite":
+                await begin_sqlite_write(db)
+            keys = list(
+                await db.scalars(
+                    select(ManagedObjectPublication.operation_key)
+                    .where(
+                        ManagedObjectPublication.operation_key.startswith(
+                            f"epub-import:{operation}:"
+                        ),
+                    )
+                    .order_by(
+                        ManagedObjectPublication.object_id,
+                        ManagedObjectPublication.operation_key,
+                    )
+                )
+            )
+            for key in keys:
+                await self.files.abandon_publication(db, key)
+            await db.commit()
+
+    async def _receipts(self, spec):
+        async with open_async_session(self.sessions) as db:
+            rows = await db.execute(
+                select(ManagedObject.id, ManagedObject.receipt_json)
+                .where(
+                    ManagedObject.id.in_(
+                        {resource.object_id for resource in spec.resources}
+                    )
+                )
+                .order_by(ManagedObject.id)
+            )
+            result = {oid: receipt for oid, receipt in rows}
+        if len(result) != len({r.object_id for r in spec.resources}) or any(
+            not r for r in result.values()
+        ):
+            raise BookMigrationError("incomplete_publication")
+        return result
+
+    async def _verify_targets(self, row):
+        spec = ContentPublicationSpec.model_validate_json(_encode(row["spec"]))
+        current = await self._receipts(spec)
+        if current != row["receipts"]:
+            raise BookMigrationError("receipt_changed")
+        for value in current.values():
+            await self.files.work.run(
+                self.files.storage.verify, ObjectReceipt.from_dict(value)
+            )
+
+    def _matching_publication(self, row, selected, publication, *, retired=False):
+        spec = ContentPublicationSpec.model_validate_json(_encode(row.get("spec")))
+        expected_state = (
+            "retired"
+            if retired
+            else (
+                "active"
+                if row["before"]["item"][0]["status"] == "active"
+                else "prepared"
+            )
+        )
+        if (
+            publication["item_id"] != selected.item_id
+            or publication["fingerprint"]
+            != publication_fingerprint(selected.item_id, spec)
+            or publication["state"] != expected_state
+        ):
+            raise BookMigrationError("publication_changed")
+
+    async def _activate(self, state, row, selected, operation, spec):
+        with ExitStack() as owners:
+            async with self.sessions() as db:
+                await self._locked(db, selected.item_id)
+                await self._owner(db, state["manifest"]["owner_id"])
+                if await self._snapshot(db, selected.item_id, owners) != row["before"]:
+                    raise BookMigrationError("database_changed")
+                if await db.scalar(
+                    select(ContentPublication.id)
+                    .where(
+                        ContentPublication.source_item_id == selected.item_id,
+                        ContentPublication.state.in_(("active", "prepared")),
+                    )
+                    .limit(1)
+                ):
+                    raise BookMigrationError("publication_changed")
+                publication = await prepare_content_publication(
+                    db,
+                    item_id=selected.item_id,
+                    operation_key=operation,
+                    spec=spec,
+                )
+                if row["before"]["item"][0]["status"] == "active":
+                    await include_verified_item(
+                        db,
+                        user_id=str(state["manifest"]["owner_id"]),
+                        item_id=selected.item_id,
+                        now=datetime.fromisoformat(state["instant"]),
+                    )
+                    await activate_content_publication(
+                        db,
+                        item_id=selected.item_id,
+                        publication_id=publication,
+                        user_id=None,
+                    )
+                    item = await db.get(SourceItem, selected.item_id)
+                    await db.execute(
+                        update(SourceItem)
+                        .where(SourceItem.id == selected.item_id)
+                        .values(
+                            detail_json={**item.detail_json, "storage_mode": "managed"},
+                            updated_at=item.updated_at,
+                        )
+                    )
+                # Inactive index/entries stay untouched; the complete prepared
+                # publication retains liveness until reviewed activation/rollback.
+                await db.commit()
+
+    async def _rollback(
+        self, journal, state, row, selected, operation, current, publication, after
+    ):
+        if publication is None:
+            if current != _digest(row["before"]):
+                raise BookMigrationError("database_changed")
+            await self._abandon(operation)
+            row["phase"] = "rolled_back"
+            await self._journal_call(journal, "write", state)
+            return
+        if publication["state"] == "retired":
+            self._matching_publication(row, selected, publication, retired=True)
+            if row["phase"] != "rolling_back" or current != _digest(row["before"]):
+                raise BookMigrationError("database_changed")
+        else:
+            self._matching_publication(row, selected, publication)
+            if current != _digest(after):
+                raise BookMigrationError("database_changed")
+            row["phase"] = "rolling_back"
+            await self._journal_call(journal, "write", state)
+            with ExitStack() as owners:
+                async with self.sessions() as db:
+                    await self._locked(db, selected.item_id)
+                    await self._owner(db, state["manifest"]["owner_id"])
+                    if await self._snapshot(db, selected.item_id, owners) != after:
+                        raise BookMigrationError("database_changed")
+                    pub = await db.get(
+                        ContentPublication, publication["id"], populate_existing=True
+                    )
+                    if (
+                        pub is None
+                        or pub.state != publication["state"]
+                        or pub.operation_key != operation
+                    ):
+                        raise BookMigrationError("publication_changed")
+                    pub.state, pub.retired_at = "retired", utc_now()
+                    ids = list(
+                        await db.scalars(
+                            select(ContentPublicationResource.object_id)
+                            .where(
+                                ContentPublicationResource.publication_id == pub.id,
+                            )
+                            .distinct()
+                            .order_by(ContentPublicationResource.object_id)
+                        )
+                    )
+                    for object_id in ids:
+                        await self.files.detach(
+                            db,
+                            object_id,
+                            owner_kind="content_publication",
+                            owner_id=pub.id,
+                            role="object:" + object_id,
+                        )
+                    item = await db.get(SourceItem, selected.item_id)
+                    before_item = _decoded(row["before"]["item"], "item")[0]
+                    await db.execute(
+                        update(SourceItem)
+                        .where(SourceItem.id == item.id)
+                        .values(
+                            detail_json=before_item["detail_json"],
+                            updated_at=item.updated_at,
+                        )
+                    )
+                    owner = str(state["manifest"]["owner_id"])
+                    if not any(
+                        entry["user_id"] == owner for entry in row["before"]["entries"]
+                    ):
+                        await db.execute(
+                            delete(LibraryEntry).where(
+                                LibraryEntry.source_item_id == item.id,
+                                LibraryEntry.user_id == owner,
+                            )
+                        )
+                    await db.commit()
+        row["phase"] = "rolled_back"
+        await self._journal_call(journal, "write", state)

@@ -107,6 +107,13 @@ Callers should not access private EPUB internals outside the provider:
   only the new candidate. This worker prerequisite does not choose an account,
   update an index, erase originals or implement operator resume/rollback. The
   caller still owns approved roots, workspace/RSS admission and fenced cutover.
+- `scripts/migrate_retained_books.py` is the offline operator owner for explicitly
+  inventoried retained EPUBs (including exact already-converted renders). It
+  creates a private, locked, durable journal on dry-run. Apply/resume binds that
+  journal's fingerprint to the explicit account, original/render/canonical bytes,
+  current SQL rows and configured storage target. It never scans, reparses,
+  reconverts, rewrites index/learning rows or removes original files. Other book
+  domains are rejected, not silently skipped. See the operator procedure below.
 - `reading/epub_import_builder.py` builds a targeted candidate from one accepted
   render input, not a provider/discovery cache. The canonical parser runs once;
   fresh-worker IPC returns only artifact identity/count. Chapter/rich bodies stay
@@ -517,6 +524,71 @@ preparation stays with the existing Comic archive owner.
 - Canonical retention, deletion, and garbage collection own the sibling sidecar lifecycle. Protect active keys and grace-period pairs together, delete a sidecar with its canonical artifact, delete expired orphan sidecars regardless of byte-budget pressure, and sweep stale temporary ZIPs.
 - `indexed-gzip` is pinned but optional at import time. Desktop PyInstaller builds must include `indexed_gzip.indexed_gzip`; release probes must exercise index build, import, and `pread`, not merely inspect package contents.
 - Rollback is configuration-only: set `ENABLE_EPUB_INDEXED_GZIP_READS=false`. Canonical artifacts and active pointers remain untouched; inert access ZIPs may be retained or collected later.
+
+## Offline retained-EPUB relocation
+
+This command requires the current schema and a stopped App, including index,
+upload and maintenance writers. It is **not** authorization for a production
+migration. Rehearse the full schema/file move against a current coordinated
+backup first; follow the [migration plan](../plans/2026-09-27-s3-product-storage-implementation.md#phase-9--migration-tooling-and-release-qualification).
+
+Prepare an explicit JSON manifest; paths are relative to the approved source
+root and may not traverse links. `item_id` is the existing numeric SourceItem
+primary key, not an artifact key. `owner_id` must name an active account; it has
+no default. The exact retained canonical and converted render are required.
+
+```json
+{
+  "version": 1,
+  "owner_id": 1,
+  "items": [
+    {
+      "kind": "epub",
+      "item_id": 42,
+      "original": "originals/book.mobi",
+      "render": "renders/book.epub",
+      "canonical": "artifacts/retained.json.gz"
+    }
+  ]
+}
+```
+
+```bash
+uv run python scripts/migrate_retained_books.py --manifest inventory.json --source-root /approved/books --journal /private/new-run
+# Review private state.json and the public fingerprint, then keep the App stopped:
+uv run python scripts/migrate_retained_books.py --apply --journal /private/new-run --expected-fingerprint SHA256 --acknowledge-offline
+# The identical apply command resumes only this run's nonterminal work.
+uv run python scripts/migrate_retained_books.py --rollback --journal /private/new-run --expected-fingerprint SHA256 --acknowledge-offline
+```
+
+The new journal directory is create-only, contains private paths/metadata/receipts,
+and must be protected and retained with operator recovery material. Its ownership
+marker binds the original local directory; copying/restoring it elsewhere is not
+an automatic resume path. Output prints only counts/fingerprint or finite error codes. Target backend/location/bucket and
+source identities are fingerprint-bound; changing the default does not approve a
+new destination. No provider credentials are serialized. Existing component
+operations recover only exact pending receipts; failed publication remains terminal.
+Use a separately reviewed new journal after resolving a failure, not a journal edit
+or automatic retry. No broad upload reconciliation or provider-prefix cleanup runs.
+
+Active items acquire complete typed publication references and only the approved
+missing owner entry; removed entries are never revived. Inactive items retain a
+complete **prepared** publication, keeping bytes live without reactivating units,
+changing index metadata or granting access. Their eventual activation/retirement
+requires a separate reviewed operation. All other existing entries, inactive rows,
+aliases and learning timestamps remain intact.
+
+Rollback restores only this run's physical mode and newly created grant under
+exact item/unit/entry fences, retires its publication and retains receipts. It
+never deletes learning, originals or objects and refuses intervening changes.
+Interrupted commit/progress-write boundaries are resolved through the immutable
+publication operation identity. This is not schema/runtime downgrade; complete
+release rollback still requires the rehearsed database/runtime/files combination.
+
+Preparation uses the existing shared workspace/RSS and metadata admission bounds.
+Capacity refusal is not permission to reparse a different book or drop metadata.
+PDF/Comic/Audiobook relocation, arbitrary oversized metadata, production backup
+rehearsal and live-provider acceptance remain separate gates.
 
 ## EPUB Contract
 

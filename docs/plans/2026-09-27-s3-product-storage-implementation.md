@@ -1100,9 +1100,9 @@ metadata; fresh intake and relocation share image/cover preparation. Package
 metadata is bounded before hydration, chapter bodies remain streamed, and both
 input fingerprints are rechecked. Only a newly created partial candidate may be
 removed. Existing publication primitives can activate these physical references
-without index replacement; the operator's approved inventory, durable journal,
-resume/rollback, inactive-row policy and backup rehearsal remain below, not
-implemented by this preparation function. The seven-module Linux qualification
+without index replacement; operator inventory, journal, resume/rollback and
+inactive-row policy belong to the separate command below, not this preparation
+function. The seven-module Linux qualification
 passed 156 cases, including all 48 PostgreSQL cases; two existing SQLite-only
 lock-interleaving skips were matched to passing PostgreSQL counterparts. Tests
 cover retained old versions, full-envelope/core/image parity, source-independent
@@ -1110,7 +1110,33 @@ HTTP reads, unchanged index/learning rows and transaction rollback with both
 byte adapters. The 8 MiB package-hydration ceiling remains an explicit worker
 capacity boundary, not proof that every historical metadata shape can migrate.
 
-- [ ] Add a dry-run-first, resumable **operator migration command**, distinct from automatic retry of a user upload. Require an explicit account, approved inventory mapping, and source/target storage configuration.
+**Retained-EPUB operator slice:** `scripts/migrate_retained_books.py` uses an
+explicit version-1 inventory and active numeric owner. Dry-run creates a protected,
+OS-locked, atomically written journal binding SQL rows, exact input bytes, target
+storage and operation identities. Apply/resume uses the reviewed fingerprint;
+only this run's pending component receipts may be reconciled. It preserves index
+and learning rows, retains inactive items as complete prepared publications, and
+never revives removed entries. Physical-reference rollback is fenced to unchanged
+item/unit/entry state, retires only this run's publication and removes only its
+new grant. Originals/receipts remain. Recovery can recognize SQL commit after a
+lost journal-progress write. This is not a schema/runtime downgrade or a portable
+journal-backup format: its ownership marker binds the original local directory.
+Other book-domain adapters and production backup rehearsal remain open. See the
+[operator procedure](../playbooks/content-protocol-epub.md#offline-retained-epub-relocation).
+The final ten-module Linux gate passed 312 cases, including all 80 PostgreSQL
+cases, with four exact platform/dialect skips. The three-module Windows gate
+passed 123 with 32 opt-in PostgreSQL and three POSIX-FIFO skips. Real subprocess
+CLI dry-run/apply/reopen/rollback and authenticated HTTP reads are covered, along
+with native journal locks, retained originals, inactive rows, changed-input/account/
+metadata refusal, cancellation, terminal PUT failure and lost-progress recovery.
+These are local/deterministic-S3 results, not production or cloud acceptance.
+
+One Windows final journal-write refusal has no captured historical native errno.
+The exact preserved synthetic journal resumed its completed rollback successfully
+without changing the database; a separate rerun does not identify the original
+cause. Native error-type capture and this qualification boundary remain explicit.
+
+- [ ] Add a dry-run-first, resumable **operator migration command**, distinct from automatic retry of a user upload. Require an explicit account, approved inventory mapping, and source/target storage configuration. EPUB is implemented above; PDF/Comic/Audiobook adapters remain.
 - [ ] Preserve stable source/item/unit IDs, active artifact keys, exact converted EPUB bytes, inactive rows, learning timestamps, aliases, and personal records. Retain historically distinct items even if object bytes converge.
 - [ ] Copy verified original/render inputs, repack exact existing canonical envelopes into the member format, and prepare exact chapter/image mappings. Verify full decoded envelope, semantic key, and every selected projection before physical-reference activation. Preserve old gzip/receipt evidence until rollback gates pass; do not force a new parser or chapter-identity change.
 - [ ] Record source and target receipts and cutover status durably. Interrupted operator work must be inspectable and safely resumed or rolled back; no broad directory or bucket cleanup.
