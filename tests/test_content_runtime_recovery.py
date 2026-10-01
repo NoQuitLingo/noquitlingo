@@ -49,6 +49,67 @@ class Uploads:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [False, True])
+async def test_transcript_recovery_finishes_before_resuming_uploads(
+    monkeypatch, failure
+):
+    from app.services.content import runtime as runtime_module
+
+    calls = []
+    sessions = object()
+
+    async def recover(factory, *, should_stop):
+        assert factory is sessions and not should_stop()
+        calls.append("transcripts recovered")
+        if failure:
+            raise RuntimeError("transcript SQL unavailable")
+        return SimpleNamespace(interrupted_jobs=2, scanned_parts=4, removed_parts=3)
+
+    monkeypatch.setattr(runtime_module, "recover_transcript_work", recover)
+    runtime = ContentRuntime(Files(calls), Uploads(calls), session_factory=sessions)
+    try:
+        if failure:
+            with pytest.raises(RuntimeError, match="transcript SQL"):
+                await runtime.recover()
+            assert calls == ["transcripts recovered"]
+        else:
+            assert await runtime.recover() == 4
+            assert calls[:3] == [
+                "transcripts recovered",
+                "preparations",
+                ("bytes", None),
+            ]
+            assert calls.index("transcripts recovered") < calls.index("uploads resumed")
+    finally:
+        await runtime.aclose()
+
+
+@pytest.mark.asyncio
+async def test_normalized_asr_dependencies_require_completed_content_startup():
+    from fastapi import FastAPI, Request
+    from app.api.deps.content_runtime import (
+        get_managed_audiobook_transcription,
+        get_rss_audiobook_transcription,
+    )
+
+    app = FastAPI()
+    request = Request({"type": "http", "app": app})
+    managed, rss = object(), object()
+    app.state.content_runtime = SimpleNamespace(
+        audiobook_transcription=managed,
+        rss_audiobook_transcription=rss,
+    )
+    for getter, expected in (
+        (get_managed_audiobook_transcription, managed),
+        (get_rss_audiobook_transcription, rss),
+    ):
+        app.state.content_upload_module = None
+        assert getter(request) is None
+        app.state.content_upload_module = object()
+        assert getter(request) is expected
+
+
+@pytest.mark.asyncio
 async def test_rebuild_recovery_precedes_bytes_and_owned_scheduler_drains_before_files():
     calls = []
     entered, release = asyncio.Event(), asyncio.Event()

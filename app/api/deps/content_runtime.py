@@ -13,11 +13,15 @@ def get_managed_files(request: Request) -> ManagedFiles | None:
 
 
 def get_managed_audiobook_transcription(request: Request):
+    if getattr(request.app.state, "content_upload_module", None) is None:
+        return None
     runtime = getattr(request.app.state, "content_runtime", None)
     return getattr(runtime, "audiobook_transcription", None)
 
 
 def get_rss_audiobook_transcription(request: Request):
+    if getattr(request.app.state, "content_upload_module", None) is None:
+        return None
     runtime = getattr(request.app.state, "content_runtime", None)
     return getattr(runtime, "rss_audiobook_transcription", None)
 

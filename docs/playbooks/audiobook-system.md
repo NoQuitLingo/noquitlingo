@@ -263,9 +263,9 @@ The schema conversion preserves legacy publication IDs, revisions, paths and
 timestamps. It reads no subtitle files and invents no selected transcript from
 history. Downgrade refuses normalized documents, selections and identities not
 representable in the old schema. Managed and RSS runtime writers/readers now use
-normalized publications. Explicit authorized selection APIs, startup/orphan
-reconciliation and legacy data conversion remain separate gates; the schema alone
-does not convert historical paths or infer an account's choice.
+normalized publications. Explicit authorized selection APIs and legacy data
+conversion remain separate gates; the schema alone does not convert historical
+paths or infer an account's choice.
 
 Alembic `2ce5f8a0d3b4` / Desktop 20 adds explicit generated-transcript evidence
 bound to server-verified audio digest/size, whole-recording coverage, language and
@@ -315,7 +315,8 @@ and final database-side document assembly and part removal commit together.
 Cancellation drains file/SQL cleanup; an ambiguous commit never deletes a shared
 immutable document. Existing domain operation owners must serialize the key and
 use targeted cleanup/replay on recovery. Managed imports now call this transport;
-terminal orphan/startup reconciliation remains incomplete. Staging rows grant no read access and add no upload retry queue.
+App startup retires attributable interrupted transport parts as described below.
+Staging rows grant no read access and add no upload retry queue.
 This bounds application hydration, not native database TEXT aggregation or total
 import concurrency; those still require deployment qualification. Loading the
 complete temporary JSON in the parent would defeat this boundary.
@@ -396,10 +397,29 @@ not an ordinary RSS read/write authority.
   full transcript model list is built by the route.
 - Shutdown drains starts, native work, SQL completion and cleanup before storage
   closes, including cancellation before an accepted coroutine starts. Startup
-  orphan recovery and historical publication conversion remain separate work.
+  recovery runs before admitting new jobs; historical publication conversion
+  remains separate work.
 - Client-supplied hashes or timed segments cannot create shared publications.
   Explicit-download snapshots remain independently usable offline; local/operator
   subtitle conversion preserves its own identities rather than becoming RSS.
+
+### Interrupted transcript recovery
+
+`transcript_recovery.py` runs once under `ContentRuntime.recover()`, after the
+previous App **and domain publishers have stopped**, before uploads resume or
+managed/RSS transcription admission opens. It is not a periodic timeout sweep
+or a distributed lease. Queued/running managed and RSS jobs become failed with
+`interrupted`; no ASR or failed upload is automatically retried. Legacy local and
+already-terminal jobs are retained unchanged.
+
+Short keyset-paged SQL phases inspect only staging identities, never timed text.
+Only exact ASR/upload/rebuild operation namespaces are eligible for part deletion;
+unknown/operator/migration keys and retained foreign/active ASR owners remain
+untouched. Complete documents (including currently unselected ones), publications,
+imported defaults, historical paths and account selections are never collected by
+this recovery. Uploads can reconstruct disposable SQL parts from their retained
+receipts. Cancellation drains the current whole SQL transaction/session; shutdown
+prevents later pages and database failures keep publisher admission closed.
 
 Clients project accepted transcription and download work through the shared
 Audiobook Current Activity task store. Tasks are filtered by admitted

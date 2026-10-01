@@ -645,7 +645,8 @@ Legacy folders require explicit import/migration and remain untouched.
 ### App-owned startup recovery and collection
 
 After database/schema readiness, `ContentRuntime.recover()` runs once before
-upload admission: retire interrupted rebuild preparations/attempts, release
+publisher admission: retire interrupted rebuild preparations/attempts and
+managed/RSS transcript jobs plus exact normalized-text staging parts, release
 interrupted avatar/review-audio/generated-image requests
 and abandoned upload component holds, keyset-page pending
 and failed managed-object journals, then resume durable upload jobs. Recovery
@@ -678,6 +679,10 @@ only for cleanup. An absent pending object fails closed.
 - Shutdown lets the current startup SQL/page finish, prevents later pages and
   job resumption, then drains collection, upload/native jobs and storage. Caller
   cancellation cannot abandon provisional driver checkout or a provider worker.
+- Audiobook transcript recovery is metadata-only and keyset-bounded. It retains
+  complete shared documents, publications, imported defaults and private choices;
+  unknown SQL staging owners are not swept. Managed/RSS ASR admission stays closed
+  until content startup succeeds. See [audiobook recovery](audiobook-system.md#interrupted-transcript-recovery).
 - Recovery does not migrate files or recover every domain job. Stale managed
   parser policies use the separate DB-targeted rebuild owner described above;
   RSS and Podcast refresh keep their existing feed owners. Live S3 crash/delete

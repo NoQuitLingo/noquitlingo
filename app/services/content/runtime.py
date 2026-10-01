@@ -30,6 +30,7 @@ from app.services.content.audiobook.managed_transcription import (
     ManagedAudiobookTranscription,
 )
 from app.services.content.audiobook.rss_transcription import RssAudiobookTranscription
+from app.services.content.audiobook.transcript_recovery import recover_transcript_work
 from app.services.core.managed_files import ManagedFiles
 from app.services.core.managed_user_avatar import ManagedUserAvatars
 from app.services.ai_tools.image_generation import ImageGenerationService
@@ -60,6 +61,7 @@ class ContentRuntime:
         delivery: ContentDelivery | None = None,
         rebuilds: ManagedRebuilds | None = None,
         content_index: ContentIndexService | None = None,
+        session_factory: AsyncSessionFactory | None = None,
     ):
         self.files = files
         self.uploads = uploads
@@ -73,6 +75,7 @@ class ContentRuntime:
         self.delivery = delivery
         self.rebuilds = rebuilds
         self.content_index = content_index
+        self._sessions = session_factory
         self._shutdown: asyncio.Task | None = None
         self._recovery: asyncio.Task | None = None
         self._maintenance: asyncio.Task | None = None
@@ -128,6 +131,7 @@ class ContentRuntime:
                 delivery=ContentDelivery(files, session_factory, config),
                 rebuilds=rebuilds,
                 content_index=ContentIndexService(session_factory, rebuilds, config),
+                session_factory=session_factory,
             )
         except BaseException:
             await drain_task(asyncio.create_task(files.aclose()))
@@ -153,6 +157,19 @@ class ContentRuntime:
     async def _recover(self) -> int:
         if self.rebuilds is not None:
             await self.rebuilds.recover()
+        if self._sessions is not None:
+            transcripts = await recover_transcript_work(
+                self._sessions, should_stop=self._stopping.is_set
+            )
+            log_event(
+                logger,
+                "content.transcripts.startup_reconciled",
+                fields={
+                    "interrupted_count": transcripts.interrupted_jobs,
+                    "scanned_count": transcripts.scanned_parts,
+                    "removed_count": transcripts.removed_parts,
+                },
+            )
         if self.avatars is not None:
             await self.avatars.recover()
         if self.podcast_review_assets is not None:

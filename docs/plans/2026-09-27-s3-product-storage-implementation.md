@@ -27,8 +27,8 @@ code. The remaining work is:
 | Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery | Converted-format/RAR5/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                    |
 | Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                         | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
 | Optional delivery        | Image/chapter authority and private caches; uncached PDF streaming authority/Worker/consumer; shared/Web/Mobile transport and maintained operator setup                | Live CF/B2/control-plane/cache/rollback/cancellation and native/Electron qualification. PDF blocks and all audio edge delivery remain out of this checkpoint.                                              |
-| Transcripts/small assets | Managed imported/ASR normalized transcripts and private choices; avatars, review audio, generated images and their three explicit relocation tools                     | Existing-publication selection APIs, transcript/ASR startup-orphan recovery and historical transcript conversion; RSS/managed runtime/provider acceptance.                                                 |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte and unexposed scratch recovery            | Targeted stale-build scheduling/Refresh, native-exposed crashed-workspace review, domain-job recovery and live crash/delete qualification.                                                                 |
+| Transcripts/small assets | Managed imported/ASR normalized transcripts and private choices; avatars, review audio, generated images and their three explicit relocation tools                     | Existing-publication selection APIs and historical transcript conversion; RSS/managed runtime/provider acceptance.                                                                                         |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte and unexposed scratch recovery            | Native-exposed crashed-workspace review, remaining domain-job recovery and live crash/delete qualification. DB-targeted stale-build scheduling/Refresh is implemented.                                     |
 | Clients                  | Shared upload/removal and account-fenced chapter/image/PDF delivery; full client/package/build gates                                                                   | Real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement and live PDF stream termination.                                     |
 | Migration/release        | Membership adoption and avatar/review-audio/generated-image conversion commands                                                                                        | Whole-book source/render/canonical/member-map migration with durable resume/rollback, latest-backup rehearsal and final cross-client/provider/release gates.                                               |
 
@@ -818,8 +818,17 @@ through cancellation, and normalizes into SQL without generated SRT authority.
 Item-first final fencing rechecks membership/source/lease/selection; normalized
 chapter publication, account choice and job completion are atomic. Physical work
 owned by another account/chapter returns retryable busy without private job data.
-Domain-operation reconciliation, explicit selection APIs, historical conversion and
-real-client/provider load qualification remain acceptance gates.
+Startup now retires interrupted managed/RSS ASR jobs and exact attributable SQL
+transport parts before publishers resume. Bounded keyset phases never hydrate text
+or delete complete documents/publications/private choices. Legacy/unknown owners
+are preserved, cancellation drains whole SQL phases, and recovery failures keep
+new ASR admission closed. It runs only after the previous App and domain publishers
+stopped, not as a periodic/distributed lease or automatic retry queue. Explicit
+selection APIs, historical conversion and real-client/provider load qualification
+remain acceptance gates. The recovery/ASR/normalized-publication/App regression
+gate passes 309 tests, including 113 real PostgreSQL cases, with no skipped or
+deselected cases and unchanged frozen sources. This is not live-provider or
+historical-conversion qualification.
 
 `2ce5f8a0d3b4` / Desktop 20 adds generated-text evidence for exact verified audio
 bytes, whole-recording coverage, language and generation profile. SQL-only append
@@ -832,8 +841,8 @@ or workspace I/O, preserves distinct edition/chapter identities, and never repla
 another account's choice. Forced regeneration runs the engine. Server-owned local
 engines expose versioned compatibility fingerprints; unknown or user-overridden
 providers opt out. The current request-language policy remains automatic (`und`),
-not the UI locale or an inferred new language-selection API. Native engine memory,
-startup/orphan reconciliation and real-provider qualification remain open.
+not the UI locale or an inferred new language-selection API. Native engine memory
+and real-provider qualification remain open.
 
 The managed Audiobook Web workflow now has a real-process/browser gate at
 `tests/e2e/test_managed_audiobook_browser.py`: independent account uploads converge
@@ -866,8 +875,8 @@ zero skips and six existing external-marked legacy fixture exclusions. Source,
 overlay, runtime and cleanup checks pass; an auxiliary evidence script's incorrect
 parametrization assumption is retained as a failed diagnostic, with those six
 exclusions manually reconciled rather than retrying tests. Selection UI/API,
-startup/orphan reconciliation, historical conversion and real client/provider
-acceptance remain open; no live ASR/provider result is claimed.
+historical conversion and real client/provider acceptance remain open; no live
+ASR/provider result is claimed.
 
 **Managed avatar server path implemented; cutover qualification remains open:**
 `3df6a9b1e4c5` / Desktop 21 adds a nullable typed object link without changing
