@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 
 import pytest
@@ -118,7 +119,16 @@ async def test_recovery_reschedules_verified_staged_upload(runtime, status):
     accepted = await _accept_without_processing(runtime)
     await _set_status(runtime, accepted.asset_id, status)
 
+    validating = asyncio.Event()
+    release_validation = asyncio.Event()
+    processing_task = None
+
     async def reject(_path, _filename):
+        nonlocal processing_task
+        processing_task = asyncio.current_task()
+        assert runtime.engine.pool.checkedout() == 0
+        validating.set()
+        await release_validation.wait()
         return UploadValidationResult(error_code="content_upload.invalid_epub")
 
     module = runtime.module(
@@ -126,18 +136,26 @@ async def test_recovery_reschedules_verified_staged_upload(runtime, status):
         index_runner=lambda: None,
         schedule_background=True,
     )
-    scheduled = await module.resume_pending()
-    result = await wait_for_upload_status(
-        module,
-        user_id="owner",
-        upload_id=accepted.upload_id,
-        expected={"failed"},
-    )
+    try:
+        assert await module.resume_pending() == 1
+        async with asyncio.timeout(2):
+            await validating.wait()
+            # Read while external validation is held, not while a legitimate SQL
+            # commit races the fixture's deliberately tiny checkout deadline.
+            pending = await module.get(user_id="owner", upload_id=accepted.upload_id)
+            assert pending.status == "validating"
+            assert runtime.engine.pool.checkedout() == 0
+            release_validation.set()
+            assert processing_task is not None
+            await asyncio.shield(processing_task)
+            result = await module.get(user_id="owner", upload_id=accepted.upload_id)
 
-    assert scheduled == 1
-    assert result.error is not None
-    assert result.error.code == "content_upload.invalid_epub"
-    await module.shutdown()
+        assert result.status == "failed"
+        assert result.error is not None
+        assert result.error.code == "content_upload.invalid_epub"
+    finally:
+        release_validation.set()
+        await module.shutdown()
 
 
 @pytest.mark.asyncio

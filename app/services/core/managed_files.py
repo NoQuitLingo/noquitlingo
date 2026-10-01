@@ -17,7 +17,7 @@ from time import monotonic
 from typing import Literal
 from uuid import uuid4
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import AsyncSessionFactory, open_async_session
@@ -132,6 +132,10 @@ class ManagedFiles:
         self._publications: set[asyncio.Task] = set()
         self._maintenance: set[asyncio.Task] = set()
         self._reconciling = False
+        # Private, per-App sweep progress. Freeze eligibility while walking so
+        # newly due objects cannot indefinitely postpone retrying older failures.
+        self._collect_after: tuple[datetime, str] | None = None
+        self._collect_until: datetime | None = None
         self._reader_lock = asyncio.Lock()
         self._readers: dict[str, int] = {}
         self._readers_idle = asyncio.Event()
@@ -702,63 +706,107 @@ class ManagedFiles:
                     await db.commit()
 
     async def collect(self, *, now: datetime | None = None, limit: int = 32) -> int:
+        """Visit one bounded page, advancing past failures and retrying next sweep.
+
+        Progress belongs to this App owner, not persisted authorization or a
+        deletion claim. A restart begins a new sweep. Each candidate is still
+        rechecked under the existing reader/reference locks before provider I/O.
+        """
         return await self._run_maintenance(lambda: self._collect(now=now, limit=limit))
 
+    async def _collection_page(
+        self, *, now: datetime, limit: int
+    ) -> list[tuple[datetime, str]]:
+        statement = (
+            select(Object.retire_after, Object.id)
+            .where(
+                Object.state.in_(("retired", "deleting")),
+                Object.retire_after <= min(now, self._collect_until or now),
+            )
+            .order_by(Object.retire_after, Object.id)
+            .limit(limit)
+        )
+        if self._collect_after is not None:
+            deadline, object_id = self._collect_after
+            statement = statement.where(
+                or_(
+                    Object.retire_after > deadline,
+                    (Object.retire_after == deadline) & (Object.id > object_id),
+                )
+            )
+        async with open_async_session(self._sessions) as db:
+            return [
+                (deadline, object_id)
+                for deadline, object_id in await db.execute(statement)
+            ]
+
     async def _collect(self, *, now: datetime | None, limit: int) -> int:
-        """Delete only eligible exact tracked receipts, preserving intent on error."""
-        if not 1 <= limit <= 256:
+        if type(limit) is not int or not 1 <= limit <= 256:
             raise StorageError("storage.invalid_request")
         now = now or utc_now()
-        async with open_async_session(self._sessions) as db:
-            ids = list(
-                (
-                    await db.scalars(
-                        select(Object.id)
-                        .where(
-                            Object.state.in_(("retired", "deleting")),
-                            Object.retire_after <= now,
-                        )
-                        .order_by(Object.retire_after, Object.id)
-                        .limit(limit)
-                    )
-                ).all()
-            )
+        if self._collect_after is None:
+            self._collect_until = now
+        candidates = await self._collection_page(now=now, limit=limit)
+        if not candidates and self._collect_after is not None:
+            # At most one empty-tail lookup before a fresh bounded page. No
+            # candidate is visited twice or extra provider work admitted here.
+            self._collect_after = None
+            self._collect_until = now
+            candidates = await self._collection_page(now=now, limit=limit)
         removed = 0
-        for object_id in ids:
-            async with self._reader_lock:
-                if self._readers.get(object_id):
-                    continue
-                async with open_async_session(self._sessions) as db:
-                    row = await _locked_object(db, object_id)
-                    if (
-                        row.state not in {"retired", "deleting"}
-                        or not row.retire_after
-                        or row.retire_after > now
-                        or await _referenced(db, object_id)
-                    ):
-                        continue
-                    if not row.receipt_json:
-                        continue
-                    receipt = ObjectReceipt.from_dict(row.receipt_json)
-                    row.state = "deleting"
-                    row.dedupe_key = None
-                    await db.commit()
+        for deadline, object_id in candidates:
             try:
-                await self.work.run(self.storage.delete, receipt)
-            except StorageError as exc:
-                async with open_async_session(self._sessions) as db:
+                removed += await self._collect_one(object_id, now=now)
+            except StorageError:
+                # Bad/missing exact receipts are row-local. Never discard them
+                # or substitute intent; SQL/driver failures must still propagate.
+                pass
+            # Advance only after the owned row work settles. A DB failure leaves
+            # the failing candidate eligible for the next call, not skipped.
+            self._collect_after = (deadline, object_id)
+        if len(candidates) < limit:
+            self._collect_after = None
+            self._collect_until = None
+        return removed
+
+    async def _collect_one(self, object_id: str, *, now: datetime) -> bool:
+        """Delete only an eligible exact tracked receipt, retaining intent on error."""
+        async with self._reader_lock:
+            if self._readers.get(object_id):
+                return False
+            async with open_async_session(self._sessions) as db:
+                try:
                     row = await _locked_object(db, object_id)
-                    row.error_code = exc.code
-                    await db.commit()
-                continue
+                except (TypeError, ValueError):
+                    raise StorageError("storage.invalid_reference") from None
+                if (
+                    row.state not in {"retired", "deleting"}
+                    or not row.retire_after
+                    or row.retire_after > now
+                    or await _referenced(db, object_id)
+                ):
+                    return False
+                if not row.receipt_json:
+                    return False
+                receipt = ObjectReceipt.from_dict(row.receipt_json)
+                row.state = "deleting"
+                row.dedupe_key = None
+                await db.commit()
+        try:
+            await self.work.run(self.storage.delete, receipt)
+        except StorageError as exc:
             async with open_async_session(self._sessions) as db:
                 row = await _locked_object(db, object_id)
-                row.state = "deleted"
-                row.deleted_at = now
-                row.error_code = None
+                row.error_code = exc.code
                 await db.commit()
-            removed += 1
-        return removed
+            return False
+        async with open_async_session(self._sessions) as db:
+            row = await _locked_object(db, object_id)
+            row.state = "deleted"
+            row.deleted_at = now
+            row.error_code = None
+            await db.commit()
+        return True
 
     async def _stop(self) -> None:
         tasks = self._publications | self._maintenance

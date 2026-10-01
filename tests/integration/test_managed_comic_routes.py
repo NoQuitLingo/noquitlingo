@@ -2,6 +2,7 @@
 """Existing Comic product endpoints use private managed maps, not source archives."""
 
 import hashlib
+from urllib.parse import quote
 
 from httpx import ASGITransport, AsyncClient
 import pytest
@@ -28,6 +29,18 @@ async def test_managed_comic_bundle_and_images_through_live_product_routes(
 ):
     files, sessions, ids, _ = publications
     manifest, images, expected_bundle = await _publish(publications, tmp_path)
+    # The legacy oracle has no managed transport hints. These small PNG originals
+    # advertise exact item/page/revision URLs in addition to unchanged metadata.
+    expected_metadata = {
+        **expected_bundle["metadata"],
+        "image_delivery_urls": {
+            f"pages/{index}": (
+                f"/api/content/delivery/image/{ids[1]}/pages/{index}"
+                f"?revision={quote(manifest.metadata.revision, safe='')}"
+            )
+            for index in range(len(images))
+        },
+    }
     async with sessions() as db:
         item = await db.get(SourceItem, ids[1])
         item.detail_json = {**item.detail_json, "storage_mode": "managed"}
@@ -52,7 +65,7 @@ async def test_managed_comic_bundle_and_images_through_live_product_routes(
         response = await client.get("/api/content/bundle", params=query)
         assert response.status_code == 200, response.text
         result = response.json()
-        assert result["metadata"] == expected_bundle["metadata"]
+        assert result["metadata"] == expected_metadata
         assert result["title"] == expected_bundle["title"]
         assert response.headers["cache-control"] == "private, no-store"
         assert [operation for operation, _, _ in calls] == ["range", "stream"]

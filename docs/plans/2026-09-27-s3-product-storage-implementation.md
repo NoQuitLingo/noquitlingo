@@ -2,7 +2,7 @@
 
 ## Status and reading order
 
-**Implementation in progress; Phase 1 core infrastructure is implemented.** Complete, tested slices are committed separately. Unchecked phases are not implemented, and neither experiments nor the existing foundation count as product acceptance. Local, JP, provider and production-environment testing are authorized; production release/cutover and plan purchases remain separate decisions. Any live data migration still requires the backup rehearsal and preservation gates below.
+**Implementation in progress; complete, tested slices are committed separately.** An unchecked phase can contain substantial implemented work alongside remaining code and acceptance gates; it does not mean every item in that phase is missing. Neither experiments nor automated package gates establish complete product acceptance. Live-provider and production-environment checks must follow their separately authorized scope; production release/cutover and plan purchases remain separate decisions. Any live data migration still requires the backup rehearsal and preservation gates below.
 
 1. Read the [target design](2026-09-27-s3-product-storage-design.md) for decisions and invariants.
 2. Read the [current S3 foundation playbook](../playbooks/s3-storage-foundation.md) for the already-implemented SDK/configuration contract.
@@ -15,6 +15,30 @@ These two plans are the only feature specifications. Local experiment reports, r
 Keep gzip level 6 initially. Up to three members/128 KiB is the starting chapter-batch qualification candidate, not a universal limit. Do not add level-9 tuning, eager-on-open warming, a second chapter-object set, an adaptive storage format, HLS or transcoding.
 
 Implement coherent slices with tests alongside completed behavior, not a rigid test-first ritual or one giant unverified rewrite. These phases are development/commit boundaries, **not independently deployable partial privacy/storage rollouts**. Run the complete matching gates over the final change range before handoff/push. Do not run a production upgrade until separately requested.
+
+### Reconciled implementation scope
+
+The current chapter checkpoint is main `478329143` and Worker `12a55f7`. Read the
+completed-slice notes below before treating older umbrella checkboxes as missing
+code. The remaining work is:
+
+| Area                     | Implemented milestones                                                                                                                                              | Remaining implementation and acceptance                                                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, exact packed artifacts/maps, cover variants, large-core lane, generation fencing and provider-journal startup reconciliation | Explicit owner-selected fresh bulk import; converted-format/RAR5/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate.                           |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                      | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
+| Optional delivery        | Image/chapter authority, immutable context, private completed caches, shared/Web/Mobile transport and maintained operator setup                                     | PDF streaming and consumer integration; live CF/B2/control-plane/cache/rollback/cancellation qualification. PDF blocks and all audio edge delivery remain out of this checkpoint.                          |
+| Transcripts/small assets | Managed imported/ASR normalized transcripts and private choices; avatars, review audio, generated images and their three explicit relocation tools                  | RSS transcript path-authority cutover, existing-publication selection APIs, transcript/ASR startup-orphan recovery and historical transcript conversion; runtime/provider acceptance.                      |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact-receipt deletion, fair bounded collection and startup byte recovery            | Targeted stale-build scheduling/Refresh, exact crashed-workspace reclamation, domain-job recovery and live crash/delete qualification.                                                                     |
+| Clients                  | Shared upload/removal flows and account-fenced chapter/image delivery; Web and component-level gates                                                                | PDF edge consumer work; real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement.                                             |
+| Migration/release        | Membership adoption and avatar/review-audio/generated-image conversion commands                                                                                     | Whole-book source/render/canonical/member-map migration with durable resume/rollback, latest-backup rehearsal and final cross-client/provider/release gates.                                               |
+
+Two historical failures remain unexplained: generated-image PostgreSQL publication
+and an isolated original-image member-response 503. Later green runs are not causal
+fixes. The corrected chapter fixture's workspace allowance is a separate issue.
+Standalone Shared test-source typechecking also remains red; the Web/Mobile fast
+gate does not run a missing Shared `typecheck` script. Preserve these blockers
+rather than silently closing them during reconciliation. Temporary experimental
+token revocation remains an operator confirmation, not unfinished feature code.
 
 ## 1. Constraints that must survive implementation
 
@@ -828,17 +852,28 @@ then hourly collection pass uses the existing exact-reference protections with a
 passed (310 passed, four malformed-value cases SQLite-only). A real local process
 crash after EPUB PUT/before receipt commit recovered the same accepted asset to
 Ready without another PUT. This does not qualify live S3 crashes, crashed-workspace
-reclamation, other domain job recovery, fair collection under persistent failure,
-parser scheduling, or the migration/release gates below.
+reclamation, other domain job recovery, parser scheduling, or the migration/release
+gates below.
+
+**Fair collection connected:** the same App-owned collector now walks a bounded
+`(retire_after, id)` keyset sweep rather than repeatedly selecting the oldest
+cohort. Frozen sweep eligibility prevents newly due objects from postponing old
+failures indefinitely. Leases, references, malformed/missing exact receipts and
+provider failures consume a candidate slot and advance progress; reaching the end
+wraps for a later retry without exceeding the per-call candidate bound. Cursor
+state is private and disposable, not an access grant or deletion claim. Existing
+locked rechecks, 30-day policy, exact receipts, SQL-free provider waits and drained
+cancellation remain authoritative. SQL/driver failures propagate and retain the
+failed candidate for the next call; no bucket scan or upload retry is added.
 
 - [ ] Replace startup/hourly filesystem inventory scans in both modes with narrow DB eligibility checks and the existing bounded task/worker ownership.
 - [ ] Trigger accepted imports directly. Automatically schedule affected content when recorded parser/converter/index fingerprints require a rebuild. Do not key eligibility to local path/mtime or cache presence.
 - [ ] Keep the current valid publication while rebuilding; reuse compatible shared content work rather than rebuild once per account. Persist failed input/build/policy fingerprints and require explicit retry or a relevant change before trying them again.
 - [ ] Retire native sidecar backfill as a remote serving requirement after the clean-cut packed-format conversion. Cache loss must not rehydrate every artifact. Required member maps are published before activation and repaired explicitly outside requests; purely optional local/build acceleration does not determine inventory or normal read eligibility.
 - [ ] Keep RSS/feed refresh separate. Rework library Refresh and rebuild tools so refresh does not perform implicit import or unnecessary reparsing.
-- [ ] Implement owner-entry removal and exact-content revival without deleting notes/progress/review history. Content-dependent reads/review links must report missing access honestly; do not erase history to hide broken links.
-- [ ] Implement last-reference retirement with a 30-day deadline. Include all domain references and active publications, not just upload claims; retirement must stop when content is legitimately reattached before deletion wins.
-- [ ] Persist cleanup intent, serialize deletion versus new references, and preserve exact receipts until deletion is confirmed. Sweep only owned tracked objects. Cache eviction and durable object deletion must have different code paths.
+- [x] Implement owner-entry removal and exact-content revival without deleting notes/progress/review history. Content-dependent reads/review links must report missing access honestly; do not erase history to hide broken links.
+- [x] Implement last-reference retirement with a 30-day deadline. Include all domain references and active publications, not just upload claims; retirement must stop when content is legitimately reattached before deletion wins.
+- [x] Persist cleanup intent, serialize deletion versus new references, and preserve exact receipts until deletion is confirmed. Sweep only owned tracked objects. Cache eviction and durable object deletion must have different code paths.
 - [ ] Reconcile interrupted operations at startup without automatically resurrecting explicitly failed uploads. Bound maintenance work and provider pressure; no new external queue infrastructure.
 
 **Focused evidence:** unchanged hourly pass makes zero semantic parses; restart/cold cache does not deactivate books; one outdated publication yields one compatible rebuild; failures do not loop; reference/deletion races; 30-day boundaries; retained historical metadata with expired byte references; provider deletion failure followed by safe reconciliation; one malformed record does not block startup.

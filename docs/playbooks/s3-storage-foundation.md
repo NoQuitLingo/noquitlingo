@@ -577,6 +577,16 @@ only for cleanup. An absent pending object fails closed.
   periodically over live upload intents. The App's separate collection task runs
   immediately after recovery and then hourly, collecting at most 32 eligible
   objects through the existing exact-receipt/reference/reader protections.
+- `ManagedFiles.collect` retains a private `(retire_after, id)` cursor per App
+  owner. A sweep freezes its eligibility time, advances past leased/referenced,
+  malformed-receipt and provider-failed candidates, then deliberately wraps to
+  retry them. Each call visits at most its candidate limit (32 by default, maximum
+  256), with at most one empty-tail query before wrapping. New expirations join a
+  later sweep; restart starts fresh. This cursor is not authorization or a durable
+  deletion claim: every candidate is rechecked under the existing locks, exact
+  receipts remain intact, and database/driver failures propagate without skipping
+  the failed candidate. Provider waits remain SQL-free; canceled callers and
+  shutdown drain the admitted batch before releasing maintenance ownership.
 - `content/upload/file_recovery.py` recognizes only the exact received-upload
   component operation keys. It preserves the current active asset generation;
   Comic/Audiobook also require that generation's original finalizing session.
@@ -586,8 +596,8 @@ only for cleanup. An absent pending object fails closed.
   job resumption, then drains collection, upload/native jobs and storage. Caller
   cancellation cannot abandon provisional driver checkout or a provider worker.
 - This does not migrate files, rebuild stale parser versions, recover every
-  domain job, reclaim crashed workspace directories, or guarantee fair progress
-  past persistent collection failures. Those remain separate integration gates.
+  domain job or reclaim crashed workspace directories. Those remain separate
+  integration gates; live S3 crash/delete behavior also requires qualification.
 
 A local process-crash test interrupts EPUB import after PUT but before its receipt
 commit, then restarts the real runtime and proves the same accepted asset becomes
