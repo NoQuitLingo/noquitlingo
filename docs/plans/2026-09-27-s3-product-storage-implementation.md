@@ -1090,6 +1090,26 @@ remains separate from these focused gates.
 
 ### Phase 9 — Migration tooling and release qualification
 
+**Exact retained-EPUB preparation prerequisite:** `reading/epub_relocation.py`
+reuses the existing candidate/publisher formats. It verifies and repacks the exact
+retained canonical envelope, including rich documents and old build/schema/unit
+identity, without parsing/converting the render or re-projecting SQL index rows.
+Approved detached entries retain their values/order and must bind exact canonical
+source IDs/member ordinals. The original canonical package supplies TOC/resource
+metadata; fresh intake and relocation share image/cover preparation. Package
+metadata is bounded before hydration, chapter bodies remain streamed, and both
+input fingerprints are rechecked. Only a newly created partial candidate may be
+removed. Existing publication primitives can activate these physical references
+without index replacement; the operator's approved inventory, durable journal,
+resume/rollback, inactive-row policy and backup rehearsal remain below, not
+implemented by this preparation function. The seven-module Linux qualification
+passed 156 cases, including all 48 PostgreSQL cases; two existing SQLite-only
+lock-interleaving skips were matched to passing PostgreSQL counterparts. Tests
+cover retained old versions, full-envelope/core/image parity, source-independent
+HTTP reads, unchanged index/learning rows and transaction rollback with both
+byte adapters. The 8 MiB package-hydration ceiling remains an explicit worker
+capacity boundary, not proof that every historical metadata shape can migrate.
+
 - [ ] Add a dry-run-first, resumable **operator migration command**, distinct from automatic retry of a user upload. Require an explicit account, approved inventory mapping, and source/target storage configuration.
 - [ ] Preserve stable source/item/unit IDs, active artifact keys, exact converted EPUB bytes, inactive rows, learning timestamps, aliases, and personal records. Retain historically distinct items even if object bytes converge.
 - [ ] Copy verified original/render inputs, repack exact existing canonical envelopes into the member format, and prepare exact chapter/image mappings. Verify full decoded envelope, semantic key, and every selected projection before physical-reference activation. Preserve old gzip/receipt evidence until rollback gates pass; do not force a new parser or chapter-identity change.

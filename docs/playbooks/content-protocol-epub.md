@@ -95,6 +95,18 @@ Callers should not access private EPUB internals outside the provider:
   `repack_canonical_artifact` verifies and streams exact old canonical bytes in
   bounded passes without reopening/reparsing the source EPUB. This is offline
   import/restore work, never request-time repair.
+- `reading/epub_relocation.py` prepares the existing import-candidate format from
+  an explicitly retained canonical gzip and its exact render EPUB. It repacks the
+  original envelope, binds approved detached SQL entries to canonical unit IDs,
+  and keeps old parser/build/unit identity, entry order and values. Package/TOC
+  metadata comes from the canonical member, never today's source parser. Bounded
+  package hydration and the existing metadata ceilings fail before publication;
+  no chapter or rich document is hydrated. Fresh import and relocation share
+  `prepare_epub_images`, including qualified ZIP extents and per-image fallback.
+  Input fingerprints are rechecked, output is create-only, and failure removes
+  only the new candidate. This worker prerequisite does not choose an account,
+  update an index, erase originals or implement operator resume/rollback. The
+  caller still owns approved roots, workspace/RSS admission and fenced cutover.
 - `reading/epub_import_builder.py` builds a targeted candidate from one accepted
   render input, not a provider/discovery cache. The canonical parser runs once;
   fresh-worker IPC returns only artifact identity/count. Chapter/rich bodies stay

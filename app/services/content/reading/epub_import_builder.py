@@ -16,6 +16,7 @@ from pathlib import Path
 import shutil
 from zipfile import ZipFile
 
+from app.models.content.cover_variant_schemas import PreparedCoverVariants
 from app.services.content.core.cover_preparation import build_cover_variants
 from app.services.content.core.zip_members import ZipMemberArchive, ZipMemberLimits
 from app.services.content.reading.epub_index_builder import (
@@ -43,6 +44,7 @@ from app.services.content_providers.epub.package_reader import (
     MAX_EPUB_EXPANDED_BYTES,
     read_epub_package,
 )
+from app.services.content_providers.epub.types import EpubPackage
 from app.services.core.managed_storage import fingerprint
 
 # Bump for changed managed resource/packing recipes, independently of parser IDs.
@@ -79,6 +81,62 @@ def _write_metadata(path, payload, *, max_bytes):
     with path.open("xb") as output:
         output.write(encoded)
     return hashlib.sha256(encoded).hexdigest()
+
+
+def prepare_epub_images(
+    package: EpubPackage, render_path: Path, output_dir: Path
+) -> tuple[tuple[EpubImageResource, ...], str | None, PreparedCoverVariants | None]:
+    """Qualify canonical package images from an exact, caller-owned render input.
+
+    The caller owns a new output directory and cleanup on failure. Qualified ZIP
+    members leave no extracted original; alternate codecs and cover derivatives
+    use the same preparation policy for fresh imports and retained relocations.
+    """
+    images = []
+    limits = ZipMemberLimits(
+        max_entries=MAX_EPUB_ENTRY_COUNT,
+        max_entry_bytes=MAX_EPUB_ENTRY_BYTES,
+        max_expanded_bytes=MAX_EPUB_EXPANDED_BYTES,
+        max_ratio=MAX_EPUB_COMPRESSION_RATIO,
+    )
+    with ZipMemberArchive(render_path, limits=limits) as archive:
+        for resource in package.resources_by_path.values():
+            media_type = (
+                resource.media_type
+                or mimetypes.guess_type(resource.normalized_path)[0]
+                or ""
+            ).lower()
+            if not media_type.startswith("image/"):
+                continue
+            key = image_resource_key(resource.normalized_path)
+            image_path = output_dir / prepared_image_name(key)
+            member = archive.prepare(resource.normalized_path, fallback_path=image_path)
+            prepared = None
+            if member is None:
+                prepared_identity = fingerprint(image_path)
+                prepared = EpubPreparedImage(
+                    sha256=prepared_identity.sha256,
+                    size_bytes=prepared_identity.size_bytes,
+                )
+            images.append(
+                EpubImageResource(
+                    path=resource.normalized_path,
+                    key=key,
+                    media_type=media_type,
+                    member=member,
+                    prepared=prepared,
+                )
+            )
+    cover = select_cover_resource(package)
+    cover_key = image_resource_key(cover.normalized_path) if cover else None
+    if cover_key not in {image.key for image in images}:
+        cover_key = None
+    cover_variants = None
+    if cover_key is not None:
+        with ZipFile(render_path) as archive:
+            with archive.open(cover.normalized_path) as image:
+                cover_variants = build_cover_variants(image, output_dir)
+    return tuple(images), cover_key, cover_variants
 
 
 def build_epub_import_candidate(
@@ -122,52 +180,9 @@ def build_epub_import_candidate(
             packed_path=output_dir / PACK_NAME,
             map_path=output_dir / MAP_NAME,
         )
-        images = []
-        limits = ZipMemberLimits(
-            max_entries=MAX_EPUB_ENTRY_COUNT,
-            max_entry_bytes=MAX_EPUB_ENTRY_BYTES,
-            max_expanded_bytes=MAX_EPUB_EXPANDED_BYTES,
-            max_ratio=MAX_EPUB_COMPRESSION_RATIO,
+        images, cover_key, cover_variants = prepare_epub_images(
+            package, render_path, output_dir
         )
-        with ZipMemberArchive(render_path, limits=limits) as archive:
-            for resource in package.resources_by_path.values():
-                media_type = (
-                    resource.media_type
-                    or mimetypes.guess_type(resource.normalized_path)[0]
-                    or ""
-                ).lower()
-                if not media_type.startswith("image/"):
-                    continue
-                key = image_resource_key(resource.normalized_path)
-                image_path = output_dir / prepared_image_name(key)
-                member = archive.prepare(
-                    resource.normalized_path, fallback_path=image_path
-                )
-                prepared = None
-                if member is None:
-                    prepared_identity = fingerprint(image_path)
-                    prepared = EpubPreparedImage(
-                        sha256=prepared_identity.sha256,
-                        size_bytes=prepared_identity.size_bytes,
-                    )
-                images.append(
-                    EpubImageResource(
-                        path=resource.normalized_path,
-                        key=key,
-                        media_type=media_type,
-                        member=member,
-                        prepared=prepared,
-                    )
-                )
-        cover = select_cover_resource(package)
-        cover_key = image_resource_key(cover.normalized_path) if cover else None
-        if cover_key not in {image.key for image in images}:
-            cover_key = None
-        cover_variants = None
-        if cover_key is not None:
-            with ZipFile(render_path) as archive:
-                with archive.open(cover.normalized_path) as image:
-                    cover_variants = build_cover_variants(image, output_dir)
         resources = EpubDeliveryManifest(
             artifact_key=artifact.artifact_key,
             source_item_id=artifact.source_item_id,
