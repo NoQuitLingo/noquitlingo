@@ -47,3 +47,48 @@ def write_stored_rar_fixture(path: Path, entries: dict[str, bytes]) -> Path:
     data.extend(header(0x7B, 0, b""))
     path.write_bytes(data)
     return path
+
+
+def write_stored_rar5_fixture(path: Path, entries: dict[str, bytes]) -> Path:
+    """Synthetic stored RAR5 blocks, qualified by real 7-Zip rather than a decoder.
+
+    UTF-8 names and payload/header CRC32s are independent of the RAR4 encoder.
+    This intentionally supports only the tiny fixture subset, not application RAR.
+    """
+
+    def vint(value: int) -> bytes:
+        encoded = bytearray()
+        while value >= 0x80:
+            encoded.append((value & 0x7F) | 0x80)
+            value >>= 7
+        encoded.append(value)
+        return bytes(encoded)
+
+    def block(body: bytes) -> bytes:
+        checked = vint(len(body)) + body
+        return struct.pack("<I", zlib.crc32(checked)) + checked
+
+    data = bytearray(b"Rar!\x1a\x07\x01\x00")
+    # Main header: type, common flags, archive flags.
+    data.extend(block(vint(1) + vint(0) + vint(0)))
+    for name, payload in entries.items():
+        encoded = name.encode("utf-8")
+        body = (
+            vint(2)  # File header.
+            + vint(2)  # Data-size field follows the common flags.
+            + vint(len(payload))
+            + vint(4)  # File flags: payload CRC32 is present.
+            + vint(len(payload))  # Unpacked size.
+            + vint(0x20)  # Windows archive attribute.
+            + struct.pack("<I", zlib.crc32(payload))
+            + vint(0)  # Compression info: stored.
+            + vint(0)  # Host OS: Windows.
+            + vint(len(encoded))
+            + encoded
+        )
+        data.extend(block(body))
+        data.extend(payload)
+    # End header: type, common flags, end flags.
+    data.extend(block(vint(5) + vint(0) + vint(0)))
+    path.write_bytes(data)
+    return path

@@ -153,7 +153,7 @@ def list_rar_pages(
 ) -> list[ComicPageEntry]:
     active_runner = runner or SevenZipArchiveRunner()
     output = active_runner.run_text(
-        [tool_command, "l", "-slt", str(archive_path)],
+        [tool_command, "l", "-slt", "-sccUTF-8", "--", str(archive_path)],
         timeout_seconds=timeout_seconds,
         max_output_bytes=max_list_output_bytes,
     )
@@ -163,7 +163,10 @@ def list_rar_pages(
         if not entry_name or block.get("Folder") == "+":
             continue
         try:
-            normalized = _normalize_entry_name(entry_name)
+            # 7-Zip emits native separators on Windows even when the RAR stores
+            # forward slashes. Normalize only this tool boundary, then apply the
+            # same traversal/absolute-path checks; ZIP names remain strict.
+            normalized = _normalize_entry_name(entry_name.replace("\\", "/"))
         except ComicArchiveError:
             continue
         if _is_junk_entry(normalized):

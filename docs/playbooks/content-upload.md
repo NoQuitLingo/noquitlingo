@@ -491,6 +491,13 @@ uses existing archive/package bounds. PDF uses bounded PDFium opening,
 page-count, and finite-geometry checks. MOBI/AZW/AZW3 checks Palm/MOBI headers,
 text bounds, encoding, and DRM flags before bounded Calibre conversion; imports
 require `EBOOK_CONVERT_BINARY` or a working `ebook-convert` on `PATH`.
+`tests/integration/test_managed_converted_reading_upload.py` uses installed Calibre
+to generate synthetic MOBI/AZW3, then exercises supervised HTTP intake, exact
+converted-EPUB retention, source-independent chapter reads and private duplicate
+inclusion/withdrawal. Its AZW case is the supported DRM-free MOBI container under
+an AZW extension, not encrypted Kindle-format coverage. Test generation and
+runtime conversion use owned Calibre profiles and supervised temporary space;
+this does not establish live-provider or other-platform converter acceptance.
 
 Audiobook validation probes actual containers/codecs: MPEG Layer III MP3,
 AAC-LC (`mp4a.40.2`) in M4A/M4B, and mono/stereo 8/16/24/32-bit uncompressed PCM

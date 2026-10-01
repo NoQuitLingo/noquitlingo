@@ -278,10 +278,12 @@ Publication retains the source and a path-free durable directory. Qualified ZIP
 pages reference original archive spans; alternate-codec ZIP and RAR pages are
 prepared, verified, published and removed **one original page at a time**. RAR
 uses the existing bounded 7-Zip subprocess owner, with literal selection
-(`-spd --`), existing CRC validation, size/time/output limits and no extraction
-paths derived from entry names. Ambiguous, linked or encrypted selected entries
-are rejected. The original cover aliases the same page bytes, not another
-original set. The admitted import worker also prepares small `cover-thumb` and
+(`-spd --`), explicit UTF-8 technical listings, existing CRC validation,
+size/time/output limits and no extraction paths derived from entry names. Native
+backslash separators are normalized only at the RAR listing boundary before
+absolute/traversal checks; ZIP path rules are unchanged. Separator aliases remain
+ambiguous and are rejected, as are linked or encrypted selected entries. The
+original cover aliases the same page bytes, not another original set. The admitted import worker also prepares small `cover-thumb` and
 `cover-large` WebP derivatives through `content/core/cover_preparation.py`.
 Their recipe, dimensions and digests bind the directory and shelf projection;
 equal derivatives share one physical object. Unsupported/over-budget raster
@@ -292,7 +294,10 @@ cover must have a verified receipt before the complete publication can activate.
 SQLite/PostgreSQL with local/deterministic-S3 tests cover replay, rollback,
 private inclusions/withdrawal, byte fidelity after removing preparation inputs,
 partial failure, cancellation cleanup and last-reference retirement. Synthetic
-RAR4 fixtures also exercise actual 7-Zip listing, literal selection and CRC errors.
+RAR4 and stored RAR5 fixtures also exercise actual 7-Zip listing, literal
+selection and CRC errors. RAR5 cases include multi-byte header/payload lengths
+and nested Unicode names through the product listing and prepared-page routes;
+this is not coverage of every RAR5 compression/encryption mode.
 `managed_comic_read.py` now serves activated managed publications through the
 existing bundle and image GET/HEAD endpoints. Each request resolves current
 membership, exact unit/revision and typed maps before closing SQL. Metadata reads
@@ -325,8 +330,8 @@ OCR service and batch scheduler also consume this directory and exact original
 page path, with fresh admission after queue waits and final publication rechecks;
 see [Content OCR](content-ocr-runtime.md#managed-locals3-inputs). Actual received
 upload-to-bundle/page tests also cover CBZ, alternate-codec ZIP, image-page EPUB
-and RAR4. Cross-client runtime journeys, live providers and full native RAR5/platform
-qualification remain implementation-plan gates.
+and RAR4/stored RAR5. Cross-client runtime journeys, live providers and remaining
+native compression-mode/platform qualification stay implementation-plan gates.
 
 ## Progress
 
