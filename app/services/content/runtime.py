@@ -27,6 +27,7 @@ from app.services.transcription.job_limiter import (
 from app.services.content.audiobook.managed_transcription import (
     ManagedAudiobookTranscription,
 )
+from app.services.content.audiobook.rss_transcription import RssAudiobookTranscription
 from app.services.core.managed_files import ManagedFiles
 from app.services.core.managed_user_avatar import ManagedUserAvatars
 from app.services.ai_tools.image_generation import ImageGenerationService
@@ -50,6 +51,7 @@ class ContentRuntime:
         ocr: ContentOcrService | None = None,
         ocr_jobs: ContentOcrJobService | None = None,
         audiobook_transcription: ManagedAudiobookTranscription | None = None,
+        rss_audiobook_transcription: RssAudiobookTranscription | None = None,
         avatars: ManagedUserAvatars | None = None,
         podcast_review_assets: ManagedPodcastReviewAssets | None = None,
         generated_images: ImageGenerationService | None = None,
@@ -60,6 +62,7 @@ class ContentRuntime:
         self.ocr = ocr
         self.ocr_jobs = ocr_jobs
         self.audiobook_transcription = audiobook_transcription
+        self.rss_audiobook_transcription = rss_audiobook_transcription
         self.avatars = avatars
         self.podcast_review_assets = podcast_review_assets
         self.generated_images = generated_images
@@ -107,6 +110,9 @@ class ContentRuntime:
                 ocr=ocr,
                 ocr_jobs=ocr_jobs,
                 audiobook_transcription=audiobook_transcription,
+                rss_audiobook_transcription=RssAudiobookTranscription(
+                    files, session_factory, transcription_job_limiter
+                ),
                 avatars=ManagedUserAvatars(files, session_factory),
                 podcast_review_assets=ManagedPodcastReviewAssets(
                     files, session_factory
@@ -218,8 +224,12 @@ class ContentRuntime:
                     await self.ocr_jobs.aclose()
             finally:
                 try:
-                    if self.audiobook_transcription is not None:
-                        await self.audiobook_transcription.aclose()
+                    try:
+                        if self.audiobook_transcription is not None:
+                            await self.audiobook_transcription.aclose()
+                    finally:
+                        if self.rss_audiobook_transcription is not None:
+                            await self.rss_audiobook_transcription.aclose()
                 finally:
                     try:
                         if self.avatars is not None:

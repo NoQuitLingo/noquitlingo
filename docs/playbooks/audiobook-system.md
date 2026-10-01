@@ -249,7 +249,7 @@ failure, so it is not sufficient evidence to relay an arbitrary failed stream.
 
 ## Shared Prepared Transcripts
 
-### Normalized database substrate (cutover pending)
+### Normalized database publications
 
 Alembic `0ac3d6e8b192` and Desktop revision 18 add canonical-JSON transcript
 `documents`, extend existing chapter/source publications with a nullable document
@@ -262,9 +262,10 @@ silently replace it. These references are not membership grants.
 The schema conversion preserves legacy publication IDs, revisions, paths and
 timestamps. It reads no subtitle files and invents no selected transcript from
 history. Downgrade refuses normalized documents, selections and identities not
-representable in the old schema. RSS conversion, explicit authorized selection APIs
-and legacy data conversion remain separate gates;
-the schema does not itself retire generated-file authority.
+representable in the old schema. Managed and RSS runtime writers/readers now use
+normalized publications. Explicit authorized selection APIs, startup/orphan
+reconciliation and legacy data conversion remain separate gates; the schema alone
+does not convert historical paths or infer an account's choice.
 
 Alembic `2ce5f8a0d3b4` / Desktop 20 adds explicit generated-transcript evidence
 bound to server-verified audio digest/size, whole-recording coverage, language and
@@ -291,7 +292,9 @@ Whole-recording evidence retains absolute times for M4B chapter bindings.
 Provider path wrappers retain UTF-8 and universal-newline behavior, format-specific
 BOM handling, exact text/timings, empty cues and legacy malformed-input semantics.
 A managed importer can reuse that parser without discovering a local book folder.
-Do not substitute it for the separately forgiving RSS `parse_srt_segments` policy.
+Do not substitute it for the separately forgiving historical RSS
+`parse_srt_segments` policy during data conversion. New ASR normalizes the engine's
+exact cues directly instead of round-tripping through generated SRT.
 
 `transcript_document.py` freezes the parser result as versioned canonical JSON,
 with exact UTF-8 digest, byte size and cue count. Decode verifies those facts and
@@ -353,33 +356,50 @@ scanning/emission lives in `content/core/canonical_json_stream.py`, also used by
 EPUB without changing its codec or errors. The caller must admit directory
 metadata and output disk, run this work off-loop, recheck access and own the final
 response teardown. The managed bundle owner now supplies these boundaries for
-both existing bundle routes. Managed ASR uses the same canonical file transport;
-RSS/historical conversion still needs its own domain admission and publication wiring.
+both existing bundle routes. Managed and RSS ASR reuse the same canonical file
+transport with separate domain admission; historical data conversion remains open.
 
-### Existing RSS publication owner
+### Private normalized RSS transcripts
 
-`prepared_transcript_service.py` publishes immutable transcript facts for an
-authorized edition, stable chapter, source revision, and language. Publications
-are independent of server-stored audio. Authorized subscribers may reuse them;
-requester/job identity and provider diagnostics remain private.
+`rss_transcription.py` owns new RSS generation under the App lifetime, sharing the
+existing ASR limiter, durable jobs and heartbeat policy with managed recordings.
+`rss_transcripts.py` owns exact source/subscription admission and streamed reads.
+`transcription_tasks.py` only shares task/start/drain ownership, not domain policy.
+The old `prepared_transcript_service.py` remains historical conversion support,
+not an ordinary RSS read/write authority.
 
-- URL-capable engines receive the validated publisher URL and fetch the audio
-  themselves. File-only engines receive a bounded temporary download, removed
-  after success, failure, or cancellation. Transcription does not require a
-  prior user download or a permanent server audio cache.
-- Existing ready publication is authoritative. Write candidates to private
-  unique paths. Identical output reuses the winning immutable artifact. Explicit
-  `force` transcription runs ASR again and may append a new transcript revision;
-  it never overwrites a previously published file.
-- Queued or failed replacement work does not hide the previous good
-  publication.
-- A subscriber may observe shared generating/ready state but may only read a
-  transcription job that they requested.
-- Client-supplied hashes or timed segments cannot create a shared publication.
-- Retained transcript snapshots are copied into the explicit-download manifest
-  and stay usable offline independently of server audio storage.
-- Local/operator subtitle publication keeps its existing rules; do not migrate
-  those files into RSS tables just for symmetry.
+- URL-capable engines receive the validated publisher URL. File-only engines
+  receive a bounded admitted download, removed only after transfer/engine drain.
+  No prior user download, permanent server audio or generated SRT is required.
+- SQL closes before URL resolution, audio transfer, ASR and normalized-file work.
+  Re-admit after queue/provider/file waits. Final publication locks item, unit,
+  subscription incarnation and job, then compares the prior private choice;
+  unsubscribe/resubscribe, changed chapter or a later choice cannot be overwritten.
+  Document binding, requesting account choice and job completion commit together.
+- Ordinary reads use only this account's exact retained choice. An explicit
+  non-forced request may bind an existing normalized publication from the same
+  chapter/source revision/language without initializing ASR. This is contextual
+  reuse, not evidence of identical RSS audio bytes; it does not join the managed
+  recording reuse table. Force runs ASR and changes only the requesting account.
+- Empty present documents and exact empty, negative or reversed finite cues stay
+  intact. Public schemas document those canonical semantics. A queued/failed
+  replacement leaves the old choice visible; foreign jobs are never returned as
+  this account's accepted work. Physical-slot contention offers retryable busy.
+- Shelf readiness selects only distinct item IDs using live private selections;
+  it does not hydrate all chapters or transcript text. Chapter statuses are
+  metadata-only. Shared capability/path flags never determine personal readiness.
+  Refresh retains historical path/revision evidence for explicit conversion but
+  cannot read, reuse or promote it to a new account selection.
+- Transcript GET validates a request-owned normalized spool and schema/EOF before
+  headers, re-admits exact source/choice, then streams original cue bytes. It is
+  private/no-store and retains byte/file ownership through send/disconnect. No
+  full transcript model list is built by the route.
+- Shutdown drains starts, native work, SQL completion and cleanup before storage
+  closes, including cancellation before an accepted coroutine starts. Startup
+  orphan recovery and historical publication conversion remain separate work.
+- Client-supplied hashes or timed segments cannot create shared publications.
+  Explicit-download snapshots remain independently usable offline; local/operator
+  subtitle conversion preserves its own identities rather than becoming RSS.
 
 Clients project accepted transcription and download work through the shared
 Audiobook Current Activity task store. Tasks are filtered by admitted

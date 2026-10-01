@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from datetime import timedelta
 import hashlib
 import logging
-from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
 import uuid
@@ -60,7 +59,6 @@ from app.services.content.audiobook.audiobook_identity import (
     build_audiobook_source_id,
     new_audiobook_track_id,
 )
-from app.services.content.core.resource_paths import content_paths
 from app.services.content.podcast.podcast_feed_fetch import (
     BoundedPodcastFeedFetcher,
     FetchedFeedDocument,
@@ -309,7 +307,17 @@ class AudiobookFeedModule:
                     .offset(offset)
                 )
             ).all()
-        return [self._library_item(feed, item) for feed, item in rows], total
+            from app.services.content.audiobook.rss_transcripts import (
+                rss_transcript_ready_items,
+            )
+
+            ready_items = await rss_transcript_ready_items(
+                db, user_id=user_id, items=[item for _feed, item in rows]
+            )
+        return [
+            self._library_item(feed, item, has_subtitles=item.id in ready_items)
+            for feed, item in rows
+        ], total
 
     async def get_book_for_user(
         self, *, user_id: str, book_id: str
@@ -344,16 +352,28 @@ class AudiobookFeedModule:
                     )
                 ).all()
             )
+            from app.services.content.audiobook.rss_transcripts import (
+                rss_transcript_statuses,
+            )
+
+            statuses = await rss_transcript_statuses(
+                db, user_id=user_id, items=[source_item], units=units
+            )
         units.sort(
             key=lambda unit: (
                 int((unit.detail_json or {}).get("display_order", unit.unit_index)),
                 unit.unit_index,
             )
         )
-        item = self._library_item(feed, source_item)
+        item = self._library_item(
+            feed, source_item, has_subtitles="ready" in statuses.values()
+        )
         return AudiobookBookResponse(
             **item.model_dump(),
-            chapters=[self._chapter(unit) for unit in units],
+            chapters=[
+                self._chapter(unit, transcript_status=statuses[unit.id])
+                for unit in units
+            ],
         )
 
     async def resolve_track_for_user(
@@ -363,78 +383,13 @@ class AudiobookFeedModule:
         book_id: str,
         track_id: str,
     ) -> RssAudiobookTrackSource:
+        from app.services.content.audiobook.rss_transcripts import resolve_rss_track
+
         async with open_async_session(self._session_factory) as db:
-            source_item = await db.scalar(
-                select(SourceItem)
-                .join(
-                    AudiobookFeed,
-                    AudiobookFeed.source_item_id == SourceItem.id,
-                )
-                .join(
-                    AudiobookSubscription,
-                    AudiobookSubscription.feed_id == AudiobookFeed.id,
-                )
-                .where(
-                    AudiobookSubscription.user_id == user_id,
-                    SourceItem.item_id == book_id,
-                    SourceItem.status == "active",
-                )
+            source, _membership = await resolve_rss_track(
+                db, user_id=user_id, book_id=book_id, track_id=track_id
             )
-            if source_item is None:
-                raise AudiobookFeedModuleError(
-                    "audiobook_not_found", "Audiobook not found.", status_code=404
-                )
-            units = list(
-                (
-                    await db.scalars(
-                        select(SourceItemUnit).where(
-                            SourceItemUnit.source_item_id == source_item.id
-                        )
-                    )
-                ).all()
-            )
-        for unit in units:
-            detail = unit.detail_json or {}
-            if detail.get("track_id") != track_id:
-                continue
-            enclosure_url = detail.get("enclosure_url")
-            enclosure_identity = detail.get("enclosure_identity")
-            if not isinstance(enclosure_url, str) or not isinstance(
-                enclosure_identity, str
-            ):
-                break
-            return RssAudiobookTrackSource(
-                book_id=book_id,
-                track_id=track_id,
-                track_index=unit.unit_index,
-                title=unit.title,
-                language=(
-                    str((source_item.detail_json or {}).get("language"))
-                    if (source_item.detail_json or {}).get("language")
-                    else None
-                ),
-                enclosure_url=enclosure_url,
-                enclosure_identity=enclosure_identity,
-                media_revision=(
-                    str(detail["media_revision"])
-                    if detail.get("media_revision")
-                    else None
-                ),
-                content_length=(
-                    int(detail["file_size_bytes"])
-                    if detail.get("file_size_bytes") is not None
-                    else None
-                ),
-                content_type=(
-                    str(detail["mime_type"]) if detail.get("mime_type") else None
-                ),
-                availability="removed" if unit.status == "inactive" else "available",
-            )
-        raise AudiobookFeedModuleError(
-            "audiobook_chapter_not_found",
-            "Audiobook chapter not found.",
-            status_code=404,
-        )
+            return source
 
     async def acquire_track_media(
         self,
@@ -481,96 +436,6 @@ class AudiobookFeedModule:
         return await self.acquire_track_media(
             user_id=user_id, book_id=book_id, track_id=track_id
         )
-
-    async def set_transcript_status(
-        self,
-        *,
-        book_id: str,
-        track_id: str,
-        source_revision: str,
-        status: Literal["missing", "queued", "generating", "ready", "failed"],
-        subtitle_path: Path | None = None,
-        transcript_revision: str | None = None,
-    ) -> bool:
-        relative_path: str | None = None
-        if subtitle_path is not None:
-            resolved = subtitle_path.resolve(strict=True)
-            root = content_paths.root.resolve()
-            if not resolved.is_relative_to(root):
-                raise ValueError("RSS audiobook transcript escaped content storage")
-            relative_path = resolved.relative_to(root).as_posix()
-
-        async with open_async_session(self._session_factory) as db:
-            source_item = await db.scalar(
-                select(SourceItem)
-                .where(SourceItem.item_id == book_id)
-                .with_for_update()
-            )
-            if source_item is None:
-                return False
-            units = list(
-                (
-                    await db.scalars(
-                        select(SourceItemUnit)
-                        .where(SourceItemUnit.source_item_id == source_item.id)
-                        .with_for_update()
-                    )
-                ).all()
-            )
-            unit = next(
-                (
-                    candidate
-                    for candidate in units
-                    if (candidate.detail_json or {}).get("track_id") == track_id
-                ),
-                None,
-            )
-            if unit is None:
-                return False
-            detail = dict(unit.detail_json or {})
-            if detail.get("media_revision") != source_revision:
-                return False
-            existing_ready = bool(
-                detail.get("transcript_status") == "ready"
-                and detail.get("transcript_source_revision") == source_revision
-                and detail.get("transcript_path")
-            )
-            if status == "ready" and relative_path and transcript_revision:
-                detail["transcript_status"] = "ready"
-                detail.pop("transcript_job_status", None)
-                detail["transcript_source_revision"] = source_revision
-                detail["transcript_revision"] = transcript_revision
-                detail["transcript_path"] = relative_path
-            elif status in {"queued", "generating"}:
-                detail["transcript_job_status"] = status
-                if not existing_ready:
-                    detail["transcript_status"] = status
-            elif status in {"missing", "failed"}:
-                detail["transcript_job_status"] = status
-                if not existing_ready:
-                    detail["transcript_status"] = status
-                    detail.pop("transcript_source_revision", None)
-                    detail.pop("transcript_revision", None)
-                    detail.pop("transcript_path", None)
-            unit.detail_json = detail
-            unit.capabilities_json = {
-                **dict(unit.capabilities_json or {}),
-                "subtitles": status == "ready" or existing_ready,
-            }
-            unit.updated_at = utc_now()
-            source_item.capabilities_json = {
-                **dict(source_item.capabilities_json or {}),
-                "subtitles": any(
-                    candidate is unit
-                    and status == "ready"
-                    or str((candidate.detail_json or {}).get("transcript_status"))
-                    == "ready"
-                    for candidate in units
-                ),
-            }
-            source_item.updated_at = utc_now()
-            await db.commit()
-            return True
 
     async def get_cover_source_for_user(
         self, *, user_id: str, book_id: str
@@ -935,12 +800,20 @@ class AudiobookFeedModule:
         parsed: ParsedAudiobookFeed,
         document: FetchedFeedDocument,
     ) -> None:
+        # Serialize source replacement against final transcript publication. The
+        # ASR owner locks this same item before its unit/subscription/job fence.
+        await db.scalar(
+            select(SourceItem.id)
+            .where(SourceItem.id == source_item.id)
+            .with_for_update()
+        )
         existing = list(
             (
                 await db.scalars(
-                    select(SourceItemUnit).where(
-                        SourceItemUnit.source_item_id == source_item.id
-                    )
+                    select(SourceItemUnit)
+                    .where(SourceItemUnit.source_item_id == source_item.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
                 )
             ).all()
         )
@@ -983,10 +856,6 @@ class AudiobookFeedModule:
             source_revision = hashlib.sha256(
                 f"{chapter.enclosure_identity}\n{chapter.file_size_bytes}\n{chapter.duration_seconds}".encode()
             ).hexdigest()
-            same_transcript_source = (
-                same_media_identity
-                and (source_item.detail_json or {}).get("language") == parsed.language
-            )
             detail = {
                 "book_id": source_item.item_id,
                 "track_id": track_id,
@@ -1000,25 +869,24 @@ class AudiobookFeedModule:
                 "enclosure_url": chapter.enclosure_url,
                 "enclosure_identity": chapter.enclosure_identity,
                 "availability": "available",
-                "transcript_status": (
-                    str(previous_detail.get("transcript_status") or "missing")
-                    if same_transcript_source
-                    else "missing"
-                ),
                 "media_revision": (
                     previous_detail.get("media_revision") or source_revision
                     if same_media_identity
                     else source_revision
                 ),
             }
-            if same_transcript_source:
-                for key in (
-                    "transcript_source_revision",
-                    "transcript_revision",
-                    "transcript_path",
-                ):
-                    if previous_detail.get(key) is not None:
-                        detail[key] = previous_detail[key]
+            # Retain old conversion evidence until the explicit transcript data
+            # migration has consumed it. These fields never determine readiness
+            # or select text; even changed media keeps its historical revision.
+            for key in (
+                "transcript_path",
+                "transcript_source_revision",
+                "transcript_revision",
+                "transcript_status",
+                "transcript_job_status",
+            ):
+                if key in previous_detail:
+                    detail[key] = previous_detail[key]
             unit.title = chapter.title
             unit.preview = None
             unit.progress_unit = "seconds"
@@ -1028,7 +896,7 @@ class AudiobookFeedModule:
             unit.capabilities_json = {
                 "audio": True,
                 "timeline": True,
-                "subtitles": detail["transcript_status"] == "ready",
+                "subtitles": False,  # Readiness belongs to private selections.
                 "rss": True,
             }
             unit.detail_json = detail
@@ -1053,10 +921,7 @@ class AudiobookFeedModule:
         source_item.capabilities_json = {
             "audio": True,
             "timeline": True,
-            "subtitles": any(
-                str((unit.detail_json or {}).get("transcript_status")) == "ready"
-                for unit in existing
-            ),
+            "subtitles": False,
             "rss": True,
         }
         source_item.detail_json = {
@@ -1236,7 +1101,7 @@ class AudiobookFeedModule:
         )
 
     def _library_item(
-        self, feed: AudiobookFeed, source_item: SourceItem
+        self, feed: AudiobookFeed, source_item: SourceItem, *, has_subtitles=False
     ) -> AudiobookLibraryItem:
         detail = source_item.detail_json or {}
         return AudiobookLibraryItem(
@@ -1248,10 +1113,8 @@ class AudiobookFeedModule:
             language=detail.get("language"),
             cover_image_url=f"/api/content/audiobook/books/{source_item.item_id}/cover",
             track_count=int(detail.get("track_count") or 0),
-            has_subtitles=bool((source_item.capabilities_json or {}).get("subtitles")),
-            transcript_status="partial"
-            if bool((source_item.capabilities_json or {}).get("subtitles"))
-            else "none",
+            has_subtitles=has_subtitles,
+            transcript_status="partial" if has_subtitles else "none",
             canonical_id=source_item.item_id,
             managed=True,
             subscribed=True,
@@ -1260,7 +1123,9 @@ class AudiobookFeedModule:
             source_kind="rss",
         )
 
-    def _chapter(self, unit: SourceItemUnit) -> AudiobookChapter:
+    def _chapter(
+        self, unit: SourceItemUnit, *, transcript_status="missing"
+    ) -> AudiobookChapter:
         detail = unit.detail_json or {}
         duration = detail.get("duration_seconds")
         return AudiobookChapter(
@@ -1272,7 +1137,7 @@ class AudiobookFeedModule:
             file_size_bytes=detail.get("file_size_bytes"),
             mime_type=detail.get("mime_type"),
             availability="removed" if unit.status == "inactive" else "available",
-            transcript_status=detail.get("transcript_status") or "missing",
+            transcript_status=transcript_status,
             media_revision=detail.get("media_revision"),
         )
 

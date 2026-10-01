@@ -17,6 +17,11 @@ def get_managed_audiobook_transcription(request: Request):
     return getattr(runtime, "audiobook_transcription", None)
 
 
+def get_rss_audiobook_transcription(request: Request):
+    runtime = getattr(request.app.state, "content_runtime", None)
+    return getattr(runtime, "rss_audiobook_transcription", None)
+
+
 def get_managed_user_avatars(request: Request):
     runtime = getattr(request.app.state, "content_runtime", None)
     return getattr(runtime, "avatars", None)

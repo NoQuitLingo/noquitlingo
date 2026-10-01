@@ -30,8 +30,10 @@ def _segments(result):
         )
 
 
-def _transcribe(engine, path, loop, admit):
-    result = engine.transcribe(AudioInput.from_file(path))
+def _transcribe(engine, audio, loop, admit):
+    result = engine.transcribe(
+        AudioInput.from_file(audio) if isinstance(audio, Path) else audio
+    )
     # Keep exact engine times/text. This is a new generated-publication semantic,
     # not a reinterpretation of any retained imported or historical subtitle.
     size = 0
@@ -45,9 +47,11 @@ def _transcribe(engine, path, loop, admit):
 
 
 @asynccontextmanager
-async def prepare_generated_transcript(files, engine, audio_path: Path):
+async def prepare_generated_transcript(files, engine, audio_path: Path | AudioInput):
     """Drain the engine before releasing input, normalized output or job admission.
 
+    URL AudioInputs must already be validated by their source owner. This helper
+    neither fetches URLs nor claims exact audio identity for generated evidence.
     Workspace admission runs on asyncio while the ASR thread retains its result;
     it uses StorageWork's separate pool, not another task in this waiting worker's
     executor. A canceled caller must not abandon an active engine or late output.

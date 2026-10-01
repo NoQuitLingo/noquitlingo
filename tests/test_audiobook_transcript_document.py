@@ -32,6 +32,21 @@ def with_json(content, *, count=1, version=1):
     )
 
 
+@pytest.mark.parametrize("text,start,end", [("", -1.5, -2.75), ("  雪\n", 0.0, 0.0)])
+def test_public_segment_schema_preserves_canonical_cues(text, start, end):
+    from app.models.content.audiobook_schemas import (
+        AudiobookTranscriptSegment as PublicSegment,
+    )
+
+    cue = segment(text, start, end)
+    assert (
+        PublicSegment.model_validate(cue.model_dump()).model_dump() == cue.model_dump()
+    )
+    for invalid in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValidationError):
+            PublicSegment(start_time=invalid, end_time=end, text=text)
+
+
 def test_empty_document_has_explicit_versioned_representation():
     prepared = prepare_transcript_document([])
     assert prepared.content_json == '{"format_version":1,"segments":[]}'

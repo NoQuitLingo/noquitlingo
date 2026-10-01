@@ -183,7 +183,7 @@ class AudiobookTranscriptionService:
         # never be presented as that chapter/account's own accepted work.
         scope = (
             {"book_id": book_id, "track_id": track_id, "media_revision": media_revision}
-            if source_kind == "managed"
+            if source_kind in {"managed", "rss"}
             else {}
         )
         existing = await self.latest(resource_key, user_id=user_id, **scope)

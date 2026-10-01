@@ -35,6 +35,7 @@ from app.api.deps.content_runtime import (
     get_content_read_stack,
     get_managed_files,
     get_managed_audiobook_transcription,
+    get_rss_audiobook_transcription as get_rss_transcription_owner,
 )
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.core.db import (
@@ -83,9 +84,6 @@ from app.services.content.audiobook.managed_audiobook_bundle import (
 )
 from app.services.content.core.managed_byte_response import managed_byte_response
 from app.services.core.managed_files import ManagedFiles
-from app.services.content.audiobook.prepared_transcript_service import (
-    AudiobookPreparedTranscriptService,
-)
 from app.services.content.audiobook.feed_module import (
     AudiobookFeedModule,
     AudiobookFeedModuleError,
@@ -98,11 +96,9 @@ from app.services.content.audiobook.feed_preview_token import (
 from app.services.content.audiobook.remote_media import (
     remote_audio_passthrough_response,
 )
-from app.services.content.audiobook.rss_transcription import (
-    run_rss_transcription,
-    rss_transcription_resource_key,
-)
-from app.services.content.audiobook.audiobook_subtitles import parse_srt_segments
+from app.services.content.audiobook.rss_transcription import RssAudiobookTranscription
+from app.services.content.audiobook.rss_transcripts import rss_transcript_response
+from app.services.content.audiobook.transcription_tasks import transcription_unavailable
 from app.services.content.audiobook.audiobook_access import (
     get_local_audiobook,
     get_local_audiobook_tracks,
@@ -419,65 +415,18 @@ async def get_rss_audiobook_transcription(
     book_id: str,
     track_id: str,
     user_id: str = Depends(get_current_user_id),
-    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    owner: RssAudiobookTranscription | None = Depends(get_rss_transcription_owner),
 ):
-    module = _feed_module(session_factory)
+    if owner is None:
+        raise transcription_unavailable()
     try:
-        source = await module.resolve_track_for_user(
-            user_id=user_id,
-            book_id=book_id,
-            track_id=track_id,
-        )
+        read = await owner.read(user_id=user_id, book_id=book_id, track_id=track_id)
+        read, job = await owner.status(read, user_id=user_id)
     except AudiobookFeedModuleError as error:
         _raise_feed_error(error)
-    service = AudiobookTranscriptionService(session_factory, transcription_job_limiter)
-    job = None
-    publication = None
-    artifact_path = None
-    transcript_revision = None
-    status = "missing"
-    if source.media_revision:
-        job = await service.latest(
-            rss_transcription_resource_key(track_id, source.media_revision),
-            user_id=user_id,
-        )
-        publication = await AudiobookPreparedTranscriptService(
-            session_factory
-        ).latest_for_source(
-            book_id=book_id,
-            track_id=track_id,
-            source_revision=source.media_revision,
-            language=source.language,
-        )
-    if publication is not None:
-        artifact_path = publication.path
-        transcript_revision = publication.transcript_revision
-        status = "ready"
-    if artifact_path is not None and status == "ready":
-        try:
-            segments = await run_in_threadpool(parse_srt_segments, artifact_path)
-        except OSError:
-            segments = []
-            status = "missing"
-            transcript_revision = None
-            publication = None
-    else:
-        segments = []
-    if status != "ready" and job is not None:
-        status = {
-            "queued": "queued",
-            "running": "generating",
-            "completed": "missing",
-            "failed": "failed",
-        }[job.status]
-    return AudiobookTrackTranscriptResponse(
-        track_id=track_id,
-        source_revision=source.media_revision,
-        transcript_revision=transcript_revision,
-        status=status,
-        segments=segments,
-        job=job,
-    )
+    # A Response bypasses response-model hydration; the schema documents the
+    # unchanged wire shape only. Text is streamed from a validated normalized file.
+    return rss_transcript_response(owner, read, job, user_id=user_id)
 
 
 @router.post(
@@ -487,93 +436,42 @@ async def get_rss_audiobook_transcription(
 async def transcribe_rss_audiobook_chapter(
     book_id: str,
     track_id: str,
-    background_tasks: BackgroundTasks,
     req: Optional[TranscribeRequest] = None,
     user_id: str = Depends(get_current_user_id),
-    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    owner: RssAudiobookTranscription | None = Depends(get_rss_transcription_owner),
 ):
-    module = _feed_module(session_factory)
+    if owner is None:
+        raise transcription_unavailable()
+
+    async def engine_loader():
+        try:
+            return await run_in_threadpool(
+                _resolve_audiobook_transcription_engine,
+                req.remote_url if req else None,
+                req.api_key if req else None,
+            )
+        except AudiobookTranscriptionRuntimeUnavailable:
+            raise transcription_unavailable() from None
+
     try:
-        source = await module.acquire_track_media(
+        read = await owner.read(user_id=user_id, book_id=book_id, track_id=track_id)
+        job = await owner.start(
+            read,
             user_id=user_id,
-            book_id=book_id,
-            track_id=track_id,
+            engine_loader=engine_loader,
+            force=bool(req and req.force),
         )
     except AudiobookFeedModuleError as error:
         _raise_feed_error(error)
-    if source.media_revision is None:
-        raise HTTPException(503, "Audiobook chapter is temporarily unavailable")
-    transcript_service = AudiobookPreparedTranscriptService(session_factory)
-    publication = await transcript_service.latest_for_source(
-        book_id=book_id,
-        track_id=track_id,
-        source_revision=source.media_revision,
-        language=source.language,
-    )
-    if publication is not None and not (req and req.force):
-        await module.set_transcript_status(
-            book_id=book_id,
-            track_id=track_id,
-            source_revision=source.media_revision,
-            status="ready",
-            subtitle_path=publication.path,
-            transcript_revision=publication.transcript_revision,
-        )
-        return AudiobookTranscriptionStartResponse(job=None)
-    remote_url = req.remote_url if req else None
-    api_key = req.api_key if req else None
-    try:
-        engine = await run_in_threadpool(
-            lambda: _resolve_audiobook_transcription_engine(remote_url, api_key)
-        )
-    except AudiobookTranscriptionRuntimeUnavailable:
-        raise ApplicationError(
-            code="audiobook.transcription_runtime_unavailable",
-            status_code=503,
-            safe_message="Audiobook transcription is not configured.",
-        ) from None
-
-    service = AudiobookTranscriptionService(session_factory, transcription_job_limiter)
-    resource_key = rss_transcription_resource_key(track_id, source.media_revision)
-    try:
-        accepted = await service.accept_identity(
-            resource_key=resource_key,
-            user_id=user_id,
-            book_id=book_id,
-            track_index=source.track_index,
-            track_id=track_id,
-            media_revision=source.media_revision,
-            source_kind="rss",
-        )
     except AudiobookTranscriptionBusy:
         raise ApplicationError(
             code="audiobook.transcription_busy",
             status_code=429,
-            safe_message="Transcription queue is full. Try again later.",
+            safe_message="Transcription is busy. Try again later.",
+            retryable=True,
+            headers={"Cache-Control": "private, no-store"},
         ) from None
-
-    await module.set_transcript_status(
-        book_id=book_id,
-        track_id=track_id,
-        source_revision=source.media_revision,
-        status=(
-            "generating"
-            if accepted.job is not None and accepted.job.status == "running"
-            else "queued"
-        ),
-    )
-
-    if accepted.reservation is not None:
-        background_tasks.add_task(
-            run_rss_transcription,
-            service=service,
-            accepted=accepted,
-            session_factory=session_factory,
-            source=source,
-            engine=engine,
-            force=bool(req and req.force),
-        )
-    return AudiobookTranscriptionStartResponse(job=accepted.job)
+    return AudiobookTranscriptionStartResponse(job=job)
 
 
 def _rss_media_path(source: RssAudiobookTrackSource) -> str:

@@ -27,7 +27,7 @@ code. The remaining work is:
 | Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery | Converted-format/RAR5/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                    |
 | Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                         | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
 | Optional delivery        | Image/chapter authority and private caches; uncached PDF streaming authority/Worker/consumer; shared/Web/Mobile transport and maintained operator setup                | Live CF/B2/control-plane/cache/rollback/cancellation and native/Electron qualification. PDF blocks and all audio edge delivery remain out of this checkpoint.                                              |
-| Transcripts/small assets | Managed imported/ASR normalized transcripts and private choices; avatars, review audio, generated images and their three explicit relocation tools                     | RSS transcript path-authority cutover, existing-publication selection APIs, transcript/ASR startup-orphan recovery and historical transcript conversion; runtime/provider acceptance.                      |
+| Transcripts/small assets | Managed imported/ASR normalized transcripts and private choices; avatars, review audio, generated images and their three explicit relocation tools                     | Existing-publication selection APIs, transcript/ASR startup-orphan recovery and historical transcript conversion; RSS/managed runtime/provider acceptance.                                                 |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte and unexposed scratch recovery            | Targeted stale-build scheduling/Refresh, native-exposed crashed-workspace review, domain-job recovery and live crash/delete qualification.                                                                 |
 | Clients                  | Shared upload/removal and account-fenced chapter/image/PDF delivery; full client/package/build gates                                                                   | Real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement and live PDF stream termination.                                     |
 | Migration/release        | Membership adoption and avatar/review-audio/generated-image conversion commands                                                                                        | Whole-book source/render/canonical/member-map migration with durable resume/rollback, latest-backup rehearsal and final cross-client/provider/release gates.                                               |
@@ -777,7 +777,7 @@ server delivery and the PDF-block gate unchanged until those journeys pass.
 
 ### Phase 6 — Database transcripts and remaining durable file domains
 
-**Audiobook transcript schema prerequisite implemented; runtime conversion pending:**
+**Audiobook normalized substrate and managed runtime implemented; historical conversion pending:**
 `0ac3d6e8b192` / Desktop 18 adds a deduplicated canonical-JSON document relation,
 a nullable document link on the existing immutable chapter/source publication,
 and account-selected publication pointers. Composite foreign keys preserve exact
@@ -845,6 +845,29 @@ or media responses. Upload-batch shelf refresh and selected-track/status refresh
 are wired for Web and shared Mobile logic. This does not qualify a live provider,
 S3 route performance, native Mobile/Desktop, historical/RSS conversion or migration;
 those gates remain open despite the passing backend and frontend suites.
+
+**RSS normalized runtime cutover implemented:** new App-owned RSS generation uses
+validated URL inputs or admitted temporary files, the shared limiter/jobs/heartbeat,
+and exact canonical documents rather than permanent SRT. Current membership/source
+is re-admitted after slow work; final item/unit/subscription-incarnation/job locks
+and selection CAS fence publication. Explicit non-forced requests may reuse an
+exact chapter/revision/language publication; ordinary reads never select the
+latest shared result or infer verified audio equality from RSS metadata. Force
+changes only the requester, preserving another account's choice and any prior
+valid choice on failure. Shelf readiness projects distinct item IDs rather than
+hydrating every chapter; shared path/status flags are not personal authority.
+Historical path/revision evidence is retained even across feed refresh for later
+explicit conversion. Transcript GET validates and streams a request-owned spool
+with a final admission check and drained send/disconnect cleanup. Public schema
+now preserves the same empty and finite unusual cues as the canonical format.
+Focused Windows checks pass (116 passed, 60 opt-in PostgreSQL skips). A separate
+frozen 17-module gate passes 433 tests, including 132 real PostgreSQL cases, with
+zero skips and six existing external-marked legacy fixture exclusions. Source,
+overlay, runtime and cleanup checks pass; an auxiliary evidence script's incorrect
+parametrization assumption is retained as a failed diagnostic, with those six
+exclusions manually reconciled rather than retrying tests. Selection UI/API,
+startup/orphan reconciliation, historical conversion and real client/provider
+acceptance remain open; no live ASR/provider result is claimed.
 
 **Managed avatar server path implemented; cutover qualification remains open:**
 `3df6a9b1e4c5` / Desktop 21 adds a nullable typed object link without changing

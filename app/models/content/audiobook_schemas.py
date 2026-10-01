@@ -149,9 +149,11 @@ class AudiobookMediaAccessResponse(BaseModel):
 
 
 class AudiobookTranscriptSegment(BaseModel):
-    start_time: float = Field(ge=0)
-    end_time: float = Field(ge=0)
-    text: str = Field(min_length=1)
+    # Canonical cues retain empty text and finite negative/reversed timestamps;
+    # response documentation must not promise a lossy normalization policy.
+    start_time: float = Field(allow_inf_nan=False)
+    end_time: float = Field(allow_inf_nan=False)
+    text: str
 
 
 class AudiobookTranscriptionJobResponse(BaseModel):

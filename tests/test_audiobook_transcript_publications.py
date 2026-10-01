@@ -1,10 +1,13 @@
+"""Retained legacy publication semantics, not the normalized RSS runtime.
+
+New RSS generation/read/selection coverage lives in test_rss_audiobook_transcripts.
+These tests deliberately preserve historical SRT bytes and immutable identities.
+"""
+
 import asyncio
 from datetime import timedelta
 import hashlib
 import os
-import threading
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -23,19 +26,13 @@ from app.models.content.audiobook_transcript_orm import AudiobookTranscriptDocum
 from app.services.content.audiobook import (
     prepared_transcript_service as transcript_module,
 )
-from app.services.content.audiobook import rss_transcription
 from app.services.content.audiobook.audiobook_transcription_service import (
-    AudiobookTranscriptionService,
     TranscriptionLeaseLost,
 )
-from app.services.content.audiobook.feed_module import RssAudiobookTrackSource
 from app.services.content.audiobook.prepared_transcript_service import (
     AudiobookPreparedTranscriptService,
 )
 from app.services.content.core.resource_paths import ContentResourcePaths
-from app.services.transcription.base import BaseTranscriptionEngine
-from app.services.transcription.job_limiter import BoundedJobLimiter
-from app.services.transcription.schemas import TranscriptionResult, TranscriptionSegment
 
 
 @pytest_asyncio.fixture(
@@ -79,7 +76,6 @@ async def publication_runtime(tmp_path, monkeypatch, request):
             await conn.run_sync(AudiobookTranscriptionJob.__table__.create)
         paths = ContentResourcePaths.from_root(tmp_path / "content")
         monkeypatch.setattr(transcript_module, "content_paths", paths)
-        monkeypatch.setattr(rss_transcription, "content_paths", paths)
         yield async_sessionmaker(engine, expire_on_commit=False), paths
     finally:
         await engine.dispose()
@@ -208,200 +204,3 @@ async def test_publication_checks_lease_and_completes_job_atomically(
             await publish(service, path, job_id=job_id)
         await service.discard_unpublished(path)
         assert not path.exists()
-
-
-class Engine(BaseTranscriptionEngine):
-    name = "fixture"
-
-    def __init__(self, callback, *, url, text="Test transcript"):
-        self.supports_url_input = url
-        self.callback = callback
-        self.text = text
-
-    def transcribe(self, audio):
-        self.callback(audio)
-        return TranscriptionResult(
-            segments=[TranscriptionSegment(start_time=0, end_time=1, text=self.text)],
-            full_text=self.text,
-            duration=1,
-            language="en",
-        )
-
-
-async def job_runtime(sessions, monkeypatch):
-    source = RssAudiobookTrackSource(
-        book_id="rss-" + "b" * 32,
-        track_id="atrk_" + "c" * 32,
-        track_index=0,
-        title="Chapter",
-        enclosure_url="https://media.example.test/chapter.mp3",
-        enclosure_identity="https://media.example.test/chapter.mp3",
-        media_revision="a" * 64,
-        content_length=None,
-        content_type="audio/mpeg",
-        availability="available",
-        language="en",
-    )
-    monkeypatch.setattr(rss_transcription, "resolve_podcast_url", AsyncMock())
-    monkeypatch.setattr(
-        rss_transcription,
-        "AudiobookFeedModule",
-        lambda _factory: SimpleNamespace(set_transcript_status=AsyncMock()),
-    )
-    service = AudiobookTranscriptionService(
-        sessions, BoundedJobLimiter(max_concurrent=1, max_queued=1)
-    )
-    accepted = await service.accept_identity(
-        resource_key=rss_transcription.rss_transcription_resource_key(
-            source.track_id, source.media_revision
-        ),
-        user_id="member",
-        book_id=source.book_id,
-        track_index=0,
-        track_id=source.track_id,
-        media_revision=source.media_revision,
-        source_kind="rss",
-    )
-    return source, service, accepted
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("url_input", [True, False])
-@pytest.mark.parametrize("fail", [False, True])
-async def test_url_first_or_temporary_file_with_cleanup_and_real_publication(
-    publication_runtime, monkeypatch, url_input, fail
-):
-    sessions, paths = publication_runtime
-    source, service, accepted = await job_runtime(sessions, monkeypatch)
-    observed_paths = []
-    observed_urls = []
-
-    async def download(**kwargs):
-        assert not url_input, "URL-capable ASR must not download server audio"
-        path = kwargs["destination"]
-        path.write_bytes(b"complete audio")
-        observed_paths.append(path)
-        return SimpleNamespace(path=path)
-
-    def transcribe(audio):
-        if url_input:
-            observed_urls.append(audio.source_url)
-            assert audio.source_url == source.enclosure_url
-        else:
-            assert audio.to_local_path().read_bytes() == b"complete audio"
-        if fail:
-            raise RuntimeError("Provider failure must stay private")
-
-    monkeypatch.setattr(rss_transcription, "download_remote_audio", download)
-    await rss_transcription.run_rss_transcription(
-        service=service,
-        accepted=accepted,
-        session_factory=sessions,
-        source=source,
-        engine=Engine(transcribe, url=url_input),
-    )
-    assert service.limiter.reserved_count == 0
-    assert all(not path.parent.exists() for path in observed_paths)
-    assert len(observed_urls) == int(url_input)
-    async with sessions() as session:
-        job = await session.get(AudiobookTranscriptionJob, accepted.job.id)
-        assert job.status == ("failed" if fail else "completed")
-        assert job.error_code == ("transcription_failed" if fail else None)
-        publications = list(
-            (await session.scalars(select(AudiobookPreparedTranscript))).all()
-        )
-        assert len(publications) == (0 if fail else 1)
-    assert len(list(paths.rss_audiobook_transcripts.rglob("*.srt"))) == (
-        0 if fail else 1
-    )
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("force", [False, True])
-async def test_ordinary_requests_reuse_but_explicit_regeneration_preserves_previous_artifact(
-    publication_runtime, monkeypatch, force
-):
-    sessions, paths = publication_runtime
-    observed = []
-    source, service, accepted = await job_runtime(sessions, monkeypatch)
-    await rss_transcription.run_rss_transcription(
-        service=service,
-        accepted=accepted,
-        session_factory=sessions,
-        source=source,
-        engine=Engine(lambda _audio: observed.append("first"), url=True),
-    )
-    original = next(paths.rss_audiobook_transcripts.rglob("*.srt"))
-    original_bytes = original.read_bytes()
-    source, service, accepted = await job_runtime(sessions, monkeypatch)
-    await rss_transcription.run_rss_transcription(
-        service=service,
-        accepted=accepted,
-        session_factory=sessions,
-        source=source,
-        engine=Engine(
-            lambda _audio: observed.append("second"),
-            url=True,
-            text="Regenerated transcript",
-        ),
-        force=force,
-    )
-    assert observed == (["first", "second"] if force else ["first"])
-    assert original.read_bytes() == original_bytes
-    assert len(list(paths.rss_audiobook_transcripts.rglob("*.srt"))) == (
-        2 if force else 1
-    )
-    async with sessions() as session:
-        assert (
-            await session.get(AudiobookTranscriptionJob, accepted.job.id)
-        ).status == "completed"
-
-
-@pytest.mark.asyncio
-async def test_cancelled_asr_retains_temp_file_and_slot_until_worker_exits(
-    publication_runtime, monkeypatch
-):
-    sessions, _paths = publication_runtime
-    source, service, accepted = await job_runtime(sessions, monkeypatch)
-    entered = threading.Event()
-    release = threading.Event()
-    observed_paths = []
-
-    async def download(**kwargs):
-        path = kwargs["destination"]
-        path.write_bytes(b"audio")
-        observed_paths.append(path)
-        return SimpleNamespace(path=path)
-
-    def transcribe(audio):
-        entered.set()
-        assert release.wait(10)
-        assert audio.to_local_path().is_file()
-
-    monkeypatch.setattr(rss_transcription, "download_remote_audio", download)
-    task = asyncio.create_task(
-        rss_transcription.run_rss_transcription(
-            service=service,
-            accepted=accepted,
-            session_factory=sessions,
-            source=source,
-            engine=Engine(transcribe, url=False),
-        )
-    )
-    try:
-        assert await asyncio.wait_for(asyncio.to_thread(entered.wait, 5), 6)
-        task.cancel()
-        await asyncio.sleep(0.02)
-        assert not task.done()
-        assert service.limiter.reserved_count == 1
-        assert observed_paths[0].exists()
-    finally:
-        release.set()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-    assert not observed_paths[0].parent.exists()
-    assert service.limiter.reserved_count == 0
-    async with sessions() as session:
-        assert not list(
-            (await session.scalars(select(AudiobookPreparedTranscript))).all()
-        )

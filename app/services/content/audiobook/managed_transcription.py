@@ -8,7 +8,6 @@ publication. M4B remains a full-recording transcript with absolute cue times.
 import asyncio
 from contextlib import AsyncExitStack
 import hashlib
-import logging
 from pathlib import PurePosixPath
 import re
 
@@ -56,10 +55,12 @@ from app.services.content.audiobook.transcript_publication import (
 )
 from app.services.content.core.managed_resource_read import write_resource
 from app.services.core.managed_storage import StorageError
-from app.services.core.observability import ApplicationError, log_event
+from app.services.core.observability import ApplicationError
 from app.services.core.storage_work import drain_task
-
-logger = logging.getLogger(__name__)
+from app.services.content.audiobook.transcription_tasks import (
+    TranscriptionTasks,
+    finish_transcription_phase as _finish,
+)
 
 
 def managed_transcription_resource_key(read):
@@ -89,34 +90,10 @@ def managed_generation_identity(read, engine, *, allow_reuse=True):
     )
 
 
-def _unavailable():
-    return ApplicationError(
-        code="audiobook.transcription_runtime_unavailable",
-        status_code=503,
-        safe_message="Audiobook transcription is temporarily unavailable. Try again later.",
-        retryable=True,
-        headers={"Cache-Control": "private, no-store"},
-    )
-
-
-async def _finish(operation):
-    task = asyncio.create_task(operation)
-    try:
-        return await asyncio.shield(task)
-    except asyncio.CancelledError:
-        await drain_task(task)
-        raise
-
-
-class ManagedAudiobookTranscription:
+class ManagedAudiobookTranscription(TranscriptionTasks):
     def __init__(self, files, session_factory, limiter):
         self.files, self.sessions = files, session_factory
-        self.jobs = AudiobookTranscriptionService(session_factory, limiter)
-        self._starts = set()
-        self._tasks = set()
-        self._cleanup = set()
-        self._closed = False
-        self._shutdown = None
+        super().__init__(AudiobookTranscriptionService(session_factory, limiter))
 
     async def status(self, read, *, user_id):
         job = await self.jobs.latest(
@@ -141,22 +118,10 @@ class ManagedAudiobookTranscription:
         return current, job
 
     async def start(self, read, *, user_id, engine, force=False, allow_reuse=True):
-        if self._closed:
-            raise _unavailable()
         generation = managed_generation_identity(read, engine, allow_reuse=allow_reuse)
-        task = asyncio.create_task(
-            self._start(read, user_id, engine, force, generation)
+        return await self.start_owned(
+            self._start, read, user_id, engine, force, generation
         )
-        self._starts.add(task)
-        try:
-            return await asyncio.shield(task)
-        except asyncio.CancelledError:
-            # A committed accepted job must either be scheduled or terminalized,
-            # even when the initiating HTTP request disappears mid-commit.
-            await drain_task(task)
-            raise
-        finally:
-            self._starts.discard(task)
 
     async def _start(self, read, user_id, engine, force, generation):
         read = await initialize_audiobook_transcript_default(
@@ -187,43 +152,10 @@ class ManagedAudiobookTranscription:
                 # that other owner's identity. The existing busy action is retry.
                 raise AudiobookTranscriptionBusy
             return accepted.job
-        if self._closed:
-            await _finish(self._retire(accepted))
-            raise _unavailable()
-        task = asyncio.create_task(
-            self._run(accepted, read, user_id, engine, force, generation)
+        await self.schedule(
+            accepted, self._run, read, user_id, engine, force, generation
         )
-        self._tasks.add(task)
-        task.add_done_callback(lambda done: self._done(done, accepted))
         return accepted.job
-
-    def _done(self, task, accepted):
-        self._tasks.discard(task)
-        if not task.cancelled():
-            task.exception()
-        # Even cancellation before the coroutine's first instruction owns a
-        # reservation/job. Keep terminal cleanup registered until it completes.
-        cleanup = asyncio.create_task(self._retire(accepted))
-        self._cleanup.add(cleanup)
-        cleanup.add_done_callback(self._cleanup_done)
-
-    def _cleanup_done(self, task):
-        self._cleanup.discard(task)
-        if not task.cancelled() and (failure := task.exception()) is not None:
-            log_event(
-                logger,
-                "audiobook.transcription.cleanup_failed",
-                level=logging.WARNING,
-                fields={"exception_class": type(failure).__name__},
-            )
-
-    async def _retire(self, accepted):
-        try:
-            if accepted.job is not None:
-                await self.jobs._fail(accepted.job.id, "interrupted")
-        finally:
-            if accepted.reservation is not None:
-                await accepted.reservation.release()
 
     async def _recheck(self, read, user_id):
         async with self.sessions() as db:
@@ -359,25 +291,4 @@ class ManagedAudiobookTranscription:
         except asyncio.CancelledError:
             task.cancel()
             await drain_task(task)
-            raise
-
-    async def _stop(self):
-        if self._starts:
-            await asyncio.gather(*tuple(self._starts), return_exceptions=True)
-        tasks = tuple(self._tasks)
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        # done callbacks register cleanup before this gather resumes.
-        while self._cleanup:
-            await asyncio.gather(*tuple(self._cleanup), return_exceptions=True)
-
-    async def aclose(self):
-        self._closed = True
-        if self._shutdown is None:
-            self._shutdown = asyncio.create_task(self._stop())
-        try:
-            await asyncio.shield(self._shutdown)
-        except asyncio.CancelledError:
-            await drain_task(self._shutdown)
             raise
