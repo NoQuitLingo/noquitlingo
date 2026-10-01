@@ -595,9 +595,31 @@ only for cleanup. An absent pending object fails closed.
 - Shutdown lets the current startup SQL/page finish, prevents later pages and
   job resumption, then drains collection, upload/native jobs and storage. Caller
   cancellation cannot abandon provisional driver checkout or a provider worker.
-- This does not migrate files, rebuild stale parser versions, recover every
-  domain job or reclaim crashed workspace directories. Those remain separate
-  integration gates; live S3 crash/delete behavior also requires qualification.
+- This does not migrate files, rebuild stale parser versions or recover every
+  domain job. Those remain separate integration gates; live S3 crash/delete
+  behavior also requires qualification.
+
+#### Disposable scratch recovery
+
+`storage_scratch.py` gives each materialization/preparation session a create-only,
+versioned sibling marker and a nonblocking OS lock retained through shutdown and
+physical cancellation drain. Startup examines at most 128 immediate root entries
+and 50,000 descendants, completely preflighting a candidate before deletion.
+Only exact known session/child shapes are eligible. Unmarked legacy directories,
+malformed markers, symlinks/junctions, hard links, mount boundaries and unknown
+entries remain untouched. Failed cleanup retains evidence for a later attempt;
+this bounded startup pass is not a fair periodic collector or a filesystem-call
+timeout guarantee.
+
+Before a path is handed to a caller, a durable exposure guard is written. Normal
+drained release removes it. A crashed API's released lock is **not** proof that
+native descendants stopped: exposed sessions therefore stay for operator review,
+even on Windows where Job termination is asynchronous. Idle materializations,
+interrupted unexposed downloads and failed deletion after proven drain can be
+reclaimed. Do not infer safety from PID reuse, age or an empty active-worker list,
+or replace a live owner's root as a cache-clearing shortcut. These locks require
+a private local filesystem with working OS lock semantics, not shared-network
+storage or protection against a hostile local directory-replacement attacker.
 
 A local process-crash test interrupts EPUB import after PUT but before its receipt
 commit, then restarts the real runtime and proves the same accepted asset becomes

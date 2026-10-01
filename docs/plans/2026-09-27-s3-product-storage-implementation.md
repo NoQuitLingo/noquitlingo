@@ -28,7 +28,7 @@ code. The remaining work is:
 | Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                         | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
 | Optional delivery        | Image/chapter authority, immutable context, private completed caches, shared/Web/Mobile transport and maintained operator setup                                        | PDF streaming and consumer integration; live CF/B2/control-plane/cache/rollback/cancellation qualification. PDF blocks and all audio edge delivery remain out of this checkpoint.                          |
 | Transcripts/small assets | Managed imported/ASR normalized transcripts and private choices; avatars, review audio, generated images and their three explicit relocation tools                     | RSS transcript path-authority cutover, existing-publication selection APIs, transcript/ASR startup-orphan recovery and historical transcript conversion; runtime/provider acceptance.                      |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact-receipt deletion, fair bounded collection and startup byte recovery               | Targeted stale-build scheduling/Refresh, exact crashed-workspace reclamation, domain-job recovery and live crash/delete qualification.                                                                     |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte and unexposed scratch recovery            | Targeted stale-build scheduling/Refresh, native-exposed crashed-workspace review, domain-job recovery and live crash/delete qualification.                                                                 |
 | Clients                  | Shared upload/removal flows and account-fenced chapter/image delivery; Web and component-level gates                                                                   | PDF edge consumer work; real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement.                                             |
 | Migration/release        | Membership adoption and avatar/review-audio/generated-image conversion commands                                                                                        | Whole-book source/render/canonical/member-map migration with durable resume/rollback, latest-backup rehearsal and final cross-client/provider/release gates.                                               |
 
@@ -879,6 +879,18 @@ state is private and disposable, not an access grant or deletion claim. Existing
 locked rechecks, 30-day policy, exact receipts, SQL-free provider waits and drained
 cancellation remain authoritative. SQL/driver failures propagate and retain the
 failed candidate for the next call; no bucket scan or upload retry is added.
+
+**Exact disposable scratch recovery connected:** create-only versioned sibling
+markers retain OS locks through actual work/teardown. Bounded startup preflight
+reclaims only known unexposed or proven-drained sessions; unmarked, malformed,
+linked, special, unknown and native-exposed crash residue remains untouched.
+Exposure guards are durable before lending a path, because an unlocked API marker
+does not prove its native descendants died. Windows handles share deletion so a
+losing cleaner's open handle cannot race normal marker retirement; nonblocking
+locks and exact identity checks remain mandatory. Real Windows/Linux process
+crash, concurrent cleaner and cancellation tests pass. This is deliberately not
+a general directory sweep, periodic fairness claim or permission to delete
+native-exposed residue without separate operator evidence.
 
 - [ ] Replace startup/hourly filesystem inventory scans in both modes with narrow DB eligibility checks and the existing bounded task/worker ownership.
 - [ ] Trigger accepted imports directly. Automatically schedule affected content when recorded parser/converter/index fingerprints require a rebuild. Do not key eligibility to local path/mtime or cache presence.

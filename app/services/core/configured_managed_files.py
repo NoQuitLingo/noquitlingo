@@ -73,7 +73,7 @@ async def create_managed_files(
         except BaseException:
             try:
                 if materializations is not None:
-                    materializations.root.rmdir()
+                    materializations._scratch.close()
             finally:
                 storage.close()
             raise
@@ -116,9 +116,9 @@ def _discard_setup(result) -> None:
     storage, materializations, workspaces = result
     # No cache operations/leases exist before construction returns.
     try:
-        workspaces.root.rmdir()
+        workspaces._scratch.close()
     finally:
         try:
-            materializations.root.rmdir()
+            materializations._scratch.close()
         finally:
             storage.close()

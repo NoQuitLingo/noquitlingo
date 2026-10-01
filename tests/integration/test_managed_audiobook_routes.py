@@ -103,12 +103,12 @@ async def uploaded(client, audio, tmp_path, *, cover=True):
         audio.store.session_root,
         audio.store.work_root,
         audio.store.managed_audiobook_root,
-        audio.files.workspaces.root,
     ):
         shutil.rmtree(path)
-    # The live workspace owner removes its empty container during shutdown;
-    # restore only that container, never any receiving/preparation file.
-    audio.files.workspaces.root.mkdir()
+    # The drained live workspace must already contain no preparation bytes.
+    # Keep its identity-bound session directory; replacing an active owner's
+    # directory is not cache eviction and must be refused by scratch recovery.
+    assert not list(audio.files.workspaces.root.iterdir())
     assert audio.budget.used_bytes == 0
     return ready, expected
 

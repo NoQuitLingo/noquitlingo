@@ -20,6 +20,7 @@ from app.services.core.storage_materialization import (
     DiskBudget,
     StorageMaterializations,
 )
+from app.services.core.storage_scratch import ScratchSession
 from app.services.core.storage_work import StorageWork, drain_task
 
 
@@ -34,8 +35,8 @@ class StorageWorkspaces:
     ):
         if not root.resolve().is_relative_to(budget.root):
             raise StorageError("storage.invalid_configuration")
-        self.root = root.resolve() / ("session-" + uuid4().hex)
-        self.root.mkdir(parents=True, exist_ok=False, mode=0o700)
+        self._scratch = ScratchSession(root, "preparation")
+        self.root = self._scratch.root
         self.budget, self.work = budget, work
         self._materializations = materializations
         self._owned = {}
@@ -53,17 +54,28 @@ class StorageWorkspaces:
                 path, max_bytes=max_bytes, min_free_bytes=self.budget.min_free_bytes
             )
             path.mkdir(exist_ok=False, mode=0o700)
+            try:
+                exposure = self._scratch.expose()
+            except BaseException:
+                path.rmdir()
+                raise
         except BaseException:
             reservation.release()
             raise
-        self._owned[path] = reservation
+        self._owned[path] = (reservation, exposure)
         return workspace
 
     def _delete(self, workspace: ProcessWorkspace) -> None:
         path = workspace.root
-        reservation = self._owned.get(path)
-        if reservation is None:
+        owned = self._owned.get(path)
+        if owned is None:
             return
+        reservation, exposure = owned
+        # The caller has drained native work before returning the workspace.
+        # Once that evidence is recorded, a failed deletion is restart-cleanable.
+        if exposure is not None:
+            self._scratch.unexpose(exposure)
+            self._owned[path] = (reservation, None)
         try:
             shutil.rmtree(path)
         except FileNotFoundError:
@@ -111,11 +123,11 @@ class StorageWorkspaces:
 
     async def _stop(self) -> None:
         await self._idle.wait()
-        for path, reservation in list(self._owned.items()):
+        for path, (reservation, _) in list(self._owned.items()):
             await self.work.run(
                 self._delete, ProcessWorkspace(path, max_bytes=reservation.size)
             )
-        await self.work.run(self.root.rmdir)
+        await self.work.run(self._scratch.close)
 
     async def aclose(self) -> None:
         self._closed = True

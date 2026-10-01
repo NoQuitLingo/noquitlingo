@@ -22,6 +22,7 @@ from app.services.core.managed_storage import (
     ObjectReceipt,
     StorageError,
 )
+from app.services.core.storage_scratch import ScratchSession
 from app.services.core.storage_work import StorageWork, drain_task
 
 
@@ -168,13 +169,10 @@ class StorageMaterializations:
     ):
         if max_entries < 1 or max_fills < 1:
             raise ValueError("Invalid materialization limits")
-        try:
-            if not root.resolve().is_relative_to(budget.root):
-                raise StorageError("storage.invalid_configuration")
-            self.root = root / ("session-" + uuid4().hex)
-            self.root.mkdir(parents=True, exist_ok=False, mode=0o700)
-        except OSError:
-            raise StorageError("storage.local_io_failed") from None
+        if not root.resolve().is_relative_to(budget.root):
+            raise StorageError("storage.invalid_configuration")
+        self._scratch = ScratchSession(root, "materialization")
+        self.root = self._scratch.root
         self.budget = budget
         self.storage = storage
         self.work = work
@@ -288,7 +286,12 @@ class StorageMaterializations:
         self._idle.clear()
         try:
             path = await asyncio.shield(entry.task)
-            yield path
+            # A caller may lend this path to native descendants which outlive a
+            # crashed API. Do not infer their death from the API's lock alone.
+            async with self.work.resource(
+                self._scratch.expose, close=self._scratch.unexpose
+            ):
+                yield path
         finally:
             entry.users -= 1
             try:
@@ -325,7 +328,7 @@ class StorageMaterializations:
         await self._idle.wait()
         for entry in list(self._entries.values()) + self._garbage[:]:
             await self._remove(entry)
-        await self.work.run(self.root.rmdir)
+        await self.work.run(self._scratch.close)
 
     async def aclose(self) -> None:
         self._closed = True
