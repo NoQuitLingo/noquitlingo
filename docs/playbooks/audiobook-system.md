@@ -350,6 +350,17 @@ revision independently of the normalized-document digest. Domain callers still
 own current access/source/job fencing and the transaction; the primitives do not
 hydrate transcript text, open files, or grant access.
 
+`transcript_relocation.py` provides SQL-only primitives for a reviewed offline
+conversion. An exact legacy snapshot may gain its verified normalized document
+reference without changing publication ID, public revision, language, path evidence,
+cue count or timestamps. Exact replay converges; changed controls or another
+already-bound document are conflicts. A separate explicit default uses the journal's
+ID, public revision and instant, and never adopts an unreviewed same-scope row.
+Both preserve private selections and leave commit/rollback, item-first locking,
+source verification and membership to the caller. Bounded private binding reads
+never hydrate transcript text. This is not a historical-file converter or an
+Audiobook operator command; no runtime reader invokes it as automatic repair.
+
 `bundle_projection.py` projects a validated directory and selected normalized
 cues without filesystem access. It preserves legacy block defaults, full text,
 track identities and title/metadata behavior. M4B cues keep recording-absolute

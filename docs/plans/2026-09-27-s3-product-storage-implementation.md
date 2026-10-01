@@ -1183,6 +1183,24 @@ zero-byte stored receipts, private ordinary HTTP empty-vs-missing results, norma
 defaults, input removal and receipt-only rebuilds. These are local/deterministic-S3
 checks, not native-client, live-provider or migration acceptance.
 
+**Retained-transcript SQL prerequisite:** `audiobook/transcript_relocation.py`
+attaches a verified normalized document only to an exact reviewed legacy binding,
+preserving ID, public revision, language, path evidence, cue count and timestamps.
+A separately approved default retains the journal's explicit ID/revision/instant.
+Neither path infers the latest text or changes private selections. Changed history,
+unverified document references and conflicting IDs/scopes fail closed; caller
+transactions own rollback. Bounded private snapshots read no transcript text.
+These primitives do not discover or convert historical files, replace source/item
+fencing, or implement the Audiobook migration command. The seven-module Linux
+gate passed 265 cases, including all 96 PostgreSQL cases; four exact SQLite
+item-lock skips had passing PostgreSQL counterparts. All 48 new conversion cases
+passed across both SQL engines, covering empty text, stat-derived public revisions,
+concurrent replay, conflicts, caller rollback and unchanged private choices.
+The Windows focused check passed 24 with 24 opt-in PostgreSQL skips. Frozen
+sources and tools were unchanged. A saved evidence checker initially used the
+wrong parameter ordering for known SQLite skips; its narrow correction reconciled
+the existing receipts without rerunning pytest or weakening assertions.
+
 One Windows final journal-write refusal has no captured historical native errno.
 The exact preserved synthetic journal resumed its completed rollback successfully
 without changing the database; a separate rerun does not identify the original
