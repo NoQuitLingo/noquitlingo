@@ -1233,6 +1233,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/audiobook/books/{book_id}/chapters/{track_id}/transcripts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Audiobook Transcript Choices */
+        get: operations["list_audiobook_transcript_choices_api_content_audiobook_books__book_id__chapters__track_id__transcripts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/books/{book_id}/chapters/{track_id}/transcript-selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Select Audiobook Transcript */
+        put: operations["select_audiobook_transcript_api_content_audiobook_books__book_id__chapters__track_id__transcript_selection_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/audiobook/feeds/preview": {
         parameters: {
             query?: never;
@@ -5317,6 +5351,39 @@ export interface components {
             segments?: components["schemas"]["AudiobookTranscriptSegment"][];
             job?: components["schemas"]["AudiobookTranscriptionJobResponse"] | null;
         };
+        /** AudiobookTranscriptChoice */
+        AudiobookTranscriptChoice: {
+            /** Publication Id */
+            publication_id: string;
+            /** Transcript Revision */
+            transcript_revision: string;
+            /** Language */
+            language: string;
+            /** Segment Count */
+            segment_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AudiobookTranscriptChoicesResponse */
+        AudiobookTranscriptChoicesResponse: {
+            /** Book Id */
+            book_id: string;
+            /** Track Id */
+            track_id: string;
+            /** Source Revision */
+            source_revision: string;
+            /** Selected Publication Id */
+            selected_publication_id: string | null;
+            /** Default Publication Id */
+            default_publication_id: string | null;
+            /** Items */
+            items: components["schemas"]["AudiobookTranscriptChoice"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** AudiobookTranscriptSegment */
         AudiobookTranscriptSegment: {
             /** Start Time */
@@ -5325,6 +5392,25 @@ export interface components {
             end_time: number;
             /** Text */
             text: string;
+        };
+        /** AudiobookTranscriptSelectionRequest */
+        AudiobookTranscriptSelectionRequest: {
+            /** Source Revision */
+            source_revision: string;
+            /** Publication Id */
+            publication_id: string;
+            /** Expected Publication Id */
+            expected_publication_id: string | null;
+        };
+        /** AudiobookTranscriptSelectionResponse */
+        AudiobookTranscriptSelectionResponse: {
+            /** Book Id */
+            book_id: string;
+            /** Track Id */
+            track_id: string;
+            /** Source Revision */
+            source_revision: string;
+            selected: components["schemas"]["AudiobookTranscriptChoice"];
         };
         /** AudiobookTranscriptionJobResponse */
         AudiobookTranscriptionJobResponse: {
@@ -14938,6 +15024,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_audiobook_transcript_choices_api_content_audiobook_books__book_id__chapters__track_id__transcripts_get: {
+        parameters: {
+            query?: {
+                after?: string | null;
+                limit?: number;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                book_id: string;
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookTranscriptChoicesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    select_audiobook_transcript_api_content_audiobook_books__book_id__chapters__track_id__transcript_selection_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                book_id: string;
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudiobookTranscriptSelectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookTranscriptSelectionResponse"];
                 };
             };
             /** @description Validation Error */

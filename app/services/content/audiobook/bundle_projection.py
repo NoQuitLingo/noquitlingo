@@ -85,6 +85,9 @@ def project_audiobook_bundle(
         full_text=" ".join(block.text for block in blocks if block.text),
         metadata={
             "book_id": manifest.book_id,
+            # Package/source identity is stable across private transcript choices,
+            # but changes when the admitted recording package changes.
+            "source_revision": manifest.fingerprint,
             "track_index": track_index,
             "track_id": build_local_audiobook_track_id(manifest.book_id, track_index),
             "track_count": len(manifest.tracks),

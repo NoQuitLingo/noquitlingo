@@ -120,6 +120,7 @@ import {
 import { buildUnclearMarkPlaybackRequest } from "./studyBasketPlayback";
 import { resolveAdjacentSentenceContext } from "./playerSentenceContext";
 import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
+import { AudiobookTranscriptPicker } from "../../components/audiobook/AudiobookTranscriptPicker";
 import { buildMediaActivityContribution } from "../../currentActivity/buildMediaActivityContribution";
 import { useActivitySource } from "../../utils/currentActivity";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
@@ -424,6 +425,7 @@ export default function UnifiedPlayerView() {
     podcastAudioSource,
     transcriptionStatus,
     transcribeAudiobook,
+    transcriptChoices,
     retry: retryBundleLoad,
   } = useUnifiedPlayerBundle({
     sourceType,
@@ -435,12 +437,12 @@ export default function UnifiedPlayerView() {
       : settings.podcastProxyPlaybackEnabled,
     desktopLocal: localOnlyMode,
   });
+  const chapterId = bundle?.metadata?.track_id;
+  const mediaRevision = bundle?.metadata?.media_revision;
+  const transcriptRevision = bundle?.metadata?.subtitle_revision;
   const audiobookStudyIdentity = useMemo(() => {
     if (sourceType !== "audiobook" || !contentId) return null;
-    const chapterId = bundle?.metadata?.track_id;
     if (typeof chapterId !== "string" || !chapterId) return null;
-    const mediaRevision = bundle?.metadata?.media_revision;
-    const transcriptRevision = bundle?.metadata?.subtitle_revision;
     return {
       bookId: contentId,
       origin:
@@ -455,7 +457,14 @@ export default function UnifiedPlayerView() {
           ? transcriptRevision
           : null,
     };
-  }, [audiobookOrigin, bundle?.metadata, contentId, sourceType]);
+  }, [
+    audiobookOrigin,
+    chapterId,
+    contentId,
+    mediaRevision,
+    sourceType,
+    transcriptRevision,
+  ]);
   const studyHighlightScope =
     sourceType === "audiobook" && audiobookStudyIdentity
       ? audiobookStudyIdentity.chapterId
@@ -3167,6 +3176,9 @@ export default function UnifiedPlayerView() {
                 </h1>
               </div>
 
+              {transcriptChoices ? (
+                <AudiobookTranscriptPicker model={transcriptChoices} />
+              ) : null}
               <div className="hidden sm:block text-xs font-mono text-text-muted uppercase tracking-wider px-2 py-1 bg-surface-card rounded border border-border">
                 {t("player:status.audiobook")}
               </div>

@@ -1,4 +1,18 @@
 {
+  "transcriptChoices": {
+    "title": "Transkript auswählen",
+    "scope": "Ein vorhandenes Transkript nur für dieses Konto verwenden. Downloads auf dem Gerät bleiben unverändert.",
+    "next": "Nächste Seite",
+    "empty": "Für dieses Kapitel sind noch keine Transkripte verfügbar.",
+    "segments": "Abschnitte: {{segments}}",
+    "selected": "Ausgewählt",
+    "importedDefault": "Importierter Standard",
+    "load": "Die Transkripte konnten nicht geladen werden. Die aktuellen Untertitel sind unverändert. Versuche es erneut.",
+    "selection": "Deine Auswahl konnte nicht bestätigt werden. Die aktuellen Untertitel bleiben erhalten. Aktualisiere die Liste und wähle erneut.",
+    "conflict": "Das Kapitel oder deine Auswahl hat sich geändert. Die aktuellen Untertitel bleiben erhalten. Aktualisiere die Liste und wähle erneut; öffne ein geändertes Kapitel erneut.",
+    "unavailable": "Dieses Konto hat keinen Zugriff mehr auf das Kapitel oder Transkript. Die aktuellen Untertitel bleiben erhalten. Prüfe den Zugriff und versuche es erneut.",
+    "refresh": "Deine Auswahl wurde gespeichert, aber die Untertitel konnten nicht aktualisiert werden. Die aktuellen Untertitel bleiben erhalten. Versuche es erneut und wähle ein Transkript."
+  },
   "libraryRemoval": {
     "action": "Aus Bibliothek entfernen",
     "a11y": "{{title}} aus deiner Bibliothek entfernen",

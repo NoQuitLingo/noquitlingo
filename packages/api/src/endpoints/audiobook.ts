@@ -1,5 +1,15 @@
 import { apiDelete, apiGet, apiPost, apiPut, ApiError } from "../auth";
 import type { components } from "../schema";
+import { runWithRequestDeadline } from "../requestDeadline";
+
+export type AudiobookTranscriptChoice =
+  components["schemas"]["AudiobookTranscriptChoice"];
+export type AudiobookTranscriptChoicesResponse =
+  components["schemas"]["AudiobookTranscriptChoicesResponse"];
+export type AudiobookTranscriptSelectionRequest =
+  components["schemas"]["AudiobookTranscriptSelectionRequest"];
+export type AudiobookTranscriptSelectionResponse =
+  components["schemas"]["AudiobookTranscriptSelectionResponse"];
 
 export interface AudiobookTrack {
   index: number;
@@ -249,6 +259,52 @@ export const audiobookApi = {
       `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/transcription`,
       { cache: "no-store", signal: options.signal },
     ) as Promise<AudiobookTrackTranscript>;
+  },
+
+  async listTranscriptChoices(
+    bookId: string,
+    trackId: string,
+    options: {
+      signal?: AbortSignal;
+      after?: string | null;
+      limit?: number;
+    } = {},
+  ): Promise<AudiobookTranscriptChoicesResponse> {
+    const requested = options.limit ?? 20;
+    const limit = Number.isFinite(requested)
+      ? Math.max(1, Math.min(50, Math.trunc(requested)))
+      : 20;
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (options.after) query.set("after", options.after);
+    return runWithRequestDeadline(
+      (signal) =>
+        apiGet(
+          `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/transcripts?${query}`,
+          { signal, cache: "no-store" },
+        ),
+      15_000,
+      options.signal,
+    );
+  },
+
+  async selectTranscript(
+    bookId: string,
+    trackId: string,
+    selection: AudiobookTranscriptSelectionRequest,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<AudiobookTranscriptSelectionResponse> {
+    // All three fields are required, including a genuinely null private CAS
+    // basis when an imported default is effective. Never retry a conflict.
+    return runWithRequestDeadline(
+      (signal) =>
+        apiPut(
+          `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/transcript-selection`,
+          selection,
+          { signal, cache: "no-store" },
+        ),
+      15_000,
+      options.signal,
+    );
   },
 
   async transcribeTrack(bookId: string, trackId: string, force = false) {

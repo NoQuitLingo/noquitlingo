@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   audiobookApi,
@@ -16,6 +10,8 @@ import {
 import {
   useClientReadQuery,
   useAudiobookSubtitleUpdates,
+  useAudiobookTranscriptChoices,
+  useCacheAdmission,
   usePodcastSubtitleUpdates,
 } from "@lumoralingo/shared";
 import {
@@ -124,11 +120,7 @@ export function useUnifiedPlayerContent({
 }: UseUnifiedPlayerContentOptions) {
   const downloadMap = useDownloadStore((state) => state.downloads);
   const cache = getMobileClientCache();
-  const scope = useSyncExternalStore(
-    useCallback((listener) => cache.subscribe(listener), [cache]),
-    () => cache.getScope(),
-    () => null,
-  );
+  const { scope, epoch } = useCacheAdmission(cache);
   const { locale } = useI18n();
   const normalizedSourceType =
     sourceType === "podcast" || sourceType === "audiobook"
@@ -156,6 +148,8 @@ export function useUnifiedPlayerContent({
     queryKey: [
       "mobile-unified-player",
       "audiobook-downloads",
+      scope,
+      epoch,
       contentId,
       downloadGeneration,
     ],
@@ -198,7 +192,7 @@ export function useUnifiedPlayerContent({
     ),
   });
   const rssBookQuery = useQuery({
-    queryKey: ["mobile-unified-player", "rss-book", scope, contentId],
+    queryKey: ["mobile-unified-player", "rss-book", scope, epoch, contentId],
     queryFn: ({ signal }) =>
       runWithRequestDeadline(
         (signal) => audiobookApi.getBookDetails(contentId || "", { signal }),
@@ -233,6 +227,7 @@ export function useUnifiedPlayerContent({
       "mobile-unified-player",
       "rss-transcript",
       scope,
+      epoch,
       contentId,
       rssChapter?.track_id,
     ],
@@ -301,6 +296,8 @@ export function useUnifiedPlayerContent({
         track_index: chapter.track_index,
         media_revision:
           offlineChapter?.mediaRevision ?? transcript.source_revision,
+        source_revision: transcript.source_revision,
+        managed: false,
         subtitle_revision: transcript.transcript_revision ?? "missing",
         transcript_status: transcript.status,
         track_count: book.chapters.length,
@@ -315,7 +312,13 @@ export function useUnifiedPlayerContent({
   }, [offlineChapter, rssBook, rssChapter, rssTranscriptQuery.data]);
   const coreData = isRssAudiobook ? rssCoreData : coreQuery.data;
   const audiobookProgressQuery = useQuery({
-    queryKey: ["mobile-unified-player", "audiobook-progress", scope, contentId],
+    queryKey: [
+      "mobile-unified-player",
+      "audiobook-progress",
+      scope,
+      epoch,
+      contentId,
+    ],
     queryFn: ({ signal }) =>
       audiobookProgressService.load({
         bookId: contentId || "",
@@ -440,9 +443,12 @@ export function useUnifiedPlayerContent({
             "mobile-unified-player",
             "audiobook",
             scope,
+            epoch,
             contentId,
             audiobookTrackIndex,
             rssChapter?.track_id,
+            coreData?.metadata?.source_revision ??
+              coreData?.metadata?.media_revision,
             "playback",
           ]
         : [
@@ -551,6 +557,58 @@ export function useUnifiedPlayerContent({
     rssBook?.cover_image_url,
   ]);
 
+  const transcriptChoices = useAudiobookTranscriptChoices({
+    cache,
+    bookId: contentId,
+    trackId:
+      typeof coreData?.metadata?.track_id === "string"
+        ? coreData.metadata.track_id
+        : null,
+    sourceRevision:
+      typeof coreData?.metadata?.source_revision === "string"
+        ? coreData.metadata.source_revision
+        : typeof coreData?.metadata?.media_revision === "string"
+          ? coreData.metadata.media_revision
+          : null,
+    enabled:
+      normalizedSourceType === "audiobook" &&
+      Boolean(coreData) &&
+      !offlineChapter &&
+      (isRssAudiobook
+        ? Boolean(rssBookQuery.data)
+        : coreData?.metadata?.managed === true),
+    onSelected: async (selection, operation) => {
+      if (!operation.isCurrent()) return;
+      // Content refetch is independent of playback and progress Query owners.
+      // Do not modify retained download snapshots or rebuild healthy audio.
+      if (isRssAudiobook) {
+        const outcome = await rssTranscriptQuery.refetch();
+        if (!operation.isCurrent()) return;
+        if (
+          outcome.error ||
+          outcome.data?.source_revision !== selection.source_revision ||
+          outcome.data?.transcript_revision !==
+            selection.selected.transcript_revision
+        )
+          throw new Error("transcript_refresh_failed");
+        await rssBookQuery.refetch();
+      } else {
+        const outcome = await coreQuery.refetch();
+        if (!operation.isCurrent()) return;
+        if (
+          outcome.error ||
+          outcome.data?.error ||
+          outcome.data?.result?.refreshFailed ||
+          outcome.data?.result?.data.metadata.subtitle_revision !==
+            selection.selected.transcript_revision
+        )
+          throw new Error("transcript_refresh_failed");
+      }
+      if (operation.isCurrent() && scope)
+        await cache.refreshScope(scope, ["navigation"]);
+    },
+  });
+
   const transcribeCurrentAudiobook = useCallback(async () => {
     if (normalizedSourceType !== "audiobook" || !contentId) return;
     if (isRssAudiobook && rssBook && rssChapter) {
@@ -658,6 +716,7 @@ export function useUnifiedPlayerContent({
         (offlineChapter?.transcript ? "ready" : undefined))
       : subtitleUpdates.data.status,
     transcribeCurrentAudiobook,
+    transcriptChoices,
     segments,
     adjustedSegments,
     playbackUrl,

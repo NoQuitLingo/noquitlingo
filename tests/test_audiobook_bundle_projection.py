@@ -131,6 +131,9 @@ def _prepare(tmp_path, tracks, subtitles, **descriptive):
         expected = provider._fetch_sync(
             book_id=BOOK_ID, track_index=track.index
         ).model_dump()
+        # One intentional metadata extension to the frozen legacy reader shape:
+        # bind playback/choice to the accepted package, not the subtitle digest.
+        expected["metadata"]["source_revision"] = "a" * 64
         snapshots.append((document, revision, expected))
     return manifest, snapshots
 

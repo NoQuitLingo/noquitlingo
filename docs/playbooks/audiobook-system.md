@@ -263,9 +263,9 @@ The schema conversion preserves legacy publication IDs, revisions, paths and
 timestamps. It reads no subtitle files and invents no selected transcript from
 history. Downgrade refuses normalized documents, selections and identities not
 representable in the old schema. Managed and RSS runtime writers/readers now use
-normalized publications. Explicit authorized selection APIs and legacy data
-conversion remain separate gates; the schema alone does not convert historical
-paths or infer an account's choice.
+normalized publications. Explicit authorized selection uses the existing-publication
+API below; legacy data conversion remains a separate gate. The schema alone does
+not convert historical paths or infer an account's choice.
 
 Alembic `2ce5f8a0d3b4` / Desktop 20 adds explicit generated-transcript evidence
 bound to server-verified audio digest/size, whole-recording coverage, language and
@@ -402,6 +402,42 @@ not an ordinary RSS read/write authority.
 - Client-supplied hashes or timed segments cannot create shared publications.
   Explicit-download snapshots remain independently usable offline; local/operator
   subtitle conversion preserves its own identities rather than becoming RSS.
+
+### Explicit transcript choices
+
+`transcript_selection.py` lists only existing normalized publications for the
+current admitted book/chapter/source/language. `GET
+/api/content/audiobook/books/{book_id}/chapters/{track_id}/transcripts` is
+metadata-only and private/no-store. Newest-first keyset pages contain at most 50
+rows, with an existing publication ID as the cursor. No text, legacy path,
+requester/job identity or provider details are returned. A list never initializes
+an account's choice or chooses the latest result; the fixed imported default is
+reported separately from the actual private selection.
+
+`PUT .../transcript-selection` requires the exact source revision, an existing
+publication ID and the previous private publication ID (explicit null for a first
+choice). It locks/re-admits the current imported item or RSS subscription and uses
+the existing compare-and-set primitive. Source/choice conflicts return 409 for an
+explicit refresh and reselect, not a silent retry. Same-choice replay is harmless.
+Another account and in-progress ASR cannot overwrite this choice; queued/failed
+ASR retains the chosen text. Incompatible chapters/revisions/languages and legacy
+path-only publications are not selectable. This neither invokes ASR nor opens
+provider/file bytes. Whole SQL phases drain through cancellation; content startup
+must have succeeded before these endpoints are admitted.
+
+`useAudiobookTranscriptChoices` owns ephemeral, explicitly opened pages and the
+current compare-and-set basis. Web/Mobile Intensive Listening expose the same
+picker; an account/runtime/chapter change or close retires pending results,
+including A-to-B-to-A transitions. Errors use finite localized messages and an
+explicit list refresh, never an automatic selection replay. No transcript-choice
+list is persisted or fetched on player startup. Offline downloads and distinct
+Desktop local content planes do not select a same-ID server publication.
+
+A successful choice refreshes only the admitted text/navigation projection. The
+healthy media URL, audio element, playing state and cursor are retained; recording
+identity changes still renew playback. Player-core metadata retains stable track,
+source and media identities. Study-basket identity depends on those primitive
+fields and the transcript revision, not on newly allocated metadata containers.
 
 ### Interrupted transcript recovery
 

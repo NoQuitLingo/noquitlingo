@@ -95,6 +95,15 @@ export function projectPlayerCore(
   } else {
     metadata.book_id = options.contentId;
     metadata.track_index = track;
+    // These are content identity, not a choice or permission to mutate. Retain
+    // them so readers never invent a chapter identity from its display index.
+    for (const key of ["track_id", "media_revision", "source_revision"]) {
+      if (rawMetadata[key] != null) metadata[key] = string(rawMetadata[key]);
+    }
+    if (rawMetadata.managed != null) {
+      if (typeof rawMetadata.managed !== "boolean") invalid();
+      metadata.managed = rawMetadata.managed;
+    }
     if (rawMetadata.subtitle_revision != null) {
       const revision = string(rawMetadata.subtitle_revision);
       if (!/^(missing|[a-f0-9]{64})$/.test(revision)) invalid();

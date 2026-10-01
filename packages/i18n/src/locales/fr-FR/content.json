@@ -1,4 +1,18 @@
 {
+  "transcriptChoices": {
+    "title": "Choisir une transcription",
+    "scope": "Utilisez une transcription existante pour ce compte uniquement. Les téléchargements de l’appareil restent inchangés.",
+    "next": "Page suivante",
+    "empty": "Aucune transcription n’est encore disponible pour ce chapitre.",
+    "segments": "Segments : {{segments}}",
+    "selected": "Sélectionnée",
+    "importedDefault": "Par défaut à l’importation",
+    "load": "Impossible de charger les transcriptions. Les sous-titres actuels sont inchangés. Réessayez.",
+    "selection": "Impossible de confirmer votre choix. Les sous-titres actuels sont conservés. Actualisez la liste et choisissez à nouveau.",
+    "conflict": "Le chapitre ou votre choix a changé. Les sous-titres actuels sont conservés. Actualisez la liste et choisissez à nouveau ; si le chapitre a changé, rouvrez-le.",
+    "unavailable": "Ce compte n’a plus accès au chapitre ou à la transcription. Les sous-titres actuels sont conservés. Vérifiez l’accès et réessayez.",
+    "refresh": "Votre choix est enregistré, mais les sous-titres n’ont pas pu être actualisés. Les sous-titres actuels sont conservés. Réessayez, puis choisissez une transcription."
+  },
   "libraryRemoval": {
     "action": "Retirer de la bibliothèque",
     "a11y": "Retirer {{title}} de votre bibliothèque",

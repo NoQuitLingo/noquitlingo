@@ -1,4 +1,18 @@
 {
+  "transcriptChoices": {
+    "title": "Choose transcript",
+    "scope": "Use an existing transcript for this account only. Device downloads stay unchanged.",
+    "next": "Next page",
+    "empty": "No transcripts are available for this chapter yet.",
+    "segments": "Segments: {{segments}}",
+    "selected": "Selected",
+    "importedDefault": "Imported default",
+    "load": "We couldn’t load transcripts. Your current subtitles are unchanged. Try again.",
+    "selection": "We couldn’t confirm your choice. Current subtitles are kept. Refresh the list and choose again.",
+    "conflict": "This chapter or your choice changed. Current subtitles are kept. Refresh the list and choose again; reopen the chapter if it changed.",
+    "unavailable": "This chapter or transcript is no longer available to this account. Current subtitles are kept. Check access and try again.",
+    "refresh": "Your choice was saved, but subtitles couldn’t update. Current subtitles are kept. Try again, then select a transcript."
+  },
   "libraryRemoval": {
     "action": "Remove from library",
     "a11y": "Remove {{title}} from your library",

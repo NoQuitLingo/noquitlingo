@@ -96,6 +96,7 @@ import {
 } from "../../../src/features/player/unifiedPlayerTypes";
 import { useUnifiedPlayerLocalState } from "../../../src/features/player/useUnifiedPlayerLocalState";
 import { useUnifiedPlayerContent } from "../../../src/features/player/useUnifiedPlayerContent";
+import { AudiobookTranscriptPicker } from "../../../src/features/audiobook/AudiobookTranscriptPicker";
 import { useInlineExpoAudioPlayer } from "../../../src/features/player/useInlineExpoAudioPlayer";
 import {
   findActiveSegmentIndexByTime,
@@ -531,6 +532,7 @@ export default function UnifiedPlayerRoute() {
     artworkUrl,
     transcriptionStatus,
     transcribeCurrentAudiobook,
+    transcriptChoices,
     audiobookTrackId,
     audiobookMediaRevision,
     audiobookTranscriptRevision,
@@ -2923,6 +2925,9 @@ export default function UnifiedPlayerRoute() {
             </Text>
           </View>
 
+          {normalizedSourceType === "audiobook" && transcriptChoices ? (
+            <AudiobookTranscriptPicker model={transcriptChoices} />
+          ) : null}
           {mobileLayout.headerControlRows.includes("transcriptVisibility") ? (
             <PodcastTranscriptVisibilityButton
               value={transcriptVisibility}

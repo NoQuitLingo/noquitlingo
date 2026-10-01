@@ -213,6 +213,7 @@ export function useUnifiedPlayerBundle({
     ),
     transcriptionStatus: core.transcriptionStatus,
     transcribeAudiobook: core.transcribeAudiobook,
+    transcriptChoices: core.transcriptChoices,
     retry,
   };
 }

@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   playback: vi.fn(),
   audiobookPlayback: vi.fn(),
   transcribe: vi.fn(),
+  choices: vi.fn(),
+  selectTranscript: vi.fn(),
   cache: null as unknown as ClientReadCache,
   downloads: {} as Record<string, unknown>,
 }));
@@ -29,6 +31,8 @@ vi.mock("@lumoralingo/api", async (original) => ({
   audiobookApi: {
     getMediaAccess: mocks.audiobookPlayback,
     transcribe: mocks.transcribe,
+    listTranscriptChoices: mocks.choices,
+    selectTranscript: mocks.selectTranscript,
   },
   podcastApi: { getEpisode: mocks.playback },
 }));
@@ -159,6 +163,90 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 describe("mobile player durable content and live playback", () => {
+  it("selects subtitles in the actual Intensive owner without refreshing playback or progress, and retains healthy content on failure", async () => {
+    setupAudiobook();
+    const before = "a".repeat(64),
+      after = "b".repeat(64);
+    let revision = before;
+    let source = "recording-a";
+    let failRefresh = false;
+    mocks.request.mockImplementation(async () => {
+      if (failRefresh) throw new Error("private provider/path");
+      return Response.json({
+        ...audiobookBundle(
+          2,
+          revision === before ? "Original" : "Selected text",
+        ),
+        metadata: {
+          track_id: "stable-track",
+          track_index: 2,
+          managed: true,
+          source_revision: source,
+          subtitle_revision: revision,
+        },
+      });
+    });
+    mocks.statusRequest.mockImplementation(async () =>
+      Response.json({ subtitle_revision: revision, job: null }),
+    );
+    const selected = {
+      publication_id: "choice",
+      transcript_revision: after,
+      language: "und",
+      segment_count: 1,
+      created_at: "2026-09-10T00:00:00Z",
+    };
+    mocks.choices.mockResolvedValue({
+      book_id: "7",
+      track_id: "stable-track",
+      source_revision: source,
+      selected_publication_id: null,
+      default_publication_id: "imported",
+      items: [selected],
+      next_cursor: null,
+    });
+    mocks.selectTranscript.mockImplementation(async () => {
+      revision = after;
+      return {
+        book_id: "7",
+        track_id: "stable-track",
+        source_revision: source,
+        selected,
+      };
+    });
+    await mount(2);
+    const audioUrl = model.playbackUrl;
+    expect(model.transcriptChoices.data.available).toBe(true);
+    expect(mocks.choices).not.toHaveBeenCalled();
+    await act(async () => model.transcriptChoices.actions.open());
+    await act(async () => model.transcriptChoices.actions.choose("choice"));
+    await flush();
+    expect(model.segments[0].text).toBe("Selected text");
+    expect(model.playbackUrl).toBe(audioUrl);
+    expect(mocks.audiobookPlayback).toHaveBeenCalledTimes(1);
+    expect(mocks.transcribe).not.toHaveBeenCalled();
+    expect(
+      mocks.selectTranscript.mock.calls[0][2].expected_publication_id,
+    ).toBeNull();
+    expect(model.transcriptChoices.data.open).toBe(false);
+
+    await act(async () => model.transcriptChoices.actions.open());
+    failRefresh = true;
+    await act(async () => model.transcriptChoices.actions.choose("choice"));
+    await flush();
+    expect(model.transcriptChoices.data.error).toBe("refresh");
+    expect(model.segments[0].text).toBe("Selected text");
+    expect(model.playbackUrl).toBe(audioUrl);
+    expect(model.error).toBeNull();
+    expect(mocks.audiobookPlayback).toHaveBeenCalledTimes(1);
+
+    failRefresh = false;
+    source = "recording-b";
+    await act(async () => model.retry());
+    await flush();
+    expect(mocks.audiobookPlayback).toHaveBeenCalledTimes(2);
+  });
+
   it("uses the selected nonzero chapter for core, live transcription, playback and ASR", async () => {
     setupAudiobook();
     await mount(2);

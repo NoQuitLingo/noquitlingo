@@ -116,6 +116,63 @@ describe("audiobookApi", () => {
     expect(apiPostMock).not.toHaveBeenCalled();
   });
 
+  it("lists a bounded private page and sends the real nullable CAS basis without retry", async () => {
+    await audiobookApi.listTranscriptChoices("book /", "track /", {
+      after: "pub /",
+      limit: 999,
+    });
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/audiobook/books/book%20%2F/chapters/track%20%2F/transcripts?limit=50&after=pub+%2F",
+      { cache: "no-store", signal: expect.any(AbortSignal) },
+    );
+    const selection = {
+      source_revision: "source",
+      publication_id: "pub",
+      expected_publication_id: null,
+    };
+    apiPutMock.mockRejectedValueOnce({ status: 409 });
+    await expect(
+      audiobookApi.selectTranscript("book", "track", selection),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(apiPutMock).toHaveBeenCalledExactlyOnceWith(
+      "/api/content/audiobook/books/book/chapters/track/transcript-selection",
+      selection,
+      { cache: "no-store", signal: expect.any(AbortSignal) },
+    );
+    expect(apiPostMock).not.toHaveBeenCalled();
+  });
+
+  it("cancels both choice reads and writes and bounds a stalled response", async () => {
+    vi.useFakeTimers();
+    try {
+      apiGetMock.mockImplementation(() => new Promise(() => {}));
+      const controller = new AbortController();
+      const read = audiobookApi.listTranscriptChoices("book", "track", {
+        signal: controller.signal,
+      });
+      const rejection = expect(read).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      controller.abort();
+      await rejection;
+      expect(apiGetMock.mock.calls[0][1].signal.aborted).toBe(true);
+      apiPutMock.mockImplementation(() => new Promise(() => {}));
+      const write = audiobookApi.selectTranscript("book", "track", {
+        source_revision: "s",
+        publication_id: "p",
+        expected_publication_id: null,
+      });
+      const timeout = expect(write).rejects.toMatchObject({
+        code: "network.timeout",
+      });
+      await vi.advanceTimersByTimeAsync(15_001);
+      await timeout;
+      expect(apiPutMock.mock.calls[0][2].signal.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps transcription on the audiobook transcribe endpoint", async () => {
     apiPostMock.mockResolvedValue({ status: "pending" });
 

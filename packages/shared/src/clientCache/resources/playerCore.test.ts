@@ -102,6 +102,11 @@ describe("player content representation", () => {
       source_type: "audiobook",
       audio_url: "/api/content/audiobook/Book/audio?track=2#t=3.5,7",
       metadata: {
+        track_id: "stable-chapter",
+        source_revision: "recording-a",
+        media_revision: "recording-a",
+        managed: true,
+        selected_publication_id: "private-choice",
         track_count: 3,
         tracks: [{ index: 2, title: "Chapter", path: "C:/private" }],
         current_position: 12,
@@ -113,6 +118,10 @@ describe("player content representation", () => {
     expect(core.metadata).toEqual({
       book_id: "Book",
       track_index: 2,
+      track_id: "stable-chapter",
+      source_revision: "recording-a",
+      media_revision: "recording-a",
+      managed: true,
       track_count: 3,
       tracks: [{ index: 2, title: "Chapter" }],
     });

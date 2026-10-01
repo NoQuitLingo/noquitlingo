@@ -31,6 +31,7 @@ export * from "./usePodcastFeedJobs";
 export * from "./useClientReadModel";
 export * from "./useMediaReadModel";
 export * from "./useAudiobookSubtitleUpdates";
+export * from "./useAudiobookTranscriptChoices";
 
 // New (Phase 1)
 export { useWordInteraction } from "./useWordInteraction";

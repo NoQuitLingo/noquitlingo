@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
+import {
+  createClientReadQueryClient,
+  useAudioPlayer,
+} from "@lumoralingo/shared";
+import { audiobookApi } from "@lumoralingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -145,6 +149,207 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("unified player cached core and live owners", () => {
+  it("selects managed subtitles in the actual reader owner without renewing or resetting healthy audio", async () => {
+    const before = "a".repeat(64),
+      after = "b".repeat(64);
+    let revision = before;
+    let source = "recording-a";
+    let failRefresh = false;
+    const currentBook = () => ({
+      ...book,
+      metadata: {
+        ...book.metadata,
+        managed: true,
+        track_id: "stable-track",
+        source_revision: source,
+        subtitle_revision: revision,
+      },
+      blocks: [
+        {
+          type: "audio_segment",
+          text: revision === before ? "Original" : "Selected text",
+          start_time: 0,
+          end_time: 5,
+        },
+      ],
+    });
+    mocks.request.mockImplementation(async (path: string) => {
+      if (path.includes("/transcription?"))
+        return Response.json({ subtitle_revision: revision, job: null });
+      if (failRefresh) throw new Error("private provider/path");
+      return Response.json(currentBook());
+    });
+    const chosen = {
+      publication_id: "choice",
+      transcript_revision: after,
+      language: "und",
+      segment_count: 1,
+      created_at: "2026-09-10T00:00:00Z",
+    };
+    const list = vi
+      .spyOn(audiobookApi, "listTranscriptChoices")
+      .mockResolvedValue({
+        book_id: "Book",
+        track_id: "stable-track",
+        source_revision: source,
+        selected_publication_id: null,
+        default_publication_id: "imported",
+        items: [chosen],
+        next_cursor: null,
+      });
+    const select = vi
+      .spyOn(audiobookApi, "selectTranscript")
+      .mockImplementation(async () => {
+        revision = after;
+        return {
+          book_id: "Book",
+          track_id: "stable-track",
+          source_revision: source,
+          selected: chosen,
+        };
+      });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      this.dispatchEvent(new Event("play"));
+      return Promise.resolve();
+    });
+    const pause = vi
+      .spyOn(HTMLMediaElement.prototype, "pause")
+      .mockImplementation(() => {});
+    const { result } = renderHook(() => {
+      const reader = useUnifiedPlayerBundle({
+        sourceType: "audiobook",
+        contentId: "Book",
+        audiobookTrackIndex: 3,
+        audiobookOrigin: "remote",
+      });
+      const audio = useAudioPlayer({ audioUrl: reader.audioUrl });
+      return { reader, audio };
+    });
+    await waitFor(() =>
+      expect(result.current.reader.transcriptChoices.data.available).toBe(true),
+    );
+    await waitFor(() =>
+      expect(result.current.reader.audioUrl).toContain("token=signed"),
+    );
+    const audio = result.current.audio.audioRef.current!;
+    await act(async () => {
+      Object.defineProperty(audio, "duration", {
+        value: 120,
+        configurable: true,
+      });
+      audio.dispatchEvent(new Event("loadedmetadata"));
+      await result.current.audio.actions.play();
+      audio.currentTime = 47;
+      audio.dispatchEvent(new Event("timeupdate"));
+    });
+    const originalSrc = audio.src;
+    const pauses = pause.mock.calls.length;
+    expect(list).not.toHaveBeenCalled();
+    await act(async () =>
+      result.current.reader.transcriptChoices.actions.open(),
+    );
+    await act(() =>
+      result.current.reader.transcriptChoices.actions.choose("choice"),
+    );
+    await waitFor(() =>
+      expect(result.current.reader.bundle?.blocks[0].text).toBe(
+        "Selected text",
+      ),
+    );
+    expect(result.current.audio.audioRef.current).toBe(audio);
+    expect(audio.src).toBe(originalSrc);
+    expect(result.current.audio.state.currentTime).toBe(47);
+    expect(result.current.audio.state.isPlaying).toBe(true);
+    expect(pause).toHaveBeenCalledTimes(pauses);
+    expect(mocks.getAudiobookMediaAccess).toHaveBeenCalledTimes(1);
+    expect(mocks.getAudiobookProgress).toHaveBeenCalledTimes(1);
+    expect(select).toHaveBeenCalledTimes(1);
+
+    // Failed optional update still retains the admitted text and media.
+    await act(async () =>
+      result.current.reader.transcriptChoices.actions.open(),
+    );
+    failRefresh = true;
+    await act(() =>
+      result.current.reader.transcriptChoices.actions.choose("choice"),
+    );
+    expect(result.current.reader.transcriptChoices.data.error).toBe("refresh");
+    expect(result.current.reader.bundle?.blocks[0].text).toBe("Selected text");
+    expect(audio.src).toBe(originalSrc);
+    expect(audio.currentTime).toBe(47);
+    expect(result.current.reader.error).toBeNull();
+
+    // A genuinely changed recording remains a playback identity change.
+    failRefresh = false;
+    source = "recording-b";
+    mocks.getAudiobookMediaAccess.mockResolvedValue({
+      audio_url: "/changed-recording",
+      expires_in: 10,
+    });
+    await act(async () => result.current.reader.retry());
+    await waitFor(() =>
+      expect(result.current.reader.audioUrl).toContain("changed-recording"),
+    );
+    expect(mocks.getAudiobookMediaAccess).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps admitted bundle metadata stable across unrelated reader renders", async () => {
+    const metadata = {
+      ...book.metadata,
+      managed: true,
+      track_id: "stable-track",
+      source_revision: "recording-a",
+      subtitle_revision: "a".repeat(64),
+    };
+    mocks.request.mockImplementation(async (path: string) =>
+      Response.json(
+        path.includes("/transcription?")
+          ? { subtitle_revision: metadata.subtitle_revision, job: null }
+          : { ...book, metadata },
+      ),
+    );
+    const { result, rerender } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "audiobook",
+        contentId: "Book",
+        audiobookTrackIndex: 3,
+        audiobookOrigin: "remote",
+      }),
+    );
+    await waitFor(() => {
+      expect(result.current.audioUrl).toContain("token=signed");
+      expect(result.current.bundle?.metadata?.current_position).toBe(91);
+    });
+    const admitted = result.current.bundle;
+    rerender();
+    expect(result.current.bundle).toBe(admitted);
+    expect(result.current.bundle?.metadata).toBe(admitted?.metadata);
+    expect(mocks.getAudiobookMediaAccess).toHaveBeenCalledTimes(1);
+    expect(mocks.getAudiobookProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides choices for distinct Desktop device content even when it is managed with the same book ID", async () => {
+    mocks.localBundle.mockResolvedValue({
+      ...book,
+      metadata: { ...book.metadata, managed: true, track_id: "track" },
+    });
+    const list = vi.spyOn(audiobookApi, "listTranscriptChoices");
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "audiobook",
+        contentId: "Book",
+        audiobookTrackIndex: 3,
+        audiobookOrigin: "auto",
+      }),
+    );
+    await waitFor(() => expect(result.current.bundle).not.toBeNull());
+    expect(result.current.transcriptChoices.data.available).toBe(false);
+    await act(async () => result.current.transcriptChoices.actions.open());
+    expect(list).not.toHaveBeenCalled();
+  });
+
   it("replaces a managed audiobook core URL with live signed media access", async () => {
     mocks.request.mockImplementation(async () =>
       Response.json({

@@ -430,6 +430,7 @@ def prepare_fixture(root: Path) -> dict:
     expected = {
         "title": "Managed browser book",
         "text": "The second chapter keeps its own words and recording.",
+        "alternate_text": "Another transcript keeps the same recording and your place.",
         "audio_sha256": tracks,
     }
     (root / "fixture.json").write_text(json.dumps(expected), encoding="utf-8")
@@ -641,7 +642,9 @@ async def serve(root: Path, port: int) -> None:
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Browser fixture did not release the engine")
                 time.sleep(0.05)
-            text = expected["text"]
+            text = expected[
+                "alternate_text" if (root / "asr-alternate").exists() else "text"
+            ]
             return TranscriptionResult(
                 [TranscriptionSegment(0.0, 100.0, text)], text, 120.0, "en"
             )

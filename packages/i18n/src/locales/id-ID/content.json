@@ -1,4 +1,18 @@
 {
+  "transcriptChoices": {
+    "title": "Pilih transkrip",
+    "scope": "Gunakan transkrip yang sudah ada hanya untuk akun ini. Unduhan perangkat tidak berubah.",
+    "next": "Halaman berikutnya",
+    "empty": "Belum ada transkrip yang tersedia untuk bab ini.",
+    "segments": "Segmen: {{segments}}",
+    "selected": "Dipilih",
+    "importedDefault": "Bawaan dari impor",
+    "load": "Transkrip tidak dapat dimuat. Teks saat ini tidak berubah. Coba lagi.",
+    "selection": "Pilihan Anda belum dapat dikonfirmasi. Teks saat ini dipertahankan. Muat ulang daftar dan pilih lagi.",
+    "conflict": "Bab atau pilihan Anda telah berubah. Teks saat ini dipertahankan. Muat ulang daftar dan pilih lagi; buka kembali bab jika berubah.",
+    "unavailable": "Bab atau transkrip tidak lagi tersedia untuk akun ini. Teks saat ini dipertahankan. Periksa akses dan coba lagi.",
+    "refresh": "Pilihan Anda disimpan, tetapi teks tidak dapat diperbarui. Teks saat ini dipertahankan. Coba lagi, lalu pilih transkrip."
+  },
   "libraryRemoval": {
     "action": "Hapus dari perpustakaan",
     "a11y": "Hapus {{title}} dari perpustakaan Anda",

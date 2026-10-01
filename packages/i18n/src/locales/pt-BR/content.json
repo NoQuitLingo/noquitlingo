@@ -1,4 +1,18 @@
 {
+  "transcriptChoices": {
+    "title": "Escolher transcrição",
+    "scope": "Use uma transcrição existente apenas nesta conta. Os downloads do dispositivo não mudam.",
+    "next": "Próxima página",
+    "empty": "Ainda não há transcrições disponíveis para este capítulo.",
+    "segments": "Trechos: {{segments}}",
+    "selected": "Selecionada",
+    "importedDefault": "Padrão da importação",
+    "load": "Não foi possível carregar as transcrições. As legendas atuais não mudaram. Tente novamente.",
+    "selection": "Não foi possível confirmar sua escolha. As legendas atuais foram mantidas. Atualize a lista e escolha novamente.",
+    "conflict": "O capítulo ou sua escolha mudou. As legendas atuais foram mantidas. Atualize a lista e escolha novamente; se o capítulo mudou, abra-o de novo.",
+    "unavailable": "Esta conta não tem mais acesso ao capítulo ou à transcrição. As legendas atuais foram mantidas. Verifique o acesso e tente novamente.",
+    "refresh": "Sua escolha foi salva, mas as legendas não foram atualizadas. As atuais foram mantidas. Tente novamente e selecione uma transcrição."
+  },
   "libraryRemoval": {
     "action": "Remover da biblioteca",
     "a11y": "Remover {{title}} da sua biblioteca",

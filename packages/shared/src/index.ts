@@ -117,6 +117,7 @@ export * from "./hooks/clientReadQueryLifecycle";
 export * from "./hooks/useSourceLibraryReadModel";
 export * from "./hooks/useNavigationReadModel";
 export * from "./hooks/useCacheAdmission";
+export * from "./hooks/useAudiobookTranscriptChoices";
 export * from "./hooks/useLibraryCatalogReadModels";
 export * from "./hooks/useContentUploadSelection";
 export * from "./hooks/useLibraryCollectionsReadModel";

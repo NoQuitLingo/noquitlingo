@@ -8,6 +8,7 @@ from fastapi import (
     BackgroundTasks,
     Depends,
     HTTPException,
+    Path,
     Query,
     Request,
     Response,
@@ -63,6 +64,12 @@ from app.models.content.audiobook_schemas import (
     AudiobookTranscriptionStatusResponse,
     AudiobookUnsubscribeResponse,
 )
+from app.models.content.audiobook_transcript_selection_schemas import (
+    AudiobookTranscriptChoicesResponse,
+    AudiobookTranscriptSelectionRequest,
+    AudiobookTranscriptSelectionResponse,
+)
+from app.services.content.audiobook import transcript_selection
 from app.models.orm import AudiobookProgressMutation, ContentProgressCursor
 from app.services.content.audiobook.audiobook_identity import (
     AudiobookContentOrigin,
@@ -291,6 +298,60 @@ def _local_library_item(item: dict) -> AudiobookLibraryItem:
         feed_id=None,
         source_kind="managed" if managed else "operator",
     )
+
+
+@router.get(
+    "/books/{book_id}/chapters/{track_id}/transcripts",
+    response_model=AudiobookTranscriptChoicesResponse,
+)
+async def list_audiobook_transcript_choices(
+    request: Request,
+    book_id: str = Path(min_length=1, max_length=255),
+    track_id: str = Path(min_length=1, max_length=80),
+    after: str | None = Query(default=None, min_length=1, max_length=128),
+    limit: int = Query(default=20, ge=1, le=50),
+    user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    if getattr(request.app.state, "content_upload_module", None) is None:
+        raise transcription_unavailable()
+    try:
+        return await transcript_selection.list_transcript_choices(
+            session_factory,
+            user_id=user_id,
+            book_id=book_id,
+            track_id=track_id,
+            after=after,
+            limit=limit,
+        )
+    except AudiobookFeedModuleError as error:
+        _raise_feed_error(error)
+
+
+@router.put(
+    "/books/{book_id}/chapters/{track_id}/transcript-selection",
+    response_model=AudiobookTranscriptSelectionResponse,
+)
+async def select_audiobook_transcript(
+    request: Request,
+    payload: AudiobookTranscriptSelectionRequest,
+    book_id: str = Path(min_length=1, max_length=255),
+    track_id: str = Path(min_length=1, max_length=80),
+    user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    if getattr(request.app.state, "content_upload_module", None) is None:
+        raise transcription_unavailable()
+    try:
+        return await transcript_selection.select_transcript(
+            session_factory,
+            user_id=user_id,
+            book_id=book_id,
+            track_id=track_id,
+            payload=payload,
+        )
+    except AudiobookFeedModuleError as error:
+        _raise_feed_error(error)
 
 
 @router.post(

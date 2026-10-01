@@ -1,4 +1,18 @@
 {
+  "transcriptChoices": {
+    "title": "Chọn bản chép lời",
+    "scope": "Dùng bản chép lời có sẵn chỉ cho tài khoản này. Nội dung tải xuống trên thiết bị không thay đổi.",
+    "next": "Trang tiếp theo",
+    "empty": "Chưa có bản chép lời nào cho chương này.",
+    "segments": "Số đoạn: {{segments}}",
+    "selected": "Đã chọn",
+    "importedDefault": "Mặc định khi nhập",
+    "load": "Không thể tải các bản chép lời. Phụ đề hiện tại không thay đổi. Hãy thử lại.",
+    "selection": "Không thể xác nhận lựa chọn của bạn. Phụ đề hiện tại được giữ nguyên. Hãy làm mới danh sách và chọn lại.",
+    "conflict": "Chương hoặc lựa chọn của bạn đã thay đổi. Phụ đề hiện tại được giữ nguyên. Hãy làm mới danh sách và chọn lại; mở lại chương nếu chương đã thay đổi.",
+    "unavailable": "Tài khoản này không còn truy cập được chương hoặc bản chép lời. Phụ đề hiện tại được giữ nguyên. Hãy kiểm tra quyền truy cập và thử lại.",
+    "refresh": "Lựa chọn đã được lưu nhưng không thể cập nhật phụ đề. Phụ đề hiện tại được giữ nguyên. Hãy thử lại rồi chọn bản chép lời."
+  },
   "libraryRemoval": {
     "action": "Gỡ khỏi thư viện",
     "a11y": "Gỡ {{title}} khỏi thư viện của bạn",

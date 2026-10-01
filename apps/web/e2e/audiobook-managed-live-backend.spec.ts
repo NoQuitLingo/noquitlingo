@@ -27,7 +27,88 @@ type MediaProbe = {
     pauses: number;
   };
 };
-type ProbeWindow = Window & { managedAudioProbe: MediaProbe };
+type ProbeWindow = Window & {
+  managedAudioProbe: MediaProbe;
+  managedIntensiveProbe: MediaProbe;
+};
+
+async function observeIntensiveMedia(page: Page) {
+  await page.addInitScript(() => {
+    const probe: MediaProbe = { elements: [] };
+    (window as ProbeWindow).managedIntensiveProbe = probe;
+    // Observe real detached HTMLAudioElements, preserving the native constructor,
+    // prototype, methods, network and decoding. No media/API result is faked.
+    window.Audio = new Proxy(window.Audio, {
+      construct(target, args, newTarget) {
+        const audio = Reflect.construct(
+          target,
+          args,
+          newTarget,
+        ) as HTMLAudioElement;
+        const entry = { audio, resets: 0, pauses: 0 };
+        audio.addEventListener("emptied", () => entry.resets++);
+        audio.addEventListener("loadstart", () => entry.resets++);
+        audio.addEventListener("pause", () => entry.pauses++);
+        probe.elements.push(entry);
+        return audio;
+      },
+    });
+  });
+}
+
+async function captureIntensiveBaseline(page: Page) {
+  const play = page.getByRole("button", { name: "Play audio", exact: true });
+  if (await play.isVisible()) await play.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as ProbeWindow).managedIntensiveProbe.elements.some(
+          ({ audio }) =>
+            !audio.paused && audio.readyState >= 2 && audio.currentTime > 1,
+        ),
+      ),
+    )
+    .toBe(true);
+  await page.evaluate(() => {
+    const probe = (window as ProbeWindow).managedIntensiveProbe;
+    const entry = probe.elements
+      .filter(({ audio }) => !audio.paused && audio.readyState >= 2)
+      .at(-1)!;
+    probe.baseline = {
+      entry,
+      time: entry.audio.currentTime,
+      source: entry.audio.currentSrc,
+      resets: entry.resets,
+      pauses: entry.pauses,
+    };
+  });
+}
+
+async function assertIntensiveUninterrupted(page: Page) {
+  expect(
+    await page.evaluate(() => {
+      const probe = (window as ProbeWindow).managedIntensiveProbe;
+      const baseline = probe.baseline!;
+      return {
+        sameElement: probe.elements.at(-1) === baseline.entry,
+        sameSource: baseline.entry.audio.currentSrc === baseline.source,
+        playing: !baseline.entry.audio.paused,
+        advanced: baseline.entry.audio.currentTime >= baseline.time,
+        resets: baseline.entry.resets - baseline.resets,
+        pauses: baseline.entry.pauses - baseline.pauses,
+        error: baseline.entry.audio.error?.code ?? null,
+      };
+    }),
+  ).toEqual({
+    sameElement: true,
+    sameSource: true,
+    playing: true,
+    advanced: true,
+    resets: 0,
+    pauses: 0,
+    error: null,
+  });
+}
 
 async function capturePlaybackBaseline(page: Page) {
   await page.getByTestId("app-audiobook-audio").evaluate((element) => {
@@ -114,8 +195,26 @@ test("real upload, chapter-two playback, private ASR refresh and live withdrawal
   ) as {
     title: string;
     text: string;
+    alternate_text: string;
     audio_sha256: Record<string, string>;
   };
+  await observeIntensiveMedia(page);
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  const safeDiagnostic = (value: string) =>
+    value
+      .replace(/https?:\/\/[^\s)]+/g, (url) => {
+        const parsed = new URL(url);
+        return `[origin]${parsed.pathname}`;
+      })
+      .replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
+  page.on("pageerror", (error) =>
+    pageErrors.push(safeDiagnostic(error.stack ?? error.message)),
+  );
+  page.on("console", (message) => {
+    if (message.type() === "error")
+      consoleErrors.push(safeDiagnostic(message.text()));
+  });
   const catalogReads: Array<{ status: number; count?: number }> = [];
   page.on("response", async (response) => {
     if (new URL(response.url()).pathname === "/api/content/audiobook/library") {
@@ -285,6 +384,63 @@ test("real upload, chapter-two playback, private ASR refresh and live withdrawal
       page.getByText(fixture.text, { exact: true }).first(),
     ).toBeVisible();
 
+    // A second account explicitly generates another result. Shared publication
+    // availability must not itself change Alice's retained selection.
+    const choicesPath = `${bookPath}/chapters/${details.chapters[1].track_id}/transcripts`;
+    const oldChoices = await getJson(request, choicesPath, alice.headers);
+    const oldId = oldChoices.selected_publication_id;
+    expect(oldChoices.items).toHaveLength(1);
+    await writeFile(path.join(root!, "asr-alternate"), "alternate cue");
+    const peerGeneration = await request.post(
+      `${rootPath}/transcribe?track=1`,
+      {
+        headers: bob.headers,
+        data: { force: true },
+      },
+    );
+    expect(peerGeneration.status()).toBe(200);
+    await expect
+      .poll(
+        async () =>
+          (
+            await getJson(
+              request,
+              `${rootPath}/transcription?track=1`,
+              bob.headers,
+            )
+          ).job?.status,
+      )
+      .toBe("completed");
+    const bobChoices = await getJson(request, choicesPath, bob.headers);
+    const newId = bobChoices.selected_publication_id;
+    expect(newId).not.toBe(oldId);
+    expect((await getJson(request, corePath, alice.headers)).full_text).toBe(
+      fixture.text,
+    );
+    expect((await getJson(request, corePath, bob.headers)).full_text).toBe(
+      fixture.alternate_text,
+    );
+    await captureIntensiveBaseline(page);
+    for (const [id, text] of [
+      [newId, fixture.alternate_text],
+      [oldId, fixture.text],
+    ]) {
+      await page
+        .getByRole("button", { name: "Choose transcript", exact: true })
+        .click();
+      await page.getByTestId(`audiobook-transcript-choice-${id}`).click();
+      await expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+      expect(
+        (await getJson(request, choicesPath, alice.headers))
+          .selected_publication_id,
+      ).toBe(id);
+      expect(
+        (await getJson(request, choicesPath, bob.headers))
+          .selected_publication_id,
+      ).toBe(newId);
+      await assertIntensiveUninterrupted(page);
+    }
+
     const access = await getJson(
       request,
       `${rootPath}/media-access?track=1`,
@@ -361,8 +517,15 @@ test("real upload, chapter-two playback, private ASR refresh and live withdrawal
     expect((await getJson(request, corePath, alice.headers)).full_text).toBe(
       fixture.text,
     );
-    expect((await getJson(request, corePath, bob.headers)).full_text).toBe("");
+    expect((await getJson(request, corePath, bob.headers)).full_text).toBe(
+      fixture.alternate_text,
+    );
+    expect(pageErrors).toEqual([]);
   } finally {
+    await writeFile(
+      path.join(root!, "browser-diagnostics.json"),
+      JSON.stringify({ pageErrors, consoleErrors }, null, 2),
+    );
     await writeFile(path.join(root!, "asr-release"), "release");
     await peerContext.close();
   }
