@@ -376,6 +376,15 @@ candidate keys through the overlay owner, queries only those typed keys in bound
 bind batches, and reuses that normalization during filtering. An unrelated large
 mastery inventory never becomes reader data; empty candidates perform no mastery
 query, and factual lookup counts stay unchanged. Each result still has its byte gate.
+Study lookup equivalence selects the exact active indexed unit's accessible item;
+its source-book ID is not the 64-character canonical artifact digest. Managed
+state also pins the admitted item ID, so a colliding unit cannot supply another
+item's alias history. `epub_alias_projection.py` projects only the existing
+resolver's version, unmapped IDs, defaults and ordered segment controls inside
+SQLite/PostgreSQL. Unused locator and diagnostic text never crosses the driver
+or account byte gate. JSON types, multi-hop/proportional mapping, segment ties
+and cycle behavior stay with the existing resolver. Actual consumed controls
+still require admission; this is not arbitrary-size alias/output streaming.
 The response bypasses the legacy overlay
 cache, preserves indexed neighbor titles and exact resume totals, rechecks the
 unit/publication again before headers, and owns all account reservations through

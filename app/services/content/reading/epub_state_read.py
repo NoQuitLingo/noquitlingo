@@ -157,7 +157,9 @@ async def read_epub_state_data(files, read, facts, *, user_id, session_factory, 
             json_columns=json_columns,
         )
 
-    alias_statement = overlays.lookup_alias_statement(read.source_id)
+    alias_statement = overlays.lookup_alias_statement(
+        read.source_id, user_id=user_id, item_id=read.indexed.managed_item_id
+    )
     if alias_statement is not None:
         async with open_async_session(session_factory) as db:
             await recheck_managed_epub_read(db, user_id=user_id, read=read)

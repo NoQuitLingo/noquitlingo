@@ -7,10 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.content.content_schemas import SourceType
 from app.models.orm import (
     ContentProgress,
+    ContentSource,
     SentenceLearningRecord,
     SourceItem,
+    SourceItemUnit,
     VocabLearningLog,
 )
+from app.services.content.core.library_entries import accessible_indexed_item_clause
+from app.services.content.reading.epub_alias_projection import LookupAliasControls
 from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
     resolve_epub_unit_alias,
@@ -22,7 +26,7 @@ from app.services.learning.lexical_item import (
 from app.services.learning.lexical_mastery_service import (
     get_mastered_lexical_item_keys,
 )
-from app.services.core.source_id import derive_epub_artifact_key
+from app.services.core.source_id import parse_strict_source_id
 
 
 def _equivalent_epub_unit_source_ids(
@@ -61,26 +65,44 @@ def project_lookup_source_ids(rows, source_id: str) -> set[str]:
     return _equivalent_epub_unit_source_ids(payload, source_id)
 
 
-def lookup_alias_statement(source_id: str):
-    """Select only the existing alias owner's payload, never whole item metadata."""
-    artifact_key = derive_epub_artifact_key(source_id)
-    if artifact_key is None:
+def lookup_alias_statement(source_id: str, *, user_id: str, item_id: int | None = None):
+    """Select only resolver controls from the accessible indexed unit's owner.
+
+    The book identity inside a source ID is not the canonical artifact digest.
+    Managed readers also pin their already admitted item; a colliding source ID
+    must not select another item's alias history.
+    """
+    parsed = parse_strict_source_id(source_id)
+    if parsed is None or parsed.source_type != "epub" or parsed.unit_index < 0:
         return None
-    return (
-        select(SourceItem.detail_json[EPUB_UNIT_ALIAS_DETAIL_KEY])
+    statement = (
+        select(LookupAliasControls(SourceItem.detail_json[EPUB_UNIT_ALIAS_DETAIL_KEY]))
+        .select_from(SourceItem)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
         .where(
-            SourceItem.active_epub_artifact_key == artifact_key.split(":", 1)[1],
+            SourceItemUnit.source_id == source_id,
+            SourceItemUnit.source_type == "epub",
+            SourceItemUnit.status == "active",
             SourceItem.status == "active",
+            ContentSource.status == "active",
+            accessible_indexed_item_clause(user_id),
         )
+        .order_by(SourceItem.id, SourceItemUnit.id)
         .limit(1)
+    )
+    return (
+        statement.where(SourceItem.id == item_id) if item_id is not None else statement
     )
 
 
 async def _lookup_source_ids_for_unit(
     db: AsyncSession,
     source_id: str,
+    *,
+    user_id: str,
 ) -> set[str]:
-    statement = lookup_alias_statement(source_id)
+    statement = lookup_alias_statement(source_id, user_id=user_id)
     payload = await db.scalar(statement) if statement is not None else None
     return _equivalent_epub_unit_source_ids(payload, source_id)
 
@@ -195,7 +217,9 @@ async def build_study_overlay_for_source(
     *,
     max_scan_rows: int = 3000,
 ) -> Dict[str, Any]:
-    lookup_source_ids = await _lookup_source_ids_for_unit(db, source_id)
+    lookup_source_ids = await _lookup_source_ids_for_unit(
+        db, source_id, user_id=user_id
+    )
     rows = []
     for statement in study_overlay_statements(
         user_id, source_id, lookup_source_ids, max_scan_rows

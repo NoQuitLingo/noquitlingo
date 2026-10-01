@@ -417,12 +417,22 @@ abort rather than silently truncate. Cancellation drains and drops page/control
 references before capacity reuse. The ordinary complete-transport path remains
 unchanged. Identity inventory, individually expanded rows, scratch and actual
 output can still refuse capacity; SQLite-native memory is not bounded by the
-driver gate. Individual selected values and the remaining account/alias/neighbor
-snapshots retain their separate open gates. Windows and frozen Linux qualification
+driver gate. Study alias lookup now projects only consumed resolver controls in
+SQL; unused migration diagnostics and locators do not enter reader transport.
+It selects an exact active indexed unit under account membership and pins the
+managed item's identity, correcting the erroneous comparison between source-book
+ID and canonical artifact digest. JSON types, ordered segments and the existing
+multi-hop/anchor policy are preserved. Individual selected values, actual alias
+controls and remaining account/neighbor snapshots retain their separate open
+gates. Windows and frozen Linux qualification
 cover real SQLite/PostgreSQL plus local/deterministic-S3, ordinary-route parity,
 live page mutation/withdrawal, adaptive admission, repeated cancellation and
 GC-independent input retirement. This is not a live-provider or native-client
-memory/performance qualification.
+memory/performance qualification. The alias-controls follow-up passed 197 focused
+SQLite/PostgreSQL tests, including 81 real-PostgreSQL cases and actual managed
+state reads retaining legacy lookup history under oversized unused diagnostics.
+Account/item collisions, inactive/withdrawn owners and consumed-control growth
+remain enforced; this is not an alternate lane for oversized consumed controls.
 
 **Bounded original-image HTTP alternative implemented:** the shared member
 response spools one exact compressed member into an admitted temporary file,
