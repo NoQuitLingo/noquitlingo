@@ -16,6 +16,10 @@ class Transport:
     rows: tuple
     json_columns: tuple
 
+    @property
+    def row_count(self):
+        return len(self.rows)
+
     def iter_decoded(self):
         for row in self.rows:
             yield tuple(

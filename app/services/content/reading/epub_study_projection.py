@@ -1,8 +1,9 @@
 """Row-wise reduction of detached study snapshots into request-owned scratch.
 
-This is not an arbitrary-size SQL/field alternative: transport admission still
-owns all raw rows plus one expanded row per input, and the final reduced overlay
+Inputs are replayable detached rows or sealed request-owned raw spools. Their
+caller admits raw transport and one expanded row; the final reduced overlay
 needs its own RAM charge. No application SQL session crosses these operations.
+An individually huge value/final result still needs separate admission.
 """
 
 from contextlib import AsyncExitStack, asynccontextmanager, closing
@@ -223,7 +224,7 @@ async def prepare_study_projection(files, snapshots, *, max_scan_rows=3000):
                 )
                 path = workspace.root / "study.sqlite"
                 reduced = await files.work.run(_write, path, snapshots, sizing)
-                capped = len(snapshots[1].rows) >= max_scan_rows
+                capped = snapshots[1].row_count >= max_scan_rows
                 snapshots = None
             except BaseException as exc:
                 snapshots = None

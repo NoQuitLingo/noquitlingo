@@ -406,11 +406,23 @@ full domain-projection charge. After the unchanged short SQL phase closes,
 `epub_study_projection.py` reuses per-row normalization and reduces highlights,
 lookup provenance and ordered unclear records into private page-limited SQLite
 scratch. Preparation releases raw references/admission before loading the separately
-admitted reduced result; only output remains charged through final send. This is
-not SQL paging or a stronger transaction snapshot. Whole raw input, one expanded
-row, scratch and actual output can still refuse capacity; SQLite-native memory is
-not bounded by the driver gate. Individual selected values and the remaining
-account/alias/neighbor snapshots retain their separate open gates.
+admitted reduced result; only output remains charged through final send. A
+complete-transport preflight refusal now selects `epub_study_pages.py`: guarded
+metadata-only frozen IDs/order/byte ceilings, adaptive admitted ID pages, and one
+request-private raw spool replayed by both reduction passes. Every page closes
+SQL before file/worker work and rechecks managed publication admission. Captured
+members contribute live page values, not a stronger cross-page SQL snapshot;
+new inserts cannot extend the selection, while missing/ineligible/grown pages
+abort rather than silently truncate. Cancellation drains and drops page/control
+references before capacity reuse. The ordinary complete-transport path remains
+unchanged. Identity inventory, individually expanded rows, scratch and actual
+output can still refuse capacity; SQLite-native memory is not bounded by the
+driver gate. Individual selected values and the remaining account/alias/neighbor
+snapshots retain their separate open gates. Windows and frozen Linux qualification
+cover real SQLite/PostgreSQL plus local/deterministic-S3, ordinary-route parity,
+live page mutation/withdrawal, adaptive admission, repeated cancellation and
+GC-independent input retirement. This is not a live-provider or native-client
+memory/performance qualification.
 
 **Bounded original-image HTTP alternative implemented:** the shared member
 response spools one exact compressed member into an admitted temporary file,

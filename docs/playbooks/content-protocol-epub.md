@@ -347,12 +347,28 @@ charging every historical record as a simultaneously expanded final model.
 SQLite scratch with a page quota and fixed working admission. It reuses the
 ordinary per-record normalization, lookup provenance/cap and unclear-event policy;
 no mandatory records are silently omitted. The existing three selections keep
-their filters/limits and short-session grouping. Scratch preparation retains raw
-input admission, then drops all input references and releases that charge before
+their filters/limits and short-session grouping on the ordinary transport path.
+Scratch preparation drops raw input references and releases their charge before
 separately admitting the deduplicated output. Only reduced output survives through
-response teardown; scratch is not a persistent/shared account cache. Full raw
-transport, the largest row, scratch and actual final output still need capacity;
-this is not an arbitrary-field/inventory or SQLite-native-memory guarantee.
+response teardown; scratch is not a persistent/shared account cache.
+
+When complete raw transport refuses preflight admission, `epub_study_pages.py`
+uses a demand-only alternative. A metadata-only SQL inventory freezes selected
+IDs, order and byte ceilings: latest 3000 global click records, latest 3000
+unit/alias lookups, and every canonical-unit unclear record. Guarded ID pages
+re-admit the publication, adapt count only on untouched preflight refusal, and
+close SQL before appending to a bounded private raw spool. Missing/ineligible or
+grown pages fail retryably rather than omitting state. Both reduction passes
+replay that one sealed spool; they do not read the database twice. Page work
+drains before releasing its input charge, and raw files/inventories retire before
+final output admission.
+
+The fallback freezes membership, not values across pages: selected records may
+contribute values observed by different short SQL phases; later inserts do not
+extend the selection. It is not a cross-page transaction snapshot. The ordinary
+path is unchanged. The identity inventory, largest individual row, scratch and
+actual final output still need admission; this is not an arbitrary-field/output
+or SQLite-native-memory guarantee.
 JSON remains text until the session closes; domain normalization/mastery and final
 model serialization run in the bounded worker. Unicode expansion and repeated mastery
 normalization belong in the charge. Mastery exclusion derives the exact second-pass

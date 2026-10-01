@@ -13,10 +13,12 @@ from app.services.content.core import (
     reading_bootstrap_service as bootstrap,
 )
 from app.services.content.core.reader_sql_snapshot import (
+    ReaderSqlAdmissionError,
     discard_reader_failure_frames,
     read_reader_rows,
     read_reader_transport_rows,
 )
+from app.services.content.reading.epub_study_pages import prepare_paged_study_projection
 from app.services.content.reading.epub_study_projection import (
     prepare_study_projection,
     read_study_projection,
@@ -33,6 +35,28 @@ _MASTERY_KEYS_PER_QUERY = 128
 
 
 async def _read_study(files, read, statements, *, user_id, session_factory, owners):
+    try:
+        return await _read_complete_study(
+            files,
+            read,
+            statements,
+            user_id=user_id,
+            session_factory=session_factory,
+            owners=owners,
+        )
+    except ReaderSqlAdmissionError as exc:
+        # Only untouched SQL preflight refusal changes the read plan. The inner
+        # owner has drained/dropped any earlier snapshots before releasing RAM.
+        discard_reader_failure_frames(exc)
+    async with prepare_paged_study_projection(
+        files, read, statements, user_id=user_id, session_factory=session_factory
+    ) as prepared:
+        return await read_study_projection(files, prepared, owners=owners)
+
+
+async def _read_complete_study(
+    files, read, statements, *, user_id, session_factory, owners
+):
     # Complete the existing three selections in the same short SQL phase. Raw
     # strings and one expanded row per selection are charged independently of
     # the deduplicated output; no SQL session may span scratch/file work.
@@ -114,8 +138,9 @@ async def read_epub_state_data(files, read, facts, *, user_id, session_factory, 
     These snapshots deliberately bypass the unaccounted legacy overlay cache.
     Capacity failures are retryable and never become empty successful state.
     Repetitive histories reduce row-wise into private scratch before final output
-    admission. Complete raw selections, individual rows and final output still
-    need sufficient shared capacity; row counts alone never bound their bytes.
+    admission. If complete raw transport cannot fit, frozen membership and live
+    guarded pages feed a sealed private spool. Individual rows, metadata inventory
+    and final output still need shared capacity; no mandatory state is truncated.
     """
     if (
         facts.source_id != read.source_id

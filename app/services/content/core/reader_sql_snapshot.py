@@ -101,6 +101,10 @@ class ReaderSqlTransportRows:
     planned_bytes: int
     planned_max_row_bytes: int
 
+    @property
+    def row_count(self) -> int:
+        return len(self.rows)
+
     def iter_decoded(self) -> Iterator[tuple]:
         """Decode after session close; consume/drop each row before advancing.
 
@@ -206,6 +210,98 @@ async def read_reader_transport_rows(
         max_row_bytes=max_row_bytes,
     )
     return ReaderSqlTransportRows(rows, json_columns, count, byte_count, max_row_bytes)
+
+
+@dataclass(frozen=True)
+class ReaderSqlRowInventory:
+    """Frozen membership and raw byte sizes, without account payload transport."""
+
+    rows: tuple[tuple[int, int], ...]
+    planned_count: int
+    planned_bytes: int
+    planned_max_row_bytes: int
+
+
+async def read_reader_row_inventory(
+    db,
+    statement,
+    *,
+    identity_column,
+    order_by=(),
+    read_cache,
+    owners,
+    json_columns=(),
+) -> ReaderSqlRowInventory:
+    """Capture bounded ID/control metadata; payload bytes remain inside SQL.
+
+    The caller supplies the domain statement's ordering for the ordinal window.
+    It is added before the original LIMIT, which remains owned by the statement.
+    Reservations remain owned by the caller through replay and teardown.
+    """
+    json_columns = frozenset(json_columns)
+    payload_count = len(tuple(statement.selected_columns))
+    if not payload_count or not json_columns <= set(range(payload_count)):
+        raise StorageError("storage.invalid_request")
+    source = statement.add_columns(
+        identity_column.label("inventory_identity"),
+        func.row_number().over(order_by=tuple(order_by)).label("inventory_ordinal"),
+    ).subquery()
+    columns = tuple(source.c)
+    values = tuple(
+        cast(column, Text) if index in json_columns else column
+        for index, column in enumerate(columns[:-1])
+    )
+    raw_bytes = sum(
+        func.coalesce(_Utf8Length(cast(column, Text)), 0) for column in values
+    )
+    result = await db.execute(
+        select(
+            func.count(),
+            func.coalesce(func.sum(raw_bytes), 0),
+            func.coalesce(func.max(raw_bytes), 0),
+        ).select_from(source)
+    )
+    try:
+        count, byte_count, max_row_bytes = (int(value) for value in result.one())
+    finally:
+        result.close()
+    _reserve_reader_rows(read_cache, owners, 64 * 1024 + count * 512)
+    measured = select(
+        columns[-2].label("identity"),
+        columns[-1].label("ordinal"),
+        raw_bytes.label("raw_bytes"),
+        func.count().over().label("row_count"),
+        func.sum(raw_bytes).over().label("byte_count"),
+        func.max(raw_bytes).over().label("max_row_bytes"),
+    ).subquery()
+    fits = (
+        (measured.c.row_count <= count)
+        & (measured.c.byte_count <= byte_count)
+        & (measured.c.max_row_bytes <= max_row_bytes)
+    )
+    result = await db.execute(
+        select(
+            fits.label("fits"),
+            case((fits, measured.c.identity), else_=None),
+            case((fits, measured.c.raw_bytes), else_=None),
+            case((fits, measured.c.ordinal), else_=None),
+        )
+        .order_by(measured.c.ordinal)
+        .limit(count + 1)
+    )
+    try:
+        captured = result.all()
+        if len(captured) > count or any(not row[0] for row in captured):
+            raise StorageError("storage.busy", retryable=True)
+        rows = tuple((row[1], row[2]) for row in captured)
+        if any(
+            type(identity) is not int or type(size) is not int or size < 0
+            for identity, size in rows
+        ) or len({identity for identity, _ in rows}) != len(rows):
+            raise StorageError("storage.invalid_request")
+        return ReaderSqlRowInventory(rows, count, byte_count, max_row_bytes)
+    finally:
+        result.close()
 
 
 def _reader_sql_values(statement, json_columns):

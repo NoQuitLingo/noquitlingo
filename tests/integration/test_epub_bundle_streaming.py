@@ -3,6 +3,7 @@
 
 import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
+import re
 import threading
 
 from httpx import ASGITransport, AsyncClient
@@ -451,11 +452,18 @@ async def test_bundle_keeps_only_final_file_and_account_memory_through_asgi_exit
         assert book.files.read_cache.used_bytes > 0
         assert book.budget.used_bytes > 0
         assert book.sessions.kw["bind"].pool.checkedout() == 0
-        assert [
-            path.name
-            for path in book.files.workspaces.root.rglob("*")
-            if path.is_file()
-        ] == ["body"]
+        retained = [
+            path for path in book.files.workspaces.root.rglob("*") if path.is_file()
+        ]
+        bodies = [path for path in retained if path.name == "body"]
+        assert len(bodies) == 1
+        guards = [path for path in retained if path != bodies[0]]
+        assert len(guards) == 1
+        assert re.fullmatch(r"\.exposed-[0-9a-f]{32}", guards[0].name)
+        assert guards[0].parent == book.files.workspaces.root
+        assert bodies[0].parent.parent == book.files.workspaces.root
+        assert not guards[0].is_symlink()
+        assert guards[0].read_bytes() == b"native-lifetime-unknown-v1\n"
         if failure == "cancel":
             task.cancel()
             await asyncio.sleep(0)
