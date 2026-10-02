@@ -621,7 +621,11 @@ async def test_snapshot_copy_uses_bounded_reads(conversion, monkeypatch):
 
             yield Reader()
 
-    monkeypatch.setattr(migration_module.os, "fdopen", bounded)
+    # Observe only the migration's source copy. Mutating the shared os module
+    # also replaces scratch-marker writers with this deliberately read-only spy.
+    monkeypatch.setattr(
+        migration_module, "os", SimpleNamespace(**{**vars(os), "fdopen": bounded})
+    )
     assert (await apply_reviewed(migration)).complete
     assert len(reads) > 12
     await assert_no_holds(conversion)

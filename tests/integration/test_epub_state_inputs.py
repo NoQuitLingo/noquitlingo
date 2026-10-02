@@ -6,6 +6,7 @@ from contextlib import AsyncExitStack
 from dataclasses import replace
 from itertools import chain
 from pathlib import Path
+import re
 import threading
 
 import pytest
@@ -77,9 +78,21 @@ def image_only_source(request, monkeypatch):
     monkeypatch.setattr(import_fixtures, "image_book", image_book)
 
 
+def assert_owned_workspaces(book, expected):
+    entries = set(book.files.workspaces.root.iterdir())
+    assert {path for path in entries if path.is_dir()} == expected
+    guards = entries - expected
+    assert len(guards) == len(expected)
+    for guard in guards:
+        assert re.fullmatch(r"\.exposed-[0-9a-f]{32}", guard.name)
+        assert guard.is_file() and not guard.is_symlink()
+        assert guard.stat().st_nlink == 1
+        assert guard.read_bytes() == b"native-lifetime-unknown-v1\n"
+
+
 def assert_raw_only(book, inputs, baseline):
     assert book.files.read_cache.used_bytes == baseline
-    assert set(book.files.workspaces.root.iterdir()) == {inputs.raw}
+    assert_owned_workspaces(book, {inputs.raw})
     assert {path.name for path in inputs.raw.iterdir()} == {
         "directory",
         "package",
@@ -183,10 +196,7 @@ async def test_facts_sql_and_window_share_three_reads_and_only_own_finished_file
                     == sentence_study_service.get_collocation_cache_key(actual)
                 )
             assert book.files.read_cache.used_bytes == baseline
-            assert set(book.files.workspaces.root.iterdir()) == {
-                inputs.raw,
-                output.path.parent,
-            }
+            assert_owned_workspaces(book, {inputs.raw, output.path.parent})
             assert list(output.path.parent.iterdir()) == [output.path]
             assert book.budget.used_bytes == raw_charge + max(
                 1, inputs.sizes[2].byte_count
@@ -242,10 +252,7 @@ async def test_empty_noneligible_article_keeps_eligibility_with_the_caller(
             assert output.size == 0
             assert output.path.read_bytes() == b""
             assert book.files.read_cache.used_bytes == 0
-            assert set(book.files.workspaces.root.iterdir()) == {
-                inputs.raw,
-                output.path.parent,
-            }
+            assert_owned_workspaces(book, {inputs.raw, output.path.parent})
             assert list(output.path.parent.iterdir()) == [output.path]
         assert not output.path.exists()
         assert_raw_only(book, inputs, 0)
@@ -331,7 +338,13 @@ async def test_window_faults_leave_only_original_raw_owner_until_inputs_exit(
             def cache_key(chunks):
                 assert next(chunks)  # Fail after writing a private output prefix.
                 assert book.files.read_cache.used_bytes == prepared._PROJECT_RAM
-                assert len(list(book.files.workspaces.root.iterdir())) == 3
+                directories = {
+                    path
+                    for path in book.files.workspaces.root.iterdir()
+                    if path.is_dir()
+                }
+                assert len(directories) == 3
+                assert_owned_workspaces(book, directories)
                 raise StorageError(expected_code)
 
         with pytest.raises(StorageError) as caught:
@@ -428,7 +441,9 @@ async def test_repeated_cancellation_drains_work_with_all_live_admission_intact(
         assert await asyncio.to_thread(started.wait, 15)
         owned = set(book.files.workspaces.root.iterdir())
         reserved = book.budget.used_bytes
-        assert len(owned) == {"_measure": 1, "_inspect": 2, "writer": 3}[stage]
+        directories = {path for path in owned if path.is_dir()}
+        assert len(directories) == {"_measure": 1, "_inspect": 2, "writer": 3}[stage]
+        assert_owned_workspaces(book, directories)
         if handles:
             index, destination = handles
             assert Path(destination.name).stat().st_size > 0 and not destination.closed
@@ -492,7 +507,9 @@ async def test_repeated_consumer_cancellation_drains_blocked_workspace_cleanup(
         await asyncio.wait_for(ready.wait(), 15)
         owned = set(book.files.workspaces.root.iterdir())
         reserved = book.budget.used_bytes
-        assert len(owned) == (1 if phase == "inputs" else 2)
+        directories = {path for path in owned if path.is_dir()}
+        assert len(directories) == (1 if phase == "inputs" else 2)
+        assert_owned_workspaces(book, directories)
         assert book.files.read_cache.used_bytes == 0
         task.cancel()
         assert await asyncio.to_thread(deleting.wait, 15)

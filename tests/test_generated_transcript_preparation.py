@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 from pathlib import Path
+import re
 from threading import Event, get_ident
 import weakref
 
@@ -384,7 +385,13 @@ async def test_callback_admission_and_disk_failures_release_payload_and_owned_fi
                 assert caught.value.retryable
             assert all(reference() is None for reference in engine.refs)
             assert budget.used_bytes == len(AUDIO)
-            assert list(files.workspaces.root.iterdir()) == [audio.parent]
+            entries = set(files.workspaces.root.iterdir())
+            assert audio.parent in entries and len(entries) == 2
+            guard = (entries - {audio.parent}).pop()
+            assert re.fullmatch(r"\.exposed-[0-9a-f]{32}", guard.name)
+            assert guard.is_file() and not guard.is_symlink()
+            assert guard.stat().st_nlink == 1
+            assert guard.read_bytes() == b"native-lifetime-unknown-v1\n"
             assert audio.read_bytes() == AUDIO
         # Freed output capacity/teardown slots are reusable while the error lives.
         async with files.workspaces.acquire(1) as probe:
