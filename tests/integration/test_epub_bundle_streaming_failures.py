@@ -11,10 +11,12 @@ from app.services.content.reading import (
     epub_collocation_read,
     epub_core_response,
     epub_prepared_read,
+    epub_study_projection,
 )
 from app.services.content.reading import epub_bundle_response as delivery
 from app.services.core.managed_storage import StorageError
 from app.services.core.observability import ApplicationError
+from app.services.core.storage_read_cache import StorageReadCache
 from tests.integration.test_content_publications import publications  # noqa: F401
 from tests.integration.test_epub_bundle_streaming import make_response
 from tests.integration.test_epub_prepared_read import prepared_book, assert_released  # noqa: F401
@@ -127,10 +129,15 @@ async def test_failed_workspace_future_cannot_retain_uncharged_optional_decorati
     def create(max_bytes):
         if refs:
             creates.append(max_bytes)
-            if len(creates) == 2:
-                # Real StorageWork Future + disk admission failure. The worker's
-                # stored exception can retain an unwound preparation frame.
+            if len(creates) == 1:
+                # Actual staging admission fails before encoding. Its worker
+                # Future must not retain optional models at reservation reuse.
+                previous = book.budget.total_bytes
                 book.budget.total_bytes = book.budget.used_bytes + max_bytes - 1
+                try:
+                    return original_create(max_bytes)
+                finally:
+                    book.budget.total_bytes = previous
         return original_create(max_bytes)
 
     def project(*args, **kwargs):
@@ -159,6 +166,110 @@ async def test_failed_workspace_future_cannot_retain_uncharged_optional_decorati
     assert "collocation_bootstrap" not in actual.json()
     assert observed == [True]
     assert refs[0]() is None
+    assert_released(book)
+    assert book.files.read_cache.used_bytes == 0
+
+
+@pytest.mark.asyncio
+async def test_required_state_does_not_overlap_article_projection_ram(
+    state_book, monkeypatch, automatic_gc
+):
+    book = state_book
+    await book.files.read_cache.aclose()
+    book.files.read_cache = StorageReadCache(total_bytes=64 * 1024**2, retained_bytes=0)
+    # Reproduce the real-book boundary without copying private learning data.
+    monkeypatch.setattr(
+        epub_study_projection.StudyOutputSizing,
+        "memory_bytes",
+        property(lambda self: 52 * 1024**2),
+    )
+    refs, observed = [], []
+    original_decorations = delivery.project_bundle_decorations
+    original_encode = delivery.write_bundle_decorations
+    original_project = epub_prepared_read._project
+
+    class Tracked(dict):
+        pass
+
+    def decorations(*args, **kwargs):
+        value, size = original_decorations(*args, **kwargs)
+        value = Tracked(value)
+        refs.append(weakref.ref(value))
+        return value, size
+
+    def encode(*args, **kwargs):
+        assert book.files.read_cache.used_bytes >= 52 * 1024**2
+        assert book.sessions.kw["bind"].pool.checkedout() == 0
+        return original_encode(*args, **kwargs)
+
+    def project(*args, **kwargs):
+        # No GC at reuse. Only article workspace and final-send buffers remain.
+        assert refs and all(ref() is None for ref in refs)
+        observed.append(book.files.read_cache.used_bytes)
+        assert observed[-1] == epub_prepared_read._PROJECT_RAM + 3 * 64 * 1024
+        return original_project(*args, **kwargs)
+
+    monkeypatch.setattr(delivery, "project_bundle_decorations", decorations)
+    monkeypatch.setattr(delivery, "write_bundle_decorations", encode)
+    monkeypatch.setattr(epub_prepared_read, "_project", project)
+    app = product_app(None, book.files, book.sessions)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        actual = await client.get(
+            "/api/content/bundle", params={"source_id": book.source_ids[0]}
+        )
+    assert actual.status_code == 200, actual.text
+    assert set(actual.json()["study_highlights"]) == {
+        "alpha",
+        "cool phrase",
+        "they're ready",
+    }
+    assert actual.json()["unclear_sentences"]
+    assert len(observed) == 1
+    assert_released(book)
+    assert book.files.read_cache.used_bytes == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "code", ["storage.capacity_exhausted", "storage.integrity_failed"]
+)
+async def test_started_decoration_encoding_is_never_retried(
+    state_book, monkeypatch, code, automatic_gc
+):
+    book = state_book
+    calls, sent, refs = [], [], []
+    original = delivery.project_bundle_decorations
+
+    class Tracked(dict):
+        pass
+
+    def decorations(*args, **kwargs):
+        value, size = original(*args, **kwargs)
+        value = Tracked(value)
+        refs.append(weakref.ref(value))
+        return value, size
+
+    def fail(root, value, **kwargs):
+        assert "collocation_bootstrap" in value
+        path = root / "partial"
+        path.write_bytes(b'{"partial":')
+        calls.append(path)
+        raise StorageError(code)
+
+    async def send(message):
+        sent.append(message)
+
+    monkeypatch.setattr(delivery, "project_bundle_decorations", decorations)
+    monkeypatch.setattr(delivery, "write_bundle_decorations", fail)
+    with pytest.raises(ApplicationError) as caught:
+        await run_response(make_response(book, optional=True), send=send)
+    assert caught.value.status_code == (
+        502 if code == "storage.integrity_failed" else 503
+    )
+    assert len(calls) == 1 and not calls[0].exists() and not sent
+    assert all(ref() is None for ref in refs)
     assert_released(book)
     assert book.files.read_cache.used_bytes == 0
 

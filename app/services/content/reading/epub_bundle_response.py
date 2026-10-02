@@ -9,6 +9,10 @@ import logging
 
 from app.core.db import open_async_session
 from app.services.content.core.bundle_decorations import project_bundle_decorations
+from app.services.content.core.reader_sql_snapshot import discard_reader_failure_frames
+from app.services.content.reading.epub_bundle_decorations import (
+    write_bundle_decorations,
+)
 from app.services.content.core.managed_byte_response import (
     ManagedStreamingResponse,
     _storage_error,
@@ -31,6 +35,7 @@ from app.services.content.reading.managed_epub_read import (
     recheck_managed_epub_read,
 )
 from app.services.content_providers.epub.artifact_codec import EpubArtifactCodecError
+from app.services.core.managed_storage import StorageError
 
 _CHUNK = 64 * 1024
 logger = logging.getLogger(__name__)
@@ -79,17 +84,18 @@ class _BundleBody:
         finally:
             self.response = None
 
-    async def _prepare(self):
-        async with prepare_epub_state_inputs(self.files, self.read) as inputs:
+    async def _decorations(self, inputs, account, staging):
+        payload = highlights = decorations = None
+        try:
             payload = await read_epub_state_data(
                 self.files,
                 self.read,
                 inputs.facts,
                 user_id=self.user_id,
                 session_factory=self.session_factory,
-                owners=self.owners,
+                owners=account,
             )
-            wordbook = await self.owners.enter_async_context(AsyncExitStack())
+            wordbook = await account.enter_async_context(AsyncExitStack())
             highlights = (
                 await optional_epub_wordbook_highlights(
                     self.files,
@@ -106,7 +112,7 @@ class _BundleBody:
             )
             if not highlights:
                 await wordbook.aclose()
-            optional = await self.owners.enter_async_context(AsyncExitStack())
+            optional = await account.enter_async_context(AsyncExitStack())
             if self.include_collocation_bootstrap:
                 await attach_epub_collocation_snapshot(
                     self.files,
@@ -121,23 +127,28 @@ class _BundleBody:
                     project_bundle_decorations, payload, highlights=highlights
                 )
                 try:
-                    return await self.owners.enter_async_context(
-                        prepare_epub_bundle_from_inputs(
-                            self.files,
-                            self.read,
-                            inputs,
-                            include_sentences=self.include_sentences,
-                            decorations=decorations,
-                            decoration_bytes=size,
-                        )
+                    workspace = await staging.enter_async_context(
+                        self.files.workspaces.acquire(max(1, size))
                     )
-                except EpubOutputAdmissionError:
+                except StorageError as exc:
+                    if exc.code not in {"storage.busy", "storage.capacity_exhausted"}:
+                        raise
                     if "collocation_bootstrap" not in payload and not highlights:
                         raise
-                # Admission failed BEFORE projection. Retire each optional
-                # layer at most once (collocations before wordbook highlights).
-                # No provider reread, projection/integrity retry or fallback.
-                del decorations
+                    discard_reader_failure_frames(exc)
+                else:
+                    # The existing account charge covers validation/encoding.
+                    # Return no model: the caller closes account ownership only
+                    # after this worker and all references have drained.
+                    return await self.files.work.run(
+                        write_bundle_decorations,
+                        workspace.root,
+                        decorations,
+                        maximum=size,
+                    )
+                # Only pre-write admission may retire an optional layer. A
+                # failed/partial encoding is terminal, never a retry signal.
+                decorations = None
                 if "collocation_bootstrap" in payload:
                     payload.pop("collocation_bootstrap")
                     await optional.aclose()
@@ -146,6 +157,41 @@ class _BundleBody:
                     highlights = []
                     await wordbook.aclose()
                     logger.warning("content.highlight_identification.unavailable")
+        except BaseException as exc:
+            payload = highlights = decorations = None
+            discard_reader_failure_frames(exc)
+            raise
+
+    async def _prepare(self):
+        async with (
+            prepare_epub_state_inputs(self.files, self.read) as inputs,
+            AsyncExitStack() as staging,
+        ):
+            async with AsyncExitStack() as account:
+                decorations = await self._decorations(inputs, account, staging)
+            # Required account state has become complete private JSON. Its raw
+            # SQL/normalization charges no longer overlap the fixed article RAM.
+            while True:
+                try:
+                    return await self.owners.enter_async_context(
+                        prepare_epub_bundle_from_inputs(
+                            self.files,
+                            self.read,
+                            inputs,
+                            include_sentences=self.include_sentences,
+                            decorations=decorations,
+                            decoration_bytes=decorations.size,
+                        )
+                    )
+                except EpubOutputAdmissionError:
+                    if "collocation_bootstrap" in decorations:
+                        decorations = decorations.without("collocation_bootstrap")
+                        logger.warning("content.collocation_bootstrap.unavailable")
+                    elif decorations.has_highlights:
+                        decorations = decorations.without("highlights")
+                        logger.warning("content.highlight_identification.unavailable")
+                    else:
+                        raise
 
     async def _bytes(self):
         try:
@@ -186,7 +232,8 @@ def epub_bundle_response(
     """Lazy transport after initial SQL admission, including optional wordbook text.
 
     Bundle IDs and anchors remain canonical even when the request used an alias.
-    Account/snapshot/output reservations survive final send and every ASGI exit.
+    Account models retire after private encoding; completed output ownership
+    survives final send and every ASGI exit.
     Unlike content-only core there is no ETag or conditional personal response.
     """
     body = _BundleBody(

@@ -441,15 +441,21 @@ this does not yet handle a huge intermediate set that only later filters small.
 account snapshots. `content/core/bundle_decorations.py` validates only personal
 fields with the existing bundle model (including its null/unset semantics);
 article composition appends only resume metadata and allowed decorations, never
-replacing immutable identity/TOC fields or decorating content-only core. Raw,
-index and scratch files close before headers; only the final private JSON file
-and account reservations survive final send/disconnect. Recheck the exact
-publication after all preparation. Optional collocation ownership is separate:
-output admission may retire that snapshot first and optional wordbook highlights
-second, at most once each, but a started projection, integrity failure or provider
-error is never retried. Required state
-must not become an empty success under pressure. Bundle responses remain
-private/no-store, identity-encoded and without shared validators.
+replacing immutable identity/TOC fields or decorating content-only core.
+`epub_bundle_decorations.py` encodes validated personal fields into a small fixed
+set of request-private files while their account reservation remains live.
+After that worker drains, models and SQL/normalization reservations retire before
+the article's fixed projection RAM is admitted. Projection copies trusted JSON
+with bounded buffers; it does not decode those fields again. This avoids rejecting
+an otherwise admitted large account snapshot solely because it overlaps article
+projection, without increasing the shared RAM limit or omitting required state.
+Raw, decoration, index and scratch files close before headers; only the completed
+private body and send buffers survive final send/disconnect. Recheck the exact
+publication after all preparation. Pre-write or output admission may retire
+optional collocations first and wordbook highlights second, at most once each;
+started encoding/projection, integrity or provider failures are never retried.
+Required state must not become an empty success under pressure. Bundle responses
+remain private/no-store, identity-encoded and without shared validators.
 
 Neither managed personal route consults the legacy overlay/model cache. Each
 currently uses a transient workspace and three exact directory/package/chapter

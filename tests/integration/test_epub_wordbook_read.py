@@ -3,7 +3,7 @@
 
 import asyncio
 from collections import Counter
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 import re
 import threading
 
@@ -329,14 +329,15 @@ async def test_wordbook_highlights_retire_only_after_later_output_admission_fail
 ):
     book = wordbook
     monkeypatch.setattr(epub_core_response, "_SMALL_PROJECTION_BYTES", 0)
-    original = epub_bundle_response.project_bundle_decorations
+    original = epub_bundle_response.prepare_epub_bundle_from_inputs
     original_create = book.files.workspaces._create
     attempts, creates = [], []
 
-    def decorations(*args, **kwargs):
-        value = original(*args, **kwargs)
-        attempts.append(bool(value[0]["highlights"]))
-        return value
+    @asynccontextmanager
+    async def prepare(*args, **kwargs):
+        attempts.append(kwargs["decorations"].has_highlights)
+        async with original(*args, **kwargs) as value:
+            yield value
 
     def create(max_bytes):
         if attempts:
@@ -345,7 +346,9 @@ async def test_wordbook_highlights_retire_only_after_later_output_admission_fail
                 book.budget.total_bytes = book.budget.used_bytes + max_bytes - 1
         return original_create(max_bytes)
 
-    monkeypatch.setattr(epub_bundle_response, "project_bundle_decorations", decorations)
+    monkeypatch.setattr(
+        epub_bundle_response, "prepare_epub_bundle_from_inputs", prepare
+    )
     monkeypatch.setattr(book.files.workspaces, "_create", create)
     app = product_app(None, book.files, book.sessions)
     async with AsyncClient(
@@ -364,7 +367,7 @@ async def test_wordbook_highlights_retire_only_after_later_output_admission_fail
 
 
 @pytest.mark.asyncio
-async def test_wordbook_output_and_memory_survive_final_send_until_cancel(wordbook):
+async def test_wordbook_encoded_output_survives_final_send_until_cancel(wordbook):
     book = wordbook
     baseline = book.files.read_cache.used_bytes
     response = epub_bundle_response.epub_bundle_response(
@@ -390,11 +393,17 @@ async def test_wordbook_output_and_memory_survive_final_send_until_cancel(wordbo
         await asyncio.wait_for(final.wait(), 15)
         assert book.files.read_cache.used_bytes > baseline
         assert book.budget.used_bytes > 0
-        assert [
-            path.name
-            for path in book.files.workspaces.root.rglob("*")
-            if path.is_file()
-        ] == ["body"]
+        retained = [
+            path for path in book.files.workspaces.root.rglob("*") if path.is_file()
+        ]
+        body = [path for path in retained if path.name == "body"]
+        assert len(body) == 1
+        guards = [path for path in retained if path != body[0]]
+        assert len(guards) == 1
+        assert re.fullmatch(r"\.exposed-[0-9a-f]{32}", guards[0].name)
+        assert guards[0].parent == book.files.workspaces.root
+        assert not guards[0].is_symlink()
+        assert guards[0].read_bytes() == b"native-lifetime-unknown-v1\n"
         assert book.sessions.kw["bind"].pool.checkedout() == 0
         task.cancel()
         await asyncio.sleep(0)

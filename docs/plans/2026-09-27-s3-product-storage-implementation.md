@@ -355,11 +355,14 @@ reuses those raw inputs and account snapshots, validates only personal fields
 through the existing bundle model, and composes a single private JSON file from
 spans. Core rejects decoration input; bundles append only allowed account fields
 and resume metadata without changing immutable identity/TOC. Final authorization
-precedes headers; raw/index/scratch owners exit first, while output and account
-reservations survive final send, cancellation and failed sends. Optional snapshot
-memory is retired before retrying failed output admission, followed by optional
-wordbook highlights if needed, at most once per layer; no started projection,
-provider or integrity failure retries. Local/fake-S3 on both SQL
+precedes headers. Validated personal fields now become request-private encoded
+files before article projection: SQL/model/normalization reservations retire only
+after encoding drains, and the article copies that JSON with bounded buffers.
+The two working sets no longer have to fit simultaneously. Raw/decoration/index/
+scratch owners exit before headers; only completed output and send buffers survive
+final send, cancellation and failed sends. Pre-write/output admission may retire
+optional collocations and then optional wordbook highlights, at most once per
+layer; started encoding/projection, provider or integrity failures never retry. Local/fake-S3 on both SQL
 engines cover decoded ordinary-route parity, null/unset behavior, cached
 collocations, exact three reads, aliases, withdrawal/replacement, admission
 priority and final lifetime, including a real oversized import at 20 MiB RAM.
@@ -1109,6 +1112,60 @@ views are not persisted-row invariants. No production schema, service, or conten
 was changed; backup creation disabled retention deletion for that invocation.
 This is schema/recovery evidence, not ownership adoption, coordinated file
 relocation, cross-client acceptance, or production rollout.
+
+**Current-backup file rehearsal (partial):** the isolated restore contains two
+active accounts; explicit operator adoption targets account 1 only. Baseline
+comparisons cover 82 persisted tables, 147,260 rows and 68 original sequences.
+One retained EPUB and one PDF have completed actual CLI dry-run, apply, exact
+replay, private HTTP reads with copied legacy inputs unavailable, and fenced
+rollback. A separate avatar conversion preserved the exact 46,748-byte original
+and account fields, with owner GET/HEAD/304/206, other-account/anonymous denial,
+no-op repeat, and no checked-out SQL connection at file open.
+
+Four retained Comics have also completed that CLI/read/replay/rollback sequence:
+477 page references and 12 independent old-reader samples, 136 real-JWT ASGI
+requests across 12 read runs, exact original bytes and no archive reads after
+activation. Display optimization was disabled. The ordinary in-memory Comic path
+has no ETag: conditional requests correctly returned 200, not an invented 304.
+The fifth Comic remains unqualified. A format listing alone did not establish
+RAR decoding; the rehearsal uses the already-pinned release 7zz binary proven
+against actual compressed input, not the distro binary lacking a RAR decoder.
+
+The additional 71-item available Reading cohort is complete (47 EPUB/24 PDF).
+The continuation independently reconciled 28 earlier complete results, then
+qualified the remaining 43 without reexecuting them. An offline 6 GiB logical
+SQL-snapshot allowance is explicitly separate from unchanged 64 MiB HTTP/32 MiB
+retained-cache limits; it is not a runtime-limit increase or measured RSS. Item 29
+exposed a real bundle admission failure: required state and the fixed 16 MiB
+article projection exceeded shared RAM when overlapped. Private-decoration
+encoding now retires the account models before article projection. The corrected
+cohort passed CLI dry-run/apply/exact replay/rollback, sampled first/middle/last
+EPUB-unit HTTP, PDF checks, unchanged old rows/sequences and ownership cleanup.
+This is sampled HTTP coverage, not exhaustive projection or native acceptance.
+The focused fix gate passed 173 with 148 opt-in PostgreSQL skips; the broader
+backend gate timed out with observed failures and remains unresolved, not green.
+Another 50 previously inventoried production inputs (602,133,466 exact bytes)
+are now copied and hash-verified for the remaining available cohort; copying is
+not migration/read qualification.
+
+Both retained Audiobooks have now completed actual CLI dry-run/apply/exact replay/
+rollback and real-JWT loopback HTTP: all 88 frozen logical tracks through both
+bundle APIs, 282 requests, two complete recording hashes (806,064,946 bytes), six
+ranges, metadata-only HEAD/304 and private-account denial. Anonymous media reads
+correctly return 404 without opening a file. Original IDs/order/titles/clips and
+all baseline rows/sequences are preserved; copied inputs were unavailable during
+HTTP and restored afterward. All file work observed zero SQL checkouts and all
+owned streams/workspaces/listeners/PostgreSQL resources drained. These retained
+recordings have no subtitles; this is not evidence for nonempty transcript
+conversion or native codec playback.
+
+These are PostgreSQL/local-storage and ASGI/loopback checks, not native playback,
+browser/cross-client or live-provider acceptance. Missing historical EPUB
+canonicals and other unqualified inputs still block full cutover; do not silently
+reparse or discard their learning identity. This backup's historical generated-
+image, review-audio and prepared-transcript tables are empty, so it cannot prove
+nonempty conversion for those domains. No production schema/runtime/file cutover
+or source reclamation has been performed.
 
 **Exact retained-EPUB preparation prerequisite:** `reading/epub_relocation.py`
 reuses the existing candidate/publisher formats. It verifies and repacks the exact

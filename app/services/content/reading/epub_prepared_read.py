@@ -12,6 +12,9 @@ from pathlib import Path
 
 from app.services.content.core.managed_resource_read import decoded_size, write_resource
 from app.services.content.reading.managed_epub_read import EpubRead
+from app.services.content.reading.epub_bundle_decorations import (
+    PreparedBundleDecorations,
+)
 from app.services.content_providers.epub.article_projection import (
     ArticleFacts,
     inspect_article,
@@ -155,6 +158,8 @@ def _project(
     decorations=None,
 ):
     with ExitStack() as owners:
+        if isinstance(decorations, PreparedBundleDecorations):
+            decorations = decorations.open(owners)
         indexes = [
             owners.enter_context(
                 CanonicalFragmentIndex(
@@ -295,7 +300,8 @@ async def prepare_epub_bundle_from_inputs(
     """Use the caller's verified raw files; retain only the new private output.
 
     Enter inside prepare_epub_state_inputs, then close raw inputs before headers.
-    Account reservation owners cover decorations through final send. Only an
+    Decoded decorations retain their account reservation; prepared decorations
+    instead retain their private file workspace through this projection. Only an
     admission error, before projection starts, permits dropping optional state
     and trying output admission once more; no provider or integrity retry.
     """

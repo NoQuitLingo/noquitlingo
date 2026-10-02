@@ -291,7 +291,7 @@ async def test_bundle_rechecks_after_account_work_and_after_complete_output(
 
 
 @pytest.mark.asyncio
-async def test_optional_reservations_retire_before_retrying_only_output_admission(
+async def test_optional_models_retire_before_projection_without_dropping_state(
     state_book, monkeypatch
 ):
     book = state_book
@@ -350,10 +350,10 @@ async def test_optional_reservations_retire_before_retrying_only_output_admissio
         assert actual.status_code == 200, actual.text
         assert actual.json()["study_highlights"]
         assert actual.json()["unclear_sentences"]
-        assert "collocation_bootstrap" not in actual.json()
+        assert "collocation_bootstrap" in actual.json()
     assert len(retained) == 1
-    assert [attempt[0] for attempt in attempts] == [True, False]
-    assert attempts[0][1] - attempts[1][1] >= 8 * 1024**2
+    assert [attempt[0] for attempt in attempts] == [True]
+    assert retained[0] - attempts[0][1] >= 8 * 1024**2
     assert len(projects) == 1
     assert len(opens) == 3
     assert_released(book)
@@ -424,7 +424,7 @@ async def test_mandatory_account_pressure_never_returns_empty_success(state_book
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failure", ["send", "cancel", "disconnect"])
 @pytest.mark.parametrize("optional", [False, True])
-async def test_bundle_keeps_only_final_file_and_account_memory_through_asgi_exit(
+async def test_bundle_keeps_only_final_file_and_send_buffers_through_asgi_exit(
     state_book, failure, optional
 ):
     book = state_book
@@ -449,7 +449,7 @@ async def test_bundle_keeps_only_final_file_and_account_memory_through_asgi_exit
     task = asyncio.create_task(run_response(response, send=send, receive=receive))
     try:
         await asyncio.wait_for(final.wait(), 15)
-        assert book.files.read_cache.used_bytes > 0
+        assert book.files.read_cache.used_bytes == 3 * 64 * 1024
         assert book.budget.used_bytes > 0
         assert book.sessions.kw["bind"].pool.checkedout() == 0
         retained = [
@@ -489,17 +489,17 @@ async def test_bundle_keeps_only_final_file_and_account_memory_through_asgi_exit
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("stage", ["account", "projection"])
+@pytest.mark.parametrize("stage", ["account", "encoding", "projection"])
 async def test_cancellation_drains_worker_before_releasing_file_and_account_owners(
     state_book, monkeypatch, stage
 ):
     book = state_book
     started, release = threading.Event(), threading.Event()
-    module, name = (
-        (epub_study_projection, "_measure")
-        if stage == "account"
-        else (epub_prepared_read, "_project")
-    )
+    module, name = {
+        "account": (epub_study_projection, "_measure"),
+        "encoding": (delivery, "write_bundle_decorations"),
+        "projection": (epub_prepared_read, "_project"),
+    }[stage]
     original = getattr(module, name)
 
     def blocked(*args, **kwargs):

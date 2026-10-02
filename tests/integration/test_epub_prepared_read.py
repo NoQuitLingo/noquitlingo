@@ -6,6 +6,7 @@ from contextlib import AsyncExitStack
 from dataclasses import replace
 import hashlib
 import json
+import re
 import threading
 
 import pytest
@@ -95,7 +96,12 @@ async def test_prepared_json_matches_small_reader_and_keeps_only_output_until_ex
         assert content.facts.sentence_count == expected["sentence_count"]
         assert book.files.read_cache.used_bytes == baseline
         assert list(book.files.workspaces.root.rglob("body")) == [content.path]
-        assert len(list(book.files.workspaces.root.iterdir())) == 1
+        entries = list(book.files.workspaces.root.iterdir())
+        assert content.path.parent in entries and len(entries) == 2
+        guard = next(path for path in entries if path != content.path.parent)
+        assert re.fullmatch(r"\.exposed-[0-9a-f]{32}", guard.name)
+        assert guard.is_file() and not guard.is_symlink()
+        assert guard.read_bytes() == b"native-lifetime-unknown-v1\n"
         assert list(content.path.parent.iterdir()) == [content.path]
         assert book.budget.used_bytes >= content.size > 0
         assert len(opened) == 3
