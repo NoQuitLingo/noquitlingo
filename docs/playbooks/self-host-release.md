@@ -82,7 +82,9 @@ When adding a shared package, update that manifest layer as well as the later
 source copy; copying source afterward cannot repair a missing workspace during
 installation. Copy the root `tsconfig.json` too when workspace TypeScript configs
 extend it; a local Vite build cannot detect a file absent only inside Docker.
-`tests/test_dockerfile_runtime_layout.py` guards these boundaries.
+`tests/test_dockerfile_runtime_layout.py` guards these boundaries. Keep root and
+nested `.env`, `.env.*`, `.dev.vars`, and `.dev.vars.*` files out of Docker build
+contexts; operator S3/Cloudflare credentials are runtime inputs, never image inputs.
 
 The builder does not require a clean worktree. It records the exact `HEAD` and
 `release.source_dirty` in the manifest. It builds App and Gateway, preserves the

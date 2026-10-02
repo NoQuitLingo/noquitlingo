@@ -3,6 +3,17 @@ from pathlib import Path
 import re
 
 
+def test_build_context_excludes_operator_environment_files() -> None:
+    rules = set(Path(".dockerignore").read_text(encoding="utf-8").splitlines())
+    for name in (".env", ".env.*", ".dev.vars", ".dev.vars.*"):
+        assert name in rules
+        assert f"**/{name}" in rules
+    assert not any(
+        rule.startswith("!") and (".env" in rule or ".dev.vars" in rule)
+        for rule in rules
+    )
+
+
 def test_web_image_copies_workspace_dependencies_before_frozen_install() -> None:
     dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
     install_layer = dockerfile.split("pnpm install --frozen-lockfile", 1)[0]

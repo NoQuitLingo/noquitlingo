@@ -1,6 +1,13 @@
 .git
 .gitignore
 .env
+.env.*
+.dev.vars
+.dev.vars.*
+**/.env
+**/.env.*
+**/.dev.vars
+**/.dev.vars.*
 .venv
 __pycache__
 *.pyc
