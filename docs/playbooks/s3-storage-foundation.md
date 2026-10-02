@@ -256,7 +256,10 @@ epoch can never upgrade an old token into a current capability.
   resolutions to server transport; no publication or upload changes are needed.
 - Eligibility is deliberately narrow: whole prepared WebP book covers and
   import-qualified original JPEG/PNG/WebP images, with transferred and decoded
-  sizes each at most 2 MiB, on receipts bound to the configured B2 store. Originals
+  sizes each at most 2 MiB, on receipts bound to the configured B2 or Tencent COS
+  store. COS uses the SDK's virtual-hosted bucket addressing and the same SigV4,
+  exact-object, validator and body-integrity checks; no arbitrary S3/custom host
+  becomes edge-eligible. Originals
   use exact `images/{64hex}` EPUB keys or opaque Comic `pages/{index}` keys; ZIP
   members carry their import-qualified stored/deflate extent and CRC. No archive
   discovery/extraction happens at the edge. Local and other providers return
@@ -376,7 +379,7 @@ Managed PDF directories may advertise the token-free, revision-pinned
 `/api/content/delivery/pdf/{item_id}?revision=...`. Its GET/HEAD always performs
 live account/publication admission; without eligible opt-in it streams the same
 ordinary server bytes. HEAD, conditional 304 and invalid ranges mint no capability
-and open no provider body. Eligible B2 GET uses the existing resolution media type
+and open no provider body. Eligible B2/COS GET uses the existing resolution media type
 and an independently authorized `/read/pdf-document/...` server fallback.
 
 Internal `whole-pdf-v1` is bypass-only, with exact object/range lengths and PDF

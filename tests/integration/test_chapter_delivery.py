@@ -296,6 +296,7 @@ def changed_query(url, **changes):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("delivery", ["b2", "cos"], indirect=True)
 async def test_negotiation_and_authority_are_metadata_only_and_sign_the_exact_member(
     chapter_book,
 ):

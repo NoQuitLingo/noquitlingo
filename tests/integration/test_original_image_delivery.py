@@ -434,6 +434,7 @@ async def test_server_original_is_one_admission_no_resolver_or_optional_optimiza
 @pytest.mark.parametrize("kind", ["epub", "comic"])
 @pytest.mark.parametrize("packing", ["whole", "stored", "deflate"])
 @pytest.mark.parametrize("media", ["image/jpeg", "image/png", "image/webp"])
+@pytest.mark.parametrize("delivery", ["b2", "cos"], indirect=True)
 async def test_negotiation_authority_and_fallback_bind_exact_original_and_physical_receipt(
     image_runtime, monkeypatch, kind, packing, media
 ):

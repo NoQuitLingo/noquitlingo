@@ -813,6 +813,21 @@ preserved; this does not explain the historical cloud terminal-event finding.
 These results are not live CF/B2, native OS or Electron acceptance. Keep default
 server delivery and the PDF-block gate unchanged until those journeys pass.
 
+**Configured Tencent COS edge profile:** backend negotiation now accepts exact
+configured regional COS receipts as well as B2. Worker `c33cce9` uses
+`S3_ALLOWED_LOCATIONS` with exact virtual-hosted bucket/appid/region and managed
+key-prefix admission; accelerated/internal/custom endpoints remain excluded.
+All signature, receipt, byte-integrity and version checks are unchanged. The
+four-module SQLite/PostgreSQL gate passes 397 cases (159 real PostgreSQL); the
+Worker gate passes 998 cases plus 106 operator tests, typecheck and both dry
+builds. A separate synthetic configured-COS experiment verifies signed GET,
+Range and HEAD and deletes its one owned object. That does not yet prove
+Cloudflare-to-COS reads. Live Cloudflare control-plane permissions now work, but
+an actual disposable Worker confirms the current IP-literal authority origin is
+refused (1003); a DNS hostname with publicly trusted HTTPS is required before
+product deployment/doctor. Temporary probe Workers were removed. Backend server
+mode remains the default; production content has not been cut over.
+
 ### Phase 6 — Database transcripts and remaining durable file domains
 
 **Audiobook normalized substrate and managed runtime implemented; historical conversion pending:**
@@ -1443,21 +1458,21 @@ native-client or current-production-backup acceptance follows from these gates.
 
 ## 4. Required acceptance matrix
 
-| Axis       | Cases                                                                                                                                                                      |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Backend    | Local filesystem; S3-compatible adapter; changing default with existing references; mismatched bucket/endpoint fails explicitly                                            |
-| Provider   | Deterministic fake; opt-in Tencent COS and Backblaze storage; B2-backed CF initially; other providers remain server-delivered until separately qualified                   |
-| Delivery   | Local/server, S3/server, eligible S3/CF; mixed local references; CF disabled with no CF config; oversized/unsupported server path; audio remains server-only               |
-| Enablement | Scripted setup/preflight; backend-only enable/disable without rebuild/re-upload/migration; missing/invalid config; authority outage; already-open readers; secret rotation |
-| Edge       | Per-request authority, cache hit/miss/expiry/eviction, revision/variant isolation, concurrent fills, hot-cache revocation, authority outage, bounded server fallback       |
-| PDF gate   | Known-length HEAD/Range/conditional responses, actual native cold/resume/reopen, stream terminal accounting; blocks off by default; cold/abort/memory bounds if enabled    |
-| Domain     | Reading source formats and converted artifacts; Comic formats/pages/OCR; audiobook packages/audio/subtitles; avatars; review clips; generated images                       |
-| Access     | Anonymous, owner, other account, identical-byte second owner, removed owner, stale token/alias, collections/count/search/Continue/direct asset                             |
-| State      | Cold start; empty caches; duplicate upload; partial publication; crash/restart; S3 outage; cancellation; disk exhaustion; removal/reimport; last-reference collection      |
-| Revision   | Old active artifact preserved; source mismatch; parser upgrade; failed reference migration; optional cache loss; missing required member map/object                        |
-| Database   | Production-like PostgreSQL races/JSON constraints; Desktop SQLite migration ledger, writer boundaries, failure/reopen/idempotence                                          |
-| Client     | Web, Desktop remote and Local-Only, Mobile; native background Range requests and explicit offline downloads                                                                |
-| Migration  | Non-empty old upload/claim/transcript/image fixtures plus the actual restored production library shape, including another account's retained learning                      |
+| Axis       | Cases                                                                                                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Backend    | Local filesystem; S3-compatible adapter; changing default with existing references; mismatched bucket/endpoint fails explicitly                                                |
+| Provider   | Deterministic fake; opt-in Tencent COS and Backblaze storage; exact B2/COS edge profiles require separate live Cloudflare qualification; other providers stay server-delivered |
+| Delivery   | Local/server, S3/server, eligible S3/CF; mixed local references; CF disabled with no CF config; oversized/unsupported server path; audio remains server-only                   |
+| Enablement | Scripted setup/preflight; backend-only enable/disable without rebuild/re-upload/migration; missing/invalid config; authority outage; already-open readers; secret rotation     |
+| Edge       | Per-request authority, cache hit/miss/expiry/eviction, revision/variant isolation, concurrent fills, hot-cache revocation, authority outage, bounded server fallback           |
+| PDF gate   | Known-length HEAD/Range/conditional responses, actual native cold/resume/reopen, stream terminal accounting; blocks off by default; cold/abort/memory bounds if enabled        |
+| Domain     | Reading source formats and converted artifacts; Comic formats/pages/OCR; audiobook packages/audio/subtitles; avatars; review clips; generated images                           |
+| Access     | Anonymous, owner, other account, identical-byte second owner, removed owner, stale token/alias, collections/count/search/Continue/direct asset                                 |
+| State      | Cold start; empty caches; duplicate upload; partial publication; crash/restart; S3 outage; cancellation; disk exhaustion; removal/reimport; last-reference collection          |
+| Revision   | Old active artifact preserved; source mismatch; parser upgrade; failed reference migration; optional cache loss; missing required member map/object                            |
+| Database   | Production-like PostgreSQL races/JSON constraints; Desktop SQLite migration ledger, writer boundaries, failure/reopen/idempotence                                              |
+| Client     | Web, Desktop remote and Local-Only, Mobile; native background Range requests and explicit offline downloads                                                                    |
+| Migration  | Non-empty old upload/claim/transcript/image fixtures plus the actual restored production library shape, including another account's retained learning                          |
 
 Key negative assertions:
 

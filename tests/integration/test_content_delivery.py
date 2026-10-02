@@ -80,6 +80,7 @@ SERVICE_SECRET = "synthetic-delivery-service-credential-0001"
 BACKEND_SECRET = "synthetic-backend-only-signing-key-0000001"
 SIGNED_URL = "https://provider.example.invalid/exact?signature=synthetic-private"
 B2_ORIGIN = "https://s3.us-west-004.backblazeb2.com"
+COS_ORIGIN = "https://cos.ap-chengdu.myqcloud.com"
 
 
 class DeliveryS3(MemoryS3):
@@ -174,7 +175,14 @@ async def delivery(library_database, request, tmp_path, monkeypatch):
     s3 = S3ObjectStore(
         S3StorageConfig(
             bucket="synthetic-delivery-bucket",
-            endpoint_url=B2_ORIGIN if backend == "b2" else "https://s3.example.invalid",
+            endpoint_url={
+                "b2": B2_ORIGIN,
+                "cos": COS_ORIGIN,
+                "cos-suffix": "https://cos.ap-chengdu.myqcloud.com.attacker.test",
+                "cos-internal": "https://cos-internal.ap-chengdu.myqcloud.com",
+                "cos-accelerate": "https://cos.accelerate.myqcloud.com",
+                "cos-internal-region": "https://cos.ap-chengdu-internal.myqcloud.com",
+            }.get(backend, "https://s3.example.invalid"),
             access_key_id=SecretStr("synthetic-access-key"),
             secret_access_key=SecretStr("synthetic-secret-key"),
         ),
@@ -397,6 +405,7 @@ def assert_public_projection(response, runtime, book, auth_headers):
         BACKEND_SECRET,
         SIGNED_URL,
         B2_ORIGIN,
+        COS_ORIGIN,
         "synthetic-delivery-bucket",
         "synthetic-access-key",
         "private-original-filename.pdf",
@@ -424,8 +433,21 @@ def mint_scope(runtime, resolution, **changes):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("delivery", ["local", "s3", "b2"], indirect=True)
-async def test_resolution_uses_verified_jwt_and_only_b2_covers_and_pdfs_are_edge_eligible(
+@pytest.mark.parametrize(
+    "delivery",
+    [
+        "local",
+        "s3",
+        "b2",
+        "cos",
+        "cos-suffix",
+        "cos-internal",
+        "cos-accelerate",
+        "cos-internal-region",
+    ],
+    indirect=True,
+)
+async def test_resolution_uses_verified_jwt_and_only_known_s3_profiles_are_edge_eligible(
     delivery,
 ):
     rt = delivery
@@ -437,7 +459,7 @@ async def test_resolution_uses_verified_jwt_and_only_b2_covers_and_pdfs_are_edge
     for variant in ("cover-thumb", "cover-large", "document"):
         response = await resolve(rt, book, variant, headers=headers)
         result = assert_public_projection(response, rt, book, headers)
-        if rt.backend == "b2":
+        if rt.backend in {"b2", "cos"}:
             assert result["read"]["authorization"] == "capability"
             assert result["read"]["url"] == "https://delivery.example.test/v1/read"
             claims = rt.owner.security.verify(result["read"]["capability"])
@@ -479,6 +501,7 @@ async def test_resolution_uses_verified_jwt_and_only_b2_covers_and_pdfs_are_edge
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("variant", ["cover-thumb", "document"])
+@pytest.mark.parametrize("delivery", ["b2", "cos"], indirect=True)
 async def test_authority_matches_server_http_plan_and_signs_exact_receipt_only_after_sql(
     delivery,
     variant,
@@ -809,9 +832,11 @@ async def test_pdf_inactive_unit_denies_before_conditional_or_edge_eligibility(
     [
         ("bucket", "different-private-bucket"),
         ("location", "https://s3.us-east-005.backblazeb2.com"),
+        ("location", "https://cos.ap-beijing.myqcloud.com"),
     ],
 )
-async def test_edge_requires_the_exact_configured_b2_receipt_before_even_304(
+@pytest.mark.parametrize("delivery", ["b2", "cos"], indirect=True)
+async def test_edge_requires_the_exact_configured_s3_receipt_before_even_304(
     delivery, field, value
 ):
     rt = delivery

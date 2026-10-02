@@ -103,7 +103,9 @@ from app.services.core.storage_work import drain_task
 from app.services.core.source_id import parse_strict_source_id
 
 _PRIVATE = {"Cache-Control": "private, no-store"}
-_B2_HOST = re.compile(r"s3\.[a-z0-9-]+\.backblazeb2\.com")
+_EDGE_STORAGE_HOST = re.compile(
+    r"(?:s3\.[a-z0-9-]+\.backblazeb2\.com|cos\.[a-z]{2}-[a-z]+(?:-[0-9]+)?\.myqcloud\.com)"
+)
 _MAX_COVER_BYTES = 2 * 1024 * 1024
 _MAX_EDGE_IMAGE_BYTES = 2 * 1024 * 1024
 _IMAGE_MEDIA_TYPES = {"image/jpeg", "image/png", "image/webp"}
@@ -479,7 +481,7 @@ class ContentDelivery:
             or location.path not in ("", "/")
             or location.query
             or location.fragment
-            or not _B2_HOST.fullmatch(location.hostname or "")
+            or not _EDGE_STORAGE_HOST.fullmatch(location.hostname or "")
         ):
             return False
         self.files.storage.s3.validate_location(receipt.as_s3())
