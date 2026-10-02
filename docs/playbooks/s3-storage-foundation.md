@@ -6,8 +6,11 @@ The SDK and managed-file lifecycle are implemented infrastructure. Selected
 domain intake/readers now integrate them; the implementation plan records the
 remaining cutovers and release gates. Configuring S3 alone neither migrates
 legacy files nor assigns library access. `CONTENT_ROOT` remains authoritative
-for unmigrated paths. Do not delete local originals or assume complete product
-S3 integration from these primitives alone. The explicit retained-book journal
+for unmigrated paths. Dictionary sources and compiled dictionary artifacts are
+outside this migration: retain their existing storage, mounts and configuration.
+Learning progress and other relational state remain database-owned, not S3 blobs.
+Do not delete local originals or assume complete product S3 integration from these
+primitives alone. The explicit retained-book journal
 has domain adapters for [EPUB](content-protocol-epub.md#offline-retained-epub-relocation),
 [PDF](pdf-runtime.md#offline-retained-pdf-relocation),
 [Comic](comic-content-protocol.md#offline-retained-comic-relocation), and

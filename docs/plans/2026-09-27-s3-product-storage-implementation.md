@@ -12,6 +12,8 @@ These two plans are the only feature specifications. Local experiment reports, r
 
 **Confirmed V1 scope:** managed local/S3 storage across every listed file domain, private Library Entries/global byte reuse, one member-packed canonical plus exact maps, and bounded forward-navigation-only chapter read-ahead. Optional CF delivery covers eligible S3-backed chapter cores, managed images/comic pages and PDF bytes, with independently authorized server fallback. **Audio storage/import/transcripts remain in scope, but managed audio delivery stays on the server; CF audio is deferred.** PDF block caching is a separate disabled-by-default optimization, not a prerequisite for CF PDF streaming or a completed production feature.
 
+**Production migration scope:** the owner has authorized a rehearsed, one-time move of uploaded books and related content assets to the configured S3 destination, with all account and learning state preserved. **Dictionaries are excluded:** do not upload dictionary sources/artifacts or change their existing mounts, storage, or configuration. Progress, notes, review history and other relational state remain in PostgreSQL; S3 stores managed file bytes, not a replacement learning database. No permanent legacy-serving layer is required. This authorization does not permit discarding missing content/history or reclaiming originals before recovery and read checks pass.
+
 Keep gzip level 6 initially. Up to three members/128 KiB is the starting chapter-batch qualification candidate, not a universal limit. Do not add level-9 tuning, eager-on-open warming, a second chapter-object set, an adaptive storage format, HLS or transcoding.
 
 Implement coherent slices with tests alongside completed behavior, not a rigid test-first ritual or one giant unverified rewrite. These phases are development/commit boundaries, **not independently deployable partial privacy/storage rollouts**. Run the complete matching gates over the final change range before handoff/push. Do not run a production upgrade until separately requested.
@@ -1147,8 +1149,12 @@ complete backend run finished normally: 11,097 passed, nine failed and 2,244
 skipped; it was not green. The stale scalar/discriminator fixtures and leaked
 CLI logging state now pass their 149-case grouped check. Windows sidecar repair
 was separately diagnosed with a live editor holding task files; unchanged code
-passes all five repair states outside the watched checkout. A complete final
-backend gate remains required; these scoped results do not replace it.
+passes all five repair states outside the watched checkout. The final complete
+backend gate at `f3255407b` now passes: **11,121 passed, 2,248 skipped, zero
+failures/errors**, with all 1,355 App/test source hashes unchanged. Skips remain
+explicit: PostgreSQL/configuration/interleaving, optional fixtures/dependencies,
+platform-specific and opt-in dictionary-performance cases. This is the full
+backend fast gate, not live-provider, native-client or PostgreSQL acceptance.
 
 Another 50 inventoried production inputs (602,133,466 exact bytes) were copied
 and hash-verified. Five more EPUBs and all 21 remaining PDFs have completed the
@@ -1162,8 +1168,13 @@ nor referenced by any of its 16 canonical articles, and its old asset reader als
 returns unavailable. Retained-only preparation now preserves that unavailability
 without changing canonical content or surviving aliases; fresh imports and actual
 corruption remain strict. The six-module local regression gate passes 160 cases,
-with 42 explicit opt-in PostgreSQL skips. The held EPUB cohort still requires its
-corrected rehearsal; no production data or failed journal was changed.
+with 42 explicit opt-in PostgreSQL skips. The corrected rehearsal completed ten
+more EPUBs, including the previously refused book, bringing available Reading
+qualification to 109/123. A later post-replay invariant query lost its disposable PostgreSQL
+connection (SQLSTATE 08003); that item's replay command itself succeeded, but its
+snapshot/rollback and thirteen unattempted books are not claimed complete. Inputs,
+source hashes and owned-resource cleanup passed. No production data or failed
+journal was changed.
 
 Both retained Audiobooks have now completed actual CLI dry-run/apply/exact replay/
 rollback and real-JWT loopback HTTP: all 88 frozen logical tracks through both
@@ -1416,9 +1427,9 @@ Opt-in provider checks must load `.env.s3` internally without displaying/reading
 
 Measure behavior as well as pass counts: catalog object requests, cold chapter/image transferred bytes and first usable content, next-unit latency, consumed versus unused speculative bytes, repeated-range request amplification, cache hit/eviction rates, number of parser invocations, maximum active materializations/worker count, stream memory use, cache/staging high-water bytes, and retained old-publication readability during replacement. Qualify the selected packed-member format with reproducible current-code indexed/exact-read controls on committed synthetic fixtures, then representative opt-in real fixtures and actual server-to-provider paths. Historical local measurements are context, not a required test input or release threshold. Include persistent bytes, publication object count, cold and rapid-sequential reads, and the selected forward-navigation-gated batching. Verify exact first opens/jumps and bounded unused-prefetch costs; the new format is not faster for every tested workload. ZIP member images should be compared with prepared originals/optimized variants. Include sequential/jumping/early-exit readers, cache disabled/full, large units, and concurrent foreground/background work; synthetic provider timings do not establish user capacity.
 
-## 6. Production migration runbook for the future authorized rollout
+## 6. Production migration runbook
 
-This section is planning guidance, not executable authorization. Reobserve production immediately before rollout. Historical inventory numbers and host snapshots belong in protected local/operator evidence, not this runbook.
+The owner has authorized the book/content S3 migration after rehearsal, excluding dictionaries. The steps below remain execution gates, not evidence that cutover has occurred. Reobserve production immediately before rollout. Historical inventory numbers and host snapshots belong in protected local/operator evidence, not this runbook.
 
 ### A. Baseline and rehearsal
 
