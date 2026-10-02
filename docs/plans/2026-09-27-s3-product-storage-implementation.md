@@ -1195,6 +1195,47 @@ image, review-audio and prepared-transcript tables are empty, so it cannot prove
 nonempty conversion for those domains. No production schema/runtime/file cutover
 or source reclamation has been performed.
 
+**Fresh-backup/S3 continuation:** the later verified backup contains 82 original
+persisted tables, 147,272 rows and 68 original sequences. The full 14-revision
+schema upgrade and independent restore preserve them. A verified input plan now
+covers 269 readable books: 217 EPUB-family, 46 PDF, four Comic and two Audiobook,
+plus the existing avatar. It binds 1,181 copied/prepared inputs (4,504,239,449 bytes),
+including 68 selected covers. This is an input inventory, not 269 completed S3
+migrations. Thirty-six already-failed protected AZW3 originals and their selected
+covers remain preserved, not bypassed or claimed readable; three inactive records
+still lack source inputs. Dictionaries remain explicitly excluded.
+
+All 140 missing indexed EPUB canonicals have genuine, hash-verified preparations;
+138 have exact logical-unit signatures. The remaining two have only independently
+proven selector-context changes, not new source IDs or sentence spans. Their
+one-time manifest-bound rehearsal on the configured real S3 provider now passes:
+16 objects/36,124,123 bytes, two active publications, 28 real-JWT ASGI requests,
+actual core/cover bytes, conditional/private denial, and exact-operation replay.
+All 92 active unit identities and 176 inactive historical units survive; exactly
+36 cursor locators change only their proven selector context, with no timestamp,
+href, anchor or learning-row changes. All other original rows and sequences match,
+and independent backup recovery succeeds. All 16 exact owned S3 objects and the
+disposable database were removed. Normal runtime same-version admission remains
+strict; there is no self-alias, generic remapping or compatibility switch. This
+limited real-provider gate does not establish whole-inventory or cross-client
+acceptance, and production has not been cut over.
+
+Runtime 2.1.9 adds explicit `update --keep-maintenance` and locked `resume` so
+schema deployment cannot reopen ingress in the middle of a content cutover.
+The grouped Linux lifecycle/installer contracts pass all 31 cases with unchanged
+inputs. This is fake-Docker contract coverage, not a production rollout; stopping
+background writers and proving data continuity remain operator responsibilities.
+
+The final backend fast gate at `e64314418` passes **11,147 tests**, with 2,252
+explicit skips and all 1,356 source hashes unchanged. The offline two-book
+rehearsal used a separate measured 256 MiB metadata allowance (121,803,936-byte
+peak logical charge); HTTP retains its unchanged 64 MiB total/32 MiB cache bounds.
+Earlier failed rehearsal receipts remain evidence: inactive rows were mistakenly
+counted as current units, offline snapshots were initially charged to the HTTP
+budget, and two independent-oracle assumptions incorrectly rejected unchanged
+empty units/counts. These were operator-check corrections, not relaxed runtime
+content, corruption or learning-continuity rules.
+
 **Selected standalone Reading covers:** retained EPUB/PDF inventories now accept
 an explicit fingerprinted `cover` input. Exact JPEG/PNG/WebP bytes publish once
 with `cover-source` provenance and `cover` display aliases; optional derivatives
