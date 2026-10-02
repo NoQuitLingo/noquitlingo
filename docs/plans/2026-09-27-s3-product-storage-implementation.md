@@ -18,11 +18,53 @@ Keep gzip level 6 initially. Up to three members/128 KiB is the starting chapter
 
 Implement coherent slices with tests alongside completed behavior, not a rigid test-first ritual or one giant unverified rewrite. These phases are development/commit boundaries, **not independently deployable partial privacy/storage rollouts**. Run the complete matching gates over the final change range before handoff/push. Do not run a production upgrade until separately requested.
 
+### Production storage checkpoint — 2026-10-02
+
+The authorized storage cutover is applied on Release **v0.6.32**, Runtime
+**2.1.9**, Alembic **5fb8c1d3a6e7**. Tencent COS stores the managed content;
+`CONTENT_DELIVERY_BACKEND=server` remains selected. Maintenance is off.
+
+- Migrated 269 books/private Library Entries and one avatar, with 3,177 verified
+  managed objects (5,164,082,651 bytes) in the main move. Audio stays server-served.
+  Original files and dictionaries were retained; dictionaries were not uploaded.
+- The prepared restore and actual production matched across 93 tables, 210,255
+  rows and 68 sequences. Existing account/learning state was preserved, apart
+  from the explicitly reviewed publication/index/cursor-link changes.
+- Real browser verification exposed four publications whose retained thumbnail
+  metadata lacked managed variants. An additional fresh-backup/transaction-
+  rollback rehearsal preceded their correction: eight exact retained WebP
+  variants, three distinct hashes, no re-encoding or source/unit replacement.
+  All pre-existing resource mappings were preserved, including one original cover.
+  The supplement preserved 91 guarded tables, 195,304 rows and all 68 sequences.
+- The supplement passed 32 real server requests: eight exact GET bodies, eight
+  HEADs, eight foreign-account 404s and eight conditional 304s. No advertised
+  managed thumbnail remains unmapped. Fresh strict-TLS Chromium showed 12/12
+  visible covers ready and successful EPUB, PDF Range, Comic, audiobook Range
+  and avatar reads, with no page errors, HTTP errors or mutating API requests.
+  Four request failures were counted without causal classification; this is not
+  a claim of complete client lifecycle acceptance.
+- Thirty-six protected/unreadable AZW3 sources and three inactive missing-source
+  records remain explicitly unactivated; their originals/history were not
+  discarded or silently declared migrated/readable.
+
+**Cloudflare is not enabled.** A live disposable Worker proved exact signed COS
+GET/Range/HEAD transport, but the authority hostname suffers incoming TLS resets;
+strict IP TLS works. The product Worker has not been deployed. Resolve and qualify
+that ingress without disabling TLS verification, then complete live cache,
+revocation, fallback and native/Electron acceptance separately. Server delivery
+and this completed storage move do not depend on that optional rollout.
+
+Private operator evidence and recovery inputs remain outside Git. The main
+cutover is recorded under `production-offline-copy-20261002-01`; the cover
+supplement and browser check are under `production-cover-repair-20261002-03` and
+`production-browser-server-20261002-02`, respectively. No original/provider
+reclamation was performed as part of this acceptance.
+
 ### Reconciled implementation scope
 
-The current chapter checkpoint is main `478329143` and Worker `12a55f7`. Read the
-completed-slice notes below before treating older umbrella checkboxes as missing
-code. The remaining work is:
+Read the completed-slice notes and the production checkpoint above before treating
+older umbrella checkboxes as missing code. Local/package tests are not substitutes
+for the remaining device, failure-lifecycle and optional edge acceptance:
 
 | Area                     | Implemented milestones                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                    |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -32,7 +74,7 @@ code. The remaining work is:
 | Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation   | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                               |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
 | Clients                  | Shared upload/removal and account-fenced chapter/image/PDF delivery; full client/package/build gates                                                                              | Real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement and live PDF stream termination.                                     |
-| Migration/release        | Membership/small-asset conversion; retained EPUB/PDF/Comic/Audiobook relocation and historical transcript conversion with fenced resume/rollback                                  | Latest-backup rehearsal and final cross-client/provider/release gates.                                                                                                                                     |
+| Migration/release        | Rehearsed production S3 cutover, preserved account/learning state, retained originals and repaired cover variants; see production checkpoint                                      | Remaining cross-client lifecycle and optional Cloudflare rollout; original reclamation remains separately scoped.                                                                                          |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
@@ -1518,7 +1560,7 @@ Measure behavior as well as pass counts: catalog object requests, cold chapter/i
 
 ## 6. Production migration runbook
 
-The owner has authorized the book/content S3 migration after rehearsal, excluding dictionaries. The steps below remain execution gates, not evidence that cutover has occurred. Reobserve production immediately before rollout. Historical inventory numbers and host snapshots belong in protected local/operator evidence, not this runbook.
+The owner authorized the book/content S3 migration after rehearsal, excluding dictionaries. The completed cutover is recorded in the production checkpoint above. The steps below remain reusable execution gates for another move, not permission to repeat the completed migration. Reobserve production before any further mutation; private inventories and recovery inputs remain in protected operator evidence.
 
 ### A. Baseline and rehearsal
 
