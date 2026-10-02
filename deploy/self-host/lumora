@@ -79,7 +79,8 @@ Usage: lumora <command> [options]
 Commands:
   version
   install <release-manifest.json> --env-file <path> [--image-archive <tar[.gz]>]
-  update <release-manifest.json> [--image-archive <tar[.gz]>] [--yes]
+  update <release-manifest.json> [--image-archive <tar[.gz]>] [--keep-maintenance] [--yes]
+  resume
   rollback [--dry-run] [--yes]
   backup
   restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--yes]
@@ -768,7 +769,7 @@ cmd_install() {
 }
 
 cmd_update() {
-  local manifest='' image_archive='' auto_yes=false
+  local manifest='' image_archive='' auto_yes=false keep_maintenance=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --image-archive)
@@ -777,6 +778,7 @@ cmd_update() {
         image_archive=$1
         ;;
       --yes) auto_yes=true ;;
+      --keep-maintenance) keep_maintenance=true ;;
       -*) fail "Unknown update option: $1" ;;
       *)
         [[ -z "$manifest" ]] || fail "update accepts one Release manifest."
@@ -786,7 +788,7 @@ cmd_update() {
     shift
   done
   [[ -n "$manifest" ]] || fail \
-    "Usage: lumora update <release-manifest.json> [--image-archive <tar[.gz]>] [--yes]"
+    "Usage: lumora update <release-manifest.json> [--image-archive <tar[.gz]>] [--keep-maintenance] [--yes]"
   prepare_common_tools
   ensure_runtime_postgres_identity
   local source
@@ -825,11 +827,13 @@ cmd_update() {
   local target=$INSTALLED_RELEASE
   confirm_operation "$auto_yes" "Continue with update to $target_version?"
 
+  if [[ "$keep_maintenance" == true || "$source_revision" != "$target_revision" ]]; then
+    enable_maintenance
+  fi
   if [[ "$source_revision" == "$target_revision" ]]; then
     select_target_release "$target"
   else
     echo "Safety backup directory: $(env_value "$USER_ENV" BACKUP_ROOT)"
-    enable_maintenance
     stop_writers "$source"
     create_backup "$source" "pre-update-$target_version" "$source" "$target"
     echo "Safety backup: $LAST_BACKUP"
@@ -838,9 +842,35 @@ cmd_update() {
       || fail "Alembic upgrade failed. Safety backup: $LAST_BACKUP"
   fi
   start_application_services "$target"
-  complete_health "$target"
+  if [[ "$keep_maintenance" == true ]]; then
+    health_internal "$target"
+  else
+    complete_health "$target"
+  fi
   cleanup_releases
-  echo "Updated LumoraLingo to $target_version."
+  if [[ "$keep_maintenance" == true ]]; then
+    echo "Updated LumoraLingo to $target_version; maintenance remains enabled."
+    echo "Internal health passed. Ingress verification and resume are still pending."
+    echo "After offline migration and independent data gates pass, run: lumora resume"
+  else
+    echo "Updated LumoraLingo to $target_version."
+  fi
+}
+
+cmd_resume() {
+  [[ $# -eq 0 ]] || fail "resume accepts no arguments."
+  enable_maintenance
+  prepare_common_tools
+  local release
+  release=$(current_release) || fail "No current Release is selected."
+  validate_release_path "$release"
+  verify_release_images_present "$release"
+  metadata_validate_user_env "$release" "$USER_ENV"
+  ensure_runtime_postgres_identity
+  compose_for "$release" config --quiet
+  start_application_services "$release"
+  complete_health "$release"
+  echo "Resumed LumoraLingo $(bootstrap_value "$release" RELEASE_VERSION)."
 }
 
 cmd_rollback() {
@@ -1284,7 +1314,7 @@ main() {
   shift
   case "$subcommand" in
     status|version) ;;
-    install|update|rollback|backup|restore|cleanup|compose)
+    install|update|resume|rollback|backup|restore|cleanup|compose)
       acquire_lifecycle_lock
       ;;
     reload-tls)
@@ -1296,6 +1326,7 @@ main() {
     version) cmd_version "$@" ;;
     install) cmd_install "$@" ;;
     update) cmd_update "$@" ;;
+    resume) cmd_resume "$@" ;;
     rollback) cmd_rollback "$@" ;;
     backup) cmd_backup "$@" ;;
     restore) cmd_restore "$@" ;;

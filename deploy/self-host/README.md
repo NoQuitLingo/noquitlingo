@@ -102,11 +102,44 @@ sudo lumora update ./release-manifest.json
 Use `--yes` for non-interactive automation. Update accepts only a greater
 SemVer.
 
-When Alembic revision is unchanged, `lumora` updates only App,
+By default, when Alembic revision is unchanged, `lumora` updates only App,
 dictionary-service, backup-cron, and Gateway. It does not create a deployment
 backup or restart PostgreSQL. When revision changes, it enters maintenance,
 stops writers, creates a verified backup, upgrades the database, and exits
 maintenance only after health passes.
+
+### Keep Maintenance Until An Offline Migration Is Complete
+
+Runtime 2.1.9 or newer supports holding public ingress closed during a multi-phase
+content cutover:
+
+```bash
+sudo lumora update ./release-manifest.json \
+  --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz \
+  --keep-maintenance
+sudo lumora compose stop app dictionary-service backup-cron
+# Complete the authorized offline content migration and independent data gates.
+sudo lumora resume
+```
+
+The flag enables maintenance before any Release switch, even without a schema
+change. Update still performs its normal backup/migration when required, starts
+target application services, and verifies internal health. The maintenance marker
+stays present throughout; ingress verification and resume are explicitly pending.
+Omit the flag to retain the ordinary update behavior.
+
+Maintenance blocks public traffic, **not background writers**. The operator must
+explicitly stop App writers, including any additional operator-managed writers,
+before the offline migration. Update does not perform or validate that content
+migration. Do not resume until its independent data gates pass.
+
+`lumora resume` accepts no arguments and holds the normal lifecycle lock. It enables
+maintenance before service checks, validates `current`, starts the application
+services if needed, and runs the complete health gate. Internal/startup failure
+leaves maintenance enabled; ingress/Web-root failure re-enables it. Only successful
+internal and ingress checks leave traffic open. Resume never migrates or restores
+SQL, changes `current`/`previous`, removes archives or Releases, or invokes recovery.
+It cannot repair a failed schema migration.
 
 ## Rollback, Backup, And Restore
 
@@ -389,10 +422,11 @@ quiescing. ACME challenge files and podcast cache are disposable.
 ## Failed Operations
 
 A failed same-revision update leaves the target as `current` and the old Release
-as `previous`. It does not proactively enter maintenance because no database
-mutation runs, but a failed final ingress check enables maintenance as a
-fail-closed health response. Inspect logs and use `lumora rollback` when
-returning to `previous`.
+as `previous`. Without `--keep-maintenance`, it does not proactively enter
+maintenance because no database mutation runs, but a failed final ingress check
+enables maintenance as a fail-closed health response. With `--keep-maintenance`,
+maintenance stays enabled even when internal health succeeds. Inspect logs and use
+`lumora rollback` when returning to `previous`.
 
 A failed database-changing operation leaves maintenance enabled and prints its
 verified safety backup. Inspect state before recovery:

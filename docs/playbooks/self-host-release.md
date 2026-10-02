@@ -181,10 +181,10 @@ When exact images already exist or manifest refs are pullable, omit
 `--image-archive`. `lumora` verifies image ID and platform, pulling a missing ref
 when possible.
 
-Updates accept only greater SemVer. When Alembic revision is unchanged, update
-switches the descriptor and recreates only dictionary-service, App, backup-cron,
-and Gateway. It does not enter maintenance, create a deployment backup, or touch
-PostgreSQL.
+Updates accept only greater SemVer. By default, when Alembic revision is unchanged,
+update switches the descriptor and recreates only dictionary-service, App,
+backup-cron, and Gateway. It does not enter maintenance, create a deployment
+backup, or touch PostgreSQL.
 
 When Alembic revision changes, update enters maintenance, stops writers, creates
 a verified safety backup, upgrades to the exact target revision, starts the
@@ -197,6 +197,37 @@ backward-compatible backup-manifest schema during the same update.
 PostgreSQL ref and image ID in `shared/runtime.env`, initializes PostgreSQL and
 required extensions, migrates to the exact Release revision, and selects the
 first `current` Release. An existing installation must use `update`.
+
+### Hold Ingress For An Offline Content Cutover
+
+With Runtime 2.1.9 or newer, explicitly hold maintenance across an update:
+
+```bash
+sudo lumora update ./release-manifest.json \
+  --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz \
+  --keep-maintenance
+sudo lumora compose stop app dictionary-service backup-cron
+# Perform the authorized offline migration and independent data gates.
+sudo lumora resume
+```
+
+`--keep-maintenance` enables maintenance before switching Releases, including
+same-revision updates. The normal schema-change backup/upgrade rules still apply.
+It starts the target application services and checks internal health, but keeps
+`shared/maintenance/enabled` continuously present and reports ingress verification
+and resume as pending. It does not stop writers for the subsequent content
+migration: the operator must explicitly stop App writers (including any additional
+operator-managed writers) before migrating content. Maintenance closes public
+ingress; it does not itself quiesce background writes or validate migrated data.
+
+Only after the offline migration and independent data gates pass, run `lumora
+resume` with no arguments. It holds the lifecycle lock, enables maintenance before
+service checks, validates the selected `current` Release, and starts application
+services if needed. The existing complete health gate then checks internal health,
+removes maintenance for ingress/Web-root verification, and re-enables it if that
+verification fails. Internal/startup failures leave maintenance enabled. Resume
+does not upgrade or restore SQL, switch `current`/`previous`, clean archives or
+Releases, or invoke recovery. It is not a failed-migration repair command.
 
 ## Rollback And Restore
 
@@ -255,7 +286,7 @@ are documented in `docs/playbooks/content-upload.md`.
 
 ## Health And Maintenance
 
-A successful install, update, rollback, or restore verifies:
+A successful install, ordinary update, resume, rollback, or restore verifies:
 
 - PostgreSQL, dictionary-service, App, and Gateway container health;
 - App, Gateway, and PostgreSQL container image IDs against selected metadata;
@@ -268,9 +299,12 @@ A successful install, update, rollback, or restore verifies:
 `shared/maintenance/enabled` is mounted into Gateway. Database-changing
 operations create it before stopping writers; public traffic receives HTTP 503
 with `Retry-After`. A failed database operation deliberately leaves it enabled.
-Same-revision update and rollback do not proactively enter maintenance because
-they do not mutate the database. If their final ingress or Web-root check fails,
-the health gate enables maintenance as a fail-closed response.
+Default same-revision update and rollback do not proactively enter maintenance
+because they do not mutate the database. If their final ingress or Web-root check
+fails, the health gate enables maintenance as a fail-closed response. Updates with
+`--keep-maintenance` deliberately stop after internal health; ingress and Web-root
+verification are deferred to explicit `lumora resume` after operator-owned data
+gates.
 
 Mutating lifecycle commands and `lumora compose` hold one exclusive host lock.
 A concurrent invocation cannot change lifecycle state; `lumora status` and

@@ -29,7 +29,18 @@ def _wait_until_locked(lock_path: Path) -> None:
     os.name == "nt" or shutil.which("flock") is None,
     reason="Self-host lifecycle locking runs on Linux hosts with flock.",
 )
-def test_mutating_command_refuses_when_lifecycle_lock_is_held(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ("cleanup",),
+        ("update", "release-manifest.json", "--keep-maintenance"),
+        ("resume",),
+    ],
+    ids=["cleanup", "held-update", "resume"],
+)
+def test_mutating_command_refuses_when_lifecycle_lock_is_held(
+    tmp_path: Path, arguments: tuple[str, ...]
+) -> None:
     root = tmp_path / "lumora"
     root.mkdir()
     lock_path = root / ".lifecycle.lock"
@@ -43,7 +54,7 @@ def test_mutating_command_refuses_when_lifecycle_lock_is_held(tmp_path: Path) ->
             "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
         }
         result = subprocess.run(
-            ["bash", str(LUMORA), "cleanup"],
+            ["bash", str(LUMORA), *arguments],
             env=env,
             check=False,
             capture_output=True,
@@ -52,6 +63,7 @@ def test_mutating_command_refuses_when_lifecycle_lock_is_held(tmp_path: Path) ->
 
         assert result.returncode == 1
         assert "Another lumora lifecycle command is already running" in result.stderr
+        assert not (root / "shared/maintenance/enabled").exists()
     finally:
         holder.terminate()
         holder.wait(timeout=5)
