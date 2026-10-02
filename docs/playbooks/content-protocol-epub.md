@@ -103,6 +103,13 @@ Callers should not access private EPUB internals outside the provider:
   package hydration and the existing metadata ceilings fail before publication;
   no chapter or rich document is hydrated. Fresh import and relocation share
   `prepare_epub_images`, including qualified ZIP extents and per-image fallback.
+  Relocation alone may retain a safe, genuinely absent non-cover declaration as
+  unavailable: the exact canonical declaration/blocks remain unchanged, but no
+  byte mapping or delivery hint is invented. Existing image 404s stay 404s. This
+  is allowed only when every surviving exact/OPF-relative/basename alias remains
+  identical; removing an ambiguity or shadow is a refusal, not a new fallback.
+  Missing selected covers, directories, unsafe names, CRC/header failures and
+  other archive errors still refuse. Fresh import keeps its strict image policy.
   Input fingerprints are rechecked, output is create-only, and failure removes
   only the new candidate. This worker prerequisite does not choose an account,
   update an index, erase originals or implement operator resume/rollback. The

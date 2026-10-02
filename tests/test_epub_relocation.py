@@ -562,9 +562,9 @@ def test_fingerprints_detect_late_same_size_mutation(tmp_path, monkeypatch, targ
     changed = getattr(book, target)
     mutated = None
 
-    def mutate(*args):
+    def mutate(*args, **kwargs):
         nonlocal mutated
-        result = prepare(*args)
+        result = prepare(*args, **kwargs)
         mutated = bytearray(changed.read_bytes())
         mutated[4 if target == "canonical" else -1] ^= 1
         changed.write_bytes(mutated)
@@ -616,8 +616,8 @@ def test_image_failure_removes_only_new_partial_candidate(tmp_path, monkeypatch)
     book = _retained(tmp_path, alternate_codec=True)
     prepare = relocation.prepare_epub_images
 
-    def fail_after_files(*args):
-        prepare(*args)
+    def fail_after_files(*args, **kwargs):
+        prepare(*args, **kwargs)
         raise OSError("injected owned workspace failure")
 
     monkeypatch.setattr(relocation, "prepare_epub_images", fail_after_files)

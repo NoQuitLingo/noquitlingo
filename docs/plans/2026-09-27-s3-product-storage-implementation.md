@@ -1142,11 +1142,28 @@ encoding now retires the account models before article projection. The corrected
 cohort passed CLI dry-run/apply/exact replay/rollback, sampled first/middle/last
 EPUB-unit HTTP, PDF checks, unchanged old rows/sequences and ownership cleanup.
 This is sampled HTTP coverage, not exhaustive projection or native acceptance.
-The focused fix gate passed 173 with 148 opt-in PostgreSQL skips; the broader
-backend gate timed out with observed failures and remains unresolved, not green.
-Another 50 previously inventoried production inputs (602,133,466 exact bytes)
-are now copied and hash-verified for the remaining available cohort; copying is
-not migration/read qualification.
+The focused fix gate passed 173 with 148 opt-in PostgreSQL skips. A subsequent
+complete backend run finished normally: 11,097 passed, nine failed and 2,244
+skipped; it was not green. The stale scalar/discriminator fixtures and leaked
+CLI logging state now pass their 149-case grouped check. Windows sidecar repair
+was separately diagnosed with a live editor holding task files; unchanged code
+passes all five repair states outside the watched checkout. A complete final
+backend gate remains required; these scoped results do not replace it.
+
+Another 50 inventoried production inputs (602,133,466 exact bytes) were copied
+and hash-verified. Five more EPUBs and all 21 remaining PDFs have completed the
+same CLI/read/replay/rollback checks, bringing available Reading qualification
+to 99/123. The PDF-only continuation independently reconciled prior successes
+and held the other 24 EPUBs open rather than silently skipping them. Its 84 CLI
+operations and 189 ASGI requests passed with old rows/sequences and both accounts
+preserved. One held EPUB exposed a genuinely absent historical image declaration:
+all 20 present images qualify, the missing declaration is neither a selected cover
+nor referenced by any of its 16 canonical articles, and its old asset reader also
+returns unavailable. Retained-only preparation now preserves that unavailability
+without changing canonical content or surviving aliases; fresh imports and actual
+corruption remain strict. The six-module local regression gate passes 160 cases,
+with 42 explicit opt-in PostgreSQL skips. The held EPUB cohort still requires its
+corrected rehearsal; no production data or failed journal was changed.
 
 Both retained Audiobooks have now completed actual CLI dry-run/apply/exact replay/
 rollback and real-JWT loopback HTTP: all 88 frozen logical tracks through both

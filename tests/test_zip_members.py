@@ -13,6 +13,7 @@ from app.services.content.core.zip_members import (
     ZipMemberArchive,
     ZipMemberError,
     ZipMemberLimits,
+    ZipMemberMissingError,
     iter_zip_member_bytes,
 )
 
@@ -148,9 +149,29 @@ def test_malformed_local_header_or_bytes_never_fall_back(tmp_path, corruption):
     output = tmp_path / "never"
     with (
         ZipMemberArchive(path, limits=LIMITS) as archive,
-        pytest.raises(ZipMemberError),
+        pytest.raises(ZipMemberError) as failure,
     ):
         archive.prepare("images/中文.png", fallback_path=output)
+    assert not isinstance(failure.value, ZipMemberMissingError)
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    "name,missing",
+    [("absent.png", True), ("images", False), ("../absent.png", False)],
+)
+def test_only_safe_absent_members_have_the_missing_discriminator(
+    tmp_path, name, missing
+):
+    path = tmp_path / "source.zip"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("images/", b"")
+    output = tmp_path / "unused"
+    with ZipMemberArchive(path, limits=LIMITS) as archive:
+        with pytest.raises(ZipMemberError) as failure:
+            archive.prepare(name, fallback_path=output)
+    assert isinstance(failure.value, ZipMemberMissingError) is missing
+    assert failure.value.code == "content.invalid_archive"
     assert not output.exists()
 
 

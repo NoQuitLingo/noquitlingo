@@ -160,7 +160,7 @@ def build_epub_relocation_candidate(
             render_path,
         )
         images, cover_key, cover_variants = prepare_epub_images(
-            package, render_path, output_dir
+            package, render_path, output_dir, retain_missing_images=True
         )
         resources = EpubDeliveryManifest(
             artifact_key=artifact_key,

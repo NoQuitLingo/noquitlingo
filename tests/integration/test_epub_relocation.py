@@ -49,17 +49,22 @@ from tests.integration.test_library_entries import library_database  # noqa: F40
 from tests.integration.test_managed_pdf_routes import product_app
 from tests.test_epub_artifact_access import _build
 from tests.test_epub_import_builder import image_book
+from tests.test_epub_relocation_missing_images import MISSING_PATH, with_missing_image
 
 pytestmark = pytest.mark.integration
 
 
-async def retained_book(publications, tmp_path, *, alternate_codec=False):
+async def retained_book(
+    publications, tmp_path, *, alternate_codec=False, missing_image=False
+):
     files, sessions, ids, _ = publications
     source, image = image_book(
         tmp_path / "retained.epub", alternate_codec=alternate_codec
     )
     identity = fingerprint(source)
     artifact = await files.work.run(_build, source)
+    if missing_image:
+        artifact = with_missing_image(artifact, referenced=True)
     filename = "retained-alias.epub"
     index = build_epub_artifact_index_candidate(artifact, filename=filename)
     encoded = b"".join(iter_artifact_envelope_bytes(artifact))
@@ -133,7 +138,7 @@ async def retained_book(publications, tmp_path, *, alternate_codec=False):
         # expected binding independently of the relocation candidate.
         hints = {}
         for block in bundle.blocks:
-            if block.image_path:
+            if block.image_path and block.image_path != MISSING_PATH:
                 key = hashlib.sha256(
                     f"{artifact.package.opf_dir}/{block.image_path}".encode("utf-8")
                 ).hexdigest()
@@ -227,8 +232,9 @@ async def activate_without_reindex(sessions, item_id, candidate, operation):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("alternate_codec", [False, True])
+@pytest.mark.parametrize("missing_image", [False, True])
 async def test_retained_epub_publishes_without_reindex_and_reads_without_legacy_files(
-    publications, tmp_path, monkeypatch, alternate_codec
+    publications, tmp_path, monkeypatch, alternate_codec, missing_image
 ):
     files, sessions, ids, _ = publications
     (
@@ -240,7 +246,12 @@ async def test_retained_epub_publishes_without_reindex_and_reads_without_legacy_
         image,
         expected,
         filename,
-    ) = await retained_book(publications, tmp_path, alternate_codec=alternate_codec)
+    ) = await retained_book(
+        publications,
+        tmp_path,
+        alternate_codec=alternate_codec,
+        missing_image=missing_image,
+    )
     before = await preserved_rows(sessions, ids[1])
     old_canonical = canonical.read_bytes()
     output = tmp_path / "relocation"
@@ -336,6 +347,15 @@ async def test_retained_epub_publishes_without_reindex_and_reads_without_legacy_
         assert int(head.headers["content-length"]) == len(image)
         actual = await client.get("/api/content/asset", params=query)
         assert actual.status_code == 200 and actual.content == image
+        if missing_image:
+            previous = len(reads)
+            for alias in (MISSING_PATH, "Images/absent.png", "absent.png"):
+                for method in ("GET", "HEAD"):
+                    missing = await client.request(
+                        method, "/api/content/asset", params={**query, "path": alias}
+                    )
+                    assert missing.status_code == 404
+            assert len(reads) == previous  # No fabricated mapping or provider fallback.
         foreign = await client.get(
             "/api/content/asset", params=query, headers={"x-user": "bob"}
         )

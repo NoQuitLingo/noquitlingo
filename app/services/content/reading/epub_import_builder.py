@@ -14,11 +14,16 @@ import hashlib
 import mimetypes
 from pathlib import Path
 import shutil
+from types import SimpleNamespace
 from zipfile import ZipFile
 
 from app.models.content.cover_variant_schemas import PreparedCoverVariants
 from app.services.content.core.cover_preparation import build_cover_variants
-from app.services.content.core.zip_members import ZipMemberArchive, ZipMemberLimits
+from app.services.content.core.zip_members import (
+    ZipMemberArchive,
+    ZipMemberLimits,
+    ZipMemberMissingError,
+)
 from app.services.content.reading.epub_index_builder import (
     build_epub_artifact_index_candidate,
 )
@@ -34,6 +39,7 @@ from app.services.content_providers.epub.delivery_manifest import (
     EpubImageResource,
     EpubPreparedImage,
     article_descriptor,
+    image_aliases,
     image_resource_key,
     prepared_image_name,
 )
@@ -84,15 +90,25 @@ def _write_metadata(path, payload, *, max_bytes):
 
 
 def prepare_epub_images(
-    package: EpubPackage, render_path: Path, output_dir: Path
+    package: EpubPackage,
+    render_path: Path,
+    output_dir: Path,
+    *,
+    retain_missing_images: bool = False,
 ) -> tuple[tuple[EpubImageResource, ...], str | None, PreparedCoverVariants | None]:
     """Qualify canonical package images from an exact, caller-owned render input.
 
     The caller owns a new output directory and cleanup on failure. Qualified ZIP
     members leave no extracted original; alternate codecs and cover derivatives
     use the same preparation policy for fresh imports and retained relocations.
+    Only relocation may retain an absent non-cover declaration as unavailable.
+    It remains in canonical content but gets no byte mapping or delivery hint;
+    never expose a new basename/OPF alias by removing its unavailable mapping.
     """
     images = []
+    declared = []
+    missing = False
+    cover = select_cover_resource(package)
     limits = ZipMemberLimits(
         max_entries=MAX_EPUB_ENTRY_COUNT,
         max_entry_bytes=MAX_EPUB_ENTRY_BYTES,
@@ -109,8 +125,20 @@ def prepare_epub_images(
             if not media_type.startswith("image/"):
                 continue
             key = image_resource_key(resource.normalized_path)
+            declared.append(SimpleNamespace(path=resource.normalized_path, key=key))
             image_path = output_dir / prepared_image_name(key)
-            member = archive.prepare(resource.normalized_path, fallback_path=image_path)
+            try:
+                member = archive.prepare(
+                    resource.normalized_path, fallback_path=image_path
+                )
+            except ZipMemberMissingError:
+                if not retain_missing_images or (
+                    cover is not None
+                    and cover.normalized_path == resource.normalized_path
+                ):
+                    raise
+                missing = True
+                continue
             prepared = None
             if member is None:
                 prepared_identity = fingerprint(image_path)
@@ -127,7 +155,15 @@ def prepare_epub_images(
                     prepared=prepared,
                 )
             )
-    cover = select_cover_resource(package)
+    if missing:
+        surviving = {image.key for image in images}
+        expected = {
+            alias: key
+            for alias, key in image_aliases(declared, package.opf_dir).items()
+            if key in surviving
+        }
+        if image_aliases(images, package.opf_dir) != expected:
+            raise EpubImportError("content.image_alias_changed")
     cover_key = image_resource_key(cover.normalized_path) if cover else None
     if cover_key not in {image.key for image in images}:
         cover_key = None

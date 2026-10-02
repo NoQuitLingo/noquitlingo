@@ -33,6 +33,10 @@ class ZipMemberError(ValueError):
         super().__init__(code)
 
 
+class ZipMemberMissingError(ZipMemberError):
+    """A safe exact name is absent, not corrupt or an unqualified codec."""
+
+
 @dataclass(frozen=True)
 class ZipMemberLimits:
     max_entries: int
@@ -258,7 +262,9 @@ class ZipMemberArchive:
         if self._zip is None:
             raise RuntimeError("ZIP inspection is closed")
         info = self._infos.get(_safe_name(name))
-        if info is None or info.is_dir():
+        if info is None:
+            raise ZipMemberMissingError()
+        if info.is_dir():
             raise ZipMemberError()
         return info
 
