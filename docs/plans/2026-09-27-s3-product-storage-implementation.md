@@ -439,6 +439,17 @@ state reads retaining legacy lookup history under oversized unused diagnostics.
 Account/item collisions, inactive/withdrawn owners and consumed-control growth
 remain enforced; this is not an alternate lane for oversized consumed controls.
 
+A current-backup S3 rehearsal exposed an overly conservative lexical charge on
+alias-only controls: 522,775 serialized bytes reserved 133,897,216 bytes, while the
+pure resolver peak was 1,464,687 bytes. A separate 96x decode-only control profile
+now retires the graph before study SQL and separately admits surviving IDs; the
+64 MiB reader ceiling and lexical >=256x profile are unchanged. All 217 readable
+EPUBs in that backup fit this control profile. The six-module gate passed 293
+cases (146 PostgreSQL, one intentional PostgreSQL NUL skip), and the formerly
+failing book passed 14 real-S3/JWT HTTP requests with original-row/sequence and
+independent backup-recovery checks. This closes that measured refusal, not the
+remaining arbitrary-field bounds or the complete production migration.
+
 **Bounded original-image HTTP alternative implemented:** the shared member
 response spools one exact compressed member into an admitted temporary file,
 validates it before headers and streams <=64 KiB worker reads. Whole objects

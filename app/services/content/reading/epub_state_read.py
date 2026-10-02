@@ -15,6 +15,7 @@ from app.services.content.core import (
 from app.services.content.core.reader_sql_snapshot import (
     ReaderSqlAdmissionError,
     discard_reader_failure_frames,
+    read_reader_control_rows,
     read_reader_rows,
     read_reader_transport_rows,
 )
@@ -32,6 +33,47 @@ from app.services.learning.lexical_mastery_service import (
 )
 
 _MASTERY_KEYS_PER_QUERY = 128
+
+
+def _project_lookup_ids(aliases, source_id):
+    lookup_ids = overlays.project_lookup_source_ids(aliases.decode(), source_id)
+    # IDs are used as raw SQL parameters, not learning text. Include string
+    # widening/copies, set capacity and later bind controls without encoding a
+    # second complete inventory just to measure it.
+    charge = 64 * 1024 + sum(1024 + len(value) * 8 for value in lookup_ids)
+    return lookup_ids, charge
+
+
+async def _read_lookup_ids(files, read, *, user_id, session_factory, owners):
+    statement = overlays.lookup_alias_statement(
+        read.source_id, user_id=user_id, item_id=read.indexed.managed_item_id
+    )
+    if statement is None:
+        return {read.source_id}
+    async with AsyncExitStack() as inputs:
+        aliases = lookup_ids = None
+        try:
+            async with open_async_session(session_factory) as db:
+                await recheck_managed_epub_read(db, user_id=user_id, read=read)
+                aliases = await read_reader_control_rows(
+                    db,
+                    statement,
+                    read_cache=files.read_cache,
+                    owners=inputs,
+                    json_columns=(0,),
+                )
+            lookup_ids, charge = await files.work.run(
+                _project_lookup_ids, aliases, read.source_id
+            )
+            owners.enter_context(files.read_cache.reserve(charge))
+            # Only admitted equivalent IDs survive into study SQL. The full
+            # graph and all resolver temporaries retire before its RAM owner.
+            aliases = None
+            return lookup_ids
+        except BaseException as exc:
+            aliases = lookup_ids = None
+            discard_reader_failure_frames(exc)
+            raise
 
 
 async def _read_study(files, read, statements, *, user_id, session_factory, owners):
@@ -157,18 +199,9 @@ async def read_epub_state_data(files, read, facts, *, user_id, session_factory, 
             json_columns=json_columns,
         )
 
-    alias_statement = overlays.lookup_alias_statement(
-        read.source_id, user_id=user_id, item_id=read.indexed.managed_item_id
+    lookup_ids = await _read_lookup_ids(
+        files, read, user_id=user_id, session_factory=session_factory, owners=owners
     )
-    if alias_statement is not None:
-        async with open_async_session(session_factory) as db:
-            await recheck_managed_epub_read(db, user_id=user_id, read=read)
-            aliases = await snapshot(db, alias_statement, (0,))
-        lookup_ids = await files.work.run(
-            lambda: overlays.project_lookup_source_ids(aliases.decode(), read.source_id)
-        )
-    else:
-        lookup_ids = {read.source_id}
 
     statements = overlays.study_overlay_statements(user_id, read.source_id, lookup_ids)
     overlay = await _read_study(

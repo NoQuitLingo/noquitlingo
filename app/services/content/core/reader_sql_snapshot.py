@@ -144,6 +144,42 @@ async def read_reader_rows(
     """
     if type(expansion) is not int or expansion < 256:
         raise StorageError("storage.invalid_request")
+    return await _read_reader_rows(
+        db,
+        statement,
+        read_cache=read_cache,
+        owners=owners,
+        json_columns=json_columns,
+        expansion=expansion,
+    )
+
+
+async def read_reader_control_rows(
+    db, statement, *, read_cache, owners, json_columns=()
+) -> ReaderSqlRows:
+    """Admit detached controls that are decoded, not lexically normalized.
+
+    The 96x profile covers raw driver strings/copies, JSON containers, Unicode
+    widening, temporary resolver containers and retained identifiers. It must
+    not be used for NFKC/casefold, Pydantic or content/output expansion; those
+    still require read_reader_rows' >=256x profile or separate admission.
+    Retain this charge until the decoder/resolver drains and its inputs retire;
+    separately admit any result that outlives them. Domain filters and the
+    independent data-statement count/byte fence are exactly the same.
+    """
+    return await _read_reader_rows(
+        db,
+        statement,
+        read_cache=read_cache,
+        owners=owners,
+        json_columns=json_columns,
+        expansion=96,
+    )
+
+
+async def _read_reader_rows(
+    db, statement, *, read_cache, owners, json_columns, expansion
+) -> ReaderSqlRows:
     json_columns = frozenset(json_columns)
     source, values, raw_bytes = _reader_sql_values(statement, json_columns)
     result = await db.execute(

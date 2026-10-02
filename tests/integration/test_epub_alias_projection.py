@@ -1,9 +1,12 @@
 # ruff: noqa: F811 -- shared real SQLite/PostgreSQL fixture
 """Lookup controls preserve resolution without hydrating migration diagnostics."""
 
-from contextlib import ExitStack
+import asyncio
+from contextlib import AsyncExitStack, ExitStack
 from copy import deepcopy
 import json
+import threading
+import tracemalloc
 
 from httpx import ASGITransport, AsyncClient
 import pytest
@@ -23,8 +26,10 @@ from app.services.content.core.library_entries import (
 )
 from app.services.content.core.reader_sql_snapshot import (
     ReaderSqlAdmissionError,
+    read_reader_control_rows,
     read_reader_rows,
 )
+from app.services.content.reading import epub_state_read
 from app.services.content.reading.epub_alias_projection import LookupAliasControls
 from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
@@ -305,6 +310,152 @@ async def test_real_state_retains_alias_learning_without_large_diagnostic_transp
     assert_released(book)
 
 
+def large_aliases(target):
+    # Roughly the 1,822-unit production graph that exceeded the lexical 256x
+    # reservation. These identifiers/segments do not undergo NFKC/casefold.
+    payload = aliases()
+    payload["aliases"]["old"] = {"segments": [segment(target)]}
+    payload["aliases"].update(
+        {
+            f"old-{index:04d}-" + "x" * 80: {"segments": [segment("unrelated")]}
+            for index in range(1800)
+        }
+    )
+    return payload
+
+
+@pytest.mark.asyncio
+async def test_control_profile_admits_large_graph_and_charges_decoding(alias_sql):
+    engine, sessions, table = alias_sql
+    payload = large_aliases("target")
+    # Dense empty containers and wide strings also survive SQL as malformed
+    # controls. Charge their real decode; never substitute a small valid model.
+    payload["aliases"]["malformed"] = {"segments": [[], {}, ["🙂", "\ufdfa"]] * 300}
+    expected = project_lookup_source_ids(((payload,),), "target")
+    await store(sessions, table, payload)
+    cache = StorageReadCache(total_bytes=64 * 1024**2, retained_bytes=0)
+    try:
+        with ExitStack() as owners:
+            async with sessions() as db:
+                with pytest.raises(ReaderSqlAdmissionError):
+                    await read_reader_rows(
+                        db,
+                        selection(table),
+                        read_cache=cache,
+                        owners=owners,
+                        json_columns=(0,),
+                    )
+            assert cache.used_bytes == 0
+            tracemalloc.start()
+            try:
+                async with sessions() as db:
+                    rows = await read_reader_control_rows(
+                        db,
+                        selection(table),
+                        read_cache=cache,
+                        owners=owners,
+                        json_columns=(0,),
+                    )
+                assert engine.pool.checkedout() == 0
+                assert project_lookup_source_ids(rows.decode(), "target") == expected
+                _, peak = tracemalloc.get_traced_memory()
+                assert peak < cache.used_bytes < 64 * 1024**2
+            finally:
+                tracemalloc.stop()
+        assert cache.used_bytes == 0
+    finally:
+        await cache.aclose()
+
+
+@pytest.mark.asyncio
+async def test_large_graph_retires_before_study_without_losing_alias_learning(
+    state_book, monkeypatch
+):
+    book = state_book
+    payload = large_aliases(book.source_ids[0])
+    async with book.sessions() as db:
+        item = await db.get(SourceItem, book.item_id)
+        item.detail_json = {**item.detail_json, EPUB_UNIT_ALIAS_DETAIL_KEY: payload}
+        db.add(
+            VocabLearningLog(
+                user_id="alice",
+                source_type="epub",
+                source_id="old",
+                lookup_key="historical-lookup",
+                word="retained historical word",
+            )
+        )
+        await db.commit()
+    await book.files.read_cache.aclose()
+    book.files.read_cache = StorageReadCache(total_bytes=64 * 1024**2, retained_bytes=0)
+    original = epub_state_read._read_study
+
+    async def checked_study(*args, **kwargs):
+        # Only equivalent IDs, not the 50+ MiB graph reservation, survive.
+        assert 0 < book.files.read_cache.used_bytes < 1024**2
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(epub_state_read, "_read_study", checked_study)
+    async with AsyncClient(
+        transport=ASGITransport(app=product_app(None, book.files, book.sessions)),
+        base_url="http://test",
+    ) as client:
+        result = await client.get(
+            "/api/content/reading/state", params={"source_id": book.source_ids[0]}
+        )
+        assert result.status_code == 200, result.text
+        assert "retained historical word" in result.json()["study_highlights"]
+        assert result.json()["reader_bootstrap"]["lookup"]["count"] == 3
+    assert book.files.read_cache.used_bytes == 0
+    assert_released(book)
+
+
+@pytest.mark.asyncio
+async def test_alias_decoder_cancellation_drains_before_releasing_charge(
+    state_book, monkeypatch
+):
+    book = state_book
+    started, release = threading.Event(), threading.Event()
+    original = epub_state_read._project_lookup_ids
+
+    def blocked(*args):
+        assert book.sessions.kw["bind"].pool.checkedout() == 0
+        started.set()
+        assert release.wait(15)
+        return original(*args)
+
+    monkeypatch.setattr(epub_state_read, "_project_lookup_ids", blocked)
+
+    async def read_ids():
+        async with AsyncExitStack() as owners:
+            await epub_state_read._read_lookup_ids(
+                book.files,
+                book.read,
+                user_id="alice",
+                session_factory=book.sessions,
+                owners=owners,
+            )
+
+    task = asyncio.create_task(read_ids())
+    try:
+        assert await asyncio.to_thread(started.wait, 15)
+        task.cancel()
+        await asyncio.sleep(0)
+        task.cancel()
+        assert not task.done()
+        assert book.files.read_cache.used_bytes > 0
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        release.set()
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    assert book.files.read_cache.used_bytes == 0
+    assert_released(book)
+
+
 @pytest.mark.asyncio
 async def test_exact_indexed_owner_rejects_colliding_foreign_and_inactive_aliases(
     library_database,
@@ -384,7 +535,10 @@ async def test_exact_indexed_owner_rejects_colliding_foreign_and_inactive_aliase
 
 
 @pytest.mark.asyncio
-async def test_consumed_control_growth_still_fails_guard_and_releases_cursor(alias_sql):
+@pytest.mark.parametrize("reader", [read_reader_rows, read_reader_control_rows])
+async def test_consumed_control_growth_still_fails_guard_and_releases_cursor(
+    alias_sql, reader
+):
     engine, sessions, table = alias_sql
     payload = aliases()
     await store(sessions, table, payload)
@@ -403,7 +557,7 @@ async def test_consumed_control_growth_still_fails_guard_and_releases_cursor(ali
     try:
         with ExitStack() as owners:
             with pytest.raises(StorageError) as caught:
-                await read_reader_rows(
+                await reader(
                     observed,
                     selection(table),
                     read_cache=cache,

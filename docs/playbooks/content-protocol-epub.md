@@ -416,8 +416,13 @@ item's alias history. `epub_alias_projection.py` projects only the existing
 resolver's version, unmapped IDs, defaults and ordered segment controls inside
 SQLite/PostgreSQL. Unused locator and diagnostic text never crosses the driver
 or account byte gate. JSON types, multi-hop/proportional mapping, segment ties
-and cycle behavior stay with the existing resolver. Actual consumed controls
-still require admission; this is not arbitrary-size alias/output streaming.
+and cycle behavior stay with the existing resolver. Detached alias controls use
+`read_reader_control_rows`' 96x JSON/resolver charge, not the lexical 256x
+NFKC/Pydantic profile. The resolver drains and drops the graph before study reads;
+only separately admitted equivalent IDs survive as SQL parameters. Never use the
+control profile for learning-text normalization or model/output expansion. Actual
+consumed controls still require admission; this is not arbitrary-size alias/output
+streaming.
 The response bypasses the legacy overlay
 cache, preserves indexed neighbor titles and exact resume totals, rechecks the
 unit/publication again before headers, and owns all account reservations through
