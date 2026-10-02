@@ -12,7 +12,7 @@ import hashlib
 import json
 import re
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 
 from app.core.datetime_utils import utc_now
 from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
@@ -224,6 +224,11 @@ async def load_rebuild_input(db, claim):
         "comic": ("source",),
         "audiobook": ("source", "audio", "subtitle", "cover", "resource_manifest"),
     }[kind]
+    input_clause = Resource.role.in_(roles)
+    if kind in {"epub", "pdf"}:
+        input_clause = input_clause | and_(
+            Resource.role == "cover", Resource.resource_key == "cover-source"
+        )
     # Accepted Audiobook caps: 2,048 audio + their source aliases, 4,096
     # subtitles, cover, retained metadata and directory (8,195 rows). Select
     # one sentinel beyond that, never narrow the supported package profile.
@@ -234,7 +239,7 @@ async def load_rebuild_input(db, claim):
             .join(ManagedObject, ManagedObject.id == Resource.object_id)
             .where(
                 Resource.publication_id == claim.candidate.publication_id,
-                Resource.role.in_(roles),
+                input_clause,
                 ManagedObject.state == "ready",
             )
             .order_by(Resource.resource_key)

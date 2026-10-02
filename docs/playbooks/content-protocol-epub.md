@@ -120,8 +120,9 @@ Callers should not access private EPUB internals outside the provider:
   journal's fingerprint to the explicit account, original/render/canonical bytes,
   current SQL rows and configured storage target. It never scans, reparses,
   reconverts, rewrites index/learning rows or removes original files. The same
-  journal also accepts exact original-only PDF inputs and reviewed Comic page
-  maps; Audiobook remains rejected, not silently skipped. See the procedure below.
+  journal also accepts exact PDF inputs and reviewed Comic/Audiobook maps.
+  An explicit Reading `cover` input preserves a selected standalone cover.
+  See the procedure below.
 - `reading/epub_import_builder.py` builds a targeted candidate from one accepted
   render input, not a provider/discovery cache. The canonical parser runs once;
   fresh-worker IPC returns only artifact identity/count. Chapter/rich bodies stay
@@ -132,7 +133,12 @@ Callers should not access private EPUB internals outside the provider:
 - `epub_import_publication.py` verifies metadata binding and publishes the exact
   source/render/packed/map/resource set through `ManagedFiles`. Original and
   converted representations remain separate when their bytes differ; an EPUB
-  source/render alias shares one object. The original cover aliases its image.
+  source/render alias shares one object. By default the original cover aliases
+  its embedded image. An explicitly selected standalone JPEG/PNG/WebP instead
+  publishes its exact bytes once, with `cover-source` provenance and `cover`
+  display aliases; it never changes in-book image mappings. The selected input
+  is fingerprint-bound, validated and capped at 16 MiB before publication.
+  Receipt-only rebuilds preserve it without filesystem discovery.
   `content/core/cover_preparation.py` also prepares small `cover-thumb` and
   `cover-large` WebP variants in the admitted import worker. Their strict recipe,
   dimensions and digests live in the resource manifest; complete receipts precede
@@ -550,8 +556,12 @@ Prepare an explicit JSON manifest; paths are relative to the approved source
 root and may not traverse links. `item_id` is the existing numeric SourceItem
 primary key, not an artifact key. `owner_id` must name an active account; it has
 no default. EPUB requires the exact retained canonical and converted render.
-The same inventory can include PDF entries with only `kind`, `item_id`, and
-`original`; see [PDF relocation](pdf-runtime.md#offline-retained-pdf-relocation).
+The same inventory can include PDF entries with `kind`, `item_id`, and `original`;
+see [PDF relocation](pdf-runtime.md#offline-retained-pdf-relocation). EPUB and PDF
+may also specify `cover`, relative to the same approved root, to preserve the
+selected standalone cover rather than substituting an embedded or rendered one.
+Its exact original and optional derivatives join the same publication; missing
+derivatives reuse the original aliases without duplicating bytes.
 Do not add EPUB-only `render`/`canonical` inputs to PDF or Comic entries. Comic
 requires its original and an explicit `page_map`; see
 [retained Comic relocation](comic-content-protocol.md#offline-retained-comic-relocation).

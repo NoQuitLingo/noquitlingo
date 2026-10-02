@@ -157,7 +157,9 @@ def _convert(original, render, *, format_name, binary, timeout):
         raise ReadingPreparationError("content_upload.index_failed", retryable=True)
 
 
-def _build_epub(original, render, output, *, source, convert, binary, timeout):
+def _build_epub(
+    original, render, output, *, source, convert, binary, timeout, cover_path=None
+):
     if convert:
         _convert(
             original,
@@ -172,6 +174,7 @@ def _build_epub(original, render, output, *, source, convert, binary, timeout):
         filename=source.filename,
         source_item_id=source.epub_item_key,
         include_migration_texts=source.include_migration_texts,
+        cover_path=cover_path,
     )
 
 
@@ -371,7 +374,14 @@ async def prepare_managed_rebuild(
         # Even converter upgrades require a complete retained publication. A
         # parser-only rebuild never substitutes source or reruns the converter.
         render = _whole(resources, "render", "render_input")
+    cover = (
+        _whole(resources, "cover-source", "cover")
+        if "cover-source" in resources and source.kind in {"epub", "pdf"}
+        else None
+    )
     needed = {original.resource.object_id: original.object_size}
+    if cover is not None:
+        needed[cover.resource.object_id] = cover.object_size
     if render is not None and not convert:
         needed[render.resource.object_id] = render.object_size
     overhead = (
@@ -388,6 +398,11 @@ async def prepare_managed_rebuild(
             files, original, workspace.root / input_name, staged
         )
         output = workspace.root / "candidate"
+        cover_path = (
+            await _stage(files, cover, workspace.root / "cover-source.bin", staged)
+            if cover is not None
+            else None
+        )
         if source.kind == "epub":
             render_path = (
                 workspace.root / "render.epub"
@@ -405,6 +420,7 @@ async def prepare_managed_rebuild(
                 convert=convert,
                 binary=config.EBOOK_CONVERT_BINARY,
                 timeout=config.EBOOK_CONVERT_TIMEOUT_SECONDS,
+                cover_path=cover_path,
             )
         elif source.kind == "pdf":
             build = partial(
@@ -414,6 +430,7 @@ async def prepare_managed_rebuild(
                 item_id=source.item_key,
                 filename=source.filename,
                 title=source.title,
+                cover_path=cover_path,
             )
         else:
             limits = {

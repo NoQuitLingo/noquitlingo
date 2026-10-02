@@ -9,12 +9,18 @@ failures still fail the candidate rather than activating dangling cover aliases.
 from contextlib import ExitStack
 import hashlib
 from io import BytesIO
+import os
 from pathlib import Path
+import stat
+import warnings
 
 from app.models.content.cover_variant_schemas import (
+    COVER_SOURCE_MAX_BYTES,
+    COVER_SOURCE_NAME,
     COVER_VARIANT_MAX_BYTES,
     COVER_VARIANT_SIZES,
     PreparedCoverImage,
+    PreparedCoverSource,
     PreparedCoverVariants,
 )
 from app.models.content.content_publication_schemas import (
@@ -23,6 +29,138 @@ from app.models.content.content_publication_schemas import (
 )
 
 _MAX_DECODED_PIXELS = 40_000_000
+
+
+class CoverSourceError(ValueError):
+    code = "content.invalid_cover"
+
+    def __init__(self):
+        super().__init__(self.code)
+
+
+def _source_identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns)
+
+
+def prepare_cover_source(
+    source_path: Path, output_dir: Path
+) -> tuple[PreparedCoverSource, PreparedCoverVariants | None]:
+    """Preserve an exact standalone original in a caller-admitted workspace.
+
+    No mutable input is reopened for image validation or derivative generation.
+    Source and destination directories must remain caller-controlled throughout.
+    """
+    from PIL import Image
+
+    destination = output_dir / COVER_SOURCE_NAME
+    owned = []
+    try:
+        before = source_path.lstat()
+        if not stat.S_ISREG(before.st_mode) or not (
+            0 < before.st_size <= COVER_SOURCE_MAX_BYTES
+        ):
+            raise CoverSourceError()
+        # Refuse the complete output set before creating anything, including links.
+        for name in (COVER_SOURCE_NAME, "cover-thumb.webp", "cover-large.webp"):
+            path = output_dir / name
+            if path.exists() or path.is_symlink():
+                raise CoverSourceError()
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        with os.fdopen(os.open(source_path, flags), "rb") as original:
+            opened = os.fstat(original.fileno())
+            if _source_identity(opened) != _source_identity(before):
+                raise CoverSourceError()
+            digest = hashlib.sha256()
+            measured = 0
+            with destination.open("xb") as output:
+                owned.append(destination)
+                while chunk := original.read(64 * 1024):
+                    measured += len(chunk)
+                    if measured > COVER_SOURCE_MAX_BYTES:
+                        raise CoverSourceError()
+                    digest.update(chunk)
+                    output.write(chunk)
+            after = os.fstat(original.fileno())
+            if (
+                measured != before.st_size
+                or _source_identity(after) != _source_identity(opened)
+                or after.st_ctime_ns != opened.st_ctime_ns
+            ):
+                raise CoverSourceError()
+        # Compare ctime only within the same stat API (Windows path/fd differ).
+        current = source_path.lstat()
+        if (
+            _source_identity(current) != _source_identity(before)
+            or current.st_ctime_ns != before.st_ctime_ns
+        ):
+            raise CoverSourceError()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(destination) as image:
+                media_type = {
+                    "JPEG": "image/jpeg",
+                    "PNG": "image/png",
+                    "WEBP": "image/webp",
+                }.get(image.format)
+                if media_type is None:
+                    raise CoverSourceError()
+                image.verify()
+            # verify() alone does not detect truncated JPEG pixel data.
+            with Image.open(destination) as image:
+                image.load()
+        source = PreparedCoverSource(
+            sha256=digest.hexdigest(), size_bytes=measured, media_type=media_type
+        )
+        variants = build_cover_variants(destination, output_dir)
+        if variants is not None:
+            owned.extend(output_dir / f"{key}.webp" for key, _ in variants.images())
+        current = source_path.lstat()
+        if (
+            _source_identity(current) != _source_identity(before)
+            or current.st_ctime_ns != before.st_ctime_ns
+        ):
+            raise CoverSourceError()
+        return source, variants
+    except BaseException as exc:
+        for path in owned:
+            path.unlink(missing_ok=True)
+        if isinstance(
+            exc,
+            (
+                OSError,
+                ValueError,
+                SyntaxError,
+                MemoryError,
+                Image.DecompressionBombError,
+                Image.DecompressionBombWarning,
+            ),
+        ):
+            raise CoverSourceError() from None
+        raise
+
+
+async def publish_cover_source(
+    publish, output_dir: Path, source: PreparedCoverSource
+) -> tuple[ContentResourceSpec, ContentResourceSpec]:
+    """Publish one immutable original with preservation and display aliases."""
+    object_id = await publish(
+        "cover-source",
+        output_dir / COVER_SOURCE_NAME,
+        source.media_type,
+        source.sha256,
+        source.size_bytes,
+    )
+    return tuple(
+        ContentResourceSpec(
+            key=key,
+            role="cover",
+            object_id=object_id,
+            media_type=source.media_type,
+            delivery=WholeObjectDelivery(),
+        )
+        for key in ("cover-source", "cover")
+    )
 
 
 def build_cover_variants(source, output_dir: Path) -> PreparedCoverVariants | None:

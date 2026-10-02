@@ -248,7 +248,10 @@ identity/count/digest summary.
 Managed publication retains one source PDF, its directory and optional small
 `cover-thumb`/`cover-large` WebP derivatives—not a raster for every page. The
 native import worker rasterizes page zero at bounded cover dimensions before
-pixel allocation. The common cover recipe records dimensions/digests; all
+pixel allocation, unless an explicitly selected standalone cover is provided.
+That cover's exact bytes are published once with `cover-source` and `cover`
+aliases and remain the input to receipt-only rebuilds. The common cover recipe
+records dimensions/digests; all
 prepared cover receipts precede shelf activation. An unavailable raster can omit
 optional covers, but disk/publication failures cannot activate dangling aliases.
 Receipts must match preparation; no snapshot/cache directory is a readiness
@@ -279,7 +282,8 @@ existing bundle and asset endpoints, not a second public API:
 - Existing `local-book` cover aliases use freshly admitted small cover objects.
   Their HEAD/304 reads no provider body; GET requires no PDF materialization,
   rasterization or local cover-cache file. The `cover` alias shares the large
-  derivative, without another physical copy.
+  derivative by default, or the exact selected standalone original, without
+  another physical copy.
 - Missing publication/runtime/receipt never falls back to a mutable file or
   another revision. Legacy paths retain their old source verification.
 
@@ -305,7 +309,9 @@ its version-1 inventory:
 Use the same explicit account, approved source root, stopped-App assertion,
 private dry-run journal, fingerprint, resume and rollback commands as
 [retained EPUB relocation](content-protocol-epub.md#offline-retained-epub-relocation).
-The original is the only PDF input; EPUB render/canonical paths are invalid here.
+The only required PDF input is `original`; an optional `cover` preserves the
+selected standalone JPEG/PNG/WebP (up to 16 MiB). Both inputs are fingerprint-bound.
+EPUB render/canonical paths are invalid here.
 The preflight requires an already indexed exact revision and a matching single
 page unit. In the admitted native worker, PDFium inspects the selected original,
 checks its page count against that existing unit and prepares the bounded

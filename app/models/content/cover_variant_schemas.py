@@ -7,9 +7,20 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.content.content_publication_schemas import SHA256
 
+COVER_SOURCE_NAME = "cover-source.bin"
+COVER_SOURCE_MAX_BYTES = 16 * 1024 * 1024
+
 COVER_VARIANT_RECIPE = 1
 COVER_VARIANT_MAX_BYTES = 2 * 1024 * 1024
 COVER_VARIANT_SIZES = {"cover-thumb": (320, 480), "cover-large": (768, 1152)}
+
+
+class PreparedCoverSource(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    sha256: SHA256
+    size_bytes: int = Field(gt=0, le=COVER_SOURCE_MAX_BYTES)
+    media_type: Literal["image/jpeg", "image/png", "image/webp"]
 
 
 class PreparedCoverImage(BaseModel):

@@ -18,7 +18,10 @@ from types import SimpleNamespace
 from zipfile import ZipFile
 
 from app.models.content.cover_variant_schemas import PreparedCoverVariants
-from app.services.content.core.cover_preparation import build_cover_variants
+from app.services.content.core.cover_preparation import (
+    build_cover_variants,
+    prepare_cover_source,
+)
 from app.services.content.core.zip_members import (
     ZipMemberArchive,
     ZipMemberLimits,
@@ -54,7 +57,7 @@ from app.services.content_providers.epub.types import EpubPackage
 from app.services.core.managed_storage import fingerprint
 
 # Bump for changed managed resource/packing recipes, independently of parser IDs.
-EPUB_IMPORT_BUILD_VERSION = 1
+EPUB_IMPORT_BUILD_VERSION = 2
 PACK_NAME = "canonical.json.gz"
 MAP_NAME = "canonical.map.json"
 RESOURCE_NAME = "resources.json"
@@ -95,6 +98,7 @@ def prepare_epub_images(
     output_dir: Path,
     *,
     retain_missing_images: bool = False,
+    prepare_embedded_cover: bool = True,
 ) -> tuple[tuple[EpubImageResource, ...], str | None, PreparedCoverVariants | None]:
     """Qualify canonical package images from an exact, caller-owned render input.
 
@@ -168,7 +172,7 @@ def prepare_epub_images(
     if cover_key not in {image.key for image in images}:
         cover_key = None
     cover_variants = None
-    if cover_key is not None:
+    if cover_key is not None and prepare_embedded_cover:
         with ZipFile(render_path) as archive:
             with archive.open(cover.normalized_path) as image:
                 cover_variants = build_cover_variants(image, output_dir)
@@ -182,6 +186,7 @@ def build_epub_import_candidate(
     filename: str,
     source_item_id: str | None = None,
     include_migration_texts: bool = False,
+    cover_path: Path | None = None,
 ) -> EpubImportSummary:
     """Parse once, pack once, qualify every image, then write complete metadata.
 
@@ -217,8 +222,14 @@ def build_epub_import_candidate(
             map_path=output_dir / MAP_NAME,
         )
         images, cover_key, cover_variants = prepare_epub_images(
-            package, render_path, output_dir
+            package,
+            render_path,
+            output_dir,
+            prepare_embedded_cover=cover_path is None,
         )
+        source_cover = None
+        if cover_path is not None:
+            source_cover, cover_variants = prepare_cover_source(cover_path, output_dir)
         resources = EpubDeliveryManifest(
             artifact_key=artifact.artifact_key,
             source_item_id=artifact.source_item_id,
@@ -232,6 +243,7 @@ def build_epub_import_candidate(
             images=tuple(images),
             cover_key=cover_key,
             cover_variants=cover_variants,
+            source_cover=source_cover,
         )
         resources_sha256 = _write_metadata(
             output_dir / RESOURCE_NAME,

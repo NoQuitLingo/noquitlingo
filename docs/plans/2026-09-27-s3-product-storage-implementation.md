@@ -1195,6 +1195,28 @@ image, review-audio and prepared-transcript tables are empty, so it cannot prove
 nonempty conversion for those domains. No production schema/runtime/file cutover
 or source reclamation has been performed.
 
+**Selected standalone Reading covers:** retained EPUB/PDF inventories now accept
+an explicit fingerprinted `cover` input. Exact JPEG/PNG/WebP bytes publish once
+with `cover-source` provenance and `cover` display aliases; optional derivatives
+are separate resources. Receipt-only rebuilds retain that selected original
+rather than replacing it with an embedded image or PDF page raster. The grouped
+Windows check passed 306 cases with 160 explicit opt-in PostgreSQL skips. The
+five-module Linux matrix passed 215 cases, including 92 real-PostgreSQL cases,
+with no skips; the new exact-byte migration/read/rebuild/rollback checks passed
+all eight local/deterministic-S3 cases. This closes the implementation gap, not
+the production sidecar inventory or live cutover.
+
+**Fresh all-file rehearsal:** a newer verified backup preserves 82 tables,
+147,272 rows and all original sequences through the full schema interval and
+recovery. A real configured-S3 retained-EPUB apply/replay/read/rollback rehearsal
+also passed with actual account JWTs, source inputs unavailable during reads,
+and exact cleanup of its four owned objects. This is product-route ASGI evidence,
+not browser/native or Cloudflare acceptance. Of 63 genuinely rebuilt missing
+canonicals, 61 have exact persisted unit identities; two retain sentence/span
+counts but differ in fragment selectors and remain unqualified. A new hash alone
+is not permission to rewrite learning identities. Production schema/runtime and
+files remain unchanged; dictionary resources remain excluded.
+
 **Exact retained-EPUB preparation prerequisite:** `reading/epub_relocation.py`
 reuses the existing candidate/publisher formats. It verifies and repacks the exact
 retained canonical envelope, including rich documents and old build/schema/unit

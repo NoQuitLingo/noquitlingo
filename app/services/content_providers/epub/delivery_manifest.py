@@ -12,7 +12,10 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.content.content_publication_schemas import SHA256, ZipMemberDelivery
-from app.models.content.cover_variant_schemas import PreparedCoverVariants
+from app.models.content.cover_variant_schemas import (
+    PreparedCoverSource,
+    PreparedCoverVariants,
+)
 from app.models.content.epub_core_context_schemas import (
     ARTICLE_DESCRIPTOR_FIELDS as ARTICLE_DESCRIPTOR_FIELDS,
     validate_article_descriptors,
@@ -102,6 +105,7 @@ class EpubDeliveryManifest(BaseModel):
     images: tuple[EpubImageResource, ...] = Field(max_length=10000)
     cover_key: str | None = None
     cover_variants: PreparedCoverVariants | None = None
+    source_cover: PreparedCoverSource | None = None
 
     @field_validator("opf_dir")
     @classmethod

@@ -13,6 +13,7 @@ import shutil
 
 from app.models.content.content_publication_schemas import GzipMemberDelivery
 from app.services.content.core.managed_resource_read import _Decoder
+from app.services.content.core.cover_preparation import prepare_cover_source
 from app.services.content.reading.epub_import_builder import (
     EpubImportError,
     EpubImportSummary,
@@ -80,6 +81,7 @@ def build_epub_relocation_candidate(
     entries: tuple[dict, ...],
     parse_quality_status: str | None,
     parse_report: dict,
+    cover_path: Path | None = None,
 ) -> EpubImportSummary:
     """Repack retained content, preserving approved detached SQL entries exactly.
 
@@ -160,8 +162,15 @@ def build_epub_relocation_candidate(
             render_path,
         )
         images, cover_key, cover_variants = prepare_epub_images(
-            package, render_path, output_dir, retain_missing_images=True
+            package,
+            render_path,
+            output_dir,
+            retain_missing_images=True,
+            prepare_embedded_cover=cover_path is None,
         )
+        source_cover = None
+        if cover_path is not None:
+            source_cover, cover_variants = prepare_cover_source(cover_path, output_dir)
         resources = EpubDeliveryManifest(
             artifact_key=artifact_key,
             source_item_id=packed.source_item_id,
@@ -170,6 +179,7 @@ def build_epub_relocation_candidate(
             images=images,
             cover_key=cover_key,
             cover_variants=cover_variants,
+            source_cover=source_cover,
         )
         resources_sha256 = _write_metadata(
             output_dir / RESOURCE_NAME,

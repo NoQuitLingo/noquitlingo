@@ -19,6 +19,8 @@ from app.core.datetime_utils import utc_now
 from app.models.content.cover_variant_schemas import COVER_VARIANT_RECIPE
 from app.services.content.core.cover_preparation import (
     build_cover_variants,
+    prepare_cover_source,
+    publish_cover_source,
     publish_cover_variants,
 )
 from app.services.content.core.cover_resource_service import (
@@ -48,7 +50,7 @@ from app.services.core.managed_storage import fingerprint
 PDF_MANIFEST_NAME = "resources.json"
 PDF_MANIFEST_MAX_BYTES = 8 * 1024 * 1024
 # Bump for changes to directory/attestation semantics; source identity is separate.
-PDF_IMPORT_BUILD_VERSION = 2
+PDF_IMPORT_BUILD_VERSION = 3
 
 
 class PdfImportError(ValueError):
@@ -73,7 +75,13 @@ class PublishedPdfCandidate:
 
 
 def build_pdf_import_candidate(
-    source: Path, output_dir: Path, *, item_id: str, filename: str, title: str
+    source: Path,
+    output_dir: Path,
+    *,
+    item_id: str,
+    filename: str,
+    title: str,
+    cover_path: Path | None = None,
 ) -> PdfImportSummary:
     """Inspect one received/validated PDF without a second local snapshot copy."""
     source, output_dir = source.resolve(), output_dir.resolve()
@@ -97,21 +105,28 @@ def build_pdf_import_candidate(
         # Raster presentation is optional; unavailable cover pixels must not
         # reject an otherwise valid document. Writing prepared files is outside
         # this fallback: disk/publication failures cannot leave dangling aliases.
-        try:
-            cover_bytes = provider.render_input_cover(source)
-        except Exception:
-            cover_bytes = None
         covers = None
-        if cover_bytes is not None:
-            with BytesIO(cover_bytes) as image:
-                covers = build_cover_variants(image, output_dir)
-            del cover_bytes
+        source_cover = None
+        if cover_path is not None:
+            source_cover, covers = prepare_cover_source(cover_path, output_dir)
+        else:
+            try:
+                cover_bytes = provider.render_input_cover(source)
+            except Exception:
+                cover_bytes = None
+            if cover_bytes is not None:
+                with BytesIO(cover_bytes) as image:
+                    covers = build_cover_variants(image, output_dir)
+                del cover_bytes
         build_fingerprint = hashlib.sha256(
             canonical_json_bytes(
                 {
                     "source": identity.sha256,
                     "import_version": PDF_IMPORT_BUILD_VERSION,
                     "cover_recipe": COVER_VARIANT_RECIPE,
+                    "source_cover": source_cover.model_dump(mode="json")
+                    if source_cover is not None
+                    else None,
                     "unit_model_version": PDF_UNIT_MODEL_VERSION,
                 }
             )
@@ -123,6 +138,7 @@ def build_pdf_import_candidate(
             metadata=metadata,
             pdf_load_policy=policy,
             cover_variants=covers,
+            source_cover=source_cover,
         )
         encoded = canonical_json_bytes(manifest.model_dump(mode="json"))
         if len(encoded) > PDF_MANIFEST_MAX_BYTES:
@@ -194,7 +210,17 @@ async def publish_pdf_candidate(
         covers = await publish_cover_variants(
             publish, output_dir, manifest.cover_variants
         )
-        if covers:
+        if manifest.source_cover is not None:
+            source_covers = await publish_cover_source(
+                publish, output_dir, manifest.source_cover
+            )
+            if not covers:
+                covers = tuple(
+                    source_covers[-1].model_copy(update={"key": key})
+                    for key in ("cover-thumb", "cover-large")
+                )
+            covers += source_covers
+        elif covers:
             covers += (covers[-1].model_copy(update={"key": "cover"}),)
         spec = ContentPublicationSpec(
             kind="pdf",
@@ -292,6 +318,7 @@ async def activate_managed_pdf_index(
     item.cover_url = None
     if manifest.cover_variants is not None:
         detail["cover"] = manifest.cover_variants.shelf_metadata()
+    if manifest.cover_variants is not None or manifest.source_cover is not None:
         item.cover_url = build_local_book_cover_asset_url(item.item_id)
     detail.update(
         {

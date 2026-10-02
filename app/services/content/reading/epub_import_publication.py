@@ -23,7 +23,10 @@ from app.models.content.content_publication_schemas import (
     WholeObjectDelivery,
 )
 from app.models.content.cover_variant_schemas import PreparedCoverVariants
-from app.services.content.core.cover_preparation import publish_cover_variants
+from app.services.content.core.cover_preparation import (
+    publish_cover_source,
+    publish_cover_variants,
+)
 from app.services.content.core.file_preparation import prepare_content_files
 from app.services.content.reading.epub_import_builder import (
     EpubImportError,
@@ -267,7 +270,7 @@ async def publish_epub_candidate(
                 delivery=image.member or WholeObjectDelivery(),
             )
             resources.append(resource)
-            if image.key == context.cover_key:
+            if image.key == context.cover_key and context.source_cover is None:
                 resources.append(
                     resource.model_copy(update={"key": "cover", "role": "cover"})
                 )
@@ -281,6 +284,16 @@ async def publish_epub_candidate(
         resources.extend(
             await publish_cover_variants(publish, output_dir, context.cover_variants)
         )
+        if context.source_cover is not None:
+            source_covers = await publish_cover_source(
+                publish, output_dir, context.source_cover
+            )
+            resources.extend(source_covers)
+            if context.cover_variants is None:
+                resources.extend(
+                    source_covers[-1].model_copy(update={"key": key})
+                    for key in ("cover-thumb", "cover-large")
+                )
         spec = ContentPublicationSpec(
             kind="epub",
             revision=index.artifact_key,
@@ -298,5 +311,8 @@ async def publish_epub_candidate(
             ),
         )
         yield PublishedEpubCandidate(
-            index, spec, context.cover_variants, context.cover_key is not None
+            index,
+            spec,
+            context.cover_variants,
+            context.cover_key is not None or context.source_cover is not None,
         )

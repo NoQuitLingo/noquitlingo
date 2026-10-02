@@ -39,6 +39,7 @@ from app.models.content.content_publication_orm import (
     ContentPublicationUnit,
 )
 from app.models.content.content_publication_schemas import ContentPublicationSpec
+from app.models.content.cover_variant_schemas import COVER_SOURCE_MAX_BYTES
 from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.managed_storage_orm import ManagedObject, ManagedObjectPublication
 from app.services.content.audiobook.audiobook_import import (
@@ -119,9 +120,12 @@ class RetainedBook(BaseModel):
     canonical: str | None = Field(default=None, min_length=1, max_length=4096)
     page_map: str | None = Field(default=None, min_length=1, max_length=4096)
     audio_map: str | None = Field(default=None, min_length=1, max_length=4096)
+    cover: str | None = Field(default=None, min_length=1, max_length=4096)
 
     @model_validator(mode="after")
     def inputs(self) -> Self:
+        if self.cover is not None and self.kind not in {"epub", "pdf"}:
+            raise ValueError("only Reading supports a standalone cover")
         if self.kind == "audiobook":
             if self.audio_map is None or any(
                 value is not None
@@ -202,9 +206,13 @@ def _inputs(
         "pdf": ("original",),
         "comic": ("original", "page_map"),
     }[item.kind]
+    if item.cover is not None:
+        roles += ("cover",)
     for role in roles:
         path = input_path(root, getattr(item, role))
         before = path.stat()
+        if role == "cover" and not 0 < before.st_size <= COVER_SOURCE_MAX_BYTES:
+            raise BookMigrationError("invalid_cover")
         if before.st_nlink != 1:
             raise BookMigrationError("unsafe_source")
         identity = fingerprint(path)
@@ -785,6 +793,11 @@ class BookMigration:
             else None
         )
         output = workspace.root / "candidate"
+        cover_path = (
+            await self.files.work.run(input_path, root, selected.cover)
+            if selected.cover is not None
+            else None
+        )
         if selected.kind == "epub":
             render = await self.files.work.run(input_path, root, selected.render)
             canonical = await self.files.work.run(input_path, root, selected.canonical)
@@ -798,6 +811,7 @@ class BookMigration:
                         "parse_quality_status"
                     ),
                     parse_report=(item["detail_json"] or {}).get("parse_report") or {},
+                    cover_path=cover_path,
                 ),
                 canonical,
                 render,
@@ -829,6 +843,7 @@ class BookMigration:
                     item_id=item["item_id"],
                     filename=filename,
                     title=entries[0]["title"],
+                    cover_path=cover_path,
                 ),
                 original,
                 output,
