@@ -71,6 +71,45 @@ def test_resource_validation_keeps_unresolved_original_path():
     ) == {"audio/missing.mp3": "original_path"}
 
 
+def test_full_resource_validation_bounds_memory_and_checks_the_last_payload(tmp_path):
+    import json
+    import sqlite3
+    import tracemalloc
+
+    from scripts.validate_dictionary_artifact import _validate_source_resource_integrity
+
+    db = tmp_path / "large-payloads.db"
+    with sqlite3.connect(db) as conn:
+        conn.executescript(
+            "CREATE TABLE entries (id INTEGER PRIMARY KEY, word TEXT);"
+            "CREATE TABLE materialized_entries (entry_id INTEGER PRIMARY KEY, payload_json BLOB);"
+            "CREATE TABLE resources (path TEXT);"
+        )
+        for index in range(24):
+            payload = {"definitions": [{"text": "x" * (256 * 1024)}]}
+            if index == 23:
+                payload["assets"] = [{"original_path": "missing-last.png"}]
+            conn.execute("INSERT INTO entries VALUES (?,?)", (index + 1, str(index)))
+            conn.execute(
+                "INSERT INTO materialized_entries VALUES (?,?)",
+                (index + 1, json.dumps(payload).encode()),
+            )
+    tracemalloc.start()
+    try:
+        report = _validate_source_resource_integrity(
+            db_path=db, source_id="fixture", words=[], scope="all"
+        )
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert report["checked_entries"] == 24
+    assert report["resource_failure_count"] == 1
+    assert report["failures"][0]["word"] == "23"
+    assert report["failures"][0]["path"] == "missing-last.png"
+    # Six MiB of input must be checked without retaining the whole payload table.
+    assert peak < 3 * 1024**2
+
+
 def test_html_coverage_report_flags_suspected_definition_loss():
     html = """
     <html><body>

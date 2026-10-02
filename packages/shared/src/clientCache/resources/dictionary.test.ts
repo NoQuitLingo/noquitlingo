@@ -19,6 +19,8 @@ const source = {
   status: "ready",
   capabilities: ["entry"],
   artifact_version: 1,
+  translation_languages: [],
+  is_synthetic: false,
   license: { name: "Open", url: "https://license.test", redistributable: true },
 };
 const sources = {
@@ -45,6 +47,7 @@ const lookup = {
         source_id: source.source_id,
         word: "learn",
         headword: "learn",
+        language: "en",
         pronunciations: [
           {
             value: "lɜːn",

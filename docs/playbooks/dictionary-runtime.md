@@ -13,6 +13,10 @@ This project supports multiple structured dictionary sources compiled into
 runtime artifacts. Collins COBUILD and Longman LDOCE6++ are parser/source
 families used at compile time, not hard-coded runtime owners.
 
+For the strict `entry.v2` protocol, independently usable language packages,
+WordNet/OpenGloss conversion, and isolated progressive rebuilds, use
+[Dictionary Entry v2 Builds](dictionary-entry-v2-builds.md).
+
 ## Source Of Truth
 
 - Runtime dictionary lookup is artifact-first. Compiled dictionary artifacts live under `DICTIONARY_ARTIFACTS_DIR` and are loaded through source manifests plus read-only SQLite artifacts.
@@ -40,7 +44,7 @@ families used at compile time, not hard-coded runtime owners.
 - Artifact manifest, entry payload schemas, registry loading, and read-only artifact lookup belong in `packages/python/lumoralingo_dictionary/artifacts/`.
 - Runtime artifact lookup reads precomputed `materialized_entries.payload_json`; it must not parse raw HTML or raw JSON on the request hot path.
 - Old Collins/LDOCE `.db` files are not part of the request path. Compile them into standard source artifacts first.
-- Compilers should write `payload_json` through `lumoralingo_dictionary.artifacts.dump_entry_payload_json` so empty default lists/dicts/null fields are pruned before storage. Model-oriented readers validate the compact JSON back into the standard `DictionaryEntry` schema and restore default empty fields.
+- Compilers should write `payload_json` through `lumoralingo_dictionary.artifacts.dump_entry_payload_json` so empty default content lists/dicts/null fields are pruned before storage. Opaque `metadata` values, including empty objects and nulls, are preserved. Model-oriented readers validate the compact JSON back into the standard `DictionaryEntry` schema and restore default empty fields.
 - Wiktextract public artifacts use a sense-first compact payload policy. Since `compiler_version=wiktextract.v3`, sense definitions/examples remain nested on `senses`, duplicate top-level definitions/examples are omitted, sense-level related terms are not copied to top level, record-level related terms that already appear on a sense are omitted from top level, raw Wiktextract categories are counted in coverage/metadata instead of materialized as public tags, and Wiktextract relation/link metadata such as meronyms, `form_of`, `alt_of`, and example offsets is preserved in structured fields.
 - The standalone dictionary-service source lookup endpoint uses `DictionarySourceRegistry.lookup_response_json_bytes` for artifact-backed entry lookups, so public-service hot-path responses reuse precomputed `payload_json` bytes instead of parsing and rebuilding the `entry` model per request.
 - Local/custom HTML-capable artifacts store raw local HTML in `materialized_html_entries` and are read through `DictionaryArtifactReader.lookup_html`; this is a local capability, not the public free-service API contract.

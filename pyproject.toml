@@ -60,7 +60,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dictionary-build = [
-    "lumoralingo-dictionary[mdict-import]",
+    "lumoralingo-dictionary[mdict-import,parquet-import]",
 ]
 # Prefer the engine-specific extra when only one local engine is needed.
 local-asr-faster-whisper = [

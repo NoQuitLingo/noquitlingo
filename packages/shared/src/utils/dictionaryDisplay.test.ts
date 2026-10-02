@@ -8,7 +8,7 @@ describe("dictionary display adapter", () => {
       source_id: "free_ecdict",
       word: "karezza",
       headword: "karezza",
-      translations: ["translation-only gloss"],
+      translations: [{ text: "translation-only gloss", language: "en" }],
       forms: [{ form: "karezza", label: "headword" }],
     });
 
@@ -119,27 +119,34 @@ describe("dictionary display adapter", () => {
   });
 
   it("preserves structured sense notes and their translations", () => {
-    const entry = toDictionaryDisplayEntry({
-      source_id: "local_collins",
-      word: "paranoid",
-      headword: "paranoid",
-      senses: [
-        {
-          index: 2,
-          definitions: [{ text: "Suffering from paranoia." }],
-          note: {
-            text: "A paranoid is someone who is paranoid.",
-            translation: "偏执狂患者；妄想症患者",
-            examples: [
-              {
-                text: "He was described as a paranoid.",
-                translation: "他被描述为妄想症患者。",
-              },
-            ],
+    const entry = toDictionaryDisplayEntry(
+      {
+        source_id: "local_collins",
+        word: "paranoid",
+        headword: "paranoid",
+        senses: [
+          {
+            index: 2,
+            definitions: [{ text: "Suffering from paranoia." }],
+            note: {
+              text: "A paranoid is someone who is paranoid.",
+              translations: [
+                { text: "偏执狂患者；妄想症患者", language: "zh" },
+              ],
+              examples: [
+                {
+                  text: "He was described as a paranoid.",
+                  translations: [
+                    { text: "他被描述为妄想症患者。", language: "zh" },
+                  ],
+                },
+              ],
+            },
           },
-        },
-      ],
-    });
+        ],
+      },
+      "zh-CN",
+    );
 
     expect(entry?.senses[0]?.note).toBe(
       "A paranoid is someone who is paranoid.",

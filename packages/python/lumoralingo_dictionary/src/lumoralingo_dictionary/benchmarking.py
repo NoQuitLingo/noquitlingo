@@ -1207,9 +1207,7 @@ _BENCHMARK_DIVERSITY_REQUIREMENTS = {
         "decision",
         "attention",
     ),
-    "misses": (
-        "nonexistentwordzz",
-    ),
+    "misses": ("nonexistentwordzz",),
     "case_variants": (
         "Hello",
         "RUN",

@@ -150,7 +150,9 @@ def test_incremental_rebuild_rejects_changed_source_before_publish(
     assert not output_root.exists()
 
 
-def test_incremental_rebuild_attests_source_timestamp_drift(tmp_path: Path) -> None:
+def test_incremental_rebuild_accepts_timestamp_change_without_content_drift(
+    tmp_path: Path,
+) -> None:
     source_db = tmp_path / "legacy-ldoce.db"
     _write_source_db(source_db)
     audit = LegacySQLiteStructuredArtifactCompiler(
@@ -164,9 +166,9 @@ def test_incremental_rebuild_attests_source_timestamp_drift(tmp_path: Path) -> N
         output_root=tmp_path / "base",
         resource_policy="referenced",
     )
-    old_source_hash = json.loads(
-        base.manifest_path.read_text(encoding="utf-8")
-    )["source_hash"]
+    old_source_hash = json.loads(base.manifest_path.read_text(encoding="utf-8"))[
+        "source_hash"
+    ]
     stat = source_db.stat()
     os.utime(
         source_db,
@@ -182,14 +184,8 @@ def test_incremental_rebuild_attests_source_timestamp_drift(tmp_path: Path) -> N
     )
 
     manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
-    drift = manifest["metadata"]["incremental_rebuild"][
-        "source_fingerprint_drift"
-    ]
-    assert drift["base_source_hash"] == old_source_hash
-    assert drift["current_source_hash"] == manifest["source_hash"]
-    assert drift["attested_redirect_count"] == 1
-    assert drift["attested_runtime_resource_count"] == 2
-    assert drift["source_resource_count"] == 2
+    assert manifest["source_hash"] == old_source_hash
+    assert "source_fingerprint_drift" not in manifest["metadata"]["incremental_rebuild"]
 
 
 def _write_source_db(path: Path) -> None:

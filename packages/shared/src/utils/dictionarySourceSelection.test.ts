@@ -68,6 +68,51 @@ describe("dictionary source selection", () => {
     ).toEqual(["local_collins", "local_ldoce"]);
   });
 
+  it("defaults to English packages while keeping translated and synthetic sources explicitly selectable", () => {
+    const sources = [
+      {
+        source_id: "free_ecdict",
+        kind: "free",
+        status: "ready",
+        capabilities: ["entry"],
+        translation_languages: [],
+      },
+      {
+        source_id: "free_ecdict_zh",
+        kind: "free",
+        status: "ready",
+        capabilities: ["entry"],
+        translation_languages: ["zh"],
+      },
+      {
+        source_id: "free_opengloss_en",
+        kind: "free",
+        status: "ready",
+        capabilities: ["entry"],
+        is_synthetic: true,
+      },
+    ];
+    expect(getDefaultDictionarySourceIds(sources)).toEqual(["free_ecdict"]);
+    expect(
+      resolveDictionarySourceSelection(
+        ["free_ecdict_zh", "free_opengloss_en"],
+        sources.map((source) => source.source_id),
+        getDefaultDictionarySourceIds(sources),
+      ),
+    ).toEqual(["free_ecdict_zh", "free_opengloss_en"]);
+    expect(
+      getDefaultDictionarySourceIds([
+        {
+          source_id: "local_ldoce",
+          kind: "local",
+          status: "ready",
+          capabilities: ["entry"],
+          translation_languages: ["zh"],
+        },
+      ]),
+    ).toEqual(["local_ldoce"]);
+  });
+
   it("drops unavailable sources and preserves configured order", () => {
     expect(
       normalizeDictionarySourceSelection(
@@ -78,9 +123,9 @@ describe("dictionary source selection", () => {
   });
 
   it("uses the fallback order when no explicit source is configured", () => {
-    expect(resolveDictionarySourceSelection([], readySources, ["free_ecdict"])).toEqual([
-      "free_ecdict",
-    ]);
+    expect(
+      resolveDictionarySourceSelection([], readySources, ["free_ecdict"]),
+    ).toEqual(["free_ecdict"]);
   });
 
   it("reactivates a source at its previous ordered position", () => {

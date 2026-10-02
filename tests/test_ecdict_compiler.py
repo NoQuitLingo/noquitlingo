@@ -113,7 +113,10 @@ def test_ecdict_record_to_entry_preserves_structured_fields():
     assert entry.senses[0].part_of_speech == "noun"
     assert entry.senses[1].part_of_speech == "verb"
     assert entry.definitions[0].text == "the act of running"
-    assert entry.translations == ["n. 跑", "vi. 跑步"]
+    assert [t.model_dump() for t in entry.translations] == [
+        {"text": "n. 跑", "language": "zh"},
+        {"text": "vi. 跑步", "language": "zh"},
+    ]
     assert {form.form for form in entry.forms} >= {"ran", "running", "runs"}
     assert entry.tags == ["zk", "gk"]
     assert entry.metadata["pos_weights"] == {"noun": 15, "verb": 85}
@@ -195,7 +198,9 @@ async def test_ecdict_compiler_writes_materialized_artifact(tmp_path: Path):
     assert alias.entry.headword == "run"
     assert phrase.found is True
     assert phrase.entry is not None
-    assert phrase.entry.translations == ["放弃, 停止"]
+    assert [t.model_dump() for t in phrase.entry.translations] == [
+        {"text": "放弃, 停止", "language": "zh"}
+    ]
     assert miss.found is False
 
 

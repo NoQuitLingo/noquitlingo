@@ -117,6 +117,7 @@ export function observeDictionaryLookup(options: {
   word: string;
   keyWord?: string;
   sourceIds: string[];
+  explanationLocale?: string;
   onChange: (state: DictionaryLookupState) => void;
   onScopeRetired: () => void;
 }) {
@@ -278,6 +279,7 @@ export function observeDictionaryLookup(options: {
             toInspectorSourceData(
               lookup,
               config.sourceMetaById.get(lookup?.source_id),
+              options.explanationLocale,
             ),
           );
           slot.snapshot = {

@@ -1,5 +1,8 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { fulfillReadingResponse } from "./helpers/apiMock";
+import {
+  fulfillDictionaryRoute,
+  fulfillReadingResponse,
+} from "./helpers/apiMock";
 
 const smokeUser = {
   id: "current-activity-user",
@@ -181,37 +184,11 @@ async function fulfillDictionaryOrExplanationRoute(
     return true;
   }
 
-  if (url.pathname === "/api/dictionary/sources") {
-    await fulfillJson(route, {
-      items: [
-        {
-          source_id: "free_ecdict",
-          display_name: "Free ECDICT",
-          kind: "free",
-          status: "ready",
-          capabilities: ["entry"],
-          license: { redistributable: true },
-        },
-      ],
-    });
-    return true;
-  }
-
-  if (url.pathname.startsWith("/api/dictionary/sources/lookup/")) {
-    const term = decodeURIComponent(url.pathname.split("/").pop() || "");
-    await fulfillJson(route, {
-      results: [
-        {
-          source_id: "free_ecdict",
-          found: true,
-          entry: {
-            word: term,
-            definitions: [`Definition for ${term}`],
-          },
-        },
-      ],
-    });
-    return true;
+  if (
+    url.pathname === "/api/dictionary/sources" ||
+    url.pathname.startsWith("/api/dictionary/sources/lookup/")
+  ) {
+    return fulfillDictionaryRoute(route, url);
   }
 
   if (url.pathname === "/api/vocabulary/log") {

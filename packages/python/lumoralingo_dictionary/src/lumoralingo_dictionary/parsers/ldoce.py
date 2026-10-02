@@ -281,7 +281,9 @@ class LDOCEParser:
         # ========== EXTENDED DATA ==========
         # These are extracted from the .buttons popup sections
         buttons_container = self._find_first_by_class(entryhead, "span", "buttons")
-        popup_index = self._build_popup_index(buttons_container) if buttons_container else {}
+        popup_index = (
+            self._build_popup_index(buttons_container) if buttons_container else {}
+        )
 
         # Etymology (Word Origin)
         etymology = self._extract_etymology(
@@ -744,7 +746,9 @@ class LDOCEParser:
             )
         return None
 
-    def _extract_extra_examples(self, at_link: Optional[Tag]) -> List[LDOCEExtraExample]:
+    def _extract_extra_examples(
+        self, at_link: Optional[Tag]
+    ) -> List[LDOCEExtraExample]:
         """Extract examples from other dictionaries and corpus."""
         if not at_link:
             return []
@@ -800,7 +804,9 @@ class LDOCEParser:
 
         # Get thesaurus entries
         for exponent in self._find_all_by_class(at_link, "span", "exponent"):
-            word_elem = self._find_first_with_classes(exponent, "span", "exp", "display")
+            word_elem = self._find_first_with_classes(
+                exponent, "span", "exp", "display"
+            )
             if not word_elem:
                 continue
 
@@ -865,7 +871,9 @@ class LDOCEParser:
             )
         return None
 
-    def _extract_popup_collocations(self, at_link: Optional[Tag]) -> List[LDOCECollocation]:
+    def _extract_popup_collocations(
+        self, at_link: Optional[Tag]
+    ) -> List[LDOCECollocation]:
         """Extract collocations from Collocations popup."""
         if not at_link:
             return []

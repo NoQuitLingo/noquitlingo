@@ -18,6 +18,7 @@ from lumoralingo_dictionary.schemas.entry import (
     DictionaryPronunciation,
     DictionaryRelatedTerm,
     DictionarySense,
+    translations_for,
 )
 from lumoralingo_dictionary.schemas.ldoce import (
     LDOCECollocation,
@@ -207,11 +208,13 @@ def ldoce_word_to_entry(parsed: LDOCEWord, *, source_id: str) -> DictionaryEntry
 def _collins_sense_to_entry_sense(sense: CollinsSense) -> DictionarySense:
     definitions = [DictionaryDefinition(text=sense.definition)]
     if sense.definition_cn:
-        definitions[0].translation = sense.definition_cn
+        definitions[0].translations = translations_for(
+            sense.definition_cn, language="zh"
+        )
     examples = [
         DictionaryExample(
             text=example.text,
-            translation=example.translation,
+            translations=translations_for(example.translation, language="zh"),
             labels=[example.grammar_pattern] if example.grammar_pattern else [],
         )
         for example in sense.examples
@@ -219,7 +222,7 @@ def _collins_sense_to_entry_sense(sense: CollinsSense) -> DictionarySense:
     note_examples = [
         DictionaryExample(
             text=example.text,
-            translation=example.translation,
+            translations=translations_for(example.translation, language="zh"),
             labels=["note"],
         )
         for example in sense.note_examples
@@ -237,7 +240,7 @@ def _collins_sense_to_entry_sense(sense: CollinsSense) -> DictionarySense:
         note=(
             DictionaryNote(
                 text=sense.note,
-                translation=sense.note_translation,
+                translations=translations_for(sense.note_translation, language="zh"),
                 examples=note_examples,
             )
             if sense.note
@@ -259,13 +262,13 @@ def _ldoce_sense_to_entry_sense(
         definitions=[
             DictionaryDefinition(
                 text=sense.definition,
-                translation=sense.definition_cn,
+                translations=translations_for(sense.definition_cn, language="zh"),
             )
         ],
         examples=[
             DictionaryExample(
                 text=example.text,
-                translation=example.translation,
+                translations=translations_for(example.translation, language="zh"),
                 audio=_ldoce_audio_ref(example.audio_url),
             )
             for example in sense.examples
@@ -289,13 +292,13 @@ def _ldoce_phrasal_verb_to_phrase(
         definitions=[
             DictionaryDefinition(
                 text=phrase.definition,
-                translation=phrase.definition_cn,
+                translations=translations_for(phrase.definition_cn, language="zh"),
             )
         ],
         examples=[
             DictionaryExample(
                 text=example.text,
-                translation=example.translation,
+                translations=translations_for(example.translation, language="zh"),
                 audio=_ldoce_audio_ref(example.audio_url),
             )
             for example in phrase.examples
@@ -315,7 +318,7 @@ def _ldoce_collocation_to_phrase(
         examples=[
             DictionaryExample(
                 text=example.text,
-                translation=example.translation,
+                translations=translations_for(example.translation, language="zh"),
                 audio=_ldoce_audio_ref(example.audio_url),
             )
             for example in collocation.examples

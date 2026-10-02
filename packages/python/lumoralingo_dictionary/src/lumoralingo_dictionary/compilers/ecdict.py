@@ -19,7 +19,10 @@ from lumoralingo_dictionary.schemas.artifact import (
     DictionaryArtifactManifest,
     DictionaryLicense,
 )
+from lumoralingo_dictionary.compilers.build_utils import sha256_file
 from lumoralingo_dictionary.schemas.entry import (
+    ENTRY_SCHEMA_VERSION,
+    DictionaryTranslation,
     DictionaryDefinition,
     DictionaryEntry,
     DictionaryForm,
@@ -127,7 +130,7 @@ class ECDICTCompiler:
         output_root: str | Path,
         source_id: str = "free_ecdict",
         display_name: str = "ECDICT",
-        compiler_version: str = "ecdict.v2",
+        compiler_version: str = "ecdict.v3",
         batch_size: int = 1000,
     ):
         self.source_db_path = Path(source_db_path)
@@ -167,7 +170,9 @@ class ECDICTCompiler:
             target_conn.execute("PRAGMA synchronous = OFF")
 
             try:
-                for row in self._iter_source_rows(source_conn, limit=limit, words=words):
+                for row in self._iter_source_rows(
+                    source_conn, limit=limit, words=words
+                ):
                     try:
                         record = ECDICTRecord.from_row(row)
                         self._write_record(target_conn, record)
@@ -245,7 +250,7 @@ class ECDICTCompiler:
         entry = ecdict_record_to_entry(record, source_id=self.source_id)
         payload = dump_entry_payload_json(entry)
         source_record_hash = _record_hash(record)
-        coverage = _build_ecdict_coverage(record, entry)
+        coverage = ecdict_record_coverage(record, entry)
         created_at = datetime.now(timezone.utc).isoformat()
 
         conn.execute(
@@ -292,7 +297,7 @@ class ECDICTCompiler:
                 record.id,
                 payload,
                 len(payload),
-                "entry.v1",
+                ENTRY_SCHEMA_VERSION,
                 self.compiler_version,
                 source_record_hash,
                 json.dumps(coverage, ensure_ascii=False, separators=(",", ":")),
@@ -334,7 +339,8 @@ class ECDICTCompiler:
             artifact_file="dictionary.db",
             source_hash=_file_fingerprint(self.source_db_path),
             compiler_version=self.compiler_version,
-            parser_version="ecdict.v2",
+            parser_version="ecdict.v3",
+            translation_languages=["zh"],
             entry_count=entry_count,
             capabilities=["entry"],
             license=DictionaryLicense(
@@ -343,6 +349,7 @@ class ECDICTCompiler:
                 redistributable=True,
             ),
             metadata={
+                "entry_schema_version": ENTRY_SCHEMA_VERSION,
                 "source_table": "stardict",
                 "source_file_size_bytes": self.source_db_path.stat().st_size,
             },
@@ -386,6 +393,8 @@ class ECDICTCompiler:
 def ecdict_record_to_entry(record: ECDICTRecord, *, source_id: str) -> DictionaryEntry:
     definition_lines = _split_lines(record.definition)
     translation_lines = _split_lines(record.translation)
+    original_lines = definition_lines or translation_lines
+    original_language = "en" if definition_lines else "zh"
     pos_weights = _parse_weighted_codes(record.pos)
     forms = _parse_exchange_forms(record.exchange)
     tags = _split_tokens(record.tag)
@@ -393,9 +402,13 @@ def ecdict_record_to_entry(record: ECDICTRecord, *, source_id: str) -> Dictionar
         DictionarySense(
             index=index,
             part_of_speech=_part_of_speech_from_definition(line),
-            definitions=[DictionaryDefinition(text=_strip_pos_prefix(line))],
+            definitions=[
+                DictionaryDefinition(
+                    text=_strip_pos_prefix(line), language=original_language
+                )
+            ],
         )
-        for index, line in enumerate(definition_lines, start=1)
+        for index, line in enumerate(original_lines, start=1)
     ]
     pronunciations = []
     if record.phonetic:
@@ -408,7 +421,7 @@ def ecdict_record_to_entry(record: ECDICTRecord, *, source_id: str) -> Dictionar
 
     metadata: dict[str, Any] = {
         "source": "ecdict",
-        "source_id": record.id,
+        "upstream": {"row_id": record.id},
         "sw": record.sw,
     }
     if pos_weights:
@@ -435,10 +448,15 @@ def ecdict_record_to_entry(record: ECDICTRecord, *, source_id: str) -> Dictionar
         forms=forms,
         senses=senses,
         definitions=[
-            DictionaryDefinition(text=_strip_pos_prefix(line))
-            for line in definition_lines
+            DictionaryDefinition(
+                text=_strip_pos_prefix(line), language=original_language
+            )
+            for line in original_lines
         ],
-        translations=translation_lines,
+        translations=[
+            DictionaryTranslation(text=text, language="zh")
+            for text in translation_lines
+        ],
         tags=tags,
         metadata=metadata,
     )
@@ -538,18 +556,19 @@ def _record_hash(record: ECDICTRecord) -> str:
 
 
 def _file_fingerprint(path: Path) -> str:
-    stat = path.stat()
-    return f"size:{stat.st_size}:mtime_ns:{stat.st_mtime_ns}"
+    return "sha256:" + sha256_file(path)
 
 
-def _build_ecdict_coverage(
+def ecdict_record_coverage(
     record: ECDICTRecord,
     entry: DictionaryEntry,
 ) -> dict[str, Any]:
     source_counts = {
         "definitions": len(_split_lines(record.definition)),
         "translations": len(_split_lines(record.translation)),
-        "forms": sum(len(values) for values in _parse_exchange(record.exchange).values()),
+        "forms": sum(
+            len(values) for values in _parse_exchange(record.exchange).values()
+        ),
         "pronunciations": 1 if record.phonetic else 0,
         "tags": len(_split_tokens(record.tag)),
     }

@@ -8,6 +8,7 @@ from typing import Any, Awaitable, Callable, Mapping, TypeVar
 from urllib.parse import urlparse
 
 from lumoralingo_dictionary.artifacts.reader import DictionaryArtifactReader
+from lumoralingo_dictionary.schemas.entry import ENTRY_SCHEMA_VERSION
 from lumoralingo_dictionary.runtime.cache import BoundedResultCache
 from lumoralingo_dictionary.schemas.artifact import (
     DictionaryArtifactManifest,
@@ -529,11 +530,22 @@ class DictionarySourceRegistry:
         raise ValueError("registry source entries must reference a manifest path")
 
     def _load_manifest_state(self, manifest_path: Path) -> _SourceState:
-        manifest = DictionaryArtifactManifest.model_validate_json(
-            manifest_path.read_text(encoding="utf-8")
-        )
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = DictionaryArtifactManifest.model_validate(raw)
         db_path = (manifest_path.parent / manifest.artifact_file).resolve()
         if db_path.exists() and db_path.is_file():
+            if (
+                "entry" in manifest.capabilities
+                and (raw.get("metadata") or {}).get("entry_schema_version")
+                != ENTRY_SCHEMA_VERSION
+            ):
+                return _SourceState(
+                    manifest=manifest,
+                    manifest_path=manifest_path,
+                    db_path=db_path,
+                    status="error",
+                    status_detail="unsupported dictionary entry schema",
+                )
             return _SourceState(
                 manifest=manifest,
                 manifest_path=manifest_path,
@@ -560,6 +572,8 @@ class DictionarySourceRegistry:
             entry_count=state.manifest.entry_count,
             artifact_version=state.manifest.artifact_version,
             license=state.manifest.license,
+            translation_languages=state.manifest.translation_languages,
+            is_synthetic=state.manifest.is_synthetic,
         )
 
 

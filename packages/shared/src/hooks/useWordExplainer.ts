@@ -536,6 +536,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     const fromGetter = normalizeSourceIds(getDictionarySourceIds?.());
     const owner = observeDictionaryLookup({
       reader: dictionaryReadPort,
+      explanationLocale,
       word,
       keyWord: lookupRequest?.keyWord,
       sourceIds: configured.length
@@ -562,6 +563,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     lookupRequest,
     dictionarySourceIdsKey,
     dictionaryReadPort,
+    explanationLocale,
     getDictionarySourceIds,
   ]);
 

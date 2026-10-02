@@ -39,7 +39,7 @@ type DictionaryPhrasalVerb =
   | {
       phrase?: string;
       definition?: string;
-      definition_cn?: string;
+      primaryTranslation?: string;
       definitions?: Array<{ text?: string; translation?: string }>;
       translations?: string[];
       examples?: Array<{ text?: string; translation?: string }>;
@@ -64,7 +64,7 @@ type DictionaryCollocation = {
   phrase?: string;
   part_of_speech?: string;
   translation?: string;
-  definition_cn?: string;
+  primaryTranslation?: string;
   translations?: string[];
   definitions?: Array<{ translation?: string }>;
   examples?: DictionaryExampleLike[];
@@ -124,7 +124,7 @@ const getPhraseDefinition = (phrase: DictionaryPhrasalVerb) => {
 const getPhraseTranslation = (phrase: DictionaryPhrasalVerb) => {
   if (typeof phrase === "string") return undefined;
   return (
-    phrase.definition_cn ||
+    phrase.primaryTranslation ||
     phrase.translations?.find(Boolean) ||
     phrase.definitions?.find((item) => item.translation)?.translation
   );
@@ -166,7 +166,7 @@ const getCollocationDisplay = (collocation: DictionaryCollocation) => {
   );
   const explicitTranslation = firstNonEmptyText([
     collocation.translation,
-    collocation.definition_cn,
+    collocation.primaryTranslation,
     ...(collocation.translations || []),
     ...(collocation.definitions || []).map(
       (definition) => definition.translation,
@@ -1104,7 +1104,7 @@ const SenseItem = memo(function SenseItem({
             <Text className="text-text-muted text-xs mr-2">{sense.domain}</Text>
           )}
           <Text className="text-text-primary">{sense.definition}</Text>
-          <RevealableTranslation text={sense.definition_cn} />
+          <RevealableTranslation text={sense.primaryTranslation} />
           <FieldChips
             values={[...(sense.labels || []), ...(sense.tags || [])]}
           />

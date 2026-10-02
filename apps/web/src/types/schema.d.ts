@@ -7545,26 +7545,21 @@ export interface components {
             type: "audio" | "image" | "video" | "stylesheet" | "script" | "font" | "other";
             /**
              * Role
-             * @description Display or semantic role, e.g. illustration.
+             * @description Display or semantic role.
              */
             role?: string | null;
-            /**
-             * Original Path
-             * @description Original dictionary resource path when available.
-             */
+            /** Original Path */
             original_path?: string | null;
-            /**
-             * Api Url
-             * @description Runtime URL for serving the resource when available.
-             */
+            /** Api Url */
             api_url?: string | null;
-            /**
-             * Media Type
-             * @description Media type if known.
-             */
+            /** Media Type */
             media_type?: string | null;
             /** Caption */
             caption?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Caption Translations */
+            caption_translations?: components["schemas"]["DictionaryTranslation"][];
             /** Labels */
             labels?: string[];
             /** Metadata */
@@ -7590,6 +7585,21 @@ export interface components {
              */
             media_type?: string | null;
         };
+        /** DictionaryBody */
+        DictionaryBody: {
+            /** Text */
+            text: string;
+            /**
+             * Format
+             * @default plain
+             * @enum {string}
+             */
+            format: "plain" | "markdown";
+            /** Language */
+            language?: string | null;
+            /** Translations */
+            translations?: components["schemas"]["DictionaryTranslation"][];
+        };
         /** DictionaryContextRequest */
         DictionaryContextRequest: {
             /** Word */
@@ -7611,8 +7621,8 @@ export interface components {
         DictionaryDefinition: {
             /** Text */
             text: string;
-            /** Translation */
-            translation?: string | null;
+            /** Translations */
+            translations?: components["schemas"]["DictionaryTranslation"][];
             /** Language */
             language?: string | null;
             /** Labels */
@@ -7626,6 +7636,11 @@ export interface components {
             word: string;
             /** Headword */
             headword: string;
+            /**
+             * Language
+             * @default en
+             */
+            language: string;
             /** Pronunciations */
             pronunciations?: components["schemas"]["DictionaryPronunciation"][];
             /** Audio */
@@ -7637,7 +7652,7 @@ export interface components {
             /** Definitions */
             definitions?: components["schemas"]["DictionaryDefinition"][];
             /** Translations */
-            translations?: string[];
+            translations?: components["schemas"]["DictionaryTranslation"][];
             /** Examples */
             examples?: components["schemas"]["DictionaryExample"][];
             /** Tags */
@@ -7656,6 +7671,8 @@ export interface components {
             collocations?: components["schemas"]["DictionaryPhrase"][];
             /** Related Terms */
             related_terms?: components["schemas"]["DictionaryRelatedTerm"][];
+            etymology?: components["schemas"]["DictionaryBody"] | null;
+            encyclopedia?: components["schemas"]["DictionaryBody"] | null;
             /** Metadata */
             metadata?: {
                 [key: string]: unknown;
@@ -7665,8 +7682,10 @@ export interface components {
         DictionaryExample: {
             /** Text */
             text: string;
-            /** Translation */
-            translation?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Translations */
+            translations?: components["schemas"]["DictionaryTranslation"][];
             audio?: components["schemas"]["DictionaryAudioRef"] | null;
             /** Labels */
             labels?: string[];
@@ -7731,9 +7750,13 @@ export interface components {
             type: "cross_reference" | "see_also" | "related" | "external" | "resource" | "entry";
             /** Label */
             label?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Label Translations */
+            label_translations?: components["schemas"]["DictionaryTranslation"][];
             /**
              * Target
-             * @description Normalized target word or entry key when available.
+             * @description Target word or entry key.
              */
             target?: string | null;
             /**
@@ -7783,8 +7806,10 @@ export interface components {
         DictionaryNote: {
             /** Text */
             text: string;
-            /** Translation */
-            translation?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Translations */
+            translations?: components["schemas"]["DictionaryTranslation"][];
             /** Examples */
             examples?: components["schemas"]["DictionaryExample"][];
         };
@@ -7798,10 +7823,12 @@ export interface components {
              * @enum {string}
              */
             type: "phrase" | "idiom" | "phrasal_verb" | "collocation";
+            /** Language */
+            language?: string | null;
             /** Definitions */
             definitions?: components["schemas"]["DictionaryDefinition"][];
             /** Translations */
-            translations?: string[];
+            translations?: components["schemas"]["DictionaryTranslation"][];
             /** Examples */
             examples?: components["schemas"]["DictionaryExample"][];
             /** Labels */
@@ -7829,6 +7856,10 @@ export interface components {
              */
             system?: string | null;
             audio?: components["schemas"]["DictionaryAudioRef"] | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
         };
         /** DictionaryRelatedTerm */
         DictionaryRelatedTerm: {
@@ -7836,12 +7867,22 @@ export interface components {
             term: string;
             /** Relation */
             relation?: string | null;
+            /** Relation Level */
+            relation_level?: ("entry" | "sense" | "concept") | null;
             /** Definition */
             definition?: string | null;
-            /** Translation */
-            translation?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Term Translations */
+            term_translations?: components["schemas"]["DictionaryTranslation"][];
+            /** Definition Translations */
+            definition_translations?: components["schemas"]["DictionaryTranslation"][];
             /** Labels */
             labels?: string[];
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
         };
         /** DictionaryRuntimeIssue */
         DictionaryRuntimeIssue: {
@@ -7875,12 +7916,16 @@ export interface components {
             index?: number | null;
             /** Part Of Speech */
             part_of_speech?: string | null;
+            /** Language */
+            language?: string | null;
             /** Grammar */
             grammar?: string | null;
+            /** Grammar Translations */
+            grammar_translations?: components["schemas"]["DictionaryTranslation"][];
             /** Definitions */
             definitions?: components["schemas"]["DictionaryDefinition"][];
             /** Translations */
-            translations?: string[];
+            translations?: components["schemas"]["DictionaryTranslation"][];
             /** Examples */
             examples?: components["schemas"]["DictionaryExample"][];
             /** Labels */
@@ -7925,6 +7970,13 @@ export interface components {
              */
             artifact_version: number;
             license?: components["schemas"]["DictionaryLicense"] | null;
+            /** Translation Languages */
+            translation_languages?: string[];
+            /**
+             * Is Synthetic
+             * @default false
+             */
+            is_synthetic: boolean;
             /** Source Hash */
             source_hash?: string | null;
             /** Compiler Version */
@@ -7972,6 +8024,20 @@ export interface components {
              */
             artifact_version: number;
             license?: components["schemas"]["DictionaryLicense"] | null;
+            /** Translation Languages */
+            translation_languages?: string[];
+            /**
+             * Is Synthetic
+             * @default false
+             */
+            is_synthetic: boolean;
+        };
+        /** DictionaryTranslation */
+        DictionaryTranslation: {
+            /** Text */
+            text: string;
+            /** Language */
+            language: string;
         };
         /** DifficultWordsResponse */
         DifficultWordsResponse: {

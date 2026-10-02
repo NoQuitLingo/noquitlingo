@@ -6,7 +6,7 @@ import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 from urllib.parse import parse_qs, unquote, urlparse
 
 from lumoralingo_dictionary.artifacts import (
@@ -50,6 +50,14 @@ async def run_validation(args: argparse.Namespace) -> dict[str, object]:
             report["resource_integrity_failed"] = False
             report["resource_integrity_failures"] = []
             return report
+    validation_profile = getattr(args, "validation_profile", "audit")
+    if validation_profile not in {"audit", "runtime"}:
+        raise ValueError("validation_profile must be audit or runtime")
+    if validation_profile == "runtime":
+        for source_id in source_specs:
+            source_specs[source_id] = (await registry.get_source(source_id)).model_dump(
+                mode="json"
+            )
     words = _resolve_words(args)
     sources: dict[str, object] = {}
 
@@ -59,6 +67,13 @@ async def run_validation(args: argparse.Namespace) -> dict[str, object]:
         kind = str(source_spec.get("kind") or "")
         html_validation_allowed = kind in {"local", "custom"}
         try:
+            if validation_profile == "runtime" and not (
+                source_spec.get("metadata", {}).get("runtime_profile") == "lean"
+                and source_spec.get("metadata", {}).get("coverage_retained") is False
+            ):
+                raise ValueError(
+                    "runtime validation requires an exported lean manifest"
+                )
             entry_results = (
                 [await registry.lookup(source_id, word) for word in words]
                 if "entry" in capabilities
@@ -84,6 +99,7 @@ async def run_validation(args: argparse.Namespace) -> dict[str, object]:
             "status": source_spec.get("status"),
             "entry_count": source_spec.get("entry_count"),
             "capabilities": capabilities,
+            "coverage_required": validation_profile == "audit",
             "words": [
                 {
                     "word": word,
@@ -127,6 +143,7 @@ async def run_validation(args: argparse.Namespace) -> dict[str, object]:
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "artifact_dir": str(args.artifact_dir),
         "requested": {"source": args.source, "words": words},
+        "validation_profile": validation_profile,
         "sources": sources,
     }
     failures = collect_coverage_failures(report)
@@ -291,17 +308,15 @@ def _resource_integrity_rows(
     *,
     words: list[str],
     scope: str,
-) -> list[sqlite3.Row]:
+) -> Iterable[sqlite3.Row]:
     if scope == "all":
-        return list(
-            conn.execute(
-                """
-                SELECT entries.id AS entry_id, entries.word, materialized_entries.payload_json
-                FROM materialized_entries
-                JOIN entries ON entries.id = materialized_entries.entry_id
-                ORDER BY entries.id
-                """
-            )
+        return conn.execute(
+            """
+            SELECT entries.id AS entry_id, entries.word, materialized_entries.payload_json
+            FROM materialized_entries
+            JOIN entries ON entries.id = materialized_entries.entry_id
+            ORDER BY entries.id
+            """
         )
 
     word_keys = [word.lower() for word in words]
@@ -374,6 +389,8 @@ def _walk_json(value: Any) -> list[tuple[str, Any, dict[str, Any]]]:
     items: list[tuple[str, Any, dict[str, Any]]] = []
     if isinstance(value, dict):
         for key, item in value.items():
+            if key == "metadata":
+                continue
             items.append((str(key), item, value))
             items.extend(_walk_json(item))
     elif isinstance(value, list):
@@ -509,7 +526,9 @@ def collect_completeness_failures(report: dict[str, object]) -> list[dict[str, A
                     )
                     continue
                 entry_hit_count += 1
-                if word_report.get("coverage") is None:
+                if word_report.get("coverage") is None and source_report.get(
+                    "coverage_required", True
+                ):
                     failures.append(
                         {
                             "source_id": source_id,
@@ -665,6 +684,12 @@ def parse_args() -> argparse.Namespace:
         "--artifact-dir", type=Path, default=Path("dictionary-artifacts")
     )
     parser.add_argument("--source", default="all")
+    parser.add_argument(
+        "--validation-profile",
+        choices=("audit", "runtime"),
+        default="audit",
+        help="Audit requires coverage; runtime requires an exported lean manifest and validates formal content/resources.",
+    )
     parser.add_argument("--word", action="append", default=None)
     parser.add_argument(
         "--word-profile",

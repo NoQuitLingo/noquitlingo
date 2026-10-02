@@ -14,11 +14,11 @@ from lumoralingo_dictionary.artifacts.schema import initialize_artifact_schema
 from lumoralingo_dictionary.artifacts.serialization import dump_entry_payload_json
 from lumoralingo_dictionary.artifacts.validation import HTML_SEMANTIC_SUPPLEMENT_KEY
 from lumoralingo_dictionary.schemas.artifact import DictionaryArtifactManifest
-from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+from lumoralingo_dictionary.schemas.entry import ENTRY_SCHEMA_VERSION, DictionaryEntry
 
 
 RuntimeResourcePolicy = Literal["referenced", "all", "skip"]
-RUNTIME_EXPORT_VERSION = "runtime-export.v2"
+RUNTIME_EXPORT_VERSION = "runtime-export.v3"
 
 
 @dataclass(frozen=True)
@@ -53,9 +53,12 @@ def export_runtime_artifact(
     manifest_path = source_dir / "manifest.json"
     if not manifest_path.exists():
         raise FileNotFoundError(manifest_path)
-    manifest = DictionaryArtifactManifest.model_validate_json(
-        manifest_path.read_text(encoding="utf-8")
-    )
+    manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if (manifest_data.get("metadata") or {}).get(
+        "entry_schema_version"
+    ) != ENTRY_SCHEMA_VERSION:
+        raise ValueError("unsupported dictionary manifest entry schema")
+    manifest = DictionaryArtifactManifest.model_validate(manifest_data)
     source_db_path = source_dir / manifest.artifact_file
     if not source_db_path.exists():
         raise FileNotFoundError(source_db_path)
@@ -119,6 +122,10 @@ def export_runtime_artifact(
                 source_record_hash,
                 created_at,
             ) = row
+            if schema_version != ENTRY_SCHEMA_VERSION:
+                raise ValueError(
+                    f"unsupported dictionary entry schema: {schema_version}"
+                )
             payload_data = _decode_payload_json(payload_json)
             if _strip_audit_metadata(payload_data):
                 stripped_supplement_rows += 1
@@ -174,6 +181,10 @@ def export_runtime_artifact(
             runtime_manifest.model_dump_json(indent=2),
             encoding="utf-8",
         )
+        for name in ("LICENSE.md", "NOTICE.md"):
+            original_notice = source_dir / name
+            if original_notice.is_file():
+                shutil.copy2(original_notice, staging_dir / name)
     except Exception:
         source_conn.close()
         target_conn.close()
@@ -219,7 +230,11 @@ def _copy_rows(
 
 
 def _decode_payload_json(payload_json: bytes | str) -> dict[str, Any]:
-    raw = payload_json.decode("utf-8") if isinstance(payload_json, bytes) else payload_json
+    raw = (
+        payload_json.decode("utf-8")
+        if isinstance(payload_json, bytes)
+        else payload_json
+    )
     data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("materialized entry payload must be a JSON object")
@@ -236,19 +251,41 @@ def _strip_audit_metadata(payload_data: dict[str, Any]) -> bool:
     return removed
 
 
+def _external_resource_url(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    parsed = urlparse(value.strip())
+    return bool(
+        parsed.netloc
+        and parsed.scheme in {"", "http", "https"}
+        and _resource_path_from_url(value) is None
+    )
+
+
 def _entry_resource_paths(payload_data: dict[str, Any]) -> set[str]:
     paths: set[str] = set()
-    for key, value in _walk_json(payload_data):
-        if not isinstance(value, str):
-            continue
-        if key == "original_path":
-            path = _resource_path_from_value(value)
-        elif key in {"api_url", "href"}:
-            path = _resource_path_from_url(value)
-        else:
-            path = None
-        if path:
-            paths.add(path)
+
+    def visit(value):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key == "metadata":
+                    continue
+                path = None
+                if isinstance(item, str):
+                    if key == "original_path" and not _external_resource_url(
+                        value.get("api_url")
+                    ):
+                        path = _resource_path_from_value(item)
+                    elif key in {"api_url", "href"}:
+                        path = _resource_path_from_url(item)
+                if path:
+                    paths.add(path)
+                visit(item)
+        elif isinstance(value, list):
+            for item in value:
+                visit(item)
+
+    visit(payload_data)
     return paths
 
 
@@ -296,9 +333,14 @@ def _prune_resource_value(
     pruned: dict[str, Any] = {}
     missing_direct_reference = False
     for key, item in value.items():
+        if key == "metadata":
+            pruned[key] = item
+            continue
         resource_path = None
         if isinstance(item, str):
-            if key == "original_path":
+            if key == "original_path" and not _external_resource_url(
+                value.get("api_url")
+            ):
                 resource_path = _resource_path_from_value(item)
             elif key in {"api_url", "href"}:
                 resource_path = _resource_path_from_url(item)
@@ -315,9 +357,7 @@ def _prune_resource_value(
         if child not in (None, [], {}):
             pruned[key] = child
 
-    if missing_direct_reference and (
-        "api_url" in value or "original_path" in value
-    ):
+    if missing_direct_reference and ("api_url" in value or "original_path" in value):
         has_remaining_location = any(
             key in pruned for key in ("api_url", "original_path")
         )
@@ -336,8 +376,9 @@ def _rewrite_resource_api_urls(value: Any, source_id: str) -> None:
             resource_path = _resource_path_from_url(api_url)
             if resource_path:
                 value["api_url"] = _source_asset_api_url(source_id, resource_path)
-        for item in value.values():
-            _rewrite_resource_api_urls(item, source_id)
+        for key, item in value.items():
+            if key != "metadata":
+                _rewrite_resource_api_urls(item, source_id)
         return
     if isinstance(value, list):
         for item in value:
@@ -352,6 +393,8 @@ def _walk_json(value: Any) -> list[tuple[str, Any]]:
     items: list[tuple[str, Any]] = []
     if isinstance(value, dict):
         for key, item in value.items():
+            if key == "metadata":
+                continue
             items.append((str(key), item))
             items.extend(_walk_json(item))
     elif isinstance(value, list):
@@ -368,7 +411,9 @@ def _resource_path_from_url(value: str) -> str | None:
         if query_path:
             return _resource_path_from_value(query_path[0])
     marker = "/assets/"
-    if marker in parsed.path:
+    if marker in parsed.path and (
+        not parsed.netloc or "/api/dictionary/sources/" in parsed.path
+    ):
         return _resource_path_from_value(parsed.path.split(marker, 1)[1])
     if parsed.scheme == "sound":
         return _resource_path_from_value(f"{parsed.netloc}{parsed.path}")

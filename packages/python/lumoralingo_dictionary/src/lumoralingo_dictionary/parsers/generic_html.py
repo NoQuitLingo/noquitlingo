@@ -14,6 +14,7 @@ from lumoralingo_dictionary.schemas.entry import (
     DictionaryPhrase,
     DictionaryPronunciation,
     DictionarySense,
+    translations_for,
 )
 
 
@@ -230,7 +231,9 @@ def _extract_senses(
     return senses
 
 
-def extract_olcc_numbered_senses(html_or_soup: str | BeautifulSoup) -> list[DictionarySense]:
+def extract_olcc_numbered_senses(
+    html_or_soup: str | BeautifulSoup,
+) -> list[DictionarySense]:
     soup = (
         html_or_soup
         if isinstance(html_or_soup, BeautifulSoup)
@@ -269,7 +272,9 @@ def extract_olcc_numbered_senses(html_or_soup: str | BeautifulSoup) -> list[Dict
                     examples.append(
                         DictionaryExample(
                             text=pending_example,
-                            translation=example_translation or None,
+                            translations=translations_for(
+                                example_translation, language="zh"
+                            ),
                         )
                     )
                     pending_example = None
@@ -300,7 +305,7 @@ def extract_olcc_numbered_senses(html_or_soup: str | BeautifulSoup) -> list[Dict
                 definitions=[
                     DictionaryDefinition(
                         text=definition_text,
-                        translation=translation,
+                        translations=translations_for(translation, language="zh"),
                         language="en",
                     )
                 ],
@@ -343,7 +348,7 @@ def _extract_definitions(
         definitions.append(
             DictionaryDefinition(
                 text=text,
-                translation=translation,
+                translations=translations_for(translation, language="zh"),
                 language="en",
             )
         )
@@ -366,7 +371,11 @@ def _extract_examples(
         if key in seen:
             continue
         seen.add(key)
-        examples.append(DictionaryExample(text=text, translation=translation))
+        examples.append(
+            DictionaryExample(
+                text=text, translations=translations_for(translation, language="zh")
+            )
+        )
         if len(examples) >= _MAX_EXAMPLES:
             break
     return examples
@@ -645,7 +654,7 @@ def _extract_olcc_collins_senses(soup: BeautifulSoup) -> list[DictionarySense]:
                 definitions=[
                     DictionaryDefinition(
                         text=definition,
-                        translation=translation,
+                        translations=translations_for(translation, language="zh"),
                         language="en",
                     )
                 ],
@@ -705,7 +714,11 @@ def _olcc_collins_examples(block: Tag) -> list[DictionaryExample]:
         if key in seen:
             continue
         seen.add(key)
-        examples.append(DictionaryExample(text=text, translation=translation))
+        examples.append(
+            DictionaryExample(
+                text=text, translations=translations_for(translation, language="zh")
+            )
+        )
         if len(examples) >= _MAX_EXAMPLES:
             break
     return examples
@@ -715,7 +728,10 @@ def _sense_dedupe_key(sense: DictionarySense) -> tuple[str, str | None, str]:
     return (
         "|".join(definition.text.lower() for definition in sense.definitions),
         "|".join(
-            (definition.translation or "").lower()
+            "|".join(
+                item.language + ":" + item.text.lower()
+                for item in definition.translations
+            )
             for definition in sense.definitions
         )
         or None,

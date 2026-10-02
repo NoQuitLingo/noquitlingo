@@ -1,5 +1,6 @@
 import type {
   DictionaryLookupResponse,
+  DictionaryEntry,
   DictionaryMultiLookupResponse,
   DictionarySourceListResponse,
 } from "@lumoralingo/api";
@@ -57,15 +58,28 @@ function audio(value: unknown): Row {
   if (url) result.api_url = url;
   return result;
 }
+function translation(value: unknown): Row {
+  const input = row(value);
+  const language = text(input.language);
+  if (!/^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(language)) invalid();
+  const content = text(input.text).trim();
+  if (!content) invalid();
+  return { text: content, language };
+}
+function translations(input: Row, result: Row, names = ["translations"]) {
+  for (const name of names) children(input, result, name, translation);
+}
 function definition(value: unknown): Row {
   const input = row(value);
-  const result = fields(input, ["text", "translation", "language"]);
+  const result = fields(input, ["text", "language"]);
+  translations(input, result);
   strings(input, result, ["labels"]);
   return result;
 }
 function example(value: unknown): Row {
   const input = row(value);
-  const result = fields(input, ["text", "translation"]);
+  const result = fields(input, ["text", "language"]);
+  translations(input, result);
   strings(input, result, ["labels"]);
   if (input.audio != null) result.audio = audio(input.audio);
   if (input.metadata != null)
@@ -77,30 +91,38 @@ function related(value: unknown): Row {
     "term",
     "relation",
     "definition",
-    "translation",
+    "language",
+    "relation_level",
+  ]);
+  translations(row(value), result, [
+    "term_translations",
+    "definition_translations",
   ]);
   strings(row(value), result, ["labels"]);
   return result;
 }
 function phrase(value: unknown): Row {
   const input = row(value);
-  const result = fields(input, ["phrase", "type"]);
-  strings(input, result, ["translations", "labels"]);
+  const result = fields(input, ["phrase", "type", "language"]);
+  translations(input, result);
+  strings(input, result, ["labels"]);
   children(input, result, "definitions", definition);
   children(input, result, "examples", example);
   return result;
 }
 function sense(value: unknown): Row {
   const input = row(value);
-  const result = fields(input, ["part_of_speech", "grammar"]);
+  const result = fields(input, ["part_of_speech", "grammar", "language"]);
+  translations(input, result, ["translations", "grammar_translations"]);
   if (input.index != null) result.index = integer(input.index);
-  strings(input, result, ["translations", "labels", "tags"]);
+  strings(input, result, ["labels", "tags"]);
   children(input, result, "definitions", definition);
   children(input, result, "examples", example);
   children(input, result, "collocations", phrase);
   children(input, result, "related_terms", related);
   if (input.note != null) {
-    const note = fields(input.note, ["text", "translation"]);
+    const note = fields(input.note, ["text", "language"]);
+    translations(row(input.note), note);
     children(row(input.note), note, "examples", example);
     result.note = note;
   }
@@ -115,14 +137,16 @@ function sense(value: unknown): Row {
   return result;
 }
 
-export function projectDictionaryEntry(value: unknown): Row {
+export function projectDictionaryEntry(value: unknown): DictionaryEntry {
   const input = row(value);
   const result: Row = {
     source_id: sourceId(input.source_id),
     word: text(input.word),
     headword: text(input.headword),
+    language: text(input.language),
   };
-  strings(input, result, ["translations", "tags", "labels"]);
+  translations(input, result);
+  strings(input, result, ["tags", "labels"]);
   children(input, result, "pronunciations", (value) => {
     const item = row(value);
     const output = fields(item, ["value", "region", "system"]);
@@ -140,10 +164,16 @@ export function projectDictionaryEntry(value: unknown): Row {
   children(input, result, "senses", sense);
   children(input, result, "definitions", definition);
   children(input, result, "examples", example);
-  children(input, result, "assets", (value) => ({
-    ...fields(value, ["type", "role"]),
-    ...audio(value),
-  }));
+  children(input, result, "assets", (value) => {
+    const item = row(value);
+    const output = {
+      ...fields(item, ["type", "role", "caption", "language"]),
+      ...audio(item),
+    };
+    translations(item, output, ["caption_translations"]);
+    strings(item, output, ["labels"]);
+    return output;
+  });
   children(input, result, "links", (value) => {
     const output = fields(value, [
       "type",
@@ -151,7 +181,9 @@ export function projectDictionaryEntry(value: unknown): Row {
       "target",
       "relation",
       "source_text",
+      "language",
     ]);
+    translations(row(value), output, ["label_translations"]);
     const href = cacheSafeResourceUrl(row(value).href);
     if (href) output.href = href;
     return output;
@@ -161,7 +193,7 @@ export function projectDictionaryEntry(value: unknown): Row {
   children(input, result, "related_terms", related);
   if (input.metadata != null)
     result.metadata = fields(input.metadata, ["source"]);
-  return result;
+  return result as unknown as DictionaryEntry;
 }
 
 export function projectDictionarySources(
@@ -178,6 +210,11 @@ export function projectDictionarySources(
       capabilities: list(item.capabilities, text),
       status: member(item.status, ["ready", "missing", "error"] as const),
       artifact_version: integer(item.artifact_version),
+      translation_languages:
+        item.translation_languages == null
+          ? []
+          : list(item.translation_languages, text),
+      is_synthetic: item.is_synthetic == null ? false : flag(item.is_synthetic),
       ...(item.entry_count != null
         ? { entry_count: integer(item.entry_count) }
         : {}),
@@ -286,7 +323,7 @@ function resource<T>(
 
 export const dictionarySourcesResource = (request: NavigationRequest) =>
   resource(request, {
-    representation: "dictionary-sources-v1",
+    representation: "dictionary-sources-v2",
     id: "sources",
     path: "/api/dictionary/sources",
     project: projectDictionarySources,
@@ -307,7 +344,7 @@ export function dictionaryLookupResource(
     ? `?${ids.map((id) => `source_id=${encodeURIComponent(id)}`).join("&")}`
     : "";
   return resource(request, {
-    representation: "dictionary-lookup-v1",
+    representation: "dictionary-lookup-v2",
     id: word,
     parameters: { sourceIds: ids },
     path: `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}`,

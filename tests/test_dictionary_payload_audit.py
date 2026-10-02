@@ -26,11 +26,10 @@ def _write_payload_audit_fixture(root: Path) -> None:
         "parser_version": "test",
         "entry_count": 2,
         "capabilities": ["entry"],
+        "metadata": {"entry_schema_version": "entry.v2"},
         "license": {"name": "Fixture", "redistributable": True},
     }
-    (source_dir / "manifest.json").write_text(
-        json.dumps(manifest), encoding="utf-8"
-    )
+    (source_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     entries = [
         DictionaryEntry(
@@ -96,7 +95,7 @@ def _write_payload_audit_fixture(root: Path) -> None:
                 entry_id,
                 payload,
                 len(payload),
-                "entry.v1",
+                "entry.v2",
                 "test",
                 f"hash-{entry.word}",
                 None,
