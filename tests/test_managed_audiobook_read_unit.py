@@ -37,6 +37,7 @@ def package():
     audio = resource("media/000001.wav", "audio", b"exact-audio", "audio/wav")
     cover = resource("cover/cover.png", "cover", b"exact-cover", "image/png")
     raw = {
+        "format_version": 1,
         "book_id": "book",
         "fingerprint": "b" * 64,
         "build_fingerprint": "d" * 64,

@@ -1,5 +1,7 @@
 """Explicit offline approval, exact inventory and safe operator failures."""
 
+import logging
+
 import pytest
 from pydantic import ValidationError
 
@@ -146,7 +148,13 @@ def test_native_and_config_failures_remain_safe(
         raise exception
 
     monkeypatch.setattr(cli, "run", fail)
-    assert cli.main(_dry()) == 1
-    assert (
-        capsys.readouterr().out == '{"code": "transcript_migration.' + expected + '"}\n'
-    )
+    previous = logging.root.manager.disable
+    try:
+        assert cli.main(_dry()) == 1
+        assert (
+            capsys.readouterr().out
+            == '{"code": "transcript_migration.' + expected + '"}\n'
+        )
+    finally:
+        logging.disable(previous)
+    assert logging.root.manager.disable == previous

@@ -1768,9 +1768,18 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
 
     monkeypatch.setattr(word_list_module, "word_list_service", _WordListService())
 
+    class _ArticleDB(_FakeDB):
+        async def scalar(self, _stmt):
+            # No persisted alias controls for this indexed unit.
+            return None
+
+    class _NavigationResult(_ExecResult):
+        def one_or_none(self):
+            return self.first()
+
     db = cast(
         Any,
-        _FakeDB(
+        _ArticleDB(
             [
                 _ExecResult([(["alpha", "MasteredWord"], ["cool phrase"])]),
                 _ExecResult(
@@ -1795,6 +1804,16 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
                         SimpleNamespace(
                             anchor_kind="sentence",
                             anchor_index=1,
+                        )
+                    ]
+                ),
+                _NavigationResult(
+                    [
+                        SimpleNamespace(
+                            previous_source_id=None,
+                            previous_title=None,
+                            next_source_id=None,
+                            next_title=None,
                         )
                     ]
                 ),
@@ -1824,6 +1843,8 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
     assert "resume_sentence_index" not in out["metadata"]
     assert "resume_progress_count" not in out["metadata"]
     assert "resume_locator" not in out["metadata"]
+
+    assert not db._results
 
 
 @pytest.mark.asyncio

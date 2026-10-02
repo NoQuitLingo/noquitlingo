@@ -1,5 +1,7 @@
 """Operator arguments are explicit, finite and never echo private input."""
 
+import logging
+
 import pytest
 from pydantic import ValidationError
 
@@ -126,17 +128,24 @@ def test_unknown_failure_does_not_render_database_or_provider_message(
         raise RuntimeError("private://credentials@host/path")
 
     monkeypatch.setattr(cli, "run", fail)
-    assert (
-        cli.main(
-            [
-                "--manifest",
-                "inventory.json",
-                "--source-root",
-                "sources",
-                "--journal",
-                "new-run",
-            ]
+    previous = logging.root.manager.disable
+    try:
+        assert (
+            cli.main(
+                [
+                    "--manifest",
+                    "inventory.json",
+                    "--source-root",
+                    "sources",
+                    "--journal",
+                    "new-run",
+                ]
+            )
+            == 1
         )
-        == 1
-    )
-    assert capsys.readouterr().out == '{"code": "book_migration.operation_failed"}\n'
+        assert (
+            capsys.readouterr().out == '{"code": "book_migration.operation_failed"}\n'
+        )
+    finally:
+        logging.disable(previous)
+    assert logging.root.manager.disable == previous
