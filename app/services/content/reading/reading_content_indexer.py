@@ -884,7 +884,6 @@ async def activate_managed_epub_index(
     Reuse the existing learning-reference policy; a failed candidate rolls back
     without replacing the active index/artifact or touching another item's units.
     """
-    from sqlalchemy import update
     from app.services.content.core.library_entries import lock_imported_item
     from app.services.content.core.content_publications import ContentPublicationError
 
@@ -945,6 +944,40 @@ async def activate_managed_epub_index(
         != build_epub_unit_identity_signatures(entries)
     ):
         raise ContentPublicationError("content.unit_map_changed")
+    await _write_admitted_managed_epub_index(
+        db,
+        item=item,
+        candidate=candidate,
+        old_units=old_units,
+        expected_artifact_key=expected_artifact_key,
+        build_fingerprint=build_fingerprint,
+        cover_variants=cover_variants,
+        has_cover=has_cover,
+        migration=migration,
+    )
+
+
+async def _write_admitted_managed_epub_index(
+    db: AsyncSession,
+    *,
+    item: SourceItem,
+    candidate: "EpubImportIndex",
+    old_units: list[dict[str, Any]],
+    expected_artifact_key: str | None,
+    build_fingerprint: str,
+    cover_variants: PreparedCoverVariants | None,
+    has_cover: bool,
+    migration: dict[str, Any] | None,
+) -> None:
+    """SQL-only writer after admission, within the same item-locked transaction.
+
+    Not an alternate admission API: the caller must prove current source/index
+    identity and safe reference continuity before writing, and commit the typed
+    publication with this index. Normal runtime admission remains above.
+    """
+    from sqlalchemy import update
+
+    entries = list(candidate.entries)
     for entry in entries:
         await upsert_source_item_unit(
             db,
