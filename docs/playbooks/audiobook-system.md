@@ -719,6 +719,11 @@ the refreshed shelf instead of implicitly opening or playing the book.
 Normal listening expands into the Podcast-derived now-playing layout, while the shared
 global `PlayerBarView` remains the single collapsed Podcast/Audiobook bar.
 Chapter lists own per-item/bulk download status, cancel, retry, and removal.
+Now Playing exposes **Enter intensive listening** for the current available chapter
+with a ready transcript. It pauses/checkpoints the normal owner before navigation,
+and discards a late handoff after account, chapter or route retirement. Ordinary
+Library entry still starts normal listening; no deep link or prior Intensive
+history is required to discover an existing transcript.
 Intensive remains route-owned, starts masked, keeps bookmark actions hidden until
 reveal, and shares symmetric Podcast-derived transport controls without gaining
 Podcast Clip Plans or Live CC.

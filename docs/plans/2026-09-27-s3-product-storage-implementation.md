@@ -263,6 +263,25 @@ reader behavior and deadlines are unchanged. The final full client gate passed
 cases (`final-_psck2n2`). The presentation correction is local code/component
 evidence, not a claim that a newly rebuilt APK has been installed.
 
+### Transcript runtime checkpoint — local candidate, 2026-10-03
+
+Actual sandboxed Electron with real COS/server delivery passed private transcript
+selection during playback: the audio element/source stayed unchanged, playback
+continued without reset/pause, both choices survived reload, and the second
+account's choice was unchanged. Physical Android also persisted both choices and
+retained the new choice after process restart, without additional ASR work.
+However, it exposed two real gaps: Library had no visible Intensive entry, and
+playing audio reset to paused/zero during the journey. The latter's trace shows
+progress saves feeding audio initialization before the selection request, not a
+proven failure of the text-refresh callback. Native acceptance is **not complete**.
+
+The isolated test used two controlled synthetic ASR results, real App/SQL/media
+and four exact hash-verified COS objects (7,681,475 bytes). All four objects were
+deleted after owner drain; the phone's original four accounts, backend, route,
+APK and unrelated ADB mappings were restored. No production configuration/data or
+dictionaries changed. Evidence: `s3-transcript-clients-20261003-07`; external ASR,
+RSS publisher availability and native playback continuity are not claimed passed.
+
 ### Native Comic lifecycle checkpoint — local candidate, 2026-10-03
 
 The same physical Android passed real DocumentsUI Comic ZIP selection → automatic
