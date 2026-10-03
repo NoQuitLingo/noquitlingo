@@ -284,6 +284,12 @@ existing bundle and asset endpoints, not a second public API:
   drains. Immutable local objects need no second snapshot/hash; S3 file-only work
   may download the complete original once into the shared bounded cache. This
   cost is separate from ordinary PDF.js byte delivery.
+- Desktop thumbnail visibility is demand eligibility, not permission to start an
+  unbounded image burst. Wait for document/resume readiness, admit at most two
+  unresolved thumbnail images per account/source/revision, and release slots on
+  load or error. Keep completed images visible without auto-retrying failures;
+  ignore retired callbacks. Thumbnail work must not consume all managed reader
+  leases and prevent the primary PDF ticket/byte request from starting.
 - Existing `local-book` cover aliases use freshly admitted small cover objects.
   Their HEAD/304 reads no provider body; GET requires no PDF materialization,
   rasterization or local cover-cache file. The `cover` alias shares the large
@@ -344,7 +350,8 @@ attestation or creates a second PDF cache.
 
 `PdfDeliverySession` negotiates only GET using `X-Lumora-Accept-Delivery: v2`.
 HEAD remains an independently authenticated backend metadata read. A validated
-24 KiB-bounded descriptor permits credential-free, no-referrer, no-redirect edge
+64 KiB-bounded descriptor (with a capability of at most 32 KiB) permits
+credential-free, no-referrer, no-redirect edge
 Fetch; backend access/refresh tokens never accompany the capability. Controls and
 bytes require exact revision, validators, lengths, ranges, MIME and private/no-store.
 Header/control transitions serialize within this document, but bodies remain

@@ -50,7 +50,7 @@ recorded below. This migration is complete and must not be replayed.
 
 ### Production ticket delivery checkpoint — 2026-10-03
 
-**Release v0.6.36 is live with `CONTENT_DELIVERY_BACKEND=edge`.** Runtime remains
+**Release v0.6.37 is live with `CONTENT_DELIVERY_BACKEND=edge`.** Runtime remains
 **2.1.9**, Alembic remains **5fb8c1d3a6e7**, maintenance is off, and the existing
 PostgreSQL image is unchanged. Worker commit **84406b7** locally verifies Ed25519
 tickets and reads exact Tencent COS objects. **There is no Tunnel, backend
@@ -93,18 +93,30 @@ The application continues to use its working IP-based HTTPS backend.
   any document GET. The correction cancels that unused stream without reading it,
   preserves metadata checks and drains cleanup before releasing the request queue.
   Four new regressions, the complete 17-task client gate and the real PDF-worker
-  build contract passed. Deployment and real native canvas/reopen verification
-  remain open; the restored page label alone was not proof of rendering.
+  build contract passed. Deployed v0.6.37 then passed actual Android cold-open,
+  background/resume and settled reopen at page 139: real canvas plus populated
+  text, with the executing module pinned to the corrected build. Both opens
+  consumed 12/12 exact-length Cloudflare ranges to EOF. CDP still emitted some
+  `ERR_ABORTED` events; those did not imply consumer truncation. Full-document
+  and independent upstream/writer teardown accounting remain separate gates.
 - A separate Electron PDF-open attempt returned backend 503 for ticket issuance
-  and page thumbnails. Its cause is not established. It does not invalidate the
-  successful shelf/Comic checks or justify increasing storage limits blindly.
-  Native/Electron stream-terminal qualification remains open.
+  and page thumbnails. An isolated production-byte diagnostic reproduced its
+  admission mechanism: a 32-thumbnail burst filled the 16 reader leases and
+  12 storage-work slots; idle/drained ticket reads passed. The correction bounds
+  thumbnail demand instead of increasing backend limits. The two-in-flight,
+  document/resume-gated queue passed the complete frontend gate and actual
+  sandboxed Electron cold/reopen at page 139: 62 thumbnail requests with at most
+  two active, 20 exact Range EOFs, two drained initial-stream cancellations and
+  zero 503s. This frontend correction is qualified locally; its release follows
+  this checkpoint.
 
 The transport rollout did not repeat file migration, rewrite learning rows or
 upload dictionaries. The original plan owns this change; no second plan is needed.
 Private live receipts are under `offline-ticket-release-20261003-05`,
 `offline-ticket-product-browser-20261003-03` and
-`offline-ticket-product-desktop-20261003-04`; failed attempts remain retained.
+`offline-ticket-product-desktop-20261003-04`,
+`offline-ticket-product-desktop-20261003-06` and
+`android-pdf-head-qualified-20261003-03`; failed attempts remain retained.
 
 Private operator evidence and recovery inputs remain outside Git. The main
 cutover is recorded under `production-offline-copy-20261002-01`; the cover
@@ -126,7 +138,7 @@ for the remaining device, failure-lifecycle and optional edge acceptance:
 | Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation       | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                               |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds     | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
 | Clients                  | Shared upload/removal and account-fenced chapter/image/PDF delivery; full client/package/build gates                                                                                  | Real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement and live PDF stream termination.                                     |
-| Migration/release        | Rehearsed production S3 cutover and v0.6.36 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints              | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                               |
+| Migration/release        | Rehearsed production S3 cutover and v0.6.37 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints              | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                               |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal

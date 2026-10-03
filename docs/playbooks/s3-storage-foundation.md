@@ -227,9 +227,10 @@ existing product files, assign library access or expose a new public object API.
 The [approved Phase 5 contract](../plans/2026-09-27-s3-product-storage-implementation.md#approved-change-offline-verifiable-delivery-tickets)
 uses locally verified, short-lived Ed25519 tickets. The Worker does not call the
 backend for permission or EPUB context; a Tunnel is not required. Production
-v0.6.36 uses this ticket path with Tencent COS; see the original plan's
+v0.6.37 uses this ticket path with Tencent COS; see the original plan's
 [production checkpoint](../plans/2026-09-27-s3-product-storage-implementation.md#production-ticket-delivery-checkpoint--2026-10-03)
-for passed browser/Electron/cloud checks and remaining native PDF lifecycle work.
+for passed browser/cloud/native PDF checks, the qualified Electron thumbnail
+admission correction awaiting release, and broader stream-lifecycle limits.
 New deployments still default to server and require their own qualification.
 
 `content/core/content_delivery.py` owns current account/epoch, Library Entry,
