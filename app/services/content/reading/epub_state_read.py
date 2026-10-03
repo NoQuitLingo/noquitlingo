@@ -6,6 +6,7 @@ snapshots; blocking decoding/projection happens only after each session closes.
 """
 
 from contextlib import AsyncExitStack
+from dataclasses import dataclass
 
 from app.core.db import open_async_session
 from app.services.content.core import (
@@ -21,18 +22,27 @@ from app.services.content.core.reader_sql_snapshot import (
 )
 from app.services.content.reading.epub_study_pages import prepare_paged_study_projection
 from app.services.content.reading.epub_study_projection import (
+    PreparedStudyProjection,
+    mark_mastered_study_keys,
     prepare_study_projection,
-    read_study_projection,
+    study_candidate_page,
 )
 from app.services.content.reading.managed_epub_read import recheck_managed_epub_read
 from app.services.core.cache_service import cache_service
 from app.services.core.managed_storage import StorageError
 from app.services.learning.lexical_mastery_service import (
     mastered_lexical_keys_statement,
-    project_mastered_lexical_keys,
 )
 
 _MASTERY_KEYS_PER_QUERY = 128
+
+
+@dataclass(frozen=True)
+class EpubStateData:
+    # Mandatory arrays are internal placeholders here, never response values.
+    # Both response owners must encode the separately owned scratch projection.
+    payload: dict
+    study: PreparedStudyProjection
 
 
 def _project_lookup_ids(aliases, source_id):
@@ -90,10 +100,11 @@ async def _read_study(files, read, statements, *, user_id, session_factory, owne
         # Only untouched SQL preflight refusal changes the read plan. The inner
         # owner has drained/dropped any earlier snapshots before releasing RAM.
         discard_reader_failure_frames(exc)
-    async with prepare_paged_study_projection(
-        files, read, statements, user_id=user_id, session_factory=session_factory
-    ) as prepared:
-        return await read_study_projection(files, prepared, owners=owners)
+    return await owners.enter_async_context(
+        prepare_paged_study_projection(
+            files, read, statements, user_id=user_id, session_factory=session_factory
+        )
+    )
 
 
 async def _read_complete_study(
@@ -119,12 +130,14 @@ async def _read_complete_study(
                         statements, ((0, 1), (), (3,)), strict=True
                     )
                 ]
-            async with prepare_study_projection(files, records) as prepared:
-                # The prepared owner has also dropped its input references.
-                # Retire transport/row charges before admitting reduced output.
-                records = None
-                await inputs.aclose()
-                return await read_study_projection(files, prepared, owners=owners)
+            prepared = await owners.enter_async_context(
+                prepare_study_projection(files, records)
+            )
+            # Only the private reduction survives. Raw row/transport charges are
+            # released before mastery pages and final one-value-at-a-time encoding.
+            records = None
+            await inputs.aclose()
+            return prepared
         except BaseException as exc:
             # Failed/canceled workers have drained. Hidden Future tracebacks
             # must not retain a raw history after its reservation is retired.
@@ -133,17 +146,49 @@ async def _read_complete_study(
             raise
 
 
-def _exclude_mastered(overlay, snapshots, candidate_keys):
-    return overlays.exclude_mastered_study_highlights(
-        overlay,
-        project_mastered_lexical_keys(
-            row for snapshot in snapshots for row in snapshot.decode()
-        ),
-        candidate_keys=candidate_keys,
-    )
+async def _filter_study_mastery(files, read, study, *, user_id, session_factory):
+    after = keys = snapshot = None
+    cursor_owner = AsyncExitStack()
+    try:
+        while True:
+            async with study_candidate_page(
+                files, study, after, maximum=_MASTERY_KEYS_PER_QUERY
+            ) as keys:
+                if not keys:
+                    break
+                async with AsyncExitStack() as page:
+                    async with open_async_session(session_factory) as db:
+                        await recheck_managed_epub_read(db, user_id=user_id, read=read)
+                        snapshot = await read_reader_rows(
+                            db,
+                            mastered_lexical_keys_statement(user_id, keys=keys),
+                            read_cache=files.read_cache,
+                            owners=page,
+                        )
+                    await files.work.run(mark_mastered_study_keys, study, snapshot)
+                    snapshot = None
+                # The next seek control survives this page's charge, but no
+                # earlier candidates or mastery results do. Includes bind copies.
+                next_cursor = AsyncExitStack()
+                next_cursor.enter_context(
+                    files.read_cache.reserve(
+                        64 * 1024 + sum(len(value) * 8 for value in keys[-1])
+                    )
+                )
+                after = keys[-1]
+                keys = None
+                await cursor_owner.aclose()
+                cursor_owner = next_cursor
+    except BaseException as exc:
+        after = keys = snapshot = None
+        discard_reader_failure_frames(exc)
+        raise
+    finally:
+        after = keys = snapshot = None
+        await cursor_owner.aclose()
 
 
-def _payload(read, facts, overlay, resume, navigation, content_version):
+def _payload(read, facts, study, resume, navigation, content_version):
     navigation_rows = navigation.decode()
     indexed = bootstrap.project_indexed_reader_navigation(
         navigation_rows[0] if navigation_rows else None
@@ -160,15 +205,15 @@ def _payload(read, facts, overlay, resume, navigation, content_version):
         "id": read.source_id,
         "source_type": "epub",
         "metadata": {"artifact_key": facts.core_revision, **metadata},
-        "study_highlights": overlay["study_highlights"],
-        "unclear_sentences": overlay["unclear_sentences"],
+        "study_highlights": [],
+        "unclear_sentences": [],
         "reader_bootstrap": bootstrap.build_reader_bootstrap(
             payload={},
             source_id=read.source_id,
             core_revision=facts.core_revision,
             study_revision=f"content:{content_version}",
-            lookup_count=overlay["lookup_count"],
-            lookup_count_capped=overlay["lookup_count_capped"],
+            lookup_count=study.sizing.lookup_count,
+            lookup_count_capped=study.lookup_count_capped,
             indexed_navigation=indexed,
         ),
     }
@@ -182,7 +227,8 @@ async def read_epub_state_data(files, read, facts, *, user_id, session_factory, 
     Repetitive histories reduce row-wise into private scratch before final output
     admission. If complete raw transport cannot fit, frozen membership and live
     guarded pages feed a sealed private spool. Individual rows, metadata inventory
-    and final output still need shared capacity; no mandatory state is truncated.
+    still need shared capacity. Aggregate mandatory output stays in scratch and is
+    encoded one value at a time; no mandatory state is truncated.
     """
     if (
         facts.source_id != read.source_id
@@ -204,7 +250,7 @@ async def read_epub_state_data(files, read, facts, *, user_id, session_factory, 
     )
 
     statements = overlays.study_overlay_statements(user_id, read.source_id, lookup_ids)
-    overlay = await _read_study(
+    study = await _read_study(
         files,
         read,
         statements,
@@ -213,33 +259,18 @@ async def read_epub_state_data(files, read, facts, *, user_id, session_factory, 
         owners=owners,
     )
 
-    candidate_keys = await files.work.run(
-        overlays.study_highlight_lexical_keys, overlay
+    await _filter_study_mastery(
+        files, read, study, user_id=user_id, session_factory=session_factory
     )
-    # Only exact keys that exclusion can consume are relevant. Bound SQL bind
-    # count independently of bytes, and retain each guarded result reservation.
-    # An unrelated giant mastery inventory must not become reader working data.
-    mastered = []
     async with open_async_session(session_factory) as db:
-        for offset in range(0, len(candidate_keys), _MASTERY_KEYS_PER_QUERY):
-            mastered.append(
-                await snapshot(
-                    db,
-                    mastered_lexical_keys_statement(
-                        user_id,
-                        keys=candidate_keys[offset : offset + _MASTERY_KEYS_PER_QUERY],
-                    ),
-                )
-            )
         resume = await snapshot(
             db, overlays.resume_overlay_statement(user_id, read.source_id)
         )
         navigation = await snapshot(
             db, bootstrap.indexed_reader_navigation_statement(read.source_id)
         )
-    if candidate_keys:
-        await files.work.run(_exclude_mastered, overlay, mastered, candidate_keys)
     content_version = await cache_service.get_version("content", user_id)
-    return await files.work.run(
-        _payload, read, facts, overlay, resume, navigation, content_version
+    payload = await files.work.run(
+        _payload, read, facts, study, resume, navigation, content_version
     )
+    return EpubStateData(payload, study)

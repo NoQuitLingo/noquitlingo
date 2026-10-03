@@ -18,9 +18,11 @@ from app.services.content.core.reader_sql_snapshot import (
     read_reader_rows,
 )
 from app.services.content.reading import epub_core_response, epub_state_read
+from app.services.content.reading import epub_state_response as state_response
 from app.services.content.reading import epub_study_projection as projection
 from app.services.content.reading.epub_prepared_read import prepare_epub_facts
 from app.services.core.managed_storage import StorageError
+from app.services.core.observability import ApplicationError
 from app.services.core.storage_read_cache import StorageReadCache
 from tests.integration.test_content_publications import publications  # noqa: F401
 from tests.integration.test_epub_prepared_read import prepared_book, assert_released  # noqa: F401
@@ -119,19 +121,19 @@ async def test_repetitive_history_succeeds_when_aggregate_projection_cannot_fit(
             )
     assert book.files.read_cache.used_bytes == 0
     raw, decoded, charges = observe_transport(monkeypatch)
-    load = epub_state_read.read_study_projection
+    filtering = epub_state_read._filter_study_mastery
     loaded = []
 
-    async def checked_load(files, prepared, *, owners):
+    async def checked_filter(files, read, prepared, **kwargs):
         assert len(raw) == 3 and decoded
         assert all(ref() is None for ref in (*raw, *decoded))
         # No collection or scheduling is necessary before transport RAM reuse.
         with files.read_cache.reserve(sum(charges)):
             assert all(ref() is None for ref in raw)
         loaded.append(prepared.sizing)
-        return await load(files, prepared, owners=owners)
+        return await filtering(files, read, prepared, **kwargs)
 
-    monkeypatch.setattr(epub_state_read, "read_study_projection", checked_load)
+    monkeypatch.setattr(epub_state_read, "_filter_study_mastery", checked_filter)
     run = book.files.work.run
 
     async def checked_work(*args, **kwargs):
@@ -158,25 +160,97 @@ async def test_repetitive_history_succeeds_when_aggregate_projection_cannot_fit(
     )
     assert expected["lookup_count_capped"]
     assert len(loaded) == 1 and loaded[0].highlight_count < 40
-    assert loaded[0].memory_bytes < 256 * 1024
+    assert loaded[0].working_bytes < 3 * 1024**2
+    assert book.files.read_cache.used_bytes == 0
+    assert_released(book)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("route", ["reading/state", "bundle"])
+@pytest.mark.parametrize("paged", [False, True])
+async def test_distinct_mandatory_output_streams_when_old_aggregate_charge_cannot_fit(
+    state_book, monkeypatch, route, paged
+):
+    book = state_book
+    words = [f"distinctterm{index:05}" for index in range(8000)]
+    async with book.sessions() as db:
+        db.add_all(
+            SentenceLearningRecord(
+                user_id="alice",
+                source_type="epub",
+                source_id="another-material",
+                sentence_index=index,
+                initial_response="clear",
+                word_clicks=words[index * 20 : (index + 1) * 20],
+            )
+            for index in range(400)
+        )
+        await db.commit()
+        expected = await overlays.build_study_overlay_for_source(
+            db, "alice", book.source_ids[0]
+        )
+    await reset_cache(book)
+    old_charge = (
+        64 * 1024
+        + len(expected["study_highlights"]) * 1280
+        + sum(len(value.encode("utf-8")) for value in expected["study_highlights"])
+        * 256
+    )
+    assert old_charge > book.files.read_cache._total
+    if paged:
+
+        async def refuse(*args, **kwargs):
+            raise ReaderSqlAdmissionError("storage.busy", retryable=True)
+
+        monkeypatch.setattr(epub_state_read, "_read_complete_study", refuse)
+    batches = []
+    original = epub_state_read.mastered_lexical_keys_statement
+
+    def selected(user_id, *, keys):
+        batches.append(len(keys))
+        return original(user_id, keys=keys)
+
+    monkeypatch.setattr(epub_state_read, "mastered_lexical_keys_statement", selected)
+    run = book.files.work.run
+
+    async def no_sql(*args, **kwargs):
+        assert book.sessions.kw["bind"].pool.checkedout() == 0
+        return await run(*args, **kwargs)
+
+    monkeypatch.setattr(book.files.work, "run", no_sql)
+    async with AsyncClient(
+        transport=ASGITransport(app=product_app(None, book.files, book.sessions)),
+        base_url="http://test",
+    ) as client:
+        response = await client.get(
+            "/api/content/" + route, params={"source_id": book.source_ids[0]}
+        )
+    assert response.status_code == 200, response.text
+    actual = response.json()
+    assert actual["study_highlights"] == expected["study_highlights"]
+    assert actual["unclear_sentences"] == expected["unclear_sentences"]
+    assert actual["reader_bootstrap"]["lookup"]["count"] == expected["lookup_count"]
+    assert max(batches) <= 128 and sum(batches) == len(expected["study_highlights"]) + 1
     assert book.files.read_cache.used_bytes == 0
     assert_released(book)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "stage", ["measure", "row", "write", "load", "workspace", "output", "partial-sql"]
+    "stage",
+    ["measure", "row", "write", "read_page", "workspace", "output", "partial-sql"],
 )
 async def test_failed_preparation_cannot_publish_partial_state_or_leak_capacity(
     state_book, monkeypatch, stage
 ):
     book = state_book
     await reset_cache(book)
-    facts = await prepare_epub_facts(book.files, book.read)
     raw, decoded, _ = observe_transport(monkeypatch)
     if stage == "output":
         monkeypatch.setattr(
-            projection.StudyOutputSizing, "memory_bytes", property(lambda self: 1 << 40)
+            projection.StudyOutputSizing,
+            "working_bytes",
+            property(lambda self: 1 << 40),
         )
     elif stage == "workspace":
         book.budget.total_bytes = 0
@@ -205,17 +279,22 @@ async def test_failed_preparation_cannot_publish_partial_state_or_leak_capacity(
             raise StorageError("storage.local_io_failed")
 
         monkeypatch.setattr(module, name, failure)
-    async with AsyncExitStack() as owners:
-        with pytest.raises(StorageError):
-            await epub_state_read.read_epub_state_data(
-                book.files,
-                book.read,
-                facts,
-                user_id="alice",
-                session_factory=book.sessions,
-                owners=owners,
-            )
-        assert raw and all(ref() is None for ref in (*raw, *decoded))
+    response = state_response.epub_state_response(
+        book.files,
+        book.read,
+        requested_source_id=book.source_ids[0],
+        user_id="alice",
+        session_factory=book.sessions,
+    )
+    try:
+        with pytest.raises(ApplicationError):
+            async for _ in response.body_iterator:
+                pytest.fail("Failed preparation must not emit partial state")
+        assert (raw or stage == "workspace") and all(
+            ref() is None for ref in (*raw, *decoded)
+        )
+    finally:
+        await response.body_iterator.aclose()
     assert book.files.read_cache.used_bytes == 0
     assert_released(book)
 

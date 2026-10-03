@@ -241,6 +241,34 @@ schemas, container and listener were removed. Evidence:
 actual Paddle model's native memory, live external OCR, or unbounded result data.
 Production remains S3/server and was not changed.
 
+### Bounded mandatory study-output checkpoint — local candidate, 2026-10-03
+
+Managed Reading state and bundle responses no longer rebuild complete mandatory
+highlight/unclear arrays in RAM. Existing request-private SQLite retains exact
+second-pass canonical keys and lookup provenance; byte-admitted mastery pages
+mark only matching typed keys after short account-scoped SQL phases. Ordered
+cursors encode the mandatory arrays into private JSON files. State keeps its
+per-row Pydantic/null policy; bundle keeps its extensible/null policy. Account
+models and reduction scratch retire before the final live admission check;
+only completed output and bounded send buffers survive through delivery.
+
+The grouped matrix passed **368/368**, with **174 PostgreSQL, 174 SQLite and
+20 unparameterized cases**, no skips. Both ordinary and paged histories served
+**8,000 distinct terms** when the previous aggregate output charge exceeded the
+unchanged reader budget. Separate encoding of 20,000 highlights plus 6,000 unclear
+rows stayed below 1 MiB of traced Python allocations; this is not native/RSS
+measurement. Lookup facts, mastery, parity, no-SQL-during-file-work, repeatedly
+cancelled mastery/encoding and failed/final sends passed. Owned PostgreSQL/schema/
+listener cleanup completed. Evidence: `study-output-postgres-20261003-01`.
+The complete backend fast gate then passed **11,063 tests**, with **2,331
+explicit environment/opt-in skips** and no failures/errors; all 1,363 source/test
+file hashes stayed unchanged. This fast gate does not replace the separate
+PostgreSQL matrix. Read-only ownership review found no actionable defects.
+
+This closes aggregate mandatory-output hydration, **not all of #81**. Individually
+huge values, alias inventories/navigation, wordbook and optional collocation
+admission still need explicit solutions. Production remains unchanged at S3/server.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating

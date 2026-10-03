@@ -9,6 +9,8 @@ import pytest
 from app.services.content.core import content_bundle_overlay_service as overlays
 from app.services.content.reading import epub_study_projection as projection
 from app.services.core.managed_storage import StorageError
+from app.services.content_providers.epub.span_json import JsonWriter, Object
+from tests.helpers.epub_study import decode_study
 
 
 @dataclass(frozen=True)
@@ -56,7 +58,11 @@ def reduce(tmp_path, inputs, *, cap=3000):
     prepared = projection.PreparedStudyProjection(
         path, output, len(inputs[1].rows) >= cap
     )
-    result = projection._load(prepared)
+    result = {
+        **decode_study(prepared),
+        "lookup_count": output.lookup_count,
+        "lookup_count_capped": prepared.lookup_count_capped,
+    }
     # No native connection/cursor may survive either blocking operation.
     path.rename(path.with_suffix(".closed"))
     return result, sizing, output
@@ -95,8 +101,11 @@ def test_reduced_projection_preserves_normalization_lookup_provenance_and_unclea
         (1, "unclear", None, []),
         (3, "unclear", "🙂" * 1000, None),
     ]
-    expected = overlays.project_study_overlay(
-        global_rows, lookup_rows, unclear_rows, max_scan_rows=cap
+    expected = overlays.exclude_mastered_study_highlights(
+        overlays.project_study_overlay(
+            global_rows, lookup_rows, unclear_rows, max_scan_rows=cap
+        ),
+        set(),
     )
     actual, sizing, output = reduce(
         tmp_path, snapshots(global_rows, lookup_rows, unclear_rows), cap=cap
@@ -140,7 +149,7 @@ def test_empty_histories_have_no_synthetic_highlight_or_unclear_record(tmp_path)
         "lookup_count": 0,
         "lookup_count_capped": False,
     }
-    assert output.memory_bytes == 64 * 1024
+    assert output.working_bytes == 2 * 1024**2 + 64 * 1024
 
 
 @pytest.mark.parametrize(
@@ -178,10 +187,46 @@ def test_repetitive_histories_have_small_reduced_output_and_bounded_python_worki
     assert len(result["study_highlights"]) == 41
     assert result["lookup_count"] == 1 and result["lookup_count_capped"]
     assert output.highlight_count == 41
-    assert output.memory_bytes < 256 * 1024
+    assert output.working_bytes < 3 * 1024**2
     assert sizing.text_count == 126000
     # Traced Python objects only. This is not a SQLite-native/RSS claim.
     assert peak < 1024**2
+
+
+def test_large_distinct_arrays_encode_without_aggregate_python_hydration(tmp_path):
+    words = [f"distinct{index:06}" for index in range(20000)]
+    unclear = [(index, "unclear", None, []) for index in range(6000)]
+    inputs = snapshots(
+        [(words[index : index + 20], []) for index in range(0, len(words), 20)],
+        [],
+        unclear,
+    )
+    sizing = projection._measure(inputs)
+    path = tmp_path / "study.sqlite"
+    output = projection._write(path, inputs, sizing)
+    prepared = projection.PreparedStudyProjection(path, output, False)
+    assert output.working_bytes < 3 * 1024**2
+    target = tmp_path / "state.json"
+    tracemalloc.start()
+    try:
+        with (
+            target.open("xb", buffering=0) as stream,
+            projection.study_json_fields(prepared, reading_state=True) as fields,
+        ):
+            writer = JsonWriter(stream, maximum=output.output_bytes)
+            writer.value(Object(fields.items()))
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    # Python allocations for encoding only, not SQLite-native/RSS or test parsing.
+    assert peak < 1024**2
+    actual = json.loads(target.read_bytes())
+    assert actual["study_highlights"] == words
+    assert actual["unclear_sentences"] == [
+        {"sentence_index": index, "max_simplify_stage": 0} for index in range(6000)
+    ]
+    assert target.stat().st_size == writer.size
+    path.rename(path.with_suffix(".closed"))
 
 
 def test_exclusive_preparation_never_adopts_or_removes_a_preexisting_database(tmp_path):

@@ -29,6 +29,7 @@ from tests.integration.test_epub_state_streaming import state_book  # noqa: F401
 from tests.integration.test_library_entries import library_database  # noqa: F401
 from tests.integration.test_managed_epub_aliases import managed_book  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
+from tests.helpers.epub_study import decode_study
 
 pytestmark = pytest.mark.integration
 
@@ -48,7 +49,7 @@ def force_paging(monkeypatch):
 async def direct_state(book):
     facts = await prepare_epub_facts(book.files, book.read)
     async with AsyncExitStack() as owners:
-        return await epub_state_read.read_epub_state_data(
+        state = await epub_state_read.read_epub_state_data(
             book.files,
             book.read,
             facts,
@@ -56,6 +57,7 @@ async def direct_state(book):
             session_factory=book.sessions,
             owners=owners,
         )
+        return {**state.payload, **await book.files.work.run(decode_study, state.study)}
 
 
 @pytest.mark.asyncio

@@ -387,8 +387,13 @@ ordinary per-record normalization, lookup provenance/cap and unclear-event polic
 no mandatory records are silently omitted. The existing three selections keep
 their filters/limits and short-session grouping on the ordinary transport path.
 Scratch preparation drops raw input references and releases their charge before
-separately admitting the deduplicated output. Only reduced output survives through
-response teardown; scratch is not a persistent/shared account cache.
+mastery pages or output encoding. First-pass token/provenance rows also retain
+second-pass canonical text/type in an indexed column pair; do not assume Unicode
+normalization is idempotent. Exact candidate pages are byte-measured before
+hydration, queried against only that account's matching mastery keys, then marked
+in private scratch after the short SQL phase closes. No complete candidate set or
+mastery-result list is retained. Marking never changes factual lookup counts.
+The scratch database is request-private, not a persistent/shared account cache.
 
 When complete raw transport refuses preflight admission, `epub_study_pages.py`
 uses a demand-only alternative. A metadata-only SQL inventory freezes selected
@@ -404,16 +409,22 @@ final output admission.
 The fallback freezes membership, not values across pages: selected records may
 contribute values observed by different short SQL phases; later inserts do not
 extend the selection. It is not a cross-page transaction snapshot. The ordinary
-path is unchanged. The identity inventory, largest individual row, scratch and
-actual final output still need admission; this is not an arbitrary-field/output
-or SQLite-native-memory guarantee.
-JSON remains text until the session closes; domain normalization/mastery and final
-model serialization run in the bounded worker. Unicode expansion and repeated mastery
-normalization belong in the charge. Mastery exclusion derives the exact second-pass
-candidate keys through the overlay owner, queries only those typed keys in bounded
-bind batches, and reuses that normalization during filtering. An unrelated large
-mastery inventory never becomes reader data; empty candidates perform no mastery
-query, and factual lookup counts stay unchanged. Each result still has its byte gate.
+history selection is unchanged. Mastery pages likewise observe live short-session
+values, rechecking the admitted item before each query; they do not introduce a
+cross-page snapshot promise. The identity inventory and largest individual values
+still need RAM admission, and scratch/final files need disk admission. This is not
+an arbitrary-field or SQLite-native-memory guarantee.
+JSON remains text until the session closes. Domain normalization, scratch filtering
+and encoding run on the bounded worker. Unicode expansion belongs in per-row/page
+admission. Empty candidates perform no mastery query; unrelated mastery data never
+becomes reader working data. Each selected result still has its byte gate.
+Mandatory highlight/unclear arrays are emitted directly from ordered scratch
+cursors into private JSON files, not reconstructed as aggregate Python/Pydantic
+lists. State validates each unclear row with `ReadingUnclearSentence` and omits
+null fields; bundle retains its existing extensible/null semantics. Both preserve
+sorting, deduplication, typed mastery exclusion, lookup provenance and unclear row
+order. A complete validated file precedes headers; partial encoding is never retried
+or emitted.
 Study lookup equivalence selects the exact active indexed unit's accessible item;
 its source-book ID is not the 64-character canonical artifact digest. Managed
 state also pins the admitted item ID, so a colliding unit cannot supply another
@@ -430,8 +441,9 @@ consumed controls still require admission; this is not arbitrary-size alias/outp
 streaming.
 The response bypasses the legacy overlay
 cache, preserves indexed neighbor titles and exact resume totals, rechecks the
-unit/publication again before headers, and owns all account reservations through
-final send/cancellation. Insufficient account admission is a retryable failure,
+unit/publication again before headers, and retains only completed private output
+and bounded send buffers through final send/cancellation. Account models and
+reduction scratch retire before that final recheck. Insufficient admission is a retryable failure,
 never empty successful state. A row/window count alone is not a byte bound.
 Optional collocations reuse the same raw spool and the existing anchor policy.
 `epub_collocation_read.py` reads only the selected durable cache rows, not the
@@ -439,8 +451,9 @@ legacy process cache, with guarded JSON admission and off-loop normalization.
 Missing/cached-empty sentences need no text load or tokenization. Nonempty hits
 use the existing Sentence Study normalizer under a separate charge for tokens,
 possible occurrence expansion and repeated phrase output. It never returns raw
-cached JSON as normalized collocations or starts generation. Temporary files are
-removed before headers; output/account reservations remain through final send.
+cached JSON as normalized collocations or starts generation. Temporary input and
+reduction files are removed before headers; the completed private response file
+and send-buffer reservations remain through final send.
 Capacity can omit the optional snapshot under its existing fail-open contract,
 not fabricate a cached empty result; integrity errors still fail the response.
 Before ordinary sentence tokenization, refused RAM admission selects

@@ -27,6 +27,7 @@ from app.services.content.reading.epub_prepared_read import (
 )
 from app.services.content.reading.epub_state_inputs import prepare_epub_state_inputs
 from app.services.content.reading.epub_state_read import read_epub_state_data
+from app.services.content.reading.epub_study_projection import study_json_fields
 from app.services.content.reading.epub_wordbook_read import (
     optional_epub_wordbook_highlights,
 )
@@ -39,6 +40,15 @@ from app.services.core.managed_storage import StorageError
 
 _CHUNK = 64 * 1024
 logger = logging.getLogger(__name__)
+
+
+def _write_decorations(root, decorations, study, *, maximum):
+    # Bundle unclear fields remain extensible/null-preserving; ReadingState's
+    # stricter per-row model belongs only to the separate state response.
+    with study_json_fields(study) as fields:
+        return write_bundle_decorations(
+            root, {**decorations, **fields}, maximum=maximum
+        )
 
 
 class _BundleBody:
@@ -85,9 +95,9 @@ class _BundleBody:
             self.response = None
 
     async def _decorations(self, inputs, account, staging):
-        payload = highlights = decorations = None
+        state = payload = highlights = decorations = None
         try:
-            payload = await read_epub_state_data(
+            state = await read_epub_state_data(
                 self.files,
                 self.read,
                 inputs.facts,
@@ -95,6 +105,7 @@ class _BundleBody:
                 session_factory=self.session_factory,
                 owners=account,
             )
+            payload = state.payload
             wordbook = await account.enter_async_context(AsyncExitStack())
             highlights = (
                 await optional_epub_wordbook_highlights(
@@ -126,26 +137,36 @@ class _BundleBody:
                 decorations, size = await self.files.work.run(
                     project_bundle_decorations, payload, highlights=highlights
                 )
-                try:
-                    workspace = await staging.enter_async_context(
-                        self.files.workspaces.acquire(max(1, size))
-                    )
-                except StorageError as exc:
-                    if exc.code not in {"storage.busy", "storage.capacity_exhausted"}:
-                        raise
-                    if "collocation_bootstrap" not in payload and not highlights:
-                        raise
-                    discard_reader_failure_frames(exc)
-                else:
-                    # The existing account charge covers validation/encoding.
-                    # Return no model: the caller closes account ownership only
-                    # after this worker and all references have drained.
-                    return await self.files.work.run(
-                        write_bundle_decorations,
-                        workspace.root,
-                        decorations,
-                        maximum=size,
-                    )
+                size += state.study.sizing.output_bytes
+                async with AsyncExitStack() as encoding:
+                    try:
+                        encoding.enter_context(
+                            self.files.read_cache.reserve(
+                                state.study.sizing.working_bytes
+                            )
+                        )
+                        workspace = await staging.enter_async_context(
+                            self.files.workspaces.acquire(max(1, size))
+                        )
+                    except StorageError as exc:
+                        if exc.code not in {
+                            "storage.busy",
+                            "storage.capacity_exhausted",
+                        }:
+                            raise
+                        if "collocation_bootstrap" not in payload and not highlights:
+                            raise
+                        discard_reader_failure_frames(exc)
+                    else:
+                        # No complete mandatory array is hydrated. Keep the
+                        # one-value/SQLite charge until encoding actually drains.
+                        return await self.files.work.run(
+                            _write_decorations,
+                            workspace.root,
+                            decorations,
+                            state.study,
+                            maximum=size,
+                        )
                 # Only pre-write admission may retire an optional layer. A
                 # failed/partial encoding is terminal, never a retry signal.
                 decorations = None
@@ -158,7 +179,7 @@ class _BundleBody:
                     await wordbook.aclose()
                     logger.warning("content.highlight_identification.unavailable")
         except BaseException as exc:
-            payload = highlights = decorations = None
+            state = payload = highlights = decorations = None
             discard_reader_failure_frames(exc)
             raise
 

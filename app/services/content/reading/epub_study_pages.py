@@ -4,7 +4,8 @@ No SQL session crosses a worker/file operation. IDs and their byte ceilings are
 captured once; updates may contribute values observed by different pages, not a
 cross-page transaction snapshot. Missing/ineligible rows or oversized pages fail retryably.
 The immutable request-owned spool makes both reduction passes see identical data.
-Individual huge rows and the final reduced result still require RAM admission.
+Individual huge rows still require RAM admission. The reduced private database
+survives into bounded mastery paging and streamed mandatory output encoding.
 """
 
 from contextlib import AsyncExitStack, asynccontextmanager
