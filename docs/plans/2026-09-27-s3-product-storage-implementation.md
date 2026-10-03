@@ -282,6 +282,18 @@ APK and unrelated ADB mappings were restored. No production configuration/data o
 dictionaries changed. Evidence: `s3-transcript-clients-20261003-07`; external ASR,
 RSS publisher availability and native playback continuity are not claimed passed.
 
+The local correction adds a visible Now Playing → Intensive action, including the
+existing missing/failed-transcript generation/retry surface without automatic ASR.
+A domain progress hook now saves observed native positions instead of feeding ACKs
+back into audio creation. Initial resume is scoped to account/chapter/recording;
+text refresh and renewed audiobook grants keep the existing player, while denial,
+recording replacement and explicit retry retain their separate lifecycles. Late
+initial seeks are drained without installing stale handles. External Podcast
+URL-replacement behavior is unchanged. The final full client gate passed **17/17
+tasks (4 fresh, 13 cached)**, including **921 Mobile Jest** and **1,959 Mobile
+Vitest** cases (`final-ct_0qz0g`). The composed playback/progress regressions are
+native-handle simulations, not yet a rebuilt-device acceptance claim.
+
 ### Native Comic lifecycle checkpoint — local candidate, 2026-10-03
 
 The same physical Android passed real DocumentsUI Comic ZIP selection → automatic

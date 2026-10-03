@@ -139,7 +139,6 @@ export default function AudiobookNowPlayingScreen() {
       activeBook.id !== bookId ||
       !currentChapter ||
       currentChapter.availability !== "available" ||
-      currentChapter.transcript_status !== "ready" ||
       chapterSelectionPending.current
     )
       return;
@@ -304,8 +303,7 @@ export default function AudiobookNowPlayingScreen() {
                 {t("content:audiobook.chapters")}
               </Text>
             </TouchableOpacity>
-            {currentChapter?.transcript_status === "ready" &&
-            currentChapter.availability === "available" ? (
+            {currentChapter?.availability === "available" ? (
               <TouchableOpacity
                 accessibilityLabel={t("content:audiobook.intensiveListening")}
                 accessibilityRole="button"

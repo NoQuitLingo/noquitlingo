@@ -334,15 +334,29 @@ describe("AudiobookNowPlayingScreen", () => {
   });
 
   it.each(["missing", "generating", "failed"] as const)(
-    "does not offer Intensive for a %s transcript",
-    (status) => {
+    "opens the existing transcript generation/retry surface for a %s transcript",
+    async (status) => {
       mockBook.chapters[2].transcript_status = status;
       render(<AudiobookNowPlayingScreen />);
-      expect(
-        screen.queryByRole("button", { name: "Enter intensive listening" }),
-      ).toBeNull();
+      fireEvent.press(
+        screen.getByRole("button", { name: "Enter intensive listening" }),
+      );
+      await waitFor(() =>
+        expect(mockRouter.push).toHaveBeenCalledWith({
+          pathname: "/player/audiobook/book-1",
+          params: { track: "2" },
+        }),
+      );
     },
   );
+
+  it("does not open an unavailable chapter", () => {
+    mockBook.chapters[2].availability = "removed";
+    render(<AudiobookNowPlayingScreen />);
+    expect(
+      screen.queryByRole("button", { name: "Enter intensive listening" }),
+    ).toBeNull();
+  });
 
   it.each(["account", "chapter", "unmount"] as const)(
     "does not open a retired %s after checkpoint completion",

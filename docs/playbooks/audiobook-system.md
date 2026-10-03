@@ -719,14 +719,23 @@ the refreshed shelf instead of implicitly opening or playing the book.
 Normal listening expands into the Podcast-derived now-playing layout, while the shared
 global `PlayerBarView` remains the single collapsed Podcast/Audiobook bar.
 Chapter lists own per-item/bulk download status, cancel, retry, and removal.
-Now Playing exposes **Enter intensive listening** for the current available chapter
-with a ready transcript. It pauses/checkpoints the normal owner before navigation,
+Now Playing exposes **Enter intensive listening** for the current available chapter.
+Missing/preparing/failed transcripts use Intensive's existing generation/status/retry
+surface; entry never generates automatically. It pauses/checkpoints the normal owner before navigation,
 and discards a late handoff after account, chapter or route retirement. Ordinary
 Library entry still starts normal listening; no deep link or prior Intensive
 history is required to discover an existing transcript.
 Intensive remains route-owned, starts masked, keeps bookmark actions hidden until
 reveal, and shares symmetric Podcast-derived transport controls without gaining
-Podcast Clip Plans or Live CC.
+Podcast Clip Plans or Live CC. Its completed initial progress read seeds the native
+player once per account/runtime, chapter and recording session. Checkpoint/ACK
+records, transcript refreshes and renewed URLs are not audio initialization inputs.
+A denied source retires playback; an explicit media retry uses the latest grant
+and the last observed position.
+`useAudiobookIntensiveProgress` persists native observations and owns pause/exit
+saves independently of changing duration metadata; it never writes a loader's
+synthetic zero. Late account/route work cannot publish a successor's conflict
+state or reinstall a retired native handle after initial seek.
 
 ## Explicit Downloads and Offline Admission
 
