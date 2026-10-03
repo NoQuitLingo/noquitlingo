@@ -633,9 +633,11 @@ export function BooksLibraryScreen({
     () =>
       subscribeContentUploadBatchCompletions((event) => {
         if (!accountScopeKey || event.scope !== accountScopeKey) return;
-        void refreshShelf().catch(() => undefined);
+        // The first upload can create this account's source membership. A page
+        // alone cannot override an admitted empty directory; refresh both.
+        void refreshLibrary().catch(() => undefined);
       }),
-    [accountScopeKey, refreshShelf],
+    [accountScopeKey, refreshLibrary],
   );
 
   useEffect(() => {

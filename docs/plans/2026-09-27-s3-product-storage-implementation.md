@@ -191,8 +191,10 @@ production deployment.
 This is **not full native lifecycle acceptance**: the first successful upload
 returned a populated shelf response while the empty source directory remained
 visible until manual Refresh. Reimport into the existing source refreshed
-correctly. That first-source refresh defect remains open, as do native Comic/
-Audiobook session reads: Expo File.slice hydrates the whole source and must be
+correctly. The local correction now refreshes directory membership and state
+alongside only the fixed Books page; empty/loaded and foreign-account regression
+cases pass. On-device verification remains open. Native Comic/Audiobook session
+reads also remain open: Expo File.slice hydrates the whole source and must be
 replaced by bounded reads before claiming large-file qualification. Native
 account switching, offline downloads, background audio, crash/outage and
 PostgreSQL acceptance also remain separate.

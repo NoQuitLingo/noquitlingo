@@ -656,62 +656,90 @@ describe("BooksLibraryScreen", () => {
     expect(sourcesScreenMocks.chooseContentUploadFiles).toHaveBeenCalledOnce();
   });
 
-  it("refreshes only the fixed Books shelf after an upload batch completes", async () => {
-    await renderSourcesScreen();
-    await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
-
-    const readingSource = localLibrary.sources[0]!;
-    const uploadedBook = {
-      ...readingSource.items[0]!,
-      item_db_id: 818,
-      item_id: "uploaded-book",
-      title: "Uploaded Book",
-    };
-    const requestedPaths: string[] = [];
-    let finishRefresh!: (response: Response) => void;
-    cacheFixture.request.mockImplementation(
-      (path: string) =>
-        new Promise<Response>((resolve) => {
-          requestedPaths.push(path);
-          finishRefresh = resolve;
-        }),
-    );
-
-    act(() => {
-      notifyContentUploadBatchCompleted("source-library:user-a:server-a");
-    });
-
-    await waitFor(() => expect(requestedPaths).toHaveLength(1));
-    expect(requestedPaths[0]).toContain("source_id=builtin%3Areading%3Alocal");
-    expect(
-      screen.getByLabelText("Books").props.accessibilityState.selected,
-    ).toBe(true);
-    expect(screen.getByText("Book One")).toBeTruthy();
-    expect(screen.queryByText("Uploaded Book")).toBeNull();
-
-    await act(async () => {
-      finishRefresh(
-        Response.json({
-          sources: [
-            {
-              ...readingSource,
-              items: [uploadedBook, ...readingSource.items],
-              item_count: readingSource.items.length + 1,
-              items_limit: 36,
-              items_offset: 0,
-              has_more_items: false,
-            },
-          ],
-        }),
+  it.each([false, true])(
+    "refreshes source membership and only the Books page after upload (empty=%s)",
+    async (empty) => {
+      if (empty) {
+        sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+          sources: [],
+        });
+      }
+      await renderSourcesScreen();
+      await waitFor(() =>
+        expect(
+          screen.getByText(empty ? "No books yet" : "Book One"),
+        ).toBeTruthy(),
       );
-    });
 
-    await waitFor(() => expect(screen.getByText("Uploaded Book")).toBeTruthy());
-    expect(screen.queryByText("Comic One")).toBeNull();
-    expect(requestedPaths.every((path) => path.includes("source_id="))).toBe(
-      true,
-    );
-  });
+      const readingSource = localLibrary.sources[0]!;
+      const uploadedBook = {
+        ...readingSource.items[0]!,
+        item_db_id: 818,
+        item_id: "uploaded-book",
+        title: "Uploaded Book",
+      };
+      const pending: { path: string; resolve: (response: Response) => void }[] =
+        [];
+      cacheFixture.request.mockImplementation(
+        (path: string) =>
+          new Promise<Response>((resolve) => pending.push({ path, resolve })),
+      );
+
+      act(() => notifyContentUploadBatchCompleted("another-account"));
+      expect(pending).toHaveLength(0);
+      act(() => {
+        notifyContentUploadBatchCompleted("source-library:user-a:server-a");
+      });
+
+      await waitFor(() => expect(pending).toHaveLength(3));
+      const pageRequests = pending.filter(({ path }) =>
+        path.includes("source_id="),
+      );
+      expect(pageRequests).toHaveLength(1);
+      expect(pageRequests[0]!.path).toContain(
+        "source_id=builtin%3Areading%3Alocal",
+      );
+      expect(pageRequests[0]!.path).toContain("items_limit=36");
+      expect(
+        pending
+          .filter(({ path }) => !path.includes("source_id="))
+          .every(({ path }) => path.includes("items_limit=0")),
+      ).toBe(true);
+      expect(
+        screen.getByLabelText("Books").props.accessibilityState.selected,
+      ).toBe(true);
+      expect(
+        screen.getByText(empty ? "No books yet" : "Book One"),
+      ).toBeTruthy();
+      expect(screen.queryByText("Uploaded Book")).toBeNull();
+
+      await act(async () => {
+        for (const { resolve } of pending) {
+          resolve(
+            Response.json({
+              sources: [
+                {
+                  ...readingSource,
+                  items: [uploadedBook, ...(empty ? [] : readingSource.items)],
+                  item_count: empty ? 1 : readingSource.items.length + 1,
+                  items_limit: 36,
+                  items_offset: 0,
+                  has_more_items: false,
+                },
+              ],
+            }),
+          );
+        }
+      });
+
+      await waitFor(() =>
+        expect(screen.getByText("Uploaded Book")).toBeTruthy(),
+      );
+      expect(screen.queryByText("No books yet")).toBeNull();
+      expect(screen.queryByText("Comic One")).toBeNull();
+      expect(sourcesScreenMocks.refreshContentIndex).not.toHaveBeenCalled();
+    },
+  );
 
   it("reloads shelf state when the authenticated account changes", async () => {
     const nextAccountLibrary = {
