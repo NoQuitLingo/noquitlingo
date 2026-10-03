@@ -597,7 +597,7 @@ it("negotiates managed covers in the ordinary authenticated GET when edge is off
     new Headers(authFetch.mock.calls[0]?.[1]?.headers).get(
       "X-Lumora-Accept-Delivery",
     ),
-  ).toBe("v1");
+  ).toBe("v2");
   expect(direct).not.toHaveBeenCalled();
 });
 

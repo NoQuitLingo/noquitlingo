@@ -154,7 +154,7 @@ it("uses one negotiated GET when disabled, without a probe or second request", a
   expect(h.request).toHaveBeenCalledOnce();
   expect(h.request.mock.calls[0][0]).toMatchObject({
     redirect: "error",
-    headers: { "X-Lumora-Accept-Delivery": "v1" },
+    headers: { "X-Lumora-Accept-Delivery": "v2" },
   });
   expect(h.sessionRequest).not.toHaveBeenCalled();
   expect(h.edgeRequest).not.toHaveBeenCalled();
@@ -277,7 +277,7 @@ it.each([
         redirect: "error",
         headers: {
           Accept: "application/vnd.lumora.delivery+json",
-          "X-Lumora-Accept-Delivery": "v1",
+          "X-Lumora-Accept-Delivery": "v2",
         },
       }),
     );
@@ -325,7 +325,7 @@ it("accepts direct image bytes on revision-bound renewal after switch-off, witho
     expect.objectContaining({
       headers: {
         Accept: "application/vnd.lumora.delivery+json",
-        "X-Lumora-Accept-Delivery": "v1",
+        "X-Lumora-Accept-Delivery": "v2",
       },
     }),
   );
@@ -505,7 +505,7 @@ it.each([
   { url: "https://edge.test/v1/read#" },
   { url: "https://edge.test/v1/x/../read" },
   { url: "https://edge.test/v1/%72ead" },
-  { capability: "x".repeat(4097) },
+  { capability: "x".repeat(32 * 1024 + 1) },
   { capability: "snow☃" },
   { capability: "newline\n" },
   { expires_at: 1 },
@@ -575,7 +575,7 @@ it.each([
           controller.enqueue(
             new TextEncoder().encode(
               kind === "stream-oversize"
-                ? " ".repeat(24 * 1024 + 1)
+                ? " ".repeat(64 * 1024 + 1)
                 : "not-json",
             ),
           );
@@ -588,7 +588,7 @@ it.each([
           "Content-Type": "application/vnd.lumora.delivery+json",
           "Cache-Control": "private, no-store",
           ...(kind === "declared-oversize"
-            ? { "Content-Length": String(24 * 1024 + 1) }
+            ? { "Content-Length": String(64 * 1024 + 1) }
             : {}),
         },
       },
@@ -702,3 +702,18 @@ it("shares the absolute deadline across image calls and cancels stalled edge bod
   expect(h.sessionRequest).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it.each([8192, 32 * 1024])(
+  "accepts an opaque printable capability of %i bytes in the header only",
+  async (length) => {
+    const d = descriptor();
+    d.read.capability = "x".repeat(length);
+    const h = harness();
+    h.request.mockResolvedValueOnce(json(d));
+    await h.read();
+    expect(h.edgeRequest.mock.calls[0][0]).toBe(d.read.url);
+    expect(h.edgeRequest.mock.calls[0][1].headers).toMatchObject({
+      "X-Lumora-Delivery-Capability": d.read.capability,
+    });
+  },
+);

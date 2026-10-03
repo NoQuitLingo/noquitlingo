@@ -7,7 +7,6 @@ from pydantic import (
     AliasChoices,
     Field,
     SecretStr,
-    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -86,9 +85,6 @@ class Settings(BaseSettings):
     CONTENT_DELIVERY_BACKEND: Literal["server", "edge"] = "server"
     CONTENT_DELIVERY_CLOUDFLARE_URL: str = Field(default="", repr=False)
     CONTENT_DELIVERY_DEPLOYMENT_ID: str = ""
-    CONTENT_DELIVERY_SERVICE_SECRET: SecretStr = SecretStr("")
-    CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS: SecretStr = SecretStr("")
-    CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS_EXPIRES_AT: int = 0
     AWS_ACCESS_KEY_ID: SecretStr = SecretStr("")
     AWS_SECRET_ACCESS_KEY: SecretStr = SecretStr("")
     AWS_BUCKET_NAME: str = ""
@@ -185,22 +181,6 @@ class Settings(BaseSettings):
                 "CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL"
             )
         return self
-
-    @field_validator(
-        "CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS_EXPIRES_AT", mode="before"
-    )
-    @classmethod
-    def validate_delivery_secret_expiry(cls, value, info: ValidationInfo):
-        if info.data.get("CONTENT_DELIVERY_BACKEND") == "edge":
-            # Environment strings are supported, but never coerce bools/floats
-            # into epoch seconds. Server mode ignores incomplete edge settings.
-            if isinstance(value, str) and value.isascii() and value.isdecimal():
-                return int(value)
-            if type(value) is not int:
-                raise ValueError(
-                    "Delivery service secret expiry must be integer seconds"
-                )
-        return value
 
     @model_validator(mode="after")
     def validate_content_delivery(self):

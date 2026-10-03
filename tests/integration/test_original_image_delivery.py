@@ -23,7 +23,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.db.pragmas import install_sqlite_pragmas
 from app.models.auth.user_orm import User
-from app.models.content.content_delivery_schemas import DeliveryAuthorityRequest
 from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
 from app.models.content.content_publication_orm import (
     ContentPublicationResource,
@@ -38,6 +37,7 @@ from app.models.content.content_publication_schemas import (
 )
 from app.models.core.managed_storage_orm import ManagedObject
 from app.services.content.core import content_delivery
+from app.services.content.core.content_delivery import ContentDelivery
 from app.services.content.core.content_publications import (
     activate_content_publication,
     prepare_content_publication,
@@ -51,23 +51,28 @@ from app.services.core.storage_workspace import StorageWorkspaces
 from tests.integration.test_content_delivery import (
     BACKEND_SECRET,
     PREFIX,
-    SERVICE_SECRET,
     assert_private,
-    authority,
+    assert_signed_ticket,
     delivery,  # noqa: F401
-    mint_scope,
     resolved,
     user_headers,
 )
 from tests.integration.test_library_entries import library_database as shared_database  # noqa: F401
-from tests.integration.test_negotiated_cover_delivery import (
-    ACCEPT,
-    MEDIA_TYPE,
-    server_only,
-)
 
 pytestmark = pytest.mark.integration
 LIMIT = 2 * 1024**2
+ACCEPT = "X-Lumora-Accept-Delivery"
+MEDIA_TYPE = "application/vnd.lumora.delivery+json"
+
+
+def server_only(rt):
+    owner = ContentDelivery(
+        rt.files,
+        rt.sessions,
+        rt.config.model_copy(update={"CONTENT_DELIVERY_BACKEND": "server"}),
+    )
+    rt.owners.append(owner)
+    rt.owner = rt.app.state.content_runtime.delivery = owner
 
 
 @pytest_asyncio.fixture(loop_scope="function")
@@ -368,10 +373,10 @@ def forbid_legacy(rt, monkeypatch):
     monkeypatch.setattr(Image, "open", forbidden)
 
 
-async def resolve_image(rt, image, **fields):
+async def resolve_image(rt, image, *, headers=None, **fields):
     return await rt.client.post(
         PREFIX + "/resolve",
-        headers=user_headers(rt.users[0]),
+        headers=user_headers(rt.users[0]) if headers is None else headers,
         json={
             "selection": {
                 "kind": "original-image",
@@ -406,7 +411,7 @@ async def test_server_original_is_one_admission_no_resolver_or_optional_optimiza
         return await original(*args, **kwargs)
 
     monkeypatch.setattr(content_delivery, "resolve_content_resource", counted)
-    for extra in ({}, {ACCEPT: "v1"}):
+    for extra in ({}, {ACCEPT: "v2"}):
         selections.clear()
         rt.provider.calls.clear()
         response = await rt.client.get(
@@ -435,7 +440,7 @@ async def test_server_original_is_one_admission_no_resolver_or_optional_optimiza
 @pytest.mark.parametrize("packing", ["whole", "stored", "deflate"])
 @pytest.mark.parametrize("media", ["image/jpeg", "image/png", "image/webp"])
 @pytest.mark.parametrize("delivery", ["b2", "cos"], indirect=True)
-async def test_negotiation_authority_and_fallback_bind_exact_original_and_physical_receipt(
+async def test_negotiation_ticket_and_fallback_bind_exact_original_and_physical_receipt(
     image_runtime, monkeypatch, kind, packing, media
 ):
     rt = image_runtime
@@ -443,7 +448,7 @@ async def test_negotiation_authority_and_fallback_bind_exact_original_and_physic
     forbid_legacy(rt, monkeypatch)
     headers = user_headers(rt.users[0], expires=timedelta(seconds=120))
     verified = auth.verify_token(headers["Authorization"].removeprefix("Bearer "))
-    response = await rt.client.get(image_url(image), headers={**headers, ACCEPT: "v1"})
+    response = await rt.client.get(image_url(image), headers={**headers, ACCEPT: "v2"})
     private_image(response)
     assert response.headers["content-type"] == MEDIA_TYPE
     result = resolved(response)
@@ -454,12 +459,22 @@ async def test_negotiation_authority_and_fallback_bind_exact_original_and_physic
         "revision": image.revision,
     }
     claims = rt.owner.security.verify(result["read"]["capability"])
-    assert (claims.token_version, claims.expires_at) == (7, verified.expires_at)
+    assert claims.token_version == 7
+    assert claims.expires_at == result["read"]["expires_at"]
+    assert 0 <= verified.expires_at - claims.expires_at <= 2
+    ticket = assert_signed_ticket(
+        rt, result, image.image_object.receipt, member=image.member
+    )
+    assert ticket.context is None and not rt.provider.calls
+    rt.provider.signings.clear()  # Explicit resolution is a separate issuance.
     explicit = resolved(await resolve_image(rt, image))
     assert (
         explicit["selection"] == result["selection"]
         and explicit["validator"] == result["validator"]
     )
+    assert_signed_ticket(rt, explicit, image.image_object.receipt, member=image.member)
+    assert not rt.provider.calls
+    rt.provider.signings.clear()  # Forced server/HEAD/304 must do no extra work.
     forced = resolved(await resolve_image(rt, image, preference="server"))
     assert forced["read"] == result["server"]
     assert not rt.provider.calls and not rt.provider.signings
@@ -486,74 +501,64 @@ async def test_negotiation_authority_and_fallback_bind_exact_original_and_physic
             assert not response.content
             assert response.headers["etag"] == '"' + result["validator"] + '"'
     assert not rt.provider.calls and not rt.provider.signings
+    internal = ticket.authority.model_dump()
+    assert internal["object_size"] == image.image_object.receipt.size_bytes
+    assert internal["object_sha256"] == image.image_object.receipt.sha256
+    assert internal["status_code"] == 200 and internal["body_length"] == len(
+        image.payload
+    )
+    assert internal["cache_mode"] == "complete-image"
+    assert internal["headers"]["Accept-Ranges"] == (
+        "bytes" if packing == "whole" else "none"
+    )
+    assert internal["headers"]["Cache-Control"] == "private, no-store"
+    assert internal["headers"]["Content-Encoding"] == "identity"
+    assert internal["headers"]["X-Content-Type-Options"] == "nosniff"
+    if packing != "whole":
+        assert internal["representation"] == "zip-member-image-v1"
+        assert internal["member"] == image.member.model_dump()
+    else:
+        assert (
+            internal["representation"] == "whole-original-image-v1"
+            and "member" not in internal
+        )
+    assert "Content-Range" not in internal["headers"]
     for method, condition in (
         ("GET", None),
         ("HEAD", None),
         ("GET", "*"),
         ("HEAD", "*"),
     ):
-        rt.provider.signings.clear()
-        internal = resolved(
-            await authority(
-                rt,
-                result,
-                method=method,
-                range_header="bytes=1-7",
-                if_none_match=condition,
-            )
+        rt.provider.calls.clear()
+        fallback = await rt.client.request(
+            method,
+            result["server"]["url"],
+            headers={
+                **headers,
+                "Range": "bytes=1-7",
+                **({"If-None-Match": condition} if condition else {}),
+            },
         )
-        assert internal["object_size"] == image.image_object.receipt.size_bytes
-        assert internal["object_sha256"] == image.image_object.receipt.sha256
-        assert internal["status_code"] == (
+        assert fallback.status_code == (
             304 if condition else 206 if packing == "whole" else 200
         )
-        assert internal["body_length"] == (
-            0 if condition else 7 if packing == "whole" else len(image.payload)
+        expected = (
+            b""
+            if condition or method == "HEAD"
+            else image.payload[1:8]
+            if packing == "whole"
+            else image.payload
         )
-        assert internal["headers"]["Accept-Ranges"] == (
-            "bytes" if packing == "whole" else "none"
+        assert fallback.content == expected
+        assert not rt.provider.signings
+        if condition or method == "HEAD":
+            assert not rt.provider.calls
+        else:
+            assert [call[0] for call in rt.provider.calls] == ["get"]
+        assert (
+            rt.owner.security.verify(result["read"]["capability"]).authority
+            == ticket.authority
         )
-        assert internal["headers"]["Cache-Control"] == "private, no-store"
-        assert internal["headers"]["Content-Encoding"] == "identity"
-        assert internal["headers"]["X-Content-Type-Options"] == "nosniff"
-        if packing != "whole":
-            assert internal["representation"] == "zip-member-image-v1"
-            assert internal["member"] == image.member.model_dump()
-            assert internal["cache_mode"] == (
-                "bypass" if condition else "complete-image"
-            )
-            assert "Content-Range" not in internal["headers"]
-        else:
-            assert (
-                internal["representation"] == "whole-original-image-v1"
-                and "member" not in internal
-            )
-        if method == "HEAD" or condition:
-            assert internal["source"] is None and not rt.provider.signings
-        else:
-            receipt = image.image_object.receipt
-            span = (
-                "bytes=1-7"
-                if packing == "whole"
-                else f"bytes={image.member.offset}-{image.member.offset + image.member.length - 1}"
-            )
-            assert len(rt.provider.signings) == 1
-            _, params, ttl, signed_method = rt.provider.signings[0]
-            assert params == {
-                "Bucket": receipt.bucket,
-                "Key": receipt.key,
-                "IfMatch": receipt.etag,
-                "VersionId": receipt.version_id,
-                "Range": span,
-            }
-            assert signed_method == "GET" and 0 < ttl <= 60
-            assert internal["source"]["headers"] == {
-                "If-Match": receipt.etag,
-                "Range": span,
-            }
-            assert internal["source"]["expires_at"] <= claims.expires_at
-        assert not rt.provider.calls
-    rt.provider.signings.clear()
     server = await rt.client.get(
         result["server"]["url"], headers={**headers, "Range": "bytes=1-7"}
     )
@@ -582,7 +587,7 @@ async def test_large_or_non_edge_media_remains_server_supported(
     assert result["read"] == result["server"]
     assert not rt.provider.calls and not rt.provider.signings
     response = await rt.client.get(
-        image_url(image), headers={**user_headers(rt.users[0]), ACCEPT: "v1"}
+        image_url(image), headers={**user_headers(rt.users[0]), ACCEPT: "v2"}
     )
     private_image(response)
     assert response.status_code == 200 and response.content == payload
@@ -633,10 +638,14 @@ async def test_all_original_reads_recheck_live_admission_before_conditionals(
     rt = image_runtime
     image = await publish_image(rt)
     result = resolved(await resolve_image(rt, image))
+    assert_signed_ticket(rt, result, image.image_object.receipt, member=image.member)
+    assert not rt.provider.calls
+    rt.provider.signings.clear()
     headers = user_headers(rt.users[0])
     warm = await rt.client.get(image_url(image), headers=headers)
     assert warm.content == image.payload
-    rt.provider.calls.clear()
+    assert not rt.provider.signings
+    rt.provider.calls.clear()  # Measure only denial after the successful warm read.
     query = {"revision": image.revision, "validator": result["validator"]}
     async with rt.sessions() as db:
         item = await db.get(SourceItem, image.item_id)
@@ -678,12 +687,21 @@ async def test_all_original_reads_recheck_live_admission_before_conditionals(
         await db.commit()
     if change == "foreign":
         headers = user_headers(rt.users[2])
-        result["read"]["capability"] = mint_scope(
-            rt, result, user_id=rt.users[2].id, token_version=rt.users[2].token_version
-        )
     elif change in {"revision", "validator"}:
         query[change] = ("sha256:" if change == "revision" else "") + "f" * 64
-        result["read"]["capability"] = mint_scope(rt, result, **{change: query[change]})
+    fresh = await resolve_image(
+        rt,
+        image,
+        headers=headers,
+        selection={
+            "kind": "original-image",
+            "item_id": image.item_id,
+            "variant": image.variant,
+            "revision": query["revision"],
+        },
+        expected_validator=query["validator"],
+    )
+    assert fresh.status_code == status, fresh.text
     for method in ("GET", "HEAD"):
         for conditional in ({}, {"If-None-Match": "*"}):
             for url in (
@@ -691,19 +709,12 @@ async def test_all_original_reads_recheck_live_admission_before_conditionals(
                 result["server"]["url"].split("?")[0] + "?" + urlencode(query),
             ):
                 denied = await rt.client.request(
-                    method, url, headers={**headers, **conditional, ACCEPT: "v1"}
+                    method, url, headers={**headers, **conditional, ACCEPT: "v2"}
                 )
                 assert denied.status_code == status, denied.text
                 assert_private(denied)
                 if "/image/" in url:
                     private_image(denied)
-            denied = await authority(
-                rt,
-                result,
-                method=method,
-                if_none_match=conditional.get("If-None-Match"),
-            )
-            assert denied.status_code == status, denied.text
     assert not rt.provider.calls and not rt.provider.signings
     released(rt)
 
@@ -754,7 +765,7 @@ async def test_logical_kind_role_and_unit_maps_cannot_select_other_resources(
         response = await rt.client.request(
             method,
             image_url(image),
-            headers={**user_headers(rt.users[0]), ACCEPT: "v1", "If-None-Match": "*"},
+            headers={**user_headers(rt.users[0]), ACCEPT: "v2", "If-None-Match": "*"},
         )
         private_image(response)
         assert response.status_code == 404
@@ -776,6 +787,9 @@ async def test_member_receipt_must_be_exact_before_signing_or_conditional(
     rt = image_runtime
     image = await publish_image(rt)
     result = resolved(await resolve_image(rt, image))
+    assert_signed_ticket(rt, result, image.image_object.receipt, member=image.member)
+    assert not rt.provider.calls
+    rt.provider.signings.clear()  # Corrupt receipt must not authorize a new source.
     async with rt.sessions() as db:
         obj = await db.get(ManagedObject, image.image_object.object_id)
         obj.receipt_json = replace(
@@ -784,7 +798,11 @@ async def test_member_receipt_must_be_exact_before_signing_or_conditional(
         await db.commit()
     assert (await resolve_image(rt, image)).status_code == 502
     for method in ("GET", "HEAD"):
-        denied = await authority(rt, result, method=method, if_none_match="*")
+        denied = await rt.client.request(
+            method,
+            result["server"]["url"],
+            headers={**user_headers(rt.users[0]), "If-None-Match": "*"},
+        )
         assert denied.status_code == 502 and value not in denied.text
     assert not rt.provider.calls and not rt.provider.signings
 
@@ -823,7 +841,7 @@ async def test_metadata_controls_are_bounded_unambiguous_and_private_even_on_err
         private_image(response)
         assert "private/path" not in response.text
     for key, value in (
-        (ACCEPT, "v2"),
+        (ACCEPT, "v3"),
         ("Range", "x" * 1025),
         ("If-None-Match", "x" * 8193),
         ("If-Range", "x" * 8193),
@@ -832,7 +850,7 @@ async def test_metadata_controls_are_bounded_unambiguous_and_private_even_on_err
         assert response.status_code == 422
         private_image(response)
     for key, value in (
-        (ACCEPT, "v1"),
+        (ACCEPT, "v2"),
         ("Range", "bytes=0-1"),
         ("If-None-Match", "*"),
         ("If-Range", "x"),
@@ -861,7 +879,7 @@ async def test_member_ranges_are_ignored_and_metadata_never_mints_or_reads(
     rt = image_runtime
     image = await publish_image(rt)
     monkeypatch.setattr(rt.owner.security, "mint", forbidden)
-    headers = {**user_headers(rt.users[0]), ACCEPT: "v1"}
+    headers = {**user_headers(rt.users[0]), ACCEPT: "v2"}
     for range_value in ("bytes=1-4", "bytes=0-1,8-9", "bytes=999999-", "invalid"):
         for method, condition in (("HEAD", None), ("GET", "*"), ("HEAD", "*")):
             response = await rt.client.request(
@@ -910,15 +928,22 @@ async def test_asset_auth_preserves_original_epoch_and_only_access_token_expiry(
         {"Authorization": "Bearer " + legacy},
     ):
         response = await rt.client.get(
-            image_url(image), headers={**identity, ACCEPT: "v1"}
+            image_url(image), headers={**identity, ACCEPT: "v2"}
         )
         assert response.status_code == 200 and response.content == image.payload
+    assert not rt.provider.signings
+    rt.provider.calls.clear()  # Legacy/refresh identities used ordinary server bytes.
     access = user_headers(rt.users[0])["Authorization"].removeprefix("Bearer ")
     for alias in ("token", "access_token"):
         response = await rt.client.get(
-            image_url(image, **{alias: access}), headers={ACCEPT: "v1"}
+            image_url(image, **{alias: access}), headers={ACCEPT: "v2"}
         )
         assert response.headers["content-type"] == MEDIA_TYPE
+        assert_signed_ticket(
+            rt, resolved(response), image.image_object.receipt, member=image.member
+        )
+        assert not rt.provider.calls
+        rt.provider.signings.clear()
     original = rt.owner.image_response
 
     async def change_after_auth(actor, *args, **kwargs):
@@ -936,7 +961,7 @@ async def test_asset_auth_preserves_original_epoch_and_only_access_token_expiry(
         {"Cookie": "refresh_token=" + token} if refresh else user_headers(rt.users[0])
     )
     response = await rt.client.get(
-        image_url(image), headers={**identity, ACCEPT: "v1", "If-None-Match": "*"}
+        image_url(image), headers={**identity, ACCEPT: "v2", "If-None-Match": "*"}
     )
     private_image(response)
     assert response.status_code == 401
@@ -951,6 +976,9 @@ async def test_pool_one_and_cancellation_drain_original_transport_ownership(
     rt = image_runtime
     image = await publish_image(rt)
     result = resolved(await resolve_image(rt, image))
+    assert_signed_ticket(rt, result, image.image_object.receipt, member=image.member)
+    assert not rt.provider.calls
+    rt.provider.signings.clear()  # Cancellation measures only the selected later stage.
     entered, release = Event(), Event()
     owner = rt.provider if operation_kind == "sign" else rt.files.storage
     method = "generate_presigned_url" if operation_kind == "sign" else "open_read"
@@ -964,14 +992,7 @@ async def test_pool_one_and_cancellation_drain_original_transport_ownership(
 
     monkeypatch.setattr(owner, method, blocked)
     if operation_kind == "sign":
-        task = asyncio.create_task(
-            rt.owner.authorize(
-                DeliveryAuthorityRequest(
-                    capability=result["read"]["capability"], method="GET"
-                ),
-                service_credential=SERVICE_SECRET,
-            )
-        )
+        task = asyncio.create_task(resolve_image(rt, image))
     else:
         task = asyncio.create_task(
             rt.client.get(image_url(image), headers=user_headers(rt.users[0]))

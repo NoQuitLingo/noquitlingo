@@ -1,4 +1,4 @@
-"""App-owned live delivery authority, separate from transport and byte liveness.
+"""App-owned ticket issuance, separate from transport and byte liveness.
 
 Prepared book covers, small original images and exact PDF bytes can use edge
 transport. PDF is uncached and retains its independently authorized server route. Admission uses
@@ -20,7 +20,6 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import anyio
 from fastapi import HTTPException
-from pydantic import ValidationError
 from sqlalchemy import select
 from starlette.responses import JSONResponse, Response
 
@@ -34,14 +33,10 @@ from app.models.content.content_publication_schemas import (
 )
 from app.models.content.content_delivery_schemas import (
     BookCoverSelection,
-    ChapterContextRequest,
     ChapterCoreResolution,
-    ChapterCoreScope,
     ChapterCoreSelection,
     PackedChapterCoreAuthorityResponse,
-    DeliveryAuthorityRequest,
     DeliveryAuthorityResponse,
-    DeliveryAuthorityResult,
     DeliveryResolution,
     DeliveryResolveRequest,
     DeliveryRoute,
@@ -54,10 +49,16 @@ from app.models.content.content_delivery_schemas import (
     ZipMemberImageAuthorityResponse,
 )
 from app.services.content.core.content_delivery_security import (
-    DeliveryCapabilityClaims,
     DeliverySecurity,
     DeliverySecurityError,
 )
+from app.services.content.core.content_delivery_tickets import (
+    DeliveryTicketScope,
+    DeliveryTicketTooLarge,
+    MAX_TICKET_SECONDS,
+    prepare_ticket_context,
+)
+from app.services.content.reading.epub_delivery_context import read_core_context
 from app.services.content.core.content_publications import (
     ContentPublicationError,
     ContentResourceRead,
@@ -75,7 +76,6 @@ from app.services.content.reading.managed_pdf_read import resolve_pdf_resource
 from app.services.content.reading.epub_core_delivery import (
     ChapterAdmission,
     chapter_admission,
-    chapter_context_response,
     projection_error,
 )
 from app.services.content.reading.epub_delivery_projection import (
@@ -141,7 +141,6 @@ def delivery_error(code: str, status: int, *, retryable: bool = False):
 
 def _security_error(exc: DeliverySecurityError):
     status = {
-        "content.delivery.service_denied": 401,
         "content.delivery.invalid_capability": 401,
         "content.delivery.capability_expired": 401,
         "content.delivery.route_retired": 410,
@@ -153,7 +152,10 @@ def _sign_source(store, receipt, *, start, end, capability_expires_at):
     # Evaluate after worker admission, not before a possible queue wait. Verify
     # the actual SigV4 expiry too: a slow signer/clock boundary must never extend
     # a source grant past the application capability that authorized it.
-    remaining = min(60, capability_expires_at - int(time.time()))
+    # SigV4 timestamps are rounded to seconds by the SDK. Leave one second
+    # for crossing that boundary; actual expiry becomes the ticket expiry,
+    # never extended past the access token.
+    remaining = min(MAX_TICKET_SECONDS, capability_expires_at - int(time.time())) - 1
     if remaining <= 0:
         raise delivery_error("content.delivery.capability_expired", 401)
     signed = store.presign_exact_read(
@@ -170,7 +172,7 @@ def _sign_source(store, receipt, *, start, end, capability_expires_at):
             .timestamp()
         )
         duration = int(durations[0])
-        if not 1 <= duration <= 60:
+        if not 1 <= duration <= MAX_TICKET_SECONDS:
             raise ValueError("Invalid signed expiry")
         expires_at = issued_at + duration
     except (KeyError, ValueError, OverflowError):
@@ -232,8 +234,8 @@ class ContentDelivery:
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:
-            # These bounded operations contain only short SQL and local signing,
-            # never a provider body. Drain the entire checkout/lease before exit.
+            # SQL phases are short; chapter context preparation may own provider
+            # and CPU work. Drain every task/lease before releasing admission.
             with anyio.CancelScope(shield=True):
                 try:
                     await drain_task(task)
@@ -255,12 +257,6 @@ class ContentDelivery:
                     await drain_task(task)
                 except Exception:
                     pass
-
-    def authenticate_service(self, credential: str | None) -> None:
-        try:
-            self.security.authenticate_service(credential)
-        except DeliverySecurityError as exc:
-            raise _security_error(exc) from None
 
     async def _check_account(self, db, actor: DeliveryActor) -> None:
         if actor.user_id.startswith("local:") and actor.token_version is None:
@@ -437,6 +433,15 @@ class ContentDelivery:
             validator,
         )
 
+    def _check_source_receipt(self, byte_read, receipt: ObjectReceipt) -> None:
+        _check_receipt(byte_read, receipt)
+        if receipt.backend == "s3":
+            # Metadata-only responses must validate the same configured source
+            # as body reads. This is local validation, never a provider probe.
+            if self.files.storage.s3 is None:
+                raise StorageError("storage.invalid_configuration")
+            self.files.storage.s3.validate_location(receipt.as_s3())
+
     def _edge_eligible(self, admitted: _Admission, receipt: ObjectReceipt) -> bool:
         # Qualification never narrows otherwise supported server content.
         # PDF streams exact bytes without an image-size or cache admission limit.
@@ -497,40 +502,119 @@ class ContentDelivery:
             actor, request.selection, request.expected_validator
         )
         async with self.files.lease(admitted.resource.resource.object_id) as receipt:
-            _check_receipt(_byte_read(admitted.resource), receipt)
+            self._check_source_receipt(_byte_read(admitted.resource), receipt)
             edge = (
                 request.preference == "auto"
                 and actor.token_expires_at is not None
                 and actor.token_version is not None
                 and self._edge_eligible(admitted, receipt)
             )
-            return self._resolution(actor, admitted, edge=edge)
+            return await self._resolution(actor, admitted, edge=edge, receipt=receipt)
 
-    def _resolution(self, actor, admitted, *, edge: bool) -> DeliveryResolution:
+    def _ticket_claims(self, actor, selection, validator):
+        issued_at = int(time.time())
+        if actor.token_expires_at is None or actor.token_expires_at <= issued_at:
+            raise DeliverySecurityError("content.delivery.capability_expired")
+        return DeliveryTicketScope(
+            version=2,
+            deployment_id=self.security.deployment_id,
+            audience=self.security.edge_url,
+            user_id=int(actor.user_id),
+            token_version=actor.token_version,
+            kind=selection.kind,
+            item_id=selection.item_id,
+            variant=selection.variant,
+            revision=selection.revision,
+            validator=validator,
+            issued_at=issued_at,
+            expires_at=min(issued_at + MAX_TICKET_SECONDS, actor.token_expires_at),
+        )
+
+    async def _resolution(
+        self, actor, admitted, *, edge: bool, receipt=None
+    ) -> DeliveryResolution:
         server = _server_route(admitted)
         read = server
         if edge:
-            issued = self.security.mint(
-                user_id=int(actor.user_id),
-                token_version=actor.token_version,
-                token_expires_at=actor.token_expires_at,
-                kind=admitted.selection.kind,
-                item_id=admitted.selection.item_id,
-                variant=admitted.selection.variant,
-                revision=admitted.selection.revision,
-                validator=admitted.validator,
-            )
-            read = DeliveryRoute(
-                url=self.security.edge_url + "/v1/read",
-                authorization="capability",
-                capability=issued.value.get_secret_value(),
-                expires_at=issued.expires_at,
-            )
+            claims = self._ticket_claims(actor, admitted.selection, admitted.validator)
+            authority = await self._offline_resource_plan(admitted, receipt, claims)
+            try:
+                issued = await self.files.work.run(
+                    self.security.mint, claims, authority
+                )
+            except DeliveryTicketTooLarge:
+                pass  # Valid bytes outside the optional header profile stay server-owned.
+            else:
+                read = DeliveryRoute(
+                    url=self.security.edge_url + "/v1/read",
+                    authorization="capability",
+                    capability=issued.value.get_secret_value(),
+                    expires_at=issued.expires_at,
+                )
+            # Recheck after all source/ticket signing, not before a worker wait.
+            current = await self._admit(actor, admitted.selection, admitted.validator)
+            if current.resource != admitted.resource:
+                raise delivery_error("content.revision_changed", 409)
+            if authority.source.expires_at <= int(time.time()):
+                raise DeliverySecurityError("content.delivery.capability_expired")
         return DeliveryResolution(
             selection=admitted.selection,
             validator=admitted.validator,
             read=read,
             server=server,
+        )
+
+    async def _offline_resource_plan(self, admitted, receipt, claims):
+        byte_read = _byte_read(admitted.resource)
+        self._check_source_receipt(byte_read, receipt)
+        plan = _response_plan(admitted, method="GET")
+        member = admitted.resource.resource.delivery
+        is_member = isinstance(member, ZipMemberDelivery)
+        # Whole-object tickets permit only this object, with client-selected
+        # ranges. The Range header is unsigned there, never a different object.
+        signed, source_expires_at = await self.files.work.run(
+            _sign_source,
+            self.files.storage.s3,
+            receipt,
+            start=plan.start if is_member else None,
+            end=plan.end if is_member else None,
+            capability_expires_at=claims.expires_at,
+        )
+        response_type = (
+            ZipMemberImageAuthorityResponse
+            if is_member
+            else WholeOriginalImageAuthorityResponse
+            if isinstance(admitted.selection, OriginalImageSelection)
+            else PdfDocumentAuthorityResponse
+            if isinstance(admitted.selection, PdfDocumentSelection)
+            else DeliveryAuthorityResponse
+        )
+        representation = response_type.model_fields["representation"].default
+        cache_key = hashlib.sha256(
+            json.dumps(
+                [self.security.deployment_id, representation, admitted.validator],
+                separators=(",", ":"),
+            ).encode("ascii")
+        ).hexdigest()
+        return response_type(
+            **({"member": member} if is_member else {}),
+            cache_key=cache_key,
+            cache_mode="bypass"
+            if isinstance(admitted.selection, PdfDocumentSelection)
+            else "complete-image",
+            status_code=200,
+            headers=plan.headers,
+            object_size=byte_read.size_bytes,
+            object_sha256=byte_read.sha256,
+            body_length=plan.length,
+            source=DeliverySource(
+                url=signed.url.get_secret_value(),
+                method=signed.method,
+                headers=dict(signed.headers),
+                etag=receipt.etag,
+                version_id=receipt.version_id,
+                expires_at=source_expires_at,
+            ),
         )
 
     async def cover_response(
@@ -567,7 +651,7 @@ class ContentDelivery:
         byte_read = _byte_read(admitted.resource)
         resolution = None
         async with self.files.lease(byte_read.object_id) as receipt:
-            _check_receipt(byte_read, receipt)
+            self._check_source_receipt(byte_read, receipt)
             # Authenticate and validate the live receipt before conditionals or
             # invalid ranges. HEAD/304 must never mint a grant or open any body.
             plan = plan_managed_object_response(byte_read, method=method, **headers)
@@ -579,7 +663,9 @@ class ContentDelivery:
                 and actor.token_version is not None
                 and self._edge_eligible(admitted, receipt)
             ):
-                resolution = self._resolution(actor, admitted, edge=True)
+                resolution = await self._resolution(
+                    actor, admitted, edge=True, receipt=receipt
+                )
         # Release metadata ownership before returning. The ordinary transport
         # opens its own single lazy stream, with the original content validator.
         if resolution is not None:
@@ -661,7 +747,7 @@ class ContentDelivery:
         byte_read = _byte_read(admitted.resource)
         resolution = None
         async with self.files.lease(byte_read.object_id) as receipt:
-            _check_receipt(byte_read, receipt)
+            self._check_source_receipt(byte_read, receipt)
             plan = _response_plan(admitted, method=method, **headers)
             if (
                 negotiate
@@ -670,7 +756,9 @@ class ContentDelivery:
                 and actor.token_version is not None
                 and self._edge_eligible(admitted, receipt)
             ):
-                resolution = self._resolution(actor, admitted, edge=True)
+                resolution = await self._resolution(
+                    actor, admitted, edge=True, receipt=receipt
+                )
         if resolution is not None:
             return JSONResponse(
                 resolution.model_dump(mode="json"),
@@ -722,6 +810,9 @@ class ContentDelivery:
 
     async def _server_response(self, actor, selection, *, validator, **headers):
         admitted = await self._admit(actor, selection, validator)
+        byte_read = _byte_read(admitted.resource)
+        async with self.files.lease(byte_read.object_id) as receipt:
+            self._check_source_receipt(byte_read, receipt)
         return await self._server_bytes(admitted, **headers)
 
     async def _admit_chapter(
@@ -774,8 +865,8 @@ class ContentDelivery:
     ) -> Response | None:
         """Optional transport only; caller has closed its ordinary read session.
 
-        No chapter/context body is fetched to decide this route. Well-formed
-        values outside the portable profile retain the ordinary server owner.
+        Only the bounded shared context is prepared for the ticket, never the
+        chapter. Values outside the portable/header profile stay server-owned.
         """
         return await self._run(
             self._negotiate_chapter,
@@ -808,31 +899,48 @@ class ContentDelivery:
         admitted = await self._admit_chapter(actor, initial.selection, initial.binding)
         byte_read = _byte_read(admitted.read.chapter)
         async with self.files.lease(byte_read.object_id) as receipt:
-            _check_receipt(byte_read, receipt)
+            self._check_source_receipt(byte_read, receipt)
             if not self._edge_receipt_eligible(receipt):
                 return None
+        claims = self._ticket_claims(
+            actor,
+            admitted.selection,
+            admitted.binding,
+        )
         try:
-            issued = self.security.mint(
-                user_id=int(actor.user_id),
-                token_version=actor.token_version,
-                token_expires_at=actor.token_expires_at,
-                kind="chapter-core",
-                item_id=admitted.selection.item_id,
-                variant=admitted.selection.variant,
-                revision=admitted.selection.revision,
-                validator=admitted.binding,
-                chapter=ChapterCoreScope(
-                    source_id=admitted.selection.source_id,
-                    requested_source_id=admitted.selection.requested_source_id,
-                ),
-            )
-        except DeliverySecurityError as exc:
-            # Long but otherwise valid identities may exceed the signed-envelope
-            # budget. They stay on the already authorized server lane, never get
-            # truncated or rebound. Expiry/retirement are not profile refusals.
-            if exc.code == "content.delivery.invalid_capability":
+            # Input/cache retention and gzip/model/signature buffers have one
+            # bounded owner. Provider, CPU and worker waits happen outside SQL.
+            with self.files.read_cache.reserve(2 * 1024 * 1024):
+                async with read_core_context(
+                    self.files, admitted.read, deployment_id=self.security.deployment_id
+                ) as prepared:
+                    context = await self.files.work.run(
+                        prepare_ticket_context, prepared.body
+                    )
+                    authority = await self._chapter_authority(
+                        admitted,
+                        expires_at=claims.expires_at,
+                    )
+                    issued = await self.files.work.run(
+                        self.security.mint, claims, authority, context=context
+                    )
+                    # Re-admit the account epoch and every output-varying identity
+                    # after context acquisition, compression and signing, on HIT too.
+                    current = await self._admit_chapter(
+                        actor, admitted.selection, admitted.binding
+                    )
+                    if current.context_key != admitted.context_key:
+                        raise delivery_error("content.revision_changed", 409)
+                    if issued.expires_at <= int(time.time()):
+                        raise DeliverySecurityError(
+                            "content.delivery.capability_expired"
+                        )
+        except DeliveryTicketTooLarge:
+            return None
+        except EpubCoreProjectionError as exc:
+            if exc.profile:
                 return None
-            raise
+            raise projection_error(exc) from None
         query = urlencode(
             {
                 "source_id": admitted.selection.source_id,
@@ -912,75 +1020,11 @@ class ContentDelivery:
         response.headers.add_vary_header("X-Lumora-Accept-Delivery")
         return response
 
-    async def _chapter_grant(
-        self, capability: str
-    ) -> tuple[DeliveryCapabilityClaims, ChapterAdmission]:
-        claims = self.security.verify(capability)
-        if (
-            claims.kind != "chapter-core"
-            or claims.chapter is None
-            or not 0 < claims.user_id <= 2**31 - 1
-        ):
-            raise delivery_error("content.delivery.invalid_capability", 401)
-        selection = ChapterCoreSelection(
-            item_id=claims.item_id,
-            variant=claims.variant,
-            revision=claims.revision,
-            source_id=claims.chapter.source_id,
-            requested_source_id=claims.chapter.requested_source_id,
-        )
-        admitted = await self._admit_chapter(
-            DeliveryActor(str(claims.user_id), claims.token_version),
-            selection,
-            claims.validator,
-        )
-        return claims, admitted
-
-    async def chapter_context_response(
-        self,
-        request: ChapterContextRequest,
-        *,
-        service_credential: str | None,
-    ) -> Response:
-        self.authenticate_service(service_credential)
-        return await self._run(self._chapter_context_response, request)
-
-    async def _chapter_context_response(self, request):
-        _, admitted = await self._chapter_grant(request.capability)
-        if admitted.context_key != request.context_key:
-            raise delivery_error("content.revision_changed", 409)
-
-        async def recheck():
-            _, current = await self._chapter_grant(request.capability)
-            if current.context_key != request.context_key:
-                raise delivery_error("content.revision_changed", 409)
-
-        return chapter_context_response(
-            self.files,
-            admitted,
-            deployment_id=self.security.deployment_id,
-            recheck=recheck,
-        )
-
-    async def _authorize_chapter(self, claims):
-        if claims.chapter is None or not 0 < claims.user_id <= 2**31 - 1:
-            raise delivery_error("content.delivery.invalid_capability", 401)
-        selection = ChapterCoreSelection(
-            item_id=claims.item_id,
-            variant=claims.variant,
-            revision=claims.revision,
-            source_id=claims.chapter.source_id,
-            requested_source_id=claims.chapter.requested_source_id,
-        )
-        admitted = await self._admit_chapter(
-            DeliveryActor(str(claims.user_id), claims.token_version),
-            selection,
-            claims.validator,
-        )
+    async def _chapter_authority(self, admitted, *, expires_at: int):
         byte_read = _byte_read(admitted.read.chapter)
         member = admitted.read.chapter.resource.delivery
         async with self.files.lease(byte_read.object_id) as receipt:
-            _check_receipt(byte_read, receipt)
+            self._check_source_receipt(byte_read, receipt)
             if not self._edge_receipt_eligible(receipt):
                 raise delivery_error("content.delivery.route_retired", 410)
             # Even HEAD/conditional requests need a complete projected body (or
@@ -992,7 +1036,7 @@ class ContentDelivery:
                 receipt,
                 start=member.offset,
                 end=member.offset + member.length - 1,
-                capability_expires_at=claims.expires_at,
+                capability_expires_at=expires_at,
             )
         cache_key = hashlib.sha256(
             json.dumps(
@@ -1020,103 +1064,4 @@ class ContentDelivery:
                 version_id=receipt.version_id,
                 expires_at=expires_at,
             ),
-        )
-
-    async def authorize(
-        self, request: DeliveryAuthorityRequest, *, service_credential: str | None
-    ) -> DeliveryAuthorityResult:
-        # Method is intentionally not an admission parameter. Both GET and HEAD
-        # always authenticate, even when a cache/validator would avoid body IO.
-        self.authenticate_service(service_credential)
-        return await self._run(self._authorize, request)
-
-    async def _authorize(self, request):
-        claims = self.security.verify(request.capability)
-        if claims.kind == "chapter-core":
-            return await self._authorize_chapter(claims)
-        selection_type = {
-            "book-cover": BookCoverSelection,
-            "pdf-document": PdfDocumentSelection,
-            "original-image": OriginalImageSelection,
-        }[claims.kind]
-        try:
-            if not 0 < claims.user_id <= 2**31 - 1:
-                raise ValueError("Invalid account identity")
-            selection = selection_type(
-                kind=claims.kind,
-                item_id=claims.item_id,
-                variant=claims.variant,
-                revision=claims.revision,
-            )
-        except (ValidationError, ValueError):
-            raise delivery_error("content.delivery.invalid_capability", 401) from None
-        admitted = await self._admit(
-            DeliveryActor(str(claims.user_id), claims.token_version),
-            selection,
-            claims.validator,
-        )
-        byte_read = _byte_read(admitted.resource)
-        source = None
-        async with self.files.lease(byte_read.object_id) as receipt:
-            _check_receipt(byte_read, receipt)
-            if not self._edge_eligible(admitted, receipt):
-                raise delivery_error("content.delivery.route_retired", 410)
-            plan = _response_plan(
-                admitted,
-                method=request.method,
-                range_header=request.range_header,
-                if_none_match=request.if_none_match,
-                if_range=request.if_range,
-            )
-            if plan.has_body:
-                # SQL/metadata leases have released their connections; signing is
-                # CPU/SDK work only, in the existing finite drained worker pool.
-                signed, source_expires_at = await self.files.work.run(
-                    _sign_source,
-                    self.files.storage.s3,
-                    receipt,
-                    start=plan.start,
-                    end=plan.end,
-                    capability_expires_at=claims.expires_at,
-                )
-                source = DeliverySource(
-                    url=signed.url.get_secret_value(),
-                    method=signed.method,
-                    headers=dict(signed.headers),
-                    etag=receipt.etag,
-                    version_id=receipt.version_id,
-                    expires_at=source_expires_at,
-                )
-        member = admitted.resource.resource.delivery
-        is_member = isinstance(member, ZipMemberDelivery)
-        response_type = (
-            ZipMemberImageAuthorityResponse
-            if is_member
-            else WholeOriginalImageAuthorityResponse
-            if isinstance(admitted.selection, OriginalImageSelection)
-            else PdfDocumentAuthorityResponse
-            if isinstance(admitted.selection, PdfDocumentSelection)
-            else DeliveryAuthorityResponse
-        )
-        representation = response_type.model_fields["representation"].default
-        # No account ID, auth epoch, capability or signed URL is part of the key.
-        cache_key = hashlib.sha256(
-            json.dumps(
-                [self.security.deployment_id, representation, admitted.validator],
-                separators=(",", ":"),
-            ).encode("ascii")
-        ).hexdigest()
-        return response_type(
-            **({"member": member} if is_member else {}),
-            cache_key=cache_key,
-            cache_mode="complete-image"
-            if plan.status_code == 200
-            and not isinstance(admitted.selection, PdfDocumentSelection)
-            else "bypass",
-            status_code=plan.status_code,
-            headers=plan.headers,
-            object_size=byte_read.size_bytes,
-            object_sha256=byte_read.sha256,
-            body_length=plan.length,
-            source=source,
         )

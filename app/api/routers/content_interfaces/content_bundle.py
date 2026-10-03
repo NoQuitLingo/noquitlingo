@@ -852,7 +852,7 @@ async def get_reading_core(
     navigation_from_source_id: Annotated[str | None, Query(max_length=2048)] = None,
     navigation_from_revision: Annotated[str | None, Query(max_length=128)] = None,
     accept_delivery: Annotated[
-        Literal["v1"] | None, Header(alias="X-Lumora-Accept-Delivery")
+        Literal["v2"] | None, Header(alias="X-Lumora-Accept-Delivery")
     ] = None,
     delivery: Annotated[ContentDelivery | None, Depends(get_content_delivery)] = None,
     principal: AuthenticatedPrincipal | None = Depends(get_current_user),
@@ -909,7 +909,7 @@ async def get_reading_core(
             )
     if (
         admitted_epub_read is not None
-        and accept_delivery == "v1"
+        and accept_delivery == "v2"
         and if_none_match is None
         and delivery is not None
     ):

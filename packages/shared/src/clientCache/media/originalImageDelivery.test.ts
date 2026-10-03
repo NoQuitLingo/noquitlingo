@@ -155,7 +155,7 @@ it.each(Object.keys(mimeBytes) as Mime[])(
           redirect: "error",
           headers: {
             Accept: "image/jpeg,image/png,image/webp",
-            "X-Lumora-Accept-Delivery": "v1",
+            "X-Lumora-Accept-Delivery": "v2",
           },
         }),
       );
@@ -305,7 +305,7 @@ it.each([
       expect.objectContaining({
         headers: {
           Accept: "application/vnd.lumora.delivery+json",
-          "X-Lumora-Accept-Delivery": "v1",
+          "X-Lumora-Accept-Delivery": "v2",
         },
         redirect: "error",
       }),

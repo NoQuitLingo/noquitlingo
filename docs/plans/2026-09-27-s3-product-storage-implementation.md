@@ -48,11 +48,13 @@ The authorized storage cutover is applied on Release **v0.6.32**, Runtime
   discarded or silently declared migrated/readable.
 
 **Cloudflare is not enabled.** A live disposable Worker proved exact signed COS
-GET/Range/HEAD transport, but the authority hostname suffers incoming TLS resets;
-strict IP TLS works. The product Worker has not been deployed. Resolve and qualify
-that ingress without disabling TLS verification, then complete live cache,
-revocation, fallback and native/Electron acceptance separately. Server delivery
-and this completed storage move do not depend on that optional rollout.
+GET/Range/HEAD transport. The preceding authority callback was blocked by hostname
+TLS resets and the Worker platform's IP-fetch refusal, while browser IP TLS works.
+The approved Phase 5 change replaces that callback with locally verified tickets;
+a Tunnel is no longer a prerequisite. The product Worker has not been deployed.
+Complete ticket, live cache, expiry/renewal, fallback and native/Electron acceptance
+separately. Server delivery and this completed storage move do not depend on that
+optional rollout.
 
 Private operator evidence and recovery inputs remain outside Git. The main
 cutover is recorded under `production-offline-copy-20261002-01`; the cover
@@ -87,8 +89,8 @@ token revocation remains an operator confirmation, not unfinished feature code.
 
 ## 1. Constraints that must survive implementation
 
-- Independent deployment choices: local/S3 for new publication and server/CF for eligible delivery. Local/server is the default; CF is optional and never required by Desktop Local-Only. Clients never receive provider credentials, durable bucket/key references or signed S3 URLs.
-- CF selection changes only byte/content delivery. FastAPI/database permissions, upload processing, personalized overlays and learning mutations remain backend-owned. Every content request checks current access, including cache hits, HEAD and conditional responses; no second CF database or cached authorization.
+- Independent deployment choices: local/S3 for new publication and server/CF for eligible delivery. Local/server is the default; CF is optional and never required by Desktop Local-Only. Clients never receive provider signing credentials or durable locator authority. A bounded, short-lived exact S3 read grant may travel inside a signed edge ticket; it is not encrypted, must never be logged/persisted, and is not a client fetch URL.
+- CF selection changes only byte/content delivery. FastAPI/database permissions, upload processing, personalized overlays and learning mutations remain backend-owned. Backend requests and ticket issuance/renewal check current access. Every edge request verifies the signed scope and expiry locally, including cache hits, HEAD and conditionals; already-issued tickets have at most a five-minute revocation lag. No second CF database is introduced.
 - No CF-specific UI, user/provider settings, product copy or public provider-selection flag. The backend selects provider-neutral delivery URLs/capabilities. After operator setup, one default-off `server|edge` deployment switch enables/disables eligible routing through normal config reload, without content movement, per-book setup, code edits or client rebuild/OTA.
 - Audio always uses the authorized server path in V1, including audio stored in S3. Preserve external publisher-audio behavior and explicit device downloads. Deferring CF audio does not defer managed audio storage migration.
 - Private per-account Library Entries and globally deduplicated physical bytes are different identities. All direct and aggregate access paths must agree.
@@ -573,6 +575,127 @@ pending. Audio remains server-delivered in V1.
 **Focused evidence:** cold chapter/image reads after clearing only owned caches; no original/converted EPUB dependency or compulsory full-canonical materialization; packed-member exact range/length, full canonical compatibility and unchanged decoded bytes; zero speculative chapters on first open/resume/jump; bounded batching only after consecutive foreground navigation; prefetch cannot advance the gate or recurse; bounded decompression and oversized units without identity drift; member-map/object absence fails explicitly; ZIP member revision/codec/output bounds and prepared fallback; denied direct identities/aliases; no listing-time provider scans; exact-revision replacement races; no cold whole-source hash/copy or full `download_file` for managed PDF/audio byte streaming and HEAD; separately admitted PDF text/raster jobs; delayed Range/background playback; canceled streams releasing leases; correct private cache headers; no app credentials at provider boundaries.
 
 ### Phase 5 — Optional CF book/image/PDF delivery, with server baseline intact
+
+#### Approved change: offline-verifiable delivery tickets
+
+User-approved replacement for synchronous Worker-to-backend permission checks.
+This supersedes the live-authority requirement in the original S3 delivery plan.
+Production remains on authenticated server delivery until the replacement is
+qualified. No Tunnel is required by this design.
+
+##### Decision
+
+The backend checks current account epoch, Library Entry, publication and exact
+resource identity when issuing or renewing a grant. Cloudflare verifies a short-
+lived Ed25519-signed ticket locally before every response, including cache hits,
+HEAD and conditionals. No Worker authority/context HTTP callback remains.
+Because the product is pre-release, remove the old HMAC protocol, service-secret
+configuration and callback endpoints rather than retaining compatibility routes.
+Authenticated server fallback is the current baseline, not a legacy adapter.
+
+A ticket lasts at most 300 seconds and no longer than the presented access token
+or its exact S3 read grant. Removal, logout/revocation or a server-mode switch
+prevents new grants; an already issued grant remains usable until expiry. An
+emergency can retire the Worker verification key/deployment. An admitted stream
+may finish after expiry; no new request may start with an expired ticket.
+
+The backend private signing key is domain-separated from its existing SECRET_KEY.
+Only its raw Ed25519 public key is installed in the Worker. No account password,
+backend access token, S3 signing key or service-authentication secret goes there.
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Backend
+    participant CF as Cloudflare Worker
+    participant S3 as Private S3
+    App->>Backend: Request content with account login
+    Backend->>Backend: Check current access, sign short-lived ticket
+    Backend-->>App: Ticket and authenticated fallback route
+    App->>CF: Content request with ticket header
+    CF->>CF: Verify signature, scope and expiry locally
+    alt Complete content is cached
+        CF-->>App: Verified cached content
+    else Cache miss or uncached PDF
+        CF->>S3: Exact short-lived signed read
+        S3-->>CF: Content bytes
+        CF-->>App: Validated content bytes
+    end
+```
+
+There is no Cloudflare-to-backend permission request in this flow.
+
+##### Wire contract
+
+Resolution envelopes retain `version: 1` and `X-Lumora-Delivery-Capability`;
+the only supported edge opt-in is `X-Lumora-Accept-Delivery: v2`. The preceding
+`v1` opt-in is rejected; absent opt-in keeps ordinary server bytes. No installed-
+client compatibility layer is needed. The opaque capability is compact JWS,
+maximum 32 KiB ASCII. Control JSON responses are bounded at 64 KiB. Credentials
+never enter URLs or persistent client caches. Header: exactly `alg: EdDSA`, `typ: lumora-delivery+jwt`, and `kid` (first
+16 lowercase hex characters of SHA-256 of the raw public key).
+
+Tickets are signed, not encrypted. Exact, short-lived S3 read URLs inside the
+payload are themselves bearer grants, bounded to the same expiry; they are not
+provider signing credentials. Clients transport the opaque ticket only in the
+edge header and must not log, persist or use embedded URLs directly.
+
+Payload fields (all required, no additional fields):
+
+- `version: 2`, `deployment_id`, `audience` (canonical public Worker HTTPS origin)
+- `issued_at`, `expires_at` (integer UTC seconds; interval 1..300)
+- `user_id`, `token_version` (issuing account/epoch binding; not a live edge check)
+- `kind`, `item_id`, `variant`, `revision`, `validator`
+- `authority`: the existing strict complete-GET immutable delivery plan
+- `context`: null except for chapter cores, where it is
+  `{encoding: "gzip", data: <canonical base64url>, decoded_length, sha256}`
+
+The authority source is an exact receipt-checked presigned GET with If-Match,
+valid only through ticket expiry. Whole images/PDF permit client-selected ranges
+within that same object; Range is added by the Worker, not part of the full-object
+signature. Packed/ZIP members retain their exact signed range. No arbitrary URL,
+provider host, object path or source header is accepted. Existing MIME, length,
+digest, EOF and cancellation checks remain mandatory.
+
+Worker configuration replaces authority origin/service secret with
+`DELIVERY_ORIGIN` and `DELIVERY_PUBLIC_KEYS` (JSON array of one or two objects,
+each exactly `{kid, key}`; `key` is canonical base64url raw 32-byte public key).
+Deployment, exact S3 location allowlist, CORS, deadlines and private named cache
+entrypoints remain. Signature verification precedes semantic payload parsing,
+provider IO and cache access. Public/internal error envelopes must not echo data.
+
+##### EPUB context without callbacks
+
+During issuance, the backend reads its existing immutable context byte cache,
+compresses the already Python-projected context and binds it inside the signed
+ticket. It does not read the chapter or publish permanent per-chapter copies.
+Work and response buffers remain charged, and account/maps/controls are rechecked
+after preparation before issuing a ticket.
+
+On a private chapter MISS, the Worker decodes the authenticated context under the
+existing shared fill owner, verifies its exact length/hash, then fetches the
+selected packed member and projects the core. The existing 256 KiB decoded
+context, 1 MiB input and 4 MiB output limits remain. If the complete signed ticket
+cannot fit the 32 KiB transport profile, a valid chapter uses ordinary server
+Reading instead. This is an optional edge profile, not a new supported-book limit.
+
+##### Verification and rollout
+
+- Independent Python/Worker signature fixture; tampering, algorithm/key/scope,
+  expiry, range and conditional tests; prove zero backend callbacks.
+- Preserve image/chapter/PDF byte, cache, bounded work and cancellation suites.
+- Client tests retain credentials isolation, finite renewal and server fallback,
+  with the new bounded opaque-ticket/control sizes.
+- Scoped PostgreSQL/backend integration plus complete relevant package gates.
+- Live disposable Worker/S3 and then product MISS/HIT/HEAD/Range/expiry checks,
+  including a real authenticated browser read; do not equate local cache doubles
+  with Cloudflare cache acceptance.
+- Commit verified slices. Do not repeat the completed production file migration,
+  change learning rows, migrate dictionaries or deploy a Tunnel for this change.
+
+#### Earlier implementation checkpoints
+
+The following checkpoints record the preceding live-authority implementation. Its per-request callbacks and immediate-revocation requirements are superseded by the approved ticket contract above; unchanged byte, integrity, isolation and lifecycle requirements still apply.
 
 Depends on the managed publication, admission and server-read boundaries in Phases 1–4. This phase does not move upload/processing to Workers or defer any audio storage work.
 

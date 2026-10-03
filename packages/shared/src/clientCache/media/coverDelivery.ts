@@ -56,7 +56,7 @@ type Target =
       variant: string;
     }
   | NonNullable<ReturnType<typeof originalImageDeliveryTargetFor>>;
-const JSON_LIMIT = 24 * 1024;
+const JSON_LIMIT = 64 * 1024;
 const DELIVERY_TYPE = "application/vnd.lumora.delivery+json";
 export const COVER_DELIVERY_MAX_BYTES = 2 * 1024 * 1024;
 const coverProfile = Object.freeze({
@@ -197,7 +197,7 @@ function edgeRoute(value: unknown): value is EdgeRoute {
     value.authorization !== "capability" ||
     typeof value.url !== "string" ||
     typeof value.capability !== "string" ||
-    value.capability.length > 4096 ||
+    value.capability.length > 32 * 1024 ||
     !/^[\x21-\x7e]+$/.test(value.capability) ||
     !Number.isSafeInteger(value.expires_at)
   )
@@ -534,7 +534,7 @@ export class ImageReadSession {
             ...(target.kind === "original-image"
               ? { Accept: originalProfile.mimeTypes.join(",") }
               : {}),
-            "X-Lumora-Accept-Delivery": "v1",
+            "X-Lumora-Accept-Delivery": "v2",
           },
         }),
       );
@@ -630,7 +630,7 @@ export class ImageReadSession {
             ...sessionInit,
             headers: {
               Accept: DELIVERY_TYPE,
-              "X-Lumora-Accept-Delivery": "v1",
+              "X-Lumora-Accept-Delivery": "v2",
             },
           }),
         );

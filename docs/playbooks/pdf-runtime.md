@@ -337,7 +337,7 @@ this hint through both Desktop/Web and native-hosted HTML. A changed hint retire
 the old document just like a changed source/revision; it never changes page-tree
 attestation or creates a second PDF cache.
 
-`PdfDeliverySession` negotiates only GET using `X-Lumora-Accept-Delivery: v1`.
+`PdfDeliverySession` negotiates only GET using `X-Lumora-Accept-Delivery: v2`.
 HEAD remains an independently authenticated backend metadata read. A validated
 24 KiB-bounded descriptor permits credential-free, no-referrer, no-redirect edge
 Fetch; backend access/refresh tokens never accompany the capability. Controls and
@@ -351,12 +351,13 @@ retain native reader cleanup. Native credential renewal and HEAD-first behavior
 continue through the same host-owned authenticated Fetch seam.
 
 The sibling Worker implements uncached `whole-pdf-v1` with one signed source stream,
-initial/final live authority, true known-length `FixedLengthStream`, backpressure
+local signed-ticket validation and expiry fences, true known-length
+`FixedLengthStream`, backpressure
 and EOF/teardown checks. There is no PDF block/whole-file cache or per-range hash.
 Its current total request deadline also bounds body streaming (10 seconds default,
 15 maximum), so local tests do not establish large full-download or slow-client
 qualification. Server delivery remains the default; do not enable edge based only
-on package tests. See the [storage authority contract](s3-storage-foundation.md#uncached-pdf-contract).
+on package tests. See the [storage authority contract](s3-storage-foundation.md#images-and-pdf).
 
 Full client tests/builds and SQLite/PostgreSQL product-route integration cover
 negotiation and exact bytes. The real local-backend browser test is

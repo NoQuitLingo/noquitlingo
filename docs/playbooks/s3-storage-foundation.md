@@ -219,214 +219,148 @@ existing product files, assign library access or expose a new public object API.
   `CONTENT_STORAGE_READ_CACHE_BYTES` (32 MiB; zero disables retention). Retention
   cannot exceed the total memory allowance. These are finite initial limits, not
   measured user-capacity guarantees. Credentials remain the existing `AWS_*`
-  settings. Optional delivery configuration is independent; its initial authority
+  settings. Optional delivery configuration is independent; its ticket
   contract is described below. Configuration alone does not qualify a Worker.
 
-### Optional delivery authority (images, chapter cores and PDF bytes)
+### Optional ticket delivery (images, chapter cores and PDF bytes)
 
-`content/core/content_delivery.py` is App-owned and keeps logical access separate
-from S3 signing. `/api/content/delivery/resolve` accepts strict version-1 selections
-for managed prepared book covers, qualified EPUB/Comic original images or PDF
-documents. It returns provider-neutral
-read and independently authenticated server routes, bound to the exact current
-revision and representation validator. Managed prepared book-cover metadata also
-uses `/api/content/delivery/cover/{SourceItem.id}/{variant}`. Existing content/media
-endpoints remain available. This API is not an arbitrary object, URL, path or
-byte-offset proxy.
+The [approved Phase 5 contract](../plans/2026-09-27-s3-product-storage-implementation.md#approved-change-offline-verifiable-delivery-tickets)
+uses locally verified, short-lived Ed25519 tickets. The Worker does not call the
+backend for permission or EPUB context; a Tunnel is not required. Keep production
+on server mode until this replacement's backend/Worker/client and live gates pass.
 
-The stable cover GET serves ordinary image bytes in one request when edge is
-disabled, ineligible or not requested. Updated clients opt in with
-`X-Lumora-Accept-Delivery: v1`; only an eligible GET with a body can return
-`application/vnd.lumora.delivery+json` containing the existing resolution. HEAD,
-304 and invalid ranges are decided after live admission without minting a
-capability or fetching provider bytes. The route varies on the negotiation header
-and is private/no-store even on refusal. `v` is only an opaque cover cache buster;
-renewal must supply the original `revision` and `validator` together. The asset
-principal preserves the presented access token's verified epoch/expiry. Existing
-refresh-cookie and Local-Only image admission stay server-only; a reread account
-epoch can never upgrade an old token into a current capability.
+`content/core/content_delivery.py` owns current account/epoch, Library Entry,
+publication and exact resource admission. SQL closes before provider/CPU work.
+Ticket issuance re-admits the same identity after source/context preparation and
+signing. Server fallback independently checks current session access and exact
+revision/validator; it never proxies or splices Worker output.
 
-- `CONTENT_DELIVERY_BACKEND=server|edge` defaults to `server`, independently of
-  storage. Edge settings are validated locally only when enabled; startup makes
-  no Cloudflare request. Configure a trusted HTTPS origin in
-  `CONTENT_DELIVERY_CLOUDFLARE_URL`, a stable deployment slug in
-  `CONTENT_DELIVERY_DEPLOYMENT_ID`, and a securely injected
-  `CONTENT_DELIVERY_SERVICE_SECRET`. Production-strength backend `SECRET_KEY`
-  must be distinct from service credentials. Disable/recreate to return new
-  resolutions to server transport; no publication or upload changes are needed.
-- Eligibility is deliberately narrow: whole prepared WebP book covers and
-  import-qualified original JPEG/PNG/WebP images, with transferred and decoded
-  sizes each at most 2 MiB, on receipts bound to the configured B2 or Tencent COS
-  store. COS uses the SDK's virtual-hosted bucket addressing and the same SigV4,
-  exact-object, validator and body-integrity checks; no arbitrary S3/custom host
-  becomes edge-eligible. Originals
-  use exact `images/{64hex}` EPUB keys or opaque Comic `pages/{index}` keys; ZIP
-  members carry their import-qualified stored/deflate extent and CRC. No archive
-  discovery/extraction happens at the edge. Local and other providers return
-  server bytes. PDF has the separate uncached streaming contract below; enabling
-  edge delivery still requires its live stream-lifecycle qualification. Bounded
-  chapter cores use their own contract; account images and all audio keep their
-  server owners.
-- The public capability is sent only in `X-Lumora-Delivery-Capability` to the
-  selected read endpoint, never as a backend access/refresh token or URL query.
-  Its lifetime is at most five minutes and never exceeds the verified access
-  token's expiry. Its signature uses a backend-only domain-separated key, not
-  the credential given to the Worker. It binds deployment, audience, account,
-  original token epoch, logical item, revision and representation validator.
-  Legacy tokens without an expiry and Local-Only profiles remain server-only.
-- `/api/content/delivery/authority` is excluded from public OpenAPI. Every call
-  requires `X-Lumora-Delivery-Service` plus a valid capability. It freshly checks
-  active account/epoch, Library Entry, publication, resource and PDF indexed-unit
-  identity before honoring GET, HEAD, Range or conditional metadata. No authority
-  decision is cached. The shared pure byte planner preserves server semantics;
-  Image HEAD/304 require neither provider reads nor signed body URLs. Chapter
-  authority instead returns the exact signed member for every method: only the
-  completed chapter result can establish its actual HTTP metadata.
-- An optional distinct `CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS` is accepted
-  only until `CONTENT_DELIVERY_SERVICE_SECRET_PREVIOUS_EXPIRES_AT` (UTC epoch
-  seconds). This is one bounded overlap, not an indefinite credential list.
-  Rotating the service credential does not confer capability-minting authority.
-- Receipt-checked exact signed sources are service-only, valid for at most
-  60 seconds and no longer than the remaining capability. SQL closes before the
-  bounded signer worker runs. Thirty-two authority/resolution operations can
-  own work, with no extra queue; cancellation/shutdown drains SQL checkout,
-  metadata leases and signing before releasing ownership. Authority bodies are
-  bounded before parsing; validation never echoes capabilities or unknown input.
-  Original whole-image authority uses `whole-original-image-v1`, with the same
-  fields as the unchanged prepared-cover `whole-object-v1`. ZIP originals use
-  `zip-member-image-v1` plus a strict member descriptor. Archive receipt identity
-  stays separate from decoded public length; the signed provider request reads
-  exactly that one physical Range. Whole images preserve single-Range semantics;
-  ZIP images keep their baseline whole-image response and ignore public Range.
-- All public/authority responses are private/no-store. Immutable internal cache
-  keys contain deployment/representation identity, not account credentials or
-  signed URLs. Denial, withdrawal, revision mismatch, invalid range and integrity
-  failure must not trigger a stale fallback. `content.delivery.capability.expired`
-  and `content.delivery.route.retired` allow a bounded fresh backend resolution;
-  that server request still requires independent current session authorization
-  and its original validator. No route is a permission bypass.
+#### Configuration and authorization
 
-Managed EPUB/Comic projections may add sparse `metadata.image_delivery_urls`
-for actual image blocks/pages that fit the bounded original profile. The URLs use
-actual numeric SourceItem IDs and exact revisions; they do not infer book identity
-from a filename, fabricate a chapter or grant permission. Large/other-format
-images keep the old server asset path. Prepared EPUB projection resolves aliases
-through its admitted disk-backed index without hydrating the complete image map.
+- `CONTENT_DELIVERY_BACKEND=server|edge` defaults to server, independently of
+  storage. Set the canonical HTTPS Worker origin in
+  `CONTENT_DELIVERY_CLOUDFLARE_URL` and stable
+  `CONTENT_DELIVERY_DEPLOYMENT_ID`. Startup performs no Cloudflare request.
+- A domain-separated Ed25519 seed derives from the backend's production-strength
+  `SECRET_KEY`. `uv run python scripts/export_delivery_public_key.py` exports
+  only the verification-key array without enabling edge or changing resources.
+  The intended edge origin/deployment must already be configured.
+- Worker `DELIVERY_ORIGIN`, `DEPLOYMENT_ID`, and `DELIVERY_PUBLIC_KEYS` must
+  match. Keys are one or two exact `{kid,key}` objects: key is canonical unpadded
+  base64url of the raw 32-byte public key, kid is SHA-256(raw key)'s first 16 hex
+  characters. Worker has no backend/S3 signing credential or user access token.
+  There is no service-secret configuration or backend callback endpoint.
+- The signed ticket binds deployment/audience, issuing account/epoch, logical
+  item/variant/revision, immutable complete-GET plan and optional chapter context.
+  It lasts at most 300 seconds and never beyond the presented access token or
+  exact S3 read grant. A small signer clock-boundary allowance may shorten it.
+- Every edge GET/HEAD/conditional/cache HIT verifies signature, scope and expiry
+  locally before delivery. Removal, account changes and server-mode rollback stop
+  new tickets immediately; already-issued tickets remain usable until expiry.
+  An admitted stream may finish under its existing deadline. Emergency revocation
+  requires retiring the Worker verification key/deployment, not just backend mode.
+- Tickets are signed, **not encrypted**. The embedded exact presigned S3 request
+  is itself a short-lived bearer grant, not a provider signing credential. Never
+  log or persist tickets, decoded plans, signed URLs or headers. Clients transport
+  the opaque capability only as `X-Lumora-Delivery-Capability`, never in URLs or
+  as backend Authorization.
+- Public resolutions retain their version-1 JSON envelope. The sole edge opt-in
+  is `X-Lumora-Accept-Delivery: v2`; old v1 opt-in is rejected. Absent opt-in uses
+  ordinary server bytes. The pre-release product carries no legacy protocol
+  adapter. Compact tickets are at most 32 KiB; client control JSON is at most 64 KiB. Empty, malformed
+  or oversized grants fail closed. Valid content outside the optional ticket-size
+  profile stays on the independently authorized server lane.
 
-The stable original GET `/api/content/delivery/image/{item_id}/{variant}` requires
-its exact revision and negotiates using the same opt-in header as covers. It serves
-original bytes, never the optional Comic pixel optimizer. HEAD/304 recheck live
-access without provider reads. Web/Mobile use a distinct original descriptor,
-bounded shared image-session negotiation and view-owned Blob/data-URI leases;
-measurement and preview reuse those leases rather than probing the negotiated URL.
-Original MIME support does not relax the WebP-only cover profile. Private no-store
-responses do not become persistent or native-cache entries. Unadvertised images
-are not forced through the small-image lane.
+#### Images and PDF
 
-`tests/integration/test_content_delivery.py` and
-`tests/integration/test_original_image_delivery.py` exercise real SQL admission
-and local/deterministic-S3 metadata/signing/byte boundaries. The separately
-Git-managed sibling `../lumoralingo-content-delivery/` owns pinned tooling,
-runtime tests and its configuration/verification README. It is not bundled into
-backend or Desktop startup. Its public gateway reauthorizes every read before the
-private completed-image cache. Whole objects require SHA validation; ZIP members
-require exact compressed EOF, output count and CRC, not a whole-archive hash.
-Pinned pako uses bounded input/output chunks and explicit codec cleanup under the
-same finite fill owner. Originals retain exact import-qualified bytes, while
-prepared covers retain strict RIFF-length validation. No pixel decoder runs at
-the edge. Local tests and dry builds are not cloud deployment/cache proof.
-Worker deployment, native/Desktop, live revocation, PDF stream lifecycle and
-real-provider end-to-end qualification remain separate gates. Do not enable edge
-merely because the backend, local Worker or exact S3 signer passes tests.
+Eligibility stays deliberately narrow: whole prepared WebP covers and
+import-qualified original JPEG/PNG/WebP images, with transferred and decoded
+sizes each at most 2 MiB, on exact configured B2 or regional Tencent COS receipts.
+Originals use exact `images/{64hex}` EPUB keys or opaque Comic `pages/{index}`.
+ZIP originals carry their validated stored/deflate member extent and CRC. No
+archive discovery, pixel optimization or generic S3 proxy occurs at the edge.
+Unqualified images, local storage and unsupported providers retain server bytes.
 
-#### Chapter-core contract
+The stable cover/image/PDF GETs negotiate only after live backend admission.
+HEAD, conditional 304 and invalid ranges do not mint tickets or open provider
+bodies. The generic `/api/content/delivery/resolve` API also retains its exact
+logical selection and independently authenticated server route.
 
-Chapter selections are deliberately separate from generic cover/image/PDF resolve
-DTOs. The existing `/api/content/reading/core` accepts optional
-`X-Lumora-Accept-Delivery: v1` on eligible unconditional managed EPUB GETs and may
-return `application/vnd.lumora.chapter-delivery+json`. Ordinary core JSON, large
-units, Plain Text and separate live learning state remain supported. No permanent
-per-chapter objects are published.
+Whole-object tickets sign the exact If-Match-protected object without a Range,
+allowing the Worker to select a validated single range within that same object.
+Packed/ZIP tickets sign only the admitted member Range. Source expiry never
+exceeds ticket expiry. The Worker plans GET/HEAD/If-None-Match/If-Range locally
+and preserves server metadata and finite range errors. Headers, provider hosts,
+immutable object paths, ETags/version IDs and body lengths remain strictly checked.
 
-`packed-gzip-chapter-core-v1` authority binds exact member/receipt, context key and
-all output-varying controls without hydrating chapter bodies. Its strict shape has
-no guessed HTTP headers/body length. The service-authenticated context POST reads
-only directory/package, uses the shared immutable-byte cache and rechecks live
-account/publication/control identity after work even on a cache hit. Leases remain
-owned through send/disconnect. The Worker fetches context only on a chapter MISS;
-Python owns projected TOC/image aliases, not the Worker.
+The sibling `../lumoralingo-content-delivery/` owns the pinned Worker and
+operator. Private completed-image caching uses deployment/representation/content
+identity, never account tokens or provider signatures. It validates whole-object
+SHA or exact member EOF/decoded count/CRC before caching complete output.
+Original images preserve all import-qualified original bytes; prepared covers
+retain strict RIFF-length validation. Public responses are private/no-store.
+Private cache success never bypasses local ticket verification.
 
-Portable limits (1 MiB summed decoded inputs and compressed chapter, 256 KiB
-context, 4 MiB output, depth 32, 32,768 JSON tokens) select optional eligibility,
-not supported-book size. The Worker shares the existing four-fill owner through
-context fetch, range/decode, bounded projection, digest and cancellation drain.
-Private `CompletedChapter` stores only complete content cores; the uncached gateway
-checks authority again after acquiring output before GET/HEAD/304. Its ETag hashes
-actual output, never the archive receipt or public descriptor `binding`.
+PDF uses separate uncached `whole-pdf-v1` streaming, not image/block caching.
+One exact provider GET feeds a demand-driven FixedLengthStream; the last byte is
+withheld until EOF validation. Shared admission survives cancellation and physical
+teardown. No complete PDF is hashed, buffered, cached or spliced. HEAD/304 require
+no provider body. The existing whole-response deadline is 10 seconds by default,
+15 maximum; this does not qualify arbitrary-duration full-file streaming.
 
-The pinned session GET `/api/content/delivery/chapter/{item_id}/{variant}` is an
-independent file-backed fallback. Revision, canonical/requested IDs and binding
-are mandatory and re-admitted. Opt-in on that same unconditional route renews the
-capability or returns ordinary JSON when edge is off. Public binding is
-intentionally deployment-neutral, whereas internal cache/context keys are not.
-Profile refusal (`content.delivery.profile.unqualified` / Worker
-`profile_unqualified`) is finite and fallback-eligible; integrity/permission/
-revision failures remain terminal. See [EPUB delivery](content-protocol-epub.md#optional-bounded-chapter-delivery).
+Shared image/chapter/PDF owners retain finite renewal and independently authorized
+fallback. Invalid signatures, denial, revision/metadata mismatch, invalid ranges,
+integrity failure and post-body errors remain terminal. Expired grants can renew
+through the ordinary backend; optional transport/capacity failures can select the
+session route. PDF fallback remains sticky for that document and cannot splice a
+partial edge response. Native cookie/referrer/redirect enforcement and stream
+lifecycle still need actual device acceptance, not just requested Fetch options.
 
-#### Uncached PDF contract
+#### Bounded EPUB chapter cores
 
-Managed PDF directories may advertise the token-free, revision-pinned
-`/api/content/delivery/pdf/{item_id}?revision=...`. Its GET/HEAD always performs
-live account/publication admission; without eligible opt-in it streams the same
-ordinary server bytes. HEAD, conditional 304 and invalid ranges mint no capability
-and open no provider body. Eligible B2/COS GET uses the existing resolution media type
-and an independently authorized `/read/pdf-document/...` server fallback.
+Chapter selection is separate from generic resolve. Eligible unconditional
+`/api/content/reading/core` v2 negotiation prepares only immutable directory/
+package context, never the chapter body. Python owns projected TOC/image aliases;
+personal learning state stays separate. Context acquisition uses the existing
+shared byte cache and bounded work owner; no permanent per-chapter object or
+second provider-side context format is introduced.
 
-Internal `whole-pdf-v1` is bypass-only, with exact object/range lengths and PDF
-MIME. The uncached Worker opens one exact signed provider GET, checks live authority
-again before headers, and forwards demand through `FixedLengthStream`. It withholds
-the final byte until upstream EOF validation, retains shared admission through
-physical teardown, and never hashes, caches, buffers or splices a complete PDF.
-HEAD/304 require no provider body. PDF blocks and all audio edge delivery remain
-disabled. The current Worker deadline covers the entire response (10 seconds by
-default, 15 maximum); this does not qualify arbitrary-duration full-file delivery.
+The compressed context (gzip level 6) and exact decoded length/SHA are signed
+inside the ticket. A private Worker chapter MISS verifies/decodes that context,
+fetches only the signed gzip chapter member, then performs the existing pure
+projection. The same four-fill owner covers decoding, projection, digest and
+physical cancellation drain. CompletedChapter stores only complete immutable
+content cores. Actual output SHA, not the archive hash or selection binding,
+determines `W/"reading-core-v1-<sha256>"`.
 
-`PdfDeliverySession` owns one PDF.js document's in-memory grant, one renewal and one
-allowlisted independent fallback. Every backend call obtains fresh authentication;
-edge fetch omits cookies, referrer and backend tokens. Range/revision/validators
-remain exact; denial, redirects, corrupt controls, truncation and post-body errors
-are terminal rather than retry/splice signals. After fallback the document stays
-on the server. Account/session/route retirement aborts and drains readers. Web,
-Electron's Web reader and native-hosted HTML share this owner; native HEAD-first
-and credential-host behavior remain intact. Only the token-free hint may enter the
-manifest cache, never a capability or PDF body.
+Existing optional profile bounds remain: 1 MiB summed decoded inputs/compressed
+chapter, 256 KiB decoded context, 4 MiB completed core, depth 32, 32,768 JSON tokens.
+The complete ticket must also fit 32 KiB. Profile refusal selects ordinary server
+Reading; none of these bounds redefines supported books or permits corruption.
 
-SQLite/PostgreSQL integration, local Worker streaming tests and full client gates
-cover these contracts. They are not live CF/B2 or native-runtime qualification;
-keep the deployment switch on `server` until the required acceptance matrix passes.
-See [PDF runtime](pdf-runtime.md#optional-uncached-pdf-delivery).
+The pinned `/api/content/delivery/chapter/{item_id}/{variant}` session route
+re-admits canonical/requested IDs, exact revision and deployment-neutral binding
+before existing file-backed core delivery. Internal cache/context keys remain
+deployment-scoped. V2 opt-in renews a ticket or receives ordinary JSON when edge
+is off. The preceding service authority/context routes and HMAC grants are
+removed; neither is required for current delivery or fallback.
 
-The sibling's maintained setup entrypoint is
-`npm run operator -- --input <absolute-target-json>`. Default mode only validates
-and prints a redacted offline plan. Explicit `--doctor`/`--apply` additionally
-require protected `--cf-token-file` and `--service-secrets-file` inputs; use the
-sibling README and example target for the exact format and permissions. It
-supports an existing account workers.dev subdomain or one already-attached
-owned custom domain, never automatic DNS/domain takeover or paid upgrades.
-Apply requires reviewed version/settings/topology and previous-attempt
-acknowledgement, builds first, and atomically deploys code plus the dedicated
-service secret. Unknown Workers and ambiguous attempts fail closed; the operator
-never silently retries or removes an apply lock. Source configuration and backend
-settings are not edited.
+#### Operator and acceptance
 
-Backend server mode returns `content.delivery.route.retired` before checking the
-service credential. Doctor therefore reports reachable-but-unverified, not
-successful authentication, while delivery is disabled. After a separately
-approved deployment/configuration reload, repeat doctor and the live delivery
-journey. A green doctor establishes configuration/authentication preflight,
-not remote secret-value inspection, distributed-cache safety or complete client
-acceptance. Server-mode rollback remains a normal backend switch/reload and does
-not depend on Cloudflare availability.
+Use `npm run operator -- --input <absolute-target-json>` in the sibling repo.
+Default mode is a redacted offline plan. Explicit doctor/apply uses only the
+protected Cloudflare API token; no service-secret file/backend probe is needed.
+It validates exact route/audience/public keys, provider allowlists, ownership,
+source/config/topology/version fences, private cache entrypoints, attempt locks
+and disabled credential-bearing telemetry. It never purchases a plan, takes over
+unknown DNS/Workers or silently retries an ambiguous deployment.
+
+Doctor establishes **configuration verification only**, not authenticated bytes,
+cloud cache behavior or native acceptance. Keep server mode until independent
+Python/Worker signature vectors, SQL issuance/fallback gates, package suites and
+live MISS/HIT/HEAD/Range/expiry/renewal/cancellation checks pass. Local cache doubles
+and source dry builds are not Cloudflare qualification. Storage migration is
+already complete and must not be replayed to deploy this transport change.
 
 ### Managed account avatars
 

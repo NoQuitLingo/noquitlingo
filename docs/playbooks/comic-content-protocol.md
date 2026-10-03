@@ -174,7 +174,7 @@ optional display-page optimization, with a distinct client descriptor.
 Clients use shared authenticated negotiation and owned display leases, not raw
 negotiated URLs or a second measurement/lightbox request. HEAD/304 still require
 live access; ZIP originals retain whole-image, no-public-Range behavior. See
-[S3 delivery profiles](s3-storage-foundation.md#optional-delivery-authority-bounded-image-profiles)
+[S3 delivery profiles](s3-storage-foundation.md#optional-ticket-delivery-images-chapter-cores-and-pdf-bytes)
 for authority, Worker and outstanding runtime qualification boundaries.
 
 ## Optional OCR Capability

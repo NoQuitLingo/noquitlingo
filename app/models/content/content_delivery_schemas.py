@@ -60,11 +60,6 @@ _ChapterSourceId = Annotated[
 ]
 
 
-class ChapterCoreScope(_Strict):
-    source_id: _ChapterSourceId
-    requested_source_id: _ChapterSourceId
-
-
 class ChapterCoreSelection(_Strict):
     """Separate opt-in selection, not accepted by the generic resolve API."""
 
@@ -160,23 +155,8 @@ class ChapterCoreResolution(_Strict):
     server: DeliveryRoute
 
 
-class ChapterContextRequest(_Strict):
-    version: Literal[1] = 1
-    capability: str = Field(min_length=1, max_length=4096, repr=False)
-    context_key: Digest
-
-
-class DeliveryAuthorityRequest(_Strict):
-    version: Literal[1] = 1
-    capability: str = Field(min_length=1, max_length=4096, repr=False)
-    method: Literal["GET", "HEAD"]
-    range_header: str | None = Field(default=None, max_length=1024)
-    if_none_match: str | None = Field(default=None, max_length=8192)
-    if_range: str | None = Field(default=None, max_length=8192)
-
-
 class DeliverySource(_Strict):
-    """Internal service-only exact signed request; never embed in public DTOs."""
+    """Exact short-lived source grant, embedded only in the opaque signed ticket."""
 
     url: str = Field(repr=False)
     method: Literal["GET"] = "GET"
@@ -252,7 +232,7 @@ class ZipMemberImageAuthorityResponse(_Strict):
 class PackedChapterCoreAuthorityResponse(_Strict):
     """Exact member plus immutable context/controls, never projected HTTP metadata.
 
-    Conditionals and HEAD follow completed-body hashing and a live access fence
+    Conditionals and HEAD follow completed-body hashing and a ticket-expiry fence
     at the Worker; this plan does not know the serialized core's size or ETag.
     """
 
@@ -280,7 +260,7 @@ class PackedChapterCoreAuthorityResponse(_Strict):
         return self
 
 
-# Keep the existing named whole-object model and constructor wire-compatible.
+# Immutable complete-GET plan carried inside the signed ticket.
 DeliveryAuthorityResult = Annotated[
     DeliveryAuthorityResponse
     | WholeOriginalImageAuthorityResponse

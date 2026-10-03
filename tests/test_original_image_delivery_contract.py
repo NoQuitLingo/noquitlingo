@@ -1,5 +1,5 @@
 # ruff: noqa: F811 -- reuse hermetic security fixtures
-"""Strict logical image scopes and the additive, service-only ZIP wire plan."""
+"""Strict original-image scopes and embedded whole/ZIP Ed25519 ticket plans."""
 
 from pydantic import TypeAdapter, ValidationError
 import pytest
@@ -12,18 +12,18 @@ from app.models.content.content_delivery_schemas import (
     WholeOriginalImageAuthorityResponse,
     ZipMemberImageAuthorityResponse,
 )
-from app.services.content.core.content_delivery_security import (
-    DeliveryCapabilityClaims,
-    DeliverySecurityError,
+from app.services.content.core.content_delivery_security import DeliverySecurityError
+from app.services.content.core.content_delivery_tickets import (
+    DeliveryTicketClaims,
+    DeliveryTicketScope,
 )
 from tests.test_content_delivery_security import (
     NOW,
-    claim_values,
     configured,  # noqa: F401
-    mint,
+    scope_values,
     security,  # noqa: F401
     settings_type,  # noqa: F401
-    sign_claims,
+    source_plan,
 )
 
 VALID_VARIANTS = ("pages/0", "pages/1", "pages/9999", "images/" + "a0" * 32)
@@ -54,6 +54,26 @@ INVALID_VARIANTS = (
 )
 
 
+def image_claim_values(**changes):
+    values = scope_values(
+        **{
+            "kind": "original-image",
+            "variant": "pages/0",
+            "expires_at": NOW + 17,
+            **changes,
+        }
+    )
+    plan = source_plan(expires_at=values["expires_at"]).model_dump()
+    plan["representation"] = {
+        "book-cover": "whole-object-v1",
+        "original-image": "whole-original-image-v1",
+        "pdf-document": "whole-pdf-v1",
+    }[values["kind"]]
+    if values["kind"] == "pdf-document":
+        plan["cache_mode"] = "bypass"
+    return {**values, "authority": plan, "context": None}
+
+
 @pytest.mark.parametrize("variant", VALID_VARIANTS)
 def test_original_selection_and_capability_preserve_exact_scope_and_expiry(
     security, variant
@@ -63,9 +83,9 @@ def test_original_selection_and_capability_preserve_exact_scope_and_expiry(
         {"selection": selection.model_dump()}
     )
     assert resolved.selection == selection and selection.revision is None
-    issued = mint(
-        security, kind="original-image", variant=variant, token_expires_at=NOW + 17
-    )
+    expected = DeliveryTicketClaims(**image_claim_values(variant=variant))
+    scope = DeliveryTicketScope(**expected.model_dump(exclude={"authority", "context"}))
+    issued = security.mint(scope, expected.authority)
     claims = security.verify(issued.value.get_secret_value(), now=NOW + 1)
     assert claims.kind == "original-image" and claims.variant == variant
     assert (claims.issued_at, claims.expires_at, claims.token_version) == (
@@ -82,33 +102,31 @@ def test_original_selection_and_capability_preserve_exact_scope_and_expiry(
 def test_original_variants_are_exact_in_json_and_signed_claims(security, variant):
     with pytest.raises(ValidationError):
         OriginalImageSelection(item_id=29, variant=variant)
-    values = claim_values(kind="original-image", variant=variant)
+    values = image_claim_values(variant=variant)
     with pytest.raises(ValidationError):
-        DeliveryCapabilityClaims.model_validate(values)
-    with pytest.raises(DeliverySecurityError, match="invalid_capability"):
-        security.verify(sign_claims(values), now=NOW)
+        DeliveryTicketClaims.model_validate(values)
 
 
 @pytest.mark.parametrize("kind", ["book-cover", "pdf-document", "original-image"])
 @pytest.mark.parametrize(
     "variant", ["cover-thumb", "document", "pages/0", "images/" + "a" * 64]
 )
-def test_kind_specific_rules_do_not_confuse_old_or_new_scopes(kind, variant):
+def test_kind_specific_rules_do_not_confuse_ticket_scopes(kind, variant):
     valid = (
         (kind == "book-cover" and variant == "cover-thumb")
         or (kind == "pdf-document" and variant == "document")
         or (kind == "original-image" and variant.startswith(("pages/", "images/")))
     )
-    values = claim_values(kind=kind, variant=variant)
+    values = image_claim_values(kind=kind, variant=variant)
     request = {"selection": {"kind": kind, "item_id": 1, "variant": variant}}
     if valid:
-        assert DeliveryCapabilityClaims.model_validate(values).variant == variant
+        assert DeliveryTicketClaims.model_validate(values).variant == variant
         assert (
             DeliveryResolveRequest.model_validate(request).selection.variant == variant
         )
     else:
         with pytest.raises(ValidationError):
-            DeliveryCapabilityClaims.model_validate(values)
+            DeliveryTicketClaims.model_validate(values)
         with pytest.raises(ValidationError):
             DeliveryResolveRequest.model_validate(request)
 

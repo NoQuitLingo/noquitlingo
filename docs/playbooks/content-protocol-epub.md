@@ -203,7 +203,7 @@ Callers should not access private EPUB internals outside the provider:
   images keep the existing server asset path. Clients must use the shared scoped
   image transport and the same owned display lease for probes/previews, never
   put a negotiated endpoint directly into an image element. See
-  [S3 delivery profiles](s3-storage-foundation.md#optional-delivery-authority-bounded-image-profiles).
+  [S3 delivery profiles](s3-storage-foundation.md#optional-ticket-delivery-images-chapter-cores-and-pdf-bytes).
 - Managed projection reuses `EpubProvider.project_admitted_article` and the
   canonical codec. An explicit admitted identity prevents mutable-file fallback.
   `epub/core_projection.py` owns the pure bundle/anchor projection and
@@ -256,18 +256,21 @@ miss. The versioned fixture under `tests/fixtures/content_delivery/` keeps ordin
 and independent span-backed JSON as projection oracles.
 
 An eligible unconditional managed EPUB `/reading/core` GET may opt in with
-`X-Lumora-Accept-Delivery: v1`. It returns
+`X-Lumora-Accept-Delivery: v2` (the sole supported edge opt-in). It returns
 `application/vnd.lumora.chapter-delivery+json` with a strict chapter selection,
 output-control binding, capability read route and independently session-authorized
 server route. Nonparticipants, Plain Text, conditional reads and valid large or
 unqualified inputs retain the existing core owner. Plain Text headers remain
-unchanged. Negotiation never returns personal state or provider receipts.
+unchanged. Negotiation never returns personal learning state. Its signed opaque
+ticket contains the short-lived exact S3 grant; it is not encrypted and must not
+be logged, persisted, or used by clients as a direct provider fetch URL.
 
-`content/core/content_delivery.py` owns chapter admission, capability authority
-and the protected context endpoint. `reading/epub_core_delivery.py` retains context
-byte-cache leases through final send/disconnect. SQL closes before byte/signing/
-projection work; account epoch, publication/maps and output-varying controls are
-checked again before output. The deployment-neutral public `binding` is not an
+`content/core/content_delivery.py` owns chapter admission and ticket issuance.
+It acquires the immutable byte-cache context, compresses it under bounded work
+ownership and embeds it in the signed ticket, without reading the chapter. SQL
+closes before byte/signing/projection work; account epoch, publication/maps and
+output-varying controls are checked again before ticket output. There is no
+separate context HTTP endpoint or Worker-to-backend callback. The deployment-neutral public `binding` is not an
 ETag. Context/cache identities remain deployment-scoped, and completed-body hashes
 alone determine HTTP validators.
 
@@ -279,9 +282,11 @@ or returns normal core JSON when edge is disabled. This allows rollback without
 requiring old edge settings or weakening revision/alias/control checks.
 
 The sibling Worker uses private `CompletedChapter`, one shared four-fill owner,
-bounded context/member JSON and pure core projection. It checks live authority
-both before cache acquisition and after the completed result, including HIT,
-HEAD and 304. TOC/image-alias resolution stays in Python; actual body bytes determine
+bounded context/member JSON and pure core projection. It verifies the Ed25519
+ticket locally before cache acquisition and rechecks expiry before output,
+including HIT, HEAD and 304. A MISS verifies the embedded gzip context's exact
+length/hash. Existing tickets last at most 300 seconds; withdrawal stops new
+grants immediately but cannot revoke an unexpired ticket at the edge. TOC/image-alias resolution stays in Python; actual body bytes determine
 its weak core ETag. Valid portable-profile refusal permits the independently
 authorized server lane; corrupt or mismatched content does not. Local tests and
 cache doubles do not establish live cloud/native/cross-client qualification.

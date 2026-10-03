@@ -194,7 +194,7 @@ describe("chapter negotiation and projection", () => {
     );
     expect(h.request.mock.calls[0][1].headers).toHaveProperty(
       "X-Lumora-Accept-Delivery",
-      "v1",
+      "v2",
     );
     expect(createCacheKey(h.resource)).toBe(
       createCacheKey(readingCoreResource(h.request, options)),
@@ -484,7 +484,13 @@ describe("strict descriptor and route validation", () => {
         read: { ...v.read, expires_at: Date.now() / 1000 + 60.123 },
       }),
     ],
-    ...["", "x".repeat(4097), "with space", "secret\nheader", "书"].map(
+    ...[
+      "",
+      "x".repeat(32 * 1024 + 1),
+      "with space",
+      "secret\nheader",
+      "书",
+    ].map(
       (capability): [string, (v: ReturnType<typeof descriptor>) => unknown] => [
         "capability",
         (v) => ({ ...v, read: { ...v.read, capability } }),
@@ -571,7 +577,7 @@ describe("strict descriptor and route validation", () => {
       raw = raw.replace('"version":1', '"version":1,"version":1');
     if (kind === "escaped duplicate")
       raw = raw.replace('"version":1', '"version":1,"\\u0076ersion":1');
-    if (kind === "oversize") raw += " ".repeat(24 * 1024);
+    if (kind === "oversize") raw += " ".repeat(64 * 1024);
     h.request.mockResolvedValueOnce(
       new Response(raw, {
         headers: {
@@ -705,7 +711,7 @@ describe("finite recovery", () => {
       let raw = JSON.stringify(value);
       if (kind === "duplicate key")
         raw = raw.replace('"version":1', '"version":1,"\\u0076ersion":1');
-      if (kind === "oversize") raw += " ".repeat(24 * 1024);
+      if (kind === "oversize") raw += " ".repeat(64 * 1024);
       h.edgeRequest.mockResolvedValueOnce(
         new Response(raw, {
           status: kind === "wrong status" ? 500 : 503,
@@ -827,7 +833,7 @@ describe("finite recovery", () => {
         descriptor().server.url,
         {
           signal: expect.any(AbortSignal),
-          headers: { Accept: MIME, "X-Lumora-Accept-Delivery": "v1" },
+          headers: { Accept: MIME, "X-Lumora-Accept-Delivery": "v2" },
         },
       ]);
       expect(h.edgeRequest.mock.calls[1][1].headers).toEqual({
@@ -1615,3 +1621,18 @@ describe("public Reading owners", () => {
     }
   });
 });
+
+it.each([8192, 32 * 1024])(
+  "accepts an opaque printable capability of %i bytes in the header only",
+  async (length) => {
+    const d = descriptor();
+    d.read.capability = "x".repeat(length);
+    const h = harness();
+    h.request.mockResolvedValueOnce(json(d));
+    await h.read();
+    expect(h.edgeRequest.mock.calls[0][0]).toBe(d.read.url);
+    expect(h.edgeRequest.mock.calls[0][1].headers).toMatchObject({
+      "X-Lumora-Delivery-Capability": d.read.capability,
+    });
+  },
+);

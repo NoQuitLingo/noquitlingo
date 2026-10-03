@@ -1,11 +1,12 @@
 # ruff: noqa: F811 -- imported real SQL/JWT fixtures
-"""Packed EPUB chapter authority over real publication, SQL and managed bytes.
+"""Packed EPUB chapter tickets over real publication, SQL and managed bytes.
 
 Only the storage SDK is synthetic. No source hydration, admission/decoder/context
 substitutes, Worker, browser, live provider or production qualification is used.
 """
 
 import asyncio
+import base64
 from dataclasses import replace
 import gzip
 from hashlib import sha256
@@ -44,6 +45,7 @@ from app.services.core.managed_storage import fingerprint
 from app.services.core.s3_storage import S3ObjectStream
 from app.services.core.source_id import build_epub_source_id
 from app.services.core.storage_materialization import DiskBudget
+from app.services.core.storage_read_cache import StorageReadCache
 from app.services.core.storage_workspace import StorageWorkspaces
 from tests.helpers.epub_fixtures import (
     EpubDocument,
@@ -53,11 +55,9 @@ from tests.helpers.epub_fixtures import (
 from tests.integration.test_content_delivery import (
     BACKEND_SECRET,
     B2_ORIGIN,
-    PREFIX,
-    SERVICE_SECRET,
     SIGNED_URL,
     assert_private,
-    authority,
+    assert_signed_ticket,
     delivery,  # noqa: F401
     resolved,
     user_headers,
@@ -67,9 +67,7 @@ from tests.integration.test_library_entries import library_database  # noqa: F40
 
 pytestmark = pytest.mark.integration
 CORE = "/api/content/reading/core"
-CONTEXT = PREFIX + "/chapter/context"
-ACCEPT = {"X-Lumora-Accept-Delivery": "v1"}
-SERVICE = {"X-Lumora-Delivery-Service": SERVICE_SECRET}
+ACCEPT = {"X-Lumora-Accept-Delivery": "v2"}
 
 
 def extent(resource):
@@ -277,16 +275,38 @@ async def negotiate(book, index=0, *, user=0, include=True, requested=None, owne
     return json.loads(response.body)
 
 
-async def context(book, resolution, plan, *, headers=None, key=None):
-    return await book.rt.client.post(
-        CONTEXT,
-        headers=SERVICE if headers is None else headers,
-        json={
-            "version": 1,
-            "capability": resolution["read"]["capability"],
-            "context_key": key or plan["context_key"],
-        },
+async def assert_chapter_ticket(book, resolution, *, signings=None):
+    read = book.reads[0]
+    async with book.rt.files.lease(read.chapter.resource.object_id) as receipt:
+        ticket = assert_signed_ticket(
+            book.rt,
+            resolution,
+            receipt,
+            member=read.chapter.resource.delivery,
+            signings=signings,
+        )
+    assert ticket.context is not None
+    assert ticket.context.encoding == "gzip"
+    assert ticket.expires_at <= book.actors[0].token_expires_at
+    return ticket
+
+
+def assert_shared_context_reads(book):
+    assert book.opens == [
+        extent(book.reads[0].directory),
+        extent(book.reads[0].package),
+    ]
+    assert [call[0] for call in book.rt.provider.calls] == ["get", "get"]
+
+
+def ticket_context(ticket):
+    encoded = ticket.context.data
+    body = gzip.decompress(
+        base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
     )
+    assert len(body) == ticket.context.decoded_length
+    assert sha256(body).hexdigest() == ticket.context.sha256
+    return body
 
 
 def changed_query(url, **changes):
@@ -297,7 +317,7 @@ def changed_query(url, **changes):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("delivery", ["b2", "cos"], indirect=True)
-async def test_negotiation_and_authority_are_metadata_only_and_sign_the_exact_member(
+async def test_negotiation_reads_shared_context_and_ticket_signs_the_exact_member(
     chapter_book,
 ):
     book, rt = chapter_book, chapter_book.rt
@@ -316,12 +336,12 @@ async def test_negotiation_and_authority_are_metadata_only_and_sign_the_exact_me
     assert result["server"]["capability"] is None
     assert result["read"]["authorization"] == "capability"
     assert result["read"]["expires_at"] <= book.actors[0].token_expires_at
-    assert not book.opens and not rt.provider.calls and not rt.provider.signings
+    ticket = await assert_chapter_ticket(book, result)
+    assert_shared_context_reads(book)
     public = json.dumps(result)
     async with rt.files.lease(book.reads[0].chapter.resource.object_id) as receipt:
         pass
     for secret in (
-        SERVICE_SECRET,
         BACKEND_SECRET,
         SIGNED_URL,
         B2_ORIGIN,
@@ -334,51 +354,33 @@ async def test_negotiation_and_authority_are_metadata_only_and_sign_the_exact_me
         assert secret not in public
     member = book.reads[0].chapter.resource.delivery
     exact_range = f"bytes={member.offset}-{member.offset + member.length - 1}"
-    for method, conditional in (
-        ("GET", None),
-        ("HEAD", None),
-        ("GET", '"' + result["binding"] + '"'),
-        ("HEAD", "*"),
-    ):
-        plan = resolved(
-            await authority(rt, result, method=method, if_none_match=conditional)
-        )
-        assert plan["representation"] == "packed-gzip-chapter-core-v1"
-        assert plan["cache_mode"] == "complete-chapter"
-        assert not {"status_code", "headers", "body_length"} & set(plan)
-        assert len(plan["cache_key"]) == len(plan["context_key"]) == 64
-        assert plan["object_size"] == receipt.size_bytes
-        assert plan["object_sha256"] == receipt.sha256
-        assert plan["member"] == member.model_dump(mode="json")
-        assert plan["controls"] == {
-            "artifact_key": book.reads[0].indexed.artifact_key,
-            "item_id": book.item_id,
-            "filename": book.filename,
-            "chapter_index": 0,
-            "source_id": book.source_ids[0],
-            "requested_source_id": book.source_ids[0],
-            "classification_sentence_count": book.reads[
-                0
-            ].indexed.classification_sentence_count,
-            "include_sentences": True,
-        }
-        operation, params, ttl, signed_method = rt.provider.signings[-1]
-        assert (operation, signed_method) == ("get_object", "GET")
-        assert params == {
-            "Bucket": receipt.bucket,
-            "Key": receipt.key,
-            "VersionId": receipt.version_id,
-            "IfMatch": receipt.etag,
-            "Range": exact_range,
-        }
-        assert 0 < ttl <= 60
-        assert plan["source"]["headers"] == {
-            "If-Match": receipt.etag,
-            "Range": exact_range,
-        }
-        assert plan["source"]["url"].startswith(SIGNED_URL + "&")
-        assert plan["source"]["expires_at"] <= result["read"]["expires_at"]
-    assert len(rt.provider.signings) == 4
+    plan = ticket.authority.model_dump(mode="json")
+    assert plan["representation"] == "packed-gzip-chapter-core-v1"
+    assert plan["cache_mode"] == "complete-chapter"
+    assert not {"status_code", "headers", "body_length"} & set(plan)
+    assert len(plan["cache_key"]) == len(plan["context_key"]) == 64
+    assert plan["object_size"] == receipt.size_bytes
+    assert plan["object_sha256"] == receipt.sha256
+    assert plan["member"] == member.model_dump(mode="json")
+    assert plan["controls"] == {
+        "artifact_key": book.reads[0].indexed.artifact_key,
+        "item_id": book.item_id,
+        "filename": book.filename,
+        "chapter_index": 0,
+        "source_id": book.source_ids[0],
+        "requested_source_id": book.source_ids[0],
+        "classification_sentence_count": book.reads[
+            0
+        ].indexed.classification_sentence_count,
+        "include_sentences": True,
+    }
+    assert plan["source"]["headers"] == {"If-Match": receipt.etag, "Range": exact_range}
+    assert plan["source"]["url"].startswith(SIGNED_URL + "&")
+    assert plan["source"]["expires_at"] == result["read"]["expires_at"]
+    assert len(rt.provider.signings) == 1
+    book.opens.clear()
+    rt.provider.calls.clear()
+    rt.provider.signings.clear()  # Renewal signs once but reuses context bytes.
     renewed = resolved(
         await rt.client.get(
             result["server"]["url"], headers={**book.headers[0], **ACCEPT}
@@ -388,7 +390,7 @@ async def test_negotiation_and_authority_are_metadata_only_and_sign_the_exact_me
     assert renewed["binding"] == result["binding"]
     assert renewed["server"] == result["server"]
     assert renewed["read"]["authorization"] == "capability"
-    assert len(rt.provider.signings) == 4
+    await assert_chapter_ticket(book, renewed)
     assert not book.opens and not rt.provider.calls
 
 
@@ -398,21 +400,13 @@ async def test_context_reads_only_shared_resources_and_reuses_bytes_not_account_
 ):
     book, rt = chapter_book, chapter_book.rt
     alice = await negotiate(book)
-    alice_plan = resolved(await authority(rt, alice))
-    first = await context(book, alice, alice_plan)
-    assert first.status_code == 200, first.text
-    assert_private(first)
-    digest = sha256(first.content).hexdigest()
-    assert first.headers["content-encoding"] == "identity"
-    assert first.headers["etag"] == f'"{digest}"'
-    assert first.headers["X-Lumora-Context-Sha256"] == digest
-    assert first.headers["X-Lumora-Context-Key"] == alice_plan["context_key"]
-    assert book.opens == [
-        extent(book.reads[0].directory),
-        extent(book.reads[0].package),
-    ]
-    assert first.json()["artifact_key"] == book.reads[0].indexed.artifact_key
-    assert set(first.json()) == {
+    ticket = await assert_chapter_ticket(book, alice)
+    assert_shared_context_reads(book)
+    alice_plan = ticket.authority.model_dump()
+    first = ticket_context(ticket)
+    body = json.loads(first)
+    assert body["artifact_key"] == book.reads[0].indexed.artifact_key
+    assert set(body) == {
         "format",
         "format_version",
         "artifact_key",
@@ -423,8 +417,7 @@ async def test_context_reads_only_shared_resources_and_reuses_bytes_not_account_
         "image_aliases",
     }
     assert all(
-        not {"blocks", "full_text", "sentences"} & set(row)
-        for row in first.json()["articles"]
+        not {"blocks", "full_text", "sentences"} & set(row) for row in body["articles"]
     )
     async with rt.sessions() as db:
         await activate_content_publication(
@@ -435,9 +428,13 @@ async def test_context_reads_only_shared_resources_and_reuses_bytes_not_account_
         )
         await db.commit()
     bob = await negotiate(book, user=1)
-    bob_plan = resolved(await authority(rt, bob))
+    bob_plan = rt.owner.security.verify(
+        bob["read"]["capability"]
+    ).authority.model_dump()
     other = await negotiate(book, 1, user=1, include=False)
-    other_plan = resolved(await authority(rt, other))
+    other_plan = rt.owner.security.verify(
+        other["read"]["capability"]
+    ).authority.model_dump()
     assert bob["read"]["capability"] != alice["read"]["capability"]
     assert bob_plan["cache_key"] == alice_plan["cache_key"] != other_plan["cache_key"]
     assert (
@@ -445,22 +442,34 @@ async def test_context_reads_only_shared_resources_and_reuses_bytes_not_account_
         == bob_plan["context_key"]
         == other_plan["context_key"]
     )
-    for resolution, plan in ((bob, bob_plan), (other, other_plan)):
-        reused = await context(book, resolution, plan)
-        assert reused.status_code == 200 and reused.content == first.content
-    assert len(book.opens) == 2
+    for resolution in (bob, other):
+        assert (
+            ticket_context(rt.owner.security.verify(resolution["read"]["capability"]))
+            == first
+        )
+    assert_shared_context_reads(book)
+    assert len(rt.provider.signings) == 3
     async with rt.sessions() as db:
         await withdraw_content_entry(
             db, item_id=book.item_id, user_id=str(rt.users[0].id)
         )
         await db.commit()
     signs = len(rt.provider.signings)
-    assert (await context(book, alice, alice_plan)).status_code == 404
-    assert (
-        await authority(rt, alice, method="HEAD", if_none_match="*")
-    ).status_code == 404
-    assert (await context(book, other, other_plan)).status_code == 200
+    for extra in (ACCEPT, {"If-None-Match": "*"}):
+        denied = await rt.client.get(
+            alice["server"]["url"], headers={**book.headers[0], **extra}
+        )
+        assert denied.status_code == 404
     assert len(book.opens) == 2 and len(rt.provider.signings) == signs
+    renewed = resolved(
+        await rt.client.get(
+            other["server"]["url"], headers={**book.headers[1], **ACCEPT}
+        )
+    )
+    assert (
+        ticket_context(rt.owner.security.verify(renewed["read"]["capability"])) == first
+    )
+    assert len(book.opens) == 2 and len(rt.provider.signings) == signs + 1
 
 
 @pytest.mark.asyncio
@@ -477,7 +486,8 @@ async def test_server_matches_frozen_ordinary_core_and_hashes_complete_body_befo
     assert negotiated.headers["content-type"].startswith(
         "application/vnd.lumora.chapter-delivery+json"
     )
-    assert not book.opens
+    await assert_chapter_ticket(book, result)
+    assert_shared_context_reads(book)
     server = await rt.client.get(
         result["server"]["url"],
         headers={**book.headers[0], "If-None-Match": '"' + result["binding"] + '"'},
@@ -504,7 +514,7 @@ async def test_server_matches_frozen_ordinary_core_and_hashes_complete_body_befo
         assert conditional.status_code == 304 and not conditional.content
     for headers in (
         {},
-        SERVICE,
+        {"X-Lumora-Delivery-Service": "removed-callback-credential"},
         {"Authorization": "Bearer " + result["read"]["capability"]},
     ):
         denied = await rt.client.get(result["server"]["url"], headers=headers)
@@ -527,7 +537,9 @@ async def test_alias_echo_sentence_variant_and_filename_are_bound_without_retarg
     assert len({value["binding"] for value in (canonical, aliased, plain)}) == 3
     assert aliased["selection"]["source_id"] == book.source_ids[0] != alias
     assert aliased["selection"]["requested_source_id"] == alias
-    plan = resolved(await authority(rt, aliased))
+    plan = rt.owner.security.verify(
+        aliased["read"]["capability"]
+    ).authority.model_dump()
     # The original alias need no longer resolve: the issued canonical target is immutable.
     async with rt.sessions() as db:
         item = await db.get(SourceItem, book.item_id)
@@ -545,11 +557,16 @@ async def test_alias_echo_sentence_variant_and_filename_are_bound_without_retarg
             "epub_filename": "renamed.epub",
         }
         await db.commit()
-    assert (await authority(rt, aliased)).status_code == 409
-    assert (await context(book, aliased, plan)).status_code == 409
+    for extra in ({}, ACCEPT, {"If-None-Match": "*"}):
+        rejected = await rt.client.get(
+            aliased["server"]["url"], headers={**book.headers[0], **extra}
+        )
+        assert rejected.status_code == 409
     renewed = await negotiate(book)
     assert renewed["binding"] != canonical["binding"]
-    updated = resolved(await authority(rt, renewed))
+    updated = rt.owner.security.verify(
+        renewed["read"]["capability"]
+    ).authority.model_dump()
     assert updated["controls"]["filename"] == "renamed.epub"
     assert updated["context_key"] == plan["context_key"]
     assert updated["cache_key"] != plan["cache_key"]
@@ -560,13 +577,14 @@ async def test_alias_echo_sentence_variant_and_filename_are_bound_without_retarg
     "change,status",
     [("withdraw", 404), ("inactive", 401), ("epoch", 401), ("unit", 404), ("map", 409)],
 )
-async def test_live_admission_precedes_warm_context_server_conditionals_and_authority(
+async def test_live_admission_precedes_warm_context_renewal_and_server_conditionals(
     chapter_book, change, status
 ):
     book, rt = chapter_book, chapter_book.rt
     result = await negotiate(book)
-    plan = resolved(await authority(rt, result))
-    assert (await context(book, result, plan)).status_code == 200
+    ticket = await assert_chapter_ticket(book, result)
+    assert_shared_context_reads(book)
+    assert ticket_context(ticket)
     async with rt.sessions() as db:
         if change == "withdraw":
             await withdraw_content_entry(
@@ -594,12 +612,10 @@ async def test_live_admission_precedes_warm_context_server_conditionals_and_auth
         await db.commit()
     before, signs = len(book.opens), len(rt.provider.signings)
     responses = [
-        await context(book, result, plan),
-        await authority(rt, result),
-        await authority(rt, result, method="HEAD", if_none_match="*"),
         await rt.client.get(
-            result["server"]["url"], headers={**book.headers[0], "If-None-Match": "*"}
-        ),
+            result["server"]["url"], headers={**book.headers[0], **extra}
+        )
+        for extra in ({}, ACCEPT, {"If-None-Match": "*"})
     ]
     for response in responses:
         assert response.status_code == status, response.text
@@ -609,34 +625,30 @@ async def test_live_admission_precedes_warm_context_server_conditionals_and_auth
 
 
 @pytest.mark.asyncio
-async def test_wrong_service_context_key_revision_and_binding_do_not_open_provider_bodies(
+async def test_wrong_revision_binding_and_source_do_not_open_provider_bodies(
     chapter_book,
 ):
     book, rt = chapter_book, chapter_book.rt
     result = await negotiate(book)
-    plan = resolved(await authority(rt, result))
-    for headers in (
-        {},
-        book.headers[0],
-        {"X-Lumora-Delivery-Service": "incorrect-service-secret"},
-    ):
-        denied = await context(book, result, plan, headers=headers)
-        assert denied.status_code == 401
-        assert_private(denied)
-    wrong_context = await context(book, result, plan, key="f" * 64)
-    assert wrong_context.status_code == 409
+    await assert_chapter_ticket(book, result)
+    assert_shared_context_reads(book)
+    book.opens.clear()
+    rt.provider.calls.clear()
+    rt.provider.signings.clear()  # Measure only rejected renewal/server requests.
     for changes, status in (
         ({"revision": "f" * 64}, 409),
         ({"binding": "f" * 64}, 409),
         ({"source_id": book.source_ids[1]}, 409),
         ({"source_id": build_epub_source_id("absent", 0)}, 404),
     ):
-        denied = await rt.client.get(
-            changed_query(result["server"]["url"], **changes), headers=book.headers[0]
-        )
-        assert denied.status_code == status, denied.text
-        assert_private(denied)
-    assert not book.opens and not rt.provider.calls
+        for extra in ({}, ACCEPT, {"If-None-Match": "*"}):
+            denied = await rt.client.get(
+                changed_query(result["server"]["url"], **changes),
+                headers={**book.headers[0], **extra},
+            )
+            assert denied.status_code == status, denied.text
+            assert_private(denied)
+    assert not book.opens and not rt.provider.calls and not rt.provider.signings
 
 
 @pytest.mark.asyncio
@@ -646,7 +658,11 @@ async def test_invalid_persisted_member_maps_fail_closed_without_legacy_reads(
 ):
     book, rt = chapter_book, chapter_book.rt
     result = await negotiate(book)
-    plan = resolved(await authority(rt, result))
+    await assert_chapter_ticket(book, result)
+    assert_shared_context_reads(book)
+    book.opens.clear()
+    rt.provider.calls.clear()
+    rt.provider.signings.clear()  # Invalid persisted maps must reject before IO.
     async with rt.sessions() as db:
         row = await db.get(
             ContentPublicationResource,
@@ -658,35 +674,45 @@ async def test_invalid_persisted_member_maps_fail_closed_without_legacy_reads(
             else {**row.delivery_json, "length": book.reads[0].chapter.object_size + 1}
         )
         await db.commit()
-    for response in (
-        await authority(rt, result),
-        await context(book, result, plan),
-        await rt.client.get(result["server"]["url"], headers=book.headers[0]),
-    ):
+    for extra in ({}, ACCEPT, {"If-None-Match": "*"}):
+        response = await rt.client.get(
+            result["server"]["url"], headers={**book.headers[0], **extra}
+        )
         assert response.status_code == 404, response.text
         assert_private(response)
-    assert not book.opens and not rt.provider.calls
+    assert not book.opens and not rt.provider.calls and not rt.provider.signings
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "endpoint,change,status",
     [
-        ("context", "withdraw", 404),
-        ("context", "epoch", 401),
+        ("negotiation", "withdraw", 404),
+        ("negotiation", "epoch", 401),
         ("server", "withdraw", 404),
         ("server", "epoch", 401),
     ],
 )
-async def test_http_rechecks_after_real_byte_work_before_emitting_context_or_core(
+async def test_http_rechecks_after_real_byte_work_before_emitting_ticket_or_core(
     chapter_book, monkeypatch, endpoint, change, status
 ):
     book, rt = chapter_book, chapter_book.rt
     result = await negotiate(book)
-    plan = resolved(await authority(rt, result))
+    await assert_chapter_ticket(book, result)
+    assert_shared_context_reads(book)
+    if endpoint == "negotiation":
+        # Issuance warms context. Own a genuinely cold cache for the byte-work
+        # barrier, draining the old owner rather than editing its private counts.
+        previous_cache = rt.files.read_cache
+        await previous_cache.aclose()
+        assert previous_cache.used_bytes == 0
+        rt.files.read_cache = StorageReadCache()
+    book.opens.clear()
+    rt.provider.calls.clear()
+    rt.provider.signings.clear()
     entered, release = Event(), Event()
     target = extent(
-        book.reads[0].directory if endpoint == "context" else book.reads[0].chapter
+        book.reads[0].directory if endpoint == "negotiation" else book.reads[0].chapter
     )
     original = rt.files.storage.open_read
 
@@ -699,10 +725,12 @@ async def test_http_rechecks_after_real_byte_work_before_emitting_context_or_cor
 
     monkeypatch.setattr(rt.files.storage, "open_read", blocked)
     operation = asyncio.create_task(
-        context(book, result, plan)
-        if endpoint == "context"
-        else rt.client.get(
-            result["server"]["url"], headers={**book.headers[0], "If-None-Match": "*"}
+        rt.client.get(
+            result["server"]["url"],
+            headers={
+                **book.headers[0],
+                **(ACCEPT if endpoint == "negotiation" else {"If-None-Match": "*"}),
+            },
         )
     )
     try:
@@ -722,10 +750,22 @@ async def test_http_rechecks_after_real_byte_work_before_emitting_context_or_cor
         assert response.status_code == status, response.text
         assert_private(response)
         assert "etag" not in response.headers
-        assert "blocks" not in response.json() and "articles" not in response.json()
+        assert {"blocks", "articles", "read", "capability"}.isdisjoint(response.json())
     finally:
         release.set()
         await asyncio.gather(operation, return_exceptions=True)
+    assert target in book.opens
+    if endpoint == "negotiation":
+        assert_shared_context_reads(book)
+        assert len(rt.provider.signings) == 1
+        member = book.reads[0].chapter.resource.delivery
+        assert (
+            rt.provider.signings[0][1]["Range"]
+            == f"bytes={member.offset}-{member.offset + member.length - 1}"
+        )
+        assert 0 < rt.provider.signings[0][2] <= 300
+    else:
+        assert not rt.provider.signings
 
 
 @pytest.mark.asyncio
@@ -735,6 +775,12 @@ async def test_disabled_local_unsupported_provider_and_expiryless_actors_keep_se
 ):
     book, rt = chapter_book, chapter_book.rt
     selected = await negotiate(book) if rt.backend == "b2" else None
+    if selected is not None:
+        await assert_chapter_ticket(book, selected)
+        assert_shared_context_reads(book)
+        book.opens.clear()
+        rt.provider.calls.clear()
+        rt.provider.signings.clear()
     disabled = ContentDelivery(
         rt.files,
         rt.sessions,
@@ -765,7 +811,6 @@ async def test_disabled_local_unsupported_provider_and_expiryless_actors_keep_se
     assert not book.opens and not rt.provider.calls and not rt.provider.signings
     if selected is not None:
         rt.app.state.content_runtime.delivery = disabled
-        assert (await authority(rt, selected)).status_code == 410
         fallback = await rt.client.get(
             selected["server"]["url"], headers={**book.headers[0], **ACCEPT}
         )

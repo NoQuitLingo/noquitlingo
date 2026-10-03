@@ -6,13 +6,14 @@ from urllib.parse import urlencode
 import pytest
 
 from app.services.content.core.content_delivery import ContentDelivery
+from app.services.content.core.content_delivery_security import DeliverySecurityError
 from app.services.content.core.content_publications import withdraw_content_entry
 from tests.integration.test_library_entries import library_database  # noqa: F401
 from tests.integration.test_content_delivery import (  # noqa: F401
     delivery,
     publish_book,
     resolved,
-    authority,
+    assert_signed_ticket,
     user_headers,
 )
 
@@ -27,7 +28,7 @@ async def test_pdf_negotiation_preserves_head_conditions_and_exact_server_rollba
     rt = delivery
     book = await publish_book(rt)
     url = f"/api/content/delivery/pdf/{book.item_id}?{urlencode({'revision': book.revision})}"
-    headers = {**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v1"}
+    headers = {**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v2"}
     head = await rt.client.head(url, headers=headers)
     assert head.status_code == 200 and not head.content
     assert not rt.provider.calls and not rt.provider.signings
@@ -51,9 +52,10 @@ async def test_pdf_negotiation_preserves_head_conditions_and_exact_server_rollba
         "application/vnd.lumora.delivery+json"
     )
     grant = resolved(response)
-    plan = resolved(await authority(rt, grant, range_header="bytes=2-14"))
-    assert plan["representation"] == "whole-pdf-v1" and plan["cache_mode"] == "bypass"
-    assert plan["source"]["headers"]["Range"] == "bytes=2-14"
+    ticket = assert_signed_ticket(rt, grant, book.objects["document"].receipt)
+    plan = ticket.authority
+    assert plan.representation == "whole-pdf-v1" and plan.cache_mode == "bypass"
+    assert plan.source.headers == {"If-Match": book.objects["document"].receipt.etag}
     assert not rt.provider.calls
     fallback = await rt.client.get(
         grant["server"]["url"], headers={**headers, "Range": "bytes=2-14"}
@@ -71,8 +73,14 @@ async def test_pdf_negotiation_preserves_head_conditions_and_exact_server_rollba
         grant["server"]["url"], headers={**headers, "Range": "bytes=-7"}
     )
     assert after.status_code == 206 and after.content == payload[-7:]
-    retired = await authority(rt, grant)
-    assert retired.status_code == 410
+    rt.provider.calls.clear()
+    rt.provider.signings.clear()
+    fresh = await rt.client.get(url, headers=headers)
+    assert fresh.status_code == 200 and fresh.content == payload
+    assert not rt.provider.signings
+    with pytest.raises(DeliverySecurityError, match="route_retired"):
+        disabled.security.verify(grant["read"]["capability"])
+    assert rt.owner.security.verify(grant["read"]["capability"]) == ticket
 
 
 @pytest.mark.asyncio
@@ -80,12 +88,14 @@ async def test_pdf_negotiation_controls_and_withdrawal_are_terminal(delivery):
     rt = delivery
     book = await publish_book(rt)
     url = f"/api/content/delivery/pdf/{book.item_id}?{urlencode({'revision': book.revision})}"
-    headers = {**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v1"}
+    headers = {**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v2"}
     grant = resolved(await rt.client.get(url, headers=headers))
+    assert_signed_ticket(rt, grant, book.objects["document"].receipt)
+    rt.provider.signings.clear()
     duplicate = await rt.client.get(url + "&revision=" + book.revision, headers=headers)
     assert duplicate.status_code == 422
     double_header = await rt.client.get(
-        url, headers=[*headers.items(), ("X-Lumora-Accept-Delivery", "v1")]
+        url, headers=[*headers.items(), ("X-Lumora-Accept-Delivery", "v2")]
     )
     assert double_header.status_code == 422
     invalid_range = await rt.client.get(
@@ -105,7 +115,4 @@ async def test_pdf_negotiation_controls_and_withdrawal_are_terminal(delivery):
             )
             assert denied.status_code == 404
             assert denied.headers["cache-control"] == "private, no-store"
-        assert (
-            await authority(rt, grant, method=method, if_none_match="*")
-        ).status_code == 404
     assert not rt.provider.calls and not rt.provider.signings

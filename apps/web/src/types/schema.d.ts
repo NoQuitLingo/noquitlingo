@@ -13329,7 +13329,7 @@ export interface operations {
             };
             header?: {
                 "if-none-match"?: string | null;
-                "X-Lumora-Accept-Delivery"?: "v1" | null;
+                "X-Lumora-Accept-Delivery"?: "v2" | null;
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path?: never;
@@ -14337,7 +14337,7 @@ export interface operations {
                 local_profile_id?: string | null;
             };
             header?: {
-                "X-Lumora-Accept-Delivery"?: "v1" | null;
+                "X-Lumora-Accept-Delivery"?: "v2" | null;
                 Range?: string | null;
                 "If-None-Match"?: string | null;
                 "If-Range"?: string | null;
@@ -14381,7 +14381,7 @@ export interface operations {
                 local_profile_id?: string | null;
             };
             header?: {
-                "X-Lumora-Accept-Delivery"?: "v1" | null;
+                "X-Lumora-Accept-Delivery"?: "v2" | null;
                 Range?: string | null;
                 "If-None-Match"?: string | null;
                 "If-Range"?: string | null;
@@ -14424,7 +14424,7 @@ export interface operations {
                 local_profile_id?: string | null;
             };
             header?: {
-                "X-Lumora-Accept-Delivery"?: "v1" | null;
+                "X-Lumora-Accept-Delivery"?: "v2" | null;
                 Range?: string | null;
                 "If-None-Match"?: string | null;
                 "If-Range"?: string | null;
@@ -14467,7 +14467,7 @@ export interface operations {
                 requested_source_id: string;
             };
             header?: {
-                "X-Lumora-Accept-Delivery"?: "v1" | null;
+                "X-Lumora-Accept-Delivery"?: "v2" | null;
                 "If-None-Match"?: string | null;
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };

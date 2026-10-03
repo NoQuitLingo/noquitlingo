@@ -246,7 +246,7 @@ describe("PDF delivery binding", () => {
     [
       "long grant",
       (d: ReturnType<typeof descriptor>) => {
-        d.read.capability = "x".repeat(4097);
+        d.read.capability = "x".repeat(32 * 1024 + 1);
       },
     ],
     [
@@ -303,7 +303,7 @@ describe("PDF delivery binding", () => {
           : kind === "extra"
             ? json({ ...descriptor(), provider: "private" })
             : kind === "large"
-              ? json({ ...descriptor(), padding: "x".repeat(24 * 1024) })
+              ? json({ ...descriptor(), padding: "x".repeat(64 * 1024) })
               : new Response(null, { status: 302 });
       h.sessionRequest.mockResolvedValue(response);
       await expect(h.session.request()).rejects.toMatchObject({
@@ -337,7 +337,7 @@ describe("PDF document recovery", () => {
       new Headers(h.sessionRequest.mock.calls[2][1].headers).get(
         "X-Lumora-Accept-Delivery",
       ),
-    ).toBe("v1");
+    ).toBe("v2");
   });
 
   it.each(["capacity_exceeded", "transport_unavailable", "deadline_exceeded"])(
@@ -426,7 +426,7 @@ describe("PDF document recovery", () => {
       ).toEqual({
         range: "bytes=2-5",
         "if-range": etag,
-        "x-lumora-accept-delivery": "v1",
+        "x-lumora-accept-delivery": "v2",
       });
       await expect(h.session.request(init)).rejects.toMatchObject({
         name: "PdfDeliveryError",
@@ -807,3 +807,21 @@ describe("PDF byte response and lifetime", () => {
     expect(h.edgeRequest).not.toHaveBeenCalled();
   });
 });
+
+it.each([8192, 32 * 1024])(
+  "accepts an opaque printable capability of %i bytes in the header only",
+  async (length) => {
+    const d = descriptor();
+    d.read.capability = "x".repeat(length);
+    const h = owner();
+    h.sessionRequest.mockResolvedValueOnce(json(d));
+    h.edgeRequest.mockResolvedValueOnce(pdf());
+    await consume(await h.session.request({ method: "GET" }));
+    expect(h.edgeRequest.mock.calls[0][0]).toBe(d.read.url);
+    expect(
+      new Headers(h.edgeRequest.mock.calls[0][1].headers).get(
+        "X-Lumora-Delivery-Capability",
+      ),
+    ).toBe(d.read.capability);
+  },
+);

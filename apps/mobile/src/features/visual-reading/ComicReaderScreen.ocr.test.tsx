@@ -552,7 +552,7 @@ describe("ComicReaderScreen OCR", () => {
       .mockImplementation(async (url, init) => {
         expect(url).toBe(`https://test${delivery}`);
         expect(new Headers(init?.headers).get("X-Lumora-Accept-Delivery")).toBe(
-          "v1",
+          "v2",
         );
         return new Response(null, { status: 403 });
       });

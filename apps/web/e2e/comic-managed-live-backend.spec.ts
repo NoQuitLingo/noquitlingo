@@ -458,7 +458,7 @@ async function readComic(
     const read = reads[0];
     expect(read.status()).toBe(200);
     expect(read.request().resourceType()).toBe("fetch");
-    expect(read.request().headers()["x-lumora-accept-delivery"]).toBe("v1");
+    expect(read.request().headers()["x-lumora-accept-delivery"]).toBe("v2");
     expect(
       Boolean(read.request().headers().authorization?.startsWith("Bearer ")),
     ).toBe(true);
