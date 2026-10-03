@@ -853,9 +853,9 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     expect(
       screen.getByRole("navigation", { name: "PDF page thumbnails" }),
     ).toBeVisible();
-    expect(
-      document.querySelector('img[alt="Page 2 thumbnail"]'),
-    ).toHaveAttribute(
+    // Thumbnail admission follows document/resume effects; a mounted canvas
+    // does not mean the thumbnail queue has committed its image yet.
+    expect(await screen.findByAltText("Page 2 thumbnail")).toHaveAttribute(
       "src",
       "/asset/pdf%3Asample-pdf%3A0/page-thumbnails%2Fv1%2F1",
     );
