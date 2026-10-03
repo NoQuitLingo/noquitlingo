@@ -26,6 +26,8 @@ import {
 } from "@lumoralingo/api";
 import type { ContentUploadQueueExecutionOptions } from "@lumoralingo/shared";
 
+import { nativeMultipartFetch } from "./nativeMultipartFetch";
+
 export {
   COMIC_CONTENT_UPLOAD_FORMATS,
   CONTENT_UPLOAD_FILE_EXTENSIONS,
@@ -157,9 +159,20 @@ export function getMobileContentUploadPickerOptions(): DocumentPickerOptions {
 export async function createMobileContentUploadFormData(
   asset: MobileContentUploadAsset,
 ): Promise<FormData> {
-  const file = await assetFile(asset);
   const formData = new FormData();
-  formData.append("file", file, asset.name);
+  if (asset.file) {
+    formData.append("file", asset.file, asset.name);
+  } else {
+    // Expo File implements Blob but is not a global Blob instance. Native
+    // FormData ignores its third filename argument, leaving a content:// URI's
+    // opaque basename as the upload filename. Use the native URI part instead;
+    // the transport reads the picker grant without copying/hydrating the file.
+    formData.append("file", {
+      uri: asset.uri,
+      name: asset.name,
+      type: asset.mimeType || "application/octet-stream",
+    } as unknown as Blob);
+  }
   return formData;
 }
 
@@ -169,7 +182,9 @@ export async function uploadMobileLearningContent(
 ): Promise<ContentUpload> {
   return contentUploadsApi.create(
     await createMobileContentUploadFormData(asset),
-    options,
+    asset.file
+      ? options
+      : { ...options, fetchImplementation: nativeMultipartFetch },
   );
 }
 

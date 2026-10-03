@@ -249,6 +249,9 @@ importers:
       tailwindcss:
         specifier: ~3.4.19
         version: 3.4.19(yaml@2.9.0)
+      whatwg-fetch:
+        specifier: 3.6.20
+        version: 3.6.20
     devDependencies:
       "@babel/plugin-transform-dynamic-import":
         specifier: ^7.29.7

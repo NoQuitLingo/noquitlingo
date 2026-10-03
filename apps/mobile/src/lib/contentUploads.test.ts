@@ -1,5 +1,5 @@
 import { authService, type ContentUploadSession } from "@lumoralingo/api";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
@@ -17,12 +17,30 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("expo-file-system", () => ({
-  File: class ExpoFileMock extends Blob {
+  // Like the native SharedObject: implements the needed Blob operations,
+  // but is not instanceof global Blob and derives name from its opaque URI.
+  File: class ExpoFileMock {
     readonly uri: string;
+    private readonly data: Blob;
 
     constructor(uri: string) {
-      super([`native:${uri}`], { type: "application/octet-stream" });
       this.uri = uri;
+      this.data = new Blob([`native:${uri}`], {
+        type: "application/octet-stream",
+      });
+    }
+
+    get name() {
+      return this.uri.split("/").at(-1);
+    }
+    get size() {
+      return this.data.size;
+    }
+    get type() {
+      return this.data.type;
+    }
+    slice(start?: number, end?: number, type?: string) {
+      return this.data.slice(start, end, type);
     }
   },
 }));
@@ -51,6 +69,7 @@ vi.mock("@lumoralingo/api", async (importOriginal) => {
   };
 });
 
+import { nativeMultipartFetch } from "./nativeMultipartFetch";
 import {
   MOBILE_CONTENT_UPLOAD_PICKER_MEDIA_TYPES,
   createMobileContentUploadFormData,
@@ -171,11 +190,39 @@ function expectNoWrites(): void {
   expect(mocks.sessionComplete).not.toHaveBeenCalled();
 }
 
+// Model the native multipart contract rather than Node's browser FormData:
+// the third argument applies only to real Blobs, not URI-backed SharedObjects.
+class NativeFormData {
+  private readonly parts = new Map<string, unknown>();
+
+  append(name: string, value: unknown, filename?: string) {
+    this.parts.set(
+      name,
+      value instanceof Blob && filename
+        ? new File([value], filename, { type: value.type })
+        : value,
+    );
+  }
+
+  get(name: string) {
+    return this.parts.get(name) ?? null;
+  }
+
+  keys() {
+    return this.parts.keys();
+  }
+}
+
 describe("Mobile content upload adapter", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.resetAllMocks();
+    vi.stubGlobal("FormData", NativeFormData);
     vi.spyOn(authService, "captureRuntimeGuard").mockReturnValue(() => true);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("provides multi-document picker options that include generic Android ebooks", () => {
@@ -202,18 +249,44 @@ describe("Mobile content upload adapter", () => {
     });
   });
 
-  it("wraps a picked URI as an Expo File while preserving its display filename", async () => {
-    const formData = await createMobileContentUploadFormData(asset);
-    const multipartFile = formData.get("file") as File;
+  it.each([
+    "file:///cache/book.azw3",
+    "content://com.android.providers.downloads.documents/document/msf%3A42",
+  ])("preserves the picker filename for native URI %s", async (uri) => {
+    const formData = await createMobileContentUploadFormData({ ...asset, uri });
 
     expect([...formData.keys()]).toEqual(["file"]);
-    expect(multipartFile).toMatchObject({
+    expect(formData.get("file")).toEqual({
+      uri,
       name: "Study.AZW3",
       type: "application/octet-stream",
     });
-    await expect(multipartFile.text()).resolves.toBe(
-      "native:file:///cache/book.azw3",
-    );
+  });
+
+  it("uses a safe native MIME fallback without opening the picker file", async () => {
+    const formData = await createMobileContentUploadFormData({
+      ...asset,
+      mimeType: undefined,
+    });
+    expect(formData.get("file")).toEqual({
+      uri: asset.uri,
+      name: asset.name,
+      type: "application/octet-stream",
+    });
+  });
+
+  it("keeps browser File bytes and the picker display filename", async () => {
+    const formData = await createMobileContentUploadFormData({
+      ...asset,
+      name: "Picked.epub",
+      file: new File(["browser bytes"], "Original.epub", {
+        type: "application/epub+zip",
+      }),
+    });
+    const file = formData.get("file") as File;
+    expect(file.name).toBe("Picked.epub");
+    expect(file.type).toBe("application/epub+zip");
+    await expect(file.text()).resolves.toBe("browser bytes");
   });
 
   it("uploads with cancellation through the shared account-aware client", async () => {
@@ -229,7 +302,22 @@ describe("Mobile content upload adapter", () => {
     expect((formData as FormData).get("file")).toMatchObject({
       name: "Study.AZW3",
     });
-    expect(options).toEqual({ signal });
+    expect(options).toEqual({
+      signal,
+      fetchImplementation: nativeMultipartFetch,
+    });
+  });
+
+  it("leaves browser multipart on the default shared transport", async () => {
+    mocks.create.mockResolvedValue(accepted);
+    const signal = new AbortController().signal;
+    await uploadMobileLearningContent(
+      { ...asset, file: new File(["book"], "book.epub") },
+      { signal },
+    );
+    expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.any(FormData), {
+      signal,
+    });
   });
 
   it("continues an accepted upload through terminal status polling", async () => {
@@ -247,7 +335,10 @@ describe("Mobile content upload adapter", () => {
       }),
     ).resolves.toBe(ready);
 
-    expect(mocks.create).toHaveBeenCalledWith(expect.any(FormData), { signal });
+    expect(mocks.create).toHaveBeenCalledWith(expect.any(FormData), {
+      signal,
+      fetchImplementation: nativeMultipartFetch,
+    });
     expect(mocks.waitForTerminal).toHaveBeenCalledWith(accepted, {
       signal,
       pollIntervalMs: 25,

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
-  apiPostForm: vi.fn(),
   authFetch: vi.fn(),
   apiErrorFromResponse: vi.fn(),
   captureRuntimeGuard: vi.fn<() => () => boolean>(),
@@ -29,7 +28,6 @@ vi.mock("../auth", () => ({
   apiErrorFromResponse: mocks.apiErrorFromResponse,
   apiGet: mocks.apiGet,
   apiPost: mocks.apiPost,
-  apiPostForm: mocks.apiPostForm,
   authFetch: mocks.authFetch,
   authService: {
     captureRuntimeGuard: mocks.captureRuntimeGuard,
@@ -236,27 +234,48 @@ describe("contentUploadsApi", () => {
     },
   );
 
-  it("creates a multipart upload without announcing an accepted job as complete", async () => {
-    const accepted = upload("queued");
-    const formData = new FormData();
-    formData.append("file", new Blob(["book"]), "book.epub");
-    const signal = new AbortController().signal;
-    mocks.apiPostForm.mockResolvedValue(accepted);
+  it.each([false, true])(
+    "keeps multipart admission in shared auth with injected transport=%s",
+    async (injectTransport) => {
+      const accepted = upload("queued");
+      const formData = new FormData();
+      formData.append("file", new Blob(["book"]), "book.epub");
+      const signal = new AbortController().signal;
+      const fetchImplementation = injectTransport ? vi.fn() : undefined;
+      mocks.authFetch.mockResolvedValue(Response.json(accepted));
 
-    await expect(contentUploadsApi.create(formData, { signal })).resolves.toBe(
-      accepted,
-    );
+      await expect(
+        contentUploadsApi.create(formData, { signal, fetchImplementation }),
+      ).resolves.toEqual(accepted);
 
-    expect(mocks.apiPostForm).toHaveBeenCalledWith(
-      "/api/content/uploads",
-      formData,
-      {
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-        mutationNotification: "none",
-        signal,
-      },
-    );
+      expect(mocks.authFetch).toHaveBeenCalledExactlyOnceWith(
+        "/api/content/uploads",
+        {
+          method: "POST",
+          body: formData,
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+          mutationNotification: "none",
+          signal,
+        },
+        ...(fetchImplementation ? [fetchImplementation] : []),
+      );
+      expect(mocks.publishApiMutation).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects multipart completion after account retirement", async () => {
+    let current = true;
+    mocks.captureRuntimeGuard.mockImplementation(() => () => current);
+    mocks.authFetch.mockImplementation(async () => {
+      current = false;
+      return Response.json(upload("queued"));
+    });
+    await expect(
+      contentUploadsApi.create(new FormData()),
+    ).rejects.toMatchObject({
+      name: "AuthRuntimeChangedError",
+    });
     expect(mocks.publishApiMutation).not.toHaveBeenCalled();
   });
 

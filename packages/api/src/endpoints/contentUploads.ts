@@ -2,7 +2,6 @@ import {
   apiErrorFromResponse,
   apiGet,
   apiPost,
-  apiPostForm,
   authFetch,
   authService,
   AuthRuntimeChangedError,
@@ -365,14 +364,22 @@ export function isTerminalContentUploadStatus(
 
 async function createContentUpload(
   formData: FormData,
-  options: ContentUploadRequestOptions = {},
+  options: ContentUploadRequestOptions & {
+    fetchImplementation?: FetchImplementation;
+  } = {},
 ): Promise<ContentUpload> {
-  return apiPostForm(CONTENT_UPLOADS_PATH, formData, {
-    cache: "no-store",
-    headers: { Accept: "application/json" },
-    mutationNotification: "none",
-    signal: options.signal,
-  }) as Promise<ContentUpload>;
+  return requireAuthenticatedJson(
+    CONTENT_UPLOADS_PATH,
+    {
+      method: "POST",
+      body: formData,
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+      mutationNotification: "none",
+      signal: options.signal,
+    },
+    options.fetchImplementation,
+  ) as Promise<ContentUpload>;
 }
 
 async function getContentUpload(
