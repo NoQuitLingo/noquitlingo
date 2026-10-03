@@ -18,7 +18,11 @@ Never expose arbitrary backup/restore paths or SQL through renderer IPC.
   approved roots canonically after rejecting a linked root itself, so an allowed
   ancestor alias (such as macOS `/var`) matches managed local receipts. A live
   WAL side file inside a content tree requires the owning import/task to finish
-  before backup, not a raw-copy approximation of its database.
+  before backup, not a raw-copy approximation of its database. Exclude only the
+  fixed content-root `.managed-work` subtree: it contains disposable parser/
+  materialization work and live lifetime locks, not durable content. Keep
+  `.managed-objects`, originals and similarly named directories inside imported
+  books. Never close a live owner's lock or delete scratch just to take a backup.
 - The archive is an unencrypted, user-selected local file containing private
   learning data. Do not upload it, include remote-account credentials/browser
   profiles, or present it as encrypted. Provider credentials are configured

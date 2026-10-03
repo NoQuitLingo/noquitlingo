@@ -100,6 +100,15 @@ def _inventory(
             check()
             for name in directories:
                 _regular_stat(Path(directory) / name)
+            if key == "content" and Path(directory) == root:
+                # This fixed runtime-owned subtree contains leased parser scratch,
+                # materialization caches and lifetime locks, not durable content.
+                # A live lock cannot be copied on Windows; a copied lock would not
+                # establish ownership on restore. Keep link rejection above and
+                # do not omit similarly named directories inside imported books.
+                directories[:] = [
+                    name for name in directories if name != ".managed-work"
+                ]
             for name in sorted(files):
                 check()
                 path = Path(directory) / name

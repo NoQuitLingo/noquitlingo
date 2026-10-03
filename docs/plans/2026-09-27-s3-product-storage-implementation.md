@@ -376,14 +376,21 @@ are unchanged. Backup roots now use the same canonical binding as managed storag
 without accepting a symlink/reparse root itself; ancestor aliases remain portable.
 No ordinary-read security check or compatibility layer was relaxed/added.
 
-The four-module recovery gate passed **75/75** tests, no skips. It includes a full
+A second runtime audit reproduced Windows `PermissionError` when backup copied
+an idle owner's locked scratch marker. Archives now omit only the content-root
+`.managed-work` subtree, leaving live owners alone and retaining all durable
+`.managed-objects`, originals and nested same-named imported directories. Links
+remain rejected. The initially running full gate/build were deliberately stopped
+before this correction; those interrupted runs are not acceptance evidence.
+
+The four-module recovery gate passed **77/77** tests, no skips. It includes a full
 managed archive/install/read/replay round trip, unchanged S3 rows and learning,
 missing non-ready bytes, rejected external/corrupt references before installation,
-and real ancestor aliases. Read-only review identified the canonical/lexical root
-mismatch, which is now covered. The packaged Electron recovery journey has also
-been extended to upload and reopen an actual managed EPUB; final-source packaged
-and full backend qualification are still pending at this checkpoint. Production
-remains unchanged at S3/server.
+real ancestor aliases, and backup with a live scratch lock. Read-only review
+identified the canonical/lexical root mismatch, which is now covered. The packaged
+Electron recovery journey has also been extended to upload and reopen an actual
+managed EPUB; final-source packaged and full backend qualification are still
+pending at this checkpoint. Production remains unchanged at S3/server.
 
 ### Reconciled implementation scope
 

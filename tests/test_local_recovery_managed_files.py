@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import zipfile
 
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -287,12 +288,63 @@ async def test_current_local_receipts_are_portable_between_path_styles(
     assert json.loads(after["receipt_json"]) == expected
 
 
+@pytest.mark.parametrize("linked", ["content", "scratch"])
 @pytest.mark.asyncio
-async def test_canonical_backup_root_still_rejects_a_linked_root(recovery_source):
+async def test_canonical_backup_root_still_rejects_linked_owned_roots(
+    recovery_source, linked
+):
     source, parent = recovery_source
-    alias = parent / "linked-content"
-    _directory_alias(alias, source["roots"]["content"])
-    source["roots"]["content"] = alias
+    content = source["roots"]["content"]
+    if linked == "content":
+        alias = parent / "linked-content"
+        _directory_alias(alias, content)
+        source["roots"]["content"] = alias
+    else:
+        _directory_alias(content / ".managed-work", parent)
     with pytest.raises(archive.RecoveryArchiveError, match="link_not_allowed"):
         archive.create_recovery_archive(**source)
     assert not source["destination"].exists()
+
+
+@pytest.mark.asyncio
+async def test_backup_with_live_scratch_locks_keeps_only_durable_content(
+    recovery_source,
+):
+    from app.services.core.storage_scratch import ScratchSession
+
+    source, parent = recovery_source
+    content = source["roots"]["content"]
+    nested = content / "library/.managed-work/authored.txt"
+    nested.parent.mkdir(parents=True)
+    nested.write_bytes(b"An imported directory name is not a runtime cache")
+    managed = content / ".managed-objects/lumoralingo/objects" / ("a" * 32)
+    managed.parent.mkdir(parents=True)
+    managed.write_bytes(b"Durable managed source")
+    session = ScratchSession(content / ".managed-work/preparations", "preparation")
+    try:
+        marker = session.root.parent / f".{session.root.name}.scratch-v1"
+        before = marker.stat()
+        archive.create_recovery_archive(**source)
+        assert marker.exists() and marker.stat().st_ino == before.st_ino
+        with zipfile.ZipFile(source["destination"]) as saved:
+            assert not any(
+                n.startswith("files/content/.managed-work/") for n in saved.namelist()
+            )
+            assert (
+                saved.read("files/content/library/.managed-work/authored.txt")
+                == nested.read_bytes()
+            )
+            assert (
+                saved.read(
+                    f"files/content/.managed-objects/lumoralingo/objects/{'a' * 32}"
+                )
+                == managed.read_bytes()
+            )
+        staged = archive.stage_recovery_archive(source["destination"], parent)
+        restored = Path(staged["staging_path"]) / "files/content"
+        assert not (restored / ".managed-work").exists()
+        assert (
+            restored / ".managed-objects/lumoralingo/objects" / ("a" * 32)
+        ).read_bytes() == managed.read_bytes()
+    finally:
+        session.close()
