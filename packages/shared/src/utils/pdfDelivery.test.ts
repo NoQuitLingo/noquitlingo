@@ -315,6 +315,89 @@ describe("PDF delivery binding", () => {
 });
 
 describe("PDF document recovery", () => {
+  it.each([new Uint8Array(0), new Uint8Array([1, 2, 3])])(
+    "discards a non-null HEAD stream without reading representation bytes (%j)",
+    async (body) => {
+      const h = owner();
+      const response = new Response(body, {
+        headers: pdf({ head: true, length: 1_000_000_000 }).headers,
+      });
+      const read = vi.spyOn(response.body!, "getReader");
+      const cancelBody = vi.spyOn(response.body!, "cancel");
+      h.sessionRequest.mockResolvedValueOnce(response);
+      const head = await h.session.request({ method: "HEAD" });
+      expect(head.body).toBeNull();
+      expect(head.headers.get("Content-Length")).toBe("1000000000");
+      expect(read).not.toHaveBeenCalled();
+      expect(cancelBody).toHaveBeenCalledOnce();
+      expect(h.sessionRequest).toHaveBeenCalledOnce();
+      expect(h.edgeRequest).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([false, true])(
+    "retains the HEAD response queue through physical cancellation (aborted=%s)",
+    async (aborted) => {
+      const h = owner();
+      let started!: () => void;
+      let finish!: () => void;
+      const cancellationStarted = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      const cancellationFinished = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const pull = vi.fn();
+      const cancelBody = vi.fn(() => {
+        started();
+        return cancellationFinished;
+      });
+      h.sessionRequest
+        .mockResolvedValueOnce(
+          pdf({
+            body: new ReadableStream(
+              { pull, cancel: cancelBody },
+              { highWaterMark: 0 },
+            ),
+          }),
+        )
+        .mockResolvedValueOnce(pdf({ head: true }));
+      const controller = new AbortController();
+      let settled = false;
+      const first = h.session
+        .request({ method: "HEAD", signal: controller.signal })
+        .then(
+          (response) => {
+            settled = true;
+            return response;
+          },
+          (error: unknown) => {
+            settled = true;
+            throw error;
+          },
+        );
+      await cancellationStarted;
+      expect(settled).toBe(false);
+      if (aborted) {
+        const rejected = expect(first).rejects.toMatchObject({
+          name: "AbortError",
+        });
+        controller.abort();
+        await rejected;
+      }
+      const second = h.session.request({ method: "HEAD" });
+      await Promise.resolve();
+      expect(h.sessionRequest).toHaveBeenCalledOnce();
+      finish();
+      if (!aborted) expect((await first).body).toBeNull();
+      expect((await second).body).toBeNull();
+      expect(pull).not.toHaveBeenCalled();
+      expect(cancelBody).toHaveBeenCalledOnce();
+      expect(h.sessionRequest).toHaveBeenCalledTimes(2);
+      expect(h.edgeRequest).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps ordinary PDF, HEAD and conditional 304 on one authenticated request without a grant", async () => {
     const h = owner();
     h.sessionRequest

@@ -121,6 +121,11 @@ probe before Range reads. The display patch opts in only with streaming disabled
 large range-capable responses send no competing full-file body. Small files, missing
 Range support, or HEAD 405/501 fall back once to stock GET; denial, cancellation and
 network failures are not fallback signals. Preserve HEAD URL/revision authorization.
+Fetch can expose a non-null stream object for a bodyless HEAD response. Validate
+its PDF metadata, cancel that unused stream without reading/allocating document
+bytes, and return a canonical null-body response to PDF.js. Drain cancellation
+before releasing the serialized response owner; stream-object presence alone is
+not evidence of an invalid HEAD or a reason to retry/fallback.
 Mobile backend text-window selection waits for the resolved resume and first current
 canvas. Do not extract page zero while the local bookmark is still resolving; release
 normal text selection, bounded windows and their actionable failures after paint.

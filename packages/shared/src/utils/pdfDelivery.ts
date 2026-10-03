@@ -535,10 +535,9 @@ export class PdfDeliverySession {
     if (this.total !== undefined && this.total !== total) throw terminal(409);
     this.total = total;
     this.validator ??= etag!.slice(1, -1);
-    if (init.method === "HEAD") {
-      if (response.body !== null) throw terminal();
-      return undefined;
-    }
+    // Some browser/WebView Fetch implementations expose an empty stream for
+    // HEAD. Its presence does not imply document bytes; request() discards it.
+    if (init.method === "HEAD") return undefined;
     if (!response.body?.getReader) throw terminal();
     return length;
   }
@@ -590,6 +589,10 @@ export class PdfDeliverySession {
         this.check(signal);
         const length = this.validate(response, request);
         if (length === undefined) {
+          // HEAD metadata describes the representation, not a body to consume.
+          // Never read/buffer it; retain the header queue until teardown settles.
+          await cancel(response);
+          this.check(signal);
           cleanup();
           return new Response(null, {
             status: response.status,
