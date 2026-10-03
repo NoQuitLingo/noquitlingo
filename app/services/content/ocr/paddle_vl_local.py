@@ -11,6 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.services.content.ocr.content_ocr_service import ContentOcrUnavailable
 from app.services.content.ocr.paddle_vl_normalizer import normalize_paddle_vl_payload
+from app.services.content.ocr.providers import ContentOcrFileInput
 
 VL16_INIT_KWARGS = {
     "use_doc_orientation_classify": False,
@@ -80,7 +81,7 @@ class PaddleOcrVlLocalProvider:
 
     async def scan_image(
         self,
-        image_bytes: bytes,
+        image_bytes: bytes | ContentOcrFileInput,
         media_type: str,
         *,
         language_hint: str | None = None,
@@ -110,34 +111,49 @@ class PaddleOcrVlLocalProvider:
                     worker.exception()
                 raise
 
-    def _scan_image_sync(self, image_bytes: bytes, media_type: str, started_at: float):
-        image_width, image_height = _read_image_dimensions(image_bytes)
-        failures: list[str] = []
-        for device in self._candidate_devices():
-            try:
-                raw = self._predict_with_device(device, image_bytes, media_type)
-                latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
-                return normalize_paddle_vl_payload(
-                    raw,
-                    image_width=image_width,
-                    image_height=image_height,
-                    provider="paddleocr-vl-1.6-local",
-                    engine_signature=f"paddleocr-vl-1.6:local:{_signature_device(device)}",
-                    latency_ms=latency_ms,
-                )
-            except ContentOcrUnavailable as exc:
-                failures.append(f"{device}: {exc}")
-                self._pipeline = None
-                self._device = None
-            except Exception as exc:
-                failures.append(f"{device}: {exc}")
-                self._pipeline = None
-                self._device = None
-
-        detail = "; ".join(failures) if failures else "no runtime device was available"
-        raise ContentOcrUnavailable(
-            f"PaddleOCR-VL local provider unavailable: {detail}"
+    def _scan_image_sync(
+        self,
+        image_bytes: bytes | ContentOcrFileInput,
+        media_type: str,
+        started_at: float,
+    ):
+        borrowed = isinstance(image_bytes, ContentOcrFileInput)
+        path = (
+            image_bytes.path
+            if borrowed
+            else _write_temp_image(image_bytes, media_type, self._temp_dir)
         )
+        try:
+            image_width, image_height = _read_image_dimensions(path)
+            failures: list[str] = []
+            for device in self._candidate_devices():
+                try:
+                    raw = self._predict_with_device(device, path)
+                    latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
+                    # Paddle may return a lazy prediction iterator. Keep the input
+                    # alive through normalization as well as the predict call.
+                    return normalize_paddle_vl_payload(
+                        raw,
+                        image_width=image_width,
+                        image_height=image_height,
+                        provider="paddleocr-vl-1.6-local",
+                        engine_signature=f"paddleocr-vl-1.6:local:{_signature_device(device)}",
+                        latency_ms=latency_ms,
+                    )
+                except Exception as exc:
+                    failures.append(f"{device}: {exc}")
+                    self._pipeline = None
+                    self._device = None
+
+            detail = (
+                "; ".join(failures) if failures else "no runtime device was available"
+            )
+            raise ContentOcrUnavailable(
+                f"PaddleOCR-VL local provider unavailable: {detail}"
+            )
+        finally:
+            if not borrowed:
+                path.unlink(missing_ok=True)
 
     def _candidate_devices(self) -> list[str]:
         if self._pipeline is not None and self._device == "cpu":
@@ -152,31 +168,29 @@ class PaddleOcrVlLocalProvider:
         devices.append("cpu")
         return devices
 
-    def _predict_with_device(self, device: str, image_bytes: bytes, media_type: str):
+    def _predict_with_device(self, device: str, path: Path):
         self._runtime.set_device(device)
         if self._pipeline is not None and self._device == device:
             pipeline = self._pipeline
         else:
             pipeline = self._pipeline_factory()
-        temp_path = _write_temp_image(image_bytes, media_type, self._temp_dir)
-        try:
-            raw = pipeline.predict(
-                input=str(temp_path),
-                **VL16_PREDICT_KWARGS,
-            )
-        finally:
-            temp_path.unlink(missing_ok=True)
+        raw = pipeline.predict(
+            input=str(path),
+            **VL16_PREDICT_KWARGS,
+        )
         self._pipeline = pipeline
         self._device = device
         return raw
 
 
-def _read_image_dimensions(image_bytes: bytes) -> tuple[int, int]:
+def _read_image_dimensions(image: bytes | Path) -> tuple[int, int]:
     try:
         from PIL import Image
 
-        with Image.open(BytesIO(image_bytes)) as image:
-            return image.size
+        with Image.open(
+            BytesIO(image) if isinstance(image, bytes) else image
+        ) as opened:
+            return opened.size
     except Exception as exc:
         raise ContentOcrUnavailable(
             "PaddleOCR-VL could not read image dimensions from the current page image"

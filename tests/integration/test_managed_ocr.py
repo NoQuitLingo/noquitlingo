@@ -2,6 +2,7 @@
 """Managed Comic/PDF OCR uses original bytes and live admission, not source paths."""
 
 import asyncio
+from hashlib import sha256
 
 from httpx import ASGITransport, AsyncClient
 import pytest
@@ -15,9 +16,17 @@ from app.models.content.content_orm import (
 )
 from app.models.content.content_upload_orm import ContentUploadAsset
 from app.services.content.core.content_publications import withdraw_content_entry
-from app.services.content.ocr.content_ocr_service import ContentOcrService
+from app.services.content.ocr.content_ocr_service import (
+    ContentOcrService,
+    ContentOcrUnavailable,
+)
 from app.services.content.ocr.content_ocr_job_service import ContentOcrJobService
-from app.services.content.ocr.providers import ContentOcrProviderResult
+from app.services.content.ocr.providers import (
+    ContentOcrFileInput,
+    ContentOcrProviderResult,
+)
+from app.services.core.storage_materialization import DiskBudget
+from app.services.core.storage_workspace import StorageWorkspaces
 from tests.integration.test_comic_managed_read import (
     library_database,  # noqa: F401
     _publish,
@@ -53,9 +62,15 @@ async def install_tables(sessions):
             )
 
 
-async def comic_app(publications, tmp_path):
+async def comic_app(publications, tmp_path, **publish_kwargs):
     files, sessions, ids, _ = publications
-    manifest, images, _ = await _publish(publications, tmp_path)
+    files.workspaces = await files.work.run(
+        StorageWorkspaces,
+        tmp_path / "scratch",
+        DiskBudget(tmp_path, total_bytes=128 * 1024**2, min_free_bytes=0),
+        files.work,
+    )
+    manifest, images, _ = await _publish(publications, tmp_path, **publish_kwargs)
     await install_tables(sessions)
     async with sessions() as db:
         item = await db.get(SourceItem, ids[1])
@@ -79,9 +94,11 @@ async def test_comic_ocr_uses_exact_original_and_rechecks_before_result_publicat
     class Ocr:
         async def scan_image(self, payload, media_type, **kwargs):
             assert sessions.kw["bind"].pool.checkedout() == 0
-            assert payload == images[0] and media_type == "image/png"
+            assert isinstance(payload, ContentOcrFileInput)
+            assert payload.path.read_bytes() == images[0] and media_type == "image/png"
             assert files.read_cache._users > 0
-            scanned.append(payload)
+            assert files.workspaces.budget.used_bytes == len(images[0])
+            scanned.append(payload.path)
             if withdraw_during_scan:
                 async with sessions() as db:
                     await withdraw_content_entry(db, item_id=ids[1], user_id="alice")
@@ -129,6 +146,8 @@ async def test_comic_ocr_uses_exact_original_and_rechecks_before_result_publicat
             select(func.count()).select_from(ContentOcrResultRecord)
         ) == (0 if withdraw_during_scan else 1)
     assert not files._readers and files.read_cache._users == 0
+    assert files.workspaces.budget.used_bytes == 0
+    assert all(not path.exists() for path in scanned)
 
 
 @pytest.mark.asyncio
@@ -143,7 +162,8 @@ async def test_managed_comic_batch_job_uses_directory_and_app_session_factory(
     class Ocr:
         async def scan_image(self, payload, media_type, **kwargs):
             assert sessions.kw["bind"].pool.checkedout() == 0
-            scanned.append(payload)
+            assert isinstance(payload, ContentOcrFileInput)
+            scanned.append(payload.path.read_bytes())
             return result()
 
     service = ContentOcrService(managed_files=files, ocr_provider=Ocr())
@@ -172,6 +192,115 @@ async def test_managed_comic_batch_job_uses_directory_and_app_session_factory(
     finally:
         await jobs.aclose()
     assert not files._readers and files.read_cache._users == 0
+
+
+@pytest.mark.asyncio
+async def test_managed_comic_provider_failure_reclaims_borrowed_page(
+    publications, tmp_path
+):
+    files, sessions, _, _ = publications
+    app, manifest, _ = await comic_app(publications, tmp_path)
+    paths = []
+
+    class Ocr:
+        async def scan_image(self, payload, media_type, **kwargs):
+            paths.append(payload.path)
+            assert payload.path.is_file()
+            assert files.workspaces.budget.used_bytes > 0
+            assert sessions.kw["bind"].pool.checkedout() == 0
+            raise ContentOcrUnavailable("Synthetic unavailable provider")
+
+    app.state.content_runtime.ocr = ContentOcrService(
+        managed_files=files, ocr_provider=Ocr()
+    )
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/api/content/ocr/scan",
+            json={
+                "source_id": manifest.metadata.source_id,
+                "target": {"kind": "page", "id": "0"},
+                "trigger": "manual_current_target",
+                "document_revision": manifest.metadata.revision,
+            },
+        )
+    assert response.status_code == 503
+    assert len(paths) == 1 and not paths[0].exists()
+    assert files.workspaces.budget.used_bytes == 0 and not files.workspaces._owned
+    assert not files._readers and files.read_cache._users == 0
+    async with sessions() as db:
+        assert (
+            await db.scalar(select(func.count()).select_from(ContentOcrResultRecord))
+            == 0
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["zip", "prepared"])
+async def test_large_comic_ocr_leases_exact_page_below_default_ram_budget(
+    publications, tmp_path, monkeypatch, kind
+):
+    files, sessions, _, _ = publications
+    app, manifest, images = await comic_app(
+        publications, tmp_path, kind=kind, large=True, large_bytes=24 * 1024**2
+    )
+    calls = _guard_io(publications, monkeypatch)
+    assert files.read_cache._total == 64 * 1024**2
+    assert 3 * len(images[0]) > files.read_cache._total
+    expected = sha256(images[0]).hexdigest()
+    paths = []
+
+    def digest(path):
+        value = sha256()
+        with path.open("rb") as stream:
+            while chunk := stream.read(64 * 1024):
+                value.update(chunk)
+        return value.hexdigest()
+
+    class Ocr:
+        async def scan_image(self, payload, media_type, **kwargs):
+            assert sessions.kw["bind"].pool.checkedout() == 0
+            assert isinstance(payload, ContentOcrFileInput)
+            assert media_type == "image/png"
+            assert payload.path.stat().st_size == len(images[0])
+            assert await payload.work.run(digest, payload.path) == expected
+            assert 0 < files.read_cache.used_bytes < 1024**2
+            assert files.workspaces.budget.used_bytes == len(images[0])
+            paths.append(payload.path)
+            return result()
+
+    app.state.content_runtime.ocr = ContentOcrService(
+        managed_files=files, ocr_provider=Ocr()
+    )
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        scanned = await client.post(
+            "/api/content/ocr/scan",
+            json={
+                "source_id": manifest.metadata.source_id,
+                "target": {"kind": "page", "id": "0"},
+                "trigger": "manual_current_target",
+                "document_revision": manifest.metadata.revision,
+            },
+        )
+    assert scanned.status_code == 200, scanned.text
+    assert len(paths) == 1 and not paths[0].exists()
+    # The small directory itself may also be streamed. Only the selected page
+    # has this large span; assert its exact admitted member/object boundaries.
+    page_streams = [
+        args
+        for op, _, args in calls
+        if op == "stream" and args["end"] - args["start"] + 1 > 24 * 1024**2
+    ]
+    page = manifest.pages[0]
+    start = page.member.offset if page.member is not None else 0
+    length = page.member.length if page.member is not None else page.prepared.size_bytes
+    assert page_streams == [{"start": start, "end": start + length - 1}]
+    assert not files._readers and files.read_cache._users == 0
+    assert files.workspaces.budget.used_bytes == 0
+    assert not files.workspaces._owned
 
 
 @pytest.mark.asyncio
@@ -300,9 +429,12 @@ async def test_managed_job_shutdown_drains_provider_and_marks_owned_intent(
     app, manifest, _ = await comic_app(publications, tmp_path)
     _guard_io(publications, monkeypatch)
     entered, draining, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    paths = []
 
     class Ocr:
-        async def scan_image(self, *args, **kwargs):
+        async def scan_image(self, payload, *args, **kwargs):
+            assert isinstance(payload, ContentOcrFileInput)
+            paths.append(payload.path)
             entered.set()
             try:
                 await asyncio.Future()
@@ -341,6 +473,7 @@ async def test_managed_job_shutdown_drains_provider_and_marks_owned_intent(
                 await asyncio.wait_for(draining.wait(), 5)
                 assert not close.done()
                 assert files.read_cache._users > 0
+                assert paths[0].exists() and files.workspaces.budget.used_bytes > 0
                 close.cancel()
                 await asyncio.sleep(0)
                 close.cancel()
@@ -358,6 +491,8 @@ async def test_managed_job_shutdown_drains_provider_and_marks_owned_intent(
             assert not jobs._tasks and not jobs._job_reservations
             assert jobs._job_limiter.reserved_count == 0
             assert not files._readers and files.read_cache._users == 0
+            assert files.workspaces.budget.used_bytes == 0
+            assert all(not path.exists() for path in paths)
     finally:
         release.set()
         if close is not None:

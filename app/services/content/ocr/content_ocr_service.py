@@ -29,6 +29,7 @@ from app.services.content.comic import managed_comic_read
 from app.services.content.reading import managed_pdf_read
 from app.services.core.managed_files import ManagedFiles
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
+from app.services.content.ocr.providers import ContentOcrFileInput
 from app.services.content.ocr.result_store import ContentOcrResultStore
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
@@ -315,7 +316,7 @@ class ContentOcrService:
     async def _scan_image(self, resolved, *, user_id, db):
         if resolved.managed_item_id is not None:
             # Re-admit after the scan queue wait, before exposing bytes to OCR.
-            # Keep exact original image memory leased until the provider drains.
+            # Keep the exact original page/file leased until the provider drains.
             async with AsyncExitStack() as stack:
                 if resolved.source_type == SourceType.COMIC.value:
                     read = await managed_comic_read.resolve_comic_read(
@@ -327,9 +328,10 @@ class ContentOcrService:
                         path=resolved.asset_path,
                     )
                     await self._close_db_before_provider_work(db)
-                    image = await managed_comic_read.comic_image(
-                        self._files, read, stack, original=True
+                    path, media_type = await managed_comic_read.comic_original_file(
+                        self._files, read, stack
                     )
+                    image = ContentOcrFileInput(path, self._files.work), media_type
                 else:
                     document = await managed_pdf_read.resolve_pdf_resource(
                         db,

@@ -222,21 +222,40 @@ offline downloads, account transitions during work, crash/outage and PostgreSQL
 acceptance remain separate. These changes are local and are not deployed to
 production; production remains S3/server.
 
+### Bounded Comic OCR input checkpoint — local candidate, 2026-10-03
+
+Managed Comic OCR now streams only the admitted original page into an existing
+private, disk-budgeted workspace. Local Paddle borrows that path through lazy
+prediction/normalization; Official API uploads use at most **64 KiB** multipart
+chunks on the App's bounded workers. Repeated cancellation drains active reads
+and native inference before closing handles or deleting the page. Queue-time and
+final-publication access/revision checks are unchanged; no archive materialization,
+image optimization, new storage pool or larger RAM budget was added.
+
+The grouped local/fake-S3 matrix passed **197/197**: **66 PostgreSQL, 66 SQLite**
+and 65 provider/service regressions, with no skips. A **24 MiB+ original** succeeded
+under the unchanged **64 MiB** reader budget, with exact-byte/extent checks;
+withdrawal, provider failure and repeated-cancellation cleanup passed. Owned test
+schemas, container and listener were removed. Evidence:
+`ocr-files-postgres-20261003-01`. This qualifies bounded input transfer, not an
+actual Paddle model's native memory, live external OCR, or unbounded result data.
+Production remains S3/server and was not changed.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating
 older umbrella checkboxes as missing code. Local/package tests are not substitutes
 for the remaining device, failure-lifecycle and optional edge acceptance:
 
-| Area                     | Implemented milestones                                                                                                                                                                 | Remaining implementation and acceptance                                                                                                                                                                    |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                 | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                            |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                         | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
-| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified      | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                          |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation        | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                               |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds      | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
-| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB lifecycle/first-source refresh, bounded audiobook ZIP intake/short playback and PDF Range EOFs | Native Comic UI, real pause/resume, 2 GiB device memory, Local-Only, account switching, downloads/long audio; native transport policy and independent upstream teardown.                                   |
-| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints               | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                               |
+| Area                     | Implemented milestones                                                                                                                                                                 | Remaining implementation and acceptance                                                                                                                                                                         |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                 | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                 |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                         | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
+| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified      | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                               |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation        | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                                    |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds      | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                              |
+| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB lifecycle/first-source refresh, bounded audiobook ZIP intake/short playback and PDF Range EOFs | Native Comic UI, real pause/resume, 2 GiB device memory, Local-Only, account switching, downloads/long audio; native transport policy and independent upstream teardown.                                        |
+| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints               | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                    |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal

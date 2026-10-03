@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import aclosing
 import json
 import time
 from io import BytesIO
+from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
 
@@ -11,6 +13,8 @@ import httpx
 
 from app.services.content.ocr.content_ocr_service import ContentOcrUnavailable
 from app.services.content.ocr.paddle_vl_normalizer import normalize_paddle_vl_payload
+from app.services.content.ocr.providers import ContentOcrFileInput
+from app.services.core.storage_work import StorageWork
 
 API_JOB_URL = "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
 API_MODEL = "PaddleOCR-VL-1.6"
@@ -49,6 +53,31 @@ OFFICIAL_API_OPTIONAL_PAYLOAD = {
 }
 
 
+class _FileMultipartStream(httpx.AsyncByteStream):
+    """Advance HTTPX's bounded multipart encoder off-loop; drain before close."""
+
+    def __init__(self, stream, work: StorageWork):
+        self._stream, self._work = stream, work
+        self._chunks = self._iterate()
+
+    def __aiter__(self):
+        return self._chunks
+
+    async def aclose(self):
+        await self._chunks.aclose()
+
+    async def _iterate(self):
+        async with self._work.resource(
+            iter, self._stream, close=lambda chunks: chunks.close()
+        ) as chunks:
+            while (chunk := await self._work.run(next, chunks, None)) is not None:
+                if len(chunk) > 64 * 1024:
+                    raise ContentOcrUnavailable(
+                        "Official API upload chunk exceeds its bound"
+                    )
+                yield chunk
+
+
 class PaddleOcrVlOfficialApiProvider:
     def __init__(
         self,
@@ -69,7 +98,7 @@ class PaddleOcrVlOfficialApiProvider:
 
     async def scan_image(
         self,
-        image_bytes: bytes,
+        image_bytes: bytes | ContentOcrFileInput,
         media_type: str,
         *,
         language_hint: str | None = None,
@@ -87,14 +116,21 @@ class PaddleOcrVlOfficialApiProvider:
                 records = await self._download_jsonl(client, done_payload)
         except ContentOcrUnavailable:
             raise
+        except OSError as exc:
+            raise ContentOcrUnavailable(
+                "Official API could not read the current page image"
+            ) from exc
         except (httpx.HTTPError, json.JSONDecodeError, ValueError) as exc:
             raise ContentOcrUnavailable(
                 f"Official API OCR failed: {_safe_error(exc, self._api_token)}"
             ) from exc
 
-        image_width, image_height = _read_image_dimensions(
-            image_bytes
-        ) or _infer_dimensions(records)
+        dimensions = (
+            await image_bytes.work.run(_read_image_dimensions, image_bytes.path)
+            if isinstance(image_bytes, ContentOcrFileInput)
+            else _read_image_dimensions(image_bytes)
+        )
+        image_width, image_height = dimensions or _infer_dimensions(records)
         latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
         return normalize_paddle_vl_payload(
             records,
@@ -109,28 +145,45 @@ class PaddleOcrVlOfficialApiProvider:
         self,
         client: httpx.AsyncClient,
         headers: dict[str, str],
-        image_bytes: bytes,
+        image_bytes: bytes | ContentOcrFileInput,
         media_type: str,
     ) -> str:
-        response = await client.post(
-            API_JOB_URL,
-            headers=headers,
-            data={
-                "model": API_MODEL,
-                "optionalPayload": json.dumps(
-                    OFFICIAL_API_OPTIONAL_PAYLOAD,
-                    ensure_ascii=False,
-                ),
-            },
-            files={
-                "file": (
-                    f"content-ocr{_suffix_for_media_type(media_type)}",
-                    image_bytes,
-                    media_type,
+        data = {
+            "model": API_MODEL,
+            "optionalPayload": json.dumps(
+                OFFICIAL_API_OPTIONAL_PAYLOAD, ensure_ascii=False
+            ),
+        }
+        name = f"content-ocr{_suffix_for_media_type(media_type)}"
+        if isinstance(image_bytes, ContentOcrFileInput):
+            # HTTPX's regular multipart encoder reads sync file handles, even in
+            # AsyncClient. Inspect/seek/read/close only on the App's worker owner.
+            # A canceled read drains before either iterator or handle is closed.
+            async with image_bytes.work.resource(
+                image_bytes.path.open, "rb", close=lambda handle: handle.close()
+            ) as handle:
+                request = await image_bytes.work.run(
+                    client.build_request,
+                    "POST",
+                    API_JOB_URL,
+                    headers=headers,
+                    data=data,
+                    files={"file": (name, handle, media_type)},
+                    timeout=self._request_timeout_seconds,
                 )
-            },
-            timeout=self._request_timeout_seconds,
-        )
+                async with aclosing(
+                    _FileMultipartStream(request.stream, image_bytes.work)
+                ) as stream:
+                    request.stream = stream
+                    response = await client.send(request)
+        else:
+            response = await client.post(
+                API_JOB_URL,
+                headers=headers,
+                data=data,
+                files={"file": (name, image_bytes, media_type)},
+                timeout=self._request_timeout_seconds,
+            )
         payload = _checked_json(response, "Official API job submission")
         job_id = payload.get("data", {}).get("jobId")
         if not job_id:
@@ -197,12 +250,14 @@ def _checked_json(response: httpx.Response, context: str) -> dict[str, Any]:
     return payload
 
 
-def _read_image_dimensions(image_bytes: bytes) -> tuple[int, int] | None:
+def _read_image_dimensions(image: bytes | Path) -> tuple[int, int] | None:
     try:
         from PIL import Image
 
-        with Image.open(BytesIO(image_bytes)) as image:
-            return image.size
+        with Image.open(
+            BytesIO(image) if isinstance(image, bytes) else image
+        ) as opened:
+            return opened.size
     except Exception:
         return None
 
