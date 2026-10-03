@@ -185,13 +185,16 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_content_delivery(self):
         if self.CONTENT_DELIVERY_BACKEND == "edge":
-            from app.services.content.core.content_delivery_security import (
-                DeliverySecurity,
-            )
+            from app.core.content_delivery_config import validate_delivery_configuration
 
-            # Pure local validation: no DNS, provider construction or remote
-            # startup dependency. The security owner also validates direct use.
-            self.CONTENT_DELIVERY_CLOUDFLARE_URL = DeliverySecurity(self).edge_url
+            # A cold Settings import must not load ORM/services that import the
+            # not-yet-constructed app.config.settings singleton.
+            origin, _, _ = validate_delivery_configuration(
+                self.CONTENT_DELIVERY_CLOUDFLARE_URL,
+                self.CONTENT_DELIVERY_DEPLOYMENT_ID,
+                self.SECRET_KEY,
+            )
+            self.CONTENT_DELIVERY_CLOUDFLARE_URL = origin
         return self
 
     # LLM Settings

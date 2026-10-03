@@ -6,9 +6,9 @@ accepts no access JWTs, and has no callback/service-authentication credentials.
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING, Literal
 
+from app.core.content_delivery_config import validate_delivery_configuration
 from app.models.content.content_delivery_schemas import DeliveryAuthorityResult
 from app.services.content.core.content_delivery_tickets import (
     DeliveryTicketClaims,
@@ -23,9 +23,6 @@ from app.services.content.core.content_delivery_tickets import (
 if TYPE_CHECKING:
     from app.config import Settings
 
-
-_STOCK_BACKEND_KEY = "dev-secret-key-change-in-production-use-openssl-rand-hex-32"
-_SLUG = re.compile(r"[A-Za-z0-9_-]{16,128}")
 
 DeliverySecurityCode = Literal[
     "content.delivery.invalid_capability",
@@ -51,47 +48,6 @@ class DeliverySecurityError(RuntimeError):
         super().__init__(self.code)
 
 
-def _normalize_origin(value: str) -> str:
-    # Parse only a DNS HTTPS origin, rather than allowing URL parsers to strip
-    # controls, interpret credentials, IDNA, legacy IP spellings or empty ports.
-    match = (
-        re.fullmatch(
-            r"https://([A-Za-z0-9.-]+)(?::443)?/?",
-            value,
-            flags=re.IGNORECASE | re.ASCII,
-        )
-        if len(value) <= 266
-        else None
-    )
-    if match is None:
-        raise ValueError("CONTENT_DELIVERY_CLOUDFLARE_URL must be an HTTPS DNS origin")
-    host = match.group(1).lower()
-    labels = host.split(".")
-    if (
-        len(host) > 253
-        or len(labels) < 2
-        or any(
-            not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
-            for label in labels
-        )
-        # An alphabetic TLD also excludes WHATWG numeric/hex/octal IP forms.
-        or not re.fullmatch(r"[a-z][a-z0-9-]*", labels[-1])
-        or host.endswith(".localhost")
-        or host == "localhost.localdomain"
-        or host.endswith(".localhost.localdomain")
-    ):
-        raise ValueError("CONTENT_DELIVERY_CLOUDFLARE_URL must be an HTTPS DNS origin")
-    return f"https://{host}"
-
-
-def _deployment_slug(value: str) -> str:
-    if _SLUG.fullmatch(value) is None:
-        raise ValueError(
-            "CONTENT_DELIVERY_DEPLOYMENT_ID must be a 16..128 character slug"
-        )
-    return value
-
-
 class DeliverySecurity:
     """Snapshot locally validated deployment configuration and its ticket signer."""
 
@@ -102,18 +58,13 @@ class DeliverySecurity:
         self._tickets: DeliveryTicketSigner | None = None
         if not self._enabled:
             return
-        self._edge_url = _normalize_origin(config.CONTENT_DELIVERY_CLOUDFLARE_URL)
-        self._deployment_id = _deployment_slug(config.CONTENT_DELIVERY_DEPLOYMENT_ID)
-        try:
-            backend_key = config.SECRET_KEY.encode("utf-8")
-        except UnicodeError:
-            raise ValueError(
-                "Edge delivery requires a non-default backend SECRET_KEY"
-            ) from None
-        if len(backend_key) < 32 or config.SECRET_KEY.strip() == _STOCK_BACKEND_KEY:
-            raise ValueError(
-                "Edge delivery requires a non-default backend SECRET_KEY of at least 32 bytes"
+        self._edge_url, self._deployment_id, backend_key = (
+            validate_delivery_configuration(
+                config.CONTENT_DELIVERY_CLOUDFLARE_URL,
+                config.CONTENT_DELIVERY_DEPLOYMENT_ID,
+                config.SECRET_KEY,
             )
+        )
         self._tickets = DeliveryTicketSigner(
             backend_key, deployment_id=self._deployment_id, audience=self._edge_url
         )
