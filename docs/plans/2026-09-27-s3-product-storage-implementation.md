@@ -50,7 +50,7 @@ recorded below. This migration is complete and must not be replayed.
 
 ### Production ticket delivery checkpoint — 2026-10-03
 
-**Release v0.6.37 is live with `CONTENT_DELIVERY_BACKEND=edge`.** Runtime remains
+**Release v0.6.38 is live with `CONTENT_DELIVERY_BACKEND=edge`.** Runtime remains
 **2.1.9**, Alembic remains **5fb8c1d3a6e7**, maintenance is off, and the existing
 PostgreSQL image is unchanged. Worker commit **84406b7** locally verifies Ed25519
 tickets and reads exact Tencent COS objects. **There is no Tunnel, backend
@@ -77,13 +77,15 @@ The application continues to use its working IP-based HTTPS backend.
 - A disposable live Cloudflare/COS probe passed exact image/PDF/chapter reads,
   independent chapter parity, real cache MISS/HIT and expired/tampered-ticket
   denial, with all four test objects and its Worker removed.
-- Actual production Chromium loaded **12/12 visible shelf covers**, then checked
-  cover/EPUB/PDF Range/Comic edge-to-server parity, HEAD, conditionals and anonymous
-  denial: **28 edge requests**, including real MISS/HIT, with no page errors,
-  leaked credentials, capability URLs or unexpected mutations.
-- Real sandboxed Electron, using a private profile and an already permitted
-  loopback origin, loaded **12/12 covers** and verified cross-origin Comic bytes
-  against the authenticated server: **13 successful edge requests/cache hits**.
+- After v0.6.38 deployment, actual production Chromium loaded **12/12 visible
+  shelf covers**, then checked cover/EPUB/PDF Range/Comic edge-to-server parity,
+  HEAD, conditionals and anonymous denial: **28 edge requests**, including
+  **20 cache hits**, with no page errors, leaked credentials, capability URLs
+  or unexpected mutations.
+- Post-deployment sandboxed Electron, using a private profile and an already
+  permitted loopback origin, loaded **12/12 covers**, verified cross-origin Comic
+  bytes against the authenticated server and rendered PDF cold/reopen journeys:
+  **35 successful edge requests**, including **20 PDF ranges** and **13 cache hits**.
   No user profile, production CORS configuration or renderer security was changed.
   Earlier desktop attempts used a disallowed origin and seeded credentials after
   application bootstrap; their failed receipts are retained, not product fixes.
@@ -105,18 +107,21 @@ The application continues to use its working IP-based HTTPS backend.
   12 storage-work slots; idle/drained ticket reads passed. The correction bounds
   thumbnail demand instead of increasing backend limits. The two-in-flight,
   document/resume-gated queue passed the complete frontend gate and actual
-  sandboxed Electron cold/reopen at page 139: 62 thumbnail requests with at most
+  sandboxed Electron cold/reopen at page 139. It is deployed in v0.6.38; a fresh
+  post-deployment Electron run again verified 62 thumbnail requests with at most
   two active, 20 exact Range EOFs, two drained initial-stream cancellations and
-  zero 503s. This frontend correction is qualified locally; its release follows
-  this checkpoint.
+  zero 503s. Both opens rendered real canvas and text, with no page errors,
+  credential leaks or unexpected mutations. Backend admission limits are unchanged.
 
 The transport rollout did not repeat file migration, rewrite learning rows or
 upload dictionaries. The original plan owns this change; no second plan is needed.
-Private live receipts are under `offline-ticket-release-20261003-05`,
-`offline-ticket-product-browser-20261003-03` and
-`offline-ticket-product-desktop-20261003-04`,
-`offline-ticket-product-desktop-20261003-06` and
-`android-pdf-head-qualified-20261003-03`; failed attempts remain retained.
+The deployed source is **e5c137136**. Private live receipts are under
+`offline-ticket-release-20261003-08`,
+`offline-ticket-product-browser-20261003-04`,
+`offline-ticket-product-desktop-20261003-07` and
+`android-pdf-head-qualified-20261003-03`; earlier receipts and failed attempts
+remain retained. The Android receipt qualifies the shared HEAD fix in v0.6.37;
+v0.6.38 adds the Web/Electron thumbnail queue without changing that native path.
 
 Private operator evidence and recovery inputs remain outside Git. The main
 cutover is recorded under `production-offline-copy-20261002-01`; the cover
@@ -130,15 +135,15 @@ Read the completed-slice notes and the production checkpoint above before treati
 older umbrella checkboxes as missing code. Local/package tests are not substitutes
 for the remaining device, failure-lifecycle and optional edge acceptance:
 
-| Area                     | Implemented milestones                                                                                                                                                                | Remaining implementation and acceptance                                                                                                                                                                    |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                            |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                        | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
-| Optional delivery        | Offline Ed25519 ticket issuance/verification, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, browser and Electron reads qualified | Remaining native lifecycle/cancellation and broader provider/load qualification. PDF blocks and all audio edge delivery remain out of this checkpoint.                                                     |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation       | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                               |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds     | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
-| Clients                  | Shared upload/removal and account-fenced chapter/image/PDF delivery; full client/package/build gates                                                                                  | Real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement and live PDF stream termination.                                     |
-| Migration/release        | Rehearsed production S3 cutover and v0.6.37 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints              | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                               |
+| Area                     | Implemented milestones                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                            |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                    | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
+| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                          |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation   | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                               |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
+| Clients                  | Shared upload/removal and account-fenced delivery; full client/package/build gates; actual Chromium/Electron reads and Android PDF cold-open/resume/reopen with exact Range EOFs  | Broader upload/remove/reimport, Local-Only, multi-account, download/audio and cross-client state journeys; native cookie/referrer/redirect enforcement and independent upstream teardown.                  |
+| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints          | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                               |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
