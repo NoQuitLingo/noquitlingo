@@ -15,6 +15,7 @@ from app.models.orm import (
 )
 from app.services.content.core.library_entries import accessible_indexed_item_clause
 from app.services.content.reading.epub_alias_projection import LookupAliasControls
+from app.services.content.reading.epub_study_controls import StudyInteractionControls
 from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
     resolve_epub_unit_alias,
@@ -128,7 +129,7 @@ def study_overlay_statements(user_id, source_id, lookup_source_ids, max_scan_row
             SentenceLearningRecord.sentence_index,
             SentenceLearningRecord.initial_response,
             SentenceLearningRecord.unclear_choice,
-            SentenceLearningRecord.interaction_log,
+            StudyInteractionControls(SentenceLearningRecord.interaction_log),
         ).where(
             SentenceLearningRecord.user_id == user_id,
             SentenceLearningRecord.source_id == source_id,

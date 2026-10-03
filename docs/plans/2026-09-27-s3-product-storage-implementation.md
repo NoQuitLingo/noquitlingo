@@ -265,9 +265,20 @@ explicit environment/opt-in skips** and no failures/errors; all 1,363 source/tes
 file hashes stayed unchanged. This fast gate does not replace the separate
 PostgreSQL matrix. Read-only ownership review found no actionable defects.
 
-This closes aggregate mandatory-output hydration, **not all of #81**. Individually
-huge values, alias inventories/navigation, wordbook and optional collocation
-admission still need explicit solutions. Production remains unchanged at S3/server.
+The interaction-controls follow-up removes unused event payloads and unrelated
+well-formed events inside SQL, before guarded driver transport. Simplify-stage
+order, scalar types, absent/null distinctions and malformed-event failures are
+preserved; nonstandard SQLite JSON remains with the existing decoder rather than
+silently converting NaN to null. Both ordinary and paged responses preserve all
+unclear records despite multi-megabyte unused event data. Its grouped matrix
+passed **393/393** (**186 PostgreSQL, 186 SQLite, 21 unparameterized**), no skips;
+source hashes and owned-database cleanup passed. Evidence:
+`study-controls-postgres-20261003-02`.
+
+These changes close aggregate mandatory-output hydration and unused interaction
+payload transport, **not all of #81**. Individually huge consumed values, alias
+inventories/navigation, wordbook and optional collocation admission still need
+explicit solutions. Production remains unchanged at S3/server.
 
 ### Reconciled implementation scope
 

@@ -414,6 +414,11 @@ values, rechecking the admitted item before each query; they do not introduce a
 cross-page snapshot promise. The identity inventory and largest individual values
 still need RAM admission, and scratch/final files need disk admission. This is not
 an arbitrary-field or SQLite-native-memory guarantee.
+Study interaction SQL projects only `simplify_stage` events and their optional
+`stage` value before the existing byte gate. Unused event diagnostics and unrelated
+well-formed events never enter driver memory. Order, JSON scalar types, missing
+versus null stage values, and malformed-event failure behavior remain unchanged;
+this is not a size contract for consumed stages or click arrays.
 JSON remains text until the session closes. Domain normalization, scratch filtering
 and encoding run on the bounded worker. Unicode expansion belongs in per-row/page
 admission. Empty candidates perform no mastery query; unrelated mastery data never

@@ -168,6 +168,60 @@ async def test_repetitive_history_succeeds_when_aggregate_projection_cannot_fit(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("route", ["reading/state", "bundle"])
 @pytest.mark.parametrize("paged", [False, True])
+async def test_unused_interaction_payloads_do_not_block_complete_study_response(
+    state_book, monkeypatch, route, paged
+):
+    book = state_book
+    events = [
+        {"action": "read", "payload": "unused🙂" * 100000},
+        {"action": "simplify_stage", "stage": 3, "unused": "x" * 1000000},
+        {"action": "simplify_stage", "stage": 1},
+    ]
+    async with book.sessions() as db:
+        db.add_all(
+            [
+                SentenceLearningRecord(
+                    user_id="alice",
+                    source_type="epub",
+                    source_id=source,
+                    sentence_index=4,
+                    initial_response="unclear",
+                    unclear_choice="meaning",
+                    interaction_log=value,
+                )
+                for source, value in (
+                    (book.source_ids[0], events),
+                    ("another-material", [{"action": "simplify_stage", "stage": 99}]),
+                )
+            ]
+        )
+        await db.commit()
+    await reset_cache(book)
+    if paged:
+
+        async def refuse(*args, **kwargs):
+            raise ReaderSqlAdmissionError("storage.busy", retryable=True)
+
+        monkeypatch.setattr(epub_state_read, "_read_complete_study", refuse)
+    app = product_app(None, book.files, book.sessions)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get(
+            "/api/content/" + route, params={"source_id": book.source_ids[0]}
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["unclear_sentences"] == [
+        {"sentence_index": 1, "unclear_choice": "grammar", "max_simplify_stage": 2},
+        overlays.project_unclear_record((4, "unclear", "meaning", events)),
+    ]
+    assert book.files.read_cache.used_bytes == 0
+    assert_released(book)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("route", ["reading/state", "bundle"])
+@pytest.mark.parametrize("paged", [False, True])
 async def test_distinct_mandatory_output_streams_when_old_aggregate_charge_cannot_fit(
     state_book, monkeypatch, route, paged
 ):
