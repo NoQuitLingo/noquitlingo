@@ -330,13 +330,114 @@ describe("ContentUploadQueue", () => {
       .fn()
       .mockResolvedValue({ ...receiving, status: "canceled" });
     const executor = vi.fn<() => Promise<ContentUpload>>();
-    const queue = new ContentUploadQueue(executor, { cancelSession });
+    const onBatchSettled = vi.fn();
+    const queue = new ContentUploadQueue(executor, {
+      cancelSession,
+      onBatchSettled,
+    });
     const [id] = queue.reattach([receiving]);
     await expect(queue.cancel(id)).resolves.toBe(true);
     expect(cancelSession).toHaveBeenCalledExactlyOnceWith(receiving, {});
     expect(queue.getSnapshot().items[0]?.phase).toBe("canceled");
+    expect(queue.getSnapshot()).toMatchObject({
+      activeCount: 0,
+      finishedCount: 1,
+      readyCount: 0,
+      failedCount: 0,
+      isActive: false,
+    });
+    expect(onBatchSettled).toHaveBeenCalledExactlyOnceWith({
+      readyCount: 0,
+      failedCount: 0,
+    });
+    expect(queue.retry(id)).toBe(false);
+    queue.clearSettled();
+    expect(queue.getSnapshot().totalCount).toBe(0);
     expect(executor).not.toHaveBeenCalled();
   });
+
+  it.each([false, true])(
+    "waits for active cancellation before the next intake (cancel fails: %s)",
+    async (fails) => {
+      const pendingCancel = deferred<ContentUploadSession>();
+      const onBatchSettled = vi.fn();
+      const executor = vi.fn(
+        (_source: Source, options: ContentUploadQueueExecutionOptions) => {
+          if (_source.name === "next.epub")
+            return Promise.resolve(upload("ready"));
+          options.onSession?.(session());
+          return new Promise<ContentUpload>((_resolve, reject) => {
+            options.signal?.addEventListener("abort", () =>
+              reject(
+                Object.assign(new Error("aborted"), { name: "AbortError" }),
+              ),
+            );
+          });
+        },
+      );
+      const queue = new ContentUploadQueue(executor, {
+        cancelSession: () => pendingCancel.promise,
+        onBatchSettled,
+      });
+      const [id] = queue.enqueue([
+        { name: "book.mp3", contentKind: "audiobook" },
+        { name: "next.epub" },
+      ]);
+      const cancellation = queue.cancel(id);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(executor).toHaveBeenCalledTimes(1);
+      expect(onBatchSettled).not.toHaveBeenCalled();
+      if (fails) pendingCancel.reject(new Error("cancel unavailable"));
+      else pendingCancel.resolve(session("canceled"));
+      await expect(cancellation).resolves.toBe(true);
+      await vi.waitFor(() =>
+        expect(onBatchSettled).toHaveBeenCalledExactlyOnceWith({
+          readyCount: 1,
+          failedCount: fails ? 1 : 0,
+        }),
+      );
+      expect(queue.getSnapshot()).toMatchObject({
+        activeCount: 0,
+        finishedCount: 2,
+        readyCount: 1,
+        failedCount: fails ? 1 : 0,
+      });
+      expect(queue.getSnapshot().items[0]?.phase).toBe(
+        fails ? "failed" : "canceled",
+      );
+    },
+  );
+
+  it.each([false, true])(
+    "retires a pending cancel reply on account reset (cancel fails: %s)",
+    async (fails) => {
+      const pendingCancel = deferred<ContentUploadSession>();
+      const onBatchSettled = vi.fn();
+      const queue = new ContentUploadQueue(async () => upload("ready"), {
+        cancelSession: () => pendingCancel.promise,
+        onBatchSettled,
+      });
+      const [id] = queue.reattach([session()]);
+      const cancellation = queue.cancel(id);
+      queue.reset();
+      queue.enqueue([{ name: "new-account.epub" }]);
+      await vi.waitFor(() =>
+        expect(onBatchSettled).toHaveBeenCalledExactlyOnceWith({
+          readyCount: 1,
+          failedCount: 0,
+        }),
+      );
+      if (fails) pendingCancel.reject(new Error("retired cancel"));
+      else pendingCancel.resolve(session("canceled"));
+      await expect(cancellation).resolves.toBe(false);
+      expect(onBatchSettled).toHaveBeenCalledTimes(1);
+      expect(queue.getSnapshot().items).toEqual([
+        expect.objectContaining({ name: "new-account.epub", phase: "ready" }),
+      ]);
+      expect(queue.getSnapshot().failedCount).toBe(0);
+    },
+  );
 
   it("ignores retired comic session callbacks and completion after account reset", async () => {
     const oldRun = deferred<ContentUpload>();

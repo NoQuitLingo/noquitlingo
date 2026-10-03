@@ -223,6 +223,13 @@ function UploadQueueRing({
       </span>
     );
   }
+  if (phase === "canceled") {
+    return (
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-raised text-text-muted">
+        <X aria-hidden="true" className="h-5 w-5" />
+      </span>
+    );
+  }
   if (ready) {
     return (
       <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-raised text-text-primary">
@@ -318,20 +325,22 @@ export function ContentUploadProgressPanel({
       (item) => !isSettledUploadPhase(item.phase) && item.phase !== "waiting",
     ) ?? snapshot.items.find((item) => !isSettledUploadPhase(item.phase));
   const failedItem = snapshot.items.find((item) =>
-    ["failed", "removed", "canceled", "expired"].includes(item.phase),
+    ["failed", "removed", "expired"].includes(item.phase),
   );
   const displayItem =
-    activeItem ?? failedItem ?? snapshot.items[snapshot.items.length - 1];
+    activeItem ??
+    failedItem ??
+    snapshot.items.find((item) => item.phase === "canceled") ??
+    snapshot.items[snapshot.items.length - 1];
   if (!displayItem) return null;
 
   const itemIndex = snapshot.items.findIndex(
     (item) => item.id === displayItem.id,
   );
   const current = Math.max(1, itemIndex + 1);
-  const failed = ["failed", "removed", "canceled", "expired"].includes(
-    displayItem.phase,
-  );
-  const ready = !snapshot.isActive && snapshot.failedCount === 0;
+  const failed = ["failed", "removed", "expired"].includes(displayItem.phase);
+  const ready =
+    !snapshot.isActive && snapshot.readyCount === snapshot.totalCount;
   const position = `${formatter.formatNumber(current)}/${formatter.formatNumber(
     snapshot.totalCount,
   )}`;
