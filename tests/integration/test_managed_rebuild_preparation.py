@@ -570,7 +570,10 @@ async def test_repeated_cancellation_drains_real_storage_ownership(
 
 
 def _paused_native(marker):
-    marker.write_text(str(os.getpid()), encoding="ascii")
+    pid = os.getpid()
+    pending_marker = marker.with_name(f"{marker.name}.{pid}.tmp")
+    pending_marker.write_text(str(pid), encoding="ascii")
+    pending_marker.replace(marker)
     time.sleep(60)
 
 
