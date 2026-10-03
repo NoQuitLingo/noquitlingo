@@ -306,6 +306,32 @@ payload transport, **not all of #81**. Individually huge consumed values, alias
 inventories/navigation, wordbook and optional collocation admission still need
 explicit solutions. Production remains unchanged at S3/server.
 
+### Retained-data reader audit — 2026-10-03
+
+A read-only audit restored the verified **2026-10-02 10:55:29 UTC** backup into
+an owned disposable PostgreSQL instance. It compared all **147,276 original rows
+across 83 tables** before/after; every value was unchanged. This is historical
+backup evidence, **not a current production inventory or full reader journey**.
+
+- All **299** audited alias-item projections fit the unchanged **64 MiB** budget.
+  The largest consumed payload was **522,775 bytes**, with a 50,253,216-byte
+  reservation; the slowest measured equivalence resolution took **49.367 ms**.
+- The larger account's conservative largest-3,000 lookup selection contained
+  2,329 rows and reserved **5,095,168 bytes**. The backup had no global-click or
+  unclear-interaction rows, so it supplies no real-data coverage for those paths.
+- Maximum title, lookup-word and shared-wordbook-word lengths were respectively
+  **246, 87 and 36 UTF-8 bytes**. The worst 24 cached-collocation JSON values
+  reserved **7,767,296 bytes**; this sizes input, not every possible output.
+
+No observed admission failure justified a new alias-revision framework, arbitrary
+input limits or a compatibility layer. Individual oversized values and optional
+result aggregation remain explicit design/coverage gaps rather than being marked
+solved by this audit. Prioritize serving real workflows and reproduce a concrete
+failure before broadening the abstraction. Evidence: `reader-data-audit-20261003-01`;
+all 1,365 monitored source/test files, backup and helpers stayed unchanged. SQL
+clients drained; the owned container/listener were removed. No production/provider
+access, configuration change or dictionary upload occurred.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating
