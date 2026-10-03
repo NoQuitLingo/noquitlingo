@@ -364,6 +364,27 @@ configuration/data and dictionaries were untouched. This closes the specific liv
 journal/deletion and exposed-workspace review gates in #72, not live PostgreSQL
 concurrency, Linux/macOS native crashes or hardware power-loss certification.
 
+### Local-Only recovery correction — local candidate, 2026-10-03
+
+Self-verification reproduced a concrete restore defect: managed files were copied,
+but their journal receipts still named the old machine's absolute storage root.
+The private installation copy now rebinds only local intent/receipt locations to
+its new approved `.managed-objects` root. Ready/retired byte identities must match
+verified archive entries; absent non-ready bytes remain recovery evidence. S3
+receipts, object/publication identity, keys, hashes, timestamps and learning data
+are unchanged. Backup roots now use the same canonical binding as managed storage,
+without accepting a symlink/reparse root itself; ancestor aliases remain portable.
+No ordinary-read security check or compatibility layer was relaxed/added.
+
+The four-module recovery gate passed **75/75** tests, no skips. It includes a full
+managed archive/install/read/replay round trip, unchanged S3 rows and learning,
+missing non-ready bytes, rejected external/corrupt references before installation,
+and real ancestor aliases. Read-only review identified the canonical/lexical root
+mismatch, which is now covered. The packaged Electron recovery journey has also
+been extended to upload and reopen an actual managed EPUB; final-source packaged
+and full backend qualification are still pending at this checkpoint. Production
+remains unchanged at S3/server.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating

@@ -204,7 +204,13 @@ def create_recovery_archive(
     if "content" not in roots or not set(roots) <= ROOT_KEYS:
         raise RecoveryArchiveError("recovery.invalid_root")
     roots = {key: path.absolute() for key, path in roots.items()}
-    if any(len(root.resolve().parts) < 2 for root in roots.values()):
+    # Reject a linked root itself before canonicalizing allowed ancestor aliases
+    # (e.g. macOS /var). Managed local receipts use this same resolved binding.
+    for root in roots.values():
+        if not stat.S_ISDIR(_regular_stat(root).st_mode):
+            raise RecoveryArchiveError("recovery.invalid_root")
+    roots = {key: root.resolve(strict=True) for key, root in roots.items()}
+    if any(len(root.parts) < 2 for root in roots.values()):
         raise RecoveryArchiveError("recovery.invalid_root")
     destination = destination.absolute()
     if destination.exists() or destination.is_symlink():

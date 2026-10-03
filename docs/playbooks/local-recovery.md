@@ -14,7 +14,9 @@ Never expose arbitrary backup/restore paths or SQL through renderer IPC.
   inaccessible.
 - Include the configured content root and local dictionary artifacts as files,
   with manifest SHA-256/size checks. Reject symlinks/reparse points and changes
-  during collection; never chase references to arbitrary outside files. A live
+  during collection; never chase references to arbitrary outside files. Record
+  approved roots canonically after rejecting a linked root itself, so an allowed
+  ancestor alias (such as macOS `/var`) matches managed local receipts. A live
   WAL side file inside a content tree requires the owning import/task to finish
   before backup, not a raw-copy approximation of its database.
 - The archive is an unencrypted, user-selected local file containing private
@@ -45,7 +47,14 @@ safety copy of current business/profile state before replacing either database.
 Use owner-resolved destinations, not original absolute paths from the manifest.
 New content goes in an owned recovery directory; original content is retained.
 Any stored path rebasing is restricted to known source/dictionary metadata, never
-user-authored text or arbitrary string values.
+user-authored text or arbitrary string values. Managed local-object intent and
+receipt `location` fields are rebound only from the archive's exact
+`content/.managed-objects` root to the new owner-resolved root. Preserve object
+IDs, keys, hashes, versions, lifecycle timestamps and all S3 references unchanged.
+Ready/retired local objects must have their recorded bytes included; missing
+pending/failed/deleting/deleted bytes can be valid recovery evidence and must not
+prevent restoration. Validate this in the private database copy before installing
+active files, never by relaxing ordinary managed-read location checks.
 
 Multi-file installation must be recoverable after interruption before any owner
 opens the profile/database. Restore acceptance includes an actual Local-Only
@@ -115,7 +124,7 @@ they are not a claim of hardware power-loss certification.
 Focused gates:
 
 ```powershell
-uv run pytest tests/test_local_recovery_archive.py tests/test_local_recovery_install.py tests/test_sqlite_online_backup.py -q -o addopts=
+uv run pytest tests/test_local_recovery_archive.py tests/test_local_recovery_managed_files.py tests/test_local_recovery_install.py tests/test_sqlite_online_backup.py -q -o addopts=
 pnpm --filter @lumoralingo/desktop test:local-recovery
 pnpm --filter @lumoralingo/desktop test:e2e:local-recovery
 pnpm --filter @lumoralingo/desktop test:e2e:local-recovery --damaged-cache
