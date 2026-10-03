@@ -17,6 +17,7 @@ overrides:
   "@storybook/react-native-ui-common": 10.4.4
 
 patchedDependencies:
+  app-builder-lib@26.15.6: 6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d
   expo-audio@57.0.4: f68fb0fcd22e330320411531b69f65d10680e14a49817353e9a2fe5d6e8aed48
   mediabunny@1.55.2: eb31e15f7182e4c82c50cc1a4fc7493ccde5e0b14a051d985cf4e02821722d83
   pdfjs-dist@6.2.108: f92ca5fed47a1defb0422865dbf91512d9c84c3337dfd1e4ddd1fbd05840a4d1
@@ -17581,7 +17582,9 @@ snapshots:
       metro-runtime: 0.84.5
     transitivePeerDependencies:
       - "@babel/core"
+      - bufferutil
       - supports-color
+      - utf-8-validate
 
   "@react-native/normalize-colors@0.74.89": {}
 
@@ -18500,7 +18503,7 @@ snapshots:
       normalize-path: 3.0.0
       picomatch: 2.3.2
 
-  app-builder-lib@26.15.6(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6):
+  app-builder-lib@26.15.6(patch_hash=6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6):
     dependencies:
       "@electron/asar": 3.4.1
       "@electron/fuses": 1.8.0
@@ -19415,7 +19418,7 @@ snapshots:
 
   dmg-builder@26.15.6(electron-builder-squirrel-windows@26.15.6):
     dependencies:
-      app-builder-lib: 26.15.6(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
+      app-builder-lib: 26.15.6(patch_hash=6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
       builder-util: 26.15.3
       fs-extra: 10.1.0
       js-yaml: 4.3.1
@@ -19479,7 +19482,7 @@ snapshots:
 
   electron-builder-squirrel-windows@26.15.6(dmg-builder@26.15.6):
     dependencies:
-      app-builder-lib: 26.15.6(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
+      app-builder-lib: 26.15.6(patch_hash=6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
       builder-util: 26.15.3
       electron-winstaller: 5.4.0
     transitivePeerDependencies:
@@ -19488,7 +19491,7 @@ snapshots:
 
   electron-builder@26.15.6(electron-builder-squirrel-windows@26.15.6):
     dependencies:
-      app-builder-lib: 26.15.6(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
+      app-builder-lib: 26.15.6(patch_hash=6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
       builder-util: 26.15.3
       builder-util-runtime: 9.7.0
       chalk: 4.1.2

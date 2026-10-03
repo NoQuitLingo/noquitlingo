@@ -388,9 +388,38 @@ managed archive/install/read/replay round trip, unchanged S3 rows and learning,
 missing non-ready bytes, rejected external/corrupt references before installation,
 real ancestor aliases, and backup with a live scratch lock. Read-only review
 identified the canonical/lexical root mismatch, which is now covered. The packaged
-Electron recovery journey has also been extended to upload and reopen an actual
-managed EPUB; final-source packaged and full backend qualification are still
-pending at this checkpoint. Production remains unchanged at S3/server.
+Electron recovery journey uploads and reopens an actual managed EPUB. Both fresh
+packaged Windows journeys now pass: ordinary restore and restore with a damaged
+read cache. They drive the real Settings backup, native cancel/confirm, closed-
+owner installation and cross-profile restart; the restored managed EPUB, private
+note, outbox, content and retained safety copy remain available. Damaged-cache
+recovery quarantines only disposable cache data and preserves explicit downloads.
+Owned sidecars, listeners and extraction directories drain on normal exit.
+
+The complete backend fast gate at `abb437e51` passed **11,090 tests**, with
+**2,343 explicit environment/opt-in skips** and zero failures/errors; all 1,366
+monitored source/test files were unchanged. This is not additional PostgreSQL
+qualification. Final-collector packaged receipts are `final-6euwoq_g` and
+`final-f_oepnyg` under the private `lumora-owned-qualification` evidence root.
+
+Packaging exposed independent toolchain defects. The pinned pnpm 11 collector
+selection uses electron-builder's existing declared-dependency traversal, avoiding
+both unused-manifest file-handle exhaustion and four incorrect dependency versions.
+Its regression runs with Node's isolated test runner so cleanup hooks cannot hide
+a failed assertion behind exit zero. No replacement collector was invented.
+More importantly, freezing the developer's existing
+Python environment had bundled optional Torch/CUDA libraries: a **3.82 GB**
+backend spent most startup time extracting them. The build now uses an isolated,
+locked runtime environment, without modifying the developer's environment or
+increasing startup deadlines. The rebuilt backend is **95,778,144 bytes**; archive
+metadata confirms no optional GPU libraries, and built/packaged hashes match.
+The frozen SQLite 3.53.4 probe passed WAL/FULL, 200 concurrent updates, foreign-key
+and integrity checks. Final Desktop smoke and E2E passed; independent ASAR
+inspection matched **all 53 runtime dependency versions** against the installed
+tree. The final client gate passed **17/17 cached tasks**, with seven freshly
+executed runner checks; it is not a fresh rerun of every client test. No
+dictionaries were uploaded; production remains unchanged at S3/server. Build
+inventory evidence: `frozen-runtime-isolation-20261003-01`.
 
 ### Reconciled implementation scope
 
@@ -405,7 +434,7 @@ for the remaining device, failure-lifecycle and optional edge acceptance:
 | Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                               |
 | Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation                                  | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                                    |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                               |
-| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, first-source refresh, bounded audiobook ZIP intake/short playback and PDF Range EOFs                | Real pause/resume, 2 GiB device memory, Local-Only, account switching during work, downloads/long audio; native transport policy and independent upstream teardown.                                             |
+| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback and PDF Range EOFs; packaged Windows Local-Only recovery          | Real pause/resume, 2 GiB device memory, account switching during work, downloads/long audio; native transport policy and independent upstream teardown.                                                         |
 | Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                         | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                    |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication

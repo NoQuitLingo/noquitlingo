@@ -36,6 +36,7 @@ allowBuilds:
   esbuild: true
 
 patchedDependencies:
+  app-builder-lib@26.15.6: patches/app-builder-lib@26.15.6.patch
   expo-audio@57.0.4: patches/expo-audio@57.0.4.patch
   mediabunny@1.55.2: patches/mediabunny@1.55.2.patch
   pdfjs-dist@6.2.108: patches/pdfjs-dist@6.2.108.patch

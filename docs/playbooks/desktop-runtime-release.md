@@ -70,7 +70,22 @@ clearing are separate operations.
   exit; preserve its original error and bounded process/pipe diagnostics instead
   of replacing it with a secondary cleanup or dead-page inspection error.
 - Desktop `dist:*` scripts auto-run `pnpm --filter @lumoralingo/desktop build:sidecar:backend`.
+- The pinned `app-builder-lib` patch selects its existing declared-dependency
+  traversal collector for our pnpm 11 hoisted workspace. CLI listing can both
+  exhaust Windows file handles while scanning unused packages and report virtual
+  paths that resolve to incorrect installed versions. Do not truncate dependency
+  depth, omit runtime packages or add another collector implementation. Desktop
+  smoke exercises the selected collector, all direct Desktop/updater dependencies
+  and exact installed versions; keep this regression on toolchain upgrades.
+  Invoke it with `node --test` and default process isolation: `temp-file` can
+  register an `async-exit-hook` that overwrites a direct Node test's failure exit
+  with zero, even after explicit temporary-directory cleanup.
 - Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; backend output stays under `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and dictionary output is `lumoralingo-dictionary-service(.exe)` beside it.
+  Build through `uv run --isolated --no-default-groups --locked`: only declared
+  runtime dependencies plus the build tool are available. Reusing the developer's
+  `.venv` can silently bundle optional local Torch/CUDA/OCR engines, adding
+  gigabytes and long extraction delays. Do not uninstall those development
+  packages or increase startup timeouts to conceal this build contamination.
 - Both frozen entry points must call `multiprocessing.freeze_support()` before
   importing Uvicorn or either service application. PyInstaller needs this on
   every platform to dispatch spawned workers and POSIX resource trackers instead
@@ -277,12 +292,10 @@ readiness probe or a larger test timeout.
 
 ## Windows UI Pitfalls
 
-- If pnpm 11 dependency collection fails with `EMFILE`, scope only the package
-  command to Desktop and its transitive workspace dependencies with the
-  process-local `PNPM_CONFIG_FILTER=@lumoralingo/desktop...`, then restore the
-  previous environment. A process-local electron-builder `traversal` collector
-  is a diagnostic fallback. Do not change global package-manager settings, and
-  always verify the resulting package and recovery path.
+- Use the pinned collector selection above, not a global package-manager change.
+  Workspace filtering did not prevent the pnpm 11 `EMFILE` failure; adding a `*`
+  list filter avoided that scan but still selected four wrong dependency versions.
+  Verify dependency identity as well as successful packaging and recovery.
 - On Windows, Electron GUI/E2E commands launched by Codex must run outside the
   Codex outer sandbox while retaining Electron's own sandbox. A nested launch
   can crash GPU/renderer children with `0xC0000135` / `launch-failed 49` and
