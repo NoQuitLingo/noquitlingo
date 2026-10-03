@@ -318,8 +318,12 @@ response: one verified temporary file for compressed members, or diskless
 streaming for prepared whole objects. It never allocates native pixels on that
 fallback. Corruption/provider failures do not select another representation.
 Remaining workspace/worker/RAM pressure returns retryable 503, not an empty result
-or unsupported-content error. The OCR bytes service retains its separate bounded
-in-memory contract; this HTTP alternative does not claim oversized OCR support.
+or unsupported-content error. Managed Comic OCR separately uses a disk-budgeted
+lease of the exact original page, not the complete-bytes helper. Local Paddle
+borrows the file through lazy prediction/normalization; Official API multipart
+reads stay bounded and cancellation drains active work before releasing the file.
+This closes original-input hydration, not native model/pixel or result-memory
+limits. See [the OCR input contract](content-ocr-runtime.md#managed-locals3-inputs).
 Native/client and live-provider qualification remain release gates.
 
 Service and real HTTP tests cover both SQL engines and byte adapters, original
