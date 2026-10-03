@@ -11,6 +11,7 @@ import time
 
 import pytest
 from sqlalchemy import event
+from starlette.middleware.gzip import GZipMiddleware
 
 from app.models.auth.user_orm import User
 from app.services.content.core.content_delivery_security import DeliverySecurityError
@@ -34,11 +35,71 @@ from tests.integration.test_chapter_delivery import (
     negotiate,
 )
 
+from tests.integration.test_original_image_delivery import image_url, publish_image
+
 pytestmark = pytest.mark.integration
 
 
 def raw_base64(value):
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def assert_uncompressed_control(response, owner):
+    assert response.status_code == 200
+    assert_private(response)
+    assert response.headers["Content-Encoding"] == "identity"
+    assert 1000 < len(response.content) <= 64 * 1024
+    assert int(response.headers["Content-Length"]) == len(response.content)
+    assert owner.security.verify(response.json()["read"]["capability"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["cover", "pdf", "image", "resolve"])
+async def test_ticket_controls_preserve_exact_length_through_gzip(delivery, kind):
+    rt = delivery
+    # Exercise the actual middleware threshold and an auto-decoding HTTP client,
+    # not merely JSONResponse headers or an uncompressed fixture transport.
+    rt.app.add_middleware(GZipMiddleware, minimum_size=1000)
+    headers = {
+        **user_headers(rt.users[0]),
+        "Accept-Encoding": "gzip",
+        "X-Lumora-Accept-Delivery": "v2",
+    }
+    if kind == "image":
+        image = await publish_image(rt)
+        response = await rt.client.get(image_url(image), headers=headers)
+    else:
+        book = await publish_book(rt)
+        if kind == "resolve":
+            response = await resolve(rt, book, headers=headers)
+        else:
+            path = (
+                f"{PREFIX}/cover/{book.item_id}/cover-thumb"
+                if kind == "cover"
+                else f"{PREFIX}/pdf/{book.item_id}?revision={book.revision}"
+            )
+            response = await rt.client.get(path, headers=headers)
+    assert_uncompressed_control(response, rt.owner)
+
+
+@pytest.mark.asyncio
+async def test_chapter_control_preserves_exact_length_through_gzip(chapter_book):
+    book, rt = chapter_book, chapter_book.rt
+    rt.app.add_middleware(GZipMiddleware, minimum_size=1000)
+    response = await rt.client.get(
+        CORE,
+        params={"source_id": book.source_ids[0]},
+        headers={
+            **book.headers[0],
+            "Accept-Encoding": "gzip",
+            "X-Lumora-Accept-Delivery": "v2",
+        },
+    )
+    assert (
+        response.headers["Content-Type"]
+        == "application/vnd.lumora.chapter-delivery+json"
+    )
+    assert_uncompressed_control(response, rt.owner)
 
 
 @pytest.mark.asyncio

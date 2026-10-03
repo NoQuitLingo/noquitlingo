@@ -102,6 +102,10 @@ class _PrivateDeliveryRoute(APIRoute):
                 }
                 raise
             response.headers["Cache-Control"] = "private, no-store"
+            if self.path.endswith("/resolve"):
+                # Match negotiated GET controls: Fetch's decoded body must have
+                # the same bounded length advertised on the wire.
+                response.headers["Content-Encoding"] = "identity"
             return response
 
         return private_handler

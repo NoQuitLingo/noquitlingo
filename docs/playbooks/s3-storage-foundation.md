@@ -270,6 +270,11 @@ revision/validator; it never proxies or splices Worker output.
   adapter. Compact tickets are at most 32 KiB; client control JSON is at most 64 KiB. Empty, malformed
   or oversized grants fail closed. Valid content outside the optional ticket-size
   profile stays on the independently authorized server lane.
+- Ticket control responses use `Content-Encoding: identity`, including generic
+  resolve and negotiated GETs. Keep middleware/proxy gzip off these finite JSON
+  envelopes: browser Fetch decodes gzip while preserving its encoded
+  `Content-Length`, invalidating the clients' exact-length check. This does not
+  disable ordinary content compression or the signed chapter-context gzip.
 
 #### Images and PDF
 

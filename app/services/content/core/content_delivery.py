@@ -103,6 +103,10 @@ from app.services.core.storage_work import drain_task
 from app.services.core.source_id import parse_strict_source_id
 
 _PRIVATE = {"Cache-Control": "private, no-store"}
+# Fetch decodes gzip but retains its compressed Content-Length. Keep bounded
+# credential-bearing JSON controls identity-encoded so clients can verify their
+# exact declared length without relaxing any byte limit or truncation check.
+_CONTROL_HEADERS = {**_PRIVATE, "Content-Encoding": "identity"}
 _EDGE_STORAGE_HOST = re.compile(
     r"(?:s3\.[a-z0-9-]+\.backblazeb2\.com|cos\.[a-z]{2}-[a-z]+(?:-[0-9]+)?\.myqcloud\.com)"
 )
@@ -672,7 +676,7 @@ class ContentDelivery:
             return JSONResponse(
                 resolution.model_dump(mode="json"),
                 media_type="application/vnd.lumora.delivery+json",
-                headers=_PRIVATE,
+                headers=_CONTROL_HEADERS,
             )
         if not plan.has_body:
             return Response(status_code=plan.status_code, headers=plan.headers)
@@ -763,7 +767,7 @@ class ContentDelivery:
             return JSONResponse(
                 resolution.model_dump(mode="json"),
                 media_type="application/vnd.lumora.delivery+json",
-                headers=_PRIVATE,
+                headers=_CONTROL_HEADERS,
             )
         if not plan.has_body:
             return Response(status_code=plan.status_code, headers=plan.headers)
@@ -967,7 +971,10 @@ class ContentDelivery:
         return JSONResponse(
             resolution.model_dump(mode="json"),
             media_type="application/vnd.lumora.chapter-delivery+json",
-            headers={**_PRIVATE, "Vary": "Authorization, X-Lumora-Accept-Delivery"},
+            headers={
+                **_CONTROL_HEADERS,
+                "Vary": "Authorization, X-Lumora-Accept-Delivery",
+            },
         )
 
     async def chapter_server_response(
