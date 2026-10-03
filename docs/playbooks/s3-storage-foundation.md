@@ -226,8 +226,11 @@ existing product files, assign library access or expose a new public object API.
 
 The [approved Phase 5 contract](../plans/2026-09-27-s3-product-storage-implementation.md#approved-change-offline-verifiable-delivery-tickets)
 uses locally verified, short-lived Ed25519 tickets. The Worker does not call the
-backend for permission or EPUB context; a Tunnel is not required. Keep production
-on server mode until this replacement's backend/Worker/client and live gates pass.
+backend for permission or EPUB context; a Tunnel is not required. Production
+v0.6.36 uses this ticket path with Tencent COS; see the original plan's
+[production checkpoint](../plans/2026-09-27-s3-product-storage-implementation.md#production-ticket-delivery-checkpoint--2026-10-03)
+for passed browser/Electron/cloud checks and remaining native PDF lifecycle work.
+New deployments still default to server and require their own qualification.
 
 `content/core/content_delivery.py` owns current account/epoch, Library Entry,
 publication and exact resource admission. SQL closes before provider/CPU work.
@@ -361,9 +364,9 @@ and disabled credential-bearing telemetry. It never purchases a plan, takes over
 unknown DNS/Workers or silently retries an ambiguous deployment.
 
 Doctor establishes **configuration verification only**, not authenticated bytes,
-cloud cache behavior or native acceptance. Keep server mode until independent
-Python/Worker signature vectors, SQL issuance/fallback gates, package suites and
-live MISS/HIT/HEAD/Range/expiry/renewal/cancellation checks pass. Local cache doubles
+cloud cache behavior or native acceptance. Before enabling a new deployment,
+qualify independent Python/Worker signature vectors, SQL issuance/fallback gates,
+package suites and live MISS/HIT/HEAD/Range/expiry/renewal/cancellation behavior. Local cache doubles
 and source dry builds are not Cloudflare qualification. Storage migration is
 already complete and must not be replayed to deploy this transport change.
 

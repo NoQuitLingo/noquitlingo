@@ -21,8 +21,9 @@ Implement coherent slices with tests alongside completed behavior, not a rigid t
 ### Production storage checkpoint — 2026-10-02
 
 The authorized storage cutover is applied on Release **v0.6.32**, Runtime
-**2.1.9**, Alembic **5fb8c1d3a6e7**. Tencent COS stores the managed content;
-`CONTENT_DELIVERY_BACKEND=server` remains selected. Maintenance is off.
+**2.1.9**, Alembic **5fb8c1d3a6e7**. Tencent COS stores the managed content.
+The cutover initially selected server delivery; the later transport rollout is
+recorded below. This migration is complete and must not be replayed.
 
 - Migrated 269 books/private Library Entries and one avatar, with 3,177 verified
   managed objects (5,164,082,651 bytes) in the main move. Audio stays server-served.
@@ -47,14 +48,63 @@ The authorized storage cutover is applied on Release **v0.6.32**, Runtime
   records remain explicitly unactivated; their originals/history were not
   discarded or silently declared migrated/readable.
 
-**Cloudflare is not enabled.** A live disposable Worker proved exact signed COS
-GET/Range/HEAD transport. The preceding authority callback was blocked by hostname
-TLS resets and the Worker platform's IP-fetch refusal, while browser IP TLS works.
-The approved Phase 5 change replaces that callback with locally verified tickets;
-a Tunnel is no longer a prerequisite. The product Worker has not been deployed.
-Complete ticket, live cache, expiry/renewal, fallback and native/Electron acceptance
-separately. Server delivery and this completed storage move do not depend on that
-optional rollout.
+### Production ticket delivery checkpoint — 2026-10-03
+
+**Release v0.6.36 is live with `CONTENT_DELIVERY_BACKEND=edge`.** Runtime remains
+**2.1.9**, Alembic remains **5fb8c1d3a6e7**, maintenance is off, and the existing
+PostgreSQL image is unchanged. Worker commit **84406b7** locally verifies Ed25519
+tickets and reads exact Tencent COS objects. **There is no Tunnel, backend
+permission/context callback, HMAC compatibility path, or Worker service secret.**
+The application continues to use its working IP-based HTTPS backend.
+
+- The backend checks current permission when issuing/renewing tickets; the Worker
+  verifies signature, scope and expiry on every request, including cache hits.
+  Previously issued tickets can remain valid for at most **300 seconds** after
+  withdrawal, account revocation or disabling edge. Emergency revocation retires
+  the verification key/deployment. Audio remains server-delivered; PDF blocks
+  remain disabled.
+- Two real-runtime defects were fixed before this successful enablement: cold
+  Settings validation importing database models, and middleware gzip making a
+  ticket envelope's wire `Content-Length` differ from Fetch-decoded bytes.
+  Configuration validation is now model-free; finite control JSON is identity-
+  encoded without relaxing client bounds or ordinary content compression.
+- The final backend fast gate at **6ec2e2c61** passed **11,037** tests with
+  **2,313** explicitly classified environment/opt-in skips and no failures.
+  Separate ticket integration passed **402** cases, including **200 real
+  PostgreSQL** cases. The complete frontend fast gate passed **17/17** tasks;
+  the sibling gate passed **250 operator + 1,140 Worker** tests, typecheck and
+  both dry builds. These counts are scoped evidence, not native acceptance.
+- A disposable live Cloudflare/COS probe passed exact image/PDF/chapter reads,
+  independent chapter parity, real cache MISS/HIT and expired/tampered-ticket
+  denial, with all four test objects and its Worker removed.
+- Actual production Chromium loaded **12/12 visible shelf covers**, then checked
+  cover/EPUB/PDF Range/Comic edge-to-server parity, HEAD, conditionals and anonymous
+  denial: **28 edge requests**, including real MISS/HIT, with no page errors,
+  leaked credentials, capability URLs or unexpected mutations.
+- Real sandboxed Electron, using a private profile and an already permitted
+  loopback origin, loaded **12/12 covers** and verified cross-origin Comic bytes
+  against the authenticated server: **13 successful edge requests/cache hits**.
+  No user profile, production CORS configuration or renderer security was changed.
+  Earlier desktop attempts used a disallowed origin and seeded credentials after
+  application bootstrap; their failed receipts are retained, not product fixes.
+- Native diagnosis reproduced the PDF error on settled opens and explicit retry,
+  not only rapid Back/reopen. The hosted WebView returned valid HEAD metadata with
+  a non-null Fetch stream; the client incorrectly rejected the stream object before
+  any document GET. The correction cancels that unused stream without reading it,
+  preserves metadata checks and drains cleanup before releasing the request queue.
+  Four new regressions, the complete 17-task client gate and the real PDF-worker
+  build contract passed. Deployment and real native canvas/reopen verification
+  remain open; the restored page label alone was not proof of rendering.
+- A separate Electron PDF-open attempt returned backend 503 for ticket issuance
+  and page thumbnails. Its cause is not established. It does not invalidate the
+  successful shelf/Comic checks or justify increasing storage limits blindly.
+  Native/Electron stream-terminal qualification remains open.
+
+The transport rollout did not repeat file migration, rewrite learning rows or
+upload dictionaries. The original plan owns this change; no second plan is needed.
+Private live receipts are under `offline-ticket-release-20261003-05`,
+`offline-ticket-product-browser-20261003-03` and
+`offline-ticket-product-desktop-20261003-04`; failed attempts remain retained.
 
 Private operator evidence and recovery inputs remain outside Git. The main
 cutover is recorded under `production-offline-copy-20261002-01`; the cover
@@ -68,15 +118,15 @@ Read the completed-slice notes and the production checkpoint above before treati
 older umbrella checkboxes as missing code. Local/package tests are not substitutes
 for the remaining device, failure-lifecycle and optional edge acceptance:
 
-| Area                     | Implemented milestones                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                            |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                    | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
-| Optional delivery        | Image/chapter authority and private caches; uncached PDF streaming authority/Worker/consumer; shared/Web/Mobile transport and maintained operator setup                           | Live CF/B2/control-plane/cache/rollback/cancellation and native/Electron qualification. PDF blocks and all audio edge delivery remain out of this checkpoint.                                              |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation   | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                               |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
-| Clients                  | Shared upload/removal and account-fenced chapter/image/PDF delivery; full client/package/build gates                                                                              | Real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement and live PDF stream termination.                                     |
-| Migration/release        | Rehearsed production S3 cutover, preserved account/learning state, retained originals and repaired cover variants; see production checkpoint                                      | Remaining cross-client lifecycle and optional Cloudflare rollout; original reclamation remains separately scoped.                                                                                          |
+| Area                     | Implemented milestones                                                                                                                                                                | Remaining implementation and acceptance                                                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                            |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                        | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
+| Optional delivery        | Offline Ed25519 ticket issuance/verification, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, browser and Electron reads qualified | Remaining native lifecycle/cancellation and broader provider/load qualification. PDF blocks and all audio edge delivery remain out of this checkpoint.                                                     |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation       | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                               |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds     | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
+| Clients                  | Shared upload/removal and account-fenced chapter/image/PDF delivery; full client/package/build gates                                                                                  | Real Mobile/Electron/Local-Only and cross-client state/download/media behavior, including native cookie/referrer/redirect enforcement and live PDF stream termination.                                     |
+| Migration/release        | Rehearsed production S3 cutover and v0.6.36 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints              | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                               |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
@@ -124,7 +174,7 @@ The proposed persistence/interface names below are design seams, not claims that
 | Scheduled work                                    | `app/services/content/index/{content_index_service,content_index_coordinator}.py`, `app/services/content/reading/epub_access_backfill.py`, `app/app_factory.py`                       |
 | Shared upload experience / API contract           | `app/models/content/content_upload_schemas.py`, `packages/api`, `packages/shared/src/utils/contentUploadQueue.ts`                                                                     |
 | Web/Desktop and Mobile                            | `apps/web/src/features/content-upload/`, `apps/mobile/src/features/content-upload/`, media/cache/avatar/library owners                                                                |
-| Optional delivery authority and descriptors       | New narrow backend service over existing domain admission/publication owners; thin service-authenticated router and Pydantic descriptor schemas, never Worker-owned permissions       |
+| Optional ticket issuance and descriptors          | Backend domain admission/publication owners and account-authenticated routes; Pydantic descriptors and Ed25519 signing, never Worker-owned permission state                           |
 | CF gateway, projection and internal caches        | Isolated sibling `../lumoralingo-content-delivery/` (separate Git repository) with pinned Wrangler/configuration and deterministic parity/transport tests; not the ignored harness    |
 | Backend-selected client delivery and fallback     | `packages/api`, shared domain resource owners, Web `apps/web/src/utils/mediaUrl.ts`, and admitted native/Desktop adapters; one bounded delivery owner, not a second global API client |
 | Operations                                        | Existing rebuild/adoption tools, explicit managed-content import/migration, optional Worker deployment/rollback, and Self-host/Desktop recovery boundaries                            |
@@ -580,8 +630,9 @@ pending. Audio remains server-delivered in V1.
 
 User-approved replacement for synchronous Worker-to-backend permission checks.
 This supersedes the live-authority requirement in the original S3 delivery plan.
-Production remains on authenticated server delivery until the replacement is
-qualified. No Tunnel is required by this design.
+The replacement is deployed; see the production ticket checkpoint for passed
+checks and remaining native lifecycle work. Authenticated server delivery remains
+the independent baseline. No Tunnel is required by this design.
 
 ##### Decision
 
@@ -631,8 +682,9 @@ Resolution envelopes retain `version: 1` and `X-Lumora-Delivery-Capability`;
 the only supported edge opt-in is `X-Lumora-Accept-Delivery: v2`. The preceding
 `v1` opt-in is rejected; absent opt-in keeps ordinary server bytes. No installed-
 client compatibility layer is needed. The opaque capability is compact JWS,
-maximum 32 KiB ASCII. Control JSON responses are bounded at 64 KiB. Credentials
-never enter URLs or persistent client caches. Header: exactly `alg: EdDSA`, `typ: lumora-delivery+jwt`, and `kid` (first
+maximum 32 KiB ASCII. Control JSON responses are bounded at 64 KiB and use
+`Content-Encoding: identity` so Fetch-decoded bytes match their exact declared
+length. Credentials never enter URLs or persistent client caches. Header: exactly `alg: EdDSA`, `typ: lumora-delivery+jwt`, and `kid` (first
 16 lowercase hex characters of SHA-256 of the raw public key).
 
 Tickets are signed, not encrypted. Exact, short-lived S3 read URLs inside the
@@ -926,20 +978,22 @@ retained. These automated gates do not establish actual browser/native cookie an
 redirect enforcement, live cloud or cross-client behavior; those acceptance tasks
 remain open.
 
-- [ ] Define the versioned authority/read-descriptor and immutable projection-context schemas in backend-owned models. Resolve live permission, exact publication, resource/variant and bounds in short DB phases. Keep large immutable TOC/context outside each permission response and personal state outside all shared projections. Reject missing/mismatched format or representation versions safely.
-- [ ] Add service-authenticated authority/context routes over domain services, not router-to-router orchestration. Issue resource/revision/account-bound live delivery capabilities through the admitted application runtime; verify their scope and current permission on each content request. Separate capability renewal from access checks. Provider credentials, locations and signed S3 reads stay out of public DTOs/logs. Only a deliberately requested live application capability may appear in its public response; logs must redact that capability too.
-- [ ] Add independently validated deployment settings and one backend delivery resolver: `CONTENT_STORAGE_BACKEND=local|s3`, `CONTENT_DELIVERY_BACKEND=server|edge` (CF in V1), `CONTENT_DELIVERY_CLOUDFLARE_URL` and securely injected `CONTENT_DELIVERY_SERVICE_SECRET`. Defaults are local/server; validate trusted edge/service/provider origins and rotated service secrets only when needed. CF disabled requires no CF configuration. Publish only provider-neutral URLs/capabilities, not a client CF flag or provider picker. Route local/unqualified receipts and all managed audio to the server; start edge provider qualification with B2. Do not infer eligibility from extension or silently change a receipt's location.
-- [x] Provide one maintained setup/deploy entrypoint using pinned Wrangler, plus a redacted preflight/doctor. Validate the explicit account, hostname and reachable HTTPS authority, configure matching Worker vars/secrets without manual source edits, and support workers.dev without mandatory custom DNS. Accept secrets through protected inputs, never command-line values or logs; output only safe backend-setting guidance. Keep setup outside ordinary Self-host/sidecar startup and prohibit automatic paid upgrades or unrelated-resource changes.
-- [ ] Prove enable/disable after one-time setup needs only the normal backend configuration reload/recreate, not per-item changes, re-uploads, a content migration, Worker source edits or new client binaries. Retire previously issued routes through bounded provider-neutral renewal/fallback; an operator can return to server delivery even while CF is unavailable. Validate configuration without making a remote CF call an ordinary server-startup dependency.
-- [ ] Create the isolated Worker package with pinned tooling/configuration and local deterministic tests. Implement an explicitly uncached public gateway and non-public internal cache entrypoints; authenticate before GET/HEAD/conditional handling, including hits. Reject unknown descriptor fields/variants, disallowed destinations and unexpected redirects. Raw signed provider Range fetches use `cache: "no-store"` and exact receipt/range/length checks.
-- [x] Implement bounded packed-member decode and pure chapter projection with Python/JS parity goldens: complete chapter core, sentence/block anchors, alias/representation variants and oversized-unit routing. Cache completed successful content-only responses. Obtain revision-bound shared context separately on a miss; do not port the full EPUB parser/provider into the Worker.
-- [ ] Implement qualified EPUB/CBZ/image-page EPUB member reads and standalone prepared-image delivery with complete decodable images, existing integrity/output bounds and variant identity. Cache completed images; unsupported-but-valid import forms use the server or prepared-object representation rather than disappear. RAR/CBR extraction remains at import, not the edge.
+#### Current implementation checklist
+
+- [x] Define strict backend-owned versioned delivery plans and immutable chapter context. Resolve current permission/publication in short SQL phases; bound and compress context inside chapter tickets, with personal state excluded. Valid oversized optional profiles retain server delivery.
+- [x] Issue and renew account/resource/revision-bound Ed25519 tickets through ordinary authenticated routes. Verify signature, scope and expiry locally for every edge request; remove service-authenticated authority/context callbacks and HMAC compatibility. Keep tickets and embedded exact presigned read grants out of logs, URLs and persistent client state.
+- [x] Validate independent storage/delivery settings, canonical edge audience, deployment and public keys without network or database-model imports at startup. Defaults remain local/server. Route local/unqualified receipts and all audio to the server; admit only exact qualified B2/COS locations, never inferred or rewritten receipts.
+- [x] Maintain the pinned setup/deploy and redacted doctor entrypoint. Validate account, route/audience, public verification keys and deployed version/configuration. Support workers.dev without mandatory custom DNS. Consume the protected CF API token without command-line/log disclosure; no backend probe/service secret, automatic purchase or unrelated-resource takeover.
+- [x] Enable/disable through normal backend configuration recreation without file migration, re-upload or client rebuild. Server-mode rollback stops new tickets; existing grants expire within 300 seconds. Key/deployment retirement is the separate emergency-revocation boundary. Successful recreation and earlier rollback receipts are retained.
+- [x] Implement the isolated Worker package, uncached public gateway and non-public internal cache entrypoints. Verify tickets before GET/HEAD/conditionals/cache access. Reject unknown plans, destinations and redirects; exact provider reads use `cache: "no-store"` with receipt/range/length checks.
+- [x] Implement bounded packed-member decode and pure chapter projection with Python/JS parity goldens: complete chapter core, sentence/block anchors, alias/representation variants and oversized-unit routing. Cache completed successful content-only responses. Decode the revision-bound context embedded in the verified ticket on a miss; do not fetch it from the backend or port the full EPUB parser/provider into the Worker.
+- [x] Implement qualified EPUB/CBZ/image-page EPUB member reads and standalone prepared-image delivery with complete decodable images, existing integrity/output bounds and variant identity. Cache completed images; unsupported-but-valid import forms use the server or prepared-object representation rather than disappear. RAR/CBR extraction remains at import, not the edge.
 - [x] Implement correct PDF HEAD/Range/whole-response streaming with intrinsic known lengths where required (`FixedLengthStream` or an equivalently verified runtime contract), validators, single/suffix/open-ended/invalid ranges, `If-Range`/conditional semantics, bounded backpressure and final cleanup. No compulsory PDF disk copy, body fetch for HEAD, per-range SHA scheme or whole-file edge fill. Preserve backend-attested loading policy through metadata; streams do not generate it. Local implementation gates pass; real transport/runtime acceptance remains unchecked below.
-- [ ] Cache immutable content internally with configurable 24-hour freshness and deployment/revision/resource/representation keys, not credentials/signatures. Browser output is private/no-store. Start with built-in request collapsing, no cached authority or distributed lock; expiry/eviction remains a normal miss. Couple read-ahead to the same bounded foreground-navigation intent as the server, not edge hit order or an independent prefetch loop.
-- [ ] Define stable error categories for bounded client fallback before wiring clients: eligible transport/edge-capacity failure versus denial/withdrawal, expired capability, invalid range, invalid/integrity-failed content and cancellation. Only the approved categories may request a fresh server read; no raw provider messages or recursive automatic retry.
+- [x] Cache complete immutable content internally by deployment/revision/resource/representation, never credentials/signatures. Public output stays private/no-store; real MISS/HIT is verified. No cached permission, distributed lock or edge-driven prefetch loop is introduced. Forward-navigation read-ahead remains under the existing foreground owner.
+- [x] Define bounded recovery categories: eligible transport/capacity failure versus expired ticket, denial, invalid range, integrity/response errors and cancellation. Only approved failures allow a fresh, independently authenticated server read; no raw provider messages, byte splicing or recursive retry.
 - [ ] Qualify real PDF.js/native stream lifecycle before enabling CF PDF. Retain the existing unexplained post-payload terminal-event findings as open acceptance work. Separately observe upstream bytes/EOF, writer progress, downstream cancellation and client receipt; neither one `complete` boolean nor a nonblank canvas is sufficient. Tests must reject truncation, incorrect ranges/validators and mixed revisions without misclassifying an explained intentional HEAD cancellation.
 
-**Focused evidence:** real backend permissions and hot-cache revocation; service/capability/endpoint isolation; changed revision/representation; unavailable authority fails closed; cache expiry/eviction and canceled shared fills; exact Python/JS projection parity; image-member bounds; PDF range/conditional byte parity and known length; streams and owned work released on cancellation. Use committed synthetic fixtures, then separately authorized B2/CF checks. CF audio/native playback caching is not part of this phase.
+**Focused evidence:** current backend issuance/renewal permission and local signature/expiry checks on hot-cache requests; ticket/origin isolation; changed revision/representation; unknown or retired keys fail closed; bounded revocation lag rather than a synchronous authority callback; cache expiry/eviction and canceled shared fills; exact Python/JS projection parity; image-member bounds; PDF range/conditional byte parity and known length; streams and owned work released on cancellation. Use committed synthetic fixtures, then separately authorized B2/CF checks. CF audio/native playback caching is not part of this phase.
 
 #### Optional PDF block gate — keep off until independently qualified
 
@@ -1282,7 +1336,7 @@ remains separate from these focused gates.
 - [x] Align existing Web/Mobile content-only prefetch with the selected forward-navigation-only policy, rather than add independent eager client/server chains. Distinguish actual foreground next-chapter navigation from first opens, resumes, backward/non-consecutive jumps, and speculative requests. Carry that intent through the existing reading/prefetch flow; do not infer it from global cache state or GET ordering across users. Intent is a hint, never authorization or permission to exceed backend limits. Share in-flight reads and never recursively expand the window from a prefetch. Retire speculation on focus/account/revision changes and cancellation without disrupting another foreground consumer. Preserve zero learning/progress mutations from speculative work. Qualify the initial three-member/128 KiB candidate and final memory/concurrency budgets on the actual client/backend path.
 - [ ] Update shared view-model logic, localization catalogs, and actual production Storybook presentations for newly changed flows. Do not add a second per-platform upload business implementation.
 
-**Focused evidence:** two real accounts, imports/removal/reimport on each client, Comic first page/OCR, EPUB text/images, PDF Range reads, audiobook long/background playback, protected avatars and review clips, offline retained downloads, and account A -> B -> A retirement. Repeat eligible reads with CF on/off, cold/warm edge state, forced retryable edge failure and hot-cache revocation. Confirm managed audio never contacts CF, denied/cancelled requests never fallback, and unsupported units do not become unreadable. Test the actual renderer/native/Electron boundaries, not only API mocks.
+**Focused evidence:** two real accounts, imports/removal/reimport on each client, Comic first page/OCR, EPUB text/images, PDF Range reads, audiobook long/background playback, protected avatars and review clips, offline retained downloads, and account A -> B -> A retirement. Repeat eligible reads with CF on/off, cold/warm edge state, forced retryable edge failure, denied renewal, hot-cache ticket expiry and emergency key retirement. Confirm managed audio never contacts CF, denied/cancelled requests never fallback, and unsupported units do not become unreadable. Test the actual renderer/native/Electron boundaries, not only API mocks.
 
 ### Phase 9 — Migration tooling and release qualification
 
@@ -1617,27 +1671,27 @@ native-client or current-production-backup acceptance follows from these gates.
 - [ ] Rehearse the full migration interval and data move against a current restored production backup and an isolated copy of required files. Compare user-visible invariants and run cross-client reads/writes before any live change.
 - [ ] Update relevant existing playbooks when behavior is implemented: S3 foundation scope, content upload/library/EPUB/Comic/Audiobook contracts, environment variables, backup/recovery, and test commands. Do not document proposed behavior as already shipped.
 - [ ] If Self-host installed environment/Compose/backup behavior changes, bump the immutable Runtime version and run its focused runtime gates. Qualify the frozen Desktop sidecar and local schema, not only Python source tests.
-- [ ] Document and test a short operator quickstart using the maintained setup/preflight, backend settings and normal configuration reload. Include secure service-secret rotation, authorized content/revocation smoke, exact owned-resource cleanup and the one-switch `CONTENT_DELIVERY_BACKEND=server` rollback. Installed Self-host uses App recreation; `docker restart` does not apply edited env values. Ordinary local/S3 server installs must not require Wrangler, CF secrets or DNS setup. Confirm CF plan/media terms and B2 egress eligibility before separately authorized deployment; no automatic purchase, DNS change or Quick Tunnel in production. Add no CF-specific user UI.
+- [ ] Document and test a short operator quickstart using the maintained setup/preflight, backend settings and normal configuration reload. Include Ed25519 public-key/deployment rotation, authorized content/expiry smoke, the maximum 300-second revocation lag, exact owned-resource cleanup and the one-switch `CONTENT_DELIVERY_BACKEND=server` rollback. Installed Self-host uses App recreation; `docker restart` does not apply edited env values. Ordinary local/S3 server installs must not require Wrangler, CF secrets or DNS setup. Confirm CF plan/media terms and B2 egress eligibility before separately authorized deployment; no automatic purchase, DNS change or Quick Tunnel in production. Add no CF-specific user UI.
 - [ ] Rehearse CF disable/rollback independently from storage cutover: the same publications remain readable through the server without relocation or a parser rebuild. Keep the CF PDF block option off unless its extra gate passes. Do not gate all storage/server-only delivery on deferred CF audio experiments.
 - [ ] Run the complete gates below. Record failures and fix them; do not skip/quarantine affected tests or substitute a provider probe for product verification.
 
 ## 4. Required acceptance matrix
 
-| Axis       | Cases                                                                                                                                                                          |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Backend    | Local filesystem; S3-compatible adapter; changing default with existing references; mismatched bucket/endpoint fails explicitly                                                |
-| Provider   | Deterministic fake; opt-in Tencent COS and Backblaze storage; exact B2/COS edge profiles require separate live Cloudflare qualification; other providers stay server-delivered |
-| Delivery   | Local/server, S3/server, eligible S3/CF; mixed local references; CF disabled with no CF config; oversized/unsupported server path; audio remains server-only                   |
-| Enablement | Scripted setup/preflight; backend-only enable/disable without rebuild/re-upload/migration; missing/invalid config; authority outage; already-open readers; secret rotation     |
-| Edge       | Per-request authority, cache hit/miss/expiry/eviction, revision/variant isolation, concurrent fills, hot-cache revocation, authority outage, bounded server fallback           |
-| PDF gate   | Known-length HEAD/Range/conditional responses, actual native cold/resume/reopen, stream terminal accounting; blocks off by default; cold/abort/memory bounds if enabled        |
-| Domain     | Reading source formats and converted artifacts; Comic formats/pages/OCR; audiobook packages/audio/subtitles; avatars; review clips; generated images                           |
-| Access     | Anonymous, owner, other account, identical-byte second owner, removed owner, stale token/alias, collections/count/search/Continue/direct asset                                 |
-| State      | Cold start; empty caches; duplicate upload; partial publication; crash/restart; S3 outage; cancellation; disk exhaustion; removal/reimport; last-reference collection          |
-| Revision   | Old active artifact preserved; source mismatch; parser upgrade; failed reference migration; optional cache loss; missing required member map/object                            |
-| Database   | Production-like PostgreSQL races/JSON constraints; Desktop SQLite migration ledger, writer boundaries, failure/reopen/idempotence                                              |
-| Client     | Web, Desktop remote and Local-Only, Mobile; native background Range requests and explicit offline downloads                                                                    |
-| Migration  | Non-empty old upload/claim/transcript/image fixtures plus the actual restored production library shape, including another account's retained learning                          |
+| Axis       | Cases                                                                                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Backend    | Local filesystem; S3-compatible adapter; changing default with existing references; mismatched bucket/endpoint fails explicitly                                                            |
+| Provider   | Deterministic fake; opt-in Tencent COS and Backblaze storage; exact B2/COS edge profiles require separate live Cloudflare qualification; other providers stay server-delivered             |
+| Delivery   | Local/server, S3/server, eligible S3/CF; mixed local references; CF disabled with no CF config; oversized/unsupported server path; audio remains server-only                               |
+| Enablement | Scripted setup/preflight; backend-only enable/disable without rebuild/re-upload/migration; missing/invalid config; issuance outage; already-open readers; verification-key rotation        |
+| Edge       | Local ticket verification on every request, cache hit/miss/expiry/eviction, revision isolation, concurrent fills, hot-cache expiry/key retirement, denied renewal, bounded server fallback |
+| PDF gate   | Known-length HEAD/Range/conditional responses, actual native cold/resume/reopen, stream terminal accounting; blocks off by default; cold/abort/memory bounds if enabled                    |
+| Domain     | Reading source formats and converted artifacts; Comic formats/pages/OCR; audiobook packages/audio/subtitles; avatars; review clips; generated images                                       |
+| Access     | Anonymous, owner, other account, identical-byte second owner, removed owner, stale token/alias, collections/count/search/Continue/direct asset                                             |
+| State      | Cold start; empty caches; duplicate upload; partial publication; crash/restart; S3 outage; cancellation; disk exhaustion; removal/reimport; last-reference collection                      |
+| Revision   | Old active artifact preserved; source mismatch; parser upgrade; failed reference migration; optional cache loss; missing required member map/object                                        |
+| Database   | Production-like PostgreSQL races/JSON constraints; Desktop SQLite migration ledger, writer boundaries, failure/reopen/idempotence                                                          |
+| Client     | Web, Desktop remote and Local-Only, Mobile; native background Range requests and explicit offline downloads                                                                                |
+| Migration  | Non-empty old upload/claim/transcript/image fixtures plus the actual restored production library shape, including another account's retained learning                                      |
 
 Key negative assertions:
 
@@ -1649,8 +1703,8 @@ Key negative assertions:
 - Ordinary PDF/audio byte streaming and HEAD do not allocate or materialize a whole media file. PDF text/raster jobs remain separately measured and admitted; this assertion does not hide their local-file needs.
 - Cross-account reuse reveals no private uploader/history metadata and never grants hash-only access.
 - No delete or cleanup path can remove bytes still needed by another entry/domain/publication.
-- No public response, log, client cache, or diagnostic serializes provider secrets, signed S3 URLs, raw provider errors, or filesystem/object locations. Live application delivery capabilities are credentials and never persistent resource identity.
-- No private content/HEAD metadata/304 is served by the Worker before current authorization; hot cache cannot survive a denial as an access grant. There is no public internal-cache route, cached permission response or CF permission database.
+- No public ordinary DTO, log, persistent client cache or diagnostic exposes provider signing secrets, signed S3 URLs, raw provider errors or filesystem/object locations. The explicit signed ticket contains a bounded exact S3 bearer grant; it is not encrypted and must stay in the opaque header-only transport, never persistent resource identity.
+- No private content/HEAD metadata/304 is served before local ticket verification, including hot-cache hits. Current access is checked at backend issuance/renewal, not through an edge callback; previously issued tickets have the documented bounded revocation lag. There is no public internal-cache route, cached permission response or CF permission database.
 - Audio and unqualified/local references do not reach CF. CF failure cannot publish local fallback storage, bypass denial, mix revisions, recursively retry or trigger full-book warming.
 - No claim of production PDF transport acceptance follows solely from a canvas or exact byte count while unexplained lifecycle failures remain; block concurrency alone is not a cancellation-byte budget.
 
@@ -1717,8 +1771,8 @@ The owner authorized the book/content S3 migration after rehearsal, excluding di
 
 - [ ] No product file domain in scope still assumes a permanent source under a scanned library folder.
 - [ ] Local and S3 implementations pass the same domain/privacy/publication contracts, including audio. Concurrent/repeated upload completion and crash reconciliation cannot duplicate logical publication.
-- [ ] CF is optional, defaults off, and serves only qualified book/image/comic/PDF representations through real per-request backend authorization. The independently authorized server path works with CF absent/disabled/unavailable; denial never becomes fallback. Audio does not use CF.
-- [ ] Worker deployment, protocol/schema versioning, CORS, capability/origin isolation, secret rotation, cache limits and matching package gates are owned and documented. Internal shared content contains no personal overlays.
+- [ ] CF is optional, defaults off, and serves only qualified book/image/comic/PDF representations through backend-authorized issuance/renewal and local per-request signature/scope/expiry verification, with at most 300 seconds of revocation lag. The independently authorized server path works with CF absent/disabled/unavailable; denial never becomes fallback. Audio does not use CF.
+- [ ] Worker deployment, protocol/schema versioning, CORS, capability/origin isolation, verification-key rotation, cache limits and matching package gates are owned and documented. Internal shared content contains no personal overlays.
 - [ ] No CF-specific product UI/settings or public provider-selection flag exists. The maintained setup/preflight and backend configuration are enough to enable CF; one setting and normal reload disable it. No client rebuild, source edit, re-upload or content migration is needed. Old routes retire safely and server rollback works during a CF outage; disabled startup has no CF dependency.
 - [ ] Real PDF streaming/client completion is qualified before enabling CF PDF. Its block optimization remains disabled unless cold-fill/early-exit costs, memory/cancellation bounds and conditional/terminal semantics pass the extra gate; deferred audio-edge work is not reported as implemented.
 - [ ] Global byte sharing cannot become shared private-library visibility or coupled deletion.
@@ -1726,7 +1780,7 @@ The owner authorized the book/content S3 migration after rehearsal, excluding di
 - [ ] Normal scheduled work is DB-driven and targeted; parser upgrades are safe, bounded, and non-looping.
 - [ ] User uploads fail honestly without the rejected automatic-retry feature.
 - [ ] All three clients support comic intake and safe new ownership/removal/media behavior.
-- [ ] Current production data has a rehearsed, evidence-backed preservation and recovery path.
+- [x] Current production data has a rehearsed, evidence-backed preservation and recovery path.
 - [ ] Full matching gates, real cross-client journeys, and explicitly requested live provider checks pass.
 - [ ] Existing playbooks accurately distinguish implemented behavior from future scope; no new legacy ownership playbook or temporary agent-memory notes were added.
 - [ ] Deployment and reclamation remain separate, explicit operator authorizations.
