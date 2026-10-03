@@ -199,9 +199,23 @@ export async function uploadMobileLearningContentAndWait(
 }
 
 const mobileStreamingFetch: FetchImplementation = async (input, init) => {
+  const isRuntimeCurrent = authService.captureRuntimeGuard();
   const { fetch } = await import("expo/fetch");
+  if (!isRuntimeCurrent()) throw new AuthRuntimeChangedError();
   return fetch(input, init);
 };
+
+// The server may advertise a larger maximum. Native hydration is still capped
+// locally, independently of the full source size (up to 2 GiB).
+const MAX_UPLOAD_READ_BYTES = 4 * 1024 * 1024;
+
+function invalidSessionResponse(): ApiError {
+  return new ApiError(502, "The upload response was invalid.", undefined, {
+    code: "response.invalid",
+    params: Object.freeze({}),
+    retryable: true,
+  });
+}
 
 function abortError(): Error {
   const error = new Error("Request aborted");
@@ -331,31 +345,82 @@ async function uploadMobileSessionAndWait(
   assertCurrent();
   if (session.status === "receiving") {
     requireMatchingSessionKind(source, session);
-    const { file } = await requireMatchingAsset(source, session);
+    const { asset, file } = await requireMatchingAsset(source, session);
     assertCurrent();
     const sessionFile = session.files[0]!;
     let offset = sessionFile.received_size_bytes;
-    options.onPhase?.("uploading");
-    while (offset < sessionFile.size_bytes) {
-      assertCurrent();
-      const end = Math.min(
-        sessionFile.size_bytes,
-        offset + session.max_chunk_bytes,
-      );
-      const result = await contentUploadsApi.sessions.appendChunk({
-        sessionId: session.session_id,
-        fileId: sessionFile.file_id,
-        offset,
-        body: file.slice(offset, end),
-        fetchImplementation: mobileStreamingFetch,
-        signal: options.signal,
-      });
-      assertCurrent();
-      offset = result.received_size_bytes;
-      options.onProgress?.(
-        result.session_received_size_bytes,
-        result.session_total_size_bytes,
-      );
+    if (
+      !Number.isSafeInteger(session.max_chunk_bytes) ||
+      session.max_chunk_bytes <= 0 ||
+      !Number.isSafeInteger(sessionFile.size_bytes) ||
+      sessionFile.size_bytes <= 0 ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0 ||
+      offset > sessionFile.size_bytes
+    ) {
+      throw invalidSessionResponse();
+    }
+    const chunkSize = Math.min(session.max_chunk_bytes, MAX_UPLOAD_READ_BYTES);
+    let handle: import("expo-file-system").FileHandle | undefined;
+    const assertSize = () => {
+      if ((handle ? handle.size : file.size) !== sessionFile.size_bytes) {
+        throw sourceMismatch();
+      }
+    };
+    try {
+      if (!asset.file) {
+        const { FileMode } = await import("expo-file-system");
+        assertCurrent();
+        handle = (file as import("expo-file-system").File).open(
+          FileMode.ReadOnly,
+        );
+      }
+      assertSize();
+      options.onPhase?.("uploading");
+      while (offset < sessionFile.size_bytes) {
+        assertCurrent();
+        assertSize();
+        const end = Math.min(sessionFile.size_bytes, offset + chunkSize);
+        let body: Blob | Uint8Array<ArrayBuffer>;
+        if (handle) {
+          // Expo File.slice calls bytesSync() for the WHOLE source first.
+          // Read the grant through one read-only handle, not a Blob facade.
+          handle.offset = offset;
+          if (handle.offset !== offset) throw sourceMismatch();
+          body = handle.readBytes(end - offset);
+          // Android can return an allocated buffer after early EOF; the actual
+          // handle position, not just buffer length, proves all bytes were read.
+          if (body.byteLength !== end - offset || handle.offset !== end) {
+            throw sourceMismatch();
+          }
+        } else {
+          body = file.slice(offset, end);
+        }
+        assertSize();
+        assertCurrent();
+        const result = await contentUploadsApi.sessions.appendChunk({
+          sessionId: session.session_id,
+          fileId: sessionFile.file_id,
+          offset,
+          body,
+          fetchImplementation: mobileStreamingFetch,
+          signal: options.signal,
+        });
+        assertCurrent();
+        if (
+          result.file_id !== sessionFile.file_id ||
+          result.received_size_bytes !== end ||
+          result.session_received_size_bytes !== end ||
+          result.session_total_size_bytes !== sessionFile.size_bytes
+        ) {
+          throw invalidSessionResponse();
+        }
+        offset = end;
+        options.onProgress?.(offset, sessionFile.size_bytes);
+      }
+      assertSize();
+    } finally {
+      handle?.close();
     }
     assertCurrent();
     session = await contentUploadsApi.sessions.complete(session.session_id, {
