@@ -50,8 +50,9 @@ recorded below. This migration is complete and must not be replayed.
 
 ### Production ticket delivery checkpoint — 2026-10-03
 
-**Release v0.6.38 is live with `CONTENT_DELIVERY_BACKEND=edge`.** Runtime remains
-**2.1.9**, Alembic remains **5fb8c1d3a6e7**, maintenance is off, and the existing
+**Release v0.6.38 was qualified with `CONTENT_DELIVERY_BACKEND=edge`.** The
+operator subsequently selected server delivery; see the current setting below.
+Runtime remains **2.1.9**, Alembic remains **5fb8c1d3a6e7**, maintenance is off, and the existing
 PostgreSQL image is unchanged. Worker commit **84406b7** locally verifies Ed25519
 tickets and reads exact Tencent COS objects. **There is no Tunnel, backend
 permission/context callback, HMAC compatibility path, or Worker service secret.**
@@ -129,21 +130,57 @@ supplement and browser check are under `production-cover-repair-20261002-03` and
 `production-browser-server-20261002-02`, respectively. No original/provider
 reclamation was performed as part of this acceptance.
 
+### Current operator setting — 2026-10-03
+
+The owner changed `CONTENT_DELIVERY_BACKEND` to `server`. A read-only check of
+the running production App confirmed **delivery `server`, storage `s3`**. Preserve
+that choice: ongoing acceptance must not reenable edge or recreate the service
+unnecessarily. Tencent COS continues to hold the same managed publications;
+server delivery does not copy them back, rerun migration or rewrite learning
+state. Historical edge qualification above remains evidence, not the current
+routing mode. Already-issued tickets retain their bounded expiry.
+
+### Fresh S3/server lifecycle checkpoint — local candidate, 2026-10-03
+
+A fresh, disposable SQLite App with real Tencent COS passed actual Chromium
+upload → Ready → second-account identical-byte upload → browser reading progress
+→ sandboxed Electron resume → account-only removal → explicit reimport → Electron
+resume. Item, unit and artifact identities stayed stable; withdrawing one account
+immediately denied its core/progress reads without affecting the other owner.
+The saved sentence remained **7** before/after Electron Back and after reimport.
+All four test-owned COS objects were deleted after the App drained; private client
+profiles were removed. No production database/configuration, original files or
+dictionaries were changed. Both built clients and product sources were pinned.
+
+This acceptance found and fixed a client defect, not migration loss: centered
+virtual Reading restoration exposed earlier sentences and saved a layout-driven
+position when leaving the reader. Restored viewports now wait for intentional
+wheel, touch, keyboard, scrollbar or imperative navigation before saving progress;
+deliberate backward navigation remains valid. Six focused regression variants,
+the complete client gate (**17/17 tasks; 13 cached**), Web build and the maintained
+real-browser removal/reimport test passed. The corrected source is **local, not
+part of deployed v0.6.38**. Evidence: `s3-server-lifecycle-20261003-04`.
+
+This is fresh EPUB intake/lifecycle evidence for Web and remote Desktop with
+SQLite and real COS. It does not close PostgreSQL races, native upload/account
+switching/downloads/background audio, Desktop Local-Only, or crash/outage/collection
+acceptance. The separate Web/Desktop local-first Reading work is not complete.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating
 older umbrella checkboxes as missing code. Local/package tests are not substitutes
 for the remaining device, failure-lifecycle and optional edge acceptance:
 
-| Area                     | Implemented milestones                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                            |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                    | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
-| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                          |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation   | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                               |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
-| Clients                  | Shared upload/removal and account-fenced delivery; full client/package/build gates; actual Chromium/Electron reads and Android PDF cold-open/resume/reopen with exact Range EOFs  | Broader upload/remove/reimport, Local-Only, multi-account, download/audio and cross-client state journeys; native cookie/referrer/redirect enforcement and independent upstream teardown.                  |
-| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints          | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                               |
+| Area                     | Implemented milestones                                                                                                                                                                          | Remaining implementation and acceptance                                                                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                          | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                            |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                                  | Remaining individual-value/result admission alternatives, large OCR boundary and actual native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
+| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified               | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                          |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation                 | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                               |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds               | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                         |
+| Clients                  | Shared upload/removal and account-fenced delivery; client/build gates; Chromium/Electron real-COS fresh EPUB two-account removal/reimport and progress continuity; Android PDF exact Range EOFs | Remaining domains/native upload/remove/reimport, Local-Only, account switching, download/audio and state journeys; native cookie/referrer/redirect enforcement and independent upstream teardown.          |
+| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                        | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                               |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
