@@ -332,21 +332,53 @@ all 1,365 monitored source/test files, backup and helpers stayed unchanged. SQL
 clients drained; the owned container/listener were removed. No production/provider
 access, configuration change or dictionary upload occurred.
 
+### Live journal and native crash checkpoint — 2026-10-03
+
+An isolated SQLite journal and **three small synthetic Tencent COS objects**
+qualified real process exits after PUT/before receipt save, after receipt save/
+before Ready, and after provider DELETE/before SQL completion. Restart recovered
+both receipt cases under the same identities without another PUT. An ambiguous
+write explicitly marked failed stayed failed and was retired for cleanup, not
+silently retried. Typed-reference withdrawal, the 30-day grace and active reader
+leases prevented premature collection. Restart completed the interrupted exact
+receipt deletion; another sweep did nothing. Across these cases there were
+**three SDK PUT calls and four idempotent SDK DELETE calls**, with all three
+objects independently confirmed absent and no pooled SQL connection held during
+provider calls. This does not assert the SDK made no internal network retries.
+
+A separate real FFmpeg process survived its Windows workspace owner's forced
+exit. Startup recovery retained the exposed workspace while FFmpeg was alive,
+and still retained it after native death until explicit owner review. After
+confirmed native drain, exact test-owned cleanup removed the workspace/marker.
+No PID/age guessing, broad scratch/bucket sweep or new supervision framework was
+added. An initial harness attempt timed out waiting for buffered FFmpeg output
+and violated its own drain-before-release obligation; its failure receipt is
+preserved. Explicit output flushing and failure-path native drain corrected the
+harness, without repeating the already-passed S3 operations or changing product
+code.
+
+Evidence: `live-s3-crash-20261003-01` plus
+`native-scratch-crash-20261003-01/qualification-result.json`. Sources were
+unchanged; owned processes, scratch and cloud objects were cleaned up. Production
+configuration/data and dictionaries were untouched. This closes the specific live
+journal/deletion and exposed-workspace review gates in #72, not live PostgreSQL
+concurrency, Linux/macOS native crashes or hardware power-loss certification.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating
 older umbrella checkboxes as missing code. Local/package tests are not substitutes
 for the remaining device, failure-lifecycle and optional edge acceptance:
 
-| Area                     | Implemented milestones                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                         |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                 |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                                    | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
-| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                 | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                               |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation                   | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                                    |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup byte/scratch/transcript recovery and DB-targeted rebuilds                 | Native-exposed crashed-workspace review, historical migration and live crash/delete qualification.                                                                                                              |
-| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, first-source refresh, bounded audiobook ZIP intake/short playback and PDF Range EOFs | Real pause/resume, 2 GiB device memory, Local-Only, account switching during work, downloads/long audio; native transport policy and independent upstream teardown.                                             |
-| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                          | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                    |
+| Area                     | Implemented milestones                                                                                                                                                                                           | Remaining implementation and acceptance                                                                                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                           | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                 |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                                                   | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
+| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                               |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation                                  | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                                    |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                               |
+| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, first-source refresh, bounded audiobook ZIP intake/short playback and PDF Range EOFs                | Real pause/resume, 2 GiB device memory, Local-Only, account switching during work, downloads/long audio; native transport policy and independent upstream teardown.                                             |
+| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                         | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                    |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
