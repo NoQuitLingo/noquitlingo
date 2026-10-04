@@ -120,6 +120,15 @@
     "whatwg-fetch": "3.6.20"
   },
   "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-file-system"
+        ]
+      }
+    }
+  },
   "devDependencies": {
     "@babel/plugin-transform-dynamic-import": "^7.29.7",
     "@storybook/react-native": "10.4.4",

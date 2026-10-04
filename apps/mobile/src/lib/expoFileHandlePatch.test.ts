@@ -30,6 +30,15 @@ describe("Expo Android file-handle ownership patch", () => {
     expect(patch).toContain("ParcelFileDescriptor.AutoCloseOutputStream(pfd)");
   });
 
+  it("builds the patched Android module rather than its unpatched Maven artifact", () => {
+    const app = JSON.parse(
+      readFileSync(resolve(process.cwd(), "package.json"), "utf8"),
+    );
+    expect(app.expo.autolinking.android.buildFromSource).toContain(
+      "expo-file-system",
+    );
+  });
+
   it("installs streams that retain and close the descriptor owner", () => {
     const native = readFileSync(
       resolve(dirname(packagePath), nativePath),
