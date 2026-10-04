@@ -4,13 +4,14 @@ No SQL session crosses a worker/file operation. IDs and their byte ceilings are
 captured once; updates may contribute values observed by different pages, not a
 cross-page transaction snapshot. Missing/ineligible rows or oversized pages fail retryably.
 The immutable request-owned spool makes both reduction passes see identical data.
-Raw rows still require transport/JSON admission, but clicked-word normalization
-runs in small measured batches, not a whole-row expansion. The reduced private
+Oversized click arrays use bounded element frames sealed against a complete SQL
+observation before replay. Other raw rows and individual values retain admission;
+clicked-word normalization runs in small measured batches. The reduced private
 database survives into bounded mastery paging and streamed mandatory output.
 """
 
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from app.services.content.core.reader_sql_snapshot import (
     read_reader_row_inventory,
     read_reader_transport_rows,
 )
+from app.services.content.reading.epub_study_array_pages import spool_click_array_row
 from app.services.content.reading.epub_study_projection import (
     measure_study_input_working_bytes,
     prepare_study_projection,
@@ -30,6 +32,9 @@ from app.services.content.reading.managed_epub_read import recheck_managed_epub_
 from app.services.core.managed_storage import StorageError
 
 _PAGE_ROWS = 128
+# This chooses a read plan, not a supported-history or individual-value limit.
+# Choose it before raw transport AND the subsequent 32x replay reservation.
+_CLICK_ROW_BYTES = 64 * 1024
 _JSON_COLUMNS = ((0, 1), (), (3,))
 _IDENTITIES = (
     SentenceLearningRecord.id,
@@ -59,13 +64,15 @@ class StudySpoolRows:
     json_columns: tuple[int, ...]
     maximum_frame_bytes: int
     maximum_file_bytes: int
+    frame_count: int | None = None  # Logical row_count remains frozen membership.
 
     def iter_decoded(self):
         # Each iterator closes even when the domain reducer raises halfway
         # through a malformed row. No native handle survives a worker call.
         with self.path.open("rb") as stream:
             consumed = 0
-            for _ in range(self.row_count):
+            frames = self.row_count if self.frame_count is None else self.frame_count
+            for _ in range(frames):
                 encoded = stream.readline(self.maximum_frame_bytes + 1)
                 consumed += len(encoded)
                 if (
@@ -113,11 +120,43 @@ def _append_page(source, transport, selected):
 
 
 async def _spool_selection(
-    files, read, statement, identity, inventory, source, *, user_id, session_factory
+    files,
+    read,
+    statement,
+    identity,
+    inventory,
+    source,
+    *,
+    user_id,
+    session_factory,
+    split_clicks=False,
 ):
-    offset = 0
+    offset = frame_count = maximum_row = maximum_frame = 0
     while offset < len(inventory.rows):
+        row_id, size = inventory.rows[offset]
+        if split_clicks and size > _CLICK_ROW_BYTES:
+            frames, raw, encoded = await spool_click_array_row(
+                files,
+                read,
+                statement,
+                identity,
+                row_id,
+                size,
+                source,
+                user_id=user_id,
+                session_factory=session_factory,
+            )
+            frame_count += frames
+            maximum_row = max(maximum_row, raw)
+            maximum_frame = max(maximum_frame, encoded)
+            offset += 1
+            continue
         count = min(_PAGE_ROWS, len(inventory.rows) - offset)
+        if split_clicks:
+            for index, (_, size) in enumerate(inventory.rows[offset : offset + count]):
+                if size > _CLICK_ROW_BYTES:
+                    count = index
+                    break
         while True:
             selected = inventory.rows[offset : offset + count]
             records = None
@@ -161,7 +200,12 @@ async def _spool_selection(
                     discard_reader_failure_frames(exc)
                     raise
             break
+        raw = max(size for _, size in inventory.rows[offset : offset + count])
+        frame_count += count
+        maximum_row = max(maximum_row, raw)
+        maximum_frame = max(maximum_frame, 1024 + raw * _FRAME_EXPANSION)
         offset += count
+    return frame_count, maximum_row, maximum_frame
 
 
 async def _capture_spools(
@@ -210,10 +254,11 @@ async def _capture_spools(
             )
             with files.read_cache.reserve(_CONTROL_RAM):
                 await files.work.run(_create_spools, sources)
-            for statement, identity, inventory, source in zip(
-                statements, _IDENTITIES, inventories, sources, strict=True
+            sealed, maximum_row = [], 0
+            for index, (statement, identity, inventory, source) in enumerate(
+                zip(statements, _IDENTITIES, inventories, sources, strict=True)
             ):
-                await _spool_selection(
+                frame_count, raw, maximum_frame = await _spool_selection(
                     files,
                     read,
                     statement,
@@ -222,12 +267,17 @@ async def _capture_spools(
                     source,
                     user_id=user_id,
                     session_factory=session_factory,
+                    split_clicks=index == 0,
                 )
-            maximum_row = max(
-                (inventory.captured_max_row_bytes for inventory in inventories),
-                default=0,
-            )
-            return sources, maximum_row
+                maximum_row = max(maximum_row, raw)
+                sealed.append(
+                    replace(
+                        source,
+                        frame_count=frame_count,
+                        maximum_frame_bytes=maximum_frame,
+                    )
+                )
+            return tuple(sealed), maximum_row
         except BaseException as exc:
             discard_reader_failure_frames(exc)
             raise

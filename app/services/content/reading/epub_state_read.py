@@ -160,9 +160,22 @@ async def _filter_study_mastery(files, read, study, *, user_id, session_factory)
                 async with AsyncExitStack() as page:
                     async with open_async_session(session_factory) as db:
                         await recheck_managed_epub_read(db, user_id=user_id, read=read)
+                        # Plain JSON can retain escaped NUL, but PostgreSQL
+                        # TEXT cannot store or bind it. Such candidates cannot
+                        # be mastered there; retain their highlights and cursor,
+                        # excluding only the impossible TEXT lookup. SQLite can
+                        # persist NUL in TEXT and must keep its exact matching.
+                        supports_nul = db.get_bind().dialect.name != "postgresql"
                         snapshot = await read_reader_rows(
                             db,
-                            mastered_lexical_keys_statement(user_id, keys=keys),
+                            mastered_lexical_keys_statement(
+                                user_id,
+                                keys=(
+                                    key
+                                    for key in keys
+                                    if supports_nul or "\0" not in key[1]
+                                ),
+                            ),
                             read_cache=files.read_cache,
                             owners=page,
                         )
