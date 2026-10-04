@@ -1,0 +1,214 @@
+import type { ClientReadCache } from "../clientCache/clientReadCache";
+import {
+  LOCAL_DATA_LIMITS, LocalDataError, type LocalBatch, type LocalChange, type LocalCommand,
+  type LocalDataStorage, type LocalReadContext, type LocalResource, type PreparationRecipe,
+} from "./contracts";
+
+type Admission = { scope: string; epoch: number; generation: number; controller: AbortController };
+type SyncState = { status: "idle" | "running" | "deferred" | "failed"; due: number; failures: number };
+/** Scoped owner for records and preparation. Existing content/download/write
+ * owners remain separate and can register bounded recipes or delegated commands. */
+export class LocalDataRuntime {
+  private admission: Admission | null = null;
+  private epoch = 0;
+  private opening?: Promise<LocalDataStorage>;
+  private activation: Promise<void> = Promise.resolve();
+  private listeners = new Set<(change?: LocalChange) => void>();
+  private flights = new Map<string, Promise<void>>();
+  private refreshes = new Map<string, SyncState>();
+  private recipes = new Map<string, PreparationRecipe>();
+  private commands = new Map<string, LocalCommand>();
+  private preparation = new Set<string>();
+  private recipeDue = new Map<string, number>();
+  private enabled = true;
+  private timer?: ReturnType<typeof setTimeout>;
+  private unsubscribe?: () => void;
+  private cacheSubscription?: () => void;
+  private replay?: Promise<void>;
+
+  constructor(private readonly open: () => Promise<LocalDataStorage>, private readonly now = Date.now) {}
+  private async storage() {
+    if (!this.opening) this.opening = this.open().then((storage) => {
+      this.unsubscribe = storage.subscribe?.((change) => {
+        const current = this.admission;
+        if (current?.scope !== change.scope) return;
+        if (change.kind === "restriction") { this.retire(); this.emit(change); return; }
+        if (change.generation > current.generation) {
+          current.controller.abort();
+          this.admission = { ...current, epoch: ++this.epoch, generation: change.generation, controller: new AbortController() };
+          this.flights.clear(); this.refreshes.clear();
+        }
+        this.emit(change);
+      });
+      return storage;
+    }).catch((error) => { this.opening = undefined; throw error; });
+    return this.opening;
+  }
+  private emit(change?: LocalChange) { for (const listener of this.listeners) { try { listener(change); } catch { /* Isolate observers. */ } } }
+  subscribe(listener: (change?: LocalChange) => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
+  getAdmission() { return this.admission ? { scope: this.admission.scope, epoch: this.admission.epoch } : null; }
+  private retire() {
+    this.admission?.controller.abort(); this.admission = null; this.epoch++;
+    this.flights.clear(); this.refreshes.clear(); this.recipeDue.clear();
+    if (this.timer) clearTimeout(this.timer); this.timer = undefined;
+  }
+  setScope(scope: string | null) {
+    this.retire();
+    const epoch = this.epoch;
+    this.emit();
+    const previous = this.activation.catch(() => undefined);
+    this.activation = previous.then(async () => {
+      if (!scope || epoch !== this.epoch) return;
+      const storage = await this.storage();
+      if (epoch !== this.epoch) return;
+      const generation = await storage.admit(scope);
+      if (epoch !== this.epoch) return;
+      this.admission = { scope, epoch, generation, controller: new AbortController() };
+      this.emit(); this.wake();
+    });
+    void this.activation.catch(() => this.emit());
+  }
+  attach(cache: ClientReadCache) {
+    this.cacheSubscription?.();
+    this.setScope(cache.getScope());
+    this.cacheSubscription = cache.subscribe((change) => {
+      if (change.kind === "scope") this.setScope(change.scope);
+      // Cache clearing is disposable maintenance, not business-data deletion.
+      else if (change.kind === "denied" && change.scope && !change.domains) {
+        void this.restrict(change.scope).catch(() => undefined);
+      }
+    });
+  }
+  async context(): Promise<LocalReadContext> {
+    await this.activation;
+    const admission = this.admission;
+    if (!admission) throw new LocalDataError("restricted");
+    const storage = await this.storage();
+    const check = () => {
+      if (admission !== this.admission || admission.controller.signal.aborted) throw new LocalDataError("retired");
+    };
+    return {
+      scope: admission.scope, signal: admission.controller.signal,
+      query: async (query) => { check(); const result = await storage.query(admission.scope, query); check(); return result; },
+      checkpoint: async (id) => { check(); const result = await storage.checkpoint(admission.scope, id); check(); return result; },
+      commit: async (batch) => {
+        check();
+        const result = await storage.apply(admission.scope, admission.generation, batch);
+        check();
+        if (result.status === "obsolete") throw new LocalDataError("retired");
+        this.emit({ scope: admission.scope, generation: admission.generation, kind: "commit", collections: result.collections });
+        return result;
+      },
+    };
+  }
+  refreshState(id: string) { return this.refreshes.get(id)?.status ?? "idle"; }
+  synchronize<T>(resource: LocalResource<T>, force = false): Promise<void> {
+    const existing = this.flights.get(resource.id);
+    if (existing) return existing;
+    const previous = this.refreshes.get(resource.id);
+    if (!this.enabled) { this.refreshes.set(resource.id, { status: "deferred", due: 0, failures: previous?.failures ?? 0 }); this.emit(); return Promise.resolve(); }
+    if (!force && previous && previous.due > this.now()) return Promise.resolve();
+    this.refreshes.set(resource.id, { status: "running", due: 0, failures: previous?.failures ?? 0 });
+    const epoch = this.epoch;
+    let work: Promise<void>;
+    work = (async () => {
+      try {
+        const context = await this.context();
+        await resource.synchronize(context);
+        if (epoch !== this.epoch) return;
+        this.refreshes.set(resource.id, { status: "idle", due: this.now() + (resource.refreshMs ?? LOCAL_DATA_LIMITS.metadataRefreshMs), failures: 0 });
+      } catch (error) {
+        if (epoch !== this.epoch) return;
+        const failures = (previous?.failures ?? 0) + 1;
+        this.refreshes.set(resource.id, { status: "failed", due: this.now() + Math.min(300_000, 1000 * 2 ** Math.min(failures, 8)) * (0.8 + Math.random() * 0.4), failures });
+        throw error;
+      } finally {
+        if (epoch === this.epoch) this.flights.delete(resource.id);
+        this.emit();
+      }
+    })();
+    this.flights.set(resource.id, work); this.emit(); return work;
+  }
+  async write(batch: LocalBatch) {
+    const result = await (await this.context()).commit(batch);
+    if (batch.operation) void this.flush().catch(() => undefined);
+    return result;
+  }
+  registerCommand(command: LocalCommand) {
+    if (this.commands.has(command.id)) throw new LocalDataError("invalid-data");
+    this.commands.set(command.id, command);
+  }
+  registerRecipe(recipe: PreparationRecipe) {
+    if (this.recipes.has(recipe.id)) throw new LocalDataError("invalid-data");
+    this.recipes.set(recipe.id, recipe); this.wake();
+    return () => { this.recipes.delete(recipe.id); this.recipeDue.delete(recipe.id); };
+  }
+  /** Reachability belongs to the selected source. Loopback remains enabled when
+   * only internet connectivity disappears. Foreground owner supplies this flag. */
+  setAvailable(available: boolean) { this.enabled = available; if (available) this.wake(); }
+  wake() {
+    if (this.timer || !this.enabled || !this.admission) return;
+    this.timer = setTimeout(() => { this.timer = undefined; void this.prepare(); }, 250);
+  }
+  private async prepare() {
+    if (!this.enabled || !this.admission) return;
+    void this.flush().catch(() => undefined);
+    const epoch = this.epoch;
+    for (const kind of ["metadata", "asset"] as const) {
+      if (this.preparation.has(kind)) continue;
+      const recipe = [...this.recipes.values()].find((item) => item.kind === kind && (this.recipeDue.get(item.id) ?? 0) <= this.now());
+      if (!recipe) continue;
+      this.preparation.add(kind);
+      // Move selected recipe to the tail: one large collection cannot starve peers.
+      this.recipes.delete(recipe.id); this.recipes.set(recipe.id, recipe);
+      void (async () => {
+        try {
+          const more = await recipe.run(await this.context());
+          if (epoch === this.epoch) this.recipeDue.set(recipe.id, this.now() + (more ? 1000 : LOCAL_DATA_LIMITS.metadataRefreshMs));
+        } catch {
+          if (epoch === this.epoch) this.recipeDue.set(recipe.id, this.now() + 30_000 + Math.random() * 5000);
+        } finally { this.preparation.delete(kind); this.wake(); }
+      })();
+    }
+    if (this.recipes.size && !this.timer) this.timer = setTimeout(() => { this.timer = undefined; this.wake(); }, 5000);
+  }
+  flush(): Promise<void> {
+    if (this.replay) return this.replay;
+    if (!this.enabled || !this.admission) return Promise.resolve();
+    const work = (async () => {
+      const context = await this.context(), storage = await this.storage();
+      const blockedEntities = new Set<string>();
+      for (const operation of await storage.operations(context.scope, 100)) {
+        if (context.signal.aborted) return;
+        const key = `${operation.collection}\0${operation.entityId}`;
+        if (blockedEntities.has(key)) continue;
+        const command = this.commands.get(operation.command);
+        if (!command) { blockedEntities.add(key); continue; }
+        try {
+          const response = await command.execute(operation, context);
+          if (context.signal.aborted) return;
+          if (response.status === "acknowledged") {
+            await context.commit({ origin: "remote", upserts: response.records, receipt: { id: operation.id, sequence: operation.sequence } });
+          } else {
+            await storage.quarantine(context.scope, operation.id, response.status); blockedEntities.add(key);
+          }
+        } catch { blockedEntities.add(key); }
+      }
+    })().finally(() => { if (this.replay === work) this.replay = undefined; });
+    this.replay = work; return work;
+  }
+  async restrict(scope: string) {
+    if (this.admission?.scope === scope) this.retire();
+    await (await this.storage()).restrict(scope); this.emit();
+  }
+  dispose() { this.retire(); this.unsubscribe?.(); this.cacheSubscription?.(); this.listeners.clear(); }
+}
+const runtimes = new WeakMap<ClientReadCache, LocalDataRuntime>();
+let activeRuntime: LocalDataRuntime | undefined;
+export function bindLocalDataRuntime(cache: ClientReadCache, open: () => Promise<LocalDataStorage>) {
+  let runtime = runtimes.get(cache);
+  if (!runtime) { runtime = new LocalDataRuntime(open); runtimes.set(cache, runtime); runtime.attach(cache); }
+  activeRuntime = runtime;
+  return runtime;
+}
+export function getLocalDataRuntime(cache?: ClientReadCache) { return cache ? runtimes.get(cache) : activeRuntime; }

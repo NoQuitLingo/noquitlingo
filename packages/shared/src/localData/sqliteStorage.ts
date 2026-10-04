@@ -1,0 +1,175 @@
+import type { CacheSqlDatabase, CacheSqlConnection, CacheSqlValue } from "../clientCache/sqliteStorage";
+import {
+  LocalDataError, type LocalChange, type LocalCollection,
+  type LocalDataStorage, type LocalOperation, type LocalRecord,
+} from "./contracts";
+import { localBatch, localInteger, localQuery, localScope, localString } from "./validation";
+
+const APPLICATION_ID = 0x4c4c4441; // LLDA: never shares the disposable LLCH schema.
+const VERSION = 1;
+/** Match IndexedDB's UTF-16 string ordering, including non-BMP entity IDs. */
+export function localOrderKey(value: string): string {
+  let key = "";
+  for (let index = 0; index < value.length; index++) key += value.charCodeAt(index).toString(16).padStart(4, "0");
+  return key;
+}
+interface StoredRecord {
+  collection: LocalCollection; id: string; parent: string; ordering: string;
+  search: string; revision: string | null; payload: string; pending: string | null;
+}
+function decode(row: StoredRecord): LocalRecord {
+  return {
+    collection: row.collection, id: row.id, parent: row.parent, order: row.ordering,
+    search: row.search, revision: row.revision, value: JSON.parse(row.payload),
+    pendingOperation: row.pending,
+  };
+}
+async function scopeState(tx: CacheSqlConnection, scope: string) {
+  return (await tx.all<{ generation: number; sequence: number }>(
+    "SELECT generation, sequence FROM local_scopes WHERE scope = ?", [scope],
+  ))[0] ?? { generation: 0, sequence: 0 };
+}
+/** No destructive repair and no TTL. Failed/foreign/newer databases stay intact. */
+export async function createSqliteLocalDataStorage(database: CacheSqlDatabase): Promise<LocalDataStorage> {
+  await database.transaction(async (tx) => {
+    const [identity] = await tx.all<{ application_id: number }>("PRAGMA application_id");
+    const tables = await tx.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
+    if (identity.application_id !== APPLICATION_ID && (identity.application_id !== 0 || tables.length)) throw new LocalDataError("storage-unavailable");
+    const [version] = await tx.all<{ user_version: number }>("PRAGMA user_version");
+    if (version.user_version > VERSION) throw new LocalDataError("storage-unavailable");
+    await tx.run(`PRAGMA application_id = ${APPLICATION_ID}`);
+    await tx.run("CREATE TABLE IF NOT EXISTS local_scopes (scope TEXT PRIMARY KEY, generation INTEGER NOT NULL, sequence INTEGER NOT NULL)");
+    await tx.run(`CREATE TABLE IF NOT EXISTS local_records (
+      scope TEXT NOT NULL, collection TEXT NOT NULL, id TEXT NOT NULL,
+      parent TEXT NOT NULL, ordering TEXT NOT NULL, order_key TEXT NOT NULL, id_key TEXT NOT NULL,
+      search TEXT NOT NULL, revision TEXT, payload TEXT NOT NULL, pending TEXT,
+      PRIMARY KEY(scope, collection, id))`);
+    await tx.run("CREATE INDEX IF NOT EXISTS local_records_order ON local_records(scope, collection, order_key, id_key)");
+    await tx.run("CREATE INDEX IF NOT EXISTS local_records_parent ON local_records(scope, collection, parent, order_key, id_key)");
+    await tx.run("CREATE TABLE IF NOT EXISTS local_checkpoints (scope TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope, id))");
+    await tx.run(`CREATE TABLE IF NOT EXISTS local_operations (
+      scope TEXT NOT NULL, id TEXT NOT NULL, collection TEXT NOT NULL, entity_id TEXT NOT NULL,
+      sequence INTEGER NOT NULL, state TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope, id))`);
+    await tx.run("CREATE INDEX IF NOT EXISTS local_operations_pending ON local_operations(scope, state, sequence)");
+    await tx.run("CREATE INDEX IF NOT EXISTS local_operations_entity ON local_operations(scope, collection, entity_id)");
+    await tx.run(`PRAGMA user_version = ${VERSION}`);
+  });
+  const listeners = new Set<(change: LocalChange) => void>();
+  function publish(change: LocalChange) {
+    for (const listener of listeners) { try { listener(change); } catch { /* Commit is already durable. */ } }
+  }
+  const store: LocalDataStorage = {
+    async admit(input) {
+      const scope = localScope(input);
+      const generation = await database.transaction(async (tx) => {
+        await tx.run("INSERT INTO local_scopes(scope, generation, sequence) VALUES (?, 1, 0) ON CONFLICT(scope) DO UPDATE SET generation = generation + 1", [scope]);
+        return (await scopeState(tx, scope)).generation;
+      });
+      publish({ scope, generation, collections: [], kind: "admission" });
+      return generation;
+    },
+    async generation(input) { return (await scopeState(database, localScope(input))).generation; },
+    async query(input, queryInput) {
+      const scope = localScope(input), query = localQuery(queryInput);
+      if (query.ids?.length === 0) return { records: [], next: null };
+      const conditions = ["scope = ?", "collection = ?"];
+      const values: CacheSqlValue[] = [scope, query.collection];
+      if (query.parent !== undefined) { conditions.push("parent = ?"); values.push(query.parent); }
+      if (query.ids) {
+        conditions.push(`id IN (${query.ids.map(() => "?").join(",")})`);
+        values.push(...query.ids);
+      }
+      if (query.search) { conditions.push("instr(search, ?) > 0"); values.push(query.search); }
+      if (query.after) {
+        conditions.push("(order_key > ? OR (order_key = ? AND id_key > ?))");
+        values.push(localOrderKey(query.after.order), localOrderKey(query.after.order), localOrderKey(query.after.id));
+      }
+      values.push(query.limit + 1);
+      const rows = await database.all<StoredRecord>(`SELECT * FROM local_records WHERE ${conditions.join(" AND ")} ORDER BY order_key, id_key LIMIT ?`, values);
+      const records = rows.slice(0, query.limit).map(decode);
+      const last = records.at(-1);
+      return { records, next: rows.length > query.limit && last ? { order: last.order, id: last.id } : null };
+    },
+    async checkpoint(input, id) {
+      const [row] = await database.all<{ payload: string }>("SELECT payload FROM local_checkpoints WHERE scope = ? AND id = ?", [localScope(input), localString(id)]);
+      return row ? JSON.parse(row.payload) : null;
+    },
+    async apply(input, version, batchInput) {
+      const scope = localScope(input), expected = localInteger(version), batch = localBatch(batchInput);
+      const outcome = await database.transaction(async (tx) => {
+        const state = await scopeState(tx, scope);
+        if (!state.generation || state.generation !== expected) return { status: "obsolete" as const };
+        if (batch.operation) {
+          const [duplicate] = await tx.all<{ payload: string }>("SELECT payload FROM local_operations WHERE scope = ? AND id = ?", [scope, batch.operation.id]);
+          if (duplicate) {
+            const existing = JSON.parse(duplicate.payload) as LocalOperation;
+            const { sequence, state: _state, ...original } = existing;
+            if (JSON.stringify(original) !== JSON.stringify(batch.operation)) throw new LocalDataError("conflict");
+            return { status: "committed" as const, sequence, collections: [] as LocalCollection[] };
+          }
+        }
+        if (batch.receipt) {
+          await tx.run("DELETE FROM local_operations WHERE scope = ? AND id = ? AND sequence = ?", [scope, batch.receipt.id, batch.receipt.sequence]);
+          await tx.run("UPDATE local_records SET pending = NULL WHERE scope = ? AND pending = ? AND NOT EXISTS (SELECT 1 FROM local_operations WHERE scope = ? AND id = ?)", [scope, batch.receipt.id, scope, batch.receipt.id]);
+        }
+        const sequence = state.sequence + 1;
+        const collections = new Set<LocalCollection>();
+        const protectedEntity = async (collection: LocalCollection, id: string) => batch.origin === "remote" && (await tx.all("SELECT id FROM local_operations WHERE scope = ? AND collection = ? AND entity_id = ? LIMIT 1", [scope, collection, id])).length > 0;
+        for (const row of batch.upserts ?? []) {
+          if (await protectedEntity(row.collection, row.id)) continue;
+          const pending = batch.operation?.collection === row.collection && batch.operation.entityId === row.id ? batch.operation.id : row.pendingOperation ?? null;
+          await tx.run(`INSERT INTO local_records(scope, collection, id, parent, ordering, order_key, id_key, search, revision, payload, pending)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(scope, collection, id) DO UPDATE SET parent = excluded.parent, ordering = excluded.ordering,
+            order_key = excluded.order_key, id_key = excluded.id_key, search = excluded.search,
+            revision = excluded.revision, payload = excluded.payload, pending = excluded.pending`,
+          [scope, row.collection, row.id, row.parent, row.order, localOrderKey(row.order), localOrderKey(row.id), row.search, row.revision, JSON.stringify(row.value), pending]);
+          collections.add(row.collection);
+        }
+        for (const row of batch.removals ?? []) {
+          if (await protectedEntity(row.collection, row.id)) continue;
+          await tx.run("DELETE FROM local_records WHERE scope = ? AND collection = ? AND id = ?", [scope, row.collection, row.id]);
+          collections.add(row.collection);
+        }
+        if (batch.operation) {
+          const operation: LocalOperation = { ...batch.operation, sequence, state: "pending" };
+          await tx.run("INSERT INTO local_operations(scope, id, collection, entity_id, sequence, state, payload) VALUES (?, ?, ?, ?, ?, ?, ?)", [scope, operation.id, operation.collection, operation.entityId, sequence, operation.state, JSON.stringify(operation)]);
+        }
+        if (batch.checkpoint) await tx.run("INSERT INTO local_checkpoints(scope, id, payload) VALUES (?, ?, ?) ON CONFLICT(scope, id) DO UPDATE SET payload = excluded.payload", [scope, batch.checkpoint.id, JSON.stringify(batch.checkpoint)]);
+        await tx.run("UPDATE local_scopes SET sequence = ? WHERE scope = ?", [sequence, scope]);
+        return { status: "committed" as const, sequence, collections: [...collections] };
+      });
+      if (outcome.status === "committed") publish({ scope, generation: expected, collections: outcome.collections, kind: "commit" });
+      return outcome;
+    },
+    async operations(input, limit) {
+      const count = localInteger(limit, 200);
+      if (!count) return [];
+      const rows = await database.all<{ payload: string }>("SELECT pending.payload FROM local_operations AS pending WHERE pending.scope = ? AND pending.state = 'pending' AND NOT EXISTS (SELECT 1 FROM local_operations AS blocked WHERE blocked.scope = pending.scope AND blocked.collection = pending.collection AND blocked.entity_id = pending.entity_id AND blocked.state != 'pending' AND blocked.sequence < pending.sequence) ORDER BY pending.sequence LIMIT ?", [localScope(input), count]);
+      return rows.map((row) => JSON.parse(row.payload) as LocalOperation);
+    },
+    async quarantine(input, operationId, status) {
+      if (status !== "conflict" && status !== "restricted") throw new LocalDataError("invalid-data");
+      const scope = localScope(input), id = localString(operationId, 128);
+      await database.transaction(async (tx) => {
+        const [row] = await tx.all<{ payload: string }>("SELECT payload FROM local_operations WHERE scope = ? AND id = ?", [scope, id]);
+        if (row) {
+          const operation = { ...JSON.parse(row.payload), state: status };
+          await tx.run("UPDATE local_operations SET state = ?, payload = ? WHERE scope = ? AND id = ?", [status, JSON.stringify(operation), scope, id]);
+        }
+      });
+    },
+    async restrict(input) {
+      const scope = localScope(input);
+      const generation = await database.transaction(async (tx) => {
+        await tx.run("INSERT INTO local_scopes(scope, generation, sequence) VALUES (?, 1, 0) ON CONFLICT(scope) DO UPDATE SET generation = generation + 1", [scope]);
+        const rows = await tx.all<{ id: string; payload: string }>("SELECT id, payload FROM local_operations WHERE scope = ? AND state = 'pending'", [scope]);
+        for (const row of rows) await tx.run("UPDATE local_operations SET state = 'restricted', payload = ? WHERE scope = ? AND id = ?", [JSON.stringify({ ...JSON.parse(row.payload), state: "restricted" }), scope, row.id]);
+        return (await scopeState(tx, scope)).generation;
+      });
+      publish({ scope, generation, collections: [], kind: "restriction" });
+    },
+    subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  };
+  return store;
+}

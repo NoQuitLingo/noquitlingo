@@ -12,6 +12,7 @@ import {
   isDesktopRuntime,
 } from "../utils/desktopBridge";
 import { createIndexedDbClientCache } from "./indexedDbClientCache";
+import { bindLocalDataRuntime, createIndexedDbLocalDataStorage } from "@lumoralingo/shared/local-data";
 import { createDesktopClientCacheStorage } from "./desktopClientCacheStorage";
 import {
   subscribeContentProgressChanged,
@@ -46,7 +47,10 @@ export function getWebClientCache(): ClientReadCache {
   runtime = createClientCacheRuntime(
     deferClientCacheStorage(async () => {
       const bridge = getDesktopClientCache();
-      if (!bridge) return createIndexedDbClientCache();
+      if (!bridge) {
+        if (isDesktopRuntime()) throw new Error("Client cache unavailable");
+        return createIndexedDbClientCache();
+      }
       return createDesktopClientCacheStorage(bridge);
     }),
     deferMediaStorage(async () => {
@@ -76,6 +80,14 @@ export function getWebClientCache(): ClientReadCache {
   );
   const activeRuntime = runtime;
   const cache = runtime.cache;
+  const localData = bindLocalDataRuntime(cache, async () => {
+    if (isDesktopRuntime()) {
+      const bridge = window.lumoraDesktop?.localData;
+      if (!bridge) throw new Error("Local data unavailable");
+      return bridge;
+    }
+    return createIndexedDbLocalDataStorage();
+  });
   const unsubscribeMutations = bindClientCacheMutations(cache);
   const unsubscribePageProgress = bindPageProgressSync(
     cache,
@@ -92,6 +104,7 @@ export function getWebClientCache(): ClientReadCache {
     unsubscribeMutations();
     unsubscribePageProgress();
     liveQueries?.dispose();
+    localData.dispose();
     activeRuntime.dispose();
   });
   return cache;

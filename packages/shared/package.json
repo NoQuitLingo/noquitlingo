@@ -30,6 +30,10 @@
       "types": "./src/pdfReader.ts",
       "default": "./src/pdfReader.ts"
     },
+    "./local-data": {
+      "types": "./src/localData/index.ts",
+      "default": "./src/localData/index.ts"
+    },
     "./client-cache": {
       "types": "./src/clientCache/index.ts",
       "default": "./src/clientCache/index.ts"

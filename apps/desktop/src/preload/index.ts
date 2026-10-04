@@ -4,6 +4,7 @@ import type {
   MediaInvalidation,
 } from "@lumoralingo/shared/client-cache";
 import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
+import type { LocalChange } from "@lumoralingo/shared/local-data";
 import type {
   DesktopRendererLogPayload,
   DesktopDirectoryEntry,
@@ -70,6 +71,23 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     },
     usage: (scope) => ipcRenderer.invoke(IPC_CHANNELS.mediaCacheUsage, scope),
     repair: () => ipcRenderer.invoke(IPC_CHANNELS.mediaCacheRepair),
+  },
+  localData: {
+    admit: (scope) => ipcRenderer.invoke(IPC_CHANNELS.localDataAdmit, scope),
+    generation: (scope) => ipcRenderer.invoke(IPC_CHANNELS.localDataGeneration, scope),
+    query: (scope, query) => ipcRenderer.invoke(IPC_CHANNELS.localDataQuery, scope, query),
+    checkpoint: (scope, id) => ipcRenderer.invoke(IPC_CHANNELS.localDataCheckpoint, scope, id),
+    apply: (scope, generation, batch) => ipcRenderer.invoke(IPC_CHANNELS.localDataApply, scope, generation, batch),
+    operations: (scope, limit) => ipcRenderer.invoke(IPC_CHANNELS.localDataOperations, scope, limit),
+    quarantine: (scope, id, state) => ipcRenderer.invoke(IPC_CHANNELS.localDataQuarantine, scope, id, state),
+    restrict: (scope) => ipcRenderer.invoke(IPC_CHANNELS.localDataRestrict, scope),
+    subscribe: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, change: LocalChange) => {
+        if (change && typeof change.scope === "string" && Number.isSafeInteger(change.generation)) listener(change);
+      };
+      ipcRenderer.on(IPC_CHANNELS.localDataChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.localDataChanged, handler);
+    },
   },
   clientCache: {
     read: (scope, key, options) =>

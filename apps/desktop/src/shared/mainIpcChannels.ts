@@ -1,4 +1,13 @@
 export const MAIN_IPC_CHANNELS = {
+  localDataAdmit: "desktop:local-data:admit",
+  localDataGeneration: "desktop:local-data:generation",
+  localDataQuery: "desktop:local-data:query",
+  localDataCheckpoint: "desktop:local-data:checkpoint",
+  localDataApply: "desktop:local-data:apply",
+  localDataOperations: "desktop:local-data:operations",
+  localDataQuarantine: "desktop:local-data:quarantine",
+  localDataRestrict: "desktop:local-data:restrict",
+  localDataChanged: "desktop:local-data:changed",
   mediaCacheRead: "desktop:media-cache:read",
   mediaCacheCommit: "desktop:media-cache:commit",
   mediaCacheRevalidate: "desktop:media-cache:revalidate",

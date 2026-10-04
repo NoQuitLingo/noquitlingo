@@ -58,6 +58,8 @@ import {
   type DesktopClientCacheStore,
 } from "./clientCacheStore";
 import { registerClientCacheIpcHandlers } from "./clientCacheIpc";
+import { createDesktopLocalDataStore, type DesktopLocalDataStore } from "./localDataStore";
+import { registerLocalDataIpcHandlers } from "./localDataIpc";
 import { createDesktopMediaCacheStore } from "./mediaCacheStore";
 import { registerMediaCacheIpcHandlers } from "./mediaCacheIpc";
 import {
@@ -136,6 +138,7 @@ let logWriteChain: Promise<void> = Promise.resolve();
 let logWriteCount = 0;
 let desktopProfileStore: DesktopProfileStore | null = null;
 let desktopClientCacheStore: Promise<DesktopClientCacheStore> | null = null;
+let desktopLocalDataStore: Promise<DesktopLocalDataStore> | null = null;
 let desktopMediaCacheStore: ReturnType<
   typeof createDesktopMediaCacheStore
 > | null = null;
@@ -744,6 +747,25 @@ function getDesktopReadCacheStore() {
   });
   return desktopClientCacheStore;
 }
+
+registerLocalDataIpcHandlers({
+  handle: (channel, listener) => ipcMain.handle(channel, listener),
+  assertTrusted: assertTrustedIpcSender,
+  getStore: () => {
+    desktopLocalDataStore ??= createDesktopLocalDataStore(
+      join(app.getPath("userData"), "client-data", "client-data.sqlite"),
+    ).catch((error: unknown) => { desktopLocalDataStore = null; throw error; });
+    return desktopLocalDataStore;
+  },
+  notifyPeers: (event, change) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed() && win.webContents.id !== event.sender.id &&
+          getOrigin(win.webContents.getURL()) === getOrigin(resolveAppUrl())) {
+        win.webContents.send(IPC_CHANNELS.localDataChanged, change);
+      }
+    }
+  },
+});
 
 registerMediaCacheIpcHandlers({
   handle: (channel, listener) => ipcMain.handle(channel, listener),

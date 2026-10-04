@@ -1,0 +1,197 @@
+import {
+  LocalDataError, type LocalChange, type LocalCollection, type LocalDataStorage,
+  type LocalOperation, type LocalRecord, type LocalCheckpoint,
+} from "./contracts";
+import { localBatch, localInteger, localQuery, localScope, localString } from "./validation";
+
+type Scoped<T> = T & { scope: string };
+type ScopeRow = { scope: string; generation: number; sequence: number };
+function request<T>(value: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    value.onsuccess = () => resolve(value.result);
+    value.onerror = () => reject(new LocalDataError("storage-unavailable"));
+  });
+}
+/** Business records deliberately live outside the rebuildable read-cache DB. */
+export async function createIndexedDbLocalDataStorage(factory: IDBFactory = indexedDB): Promise<LocalDataStorage> {
+  const opening = factory.open("lumoralingo-client-data", 1);
+  opening.onupgradeneeded = () => {
+    const db = opening.result;
+    db.createObjectStore("scopes", { keyPath: "scope" });
+    const records = db.createObjectStore("records", { keyPath: ["scope", "collection", "id"] });
+    records.createIndex("ordered", ["scope", "collection", "order", "id"]);
+    records.createIndex("parent", ["scope", "collection", "parent", "order", "id"]);
+    db.createObjectStore("checkpoints", { keyPath: ["scope", "id"] });
+    const operations = db.createObjectStore("operations", { keyPath: ["scope", "id"] });
+    operations.createIndex("pending", ["scope", "state", "sequence"]);
+    operations.createIndex("entity", ["scope", "collection", "entityId"]);
+  };
+  const db = await request(opening);
+  db.onversionchange = () => db.close();
+  const listeners = new Set<(change: LocalChange) => void>();
+  const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("lumoralingo-local-data");
+  const emit = (change: LocalChange, peer = false) => {
+    if (!peer) channel?.postMessage(change);
+    for (const listener of listeners) { try { listener(change); } catch { /* Already committed. */ } }
+  };
+  if (channel) channel.onmessage = ({ data }: MessageEvent<LocalChange>) => {
+    try {
+      localScope(data.scope); localInteger(data.generation);
+      if (!["commit", "admission", "restriction"].includes(data.kind) || !Array.isArray(data.collections)) return;
+      emit(data, true);
+    } catch { /* Invalid peer notification cannot grant admission. */ }
+  };
+  async function transaction<T>(names: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+    let tx: IDBTransaction;
+    try { tx = db.transaction(names, mode, mode === "readwrite" ? { durability: "strict" } : undefined); }
+    catch { throw new LocalDataError("storage-unavailable"); }
+    const completion = new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = tx.onerror = () => reject(new LocalDataError("storage-unavailable"));
+    });
+    // Install a handler before work so a quota error cannot produce an unhandled rejection.
+    void completion.catch(() => undefined);
+    try { const result = await work(tx); await completion; return result; }
+    catch (error) { try { tx.abort(); } catch { /* Settled. */ } await completion.catch(() => undefined); throw error; }
+  }
+  const state = async (tx: IDBTransaction, scope: string): Promise<ScopeRow> =>
+    (await request(tx.objectStore("scopes").get(scope))) as ScopeRow ?? { scope, generation: 0, sequence: 0 };
+  const store: LocalDataStorage = {
+    async admit(input) {
+      const scope = localScope(input);
+      const generation = await transaction(["scopes"], "readwrite", async (tx) => {
+        const row = await state(tx, scope); row.generation++;
+        await request(tx.objectStore("scopes").put(row)); return row.generation;
+      });
+      emit({ scope, generation, collections: [], kind: "admission" }); return generation;
+    },
+    async generation(input) { return transaction(["scopes"], "readonly", async (tx) => (await state(tx, localScope(input))).generation); },
+    async query(input, queryInput) {
+      const scope = localScope(input), query = localQuery(queryInput);
+      return transaction(["records"], "readonly", async (tx) => {
+        const prefix = query.parent === undefined ? [scope, query.collection] : [scope, query.collection, query.parent];
+        const lower = query.after ? [...prefix, query.after.order, query.after.id] : prefix;
+        const range = IDBKeyRange.bound(lower, [...prefix, []], Boolean(query.after), true);
+        const index = tx.objectStore("records").index(query.parent === undefined ? "ordered" : "parent");
+        const rows = await new Promise<LocalRecord[]>((resolve, reject) => {
+          const found: LocalRecord[] = [];
+          const cursor = index.openCursor(range);
+          cursor.onerror = () => reject(new LocalDataError("storage-unavailable"));
+          cursor.onsuccess = () => {
+            const current = cursor.result;
+            if (!current) { resolve(found); return; }
+            const { scope: _scope, ...row } = current.value as Scoped<LocalRecord>;
+            if ((!query.ids || query.ids.includes(row.id)) && (!query.search || row.search.includes(query.search))) found.push(row);
+            if (found.length > query.limit) { resolve(found); return; }
+            current.continue();
+          };
+        });
+        const records = rows.slice(0, query.limit), last = records.at(-1);
+        return { records, next: rows.length > query.limit && last ? { order: last.order, id: last.id } : null };
+      });
+    },
+    async checkpoint(input, id) {
+      return transaction(["checkpoints"], "readonly", async (tx) => {
+        const row = await request(tx.objectStore("checkpoints").get([localScope(input), localString(id)])) as Scoped<LocalCheckpoint> | undefined;
+        if (!row) return null;
+        const { scope: _scope, ...checkpoint } = row; return checkpoint;
+      });
+    },
+    async apply(input, generationInput, batchInput) {
+      const scope = localScope(input), generation = localInteger(generationInput), batch = localBatch(batchInput);
+      const outcome = await transaction(["scopes", "records", "checkpoints", "operations"], "readwrite", async (tx) => {
+        const row = await state(tx, scope);
+        if (!row.generation || row.generation !== generation) return { status: "obsolete" as const };
+        const records = tx.objectStore("records"), operations = tx.objectStore("operations");
+        if (batch.operation) {
+          const duplicate = await request(operations.get([scope, batch.operation.id])) as Scoped<LocalOperation> | undefined;
+          if (duplicate) {
+            const { scope: _scope, sequence, state: _state, ...original } = duplicate;
+            if (JSON.stringify(original) !== JSON.stringify(batch.operation)) throw new LocalDataError("conflict");
+            return { status: "committed" as const, sequence, collections: [] as LocalCollection[] };
+          }
+        }
+        if (batch.receipt) {
+          const operation = await request(operations.get([scope, batch.receipt.id])) as Scoped<LocalOperation> | undefined;
+          if (operation?.sequence === batch.receipt.sequence) {
+            await request(operations.delete([scope, operation.id]));
+            const key = [scope, operation.collection, operation.entityId];
+            const record = await request(records.get(key)) as Scoped<LocalRecord> | undefined;
+            if (record?.pendingOperation === operation.id) await request(records.put({ ...record, pendingOperation: null }));
+          }
+        }
+        const protectedEntity = async (collection: LocalCollection, id: string) => batch.origin === "remote" && await request(operations.index("entity").count(IDBKeyRange.only([scope, collection, id]))) > 0;
+        const collections = new Set<LocalCollection>();
+        for (const record of batch.upserts ?? []) {
+          if (await protectedEntity(record.collection, record.id)) continue;
+          const pendingOperation = batch.operation?.collection === record.collection && batch.operation.entityId === record.id ? batch.operation.id : record.pendingOperation ?? null;
+          await request(records.put({ ...record, scope, pendingOperation })); collections.add(record.collection);
+        }
+        for (const record of batch.removals ?? []) {
+          if (await protectedEntity(record.collection, record.id)) continue;
+          await request(records.delete([scope, record.collection, record.id])); collections.add(record.collection);
+        }
+        row.sequence++;
+        if (batch.operation) await request(operations.put({ ...batch.operation, scope, sequence: row.sequence, state: "pending" }));
+        if (batch.checkpoint) await request(tx.objectStore("checkpoints").put({ ...batch.checkpoint, scope }));
+        await request(tx.objectStore("scopes").put(row));
+        return { status: "committed" as const, sequence: row.sequence, collections: [...collections] };
+      });
+      if (outcome.status === "committed") emit({ scope, generation, collections: outcome.collections, kind: "commit" });
+      return outcome;
+    },
+    async operations(input, limit) {
+      const scope = localScope(input), count = localInteger(limit, 200);
+      if (!count) return [];
+      return transaction(["operations"], "readonly", async (tx) => {
+        const owner = tx.objectStore("operations");
+        return new Promise<LocalOperation[]>((resolve, reject) => {
+          const found: LocalOperation[] = [];
+          const cursor = owner.index("pending").openCursor(IDBKeyRange.bound([scope, "pending", 0], [scope, "pending", Number.MAX_SAFE_INTEGER]));
+          cursor.onerror = () => reject(new LocalDataError("storage-unavailable"));
+          cursor.onsuccess = () => {
+            const current = cursor.result;
+            if (!current) { resolve(found); return; }
+            const { scope: _scope, ...operation } = current.value as Scoped<LocalOperation>;
+            const related = owner.index("entity").getAll(IDBKeyRange.only([scope, operation.collection, operation.entityId]));
+            related.onerror = () => reject(new LocalDataError("storage-unavailable"));
+            related.onsuccess = () => {
+              if (!(related.result as LocalOperation[]).some((item) => item.state !== "pending" && item.sequence < operation.sequence)) found.push(operation);
+              if (found.length >= count) resolve(found); else current.continue();
+            };
+          };
+        });
+      });
+    },
+    async quarantine(input, idInput, status) {
+      if (status !== "conflict" && status !== "restricted") throw new LocalDataError("invalid-data");
+      const scope = localScope(input), id = localString(idInput, 128);
+      await transaction(["operations"], "readwrite", async (tx) => {
+        const owner = tx.objectStore("operations");
+        const operation = await request(owner.get([scope, id])) as Scoped<LocalOperation> | undefined;
+        if (operation) await request(owner.put({ ...operation, state: status }));
+      });
+    },
+    async restrict(input) {
+      const scope = localScope(input);
+      const generation = await transaction(["scopes", "operations"], "readwrite", async (tx) => {
+        const row = await state(tx, scope); row.generation++;
+        await request(tx.objectStore("scopes").put(row));
+        const owner = tx.objectStore("operations");
+        await new Promise<void>((resolve, reject) => {
+          const cursor = owner.index("pending").openCursor(IDBKeyRange.bound([scope, "pending", 0], [scope, "pending", Number.MAX_SAFE_INTEGER]));
+          cursor.onerror = () => reject(new LocalDataError("storage-unavailable"));
+          cursor.onsuccess = () => {
+            const current = cursor.result;
+            if (!current) { resolve(); return; }
+            current.update({ ...current.value, state: "restricted" }); current.continue();
+          };
+        });
+        return row.generation;
+      });
+      emit({ scope, generation, collections: [], kind: "restriction" });
+    },
+    subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  };
+  return store;
+}

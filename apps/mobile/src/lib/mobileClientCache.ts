@@ -9,6 +9,8 @@ import {
   type CacheInvalidation,
 } from "@lumoralingo/shared/client-cache";
 import { createMobileCacheDatabase } from "./mobileCacheDatabase";
+import { bindLocalDataRuntime } from "@lumoralingo/shared/local-data";
+import { openMobileLocalData } from "./mobileLocalData";
 import {
   subscribeContentProgressChanged,
   bindPageProgressSync,
@@ -85,6 +87,7 @@ export function getMobileClientCache(): ClientReadCache {
   void openMobileCacheStorage().catch(() => undefined);
   void runtime.media.usage().catch(() => undefined);
   const cache = runtime.cache;
+  bindLocalDataRuntime(cache, openMobileLocalData);
   bindClientCacheMutations(cache);
   bindPageProgressSync(cache, mobilePageProgressStore, authFetch);
   bindReadingBookmarkSync(cache, mobileStorageAsync);

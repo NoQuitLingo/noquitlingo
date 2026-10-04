@@ -1,0 +1,159 @@
+import type { CacheParameters } from "../clientCache/types";
+
+export type LocalValue = CacheParameters;
+export const LOCAL_COLLECTIONS = [
+  "library-items", "library-units", "library-memberships", "open-targets",
+  "podcast-feeds", "podcast-episodes", "podcast-memberships",
+  "statistics-days", "statistics-feeds", "activity-events",
+  "notes", "vocabulary", "wordbooks", "preferences",
+  "review-items", "review-sessions", "study-results",
+  "voice-history", "video-items", "generated-results", "visual-manifests",
+  "resource-snapshots",
+] as const;
+export type LocalCollection = (typeof LOCAL_COLLECTIONS)[number];
+export type LocalPolicy = "versioned-content" | "synced-records" | "temporary" | "online-only";
+export type LocalPlatform = "mobile" | "desktop" | "browser";
+
+/** One projected entity. Credentials, arbitrary responses and file paths are not
+ * valid projections. Domain repositories own revision comparison and merging. */
+export interface LocalRecord {
+  collection: LocalCollection;
+  id: string;
+  parent: string;
+  order: string;
+  search: string;
+  revision: string | null;
+  value: LocalValue;
+  pendingOperation?: string | null;
+}
+export interface LocalCursor { order: string; id: string }
+export interface LocalQuery {
+  collection: LocalCollection;
+  parent?: string;
+  ids?: readonly string[];
+  search?: string;
+  after?: LocalCursor;
+  limit: number;
+}
+export interface LocalPage {
+  records: LocalRecord[];
+  next: LocalCursor | null;
+}
+export interface LocalCheckpoint {
+  id: string;
+  recipe: number;
+  cursor: LocalValue;
+  coverage: "partial" | "complete";
+  snapshot: string | null;
+  synchronizedAt: number;
+}
+export interface LocalOperation {
+  id: string;
+  command: string;
+  collection: LocalCollection;
+  entityId: string;
+  payload: LocalValue;
+  basis: string | null;
+  sequence: number;
+  state: "pending" | "conflict" | "restricted";
+}
+export type NewLocalOperation = Omit<LocalOperation, "sequence" | "state">;
+export interface LocalBatch {
+  origin: "remote" | "local";
+  upserts?: readonly LocalRecord[];
+  /** Only explicit tombstones or membership verified by a fenced snapshot. */
+  removals?: readonly { collection: LocalCollection; id: string }[];
+  checkpoint?: LocalCheckpoint;
+  operation?: NewLocalOperation;
+  /** Acknowledges this exact operation; never a whole entity's pending queue. */
+  receipt?: { id: string; sequence: number };
+}
+export type LocalCommit =
+  | { status: "committed"; sequence: number; collections: LocalCollection[] }
+  | { status: "obsolete" };
+export interface LocalChange {
+  scope: string;
+  generation: number;
+  collections: readonly LocalCollection[];
+  kind: "commit" | "admission" | "restriction";
+}
+
+/** Small storage seam. SQL and network access are never exposed to consumers or
+ * renderer IPC. apply commits records, journal and checkpoint in one transaction. */
+export interface LocalDataStorage {
+  admit(scope: string): Promise<number>;
+  generation(scope: string): Promise<number>;
+  query(scope: string, query: LocalQuery): Promise<LocalPage>;
+  checkpoint(scope: string, id: string): Promise<LocalCheckpoint | null>;
+  apply(scope: string, generation: number, batch: LocalBatch): Promise<LocalCommit>;
+  operations(scope: string, limit: number): Promise<LocalOperation[]>;
+  quarantine(scope: string, operationId: string, state: "conflict" | "restricted"): Promise<void>;
+  /** Revokes work and quarantines pending changes; never deletes user content. */
+  restrict(scope: string): Promise<void>;
+  subscribe?(listener: (change: LocalChange) => void): () => void;
+}
+export interface LocalReadState<T> {
+  data: T | undefined;
+  availability: "ready" | "partial" | "missing" | "restricted";
+  refresh: "idle" | "running" | "deferred" | "failed";
+  persistence: "committed" | "pending" | "failed" | "not-applicable";
+  coverage?: "partial" | "complete";
+}
+export interface LocalReadContext {
+  scope: string;
+  signal: AbortSignal;
+  query(query: LocalQuery): Promise<LocalPage>;
+  checkpoint(id: string): Promise<LocalCheckpoint | null>;
+  commit(batch: LocalBatch): Promise<LocalCommit>;
+}
+export interface LocalResource<T> {
+  feature: string;
+  id: string;
+  collections: readonly LocalCollection[];
+  refreshMs?: number;
+  read(context: LocalReadContext): Promise<{ data?: T; complete: boolean }>;
+  synchronize(context: LocalReadContext): Promise<void>;
+}
+export interface PreparationRecipe {
+  id: string;
+  feature: string;
+  kind: "metadata" | "asset";
+  /** One bounded batch; return true only when this recipe has more immediate work. */
+  run(context: LocalReadContext): Promise<boolean>;
+}
+export interface LocalCommand {
+  id: string;
+  execute(operation: LocalOperation, context: LocalReadContext): Promise<
+    | { status: "acknowledged"; records?: readonly LocalRecord[] }
+    | { status: "conflict" | "restricted" }
+  >;
+}
+export interface FeatureDeclaration {
+  id: string;
+  resources: readonly {
+    id: string;
+    policy: LocalPolicy;
+    owner: string;
+    representation: number;
+    platforms: readonly LocalPlatform[];
+    reason?: string;
+  }[];
+  commands: readonly { id: string; owner: string; mode: "local" | "delegated" | "online"; reason?: string }[];
+}
+
+export const LOCAL_DATA_LIMITS = Object.freeze({
+  page: 200,
+  batchRecords: 200,
+  recordBytes: 1024 * 1024,
+  batchBytes: 8 * 1024 * 1024,
+  metadataRefreshMs: 5 * 60 * 1000,
+});
+export function normalizeLocalSearch(value: string): string {
+  return value.normalize("NFKC").toLowerCase().trim();
+}
+export class LocalDataError extends Error {
+  constructor(readonly code: "storage-unavailable" | "invalid-data" | "retired" | "conflict" | "restricted") {
+    super(code);
+    this.name = "LocalDataError";
+  }
+}

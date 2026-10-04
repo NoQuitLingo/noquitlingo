@@ -11,6 +11,12 @@ rationale is in
 [Client Read Cache Architecture](../plans/2026-09-07-client-read-cache-architecture.md).
 Domain behavior remains in each domain's playbook.
 
+Migrated durable catalog/user records follow [Local data](local-data.md), outside
+this disposable store. Native retained-local admission is auth-owned and separate
+from the cached session lease described below. Temporary and unmigrated resources
+retain the existing limits; migration never globally ignores no-store or extends
+validation timestamps.
+
 ## Ownership
 
 `packages/shared/src/clientCache/` owns resource identity, bounded policy,

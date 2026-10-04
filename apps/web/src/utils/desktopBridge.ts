@@ -165,6 +165,7 @@ type NativePathName =
 export type DesktopApi = {
   mediaCache?: LumoraDesktopApi["mediaCache"];
   clientCache?: LumoraDesktopApi["clientCache"];
+  localData?: LumoraDesktopApi["localData"];
   platform?: string;
   retryLoad?: () => void;
   writeRendererLog?: (payload: {
