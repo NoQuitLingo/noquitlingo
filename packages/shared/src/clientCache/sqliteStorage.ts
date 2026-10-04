@@ -1,4 +1,5 @@
 import { planCacheEviction } from "./eviction";
+import { restoreRetention, hasRevisionRetention } from "./localRetention";
 import { utf8ByteLength } from "./identity";
 import { CLIENT_CACHE_STORAGE_VERSION } from "./policies";
 import { cacheGenerationScope, cacheInvalidationScopes } from "./generations";
@@ -98,11 +99,15 @@ export async function createSqliteCacheStorage(
       retainUntil INTEGER NOT NULL,
       etag TEXT,
       lastModified TEXT,
+      retention TEXT,
       pageFamily TEXT,
       pageIndex INTEGER,
       pageRevision INTEGER,
       PRIMARY KEY (scope, key)
     )`);
+    const columns = await connection.all<{ name: string }>("PRAGMA table_info(cache_entries)");
+    if (!columns.some((column) => column.name === "retention"))
+      await connection.run("ALTER TABLE cache_entries ADD COLUMN retention TEXT");
     await connection.run(
       "CREATE INDEX IF NOT EXISTS cache_entries_lru ON cache_entries (accessedAt)",
     );
@@ -138,7 +143,7 @@ export async function createSqliteCacheStorage(
           "SELECT * FROM cache_entries WHERE scope = ? AND key = ?",
           [scope, key],
         );
-        let entry: CacheEntry | undefined = rows[0];
+        let entry: CacheEntry | undefined = rows[0] ? restoreRetention(rows[0]) : undefined;
         if (entry?.pageFamily && entry.pageIndex !== 0) {
           const [head] = await connection.all<CacheEntry>(
             "SELECT * FROM cache_entries WHERE scope = ? AND key = ?",
@@ -174,6 +179,7 @@ export async function createSqliteCacheStorage(
         if (
           !policy ||
           !isCachePageMetadataValid(entry) ||
+          (entry.retention !== undefined && !hasRevisionRetention(entry)) ||
           bytes !== entry.bytes ||
           bytes > policy.maxEntryBytes ||
           bytes > limits.maxBytes
@@ -244,15 +250,15 @@ export async function createSqliteCacheStorage(
         await connection.run(
           `INSERT INTO cache_entries (
         scope, key, domain, representation, schema, payload, bytes,
-        validatedAt, accessedAt, retainUntil, etag, lastModified, pageFamily, pageIndex, pageRevision
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        validatedAt, accessedAt, retainUntil, etag, lastModified, pageFamily, pageIndex, pageRevision, retention
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(scope, key) DO UPDATE SET
         domain = excluded.domain, representation = excluded.representation,
         schema = excluded.schema, payload = excluded.payload, bytes = excluded.bytes,
         validatedAt = excluded.validatedAt, accessedAt = excluded.accessedAt,
         retainUntil = excluded.retainUntil, etag = excluded.etag,
         pageFamily = excluded.pageFamily, pageIndex = excluded.pageIndex, pageRevision = excluded.pageRevision,
-        lastModified = excluded.lastModified`,
+        lastModified = excluded.lastModified, retention = excluded.retention`,
           [
             entry.scope,
             entry.key,
@@ -269,12 +275,13 @@ export async function createSqliteCacheStorage(
             entry.pageFamily ?? null,
             entry.pageIndex ?? null,
             entry.pageRevision ?? null,
+            entry.retention ? JSON.stringify(entry.retention) : null,
           ],
         );
         const metadata = await connection.all<CacheMetadata>(
-          "SELECT scope, key, domain, bytes, accessedAt, retainUntil FROM cache_entries",
+          "SELECT scope, key, domain, bytes, accessedAt, retainUntil, retention FROM cache_entries",
         );
-        const evictions = planCacheEviction(metadata, limits, now);
+        const evictions = planCacheEviction(metadata.map(restoreRetention), limits, now);
         let retained = true;
         for (const row of evictions) {
           await connection.run(

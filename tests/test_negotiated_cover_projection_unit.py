@@ -19,6 +19,7 @@ def book(**changes):
         "id": 42,
         "item_id": "999",  # Deliberately numeric-looking, but NOT the primary key.
         "item_type": "book",
+        "active_epub_artifact_key": VERSION,
         "cover_url": ORIGINAL,
         "detail_json": {
             "storage_mode": "managed",
@@ -33,7 +34,7 @@ def book(**changes):
     return SourceItem(**{**fields, **changes})
 
 
-def test_managed_cover_uses_only_numeric_primary_key_and_opaque_version():
+def test_managed_cover_uses_only_numeric_primary_key_and_publication_revision():
     item = book()
     cover = build_shelf_cover_resource(item, include_cover=True)
     assert (

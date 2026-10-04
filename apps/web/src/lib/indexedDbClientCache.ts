@@ -83,6 +83,7 @@ function metadata(entry: CacheEntry): CacheMetadata {
     bytes: entry.bytes,
     accessedAt: entry.accessedAt,
     retainUntil: entry.retainUntil,
+    ...(entry.retention ? { retention: entry.retention } : {}),
     pageFamily: entry.pageFamily,
     pageIndex: entry.pageIndex,
     pageRevision: entry.pageRevision,

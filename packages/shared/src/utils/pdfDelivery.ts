@@ -1,3 +1,5 @@
+import { readContentRetention } from "../clientCache/localRetention";
+
 /** Optional PDF transport, not a document cache. A session belongs to one PDF.js
  * document; descriptors/capabilities never escape this owner or enter storage. */
 export interface PdfDeliveryTransport {
@@ -373,7 +375,7 @@ export class PdfDeliverySession {
       this.check(signal);
       const headers = new Headers(init.headers);
       if (negotiate && init.method === "GET")
-        headers.set("X-Lumora-Accept-Delivery", "v2");
+        headers.set("X-Lumora-Accept-Delivery", "v3");
       const response = await this.accept(
         await this.options.sessionRequest(url, {
           method: init.method,
@@ -473,10 +475,17 @@ export class PdfDeliverySession {
     const length = lengthOf(response.headers.get("Content-Length"));
     const range = response.headers.get("Content-Range");
     const encoding = response.headers.get("Content-Encoding");
+    const item = this.options.url.split("/").pop()!.split("?")[0];
+    let retained = false;
+    try {
+      retained = !!readContentRetention(response.headers, {
+        key: `pdf-document/${item}/document`, revision: this.options.revision,
+      });
+    } catch { throw terminal(); }
     if (
       !/^"[a-f0-9]{64}"$/.test(etag ?? "") ||
       (this.validator && etag !== `"${this.validator}"`) ||
-      !privateNoStore(response) ||
+      (!retained && !privateNoStore(response)) ||
       (encoding !== null && encoding !== "identity") ||
       (response.status === 304
         ? mime != null && mime !== "application/pdf"

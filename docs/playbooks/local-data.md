@@ -30,6 +30,33 @@ IndexedDB compare the same UTF-16 ordering. Remote batches upsert known entities
 absence from an offset page is never a deletion. Domain code must supply explicit
 tombstones or a validated complete snapshot before retiring membership.
 
+## Retained representations
+
+Content delivery opt-in and tickets use v3. The public resolution shape stays v1.
+The backend admits exact content before adding `X-Lumora-Local-Retention: v1`,
+`X-Lumora-Content-Key`, `X-Lumora-Content-Revision`, an ETag, and
+`Cache-Control: private, max-age=0`. The same fields bind direct and negotiated
+200/206/304 responses; a 304 never repairs a missing file without an unconditional
+read. Descriptor/capability/renewal/error envelopes remain no-store. Transport
+caches are bypassed; only the scoped application owner persists approved bytes.
+
+Managed cover catalog URLs now use `v` as the publication revision, and the route
+rejects a different revision instead of returning newer bytes under that URL.
+Chapter keys include the exact requested source and sentence representation; the
+body's revision must agree with the retention header. Worker v3 validates signed
+image/PDF retention headers and derives chapter headers from signed controls after
+completed-body validation. Old ticket versions are rejected. Signing-key derivation
+is unchanged; deploy the paired Worker/backend/client cutover together after gates.
+
+Stored content has an explicit `retention.kind: revision` marker bound to its ETag.
+This marker bypasses time-based display/expiry, while existing byte/LRU budgets
+still apply. `retainUntil` is only a deadline for unmarked temporary rows; marked
+rows store their actual validation time there, never a fabricated future time.
+SQLite adds a nullable JSON marker transactionally; old rows stay temporary.
+Mobile reusable bytes/indexes live in private `client-content/` beneath Documents.
+Warm image leases remain bounded and finite. Transient acquisition failure cannot
+withdraw verified stored bytes; authoritative denial stays a separate owner action.
+
 ## Native retained access
 
 AuthService writes a retained local binding only after successful `/auth/me`

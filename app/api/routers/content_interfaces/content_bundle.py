@@ -852,7 +852,7 @@ async def get_reading_core(
     navigation_from_source_id: Annotated[str | None, Query(max_length=2048)] = None,
     navigation_from_revision: Annotated[str | None, Query(max_length=128)] = None,
     accept_delivery: Annotated[
-        Literal["v2"] | None, Header(alias="X-Lumora-Accept-Delivery")
+        Literal["v3"] | None, Header(alias="X-Lumora-Accept-Delivery")
     ] = None,
     delivery: Annotated[ContentDelivery | None, Depends(get_content_delivery)] = None,
     principal: AuthenticatedPrincipal | None = Depends(get_current_user),
@@ -909,7 +909,7 @@ async def get_reading_core(
             )
     if (
         admitted_epub_read is not None
-        and accept_delivery == "v2"
+        and accept_delivery == "v3"
         and if_none_match is None
         and delivery is not None
     ):
@@ -939,24 +939,25 @@ async def get_reading_core(
     )
     await _close_content_db_session_before_file_work(db)
 
-    def serialize_core() -> tuple[bytes, str]:
-        body = (
-            project_reading_core(payload, source_id)
-            .model_dump_json(exclude_none=True)
-            .encode()
-        )
+    def serialize_core() -> tuple[bytes, str, str]:
+        core = project_reading_core(payload, source_id)
+        body = core.model_dump_json(exclude_none=True).encode()
         # GZipMiddleware may encode these bytes after this endpoint returns.
         # The validator names the decoded representation, not encoded bytes.
-        return body, f'W/"reading-core-v1-{hashlib.sha256(body).hexdigest()}"'
+        return body, f'W/"reading-core-v1-{hashlib.sha256(body).hexdigest()}"', core.core_revision
 
-    body, etag = await run_in_threadpool(serialize_core)
+    body, etag, core_revision = await run_in_threadpool(serialize_core)
+    from app.services.content.core.local_retention import (
+        chapter_content_key,
+        local_retention_headers,
+    )
+
     headers = {
         "ETag": etag,
-        "Cache-Control": "private, no-store"
-        if managed_files is not None
-        else "private, no-cache",
-        "Vary": "Authorization, Accept-Encoding"
-        + (", X-Lumora-Accept-Delivery" if admitted_epub_read is not None else ""),
+        **local_retention_headers(
+            key=chapter_content_key(source_id, include_sentences),
+            revision=core_revision,
+        ),
     }
     candidates = [
         part.strip().removeprefix("W/") for part in (if_none_match or "").split(",")

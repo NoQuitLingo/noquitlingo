@@ -4,6 +4,7 @@ import {
   type MediaEntry,
   type MediaCacheLimits,
 } from "./types";
+import { hasRevisionRetention } from "../localRetention";
 
 export const isMediaFileId = (value: unknown): value is string =>
   typeof value === "string" && /^[a-f0-9]{32,64}\.image$/.test(value);
@@ -60,7 +61,8 @@ export function isMediaEntry(
     [entry.validatedAt, entry.accessedAt, entry.retainUntil].every(
       (time) => Number.isSafeInteger(time) && time >= 0,
     ) &&
-    entry.retainUntil > entry.validatedAt &&
+    (entry.retention === undefined || hasRevisionRetention(entry)) &&
+    (hasRevisionRetention(entry) || entry.retainUntil > entry.validatedAt) &&
     [entry.etag, entry.lastModified].every(
       (value) =>
         value == null ||

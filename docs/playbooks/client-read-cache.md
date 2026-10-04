@@ -237,11 +237,12 @@ RN Fetch cannot provide the required bounded reader. A Web runtime without a dig
 implementation simply retains the ordinary server path. Runtime/binding fences
 cover asynchronous imports, requests and hashing, including A→B→A retirement.
 
-Control/error envelopes are bounded to 24 KiB; actual edge core bytes to 4 MiB,
+Control/error envelopes are bounded to 64 KiB; actual edge core bytes to 4 MiB,
 independently of Content-Length. Completed-body SHA must match its core ETag and
 projected IDs/revision must match the descriptor. These bounds do not cap the
-independent ordinary/large server JSON path. Private/no-store responses are not
-persisted into the rebuildable content cache; personal state remains separate.
+independent ordinary/large server JSON path. Approved key/revision/ETag-bound
+content responses can persist without age expiry. Private/no-store responses
+remain transient; personal state remains separate.
 
 One 15-second operation owns negotiation, one pinned renewal, one permitted server
 fallback and any missing-entity repair. Only finite transport/capacity/profile
@@ -392,10 +393,12 @@ renewal and one permitted server fallback under a single deadline. A revision-bo
 renewal may return the image directly after delivery is disabled; it must keep the
 original validator. After server fallback or direct-image renewal, a missing-byte
 304 repair stays on that exact server route rather than probing the edge again.
-All managed image responses require private/no-store, a strong digest ETag and the
-prepared WebP byte bound, including the initial server-only response. Capabilities
-and descriptors remain ephemeral. Denial, revision change, integrity/configuration
-failure and malformed responses cannot return retained bytes or raw/native URLs.
+Managed images require a strong digest ETag and the prepared WebP byte bound.
+Approved v3 direct/negotiated bytes and 304 carry `private, max-age=0` plus the
+validated local-retention key/revision binding. Unapproved legacy no-store bytes
+remain transient. Capabilities and descriptors remain ephemeral. Authoritative
+denial and rejected new bytes cannot produce raw/native fallback URLs. Ordinary
+network/5xx failures preserve an independently verified usable local entry.
 The terminal owner clears matching visible/warm leases, blocks automatic
 focus/decode retries, and allows an explicit retry. Platform adapters fence both
 header receipt and completed bytes against the original API runtime, including
@@ -453,16 +456,18 @@ and network work remain outside SQL transactions. Optional caller cancellation i
 not serialized across Electron/PDF IPC; those transports retain their own admission
 and durable-generation fences.
 
-Keep the existing three private cache directories, filenames, application IDs and
-schemas. Convert only the trusted Expo `file://` cache-directory URI to OP's native
-absolute directory; do not move records into OP's default document/database root.
+Mobile reusable content uses private `documentDirectory/client-content/` with the
+existing three directory names, filenames and application IDs. The old OS-cache
+rows remain disposable and are not synthetically revalidated. Convert only this
+trusted Expo `file://` URI to OP's native absolute directory. Business records
+remain in their separate `client-data/` root.
 Adding/changing this native binding requires a rebuilt client, not a JS-only OTA.
 An older shell without OP-SQLite can still fall back to online reads through the
 existing lazy-storage failure path; it cannot gain offline SQLite support via OTA.
 
-The three Mobile cache databases may use WAL/NORMAL only with SQLite 3.51.3 or
-newer, or fixed maintenance versions 3.50.7/3.44.6. Older or unrecognized versions
-use DELETE/FULL. Let SQLite checkpoint and convert an existing owned WAL database;
+The three Mobile content databases use FULL synchronization. WAL is enabled only
+with SQLite 3.51.3 or newer, or fixed maintenance versions 3.50.7/3.44.6. Older or
+unrecognized versions use DELETE/FULL. Let SQLite checkpoint and convert an existing owned WAL database;
 never delete live `-wal` or `-shm` files manually.
 
 Desktop renderer/main timestamps may differ slightly. IPC accepts at most five

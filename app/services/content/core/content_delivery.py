@@ -97,6 +97,11 @@ from app.services.core.managed_byte_response import (
     plan_managed_object_response,
 )
 from app.services.core.managed_files import ManagedFiles
+from app.services.content.core.local_retention import (
+    local_retention_headers,
+    retain_response,
+    selection_content_key,
+)
 from app.services.core.managed_storage import ObjectReceipt, StorageError
 from app.services.core.observability import ApplicationError
 from app.services.core.storage_work import drain_task
@@ -211,10 +216,19 @@ def _response_plan(admitted: _Admission, *, method: str, **headers):
             if_none_match=headers.get("if_none_match"),
         )
         plan.headers["Accept-Ranges"] = "none"
+        plan.headers.update(local_retention_headers(
+            key=selection_content_key(admitted.selection),
+            revision=admitted.selection.revision,
+        ))
         return replace(
             plan, start=delivery.offset, end=delivery.offset + delivery.length - 1
         )
-    return plan_managed_object_response(byte_read, method=method, **headers)
+    plan = plan_managed_object_response(byte_read, method=method, **headers)
+    plan.headers.update(local_retention_headers(
+        key=selection_content_key(admitted.selection),
+        revision=admitted.selection.revision,
+    ))
+    return plan
 
 
 class ContentDelivery:
@@ -520,7 +534,7 @@ class ContentDelivery:
         if actor.token_expires_at is None or actor.token_expires_at <= issued_at:
             raise DeliverySecurityError("content.delivery.capability_expired")
         return DeliveryTicketScope(
-            version=2,
+            version=3,
             deployment_id=self.security.deployment_id,
             audience=self.security.edge_url,
             user_id=int(actor.user_id),
@@ -649,7 +663,7 @@ class ContentDelivery:
     async def _cover_response(
         self, actor, selection, *, validator, negotiate, method, **headers
     ) -> Response:
-        if (selection.revision is None) != (validator is None):
+        if selection.revision is None and validator is not None:
             raise delivery_error("content.delivery.invalid_request", 422)
         admitted = await self._admit(actor, selection, validator)
         byte_read = _byte_read(admitted.resource)
@@ -658,7 +672,7 @@ class ContentDelivery:
             self._check_source_receipt(byte_read, receipt)
             # Authenticate and validate the live receipt before conditionals or
             # invalid ranges. HEAD/304 must never mint a grant or open any body.
-            plan = plan_managed_object_response(byte_read, method=method, **headers)
+            plan = _response_plan(admitted, method=method, **headers)
             if (
                 negotiate
                 and method == "GET"
@@ -785,9 +799,14 @@ class ContentDelivery:
                 if_none_match=headers.get("if_none_match"),
             )
             response.headers["Accept-Ranges"] = "none"
-            return response
-        return await managed_object_response(
-            _byte_read(admitted.resource), self.files, method=method, **headers
+        else:
+            response = await managed_object_response(
+                _byte_read(admitted.resource), self.files, method=method, **headers
+            )
+        return retain_response(
+            response,
+            key=selection_content_key(admitted.selection),
+            revision=admitted.selection.revision,
         )
 
     async def server_response(

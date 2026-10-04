@@ -225,18 +225,19 @@ async def read_cover_delivery(
     v: str | None = Query(
         None, min_length=1, max_length=256, pattern=r"^[a-zA-Z0-9:_@.\-]+$"
     ),
-    accept_delivery: Literal["v2"] | None = Header(None, alias=_ACCEPT_DELIVERY),
+    accept_delivery: Literal["v3"] | None = Header(None, alias=_ACCEPT_DELIVERY),
     principal: AuthenticatedAssetPrincipal = Depends(get_current_asset_principal),
     owner: ContentDelivery | None = Depends(get_content_delivery),
     range_header: str | None = Header(None, alias="Range", max_length=1024),
     if_none_match: str | None = Header(None, alias="If-None-Match", max_length=8192),
     if_range: str | None = Header(None, alias="If-Range", max_length=8192),
 ):
-    # `v` is only an opaque cache buster, never a publication revision. Explicit
-    # renewal instead binds both the revision and original transport validator.
+    # Current catalog URLs name the immutable publication revision. Renewal
+    # additionally pins its validator; a stale URL must not acquire newer bytes.
     if (
         int(item_id) > 2**31 - 1
-        or (revision is None) != (validator is None)
+        or (revision is None and validator is not None)
+        or (v is not None and revision is not None and v != revision)
         or len(request.headers.getlist(_ACCEPT_DELIVERY)) > 1
         or any(
             len(request.query_params.getlist(key)) > 1
@@ -248,9 +249,9 @@ async def read_cover_delivery(
         DeliveryActor(
             principal.user_id, principal.token_version, principal.token_expires_at
         ),
-        BookCoverSelection(item_id=int(item_id), variant=variant, revision=revision),
+        BookCoverSelection(item_id=int(item_id), variant=variant, revision=revision or v),
         validator=validator,
-        negotiate=accept_delivery == "v2",
+        negotiate=accept_delivery == "v3",
         method=request.method,
         range_header=range_header,
         if_none_match=if_none_match,
@@ -265,7 +266,7 @@ async def read_pdf_delivery(
     revision: Revision,
     item_id: str = Path(..., pattern=r"^[1-9][0-9]{0,9}$", max_length=10),
     validator: Digest | None = None,
-    accept_delivery: Literal["v2"] | None = Header(None, alias=_ACCEPT_DELIVERY),
+    accept_delivery: Literal["v3"] | None = Header(None, alias=_ACCEPT_DELIVERY),
     principal: AuthenticatedAssetPrincipal = Depends(get_current_asset_principal),
     owner: ContentDelivery | None = Depends(get_content_delivery),
     range_header: str | None = Header(None, alias="Range", max_length=1024),
@@ -280,7 +281,7 @@ async def read_pdf_delivery(
         ),
         PdfDocumentSelection(item_id=int(item_id), revision=revision),
         validator=validator,
-        negotiate=accept_delivery == "v2",
+        negotiate=accept_delivery == "v3",
         method=request.method,
         range_header=range_header,
         if_none_match=if_none_match,
@@ -298,7 +299,7 @@ async def read_original_image_delivery(
     revision: Revision,
     item_id: str = Path(..., pattern=r"^[1-9][0-9]{0,9}$", max_length=10),
     validator: Digest | None = None,
-    accept_delivery: Literal["v2"] | None = Header(None, alias=_ACCEPT_DELIVERY),
+    accept_delivery: Literal["v3"] | None = Header(None, alias=_ACCEPT_DELIVERY),
     principal: AuthenticatedAssetPrincipal = Depends(get_current_asset_principal),
     owner: ContentDelivery | None = Depends(get_content_delivery),
     range_header: str | None = Header(None, alias="Range", max_length=1024),
@@ -315,7 +316,7 @@ async def read_original_image_delivery(
             item_id=int(item_id), variant=variant, revision=revision
         ),
         validator=validator,
-        negotiate=accept_delivery == "v2",
+        negotiate=accept_delivery == "v3",
         method=request.method,
         range_header=range_header,
         if_none_match=if_none_match,
@@ -331,7 +332,7 @@ async def read_chapter_delivery(
     item_id: str = Path(..., pattern=r"^[1-9][0-9]{0,9}$", max_length=10),
     source_id: str = Query(..., min_length=1, max_length=1024),
     requested_source_id: str = Query(..., min_length=1, max_length=1024),
-    accept_delivery: Literal["v2"] | None = Header(None, alias=_ACCEPT_DELIVERY),
+    accept_delivery: Literal["v3"] | None = Header(None, alias=_ACCEPT_DELIVERY),
     user_id: str = Depends(get_current_user_id),
     principal: AuthenticatedPrincipal | None = Depends(get_current_user),
     owner: ContentDelivery | None = Depends(get_content_delivery),
@@ -352,5 +353,5 @@ async def read_chapter_delivery(
         selection,
         binding=binding,
         if_none_match=if_none_match,
-        negotiate=accept_delivery == "v2",
+        negotiate=accept_delivery == "v3",
     )

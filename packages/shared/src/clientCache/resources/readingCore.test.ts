@@ -244,7 +244,7 @@ describe("Reading content representation", () => {
       expect(request).toHaveBeenCalledTimes(2);
       expect(request.mock.calls[0][0]).toContain("navigation_from_source_id");
       expect(request.mock.calls[0][1].headers).toEqual({
-        "X-Lumora-Accept-Delivery": "v2",
+        "X-Lumora-Accept-Delivery": "v3",
       });
       expect(request.mock.calls[1][0]).not.toContain("navigation_from");
       expect(request.mock.calls[1][1].headers).toEqual({});

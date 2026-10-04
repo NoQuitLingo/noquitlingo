@@ -270,7 +270,7 @@ revision/validator; it never proxies or splices Worker output.
   the opaque capability only as `X-Lumora-Delivery-Capability`, never in URLs or
   as backend Authorization.
 - Public resolutions retain their version-1 JSON envelope. The sole edge opt-in
-  is `X-Lumora-Accept-Delivery: v2`; old v1 opt-in is rejected. Absent opt-in uses
+  is `X-Lumora-Accept-Delivery: v3`; old v1/v2 opt-in is rejected. Absent opt-in uses
   ordinary server bytes. The pre-release product carries no legacy protocol
   adapter. Compact tickets are at most 32 KiB; client control JSON is at most 64 KiB. Empty, malformed
   or oversized grants fail closed. Valid content outside the optional ticket-size
@@ -308,7 +308,9 @@ operator. Private completed-image caching uses deployment/representation/content
 identity, never account tokens or provider signatures. It validates whole-object
 SHA or exact member EOF/decoded count/CRC before caching complete output.
 Original images preserve all import-qualified original bytes; prepared covers
-retain strict RIFF-length validation. Public responses are private/no-store.
+retain strict RIFF-length validation. Approved public content responses use
+`private, max-age=0` and exact key/revision/ETag retention binding, including 304;
+control/error envelopes remain private/no-store. See [Local data](local-data.md#retained-representations).
 Private cache success never bypasses local ticket verification.
 
 PDF uses separate uncached `whole-pdf-v1` streaming, not image/block caching.
@@ -329,7 +331,7 @@ lifecycle still need actual device acceptance, not just requested Fetch options.
 #### Bounded EPUB chapter cores
 
 Chapter selection is separate from generic resolve. Eligible unconditional
-`/api/content/reading/core` v2 negotiation prepares only immutable directory/
+`/api/content/reading/core` v3 negotiation prepares only immutable directory/
 package context, never the chapter body. Python owns projected TOC/image aliases;
 personal learning state stays separate. Context acquisition uses the existing
 shared byte cache and bounded work owner; no permanent per-chapter object or

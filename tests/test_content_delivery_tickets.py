@@ -61,7 +61,11 @@ def claims(**updates):
         cache_mode="complete-image",
         status_code=200,
         headers={
-            "Cache-Control": "private, no-store",
+            "Cache-Control": "private, max-age=0",
+            "Vary": "Authorization, X-Lumora-Delivery-Capability, Accept-Encoding, X-Lumora-Accept-Delivery",
+            "X-Lumora-Local-Retention": "v1",
+            "X-Lumora-Content-Key": "book-cover/23/cover-thumb",
+            "X-Lumora-Content-Revision": "sha256:" + digest,
             "Content-Encoding": "identity",
             "X-Content-Type-Options": "nosniff",
             "Accept-Ranges": "bytes",
@@ -75,7 +79,7 @@ def claims(**updates):
         source=source,
     )
     values = dict(
-        version=2,
+        version=3,
         deployment_id=DEPLOYMENT,
         audience=ORIGIN,
         user_id=17,
@@ -121,7 +125,7 @@ def test_ticket_is_locally_verifiable_without_backend_or_minting_key():
 def test_python_frozen_signature_vector():
     vector = json.loads(
         (
-            Path(__file__).parent / "fixtures/content_delivery/offline_ticket_v2.json"
+            Path(__file__).parent / "fixtures/content_delivery/offline_ticket_v3.json"
         ).read_text(encoding="utf-8")
     )
     owner = signer()

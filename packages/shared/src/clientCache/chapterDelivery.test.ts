@@ -833,7 +833,7 @@ describe("finite recovery", () => {
         descriptor().server.url,
         {
           signal: expect.any(AbortSignal),
-          headers: { Accept: MIME, "X-Lumora-Accept-Delivery": "v2" },
+          headers: { Accept: MIME, "X-Lumora-Accept-Delivery": "v3" },
         },
       ]);
       expect(h.edgeRequest.mock.calls[1][1].headers).toEqual({

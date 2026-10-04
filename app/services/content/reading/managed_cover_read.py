@@ -1,6 +1,7 @@
 """Local-book cover aliases over current private immutable publications."""
 
 from app.models.content.content_publication_schemas import WholeObjectDelivery
+from app.services.content.core.local_retention import retain_response
 from app.services.content.core.content_publications import (
     ContentPublicationError,
     resolve_content_resource,
@@ -53,7 +54,7 @@ async def book_cover_response(
     if not isinstance(files, ManagedFiles):
         raise epub_error()
     if isinstance(resource.resource.delivery, WholeObjectDelivery):
-        return await managed_byte_response(
+        response = await managed_byte_response(
             resource,
             files,
             method="HEAD" if is_head else "GET",
@@ -61,6 +62,12 @@ async def book_cover_response(
             if_none_match=if_none_match,
             if_range=if_range,
         )
-    return await epub_image_response(
-        files, resource, is_head=is_head, if_none_match=if_none_match
+    else:
+        response = await epub_image_response(
+            files, resource, is_head=is_head, if_none_match=if_none_match
+        )
+    return retain_response(
+        response,
+        key=f"book-cover/{resource.item_id}/{resource.resource.key}",
+        revision=resource.revision,
     )

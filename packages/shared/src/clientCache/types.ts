@@ -34,6 +34,7 @@ export type CacheParameters =
   | { readonly [key: string]: CacheParameters };
 
 export interface CacheValidators {
+  retention?: import("./localRetention").LocalContentRetention;
   etag?: string;
   lastModified?: string;
 }
@@ -63,6 +64,7 @@ export interface CacheMetadata {
   bytes: number;
   accessedAt: number;
   retainUntil: number;
+  retention?: import("./localRetention").LocalContentRetention;
   pageFamily?: string | null;
   pageIndex?: number | null;
   pageRevision?: number | null;

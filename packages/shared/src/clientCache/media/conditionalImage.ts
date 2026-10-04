@@ -52,7 +52,7 @@ export async function fetchConditionalImage(options: {
             {
               signal,
               headers,
-              cache: "no-cache",
+              cache: "no-store",
             },
           );
           if (signal.aborted) {
@@ -69,7 +69,15 @@ export async function fetchConditionalImage(options: {
           const cacheable = !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(
             response.headers.get("Cache-Control") ?? "",
           );
+          const retention = imageSession.retention;
+          if (response.status === 304 && retention && options.validators.retention &&
+            (retention.key !== options.validators.retention.key ||
+              retention.revision !== options.validators.retention.revision ||
+              retention.etag !== options.validators.retention.etag)) {
+            throw new CacheReadError("invalid-response");
+          }
           const validators = {
+            ...(retention ? { retention } : {}),
             ...(response.headers.get("ETag")
               ? { etag: response.headers.get("ETag")! }
               : {}),
@@ -187,9 +195,13 @@ export async function fetchConditionalImage(options: {
           "forbidden",
           "not-found",
           "revision-changed",
+          "unavailable",
         ].includes(error.code)
       )
         throw error;
+      if (error instanceof TypeError ||
+        (error instanceof Error && error.name === "TimeoutError"))
+        throw new CacheReadError("unavailable");
       throw new CacheReadError("delivery-terminal");
     }
     if (error instanceof CacheReadError) throw error;

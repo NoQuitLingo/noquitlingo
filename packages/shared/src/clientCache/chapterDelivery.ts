@@ -1,4 +1,5 @@
 import { fetchConditionalCacheJson } from "./conditionalJson";
+import { chapterContentKey, readContentRetention } from "./localRetention";
 import { CacheReadError, cacheReadErrorForStatus } from "./errors";
 import { utf8ByteLength } from "./identity";
 import type { ReadingCore } from "./resources/readingCore";
@@ -438,7 +439,10 @@ export async function fetchChapterDelivery(options: {
       throw terminal();
     }
     if (
-      !privateNoStore(response) ||
+      (!readContentRetention(response.headers, {
+        key: chapterContentKey(options.sourceId, options.includeSentences),
+        revision: pinned?.selection.revision,
+      }) && !privateNoStore(response)) ||
       (response.status === 200 && mediaType(response) !== "application/json")
     ) {
       await cancel(response);
@@ -450,12 +454,16 @@ export async function fetchChapterDelivery(options: {
     return await fetchConditionalCacheJson({
       signal: options.signal,
       validators: {},
+      content: {
+        key: chapterContentKey(options.sourceId, options.includeSentences),
+        revisionOf: (core) => core.core_revision,
+      },
       drainOnAbort: true,
       request: async ({ signal }) => {
         let response = await accept(
           await options.initialRequest({
             signal,
-            headers: { "X-Lumora-Accept-Delivery": "v2" },
+            headers: { "X-Lumora-Accept-Delivery": "v3" },
           }),
           signal,
         );
@@ -536,7 +544,10 @@ export async function fetchChapterDelivery(options: {
               if (edge.status === 200) {
                 if (
                   mediaType(edge) !== "application/json" ||
-                  !privateNoStore(edge) ||
+                  (!readContentRetention(edge.headers, {
+                    key: chapterContentKey(options.sourceId, options.includeSentences),
+                    revision: pinned.selection.revision,
+                  }) && !privateNoStore(edge)) ||
                   !/^(?:W\/)?"reading-core-v1-[a-f0-9]{64}"$/.test(
                     edge.headers.get("ETag") ?? "",
                   )
@@ -562,7 +573,7 @@ export async function fetchChapterDelivery(options: {
               signal,
               headers: {
                 Accept: DELIVERY_TYPE,
-                "X-Lumora-Accept-Delivery": "v2",
+                "X-Lumora-Accept-Delivery": "v3",
               },
             }),
             signal,

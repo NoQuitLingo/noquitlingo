@@ -1,5 +1,6 @@
 import type { components } from "@lumoralingo/api";
 import { fetchConditionalCacheJson } from "../conditionalJson";
+import { chapterContentKey } from "../localRetention";
 import {
   fetchChapterDelivery,
   type ChapterDeliveryTransport,
@@ -389,6 +390,10 @@ export function readingCoreResource(
         validators,
         request: initialRequest,
         project,
+        content: {
+          key: chapterContentKey(options.sourceId, options.includeSentences),
+          revisionOf: (core) => core.core_revision,
+        },
       });
     },
   };

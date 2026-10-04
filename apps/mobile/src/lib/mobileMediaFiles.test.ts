@@ -19,7 +19,7 @@ const fixture = vi.hoisted(() => ({
   remove: vi.fn(),
   sequence: 1,
 }));
-const root = "file:///cache/client-media/files/";
+const root = "file:///documents/client-content/client-media/files/";
 vi.mock("expo-crypto", () => ({
   randomUUID: () => (fixture.sequence++).toString(16).padStart(32, "0"),
 }));
@@ -60,7 +60,7 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 vi.mock("expo-file-system/legacy", () => ({
-  cacheDirectory: "file:///cache/",
+  documentDirectory: "file:///documents/",
   makeDirectoryAsync: vi.fn(async () => undefined),
   moveAsync: (...args: unknown[]) => fixture.move(...args),
   deleteAsync: (...args: unknown[]) => fixture.remove(...args),
@@ -145,7 +145,7 @@ it("keeps full-page files in a distinct root and never spends or clears cover ow
   await vi.runAllTimersAsync();
   const pageId = await pending;
   expect((await pages.open(pageId))?.uri).toBe(
-    `file:///cache/client-page-images/files/${pageId}`,
+    `file:///documents/client-content/client-page-images/files/${pageId}`,
   );
   expect(await covers.open(pageId)).toBeNull();
   expect(await pages.open(coverId)).toBeNull();

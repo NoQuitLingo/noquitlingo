@@ -1,4 +1,5 @@
 import { CacheReadError } from "./errors";
+import { hasRevisionRetention } from "./localRetention";
 import { INITIAL_CACHE_ADMISSION } from "./admission";
 import { createCacheKey, utf8ByteLength } from "./identity";
 import {
@@ -58,6 +59,7 @@ function validators(entry?: CacheValidators | null): CacheValidators {
   return {
     ...(entry?.etag ? { etag: entry.etag } : {}),
     ...(entry?.lastModified ? { lastModified: entry.lastModified } : {}),
+    ...(entry?.retention ? { retention: entry.retention } : {}),
   };
 }
 
@@ -626,7 +628,7 @@ export class ClientReadCache {
               this.limits.domains[resource.domain].maxEntryBytes &&
             Number.isFinite(candidate.validatedAt) &&
             candidate.validatedAt <= this.now() &&
-            candidate.retainUntil > this.now() &&
+            (hasRevisionRetention(candidate) || candidate.retainUntil > this.now()) &&
             candidate.bytes === utf8ByteLength(candidate.payload)
           ) {
             const parsed: unknown = JSON.parse(candidate.payload);
@@ -650,7 +652,7 @@ export class ClientReadCache {
       const displayMs = getCacheDisplayMs(resource, this.limits);
       const canDisplay = () =>
         restored.entry !== null &&
-        this.now() - restored.entry.validatedAt < displayMs &&
+        (hasRevisionRetention(restored.entry) || this.now() - restored.entry.validatedAt < displayMs) &&
         !(
           page?.index === 0 &&
           familyId &&
@@ -829,7 +831,8 @@ export class ClientReadCache {
             accessedAt: validatedAt,
             retainUntil:
               response.cacheable === false ||
-              resource.validateStored?.(data) === false
+              resource.validateStored?.(data) === false ||
+              hasRevisionRetention(response)
                 ? validatedAt
                 : validatedAt + policy.retainMs,
             ...(page
@@ -842,6 +845,8 @@ export class ClientReadCache {
             ...(response.status === "not-modified"
               ? { ...validators(entry), ...validators(response) }
               : validators(response)),
+            retention: response.cacheable !== false && resource.validateStored?.(data) !== false
+              ? response.retention : undefined,
           },
           completedSnapshot,
           observe,
