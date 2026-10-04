@@ -797,8 +797,8 @@ The broader preceding matrix passed **497 tests with three PostgreSQL-only NUL
 skips**. After projecting numeric controls before the shared SQL relation, the
 final focused inventory/study-page matrix passed **77 with one PostgreSQL NUL
 skip**, including duplicate/growth/cancellation checks; all 1,373 source hashes
-and owned PostgreSQL cleanup passed. Full backend qualification over this new
-slice remains due before final handoff.
+and owned PostgreSQL cleanup passed. Full backend results over this slice and the
+following membership slice are recorded in the full reader-bounds checkpoint.
 
 **Evidence-retention correction:** later inspection found the earlier C:-TEMP
 qualification directories missing, including their raw logs/JUnit. The deleting
@@ -830,7 +830,7 @@ membership, admission refusal and cancellation are covered. Existing real-route
 50,000-path resolver-latency, database-native-memory or unlimited-history proof;
 indivisible raw values and the broader reader qualification remain open. All
 1,375 inventoried source hashes and owned PostgreSQL cleanup passed. Receipts:
-`lookup-membership-postgres-20261004-01`. Full final-range backend gates remain due.
+`lookup-membership-postgres-20261004-01`. See the following full-gate checkpoint.
 
 **Desktop environment follow-up:** namespace-only public DNS works on the owned
 Ubuntu probe, but verified vendor Electron 43.1.0 cannot start its sandbox there.
@@ -838,6 +838,33 @@ The secure user-namespace probe also fails; no unsafe sandbox flag, privileged
 host change or product guard relaxation was used. A read-only JP probe confirms
 public publisher DNS but lacks required Desktop libraries and display/runtime
 tools. Neither prerequisite probe is an RSS download/offline acceptance pass.
+
+### Full reader-bounds gates — 2026-10-04
+
+The frozen **56f1c6316** Linux backend fast gate passed **11,170 tests**, with
+**2,371 classified skips**, no failures/errors. It used the exact four-worker
+selection in the verification commands below. All 5,156 archived source records,
+runtime/tool inventories and staged inputs remained unchanged; the owned process
+group drained and its exact remote root was removed after evidence retrieval.
+Skips comprise 2,306 PostgreSQL-dependent cases, 38 missing fixture cases,
+16 missing optional dependency cases, nine platform-specific cases and two
+opt-in performance cases. The separate focused SQLite/PostgreSQL matrices above
+are not a substitute for every skipped PostgreSQL workflow.
+
+The same candidate's Windows full gate finished **11,151 passed, 2,389 skipped,
+one failure, no errors**. Its sole failure was the CLI test's empty-stderr
+assertion: the private diagnostic observer used PID-only exclusive filenames, and
+Windows reused a PID whose earlier receipt remained. The collision happened in
+`sitecustomize`, not the product CLI. All 1,375 source hashes remained unchanged;
+1,633 copied artifacts are retained. The full run remains red; correcting the
+observer and passing a focused check cannot retrospectively turn it green or
+explain the older directory-disappearance/native-timeout failures. Evidence:
+`reader-bounds-{linux,windows}-20261004-01`. A deterministic same-PID observer
+reentry then reproduced the original collision and preserved two complete records
+with per-interpreter nonce filenames. The exact formerly failing CLI node passed
+with both empty-stderr assertions intact; all 1,375 source hashes and 13 retained
+receipt hashes matched. This private harness correction is verified, but the
+corrected full Windows gate still needs to run (`observer-reuse-20261004-01`).
 
 ### Reconciled implementation scope
 
