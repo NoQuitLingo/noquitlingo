@@ -170,11 +170,9 @@ async def _filter_study_mastery(files, read, study, *, user_id, session_factory)
                             db,
                             mastered_lexical_keys_statement(
                                 user_id,
-                                keys=(
-                                    key
-                                    for key in keys
-                                    if supports_nul or "\0" not in key[1]
-                                ),
+                                keys=keys
+                                if supports_nul
+                                else tuple(key for key in keys if "\0" not in key[1]),
                             ),
                             read_cache=files.read_cache,
                             owners=page,

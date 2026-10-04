@@ -129,7 +129,21 @@ async def test_nul_candidates_preserve_highlights_and_exact_dialect_mastery(
     # The PostgreSQL NUL-only page must neither broaden to all mastered keys
     # nor stop traversal before the later valid candidate.
     monkeypatch.setattr(epub_state_read, "_MASTERY_KEYS_PER_QUERY", 1)
+    statement = epub_state_read.mastered_lexical_keys_statement
+    batches = []
+
+    def bounded_statement(user_id, *, keys):
+        assert isinstance(keys, tuple) and len(keys) <= 1
+        batches.append(len(keys))
+        if not sqlite:
+            assert all("\0" not in key[1] for key in keys)
+        return statement(user_id, keys=keys)
+
+    monkeypatch.setattr(
+        epub_state_read, "mastered_lexical_keys_statement", bounded_statement
+    )
     actual = await direct_state(book)
+    assert (0 in batches) is not sqlite
     assert actual["study_highlights"] == expected["study_highlights"]
     assert ("nul\0value" in actual["study_highlights"]) is not sqlite
     assert "known" not in actual["study_highlights"]

@@ -997,7 +997,27 @@ owned PostgreSQL clients, schemas, container and listener were drained/removed.
 Evidence: `reader-array-postgres-20261004-03`, with failures in preceding scopes.
 Individual raw JSON elements above 64 KiB retain explicit admission refusal;
 other indivisible values and broader reader performance/resource qualification
-remain separate. The complete final-range Windows backend gate is still required.
+remain separate.
+
+The complete Windows gate at **197c10b2a** then finished **11,170 passed,
+12 failed, 2,423 skipped, no errors**. The failures were eight aggregate-output
+and four mastery-batch cases. Two exact-node private diagnostics reproduced
+`TypeError` in their existing batch-size observers: the NUL-filter change supplied
+a generator where the previous bounded tuple was available. The follow-up keeps
+SQLite's original tuple and a bounded filtered PostgreSQL tuple, without weakening
+assertions, NUL behavior or admission. This is separate from historical storage
+503s and native timeout causes.
+
+The expanded **seven-module** SQLite/PostgreSQL matrix—including both root and
+integration study-projection suites plus state mastery—passed **239 tests** with
+the same **two expected SQLite asyncpg-only skips**, no failures/errors. It covers
+the formerly failing batches and explicitly asserts tuple size, empty NUL-only
+PostgreSQL pages and continued traversal. All 1,379 source hashes, retained
+receipts and exact owned PostgreSQL cleanup matched. Failed full-gate evidence is
+retained in `reader-array-windows-final-20261004-01`; diagnostics and the passing
+expanded matrix are in `mastery-sequence-diagnostic-20261004-01` and
+`reader-array-postgres-20261004-04`. The complete Windows gate still needs to pass
+over this follow-up; focused green is not a substitute.
 
 ### Reconciled implementation scope
 
