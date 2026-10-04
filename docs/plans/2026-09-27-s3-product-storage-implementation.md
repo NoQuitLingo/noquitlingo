@@ -1016,8 +1016,62 @@ PostgreSQL pages and continued traversal. All 1,379 source hashes, retained
 receipts and exact owned PostgreSQL cleanup matched. Failed full-gate evidence is
 retained in `reader-array-windows-final-20261004-01`; diagnostics and the passing
 expanded matrix are in `mastery-sequence-diagnostic-20261004-01` and
-`reader-array-postgres-20261004-04`. The complete Windows gate still needs to pass
-over this follow-up; focused green is not a substitute.
+`reader-array-postgres-20261004-04`.
+
+The complete Windows backend fast gate then passed once at **df7a4a9d5**:
+**11,182 passed, 2,423 classified skips, no failures/errors**, across 13,605 cases
+(152 warnings; 1,655.80 seconds pytest). It used the maintained
+`-n auto --maxprocesses=4 --dist=loadfile` command. Skips were 2,338 unconfigured
+PostgreSQL cases, eight PostgreSQL-specific cases, 37 Linux/POSIX cases,
+37 missing dictionary goldens, one missing EPUB fixture and two opt-in dictionary
+performance cases. This does not substitute for the separate PostgreSQL matrix.
+All 1,379 source hashes and 2,283 original/copied evidence hashes matched;
+`reader-array-windows-final-20261004-02/evidence/parent-verified.json` records the
+parent audit. Earlier failed runs and unknown historical causes remain retained.
+
+### Real small-asset client acceptance — 2026-10-04
+
+A fresh real COS/server App and SQLite fixture exercised the actual sandboxed
+Electron 43.1.0 shell and existing Android APK. Electron avatar acceptance passed
+all eight phases: three real picker uploads, normalized 512×512 WebP bytes,
+replacement, private/anonymous denial, saved-account changes, sign-out and Blob
+retirement (40 independent HTTP probes and 11 authenticated renderer reads).
+Temporary profiles were removed; no sandbox-disabling switch was admitted.
+
+Electron generated-image lifecycle acceptance also passed: real reader lookup
+and visualization controls, exact fixture PNG bytes, two decoded Blob images,
+close/reopen retirement, shared authenticated cache without book membership, and
+revoked-session denial. Only external image/LLM synthesis was controlled; auth,
+SSE delivery, image validation, storage and rendering were real. This image run
+observed explanation HTTP/renderer behavior, **not raw SSE-body protocol events**.
+Two earlier observation attempts remain failed: DevTools had no response body,
+then a completion predicate never finished. The product reader intentionally
+cancels after its terminal event; the later image-specific case does not erase
+those failed observation receipts.
+
+Android used API-admitted fixture content, not a native content picker, then real
+reader lookup/generation controls. The decoded image was observed on-device;
+close/reopen and background/resume re-admitted it with a fresh successful read.
+Independent HTTP probes verified exact bytes, private headers, conditional/HEAD
+semantics, anonymous denial and shared access by an account without the book.
+There was one controlled image-provider invocation across both clients. A strict
+screenshot RGB comparison failed and is retained; visible decode and HTTP-byte
+equality do not claim exact display-color parity or a native byte hash.
+
+**Native avatar acceptance remains open:** the real Photo picker/crop returned a
+sanitized `TypeError` before any avatar POST reached the server. Source diagnosis
+points to calling `AbortSignal.throwIfAborted` on React Native's smaller signal
+interface; a targeted regression and actual corrected-APK check are still required.
+No multipart transport change has been justified by this observation.
+
+The fixture is closed: all four original accounts, active account, manual backend,
+Books route and permissions were restored; original account/library UI trees
+matched exactly. Only the two owned photo records/files, owned reverse mapping,
+listener and seven fresh-database COS objects were removed. Source/APK hashes were
+unchanged; production and dictionaries were untouched. Evidence, including failed
+oracles and exact cleanup receipts, is retained under
+`small-assets-native-desktop-20261004-01`. Review-clip, native transport-policy,
+OCR and remaining reader/intake resource journeys are separate outstanding scopes.
 
 ### Reconciled implementation scope
 
