@@ -365,7 +365,7 @@ test("prose originals use sparse negotiated Blob delivery while a large original
         : "other",
       sameOrigin: url.origin === origin,
       bearerPresent: /^Bearer \S+$/.test(req.headers().authorization ?? ""),
-      negotiated: req.headers()[accept.toLowerCase()] === "v1",
+      negotiated: req.headers()[accept.toLowerCase()] === "v2",
       credentialFree: credentialFree(url),
     };
     transfers.push({ request: req, read });
@@ -705,7 +705,7 @@ test("prose originals use sparse negotiated Blob delivery while a large original
         method,
         headers: {
           ...headers,
-          ...(negotiated ? { [accept]: "v1" } : {}),
+          ...(negotiated ? { [accept]: "v2" } : {}),
           ...(etag ? { "If-None-Match": etag } : {}),
         },
       });

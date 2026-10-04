@@ -45,6 +45,14 @@ they are expected degraded-state events emitted with `log_event`, a sanitized
 database target and exception type, without implicit traceback capture. SQLite
 filenames and driver messages must not escape through these startup diagnostics.
 
+Managed image generation and member-byte reads also use finite failure facts via
+`storage_diagnostics.py` and `log_event`: operation phase, bounded exception-type
+chain, known storage code and numeric OS/SQL diagnostics. Provider messages,
+SQL parameters, object locations and learning content are intentionally omitted.
+Existing request IDs correlate these records; no additional tracing service or
+persistent diagnostic store is needed. Generation and abandonment failures are
+separate events so cleanup cannot erase the primary failure evidence.
+
 Self-host Compose rotates stdout independently for every container. Defaults are
 `20m` times 10 files per service and can be changed with
 `CONTAINER_LOG_MAX_SIZE` and `CONTAINER_LOG_MAX_FILES`.

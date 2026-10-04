@@ -515,6 +515,32 @@ controller explicitly waits for PostgreSQL TCP readiness. Whole-process/native
 memory and genuinely oversized final results remain distinct from this successful
 intermediate-reduction check. The full backend gate still covers the final range.
 
+### Image failure ownership and current journeys — local candidate, 2026-10-03
+
+The two historical image 503s do not have enough retained evidence to identify
+an initiating cause. Passing reruns are not a causal explanation. Current image
+owners now emit request-correlated, finite phase/type/code facts without prompts,
+paths, URLs, provider messages or SQL parameters. Generation abandonment failures
+are logged separately and cannot replace a primary failure or cancellation;
+otherwise-successful work still reports a failed cleanup rather than hiding it.
+
+The focused gate passed **466 tests**, including **130 PostgreSQL and 130 SQLite**
+cases, with no failures/errors/skips. Injected real member-file failures preserve
+safe HTTP errors and release owners; concurrent generated-image publication and
+connection lifecycle cases also passed. All 1,369 sources were unchanged and the
+owned PostgreSQL schemas/container/listener were removed. Evidence:
+`image-diagnostics-postgres-20261003-01`.
+
+Both actual Chromium journeys then passed: generated-image shared cache and
+revoked-session access, plus original-image private bytes and withdrawal. The
+first browser attempt exposed two stale **v1** test expectations; they now assert
+**v2**, without weakening the required negotiation. The corrected run passed
+**2/2**, with 1,431 sources unchanged and owned processes/listeners/workspaces
+closed (`final-r74i2r3s`). Production is unchanged. These are verified diagnostic
+and failure-ownership corrections plus current acceptance, not a claim that the
+historical intermittent 503 causes are known. The full backend final-range gate
+remains required before handoff.
+
 ### Retained-data reader audit — 2026-10-03
 
 A read-only audit restored the verified **2026-10-02 10:55:29 UTC** backup into

@@ -47,6 +47,11 @@ The normalized sentence hash and word identity remain unchanged.
 - Cross-process uniqueness conflicts converge only on the named word/context
   constraint; unrelated integrity errors remain failures. Losing candidates
   release their own publication, never another record's reference.
+- Generation failures record the failing phase and finite exception/code facts,
+  never prompts, provider messages, paths or URLs. Abandonment failures are recorded
+  separately and cannot replace a primary error/cancellation; unfinished intent
+  remains available to startup recovery. A cleanup failure after otherwise
+  successful work still fails the request.
 - Startup retires only exact interrupted `generated-image-request:{uuidhex}`
   holds before generic journal reconciliation. Operator/migration keys are not
   request retries. Shutdown drains image work before shared storage closes.
