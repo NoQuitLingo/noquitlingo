@@ -947,9 +947,18 @@ slow phase entry, not the specific cause inside worker setup/validation/cleanup.
 It does not demonstrate connection retention or explain older native timeouts.
 All 1,375 source hashes and 2,285 original/copied evidence hashes were verified.
 The gate remains red; evidence is retained in
-`reader-bounds-windows-20261004-02`. A focused pool-boundary test should retain real
-validation and pool assertions without coupling its entry deadline to an unrelated
-fresh-worker startup; that correction and the next full gate are still pending.
+`reader-bounds-windows-20261004-02`.
+
+The focused pool-boundary test now injects the real `validate_audiobook_package`
+through `asyncio.to_thread`, matching the existing generation-integration seam.
+It preserves zero-checkout, entry/query/completion deadlines and Ready assertions;
+the neighboring resumable-session test still uses the supervised native worker.
+The two-module focused gate passed **18 tests**, with **13 explicit PostgreSQL
+opt-in skips** and no failures/errors. The changed test took 1.515 seconds and
+the unchanged native-worker neighbor 8.589 seconds. All 1,375 source hashes and
+five retained receipt hashes matched (`audiobook-pool-phase-20261004-01`). This is
+a test-boundary correction, not a product timeout increase or a causal explanation
+of earlier slow workers. The next complete Windows backend gate remains required.
 
 ### Reconciled implementation scope
 

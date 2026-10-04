@@ -17,6 +17,7 @@ from app.models.orm import ContentSource, SourceItem, SourceItemUnit, LibraryEnt
 from app.services.content.audiobook.audiobook_content_indexer import (
     BUILTIN_AUDIOBOOK_SOURCE_ID,
 )
+from app.services.content.upload.audiobook_validation import validate_audiobook_package
 from app.services.content.upload.module import ContentUploadModuleError
 from tests.helpers.content_upload_fixtures import create_content_upload_runtime
 
@@ -310,13 +311,28 @@ async def test_audiobook_refresh_releases_single_connection_pool(tmp_path):
     entered, release = asyncio.Event(), asyncio.Event()
     index = _index_runner(runtime)
 
+    async def validate(files, input_kind, original_name, work_dir, max_bytes):
+        # This test owns the pool boundary, not fresh native-worker startup time.
+        # The resumable-session test above still uses the supervised worker.
+        assert runtime.engine.pool.checkedout() == 0
+        return await asyncio.to_thread(
+            validate_audiobook_package,
+            files,
+            input_kind=input_kind,
+            original_name=original_name,
+            work_dir=work_dir,
+            max_bytes=max_bytes,
+        )
+
     async def paused_index():
         entered.set()
         await release.wait()
         return await index()
 
     module = runtime.module(
-        schedule_background=False, audiobook_index_runner=paused_index
+        schedule_background=False,
+        audiobook_validation_runner=validate,
+        audiobook_index_runner=paused_index,
     )
     payload = _pcm_wav_bytes()
     task = None
