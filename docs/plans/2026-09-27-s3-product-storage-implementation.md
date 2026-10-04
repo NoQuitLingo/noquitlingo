@@ -320,6 +320,31 @@ accounts, backend, route and ADB mappings restored. Evidence:
 progress-reset and return-navigation defects; external ASR/RSS publisher,
 explicit-download and unattended long-audio breadth remains separate.
 
+### Configured provider check — 2026-10-03
+
+The owner confirmed revocation of the temporary `lumoralingo-prob` Cloudflare
+credential and authorized a few small synthetic OCR/ASR calls. No new edge
+credential, Tunnel, production configuration change or personal book upload was
+needed. Production still reports **S3 storage / server delivery**.
+
+The current file-backed OCR adapter successfully sent one generated **1,400 × 450**
+PNG to the configured PaddleOCR official API. All **17 expected words** were
+recognized in three regions; the call took **178.912 seconds**. The borrowed
+input stayed intact and all temporary files were removed. Production's two OCR
+adapter modules predate this implementation, so the current modules were loaded
+only in a separate temporary process; the running App/image was not replaced.
+This is real-provider input/output evidence, not deployed end-to-end OCR, native
+model memory or large-result qualification.
+
+The configured remote ASR could not accept the **5.745-second** generated speech
+clip: its hostname returns **EAI_NONAME** from production, while the OCR control
+hostname resolves. No transcription job was submitted. This is a worker-address/
+DNS blocker, **not evidence of an invalid account or API key**. A reachable
+existing worker address is required before resuming this check; do not guess a
+replacement URL or alter production settings. Safe evidence and cleanup receipts:
+`live-provider-acceptance-20261003-01` and `-02`. No database or learning state was
+accessed or modified.
+
 ### Native Comic lifecycle checkpoint — local candidate, 2026-10-03
 
 The same physical Android passed real DocumentsUI Comic ZIP selection → automatic
@@ -403,6 +428,45 @@ These changes close aggregate mandatory-output hydration and unused interaction
 payload transport, **not all of #81**. Individually huge consumed values, alias
 inventories/navigation, wordbook and optional collocation admission still need
 explicit solutions. Production remains unchanged at S3/server.
+
+### Single-record study working-set correction — local candidate, 2026-10-03
+
+A concrete remaining refusal was reproduced with **8,000 ordinary clicked words
+in one learning record**. Paging records alone could not help because the old
+reservation expanded the entire array for Unicode normalization. Undecoded SQL
+spooling now defers that working charge; replay admits one decoded row and
+normalizes small measured batches into the existing private SQLite reduction.
+Complete highlights, second-pass Unicode/mastery behavior, lookup counts and
+unclear records are preserved. No history limit, truncation, larger global
+budget, migration or compatibility layer was added.
+
+The real state/bundle regressions return the complete result under **32 MiB**.
+A separate synthetic allocation check measured approximately **1.17 MB** traced
+Python peak for 8,000 distinct words and **4.83 MB** for a large Unicode-expansion
+value, below their respective working reservations. This is not native RSS or
+whole-process concurrency evidence.
+
+Independent review caught a transient two-row overlap in the first sizing pass:
+Python obtains the next decoded row before rebinding loop variables. The
+reproducer measured **15.21 MB** against a **12.87 MB** reservation. Explicitly
+retiring the row and last batch before advancing reduced the same peak to
+**8.01 MB** without increasing admission. Three weak-reference regressions cover
+sizing, measuring and writing; all 17 projection unit tests passed. The corrected
+12-module matrix passed **490 tests**: **234 SQLite, 232 PostgreSQL and 24
+unparameterized**. Two PostgreSQL-only U+0000 cases were explicitly skipped;
+there were no failures/errors. Source hashes, drained clients and owned database/
+schema/listener cleanup passed. Evidence: `study-batches-postgres-20261003-02`;
+private allocation evidence: `study-batch-memory-20261003-01`. The complete backend
+fast gate then passed **11,103 tests**, with **2,353 classified environment/opt-in
+skips**, zero failures/errors and unchanged hashes for all **1,366** source/test
+files (`final-4_g21tg7`). PostgreSQL evidence comes from the separate matrix, not
+those skips. The plan was updated during validation; executable sources stayed
+frozen.
+
+This addresses large arrays of ordinary values, not arbitrary-size raw SQL rows,
+single lexical scalars, or all alias/navigation/wordbook/collocation inventories.
+Those boundaries remain explicit; production remains unchanged at S3/server.
+The verified correction is committed as **9fffff738** on `dev`, without a push.
 
 ### Retained-data reader audit — 2026-10-03
 
@@ -528,9 +592,9 @@ for the remaining device, failure-lifecycle and optional edge acceptance:
 | Area                     | Implemented milestones                                                                                                                                                                                                                                   | Remaining implementation and acceptance                                                                                                                                                                         |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                   | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                 |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                                                                                           | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, batched single-record study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                                             | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
 | Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                        | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                               |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android managed transcript selection and playback; avatars, review audio, generated images and relocation     | External ASR/RSS publisher and remaining small-asset client/provider breadth; scoped non-empty conversion fixtures are not universal live-provider acceptance.                                                  |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android managed transcript selection and playback; avatars, review audio, generated images and relocation     | Configured ASR worker DNS is blocked; RSS publisher and remaining small-asset client/provider breadth are unqualified. Scoped fixtures are not universal live-provider acceptance.                              |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                         | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                               |
 | Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery | 2 GiB device memory, downloads/long audio; native transport policy and independent upstream teardown.                                                                                                           |
 | Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                 | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                    |
@@ -541,8 +605,9 @@ fixes. The corrected chapter fixture's workspace allowance is a separate issue.
 Shared test-source contracts and exported query result types are now repaired;
 its maintained `typecheck` script runs in the complete Web/Mobile fast gate.
 The historical runtime failures remain open rather than being silently closed
-by later passing runs. Temporary experimental
-token revocation remains an operator confirmation, not unfinished feature code.
+by later passing runs. The owner has now confirmed revocation of the temporary
+experimental token. The live ASR check is explicitly blocked on its configured
+worker hostname, not on further permission to spend a small provider charge.
 
 ## 1. Constraints that must survive implementation
 
