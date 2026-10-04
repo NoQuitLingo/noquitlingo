@@ -310,8 +310,15 @@ This journey found one further navigation defect: Intensive retires normal playb
 but Back could revisit its empty Now Playing screen. The follow-up replaces that
 route rather than pushing it. Its complete client gate passed **17/17 tasks**,
 including all **17 Now Playing cases**, **921 Mobile Jest** and **1,959 Mobile
-Vitest** tests (`final-tzlv9g80`). The rebuilt-device return path remains to be
-verified. External ASR/RSS breadth is still separate from this fixture.
+Vitest** tests (`final-tzlv9g80`). Rebuilt Android **45b0dfad3** then passed both
+missing-transcript header Back and ready-transcript Android system Back to the
+Audiobooks shelf, without the retired-player error. Twenty-two progress writes
+succeeded and exit preserved the cursor; the other account stayed unchanged.
+All four exact objects were independently verified/deleted and the original four
+accounts, backend, route and ADB mappings restored. Evidence:
+`s3-transcript-clients-20261003-09`. This closes the observed native entry,
+progress-reset and return-navigation defects; external ASR/RSS publisher,
+explicit-download and unattended long-audio breadth remains separate.
 
 ### Native Comic lifecycle checkpoint — local candidate, 2026-10-03
 
@@ -523,7 +530,7 @@ for the remaining device, failure-lifecycle and optional edge acceptance:
 | Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                   | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                 |
 | Managed server readers   | EPUB core/state/bundle/images/read-ahead, PDF byte ranges and explicit file-only leases, Comic pages/OCR integration, Audiobook server streams                                                                                                           | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
 | Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                        | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                               |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; avatars, review audio, generated images and relocation                                                                          | RSS/managed native/runtime/live-provider acceptance and current-backup conversion rehearsal.                                                                                                                    |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android managed transcript selection and playback; avatars, review audio, generated images and relocation     | External ASR/RSS publisher and remaining small-asset client/provider breadth; scoped non-empty conversion fixtures are not universal live-provider acceptance.                                                  |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                         | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                               |
 | Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery | 2 GiB device memory, downloads/long audio; native transport policy and independent upstream teardown.                                                                                                           |
 | Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                 | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                    |
