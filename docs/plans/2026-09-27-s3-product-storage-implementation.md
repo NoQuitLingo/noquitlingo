@@ -513,7 +513,7 @@ Earlier attempts exposed a non-closing unit fixture and missing test workspaces;
 both were corrected. A controller-only startup failure ran zero tests; the final
 controller explicitly waits for PostgreSQL TCP readiness. Whole-process/native
 memory and genuinely oversized final results remain distinct from this successful
-intermediate-reduction check. The full backend gate still covers the final range.
+intermediate-reduction check. The final-range backend gate below covers this change.
 
 ### Image failure ownership and current journeys — local candidate, 2026-10-03
 
@@ -538,8 +538,56 @@ first browser attempt exposed two stale **v1** test expectations; they now asser
 **2/2**, with 1,431 sources unchanged and owned processes/listeners/workspaces
 closed (`final-r74i2r3s`). Production is unchanged. These are verified diagnostic
 and failure-ownership corrections plus current acceptance, not a claim that the
-historical intermittent 503 causes are known. The full backend final-range gate
-remains required before handoff.
+historical intermittent 503 causes are known. The final-range backend gate below
+includes these changes.
+
+### Real RSS and offline native checkpoint — local candidate, 2026-10-04
+
+Two separate checks now cover the real public publisher rather than a substituted
+feed or trimmed audio fixture:
+
+- The actual RSS/transcription owners subscribed two private accounts to a
+  15-chapter LibriVox edition and downloaded a complete **696-second,
+  5,569,158-byte** chapter. The cached local Cohere GPU engine produced 144 timed
+  segments; normalized SQL publication, private selection, explicit second-account
+  reuse without another inference, and account-only unsubscribe passed. No model
+  download, production access or S3 publication occurred. This is owner-level
+  integration, not one combined browser-to-ASR-to-phone journey or an ASR accuracy
+  score. Evidence: `rss-live-publisher-20261003-02`.
+- Actual Chromium preview/subscription and publisher playback passed against a
+  fresh App. A physical Android downloaded the same chapter; its computed file
+  digest matched the independently downloaded original. With Wi-Fi/cellular off,
+  the test backend's ADB reverse removed and the App process restarted, the
+  retained library opened and played locally. Offline seeking and background
+  playback advanced **137 → 265 seconds over 127 seconds**, with the same process
+  and **zero backend requests**. After reconnect/reopen, download-only removal
+  retained the cursor; a fresh Chromium resumed at **299.008 seconds**. The other
+  account's shelf remained empty and its book request returned 404.
+
+The physical-device memory sample was 298,960 KiB PSS / 467,480 KiB RSS, **not a
+peak or 2 GiB-device qualification**. This also does not establish multi-hour
+playthrough. The phone's four original accounts, active account, manual backend,
+radio settings, route and unrelated ADB mappings were restored. The owned App,
+client profiles and listeners drained; no managed provider objects were created.
+Production storage/delivery and dictionaries were unchanged. Client evidence:
+`rss-client-acceptance-20261003-01`.
+
+Windows Electron download acceptance remains **blocked**, not passed: the real
+IPC returned `invalid_request`, and its approved source manifest returned 200.
+The system resolver supplied a `198.18.x.x` fake-IP answer for the publisher;
+calling the exact product transport independently confirmed `unsafe_url` before
+HTTP. The existing public-DNS guard was not weakened. Ubuntu/macOS test hosts
+also supplied fake-IP answers; the JP host had public DNS but lacked the Desktop
+runtime prerequisites. Earlier publisher 522/525 failures and two controller
+locator mistakes remain in the evidence; later passes do not repair those
+upstream failures or turn the failed Desktop journey into acceptance.
+
+The final source-range gates at **7b64ed6d6** pass: backend **11,122 passed,
+2,359 explicitly classified skips, zero failures/errors**, with all 1,369 monitored
+files unchanged; `pnpm test:ci` **17/17 tasks, 7 cached and 10 uncached**, clean HEAD
+before/after. The backend skips include PostgreSQL opt-ins, platform-only cases
+and absent dictionary/EPUB fixtures; separate real PostgreSQL results above remain
+necessary. Gate evidence: `final-7ykycyam` and `final-client-range-20261004.log`.
 
 ### Retained-data reader audit — 2026-10-03
 
@@ -662,15 +710,15 @@ Read the completed-slice notes and the production checkpoint above before treati
 older umbrella checkboxes as missing code. Local/package tests are not substitutes
 for the remaining device, failure-lifecycle and optional edge acceptance:
 
-| Area                     | Implemented milestones                                                                                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                                     |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                             |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, batched single-record study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                                                      | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers.             |
-| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                                           |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | RSS publisher and remaining small-asset client/provider breadth are unqualified; permanent production ASR connectivity is a separate deployment choice. Synthetic provider acceptance is not a deployed end-to-end journey. |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                                           |
-| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery          | 2 GiB device memory, downloads/long audio; native transport policy and independent upstream teardown.                                                                                                                       |
-| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                          | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                                |
+| Area                     | Implemented milestones                                                                                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                                                  |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, batched single-record study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                                                      | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers.                                  |
+| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                                                                |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Real RSS owner/ASR, Chromium playback and Android download/offline checks pass; Windows RSS download is blocked by fake-IP DNS admission. Remaining small-asset client/provider breadth and permanent production ASR connectivity stay separate. |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                                                                |
+| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery          | 2 GiB device peak memory, multi-hour audio, Windows RSS download on an admitted network; native transport policy and independent upstream teardown.                                                                                              |
+| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                          | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                                                     |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
