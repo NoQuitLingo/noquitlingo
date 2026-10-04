@@ -302,12 +302,40 @@ describe("Mobile content upload adapter", () => {
         "application/vnd.comicbook+zip",
         "application/vnd.comicbook-rar",
         "application/vnd.rar",
+        "audio/x-wav",
         "application/octet-stream",
       ],
       copyToCacheDirectory: false,
       multiple: true,
     });
   });
+
+  it.each(["audio/wav", "audio/x-wav"])(
+    "allows native WAV selection reported as %s without opening the grant",
+    (mimeType) => {
+      const wav = {
+        ...asset,
+        name: "Long recording.wav",
+        mimeType,
+        size: 2 * 1024 ** 3,
+      };
+      expect(getMobileContentUploadPickerOptions().type).toContain(mimeType);
+      expect(createMobileContentUploadSource(wav, "audiobook")).toEqual({
+        name: wav.name,
+        asset: wav,
+        contentKind: "audiobook",
+        inputKind: "file",
+        totalSizeBytes: wav.size,
+      });
+      expect(mocks.nativeOpen).not.toHaveBeenCalled();
+      expect(() =>
+        createMobileContentUploadSource(
+          { ...wav, name: "Unsupported.flac" },
+          "audiobook",
+        ),
+      ).toThrow();
+    },
+  );
 
   it.each([
     "file:///cache/book.azw3",
