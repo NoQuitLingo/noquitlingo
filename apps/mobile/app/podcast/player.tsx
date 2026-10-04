@@ -39,7 +39,9 @@ import {
   getPodcastSkipStepsForPlaybackRate,
   useFavoriteEpisodeIds,
   usePodcastMutations,
+  usePodcastEpisodeReadModel,
 } from "@lumoralingo/shared";
+import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import type { ActivityContributionV1 } from "@lumoralingo/shared/current-activity";
 import {
   usePodcastStore,
@@ -375,7 +377,8 @@ export default function PodcastPlayerScreen() {
     return undefined;
   }, [locale, sourceId, sourceName, sourceType, t]);
 
-  // Fetch Episode Details (ensure we have full data)
+  const retainedEpisode = usePodcastEpisodeReadModel(getMobileClientCache(), id, { enabled: !isInvalidEpisodeId, observeOnly: true });
+  // Online playback authority is separate from the retained display metadata.
   const {
     data: episode,
     isError: isEpisodeError,
@@ -383,7 +386,7 @@ export default function PodcastPlayerScreen() {
     isLoading,
     refetch: refetchEpisode,
   } = useQuery({
-    queryKey: ["podcast", "episode", id],
+    queryKey: ["podcast", scopeKey, "episode", id],
     queryFn: () => podcastApi.getEpisode(id),
     enabled: !isInvalidEpisodeId,
   });
@@ -427,9 +430,18 @@ export default function PodcastPlayerScreen() {
       !hasInitializedCurrentRoute &&
       (isLoading || isEpisodeFetching) &&
       !isEpisodeError;
+    const saved = retainedEpisode.data;
+    const metadataPreview = saved ? {
+      ...saved,
+      transcript_status: saved.transcript_available ? "completed" : "none",
+      // Display placeholders only. The start effect below requires the live or
+      // retained-audio owner before any playback/progress mutation can occur.
+      position_seconds: saved.preview?.position_seconds ?? 0,
+      is_finished: saved.preview?.is_finished ?? false,
+    } : undefined;
     return resolvePodcastPlayerDisplayEpisode({
       currentEpisode,
-      episode,
+      episode: episode ?? (downloadedEpisode ? undefined : metadataPreview),
       downloadedEpisode,
       episodeId: id,
       freshEpisodeRequestInFlight:
@@ -440,6 +452,7 @@ export default function PodcastPlayerScreen() {
     currentEpisode,
     download?.episode,
     episode,
+    retainedEpisode.data,
     id,
     isEpisodeError,
     isEpisodeFetching,
@@ -505,6 +518,7 @@ export default function PodcastPlayerScreen() {
     }
 
     if (action === "start-route-episode") {
+      if (!episode && !download) return;
       routeSyncRef.current.hasInitializedRoute = true;
       audioService.playEpisode(
         displayEpisode,
@@ -517,7 +531,7 @@ export default function PodcastPlayerScreen() {
 
     routeSyncRef.current.hasInitializedRoute = true;
 
-    if (shouldRefreshEpisodeMetadata(currentEpisode, displayEpisode)) {
+    if ((episode || download) && shouldRefreshEpisodeMetadata(currentEpisode, displayEpisode)) {
       const episodeWithArtwork = withFeedImageFallback(displayEpisode);
       usePodcastStore.getState().setEpisode(episodeWithArtwork);
       audioService.updateEpisodeMetadata(episodeWithArtwork);
@@ -525,6 +539,8 @@ export default function PodcastPlayerScreen() {
   }, [
     currentEpisode,
     displayEpisode,
+    episode,
+    download,
     id,
     returnTo,
     routePlaybackContext,

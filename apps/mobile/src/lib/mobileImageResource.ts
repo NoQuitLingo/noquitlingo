@@ -1,4 +1,4 @@
-import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
+import { CryptoDigestAlgorithm, digestStringAsync, digest } from "expo-crypto";
 import { createMobileTransientCover } from "./mobileTransientCover";
 import { authService, type FetchImplementation } from "@lumoralingo/api";
 import {
@@ -10,6 +10,7 @@ import {
   isManagedCoverDeliveryUrl,
   isManagedOriginalImageDeliveryUrl,
   isOriginalImageDeliveryCandidate,
+  podcastArtworkRetentionKey,
   MEDIA_CACHE_LIMITS,
   PAGE_IMAGE_CACHE_LIMITS,
   type MediaResource,
@@ -92,6 +93,13 @@ export async function createMobileImageResource(
           signal,
           validators,
           imageSession,
+          ...(podcastArtworkRetentionKey(uri, backend) ? { content: {
+            key: podcastArtworkRetentionKey(uri, backend)!,
+            async sha256(bytes: Uint8Array) {
+              const hash = await digest(CryptoDigestAlgorithm.SHA256, new Uint8Array(bytes).buffer);
+              return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+            },
+          } } : {}),
           limits:
             kind === "pages" ? PAGE_IMAGE_CACHE_LIMITS : MEDIA_CACHE_LIMITS,
           ...(managedImage

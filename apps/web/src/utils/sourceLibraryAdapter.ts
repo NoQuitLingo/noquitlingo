@@ -10,6 +10,7 @@ import {
   type ActivityResourceRef,
 } from "@lumoralingo/shared/current-activity";
 
+import { resolveLocalSourceOpenTarget } from "@lumoralingo/shared/local-data";
 import { getActivityPlatform } from "../currentActivity/platform";
 import { apiGet, apiPost } from "../api/auth";
 import type { DesktopSettingsSnapshot } from "./desktopBridge";
@@ -184,8 +185,8 @@ export const sourceLibraryAdapter = {
     settings?: DesktopSettingsSnapshot | null,
   ): Promise<SourceOpenResponse> {
     ignoreDesktopSettings(settings);
-    return apiPost(`/api/shelf/items/${itemDbId}/open`, {
-      mode,
-    }) as Promise<SourceOpenResponse>;
+    return resolveLocalSourceOpenTarget(itemDbId, mode, () =>
+      apiPost(`/api/shelf/items/${itemDbId}/open`, { mode }) as Promise<SourceOpenResponse>,
+    );
   },
 };

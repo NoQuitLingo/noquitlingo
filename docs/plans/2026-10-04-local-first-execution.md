@@ -58,6 +58,21 @@ exists. Notes backend capability likewise does not imply an existing Mobile UI.
   to `AHGGG/lumoralingo-content-delivery`. Link its PR and exact commits from the
   application PR; coordinated release/qualification is deferred.
 
+## Catalog implementation checkpoint
+
+Podcast subscription/feed windows, retained single-episode display, trusted library
+open targets, Reading directory persistence, native preparation and Web/Desktop
+bookmark ownership have been authored. Direct artwork retention and the React
+Query retained-result admission path are included. The catalog contract tests
+cover five acquired Podcast pages, failed refresh with local pagination, partial
+record merging and revision-bound opening targets; these tests have not run.
+
+Remaining integration continues through the statistics and remaining-domain tasks:
+canonical daily aggregates and exact activity inclusion; remaining lists/results,
+learning/review evidence, notes/vocabulary and final obsolete-path removal. Catalog
+and native journeys still require the deferred ordinary-population qualification.
+Generated API schema output must be regenerated after all backend schema edits.
+
 ## Deferred qualification
 
 Run the plan's shared/API, Web/Mobile, backend/PostgreSQL and Desktop gates after

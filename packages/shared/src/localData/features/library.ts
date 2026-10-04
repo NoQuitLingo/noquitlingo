@@ -1,0 +1,158 @@
+import { subscribeApiMutations, type LocalSourceLibrarySource } from "@lumoralingo/api";
+import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
+import type { NavigationRequest } from "../../clientCache/resources/navigation";
+import { sourceLibraryDirectoryResource, sourceLibraryPageResource, type CachedSourceLibraryDirectory } from "../../clientCache/resources/sourceLibrary";
+import { type LocalReadContext, type LocalResource, LocalDataError } from "../contracts";
+import { projectedRecord, readLocalWindow, readRecords, readRecord, recordObject } from "../records";
+import { defineFeatureData } from "../registry";
+import type { LocalDataRuntime } from "../runtime";
+
+const PAGE = 50;
+const directoryId = "library:directory";
+const collections = ["library-sources", "library-items", "library-memberships", "open-targets"] as const;
+const collectionId = (sourceId: string, collectionKey?: string | null) => JSON.stringify(["library", sourceId, collectionKey ?? null]);
+export const libraryData = defineFeatureData({
+  id: "library",
+  resources: [
+    { id: "directory", policy: "synced-records", owner: "library-records", representation: 1, platforms: ["mobile", "desktop", "browser"] },
+    { id: "catalog", policy: "synced-records", owner: "library-records", representation: 1, platforms: ["mobile", "desktop", "browser"] },
+    { id: "open-targets", policy: "synced-records", owner: "library-open-targets", representation: 1, platforms: ["mobile", "desktop", "browser"] },
+    { id: "covers", policy: "versioned-content", owner: "client-media", representation: 1, platforms: ["mobile", "desktop", "browser"] },
+  ],
+  commands: [
+    { id: "imports", owner: "content-upload", mode: "delegated" },
+    { id: "organization", owner: "library-classification", mode: "online", reason: "Indexing and AI organization run on the selected content backend." },
+  ],
+});
+export function libraryDirectoryLocalResource(request: NavigationRequest, locale: string): LocalResource<CachedSourceLibraryDirectory> {
+  return {
+    feature: "library", id: directoryId, collections,
+    async read(context) {
+      const checkpoint = await context.checkpoint(directoryId);
+      if (!checkpoint) return { complete: false };
+      const ids = (checkpoint.cursor as { ids: string[] }).ids;
+      const rows = new Map((await readRecords(context, "library-sources", ids)).map((row) => [row.id, row.value as unknown as LocalSourceLibrarySource]));
+      return { data: { sources: ids.flatMap((id) => rows.has(id) ? [rows.get(id)!] : []) }, complete: rows.size === ids.length };
+    },
+    async synchronize(context) {
+      const response = await sourceLibraryDirectoryResource(request, locale).fetch({ signal: context.signal, validators: {} });
+      if (response.status !== "modified") throw new LocalDataError("invalid-data");
+      const sources = response.data.sources;
+      for (let offset = 0; offset < sources.length; offset += 100) await context.commit({
+        origin: "remote", upserts: sources.slice(offset, offset + 100).map((source) => projectedRecord("library-sources", source.source_id, source, { search: source.title, order: source.title })),
+      });
+      await context.commit({ origin: "remote", checkpoint: {
+        id: directoryId, recipe: 1, cursor: { ids: sources.map((source) => source.source_id) }, coverage: "complete", snapshot: null, synchronizedAt: Date.now(),
+      } });
+    },
+  };
+}
+export async function synchronizeLibraryPage(
+  context: LocalReadContext, request: NavigationRequest,
+  options: { sourceId: string; collectionKey?: string | null; locale: string; head?: boolean },
+): Promise<boolean> {
+  const id = collectionId(options.sourceId, options.collectionKey);
+  const saved = await context.checkpoint(id);
+  const offset = options.head || saved?.coverage === "complete" ? 0 : Number((saved?.cursor as { offset?: number } | undefined)?.offset ?? 0);
+  const removalFence = (await context.checkpoint("library:removals"))?.snapshot;
+  const response = await sourceLibraryPageResource(request, {
+    sourceId: options.sourceId, collectionKey: options.collectionKey ?? undefined, locale: options.locale,
+    offset, pageSize: PAGE, index: Math.floor(offset / PAGE),
+  }).fetch({ signal: context.signal, validators: {} });
+  if (response.status !== "modified") throw new LocalDataError("invalid-data");
+  if ((await context.checkpoint("library:removals"))?.snapshot !== removalFence) throw new LocalDataError("retired");
+  const source = response.data.source;
+  // Missing in a single/filtered response is not an authoritative deletion.
+  if (!source) return false;
+  const previous = new Map((await readRecords(context, "library-items", source.items.map((item) => String(item.item_db_id)))).map((row) => [row.id, row]));
+  const records = source.items.flatMap((item, index) => [
+    projectedRecord("library-items", String(item.item_db_id), { ...recordObject(previous.get(String(item.item_db_id))), ...item }, { parent: source.source_id, order: item.title, search: `${item.title} ${item.summary ?? ""}`.slice(0, 16000) }),
+    projectedRecord("library-memberships", `${id}:${item.item_db_id}`, { itemId: String(item.item_db_id) }, { parent: id, order: String(offset + index).padStart(12, "0"), search: `${item.title} ${item.summary ?? ""}`.slice(0, 16000) }),
+  ]);
+  const prior = saved?.cursor as { offset?: number; total?: number } | undefined;
+  const received = offset + source.items.length;
+  const next = options.head && prior?.total === source.item_count ? Math.max(received, prior.offset ?? 0) : received;
+  const more = source.items.length > 0 && next < (source.item_count ?? next);
+  const existingSource = recordObject(await readRecord(context, "library-sources", source.source_id));
+  records.push(projectedRecord("library-sources", source.source_id, {
+    ...existingSource, source_db_id: source.source_db_id, source_id: source.source_id,
+    source_type: source.source_type, title: source.title, summary: source.summary,
+    cover_url: source.cover_url, items: [],
+    // Filtered page totals cannot replace the unfiltered directory's total.
+    ...(!options.collectionKey ? { item_count: source.item_count, has_more_items: more } : {}),
+  }, { order: source.title, search: source.title }));
+  await context.commit({ origin: "remote", upserts: records,
+    removals: source.items.map((item) => ({ collection: "library-memberships" as const, id: `removed:${item.item_db_id}` })),
+    checkpoint: {
+    id, recipe: 1, cursor: { offset: next, total: source.item_count ?? next },
+    coverage: more ? "partial" : "complete", snapshot: null, synchronizedAt: Date.now(),
+  } });
+  return more;
+}
+export interface LocalLibraryPage { source?: LocalSourceLibrarySource; hasMoreLocal: boolean; hasMoreRemote: boolean }
+export function libraryPageLocalResource(request: NavigationRequest, options: {
+  sourceId: string; collectionKey?: string | null; locale: string; limit: number; search?: string;
+}): LocalResource<LocalLibraryPage> {
+  const id = collectionId(options.sourceId, options.collectionKey);
+  return {
+    feature: "library", id, queryKey: JSON.stringify([id, options.limit, options.search ?? ""]), collections,
+    async read(context) {
+      const source = await readRecord(context, "library-sources", options.sourceId);
+      const marker = await context.checkpoint(id);
+      const members = await readLocalWindow(context, { collection: "library-memberships", parent: id, search: options.search }, options.limit);
+      if (!source && !marker && !members.records.length) return { complete: false };
+      const removed = new Set((await readRecords(context, "library-memberships", members.records.map((row) => `removed:${(row.value as { itemId: string }).itemId}`))).map((row) => row.id.slice(8)));
+      const ids = members.records.map((row) => (row.value as { itemId: string }).itemId).filter((id) => !removed.has(id));
+      const rows = new Map((await readRecords(context, "library-items", ids)).map((row) => [row.id, row.value]));
+      return { data: {
+        source: source ? { ...source.value as unknown as LocalSourceLibrarySource,
+          items: ids.flatMap((id) => rows.has(id) ? [rows.get(id)!] : []) as unknown as LocalSourceLibrarySource["items"],
+          has_more_items: members.hasMore || marker?.coverage !== "complete",
+          items_offset: 0, items_limit: options.limit,
+          item_count: Number((marker?.cursor as { total?: number } | undefined)?.total ?? rows.size),
+        } : undefined,
+        hasMoreLocal: members.hasMore, hasMoreRemote: marker?.coverage !== "complete",
+      }, complete: marker?.coverage === "complete" && !members.hasMore };
+    },
+    synchronize: async (context) => { await synchronizeLibraryPage(context, request, { ...options, head: true }); },
+  };
+}
+export function registerLibraryPreparation(runtime: LocalDataRuntime, request: NavigationRequest) {
+  const removeMutation = subscribeApiMutations((event) => {
+    if (event.scope !== runtime.getAdmission()?.scope || event.method !== "DELETE") return;
+    const match = /^\/api\/content\/library-entries\/(reading|comic|audiobook)\/([^/]+)$/.exec(event.path);
+    if (!match) return;
+    void (async () => {
+      const context = await runtime.context();
+      if (context.scope !== event.scope) return;
+      const itemId = decodeURIComponent(match[2]);
+      let after;
+      do {
+        const page = await context.query({ collection: "library-items", limit: 100, after });
+        const removed = page.records.filter((row) => (row.value as { item_id: string }).item_id === itemId);
+        if (removed.length) await context.commit({ origin: "remote", upserts: removed.map((row) => projectedRecord("library-memberships", `removed:${row.id}`, { removed: true }, { parent: "removed" })), checkpoint: {
+          id: "library:removals", recipe: 1, cursor: null, coverage: "complete", snapshot: newReadingProgressWriteId(), synchronizedAt: Date.now(),
+        } });
+        after = page.next ?? undefined;
+      } while (after);
+    })().catch(() => undefined);
+  });
+  const directory = libraryDirectoryLocalResource(request, "en-US");
+  const removeDirectory = runtime.registerRecipe({ id: directoryId, feature: "library", kind: "metadata", run: async () => { await runtime.synchronize(directory); return false; } });
+  const removePages = runtime.registerRecipe({ id: "library:catalog", feature: "library", kind: "metadata", run: async (context) => {
+    const sources = (await directory.read(context)).data?.sources ?? [];
+    if (!sources.length) return false;
+    const saved = await context.checkpoint("library:prepare");
+    const position = Number((saved?.cursor as { position?: number } | undefined)?.position ?? 0) % sources.length;
+    const source = sources[position];
+    const resource = libraryPageLocalResource(request, { sourceId: source.source_id, locale: "en-US", limit: PAGE });
+    let more = false;
+    await runtime.synchronize({ ...resource, synchronize: async (ctx) => { more = await synchronizeLibraryPage(ctx, request, { sourceId: source.source_id, locale: "en-US" }); } }, true);
+    await context.commit({ origin: "remote", checkpoint: {
+      id: "library:prepare", recipe: 1, cursor: { position: (position + 1) % sources.length },
+      coverage: "partial", snapshot: null, synchronizedAt: Date.now(),
+    } });
+    return more || position + 1 < sources.length;
+  } });
+  return () => { removeMutation(); removeDirectory(); removePages(); };
+}

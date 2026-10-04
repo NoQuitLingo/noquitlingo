@@ -11,6 +11,8 @@ import type { NavigationRequest } from "../clientCache/resources/navigation";
 import type { CacheReadResult } from "../clientCache/types";
 import type { ReadPendingReadingProgress } from "../hooks/useReadingContentReadModel";
 import type { PrepareReadingProgress } from "./readingProgressPreparation";
+import { withReadingBookmarkAnchor, type ReadingBookmarkController } from "./readingBookmarkController";
+import { rememberActiveReading } from "../localData/features/reading";
 import {
   combineReadingCoreState,
   readReadingState,
@@ -36,6 +38,7 @@ export async function loadReadingContent({
   signal,
   readPendingProgress,
   prepareProgress,
+  createBookmark,
   onCore,
   force = false,
   includeSentences = false,
@@ -49,6 +52,7 @@ export async function loadReadingContent({
   signal: AbortSignal;
   readPendingProgress?: ReadPendingReadingProgress;
   prepareProgress?: PrepareReadingProgress;
+  createBookmark?: (core: ReadingCore) => Promise<ReadingBookmarkController>;
   onCore?: (result: CacheReadResult<ReadingCore>) => void;
   force?: boolean;
   includeSentences?: boolean;
@@ -89,6 +93,29 @@ export async function loadReadingContent({
       navigationIntent,
       delivery,
     });
+    if (createBookmark) {
+      let result: CacheReadResult<ReadingCore>;
+      try {
+        result = await cache.read(resource, { cacheOnly: true, signal: controller.signal });
+      } catch (error) {
+        assertCurrent();
+        result = await cache.read(resource, { signal: controller.signal, force, onCached: publish });
+      }
+      publish(result);
+      const bookmark = await createBookmark(result.data);
+      try {
+        await bookmark.open();
+        assertCurrent();
+        const state = bookmark.getSnapshot();
+        if (state.restriction) throw state.restriction;
+        if (!state.ready || state.localFailure) throw new CacheReadError("unavailable");
+        void rememberActiveReading(result.data, scope).catch(() => undefined);
+        // Refresh commits replacement data for later entries. It cannot move this
+        // entry's frozen viewport or promote a stale progress preview to authority.
+        void cache.read(resource, { signal, force }).catch(() => undefined);
+        return { article: withReadingBookmarkAnchor(result.data, state.initialAnchor), core: result.data, updatedAt: result.updatedAt, bookmark };
+      } catch (error) { bookmark.dispose(); throw error; }
+    }
     for (let attempt = 0; attempt < 3; attempt++) {
       assertCurrent();
       // Settle both branches: a fast transient state failure must not cancel a
@@ -164,6 +191,7 @@ export async function loadReadingContent({
         ),
         core: content.value.result.data,
         updatedAt: content.value.result.updatedAt,
+        bookmark: undefined,
       };
     }
     throw new CacheReadError("unavailable");

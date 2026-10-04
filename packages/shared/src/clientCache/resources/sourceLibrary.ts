@@ -6,6 +6,7 @@ import type {
   SourceType,
 } from "@lumoralingo/api";
 import { CacheReadError } from "../errors";
+import { projectSourceOpenTarget } from "../../utils/sourceOpenTarget";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import type { CacheResource } from "../types";
 import { cacheSafeResourceUrl, type NavigationRequest } from "./navigation";
@@ -28,8 +29,8 @@ const integer = (value: unknown): number =>
 const optionalText = (value: unknown): string | undefined =>
   value == null ? undefined : text(value);
 
-/** Shelf core only. Provider errors, arbitrary resources, AI job state and
- * source-open/learning authority remain with their live endpoint owners. */
+/** Shelf core and revision-bound navigation. Provider errors, arbitrary resources,
+ * AI jobs and learning authority remain with their live endpoint owners. */
 export function projectSourceShelfItem(value: unknown): SourceShelfItem {
   const row = record(value);
   const capabilities = record(row.mode_capabilities);
@@ -47,6 +48,14 @@ export function projectSourceShelfItem(value: unknown): SourceShelfItem {
       invalid();
     result.mode_capabilities[mode] = capability as
       "native" | "derivable" | "unsupported";
+  }
+  if (row.content_revision != null) result.content_revision = text(row.content_revision);
+  if (row.open_targets != null) {
+    result.open_targets = {};
+    for (const [mode, value] of Object.entries(record(row.open_targets))) {
+      const target = projectSourceOpenTarget(value, mode);
+      if (target?.document_revision && target.document_revision === result.content_revision && target.canonical_source_id === result.item_id) result.open_targets[mode] = target;
+    }
   }
   for (const name of [
     "summary",

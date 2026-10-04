@@ -12,7 +12,12 @@ import {
   isDesktopRuntime,
 } from "../utils/desktopBridge";
 import { createIndexedDbClientCache } from "./indexedDbClientCache";
-import { bindLocalDataRuntime, createIndexedDbLocalDataStorage } from "@lumoralingo/shared/local-data";
+import { bindLocalDataRuntime, createIndexedDbLocalDataStorage, registerPodcastPreparation, registerLibraryPreparation, registerReadingPreparation, localImageOwner, registerThumbnailPreparation, registerNavigationPreparation, bindLocalDataLifecycle } from "@lumoralingo/shared/local-data";
+import { createWebChapterDelivery } from "./webChapterDelivery";
+import { createWebImageResource } from "./webImageResource";
+import { resolveBackendOrigin } from "../utils/backendEndpoint";
+import { bindReadingBookmarkSync } from "@lumoralingo/shared";
+import { getWebReadingProgressStorage } from "../utils/webReadingProgressStorage";
 import { createDesktopClientCacheStorage } from "./desktopClientCacheStorage";
 import {
   subscribeContentProgressChanged,
@@ -88,6 +93,14 @@ export function getWebClientCache(): ClientReadCache {
     }
     return createIndexedDbLocalDataStorage();
   });
+  const unbindLifecycle = bindLocalDataLifecycle(localData);
+  const unregisterPodcast = registerPodcastPreparation(localData, authFetch);
+  const unregisterLibrary = registerLibraryPreparation(localData, authFetch);
+  const images = localImageOwner({ cache: () => activeRuntime.media, resource: (uri, _kind, version) => createWebImageResource(uri, resolveBackendOrigin(), version) });
+  const unregisterThumbnails = registerThumbnailPreparation(localData, images);
+  const unregisterNavigation = registerNavigationPreparation(localData, authFetch, getWebReadingProgressStorage());
+  const unregisterReading = registerReadingPreparation(localData, authFetch, cache, createWebChapterDelivery(() => !!localData.getAdmission()), images, false);
+  const unbindBookmarks = bindReadingBookmarkSync(cache, getWebReadingProgressStorage());
   const unsubscribeMutations = bindClientCacheMutations(cache);
   const unsubscribePageProgress = bindPageProgressSync(
     cache,
@@ -104,6 +117,13 @@ export function getWebClientCache(): ClientReadCache {
     unsubscribeMutations();
     unsubscribePageProgress();
     liveQueries?.dispose();
+    unregisterPodcast();
+    unregisterLibrary();
+    unregisterReading();
+    unregisterThumbnails();
+    unregisterNavigation();
+    unbindBookmarks();
+    unbindLifecycle();
     localData.dispose();
     activeRuntime.dispose();
   });

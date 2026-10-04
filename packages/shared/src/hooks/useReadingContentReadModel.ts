@@ -40,6 +40,7 @@ import type {
   ReadingBookmarkState,
 } from "../utils/readingBookmarkController";
 import { withReadingBookmarkAnchor } from "../utils/readingBookmarkController";
+import { rememberActiveReading } from "../localData/features/reading";
 
 export type ReadingBookmarkFactory = (
   core: ReadingCore,
@@ -151,6 +152,9 @@ export function useReadingContentReadModel({
     () => () => navigationIntent?.retire(),
     [cache, identity, navigationIntent],
   );
+  useEffect(() => {
+    if (active && scope && core.data) void rememberActiveReading(core.data, scope).catch(() => undefined);
+  }, [active, scope, core.data?.id, core.data?.core_revision]);
   const pendingSource: Source = {
     source_id: core.data?.id ?? sourceId,
     source_type: sourceId.startsWith("plain_text:") ? "plain_text" : "epub",

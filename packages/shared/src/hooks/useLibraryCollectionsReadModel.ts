@@ -3,10 +3,12 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import {
-  sourceLibraryDirectoryResource,
   sourceLibraryStateResource,
 } from "../clientCache/resources/sourceLibrary";
 import { useClientReadQuery } from "./useClientReadQuery";
+import { getLocalDataRuntime } from "../localData/runtime";
+import { libraryDirectoryLocalResource } from "../localData/features/library";
+import { useLocalDataResource } from "./useLocalDataResource";
 
 /** Collection metadata is projected separately from domain-owned catalogs.
  * Audiobook and Comic hubs keep their authoritative catalog/read models while
@@ -26,13 +28,10 @@ export function useLibraryCollectionsReadModel({
   enabled?: boolean;
   queryClient?: QueryClient;
 }) {
-  const directory = useClientReadQuery({
-    cache,
-    queryClient,
-    enabled,
-    resource: sourceLibraryDirectoryResource(request, locale),
-    queryKey: ["source-library", "directory"],
-  });
+  const runtime = getLocalDataRuntime(cache);
+  if (!runtime) throw new Error("Local data unavailable");
+  const resource = useMemo(() => libraryDirectoryLocalResource(request, locale), [request, locale]);
+  const directory = useLocalDataResource({ runtime, resource, enabled, queryClient });
   const state = useClientReadQuery({
     cache,
     queryClient,
@@ -51,8 +50,8 @@ export function useLibraryCollectionsReadModel({
     return { ...selected, classification_status: classificationStatus };
   }, [directory.data, sourceId, state.data]);
   const refresh = useCallback(
-    () => Promise.all([directory.refetch(), state.refetch()]),
-    [directory.refetch, state.refetch],
+    () => Promise.all([directory.refresh(), state.refetch()]),
+    [directory.refresh, state.refetch],
   );
 
   return {
@@ -60,8 +59,8 @@ export function useLibraryCollectionsReadModel({
       source,
       hasDirectory: Boolean(directory.data),
       isLoading: directory.isLoading && !directory.data,
-      isRefreshing: directory.isFetching || state.isFetching,
-      failure: directory.error ?? state.error,
+      isRefreshing: directory.refreshStatus === "running" || state.isFetching,
+      failure: directory.failure ?? state.error,
     },
     actions: { refresh },
   };

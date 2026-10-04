@@ -326,10 +326,9 @@ export function readingCoreResource(
     domain: "reading-core",
     representation: "reading-core-v1",
     id: options.sourceId,
-    parameters: {
-      includeSentences: options.includeSentences,
-      locale: options.locale,
-    },
+    // Core learning text is English and independent of the UI locale. Locale
+    // changes must reuse the exact same retained chapter representation.
+    parameters: { includeSentences: options.includeSentences },
     validate: (value): value is ReadingCore => {
       try {
         return (

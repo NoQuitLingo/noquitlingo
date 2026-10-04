@@ -8,6 +8,7 @@ import {
 } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { resolveLocalSourceOpenTarget } from "@lumoralingo/shared/local-data";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
   type SourceShelfItem,
@@ -1076,7 +1077,7 @@ export function BooksLibraryScreen({
         return;
       }
       try {
-        const data = await sourcesApi.openItem(item.item_db_id, mode);
+        const data = await resolveLocalSourceOpenTarget(item.item_db_id, mode, () => sourcesApi.openItem(item.item_db_id, mode));
         const targetPath = mapBackendRouteToMobile(data.path, data.query ?? {});
         trackEvent({
           event_name: "sources_open_item",

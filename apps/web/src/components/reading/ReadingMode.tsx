@@ -113,6 +113,9 @@ import {
   ReadingWordWiseContext,
   loadReadingContent,
   createReadingProgressBinding,
+  createReadingBookmarkController,
+  readingBookmarkIdentity,
+  type ReadingBookmarkController,
   createReadingProgressPreparer,
   readReadingProgressOutbox,
   type ReadingProgressBinding,
@@ -392,6 +395,7 @@ const ScopedReadingMode = () => {
     id: string;
     revision?: string;
     binding: ReadingProgressBinding;
+    bookmark?: ReadingBookmarkController;
   } | null>(null);
   const [cachedReadingPreview, setCachedReadingPreview] =
     useState<ReadingCore | null>(null);
@@ -1201,8 +1205,9 @@ const ScopedReadingMode = () => {
 
   const shutdownTracker = useCallback(async () => {
     const tracker = trackerRef.current;
+    const bookmark = activeReadingDocumentRef.current?.bookmark;
     trackerRef.current = null;
-    if (!tracker) return;
+    if (!tracker) { bookmark?.dispose(); return; }
     try {
       await tracker.end();
     } catch (error) {
@@ -1210,7 +1215,7 @@ const ScopedReadingMode = () => {
         operation: "reading.tracker.end",
         severity: "warning",
       });
-    }
+    } finally { bookmark?.dispose(); }
   }, []);
 
   const cancelDeferredLookupLogHydration = useCallback(() => {
@@ -1380,6 +1385,19 @@ const ScopedReadingMode = () => {
               throw new CacheReadError("obsolete");
             return pending?.request ?? null;
           },
+          createBookmark: isContentReviewMode ? undefined : async (core) => {
+            await stoppingPrevious;
+            let bookmark: ReadingBookmarkController;
+            const binding = createReadingProgressBinding(scope, () =>
+              runtimeCurrent() && cache.getScope() === scope &&
+              (readCurrent() || activeReadingDocumentRef.current?.bookmark === bookmark),
+            );
+            bookmark = createReadingBookmarkController({
+              storage: getWebReadingProgressStorage(), binding,
+              identity: readingBookmarkIdentity(core), signal: new AbortController().signal,
+            });
+            return bookmark;
+          },
           prepareProgress: isContentReviewMode
             ? undefined
             : async (source, signal) => {
@@ -1460,6 +1478,7 @@ const ScopedReadingMode = () => {
                 }
               : previous,
           );
+          loaded.bookmark?.dispose();
           return;
         }
 
@@ -1476,6 +1495,7 @@ const ScopedReadingMode = () => {
           id: data.id,
           revision: data.core_revision,
           binding: pendingBinding,
+          bookmark: loaded.bookmark,
         };
         documentOwner.binding = createReadingProgressBinding(
           scope,
@@ -1503,6 +1523,7 @@ const ScopedReadingMode = () => {
                 status === 401 ? "unauthorized" : "forbidden",
               );
             },
+            loaded.bookmark,
           );
           const resumeAnchor = parseResumeAnchor({
             metadata: { resume_anchor: data.metadata?.resume_anchor },

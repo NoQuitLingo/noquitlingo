@@ -1,6 +1,7 @@
 import { runWithRequestDeadline } from "@lumoralingo/api";
 import { CacheReadError, cacheReadErrorForStatus } from "../errors";
 import type { CacheValidators } from "../types";
+import { readContentRetention } from "../localRetention";
 import {
   MEDIA_CACHE_LIMITS,
   type CachedImageMime,
@@ -32,6 +33,7 @@ export async function fetchConditionalImage(options: {
   limits?: MediaCacheLimits;
   delivery?: CoverDeliveryTransport;
   imageSession?: ImageReadSession;
+  content?: { key: string; sha256(bytes: Uint8Array): Promise<string> };
 }): Promise<ConditionalImage> {
   let limits = options.limits ?? MEDIA_CACHE_LIMITS;
   const imageSession = options.imageSession ?? createImageReadSession();
@@ -69,7 +71,9 @@ export async function fetchConditionalImage(options: {
           const cacheable = !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(
             response.headers.get("Cache-Control") ?? "",
           );
-          const retention = imageSession.retention;
+          const retention = imageSession.retention ?? (options.content && (response.status === 200 || response.status === 304)
+            ? readContentRetention(response.headers, { key: options.content.key }) : undefined);
+          if (options.content && retention && retention.etag !== `"${retention.revision}"`) throw new CacheReadError("invalid-response");
           if (response.status === 304 && retention && options.validators.retention &&
             (retention.key !== options.validators.retention.key ||
               retention.revision !== options.validators.retention.revision ||
@@ -175,6 +179,7 @@ export async function fetchConditionalImage(options: {
               !(declared === "image/jpg" && mime === "image/jpeg"))
           )
             throw new CacheReadError("invalid-response");
+          if (options.content && retention && await options.content.sha256(bytes) !== retention.revision) throw new CacheReadError("invalid-response");
           return { status: "modified", cacheable, bytes, mime, ...validators };
         }),
       imageSession.remainingMs(),

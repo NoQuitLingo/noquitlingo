@@ -88,6 +88,34 @@ A successful network response is not a durable receipt. Preparation can claim
 ready only after committed metadata and essential content are present. A failed
 refresh does not hide committed data or prevent local pagination.
 
+## Catalog and Reading owners
+
+`features/podcast.ts` merges subscriptions, feed pages and batch/detail/history
+metadata into scoped entities. Progress previews remain optional and never supply
+playback authority. Full records survive partial ingestion; subscription membership
+is published only after the complete response commits. Local windows and remote
+acquisition have separate identities and error states.
+
+`features/library.ts` persists directory/entities/membership; shelf responses carry
+server-verified open targets bound to canonical item and document revision. The
+shared resolver uses those targets before requesting an online resolution. Explicit
+Library Entry removal hides local membership while retaining learning content.
+Absence from a filtered or offset response cannot retire membership.
+
+Reading unit directories retain exact document revisions. The same directory
+reader backs both platforms. Web/Desktop uses the existing Reading bookmark
+controller and lifecycle, including local restoration and conditional replay;
+review authority remains a separate boundary. Home projects Reading Continue from
+that bookmark store and saved entry metadata. It does not create another cursor.
+
+Preparation shares the existing foreground/connectivity lifecycle. One metadata
+and one small-asset slot rotate across feeds, libraries, thumbnails and active
+Reading neighbors. Media/content readiness is checked by reopening through its
+owner. Image-only units remain partial until their essential images are present.
+Podcast backend artwork supplies content-hash-bound retention; temporary fallback
+and discovery bytes retain their separate policy. React Query admission preserves
+revision-retained results without changing validation timestamps.
+
 ## Verification
 
 Exercise the same record/checkpoint, admission, pagination and operation-receipt

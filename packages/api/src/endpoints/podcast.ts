@@ -445,6 +445,19 @@ interface EpisodeBatchItem {
   };
 }
 
+/** Domain ingestion seam. The platform binds this once; beginning before the
+ * request captures the account generation, so late responses cannot cross it. */
+export type PodcastRecordInput = { episode: Partial<PodcastEpisode> & Pick<PodcastEpisode, "id" | "title">; feed: EpisodeBatchItem["feed"] };
+let beginRecordIngestion: (() => (items: PodcastRecordInput[]) => Promise<void>) | undefined;
+export function bindPodcastRecordIngestion(begin: () => (items: PodcastRecordInput[]) => Promise<void>) {
+  beginRecordIngestion = begin;
+  return () => { if (beginRecordIngestion === begin) beginRecordIngestion = undefined; };
+}
+function recordIngestion() {
+  const ingest = beginRecordIngestion?.();
+  return async (items: PodcastRecordInput[]) => { await ingest?.(items).catch(() => undefined); };
+}
+
 function withPodcastFeedTitle(
   episode: PodcastEpisode,
   feed?: { title?: string | null } | null,
@@ -540,6 +553,7 @@ export const podcastApi = {
   },
 
   async getEpisode(episodeId: number, options?: RequestInit) {
+    const ingest = recordIngestion();
     const data = await apiPost(
       "/api/podcast/episodes/batch",
       {
@@ -552,6 +566,7 @@ export const podcastApi = {
     }
     // Backend returns nested {episode: {...}, feed: {...}}
     const item = data[0] as EpisodeBatchItem;
+    await ingest([item]);
     return {
       ...withPodcastFeedTitle(item.episode, item.feed),
       image_url: item.episode.image_url || item.feed?.image_url || undefined,
@@ -559,9 +574,11 @@ export const podcastApi = {
   },
 
   async getEpisodesBatch(episodeIds: number[]) {
+    const ingest = recordIngestion();
     const items = (await apiPost("/api/podcast/episodes/batch", {
       episode_ids: episodeIds,
     })) as EpisodeBatchItem[];
+    await ingest(items);
     return items.map((item) => ({
       ...item,
       episode: withPodcastFeedTitle(item.episode, item.feed),
@@ -632,9 +649,10 @@ export const podcastApi = {
   },
 
   async getRecentlyPlayed() {
-    return apiGet("/api/podcast/recently-played") as Promise<
-      PodcastRecentlyPlayedItem[]
-    >;
+    const ingest = recordIngestion();
+    const items = await apiGet("/api/podcast/recently-played") as PodcastRecentlyPlayedItem[];
+    await ingest(items);
+    return items;
   },
 
   async getFavoriteEpisodeIds() {

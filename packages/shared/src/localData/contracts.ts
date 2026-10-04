@@ -2,7 +2,7 @@ import type { CacheParameters } from "../clientCache/types";
 
 export type LocalValue = CacheParameters;
 export const LOCAL_COLLECTIONS = [
-  "library-items", "library-units", "library-memberships", "open-targets",
+  "library-sources", "library-items", "library-units", "library-memberships", "open-targets",
   "podcast-feeds", "podcast-episodes", "podcast-memberships",
   "statistics-days", "statistics-feeds", "activity-events",
   "notes", "vocabulary", "wordbooks", "preferences",
@@ -108,7 +108,9 @@ export interface LocalReadContext {
 }
 export interface LocalResource<T> {
   feature: string;
+  /** Synchronization identity; local query windows must not multiply refreshes. */
   id: string;
+  queryKey?: string;
   collections: readonly LocalCollection[];
   refreshMs?: number;
   read(context: LocalReadContext): Promise<{ data?: T; complete: boolean }>;

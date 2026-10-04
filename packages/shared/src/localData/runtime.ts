@@ -102,6 +102,13 @@ export class LocalDataRuntime {
     };
   }
   refreshState(id: string) { return this.refreshes.get(id)?.status ?? "idle"; }
+  changed(collections: LocalChange["collections"]) {
+    const current = this.admission;
+    if (current) this.emit({ scope: current.scope, generation: current.generation, kind: "commit", collections });
+  }
+  requestRefresh() {
+    this.refreshes.clear(); this.recipeDue.clear(); this.wake();
+  }
   synchronize<T>(resource: LocalResource<T>, force = false): Promise<void> {
     const existing = this.flights.get(resource.id);
     if (existing) return existing;

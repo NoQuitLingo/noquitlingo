@@ -23,18 +23,18 @@ export function useLocalDataResource<T>({ runtime, resource, queryClient, enable
   const admission = runtime.getAdmission();
   const scope = admission?.scope ?? null, epoch = admission?.epoch ?? 0;
   const query = useQuery({
-    queryKey: ["local-data", scope, epoch, resource.feature, resource.id],
+    queryKey: ["local-data", scope, epoch, resource.feature, resource.queryKey ?? resource.id],
     queryFn: async () => resource.read(await runtime.context()),
     enabled: enabled && Boolean(scope),
     networkMode: "always", retry: false, staleTime: 0,
   }, queryClient);
   const refetch = query.refetch;
   useEffect(() => runtime.subscribe((change) => {
-    if (!change || change.kind !== "commit" || change.collections.some((collection) => resource.collections.includes(collection))) {
+    if (!change || change.kind !== "commit" || !change.collections.length || change.collections.some((collection) => resource.collections.includes(collection))) {
       changed();
       if (change?.kind === "commit") void refetch();
     }
-  }), [runtime, resource.id, resource.collections, refetch]);
+  }), [runtime, resource.id, resource.queryKey, resource.collections, refetch]);
   useEffect(() => {
     if (!enabled || !scope) return;
     void runtime.synchronize(resource).catch(() => undefined);
@@ -50,5 +50,5 @@ export function useLocalDataResource<T>({ runtime, resource, queryClient, enable
     persistence: query.error ? "failed" : query.data ? "committed" : "pending",
     coverage: query.data?.complete ? "complete" : "partial",
   }), [enabled, scope, query.data, query.error, runtime, resource.id, revision]);
-  return { ...state, isLoading: enabled && (!scope || query.isLoading), failure: query.error, refresh, reread: refetch };
+  return { ...state, refreshStatus: state.refresh, isLoading: enabled && (!scope || query.isLoading), failure: query.error, refresh, reread: refetch };
 }

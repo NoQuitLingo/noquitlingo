@@ -9,14 +9,16 @@ import {
   type CacheInvalidation,
 } from "@lumoralingo/shared/client-cache";
 import { createMobileCacheDatabase } from "./mobileCacheDatabase";
-import { bindLocalDataRuntime } from "@lumoralingo/shared/local-data";
+import { bindLocalDataRuntime, registerPodcastPreparation, registerLibraryPreparation, registerReadingPreparation, localImageOwner, registerThumbnailPreparation, registerNavigationPreparation, bindLocalDataLifecycle } from "@lumoralingo/shared/local-data";
+import { mobileReadingRequest, mobileChapterDelivery } from "./mobileChapterDelivery";
 import { openMobileLocalData } from "./mobileLocalData";
 import {
   subscribeContentProgressChanged,
   bindPageProgressSync,
   bindReadingBookmarkSync,
 } from "@lumoralingo/shared";
-import { authFetch } from "@lumoralingo/api";
+import { authFetch, authService } from "@lumoralingo/api";
+import { createMobileImageResource } from "./mobileImageResource";
 import { mobilePageProgressStore } from "./mobilePageProgress";
 import { mobileStorageAsync } from "./mmkvStorage";
 
@@ -87,7 +89,17 @@ export function getMobileClientCache(): ClientReadCache {
   void openMobileCacheStorage().catch(() => undefined);
   void runtime.media.usage().catch(() => undefined);
   const cache = runtime.cache;
-  bindLocalDataRuntime(cache, openMobileLocalData);
+  const localData = bindLocalDataRuntime(cache, openMobileLocalData);
+  bindLocalDataLifecycle(localData);
+  registerPodcastPreparation(localData, authFetch);
+  registerLibraryPreparation(localData, authFetch);
+  const images = localImageOwner({
+    cache: (kind) => kind === "pages" ? runtime!.pageImages! : runtime!.media,
+    resource: (uri, kind, version) => createMobileImageResource(uri, authService.getBaseUrl(), kind, version),
+  });
+  registerThumbnailPreparation(localData, images);
+  registerNavigationPreparation(localData, authFetch, mobileStorageAsync);
+  registerReadingPreparation(localData, mobileReadingRequest, cache, mobileChapterDelivery, images);
   bindClientCacheMutations(cache);
   bindPageProgressSync(cache, mobilePageProgressStore, authFetch);
   bindReadingBookmarkSync(cache, mobileStorageAsync);

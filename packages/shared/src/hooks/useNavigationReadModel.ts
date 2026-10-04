@@ -1,12 +1,13 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import {
-  navigationContinueResource,
   navigationSummaryResource,
   type NavigationRequest,
 } from "../clientCache/resources/navigation";
-import { useClientReadModel } from "./useClientReadModel";
+import { useLocalSnapshotModel, useLocalResourceModel } from "./useLocalSnapshotModel";
+import { getLocalDataRuntime } from "../localData/runtime";
+import { navigationContinueLocalResource } from "../localData/features/navigation";
 
 /** Home has two independently admitted sections. Query is their only live
  * snapshot owner; screens do not coordinate onCached/final replies or scopes. */
@@ -25,14 +26,12 @@ export function useNavigationReadModel({
   previewLimit?: number;
   queryClient?: QueryClient;
 }) {
-  const continued = useClientReadModel(
-    cache,
-    navigationContinueResource(request, { locale, includeDeviceLocal }),
-    true,
-    queryClient,
-  );
-  const summary = useClientReadModel(
-    cache,
+  const runtime = getLocalDataRuntime(cache);
+  if (!runtime) throw new Error("Local data unavailable");
+  const resource = useMemo(() => navigationContinueLocalResource(runtime, request, { locale, includeDeviceLocal }), [runtime, request, locale, includeDeviceLocal]);
+  const continued = useLocalResourceModel(cache, resource, true, queryClient);
+  const summary = useLocalSnapshotModel(
+    "navigation", cache,
     navigationSummaryResource(request, { locale, previewLimit }),
     true,
     queryClient,

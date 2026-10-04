@@ -11,6 +11,14 @@ import type { components } from "../schema";
 export type ContentBundleResponse =
   components["schemas"]["ContentBundleResponse"];
 
+export interface ReadingUnitsOptions { limit?: number; offset?: number; mode?: string }
+type UnitsReader = (itemId: string, options: ReadingUnitsOptions, load: () => Promise<any>) => Promise<any>;
+let localUnitsReader: UnitsReader | undefined;
+export function bindReadingUnitsReader(reader: UnitsReader) {
+  localUnitsReader = reader;
+  return () => { if (localUnitsReader === reader) localUnitsReader = undefined; };
+}
+
 /**
  * Reading API client
  */
@@ -20,7 +28,7 @@ export const readingApi = {
    */
   async getArticlesWithStatus(
     filename?: string,
-    options?: { limit?: number; offset?: number; mode?: string },
+    options?: ReadingUnitsOptions,
   ) {
     const itemId = filename || "";
     const params = new URLSearchParams({
@@ -34,7 +42,8 @@ export const readingApi = {
     if (typeof options?.offset === "number") {
       params.set("offset", String(options.offset));
     }
-    return apiGet(`/api/content/units/epub?${params.toString()}`);
+    const load = () => apiGet(`/api/content/units/epub?${params.toString()}`);
+    return localUnitsReader ? localUnitsReader(itemId, options ?? {}, load) : load();
   },
 
   /**

@@ -14,6 +14,7 @@ import {
   type ReadingProgressSnapshot,
   type ContentProgressSourceType,
   type StorageAdapter,
+  type ReadingBookmarkWriter,
 } from "@lumoralingo/shared";
 
 import { reportWebActionFailure } from "./actionFailureReporting";
@@ -117,6 +118,7 @@ export default class ReadingTracker {
     api: ReadingApiClient,
     binding: ReadingProgressBinding,
     onPermissionDenied?: (status: 401 | 403) => void,
+    private readonly bookmark?: ReadingBookmarkWriter,
   ) {
     if (!binding)
       throw new Error("Reading tracker requires an account binding");
@@ -137,7 +139,7 @@ export default class ReadingTracker {
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
     this.resetIdleTimer();
     this.startActivityTimer();
-    await this.retryPendingProgress();
+    if (!this.bookmark) await this.retryPendingProgress();
     if (this.binding && !this.binding.isCurrent()) return null;
     trackEvent({
       event_name: "reading_content_start",
@@ -261,6 +263,10 @@ export default class ReadingTracker {
     };
     this.progressDirty = false;
 
+    if (this.bookmark) {
+      const saved = this.bookmark.save({ ...request, document_revision: this.bookmark.documentRevision });
+      return this.enqueueProgressWrite(() => saved);
+    }
     const storage = getStorage();
     if (!storage) {
       this.progressDirty = true;

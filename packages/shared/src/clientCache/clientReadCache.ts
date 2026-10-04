@@ -662,6 +662,7 @@ export class ClientReadCache {
       const diskResult = (): CacheReadResult<T> => ({
         data: cached as T,
         updatedAt: restored.entry!.validatedAt,
+        retained: hasRevisionRetention(restored.entry),
         source: "disk",
         stale: this.now() - restored.entry!.validatedAt >= policy.freshMs,
         refreshFailed: false,
@@ -856,6 +857,7 @@ export class ClientReadCache {
       return {
         data,
         updatedAt: validatedAt,
+        retained: hasRevisionRetention(response),
         source: response.status === "modified" ? "network" : "validated",
         stale: false,
         refreshFailed: false,

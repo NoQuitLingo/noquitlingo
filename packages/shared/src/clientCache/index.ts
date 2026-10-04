@@ -10,6 +10,7 @@ export * from "./sqliteStorage";
 export * from "./storageDeadline";
 export * from "./conditionalJson";
 export * from "./localRetention";
+export * from "./media/podcastArtworkRetention";
 export * from "./deferredStorage";
 export * from "./pagination";
 export * from "./mutationInvalidation";

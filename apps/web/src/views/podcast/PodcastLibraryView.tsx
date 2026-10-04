@@ -7,15 +7,16 @@ import type { ChangeEvent } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   podcastRecentResource,
-  podcastSubscriptionsResource,
 } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
-import { useWebClientReadModel } from "../../hooks/useWebClientReadModel";
+import { useLocalSnapshotModel } from "@lumoralingo/shared";
+import { getWebClientCache, getWebClientReadQueryClient } from "../../lib/webClientCache";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import "../../components/ui/navigationEntrance.css";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useNavigate, Link } from "react-router-dom";
 import {
+  usePodcastSubscriptionsReadModel,
   formatPodcastImportSummary,
   getPodcastFeedHost,
   getPodcastImportIssueLabel,
@@ -93,14 +94,14 @@ function getPodcastAccessCounts(): Record<number, number> {
 export default function PodcastLibraryView() {
   const navigate = useNavigate();
   const { formatter, formatMessage, t, locale } = useI18n();
-  const subscriptions = useWebClientReadModel(
-    podcastSubscriptionsResource(authFetch, locale),
-  );
+  const subscriptions = usePodcastSubscriptionsReadModel({
+    cache: getWebClientCache(), request: authFetch, queryClient: getWebClientReadQueryClient(),
+  });
   // Read both sections before revealing the collection: inserting/removing the
   // Continue rail after the feeds paint otherwise moves every subscription card.
-  const recent = useWebClientReadModel(
-    podcastRecentResource(authFetch, locale),
-    subscriptions.data.value?.length !== 0,
+  const recent = useLocalSnapshotModel(
+    "podcast", getWebClientCache(), podcastRecentResource(authFetch, locale),
+    subscriptions.data.value?.length !== 0, getWebClientReadQueryClient(),
   );
   const { refresh: loadFeeds } = subscriptions.actions;
   const error = subscriptions.data.error

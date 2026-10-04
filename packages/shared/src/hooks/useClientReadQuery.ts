@@ -146,7 +146,7 @@ export function useClientReadQuery<T>({
   const admittedIdentity = useRef<string | null>(null);
   if (!result || admittedIdentity.current !== identity)
     admittedIdentity.current = null;
-  if (result && result.updatedAt + getCacheDisplayMs(resource) > Date.now())
+  if (result && (result.retained || result.updatedAt + getCacheDisplayMs(resource) > Date.now()))
     admittedIdentity.current = identity;
   const usable = Boolean(result && admittedIdentity.current === identity);
 

@@ -216,6 +216,8 @@ export interface CacheResource<T> {
 export interface CacheReadResult<T> {
   data: T;
   updatedAt: number;
+  /** Usability is revision-bound; this does not change freshness timestamps. */
+  retained?: boolean;
   source: "disk" | "network" | "validated";
   stale: boolean;
   refreshFailed: boolean;

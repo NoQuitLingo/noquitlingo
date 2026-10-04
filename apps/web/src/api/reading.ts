@@ -1,4 +1,5 @@
 import { apiGet, apiPut } from "./auth";
+import { readingApi } from "@lumoralingo/api";
 
 export const getEpubCatalog = async () => {
   return apiGet("/api/content/catalog/epub");
@@ -8,18 +9,7 @@ export const getEpubUnitsWithStatus = async (
   itemId: string,
   options?: { limit?: number; offset?: number },
 ) => {
-  const params = new URLSearchParams({
-    item_id: itemId,
-    include_status: "true",
-    mode: "reading",
-  });
-  if (typeof options?.limit === "number") {
-    params.set("limit", String(options.limit));
-  }
-  if (typeof options?.offset === "number") {
-    params.set("offset", String(options.offset));
-  }
-  return apiGet(`/api/content/units/epub?${params.toString()}`);
+  return readingApi.getArticlesWithStatus(itemId, { ...options, mode: "reading" });
 };
 
 type ReadingBundleOptions = {

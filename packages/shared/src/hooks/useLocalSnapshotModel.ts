@@ -1,0 +1,39 @@
+import { useMemo } from "react";
+import type { QueryClient } from "@tanstack/react-query";
+import type { ClientReadCache } from "../clientCache/clientReadCache";
+import type { CacheResource } from "../clientCache/types";
+import { createCacheKey } from "../clientCache/identity";
+import { CacheReadError } from "../clientCache/errors";
+import { snapshotLocalResource } from "../localData/snapshot";
+import { getLocalDataRuntime } from "../localData/runtime";
+import { useLocalDataResource } from "./useLocalDataResource";
+import type { LocalResource } from "../localData/contracts";
+
+export function useLocalSnapshotModel<T>(feature: string, cache: ClientReadCache, source: CacheResource<T>, enabled = true, queryClient?: QueryClient) {
+  const runtime = getLocalDataRuntime(cache);
+  if (!runtime) throw new Error("Local data unavailable");
+  const key = createCacheKey(source);
+  const resource = useMemo(() => snapshotLocalResource(feature, source), [feature, key]);
+  return useLocalResourceModel(cache, resource, enabled, queryClient);
+}
+export function useLocalSnapshotQuery<T>({ feature, cache, resource, enabled = true, queryClient }: {
+  feature: string; cache: ClientReadCache; resource: CacheResource<T>; enabled?: boolean; queryClient?: QueryClient;
+}) {
+  const model = useLocalSnapshotModel(feature, cache, resource, enabled, queryClient);
+  const refetch = async () => {
+    const result = await model.actions.refresh();
+    return { data: result.data?.data };
+  };
+  return { data: model.data.value, error: model.data.error, isError: !!model.data.error, isLoading: model.data.isLoading,
+    isFetching: model.data.isRefreshing, isPaused: false, refetch, revalidate: model.actions.revalidate,
+  };
+}
+export function useLocalResourceModel<T>(cache: ClientReadCache, resource: LocalResource<T>, enabled = true, queryClient?: QueryClient) {
+  const runtime = getLocalDataRuntime(cache);
+  if (!runtime) throw new Error("Local data unavailable");
+  const local = useLocalDataResource({ runtime, resource, enabled, queryClient });
+  const error = local.failure ?? (local.refreshStatus === "failed" ? new CacheReadError("unavailable") : null);
+  return { data: { value: local.data, error, isLoading: local.data === undefined && (local.isLoading || local.refreshStatus === "running"), isRefreshing: local.refreshStatus === "running", availability: local.availability, coverage: local.coverage },
+    actions: { refresh: local.refresh, revalidate: local.refresh },
+  };
+}
