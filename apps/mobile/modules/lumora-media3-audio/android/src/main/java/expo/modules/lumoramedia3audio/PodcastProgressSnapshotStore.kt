@@ -27,7 +27,8 @@ internal object PodcastProgressSnapshotStore {
     playbackRate: Float?,
     startedFromFinished: Boolean,
     replayRunId: String?,
-    durable: Boolean = false
+    durable: Boolean = false,
+    activityVersion: Int = 2
   ): Map<String, Any?>? {
     val scope = syncScopeId?.takeIf { it.isNotBlank() } ?: return null
     val episodeId = parsePodcastEpisodeId(mediaId) ?: return null
@@ -37,6 +38,7 @@ internal object PodcastProgressSnapshotStore {
     val snapshot = findOrCreateSnapshot(snapshots, scope, episodeId)
     val fact = JSONObject()
     fact.put("fact", "progress")
+    fact.put("activityVersion", activityVersion)
     fact.put("syncScopeId", scope)
     fact.put("episodeId", episodeId)
     fact.put("reason", reason)
@@ -66,7 +68,8 @@ internal object PodcastProgressSnapshotStore {
     durationMs: Long?,
     nativeRunId: String,
     sourceGeneration: Int,
-    playbackRate: Float?
+    playbackRate: Float?,
+    activityVersion: Int = 2
   ): Map<String, Any?>? {
     val scope = syncScopeId?.takeIf { it.isNotBlank() } ?: return null
     val episodeId = parsePodcastEpisodeId(mediaId) ?: return null
@@ -82,6 +85,7 @@ internal object PodcastProgressSnapshotStore {
     val snapshot = findOrCreateSnapshot(snapshots, scope, episodeId)
     val fact = JSONObject()
     fact.put("fact", "completion")
+    fact.put("activityVersion", activityVersion)
     fact.put("syncScopeId", scope)
     fact.put("episodeId", episodeId)
     fact.put("reason", reason)
@@ -98,6 +102,7 @@ internal object PodcastProgressSnapshotStore {
 
     val progress = JSONObject()
     progress.put("fact", "progress")
+    progress.put("activityVersion", activityVersion)
     progress.put("syncScopeId", scope)
     progress.put("episodeId", episodeId)
     progress.put("reason", "playing_checkpoint")

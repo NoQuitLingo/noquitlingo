@@ -44,6 +44,7 @@ import sentenceStudyApi, {
 import { VIEW_STATES, extractSentencesFromBlocks } from "./constants";
 import WordInspector from "../reading/WordInspector";
 import {
+  ContentActivityBuffer,
   getSentenceStudySentenceCount,
   isSentenceStudyCapableArticle,
   isSentenceStudyCapableBundle,
@@ -70,7 +71,6 @@ import {
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
-  getLocalDateString,
   resolveSentenceStudyInitialIndex,
   type SentenceStudyContentProgress,
 } from "./progressSync";
@@ -193,6 +193,8 @@ const ScopedSentenceStudy = () => {
     revision: string;
     index: number;
     binding: ReadingProgressBinding;
+    activity: ContentActivityBuffer;
+    activityCurrent: () => boolean;
     writer: ReturnType<typeof createReadingProgressWriter>;
   } | null>(null);
 
@@ -327,7 +329,6 @@ const ScopedSentenceStudy = () => {
   );
   const activityTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const activityLastMarkRef = useRef<number | null>(null);
-  const activityPendingMsRef = useRef(0);
   const currentIndexRef = useRef(0);
   const currentArticleIdRef = useRef<string | null>(null);
   const viewRef = useRef(view);
@@ -421,40 +422,23 @@ const ScopedSentenceStudy = () => {
       return;
     }
 
-    activityPendingMsRef.current += Math.max(
-      0,
-      now - activityLastMarkRef.current,
-    );
+    studyOwnerRef.current?.activity.record(activityLastMarkRef.current, now);
     activityLastMarkRef.current = now;
   }, []);
 
   const flushStudyActivity = useCallback(async () => {
     recordStudyActivity();
     const owner = studyOwnerRef.current;
-    const seconds = Math.floor(activityPendingMsRef.current / 1000);
-    if (!owner?.binding.isCurrent() || seconds <= 0) return;
-
-    const deltaSeconds = Math.min(seconds, 300);
-    activityPendingMsRef.current -= deltaSeconds * 1000;
+    if (!owner?.binding.isCurrent()) return;
     try {
-      await runWithRequestDeadline(
-        (signal) =>
-          contentProgressAdapter.postActivity(
-            {
-              source_type: owner.sourceType,
-              source_id: owner.id,
-              mode: "sentence_study",
-              local_date: getLocalDateString(),
-              active_seconds_delta: deltaSeconds,
-            },
-            null,
-            { signal },
-          ),
-        15_000,
+      await owner.activity.flush(
+        { source_type: owner.sourceType, source_id: owner.id, mode: "sentence_study", update_resume: false },
+        (request) => runWithRequestDeadline(
+          (signal) => contentProgressAdapter.postActivity(request, null, { signal }), 15_000,
+        ),
+        owner.activityCurrent,
       );
     } catch (error) {
-      if (studyOwnerRef.current === owner && owner.binding.isCurrent())
-        activityPendingMsRef.current += deltaSeconds * 1000;
       reportWebActionFailure(error, {
         operation: "sentence_study.activity.sync",
         severity: "warning",
@@ -469,7 +453,6 @@ const ScopedSentenceStudy = () => {
     const flushing = flushContentProgress();
     void flushStudyActivity();
     studyOwnerRef.current = null;
-    activityPendingMsRef.current = 0;
     activityLastMarkRef.current = null;
     if (contentProgressTimerRef.current)
       clearTimeout(contentProgressTimerRef.current);
@@ -1283,6 +1266,8 @@ const ScopedSentenceStudy = () => {
         revision: loaded.core.core_revision,
         index: initialIndex,
         binding: pendingBinding,
+        activity: new ContentActivityBuffer(),
+        activityCurrent: () => runtimeCurrent() && cache.getScope() === scope && authService.getSessionScope() === scope,
         writer: null as unknown as ReturnType<
           typeof createReadingProgressWriter
         >,

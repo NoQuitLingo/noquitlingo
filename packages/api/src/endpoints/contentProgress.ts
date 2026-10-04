@@ -36,6 +36,7 @@ export interface ContentProgressRequest {
 }
 
 export interface ContentActivityRequest {
+  event_id?: string;
   source_type: string;
   source_id: string;
   mode: "reading" | "sentence_study" | "youtube";
@@ -46,6 +47,12 @@ export interface ContentActivityRequest {
   document_revision?: string | null;
 }
 
+export type ContentActivityAcceptance = { status: "ok" | "saved"; event_id?: string };
+let activityWriter: ((data: ContentActivityRequest, options?: RequestInit) => Promise<ContentActivityAcceptance>) | undefined;
+export function bindContentActivityWriter(writer: NonNullable<typeof activityWriter>) {
+  activityWriter = writer;
+  return () => { if (activityWriter === writer) activityWriter = undefined; };
+}
 export const contentProgressApi = {
   syncPageProgress(
     request: PageProgressSyncRequest,
@@ -110,11 +117,12 @@ export const contentProgressApi = {
   postActivity(
     data: ContentActivityRequest,
     options?: RequestInit,
-  ): Promise<{ status: "ok" }> {
-    return apiPost(
-      "/api/content/activity",
-      data,
-      ...(options ? [options] : []),
-    ) as Promise<{ status: "ok" }>;
+  ): Promise<ContentActivityAcceptance> {
+    return activityWriter ? activityWriter(data, options) : contentProgressApi.sendActivity(data, options);
+  },
+
+  /** Network command owner. Replay calls this directly, preserving event_id. */
+  sendActivity(data: ContentActivityRequest, options?: RequestInit): Promise<ContentActivityAcceptance> {
+    return apiPost("/api/content/activity", data, options);
   },
 };

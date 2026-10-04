@@ -175,6 +175,7 @@ export default function StatsScreen() {
     error: statsError,
     profileError,
     showingSavedData,
+    asOf,
     refetch,
   } = usePerformanceStats(days, granularity, runtime);
   const error = statsError || profileError;
@@ -400,6 +401,11 @@ export default function StatsScreen() {
           ) : null}
         </View>
 
+        {showingSavedData && asOf ? (
+          <Text accessibilityLiveRegion="polite" className="mb-4 text-sm text-text-muted">
+            {t("learning:performance.errors.savedCoverage", { date: formatter.formatInstant(asOf) })}
+          </Text>
+        ) : null}
         {missingDetails || missingSummary ? (
           <PerformanceRefreshNotice
             kind={missingSummary ? "summary" : "details"}

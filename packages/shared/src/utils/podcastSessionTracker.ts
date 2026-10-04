@@ -1,3 +1,5 @@
+import { authService, type PodcastSessionIdentity, type ListeningSnapshotIngestV2Response } from "@lumoralingo/api";
+
 export type PodcastListeningMode = "normal" | "intensive";
 
 export const PODCAST_SESSION_HEARTBEAT_MS = 15_000;
@@ -9,7 +11,7 @@ export interface PodcastPlaybackSourceOrder {
   query?: string;
 }
 
-export type PodcastPlaybackContext =
+export type PodcastPlaybackContext = { orderMode?: "ordered" | "shuffle" } & (
   | { mode: "single"; sourceName?: string }
   | {
       mode: "channel";
@@ -24,7 +26,7 @@ export type PodcastPlaybackContext =
       playlistName?: string;
       sourceName?: string;
       sourceOrder?: PodcastPlaybackSourceOrder;
-    };
+    });
 
 export type PodcastListeningSnapshotReason =
   | "heartbeat"
@@ -35,15 +37,15 @@ export type PodcastListeningSnapshotReason =
   | "manual";
 
 export interface PodcastListeningSessionStartV2Response {
-  session_id: number;
-  session_token: string;
+  session_id: PodcastSessionIdentity;
+  session_token: string | null;
   tracking_version: number;
   started_at: string;
 }
 
 export interface PodcastListeningSnapshotIngestV2Request {
-  session_id: number;
-  session_token?: string;
+  session_id: PodcastSessionIdentity;
+  session_token?: string | null;
   seq: number;
   client_ts_ms: number;
   position_seconds: number;
@@ -54,12 +56,7 @@ export interface PodcastListeningSnapshotIngestV2Request {
   is_finished?: boolean;
 }
 
-export interface PodcastListeningSnapshotIngestV2Response {
-  accepted: boolean;
-  applied_delta_seconds: number;
-  server_total_active_seconds: number;
-  last_seq: number;
-}
+export type PodcastListeningSnapshotIngestV2Response = ListeningSnapshotIngestV2Response;
 
 export interface PodcastSessionSnapshot {
   positionSeconds: number;
@@ -123,9 +120,10 @@ export class PodcastSessionTrackerCore {
   ) => void;
   private readonly api: PodcastSessionTrackerApi;
 
-  private sessionIdValue: number | null = null;
+  private sessionIdValue: PodcastSessionIdentity | null = null;
   private sessionTokenValue: string | null = null;
   private seq = 0;
+  private readonly isCurrent = authService.captureRuntimeGuard();
   private interactionActiveUntilMs = 0;
 
   constructor(
@@ -143,7 +141,7 @@ export class PodcastSessionTrackerCore {
     this.api = api;
   }
 
-  get sessionId(): number | null {
+  get sessionId(): PodcastSessionIdentity | null {
     return this.sessionIdValue;
   }
 
@@ -166,6 +164,7 @@ export class PodcastSessionTrackerCore {
           this.episodeId,
           this.listeningMode,
         );
+    if (!this.isCurrent()) throw new Error("Podcast session retired");
     this.sessionIdValue = response.session_id;
     this.sessionTokenValue = response.session_token;
     this.seq = 0;
@@ -236,7 +235,7 @@ export class PodcastSessionTrackerCore {
     reason: PodcastListeningSnapshotReason,
     isFinished: boolean,
   ): PodcastListeningSnapshotIngestV2Request | null {
-    if (!this.sessionIdValue || !this.sessionTokenValue) {
+    if (!this.isCurrent() || !this.sessionIdValue || (typeof this.sessionIdValue === "number" && !this.sessionTokenValue)) {
       return null;
     }
 

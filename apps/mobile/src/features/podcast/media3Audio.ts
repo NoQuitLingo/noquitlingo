@@ -20,6 +20,7 @@ import type {
   LumoraMedia3CurrentMetadataUpdateResult,
   LumoraMedia3PlaybackLedgerEvent,
   LumoraMedia3PodcastCompletionFact,
+  LumoraMedia3PodcastActivity,
   LumoraMedia3PodcastProgressAck,
   LumoraMedia3PodcastProgressAckResult,
   LumoraMedia3PodcastProgressFact,
@@ -221,6 +222,18 @@ function normalizeCurrentMetadataUpdateResult(
     updated: payload.updated === true,
     ...(reason ? { reason } : {}),
   };
+}
+
+export function hasMedia3LocalActivity(): boolean {
+  return Boolean(nativeModule?.getPendingPodcastActivity && nativeModule?.ackPodcastActivity);
+}
+export async function getPendingMedia3Activity(scope: string): Promise<LumoraMedia3PodcastActivity[]> {
+  if (!nativeModule?.getPendingPodcastActivity) return [];
+  return nativeModule.getPendingPodcastActivity(scope);
+}
+export async function ackMedia3Activity(scope: string, ids: string[]): Promise<void> {
+  if (!nativeModule?.ackPodcastActivity) throw new Error("Native activity storage unavailable");
+  await nativeModule.ackPodcastActivity(scope, ids);
 }
 
 export function isMedia3AudioAvailable(): boolean {

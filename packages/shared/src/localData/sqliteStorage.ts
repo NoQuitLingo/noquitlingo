@@ -1,6 +1,6 @@
 import type { CacheSqlDatabase, CacheSqlConnection, CacheSqlValue } from "../clientCache/sqliteStorage";
 import {
-  LocalDataError, type LocalChange, type LocalCollection,
+  LOCAL_DATA_LIMITS, LocalDataError, type LocalChange, type LocalCollection,
   type LocalDataStorage, type LocalOperation, type LocalRecord,
 } from "./contracts";
 import { localBatch, localInteger, localQuery, localScope, localString } from "./validation";
@@ -150,7 +150,7 @@ export async function createSqliteLocalDataStorage(database: CacheSqlDatabase): 
     },
     async quarantine(input, operationId, status) {
       if (status !== "conflict" && status !== "restricted") throw new LocalDataError("invalid-data");
-      const scope = localScope(input), id = localString(operationId, 128);
+      const scope = localScope(input), id = localString(operationId, LOCAL_DATA_LIMITS.operationId);
       await database.transaction(async (tx) => {
         const [row] = await tx.all<{ payload: string }>("SELECT payload FROM local_operations WHERE scope = ? AND id = ?", [scope, id]);
         if (row) {

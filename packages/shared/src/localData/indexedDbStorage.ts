@@ -1,5 +1,5 @@
 import {
-  LocalDataError, type LocalChange, type LocalCollection, type LocalDataStorage,
+  LOCAL_DATA_LIMITS, LocalDataError, type LocalChange, type LocalCollection, type LocalDataStorage,
   type LocalOperation, type LocalRecord, type LocalCheckpoint,
 } from "./contracts";
 import { localBatch, localInteger, localQuery, localScope, localString } from "./validation";
@@ -165,7 +165,7 @@ export async function createIndexedDbLocalDataStorage(factory: IDBFactory = inde
     },
     async quarantine(input, idInput, status) {
       if (status !== "conflict" && status !== "restricted") throw new LocalDataError("invalid-data");
-      const scope = localScope(input), id = localString(idInput, 128);
+      const scope = localScope(input), id = localString(idInput, LOCAL_DATA_LIMITS.operationId);
       await transaction(["operations"], "readwrite", async (tx) => {
         const owner = tx.objectStore("operations");
         const operation = await request(owner.get([scope, id])) as Scoped<LocalOperation> | undefined;

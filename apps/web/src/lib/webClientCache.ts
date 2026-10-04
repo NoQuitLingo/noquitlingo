@@ -12,7 +12,7 @@ import {
   isDesktopRuntime,
 } from "../utils/desktopBridge";
 import { createIndexedDbClientCache } from "./indexedDbClientCache";
-import { bindLocalDataRuntime, createIndexedDbLocalDataStorage, registerPodcastPreparation, registerLibraryPreparation, registerReadingPreparation, localImageOwner, registerThumbnailPreparation, registerNavigationPreparation, bindLocalDataLifecycle } from "@lumoralingo/shared/local-data";
+import { bindLocalDataRuntime, createIndexedDbLocalDataStorage, registerPodcastPreparation, registerLibraryPreparation, registerReadingPreparation, localImageOwner, registerThumbnailPreparation, registerNavigationPreparation, bindLocalDataLifecycle, registerActivityCommands, registerStatisticsPreparation, registerPodcastActivity, registerReviewActivity } from "@lumoralingo/shared/local-data";
 import { createWebChapterDelivery } from "./webChapterDelivery";
 import { createWebImageResource } from "./webImageResource";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
@@ -94,6 +94,10 @@ export function getWebClientCache(): ClientReadCache {
     return createIndexedDbLocalDataStorage();
   });
   const unbindLifecycle = bindLocalDataLifecycle(localData);
+  const unbindActivity = registerActivityCommands(localData);
+  registerReviewActivity(localData);
+  const unbindPodcastActivity = registerPodcastActivity(localData);
+  const unregisterStatistics = registerStatisticsPreparation(localData);
   const unregisterPodcast = registerPodcastPreparation(localData, authFetch);
   const unregisterLibrary = registerLibraryPreparation(localData, authFetch);
   const images = localImageOwner({ cache: () => activeRuntime.media, resource: (uri, _kind, version) => createWebImageResource(uri, resolveBackendOrigin(), version) });
@@ -124,6 +128,9 @@ export function getWebClientCache(): ClientReadCache {
     unregisterNavigation();
     unbindBookmarks();
     unbindLifecycle();
+    unbindActivity();
+    unbindPodcastActivity();
+    unregisterStatistics();
     localData.dispose();
     activeRuntime.dispose();
   });

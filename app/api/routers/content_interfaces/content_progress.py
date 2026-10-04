@@ -21,6 +21,8 @@ from app.services.content.comic.comic_revision_service import (
 )
 from app.services.content.index import content_index_query_service
 from app.services.core.observability import ApplicationError
+from app.services.core.cache_invalidation import invalidate_statistics
+from app.services.learning.local_activity_service import has_activity_receipt, claim_activity_receipt
 from app.services.core.source_id import parse_strict_source_id
 from app.services.content.core.content_progress_projection import (
     project_content_progress as _to_progress_response,
@@ -260,6 +262,11 @@ async def post_content_activity(
     db: AsyncSession = Depends(get_db),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> dict[str, str]:
+    if req.event_id is not None:
+        if await has_activity_receipt(db, user_id, req):
+            return {"status": "ok", "event_id": req.event_id}
+        # No connection/transaction crosses EPUB preparation's file wait.
+        await db.rollback()
     prepared_reading = None
     if req.update_resume is False and req.anchor is not None:
         if req.source_type not in {"epub", "plain_text"} or not req.document_revision:
@@ -287,7 +294,10 @@ async def post_content_activity(
             source_id=req.source_id,
         )
     )
+    if not await claim_activity_receipt(db, user_id, req):
+        return {"status": "ok", "event_id": req.event_id or ""}
     activity_kwargs = {
+        "commit": False,
         "user_id": user_id,
         "source_type": req.source_type,
         "source_id": req.source_id,
@@ -322,6 +332,8 @@ async def post_content_activity(
         mutation_class="append_only_event",
         domain="content",
         entity_type="content_activity",
+        commit=False,
+        client_mutation_id=req.event_id,
         entity_id=(
             f"{activity_source_type}:{activity_source_id}:"
             f"{activity_mode}:{activity_local_date_text}"
@@ -333,6 +345,7 @@ async def post_content_activity(
             "mode": activity_mode,
             "local_date": activity_local_date_text,
             "active_seconds_delta": req.active_seconds_delta,
+            **({"event_id": req.event_id} if req.event_id else {}),
             "anchor": req.anchor.model_dump(mode="json") if req.anchor else None,
             **(
                 {"update_resume": False, "document_revision": req.document_revision}
@@ -341,4 +354,6 @@ async def post_content_activity(
             ),
         },
     )
-    return {"status": "ok"}
+    await db.commit()
+    await invalidate_statistics(user_id)
+    return {"status": "ok", **({"event_id": req.event_id} if req.event_id else {})}

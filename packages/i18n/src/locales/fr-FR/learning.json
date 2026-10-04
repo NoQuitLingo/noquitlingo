@@ -197,7 +197,8 @@
       "detailsMessage": "Impossible de charger les tendances détaillées du temps d’étude. Votre résumé reste disponible.",
       "unavailableTitle": "Statistiques d’apprentissage indisponibles",
       "unavailableMessage": "Impossible de charger vos statistiques d’apprentissage. Vérifiez votre connexion et réessayez.",
-      "previousShown": "Vos statistiques précédentes restent affichées."
+      "previousShown": "Vos statistiques précédentes restent affichées.",
+      "savedCoverage": "Dernière synchronisation : {{date}}. L’historique enregistré et l’activité sur cet appareil sont affichés ; les données de cette période peuvent être incomplètes."
     },
     "export": {
       "dialogTitle": "Exporter les tendances d’apprentissage",

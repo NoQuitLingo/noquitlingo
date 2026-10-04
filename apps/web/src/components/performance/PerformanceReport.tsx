@@ -96,6 +96,8 @@ const PerformanceReport = () => {
     isLoading,
     error,
     profileError,
+    showingSavedData,
+    asOf,
     refetch,
   } = usePerformanceStats(days, granularity, runtime);
   const detailQuery = useStudyTimeDetail(days, granularity, runtime);
@@ -243,6 +245,11 @@ const PerformanceReport = () => {
                 void refresh();
               }}
             />
+          ) : null}
+          {showingSavedData && asOf ? (
+            <p role="status" className="mb-4 text-sm text-text-muted">
+              {t("learning:performance.errors.savedCoverage", { date: formatter.formatInstant(asOf) })}
+            </p>
           ) : null}
           {loading ? (
             <PerformanceReportSkeleton />

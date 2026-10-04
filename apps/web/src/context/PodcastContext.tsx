@@ -17,7 +17,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { authService } from "@lumoralingo/api";
+import { authService, type PodcastSessionIdentity } from "@lumoralingo/api";
 import { useGlobalState } from "./GlobalContext";
 import { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import * as podcastApi from "../api/podcast";
@@ -631,7 +631,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   }, [settings.podcastSpeed, playbackRate]);
 
   // Session tracking
-  const [sessionId, setSessionId] = useState<number | null>(null);
+  const [sessionId, setSessionId] = useState<PodcastSessionIdentity | null>(null);
   const activeListeningSinceRef = useRef<number | null>(null);
   const sessionTrackerRef = useRef<PodcastSessionTracker | null>(null);
 
@@ -1491,9 +1491,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
     // 2. Session activity is committed on the shared 15-second cadence.
     const sessionHeartbeatInterval = setInterval(() => {
-      if (localOnlyMode) {
-        return;
-      }
       if (isPlaying && sessionTrackerRef.current) {
         void sessionTrackerRef.current.ingest("heartbeat").catch((error) => {
           reportWebActionFailure(error, {
@@ -1601,7 +1598,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    // Save on beforeunload using sendBeacon for reliability
+    // Best-effort final flush. Browser termination may interrupt an async
+    // local commit; normal heartbeat and hidden flushes provide earlier commits.
     const handleBeforeUnload = () => {
       sendSessionUpdateBeacon("pagehide", isFinishingRef.current);
     };
@@ -1800,11 +1798,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
 
         if (!isCurrentRequest()) return;
-        // Start server session only when a remote backend is the authority.
-        if (
-          !localOnlyMode &&
-          (!options.preserveRecoveryAttempt || !sessionTrackerRef.current)
-        ) {
+        // Session activity is persisted by the scoped local owner in both
+        // Remote and Local-Only. Resume position keeps its existing owner.
+        if (!options.preserveRecoveryAttempt || !sessionTrackerRef.current) {
           try {
             const tracker = new PodcastSessionTracker({
               episodeId: episode.id,
@@ -1831,9 +1827,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
               severity: "warning",
             });
           }
-        } else if (localOnlyMode) {
-          sessionTrackerRef.current = null;
-          setSessionId(null);
         }
 
         // Apply playback rate

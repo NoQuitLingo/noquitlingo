@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
 
 import {
-  buildReviewActiveAnalyticsEvent,
   ReviewActivityTracker,
   type ReviewActivityFlushReason,
   type ReviewActivityItem,
 } from "@lumoralingo/shared";
-import {
-  flushAnalyticsTrackerNow,
-  trackEvent,
-} from "../utils/analyticsTracker";
+import { createReviewActivityWriter } from "@lumoralingo/shared/local-data";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 interface UseReviewActivityTrackerOptions {
@@ -34,11 +30,7 @@ export function useReviewActivityTracker({
   if (trackerRef.current == null) {
     trackerRef.current = new ReviewActivityTracker({
       initialForeground: document.visibilityState !== "hidden",
-      emitDelta: async (delta) => {
-        const source = window.lumoraDesktop ? "desktop" : "web";
-        trackEvent(buildReviewActiveAnalyticsEvent(delta, source));
-        await flushAnalyticsTrackerNow();
-      },
+      emitDelta: createReviewActivityWriter(window.lumoraDesktop ? "desktop" : "web"),
       onEmitError: reportTrackerError,
     });
   }

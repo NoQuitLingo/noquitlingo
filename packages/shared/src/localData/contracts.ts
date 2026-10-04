@@ -4,7 +4,7 @@ export type LocalValue = CacheParameters;
 export const LOCAL_COLLECTIONS = [
   "library-sources", "library-items", "library-units", "library-memberships", "open-targets",
   "podcast-feeds", "podcast-episodes", "podcast-memberships",
-  "statistics-days", "statistics-feeds", "activity-events",
+  "statistics-days", "statistics-feeds", "statistics-inclusions", "activity-events", "activity-sessions",
   "notes", "vocabulary", "wordbooks", "preferences",
   "review-items", "review-sessions", "study-results",
   "voice-history", "video-items", "generated-results", "visual-manifests",
@@ -145,6 +145,7 @@ export interface FeatureDeclaration {
 
 export const LOCAL_DATA_LIMITS = Object.freeze({
   page: 200,
+  operationId: 200,
   batchRecords: 200,
   recordBytes: 1024 * 1024,
   batchBytes: 8 * 1024 * 1024,

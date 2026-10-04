@@ -1,6 +1,11 @@
 # Product local-first execution
 
 Scope: [Phase 0–6 implementation](2026-10-04-lumoralingo-local-first-implementation-plan.md).
+
+Current handoff: [implementation state, uncommitted drafts, integration gaps and next steps](2026-10-04-local-first-handoff.md).
+The handoff records main HEAD `09fd8df40`, Worker HEAD `452bd92`, and the unfinished
+statistics/activity changes after those commits. Resume in the existing worktrees;
+the current draft is not contained in the committed branch alone.
 Code is implemented on `feat/product-local-first` from `origin/dev`
 `1fe497ba85ef90d6c3323719314886b1f36a03e6`. The original checkout's 27 subsequent
 local commits belong to a separate session and are not imported into this PR.
@@ -72,6 +77,23 @@ canonical daily aggregates and exact activity inclusion; remaining lists/results
 learning/review evidence, notes/vocabulary and final obsolete-path removal. Catalog
 and native journeys still require the deferred ordinary-population qualification.
 Generated API schema output must be regenerated after all backend schema edits.
+
+## Statistics/activity source checkpoint
+
+Phase 4 source now includes transactional content receipts, immutable statistics
+snapshots with bounded daily/feed/exact-inclusion publication, local Podcast session
+identity and playback context, native Android timing handoff, and durable Review
+activity. Review precision is retained as milliseconds through merge. Date rollover
+reprojects known coverage and exposes the saved as-of time; stale snapshot artifacts
+are collected separately from business contributions.
+
+Reading, PDF, Comic and Sentence Study activity entry points share stable-ID buffered
+writes. Native v3 progress is excluded from v2 timing catch-up. Regression source
+covers lost responses, transaction rollback, more than 200 inclusions, interrupted
+publication, account isolation, midnight/DST and Review rounding. None of these tests
+has run; Android shell rebuild and platform qualification remain deferred. API schema
+generation follows the final Phase 5 backend contracts. Phase 5 implementation and
+Phase 6 cleanup/publication remain open.
 
 ## Deferred qualification
 

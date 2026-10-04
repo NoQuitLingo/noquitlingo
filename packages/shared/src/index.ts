@@ -62,6 +62,7 @@ export * from "./utils/readingBookmarkSync";
 export * from "./utils/readingBookmarkController";
 export * from "./utils/readingBookmarkLifecycle";
 export * from "./utils/readingProgressOutbox";
+export * from "./utils/contentActivityBuffer";
 export * from "./utils/readingProgressWriter";
 export * from "./utils/readingProgressReplay";
 export * from "./utils/readingProgressGroups";

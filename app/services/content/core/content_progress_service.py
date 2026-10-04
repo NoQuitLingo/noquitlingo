@@ -1060,6 +1060,7 @@ async def record_content_activity(
     prepared_epub: PreparedEpubProgressMetadata | None = None,
     update_resume: bool = True,
     prepared_reading_metadata: ContentUnitProgressMetadata | None = None,
+    commit: bool = True,
 ) -> ContentActivityDaily:
     _validate_activity_source_type(source_type)
     _validate_activity_mode_for_source(source_type, mode)
@@ -1244,6 +1245,7 @@ async def record_content_activity(
                 updated_at=now if update_resume else ContentProgress.updated_at,
             )
         )
-    await db.commit()
-    await cache_service.bump_version_throttled("stats", user_id, 30)
+    if commit:
+        await db.commit()
+        await cache_service.bump_version_throttled("stats", user_id, 30)
     return activity

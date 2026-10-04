@@ -58,7 +58,7 @@ export function localRecord(value: unknown): LocalRecord {
     search: normalizeLocalSearch(localString(row.search, 16_384, true)),
     revision: row.revision === null ? null : localString(row.revision),
     value: localValue(row.value),
-    pendingOperation: row.pendingOperation == null ? null : localString(row.pendingOperation, 128),
+    pendingOperation: row.pendingOperation == null ? null : localString(row.pendingOperation, LOCAL_DATA_LIMITS.operationId),
   };
 }
 export function localQuery(value: unknown): LocalQuery {
@@ -108,14 +108,14 @@ export function localBatch(value: unknown): LocalBatch {
     if (result.origin !== "local") invalid();
     const row = object(input.operation);
     result.operation = {
-      id: localString(row.id, 128), command: localString(row.command, 128),
+      id: localString(row.id, LOCAL_DATA_LIMITS.operationId), command: localString(row.command, 128),
       collection: localCollection(row.collection), entityId: localString(row.entityId),
       payload: localValue(row.payload), basis: row.basis === null ? null : localString(row.basis),
     };
   }
   if (input.receipt !== undefined) {
     const row = object(input.receipt);
-    result.receipt = { id: localString(row.id, 128), sequence: localInteger(row.sequence) };
+    result.receipt = { id: localString(row.id, LOCAL_DATA_LIMITS.operationId), sequence: localInteger(row.sequence) };
   }
   if (utf8ByteLength(JSON.stringify(result)) > LOCAL_DATA_LIMITS.batchBytes) invalid();
   return result;

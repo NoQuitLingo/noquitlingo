@@ -5,7 +5,6 @@ import {
   getComicOcrItemJob,
   getComicOcrStatus,
   scanComicOcrPage,
-  postComicActivity,
   refreshVisualReadingIndex,
   startComicOcrItemJob,
 } from "./comic";
@@ -92,25 +91,6 @@ describe("comic api", () => {
       "/api/content/index/refresh?scope=visual-reading&wait=true",
       {},
     );
-  });
-
-  it("posts Comic reading activity through the content activity contract", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 3, 30, 12, 0, 0));
-
-    try {
-      await postComicActivity("comic:book-one:0", 30);
-
-      expect(apiPost).toHaveBeenCalledWith("/api/content/activity", {
-        source_type: "comic",
-        source_id: "comic:book-one:0",
-        mode: "reading",
-        local_date: "2026-04-30",
-        active_seconds_delta: 30,
-      });
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("starts a comic OCR item job", async () => {

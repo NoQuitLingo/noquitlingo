@@ -9,7 +9,7 @@ import {
   type CacheInvalidation,
 } from "@lumoralingo/shared/client-cache";
 import { createMobileCacheDatabase } from "./mobileCacheDatabase";
-import { bindLocalDataRuntime, registerPodcastPreparation, registerLibraryPreparation, registerReadingPreparation, localImageOwner, registerThumbnailPreparation, registerNavigationPreparation, bindLocalDataLifecycle } from "@lumoralingo/shared/local-data";
+import { bindLocalDataRuntime, registerPodcastPreparation, registerLibraryPreparation, registerReadingPreparation, localImageOwner, registerThumbnailPreparation, registerNavigationPreparation, bindLocalDataLifecycle, registerActivityCommands, registerStatisticsPreparation, registerPodcastActivity, registerReviewActivity } from "@lumoralingo/shared/local-data";
 import { mobileReadingRequest, mobileChapterDelivery } from "./mobileChapterDelivery";
 import { openMobileLocalData } from "./mobileLocalData";
 import {
@@ -91,6 +91,10 @@ export function getMobileClientCache(): ClientReadCache {
   const cache = runtime.cache;
   const localData = bindLocalDataRuntime(cache, openMobileLocalData);
   bindLocalDataLifecycle(localData);
+  registerActivityCommands(localData);
+  registerReviewActivity(localData);
+  registerPodcastActivity(localData);
+  registerStatisticsPreparation(localData);
   registerPodcastPreparation(localData, authFetch);
   registerLibraryPreparation(localData, authFetch);
   const images = localImageOwner({

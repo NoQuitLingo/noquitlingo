@@ -298,6 +298,8 @@ async def fetch_overall_totals(
         "voice_seconds": _row_value(7),
         "sentence_review_seconds": sentence_review_seconds,
         "article_review_seconds": article_review_seconds,
+        "sentence_review_ms": _row_value(8),
+        "article_review_ms": _row_value(9),
         "review_seconds": sentence_review_seconds + article_review_seconds,
         "podcast_seconds": _row_value(10),
         "visual_reading_seconds": _row_value(11),
@@ -522,6 +524,8 @@ async def fetch_daily_study_data(
     user_id: str,
     timezone: str,
     granularity: str = "day",
+    include_raw_daily: bool = False,
+    as_of: datetime | None = None,
 ) -> Dict[str, Any]:
     user_tz = timezone
     is_sqlite = dialect_name_from_session(session) == "sqlite"
@@ -811,9 +815,13 @@ async def fetch_daily_study_data(
             }
         )
 
-    pruned_daily_data = _prune_future_daily_rows(daily_data, user_tz=user_tz)
+    pruned_daily_data = (
+        [row for row in daily_data if row["date"] <= as_of.astimezone(ZoneInfo(user_tz)).date().isoformat()]
+        if as_of is not None else _prune_future_daily_rows(daily_data, user_tz=user_tz)
+    )
 
     return {
+        **({"daily_raw": pruned_daily_data} if include_raw_daily else {}),
         "daily": _aggregate_daily_rows(pruned_daily_data, granularity=granularity),
         "podcast_channels": podcast_channels,
         "meta": {

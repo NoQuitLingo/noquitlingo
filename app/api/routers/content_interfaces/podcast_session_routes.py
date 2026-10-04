@@ -36,6 +36,9 @@ from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
 )
 
+from app.models.content.podcast_local_activity_schemas import PodcastLocalActivityRequest, PodcastLocalActivityResponse
+from app.services.content.podcast.podcast_local_activity_service import record_local_listening
+
 router = APIRouter()
 NATIVE_CATCHUP_MIN_OCCURRED_AT_MS = 946684800000  # 2000-01-01T00:00:00Z
 NATIVE_CATCHUP_MAX_CLOCK_SKEW = timedelta(days=1)
@@ -82,6 +85,15 @@ def _position_response(
         message=message,
         progress_percent=_progress_percent(state),
     )
+
+
+@router.post("/session/local-activity", response_model=PodcastLocalActivityResponse)
+async def post_local_listening_activity(
+    request: PodcastLocalActivityRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    return await record_local_listening(db, user_id, request)
 
 
 @router.post("/session/start-v2", response_model=ListeningSessionStartV2Response)

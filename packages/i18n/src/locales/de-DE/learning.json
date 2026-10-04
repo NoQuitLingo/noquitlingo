@@ -197,7 +197,8 @@
       "detailsMessage": "Die detaillierten Trends zur Lernzeit konnten nicht geladen werden. Ihre Übersicht ist weiterhin verfügbar.",
       "unavailableTitle": "Lernstatistiken nicht verfügbar",
       "unavailableMessage": "Ihre Lernstatistiken konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
-      "previousShown": "Ihre vorherigen Statistiken werden weiterhin angezeigt."
+      "previousShown": "Ihre vorherigen Statistiken werden weiterhin angezeigt.",
+      "savedCoverage": "Zuletzt synchronisiert: {{date}}. Gespeicherter Verlauf und Aktivitäten auf diesem Gerät werden angezeigt; die Daten dieses Zeitraums können unvollständig sein."
     },
     "export": {
       "dialogTitle": "Lerntrends exportieren",

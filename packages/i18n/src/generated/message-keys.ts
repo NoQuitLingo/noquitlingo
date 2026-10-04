@@ -1482,6 +1482,7 @@ export const MESSAGE_KEYS = [
   "learning:performance.errors.detailsMessage",
   "learning:performance.errors.detailsTitle",
   "learning:performance.errors.previousShown",
+  "learning:performance.errors.savedCoverage",
   "learning:performance.errors.unavailableMessage",
   "learning:performance.errors.unavailableTitle",
   "learning:performance.export.dialogTitle",

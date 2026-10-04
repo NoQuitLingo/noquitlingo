@@ -243,7 +243,7 @@ export interface PodcastPlaybackSourceOrder {
   query?: string;
 }
 
-export type PodcastPlaybackContext =
+export type PodcastPlaybackContext = { orderMode?: "ordered" | "shuffle" } & (
   | { mode: "single"; sourceName?: string }
   | {
       mode: "channel";
@@ -260,7 +260,7 @@ export type PodcastPlaybackContext =
       sourceName?: string;
       sourceOrder?: PodcastPlaybackSourceOrder;
       queue?: PodcastEpisode[];
-    };
+    });
 
 export interface PodcastCurrentListItem {
   episode: PodcastEpisode;
@@ -280,7 +280,7 @@ export interface PodcastCurrentListResponse {
   is_complete: boolean;
 }
 
-function toSessionPlaybackPayload(
+export function toSessionPlaybackPayload(
   episodeId: number,
   context: PodcastPlaybackContext,
 ) {
@@ -292,7 +292,7 @@ function toSessionPlaybackPayload(
       source_type: "playlist",
       source_id: context.playlistId,
       source_name: context.sourceName ?? context.playlistName ?? null,
-      order_mode: "ordered",
+      order_mode: context.orderMode ?? "ordered",
       ...(sourceOrder ? { source_order: sourceOrder } : {}),
     };
   }
@@ -303,7 +303,7 @@ function toSessionPlaybackPayload(
       source_type: "channel",
       source_id: String(context.feedId),
       source_name: context.sourceName ?? context.feedTitle ?? null,
-      order_mode: "ordered",
+      order_mode: context.orderMode ?? "ordered",
       ...(sourceOrder ? { source_order: sourceOrder } : {}),
     };
   }
@@ -338,15 +338,16 @@ function normalizePlaybackSourceOrder(context: PodcastPlaybackContext) {
 export type ListeningSnapshotReason =
   "heartbeat" | "pause" | "hidden" | "pagehide" | "end" | "manual";
 
+export type PodcastSessionIdentity = number | `local:${string}`;
 export interface ListeningSessionStartV2Response {
-  session_id: number;
-  session_token: string;
+  session_id: PodcastSessionIdentity;
+  session_token: string | null;
   tracking_version: number;
   started_at: string;
 }
 
 export interface ListeningSnapshotIngestV2Request {
-  session_id: number;
+  session_id: PodcastSessionIdentity;
   session_token?: string | null;
   seq: number;
   client_ts_ms: number;
@@ -359,11 +360,22 @@ export interface ListeningSnapshotIngestV2Request {
   is_finished?: boolean;
 }
 
-export interface ListeningSnapshotIngestV2Response {
+export type ListeningSnapshotIngestV2Response = {
   accepted: boolean;
-  applied_delta_seconds: number;
-  server_total_active_seconds: number;
   last_seq: number;
+} & (
+  | { persistence: "local"; applied_delta_seconds?: never; server_total_active_seconds?: never }
+  | { persistence?: "server"; applied_delta_seconds: number; server_total_active_seconds: number }
+);
+
+export interface LocalPodcastSessionOwner {
+  start(episodeId: number, mode: ListeningMode, context: PodcastPlaybackContext, timezone: string, activityOwner?: "client" | "native"): Promise<ListeningSessionStartV2Response>;
+  ingest(payload: ListeningSnapshotIngestV2Request): Promise<ListeningSnapshotIngestV2Response>;
+}
+let localPodcastSessions: LocalPodcastSessionOwner | undefined;
+export function bindLocalPodcastSessions(owner: LocalPodcastSessionOwner) {
+  localPodcastSessions = owner;
+  return () => { if (localPodcastSessions === owner) localPodcastSessions = undefined; };
 }
 
 export interface PodcastPositionState {
@@ -909,7 +921,9 @@ export const podcastApi = {
       listeningMode: ListeningMode = "normal",
       playbackContext: PodcastPlaybackContext = { mode: "single" },
       timezone = resolveClientTimezone(),
+      activityOwner: "client" | "native" = "client",
     ) {
+      if (localPodcastSessions) return localPodcastSessions.start(episodeId, listeningMode, playbackContext, timezone, activityOwner);
       const contextPayload = toSessionPlaybackPayload(
         episodeId,
         playbackContext,
@@ -947,6 +961,10 @@ export const podcastApi = {
     },
 
     async ingestV2(payload: ListeningSnapshotIngestV2Request) {
+      if (typeof payload.session_id === "string") {
+        if (!localPodcastSessions) throw new Error("Local session unavailable");
+        return localPodcastSessions.ingest(payload);
+      }
       return apiPost(
         "/api/podcast/session/ingest-v2",
         payload,
@@ -954,6 +972,10 @@ export const podcastApi = {
     },
 
     async endV2(payload: ListeningSnapshotIngestV2Request) {
+      if (typeof payload.session_id === "string") {
+        if (!localPodcastSessions) throw new Error("Local session unavailable");
+        return localPodcastSessions.ingest({ ...payload, reason: "end" });
+      }
       return apiPost(
         "/api/podcast/session/end-v2",
         payload,

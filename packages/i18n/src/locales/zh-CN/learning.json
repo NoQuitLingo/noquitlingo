@@ -197,7 +197,8 @@
       "detailsMessage": "无法加载详细学习时长趋势，但学习摘要仍然可用。",
       "unavailableTitle": "暂时无法加载学习洞察",
       "unavailableMessage": "无法加载你的学习洞察，请检查网络连接后重试。",
-      "previousShown": "当前仍显示上一次加载的学习洞察。"
+      "previousShown": "当前仍显示上一次加载的学习洞察。",
+      "savedCoverage": "上次同步：{{date}}。当前显示已保存的历史和本机活动，此时间段的数据可能不完整。"
     },
     "export": {
       "dialogTitle": "导出学习趋势",

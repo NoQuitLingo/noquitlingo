@@ -60,6 +60,7 @@ class LumoraMedia3AudioModule : Module() {
               .takeIf { it > 0 },
             isPlaying = isPlaying,
             emitPcm = emitPcm,
+            localActivityTracking = options.getBoolean("localActivityTracking", false),
             mediaKind = options.getString("mediaKind", "podcast_episode")
               ?: "podcast_episode",
             mediaId = options.getString("mediaId", null),
@@ -196,6 +197,14 @@ class LumoraMedia3AudioModule : Module() {
     AsyncFunction("ackMedia3PodcastProgressSnapshots") { options: ReadableArguments ->
       val rawAcks = options.getList("acks", emptyList<Any>()) ?: emptyList<Any>()
       PodcastProgressSnapshotStore.ack(resolveContext().applicationContext, rawAcks)
+    }
+
+    AsyncFunction("getPendingPodcastActivity") { scope: String ->
+      PodcastActivityStore.pending(resolveContext().applicationContext, scope)
+    }
+
+    AsyncFunction("ackPodcastActivity") { scope: String, ids: List<String> ->
+      PodcastActivityStore.acknowledge(resolveContext().applicationContext, scope, ids)
     }
 
     AsyncFunction("getPlaybackCacheInfo") {
@@ -347,6 +356,7 @@ internal data class Media3AudioPlaybackRequest(
   val clientPlaybackGeneration: Int?,
   val isPlaying: Boolean,
   val emitPcm: Boolean,
+  val localActivityTracking: Boolean = false,
   val mediaKind: String = "podcast_episode",
   val mediaId: String?,
   val episodeId: String?,

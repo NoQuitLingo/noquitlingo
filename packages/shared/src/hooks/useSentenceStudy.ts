@@ -4,10 +4,12 @@ import {
 } from "@lumoralingo/i18n";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import {
+  authService,
   contentProgressApi,
   sentenceStudyApi,
   runWithRequestDeadline,
 } from "@lumoralingo/api";
+import { ContentActivityBuffer } from "../utils/contentActivityBuffer";
 import type { SentenceStudyReadyContent } from "../utils/loadSentenceStudyContent";
 import {
   createReadingProgressBinding,
@@ -41,15 +43,6 @@ export interface StudyProgress {
 }
 
 export type ViewState = "LOADING" | "STUDYING" | "COMPLETED" | "ERROR";
-
-function getLocalDateString(date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-const MAX_STUDY_ACTIVITY_DELTA_SECONDS = 300;
 
 function getValidSentenceAnchorIndex(
   anchor: unknown,
@@ -91,6 +84,8 @@ export function useSentenceStudy(
   const seed = useRef(content).current;
   const sourceId = seed.core.id;
   const sourceType = seed.core.source_type;
+  const activityBuffer = useRef(new ContentActivityBuffer()).current;
+  const activityCurrent = useRef(authService.captureRuntimeGuard()).current;
   const alive = useRef(false);
   const sessionEpoch = useRef(0);
   const writer = useRef<ReturnType<typeof createReadingProgressWriter> | null>(
@@ -318,26 +313,13 @@ export function useSentenceStudy(
   const reportStudyActivity = useCallback(
     (dwellTimeMs: number) => {
       if (!isCurrent()) return;
-      const seconds = Math.min(
-        MAX_STUDY_ACTIVITY_DELTA_SECONDS,
-        Math.floor(dwellTimeMs / 1000),
-      );
-      if (seconds <= 0) {
-        return;
-      }
-      void runWithRequestDeadline(
-        (signal) =>
-          contentProgressApi.postActivity(
-            {
-              source_type: sourceType,
-              source_id: sourceId,
-              mode: "sentence_study",
-              local_date: getLocalDateString(),
-              active_seconds_delta: seconds,
-            },
-            { signal },
-          ),
-        15_000,
+      activityBuffer.record(startTimeRef.current, startTimeRef.current + dwellTimeMs);
+      void activityBuffer.flush(
+        { source_type: sourceType, source_id: sourceId, mode: "sentence_study", update_resume: false },
+        (request) => runWithRequestDeadline(
+          (signal) => contentProgressApi.postActivity(request, { signal }), 15_000,
+        ),
+        activityCurrent,
       ).catch((error) => {
         reportSharedActionFailure(error, {
           operation: "sentence_study.activity.save",
@@ -345,7 +327,7 @@ export function useSentenceStudy(
         });
       });
     },
-    [isCurrent, sourceId, sourceType],
+    [activityBuffer, activityCurrent, isCurrent, sourceId, sourceType],
   );
 
   const flushCurrentStudyState = useCallback(

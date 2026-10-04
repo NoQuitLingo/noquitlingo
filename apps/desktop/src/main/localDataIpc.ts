@@ -1,5 +1,5 @@
 import type { IpcMainInvokeEvent } from "electron";
-import { localBatch, localInteger, localQuery, localScope, localString, type LocalChange } from "@lumoralingo/shared/local-data";
+import { LOCAL_DATA_LIMITS, localBatch, localInteger, localQuery, localScope, localString, type LocalChange } from "@lumoralingo/shared/local-data";
 import { MAIN_IPC_CHANNELS } from "../shared/mainIpcChannels";
 import type { DesktopLocalDataStore } from "./localDataStore";
 
@@ -33,7 +33,7 @@ export function registerLocalDataIpcHandlers(options: {
   register(MAIN_IPC_CHANNELS.localDataOperations, async (_event, scope, limit) => (await options.getStore()).operations(localScope(scope), localInteger(limit, 200)));
   register(MAIN_IPC_CHANNELS.localDataQuarantine, async (_event, scope, id, state) => {
     if (state !== "conflict" && state !== "restricted") throw new Error("Invalid local operation state");
-    return (await options.getStore()).quarantine(localScope(scope), localString(id, 128), state);
+    return (await options.getStore()).quarantine(localScope(scope), localString(id, LOCAL_DATA_LIMITS.operationId), state);
   });
   register(MAIN_IPC_CHANNELS.localDataRestrict, async (event, input) => {
     const scope = localScope(input), store = await options.getStore();

@@ -1,4 +1,3 @@
-import { buildVisualReadingActivityRequest } from "@lumoralingo/shared";
 import {
   getSemanticBackgroundTasks,
   removeSemanticBackgroundTask,
@@ -192,26 +191,6 @@ export const putComicProgress = async (
     document_revision: documentRevision,
     anchor: { kind: "page", index: pageIndex },
   }) as Promise<ComicProgressResponse>;
-};
-
-export const postComicActivity = async (
-  sourceId: string,
-  activeSecondsDelta: number,
-) => {
-  const now = new Date();
-  const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
-    2,
-    "0",
-  )}-${String(now.getDate()).padStart(2, "0")}`;
-  return apiPost(
-    "/api/content/activity",
-    buildVisualReadingActivityRequest({
-      sourceType: "comic",
-      sourceId,
-      localDate,
-      activeSecondsDelta,
-    }),
-  ) as Promise<{ status: "ok" }>;
 };
 
 type ComicPageOcrActivityRef = {

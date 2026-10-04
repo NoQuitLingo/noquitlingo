@@ -116,6 +116,32 @@ Podcast backend artwork supplies content-hash-bound retention; temporary fallbac
 and discovery bytes retain their separate policy. React Query admission preserves
 revision-retained results without changing validation timestamps.
 
+## Activity and statistics
+
+Reading, visual reading and Sentence Study share `ContentActivityBuffer`: measured
+intervals split at actual calendar boundaries, use stable event IDs across retries,
+and drain in requests of at most 300 seconds. Local acceptance follows a committed
+activity record plus operation; the server claims the receipt and increments totals
+in the same transaction. Resume remains with its existing owner.
+
+Podcast v3 sessions start locally and retain the playback source context separately
+from listening intervals. Android Media3 opt-in v3 playback measures activity in the
+native `PodcastActivityStore`, transfers exact interval IDs to the shared journal,
+and acknowledges only after commit. V3 native progress facts cannot also enter the
+legacy position-based activity catch-up. Older shells retain the v2 path. A rebuilt
+native shell is required to qualify the new timing owner. Review-active v2 events
+use the activity journal, not both this journal and the general analytics queue.
+
+Statistics snapshots use one database view for canonical daily data, daily feed
+records, window boundaries and the complete set of inclusion identities. Server
+snapshot artifacts expire after 15 minutes; client contributions have no TTL.
+Acquisition commits bounded pages, then publishes one active checkpoint after every
+page is stored. An expired/incomplete acquisition leaves the previous snapshot
+visible. Transport acknowledgment never suppresses a local contribution: only an
+exact inclusion in that visible snapshot does. Review milliseconds merge before
+flooring. Offline date rollover reprojects known days and reports partial coverage;
+UI exposes the saved as-of time. Cleanup only removes superseded sync artifacts.
+
 ## Verification
 
 Exercise the same record/checkpoint, admission, pagination and operation-receipt

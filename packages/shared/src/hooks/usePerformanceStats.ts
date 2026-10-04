@@ -1,20 +1,13 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
-import {
-  performanceTotalsResource,
-  performanceProfileResource,
-  statisticsDetailResource,
-} from "../clientCache/resources/statistics";
+import { performanceProfileResource } from "../clientCache/resources/statistics";
+import { statisticsLocalResource } from "../localData/features/statistics";
 import type { PerformanceGranularity } from "../utils/performanceGranularity";
 import type { getStatisticsCalendar } from "./useStatisticsCalendar";
-import { useClientReadQuery } from "./useClientReadQuery";
-export type {
-  PerformanceData,
-  ProfileData,
-  StatisticsDetail,
-} from "../clientCache/resources/statistics";
+import { useLocalResourceModel, useLocalSnapshotQuery } from "./useLocalSnapshotModel";
+export type { PerformanceData, ProfileData, StatisticsDetail } from "../clientCache/resources/statistics";
 
 export interface PerformanceReadRuntime {
   cache: ClientReadCache;
@@ -23,77 +16,44 @@ export interface PerformanceReadRuntime {
   locale: string;
   queryClient?: QueryClient;
 }
-
-export function usePerformanceStats(
-  days: number,
-  granularity: PerformanceGranularity,
-  runtime: PerformanceReadRuntime,
-) {
-  const query = useClientReadQuery({
-    ...runtime,
-    resource: performanceTotalsResource(runtime.request, {
-      days,
-      granularity,
-      dateKey: runtime.calendar.utcDateKey,
-    }),
-    queryKey: ["performance", "totals"],
+function useStatistics(days: number, granularity: PerformanceGranularity, runtime: PerformanceReadRuntime) {
+  const { timezone, dateKey } = runtime.calendar;
+  const resource = useMemo(() => statisticsLocalResource({ timezone, dateKey, days, granularity }), [timezone, dateKey, days, granularity]);
+  return useLocalResourceModel(runtime.cache, resource, true, runtime.queryClient);
+}
+export function usePerformanceStats(days: number, granularity: PerformanceGranularity, runtime: PerformanceReadRuntime) {
+  const model = useStatistics(days, granularity, runtime);
+  const profileQuery = useLocalSnapshotQuery({
+    feature: "statistics", ...runtime, resource: performanceProfileResource(runtime.request),
   });
-  const profileQuery = useClientReadQuery({
-    ...runtime,
-    resource: performanceProfileResource(runtime.request),
-    queryKey: ["performance", "profile"],
-  });
-  const refetchStats = query.refetch;
-  const refetchProfile = profileQuery.refetch;
-  const refetch = useCallback(
-    () =>
-      Promise.all([
-        refetchStats({ cancelRefetch: false }),
-        refetchProfile({ cancelRefetch: false }),
-      ]),
-    [refetchProfile, refetchStats],
-  );
+  const refetchStats = model.actions.refresh, refetchProfile = profileQuery.refetch;
+  const refetch = useCallback(() => Promise.all([refetchStats(), refetchProfile()]), [refetchProfile, refetchStats]);
   return {
-    stats: query.data,
-    profile: profileQuery.data ?? null,
-    // Restored totals are useful before the independent optional profile arrives.
-    isLoading: !query.data && query.isLoading,
-    isRefreshing: query.isFetching || profileQuery.isFetching,
-    error: query.error,
-    profileError: profileQuery.error,
-    showingSavedData: Boolean(
-      (query.data && query.error) || (profileQuery.data && profileQuery.error),
-    ),
+    stats: model.data.value?.totals, profile: profileQuery.data ?? null,
+    asOf: model.data.value?.asOf, coverage: model.data.coverage,
+    isLoading: model.data.isLoading,
+    isRefreshing: model.data.isRefreshing || profileQuery.isFetching,
+    error: model.data.error, profileError: profileQuery.error,
+    showingSavedData: Boolean((model.data.value && (model.data.error || model.data.coverage !== "complete")) || (profileQuery.data && profileQuery.error)),
     refetch,
   };
 }
-
-export function useStudyTimeDetail(
-  days: number,
-  granularity: PerformanceGranularity,
-  runtime: PerformanceReadRuntime,
-) {
-  return useClientReadQuery({
-    ...runtime,
-    resource: statisticsDetailResource(runtime.request, {
-      days,
-      granularity,
-      timezone: runtime.calendar.timezone,
-      dateKey: runtime.calendar.dateKey,
-      locale: runtime.locale,
-    }),
-    queryKey: ["performance", "study-time"],
-  });
+export function useStudyTimeDetail(days: number, granularity: PerformanceGranularity, runtime: PerformanceReadRuntime) {
+  const model = useStatistics(days, granularity, runtime);
+  const refetch = useCallback(async (_options?: unknown) => {
+    const result = await model.actions.refresh();
+    return { data: result.data?.data?.detail };
+  }, [model.actions.refresh]);
+  return { data: model.data.value?.detail, asOf: model.data.value?.asOf, coverage: model.data.coverage,
+    error: model.data.error, isError: !!model.data.error, isLoading: model.data.isLoading,
+    isFetching: model.data.isRefreshing, isPaused: false, refetch, revalidate: refetch };
 }
 
-// Utils
 export const formatDuration = (minutes: number) => {
   if (minutes < 60) return `${Math.round(minutes)}m`;
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
+  const h = Math.floor(minutes / 60), m = Math.round(minutes % 60);
   return `${h}h ${m}m`;
 };
-
 export const formatWordCount = (count: number) => {
   if (count < 1000) return count.toString();
   if (count < 10000) return `${(count / 1000).toFixed(1)}k`;

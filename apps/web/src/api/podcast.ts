@@ -4,6 +4,9 @@
 
 import {
   resolveClientTimezone,
+  podcastApi as sharedPodcastApi,
+  type PodcastSessionIdentity,
+  type ListeningSnapshotIngestV2Response as SharedListeningSnapshotResponse,
   authService,
   AuthRuntimeChangedError,
   publishApiMutation,
@@ -57,8 +60,8 @@ interface PositionSyncData {
 }
 
 export interface ListeningSessionStartV2Response {
-  session_id: number;
-  session_token: string;
+  session_id: PodcastSessionIdentity;
+  session_token: string | null;
   tracking_version: number;
   started_at: string;
 }
@@ -80,8 +83,8 @@ function isPodcastEpisodeProgressFilter(
 }
 
 export interface ListeningSnapshotIngestV2Request {
-  session_id: number;
-  session_token?: string;
+  session_id: PodcastSessionIdentity;
+  session_token?: string | null;
   seq: number;
   client_ts_ms: number;
   position_seconds: number;
@@ -218,56 +221,7 @@ function normalizePodcastPlaybackSourceOrder(
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
 
-function toSessionPlaybackPayload(
-  episodeId: number,
-  playbackContext: PodcastPlaybackContext,
-) {
-  if (playbackContext.mode === "playlist") {
-    const sourceOrder = normalizePodcastPlaybackSourceOrder(
-      playbackContext.sourceOrder,
-    );
-    return {
-      playback_mode: "playlist",
-      playlist_id: playbackContext.playlistId,
-      source_type: "playlist",
-      source_id: playbackContext.playlistId,
-      source_name:
-        playbackContext.sourceName ?? playbackContext.playlistName ?? null,
-      order_mode: playbackContext.orderMode ?? "ordered",
-      ...(sourceOrder ? { source_order: sourceOrder } : {}),
-    };
-  }
-  if (playbackContext.mode === "channel") {
-    const sourceOrder = normalizePodcastPlaybackSourceOrder(
-      playbackContext.sourceOrder,
-    );
-    return {
-      playback_mode: "channel",
-      playlist_id: null,
-      source_type: "channel",
-      source_id: String(playbackContext.feedId),
-      source_name:
-        playbackContext.sourceName ?? playbackContext.feedTitle ?? null,
-      order_mode: playbackContext.orderMode ?? "ordered",
-      ...(sourceOrder ? { source_order: sourceOrder } : {}),
-    };
-  }
-  return {
-    playback_mode: "single",
-    playlist_id: null,
-    source_type: "single",
-    source_id: String(episodeId),
-    source_name: playbackContext.sourceName ?? null,
-    order_mode: playbackContext.orderMode ?? "ordered",
-  };
-}
-
-export interface ListeningSnapshotIngestV2Response {
-  accepted: boolean;
-  applied_delta_seconds: number;
-  server_total_active_seconds: number;
-  last_seq: number;
-}
+export type ListeningSnapshotIngestV2Response = SharedListeningSnapshotResponse;
 
 const createPodcastApiError = (code: string, status?: number): Error =>
   Object.assign(new Error(code), {
@@ -534,13 +488,7 @@ export async function startListeningSessionV2(
   playbackContext: PodcastPlaybackContext = { mode: "single" },
   timezone = resolveClientTimezone(),
 ): Promise<ListeningSessionStartV2Response> {
-  const contextPayload = toSessionPlaybackPayload(episodeId, playbackContext);
-  return apiPost(`${BASE_URL}/session/start-v2`, {
-    episode_id: episodeId,
-    listening_mode: listeningMode,
-    timezone,
-    ...contextPayload,
-  });
+  return sharedPodcastApi.session.startV2(episodeId, listeningMode, playbackContext, timezone);
 }
 
 export async function getCurrentPodcastListNext(
@@ -561,13 +509,13 @@ export async function getCurrentPodcastList(
 export async function ingestListeningSessionV2(
   payload: ListeningSnapshotIngestV2Request,
 ): Promise<ListeningSnapshotIngestV2Response> {
-  return apiPost(`${BASE_URL}/session/ingest-v2`, payload);
+  return sharedPodcastApi.session.ingestV2(payload);
 }
 
 export async function endListeningSessionV2(
   payload: ListeningSnapshotIngestV2Request,
 ): Promise<ListeningSnapshotIngestV2Response> {
-  return apiPost(`${BASE_URL}/session/end-v2`, payload);
+  return sharedPodcastApi.session.endV2(payload);
 }
 
 export async function getEpisodePosition(
