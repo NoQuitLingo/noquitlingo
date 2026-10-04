@@ -155,7 +155,9 @@ export default function AudiobookNowPlayingScreen() {
       if (!isCurrent()) return;
       await audiobookPlaybackService.checkpoint();
       if (!isCurrent()) return;
-      router.push({
+      // Intensive retires the normal playback owner. Do not leave its now-empty
+      // screen in history: Back must return to the Library/Home that opened it.
+      router.replace({
         pathname: mobileRoutes.audiobookPlayer(activeBook.id),
         params: { track: String(currentChapter.track_index) },
       } as never);

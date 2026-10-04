@@ -303,7 +303,7 @@ describe("AudiobookNowPlayingScreen", () => {
     expect(mockChapterDownload).toHaveBeenCalledWith(mockBook.chapters[2]);
   });
 
-  it("opens the selected ready chapter in Intensive after saving its cursor", async () => {
+  it("replaces the retiring normal screen with Intensive after saving its cursor", async () => {
     mockBook.chapters[2].transcript_status = "ready";
     let finishPause!: () => void;
     mockPause.mockImplementation(
@@ -320,15 +320,17 @@ describe("AudiobookNowPlayingScreen", () => {
     fireEvent.press(open);
     expect(mockPause).toHaveBeenCalledTimes(1);
     expect(mockCheckpoint).not.toHaveBeenCalled();
-    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
     await act(async () => finishPause());
     await waitFor(() =>
-      expect(mockRouter.push).toHaveBeenCalledWith({
+      expect(mockRouter.replace).toHaveBeenCalledWith({
         pathname: "/player/audiobook/book-1",
         params: { track: "2" },
       }),
     );
     expect(mockCheckpoint).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+    expect(mockRouter.push).not.toHaveBeenCalled();
     expect(mockPlayBook).not.toHaveBeenCalled();
     expect(mockSeek).not.toHaveBeenCalled();
   });
@@ -342,7 +344,7 @@ describe("AudiobookNowPlayingScreen", () => {
         screen.getByRole("button", { name: "Enter intensive listening" }),
       );
       await waitFor(() =>
-        expect(mockRouter.push).toHaveBeenCalledWith({
+        expect(mockRouter.replace).toHaveBeenCalledWith({
           pathname: "/player/audiobook/book-1",
           params: { track: "2" },
         }),
@@ -379,6 +381,7 @@ describe("AudiobookNowPlayingScreen", () => {
       if (retirement === "unmount") view.unmount();
       await act(async () => finishCheckpoint());
       expect(mockPause).toHaveBeenCalledTimes(1);
+      expect(mockRouter.replace).not.toHaveBeenCalled();
       expect(mockRouter.push).not.toHaveBeenCalled();
     },
   );

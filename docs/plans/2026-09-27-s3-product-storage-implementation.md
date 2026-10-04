@@ -294,6 +294,25 @@ tasks (4 fresh, 13 cached)**, including **921 Mobile Jest** and **1,959 Mobile
 Vitest** cases (`final-ct_0qz0g`). The composed playback/progress regressions are
 native-handle simulations, not yet a rebuilt-device acceptance claim.
 
+The rebuilt physical Android subsequently passed the real COS/server journey
+(`s3-transcript-clients-20261003-08`): tap-only Library → Now Playing → Intensive,
+missing-transcript generation entry without auto-generation, advancing playback
+at 19 → 42 → 66 → 116 seconds across progress saves, transcript selection and
+background/foreground, and paused restart at the same 117-second cursor. Both
+private choices persisted; the other account's selection/progress stayed unchanged.
+Twenty-eight progress writes succeeded, with only the two fixture ASR calls.
+All four exact COS objects were verified and deleted; original accounts/settings
+and unrelated ADB mappings were restored. The candidate was installed in place
+using the existing development signer, with identical application payload and no
+app-data clearing. Production remains unchanged.
+
+This journey found one further navigation defect: Intensive retires normal playback,
+but Back could revisit its empty Now Playing screen. The follow-up replaces that
+route rather than pushing it. Its complete client gate passed **17/17 tasks**,
+including all **17 Now Playing cases**, **921 Mobile Jest** and **1,959 Mobile
+Vitest** tests (`final-tzlv9g80`). The rebuilt-device return path remains to be
+verified. External ASR/RSS breadth is still separate from this fixture.
+
 ### Native Comic lifecycle checkpoint — local candidate, 2026-10-03
 
 The same physical Android passed real DocumentsUI Comic ZIP selection → automatic

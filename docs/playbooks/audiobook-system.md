@@ -721,8 +721,9 @@ global `PlayerBarView` remains the single collapsed Podcast/Audiobook bar.
 Chapter lists own per-item/bulk download status, cancel, retry, and removal.
 Now Playing exposes **Enter intensive listening** for the current available chapter.
 Missing/preparing/failed transcripts use Intensive's existing generation/status/retry
-surface; entry never generates automatically. It pauses/checkpoints the normal owner before navigation,
-and discards a late handoff after account, chapter or route retirement. Ordinary
+surface; entry never generates automatically. It pauses/checkpoints the normal owner,
+then replaces Now Playing with Intensive so Back cannot revisit the retired normal
+owner's empty screen. It discards a late handoff after account, chapter or route retirement. Ordinary
 Library entry still starts normal listening; no deep link or prior Intensive
 history is required to discover an existing transcript.
 Intensive remains route-owned, starts masked, keeps bookmark actions hidden until
