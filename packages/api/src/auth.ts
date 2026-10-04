@@ -18,6 +18,15 @@ export {
 const API_BASE = "/api/auth";
 export const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
 
+function throwIfRequestAborted(signal?: AbortSignal | null): void {
+  if (!signal?.aborted) return;
+  // React Native signals need not implement throwIfAborted or reason.
+  if (signal.reason !== undefined) throw signal.reason;
+  const error = new Error("Request aborted");
+  error.name = "AbortError";
+  throw error;
+}
+
 /**
  * User profile returned from API
  */
@@ -786,7 +795,7 @@ export class AuthService {
     options: { signal?: AbortSignal } = {},
   ): Promise<UserProfile> {
     const generation = this.runtimeGeneration;
-    options.signal?.throwIfAborted();
+    throwIfRequestAborted(options.signal);
     const response = await this.authFetch(`${API_BASE}/me/avatar`, {
       method: "POST",
       body: formData,
@@ -797,7 +806,7 @@ export class AuthService {
     } finally {
       // Headers may arrive in A while the JSON body completes after A -> B -> A.
       this.assertRuntime(generation);
-      options.signal?.throwIfAborted();
+      throwIfRequestAborted(options.signal);
     }
   }
 
@@ -870,7 +879,7 @@ export class AuthService {
     ) {
       await this.hostTokenRefreshHandler(token);
       this.assertRuntime(generation);
-      requestOptions.signal?.throwIfAborted();
+      throwIfRequestAborted(requestOptions.signal);
       const nextToken = await this.getAccessToken();
       this.assertRuntime(generation);
       if (!nextToken) return response;

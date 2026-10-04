@@ -1061,8 +1061,19 @@ equality do not claim exact display-color parity or a native byte hash.
 **Native avatar acceptance remains open:** the real Photo picker/crop returned a
 sanitized `TypeError` before any avatar POST reached the server. Source diagnosis
 points to calling `AbortSignal.throwIfAborted` on React Native's smaller signal
-interface; a targeted regression and actual corrected-APK check are still required.
-No multipart transport change has been justified by this observation.
+interface. The installed `abort-controller` package lacks that method, and a
+focused real-AuthService regression reproduced the exact pre-fetch `TypeError`.
+The shared client now checks `aborted`, preserves an available cancellation reason
+and otherwise emits `AbortError`; entry/body and host-renewal guards retain their
+runtime fences. Native-style live/pre-aborted/during-JSON/host-renewal cases and
+existing browser/runtime ownership cases passed (27 focused tests).
+
+The complete client gate passed **17/17 tasks: 12 freshly executed, five cached**;
+7,636 tests passed in the executed API/Shared/Web/Mobile suites. Both changed
+source hashes and HEAD remained unchanged during the run. Evidence:
+`avatar-native-abort-20261004-01`. An actual corrected-APK avatar journey is still
+required; these tests do not establish device acceptance. Multipart transport and
+global fetch were not changed.
 
 The fixture is closed: all four original accounts, active account, manual backend,
 Books route and permissions were restored; original account/library UI trees
