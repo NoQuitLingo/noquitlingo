@@ -62,6 +62,82 @@ async def direct_state(book):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("route", ["reading/state", "bundle"])
+async def test_one_large_click_array_uses_bounded_normalization_batches(
+    state_book, monkeypatch, route
+):
+    book = state_book
+    words = [f"largehistorytoken{index:05}" for index in range(8000)]
+    words += ["\ufdfa" * 256 + "🙂", "ＷＯＲＤ", "word", "", None]
+    phrases = ["GO ON", "go on", "  go\u00a0on  "] * 100
+    async with book.sessions() as db:
+        record = SentenceLearningRecord(
+            user_id="alice",
+            source_type="epub",
+            source_id="another-material",
+            sentence_index=0,
+            initial_response="clear",
+            word_clicks=words,
+            phrase_clicks=phrases,
+        )
+        db.add(record)
+        await db.commit()
+        identity = record.id
+        expected = await overlays.build_study_overlay_for_source(
+            db, "alice", book.source_ids[0]
+        )
+    await reset_cache(book, size=32 * 1024**2)
+    statement = overlays.study_overlay_statements(
+        "alice", book.source_ids[0], {book.source_ids[0]}
+    )[0].where(SentenceLearningRecord.id == identity)
+    # Even a single-row page refused under whole-row normalization admission.
+    async with AsyncExitStack() as owners, book.sessions() as db:
+        with pytest.raises(ReaderSqlAdmissionError):
+            await read_reader_transport_rows(
+                db,
+                statement,
+                read_cache=book.files.read_cache,
+                owners=owners,
+                json_columns=(0, 1),
+            )
+    batches = []
+    original = overlays.study_click_lexical_items
+
+    def observed(values, other):
+        batches.append(
+            (len(values), sum(len(v.encode()) for v in values if isinstance(v, str)))
+        )
+        assert not other
+        return original(values, other)
+
+    monkeypatch.setattr(overlays, "study_click_lexical_items", observed)
+    run = book.files.work.run
+
+    async def no_sql(*args, **kwargs):
+        assert book.sessions.kw["bind"].pool.checkedout() == 0
+        return await run(*args, **kwargs)
+
+    monkeypatch.setattr(book.files.work, "run", no_sql)
+    async with AsyncClient(
+        transport=ASGITransport(app=product_app(None, book.files, book.sessions)),
+        base_url="http://test",
+    ) as client:
+        response = await client.get(
+            "/api/content/" + route, params={"source_id": book.source_ids[0]}
+        )
+    assert response.status_code == 200, response.text
+    actual = response.json()
+    assert actual["study_highlights"] == expected["study_highlights"]
+    assert actual["unclear_sentences"] == expected["unclear_sentences"]
+    assert actual["reader_bootstrap"]["lookup"]["count"] == expected["lookup_count"]
+    assert batches and all(
+        count <= 128 and (size <= 16 * 1024 or count == 1) for count, size in batches
+    )
+    assert book.files.read_cache.used_bytes == 0
+    assert_released(book)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("route", ["reading/state", "bundle"])
 async def test_real_routes_page_repetitive_history_after_complete_transport_refuses(
     state_book, monkeypatch, route
 ):

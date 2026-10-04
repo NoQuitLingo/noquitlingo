@@ -113,8 +113,10 @@ async def transport_db(library_database):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("raw_only", [False, True])
 async def test_transport_preserves_selection_and_reserves_raw_plus_one_row(
     transport_db,
+    raw_only,
 ):
     engine, sessions, table = transport_db
     cache = StorageReadCache(total_bytes=2 * 1024**2, retained_bytes=0)
@@ -128,18 +130,25 @@ async def test_transport_preserves_selection_and_reserves_raw_plus_one_row(
         with ExitStack() as owners:
             async with sessions() as db:
                 transport = await read_reader_transport_rows(
-                    db, statement, read_cache=cache, owners=owners, json_columns=(2,)
+                    db,
+                    statement,
+                    read_cache=cache,
+                    owners=owners,
+                    json_columns=(2,),
+                    raw_only=raw_only,
                 )
             assert engine.pool.checkedout() == 0
             assert transport.rows == ((2, "newest", '{"nested": [1, null]}'),)
             assert transport.json_columns == frozenset({2})
             assert transport.planned_count == 1
             assert transport.planned_bytes == transport.planned_max_row_bytes == 28
-            assert cache.used_bytes == 74944  # 65536 + 1792 + 28*16 + 28*256
-            assert tuple(transport.iter_decoded()) == (
-                (2, "newest", {"nested": [1, None]}),
-            )
-            assert json.loads(transport.rows[0][2]) == {"nested": [1, None]}
+            assert cache.used_bytes == 74944 - (28 * 256 if raw_only else 0)
+            # Raw spooling defers admission, never permits uncharged decoding.
+            with cache.reserve(28 * 256 if raw_only else 0):
+                assert tuple(transport.iter_decoded()) == (
+                    (2, "newest", {"nested": [1, None]}),
+                )
+                assert json.loads(transport.rows[0][2]) == {"nested": [1, None]}
             assert not hasattr(transport, "decode")
             with pytest.raises(FrozenInstanceError):
                 transport.planned_count = 2
@@ -150,8 +159,9 @@ async def test_transport_preserves_selection_and_reserves_raw_plus_one_row(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("growth", ["text", "json", "count", "sum", "max"])
+@pytest.mark.parametrize("raw_only", [False, True])
 async def test_current_global_metrics_gate_every_payload_before_driver(
-    transport_db, growth
+    transport_db, growth, raw_only
 ):
     _, sessions, table = transport_db
     async with sessions() as db:
@@ -212,6 +222,7 @@ async def test_current_global_metrics_gate_every_payload_before_driver(
                     read_cache=cache,
                     owners=owners,
                     json_columns=(1,),
+                    raw_only=raw_only,
                 )
             assert type(error.value) is StorageError
             assert error.value.code == "storage.busy" and error.value.retryable

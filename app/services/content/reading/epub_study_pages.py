@@ -4,8 +4,9 @@ No SQL session crosses a worker/file operation. IDs and their byte ceilings are
 captured once; updates may contribute values observed by different pages, not a
 cross-page transaction snapshot. Missing/ineligible rows or oversized pages fail retryably.
 The immutable request-owned spool makes both reduction passes see identical data.
-Individual huge rows still require RAM admission. The reduced private database
-survives into bounded mastery paging and streamed mandatory output encoding.
+Raw rows still require transport/JSON admission, but clicked-word normalization
+runs in small measured batches, not a whole-row expansion. The reduced private
+database survives into bounded mastery paging and streamed mandatory output.
 """
 
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -21,7 +22,10 @@ from app.services.content.core.reader_sql_snapshot import (
     read_reader_row_inventory,
     read_reader_transport_rows,
 )
-from app.services.content.reading.epub_study_projection import prepare_study_projection
+from app.services.content.reading.epub_study_projection import (
+    measure_study_input_working_bytes,
+    prepare_study_projection,
+)
 from app.services.content.reading.managed_epub_read import recheck_managed_epub_read
 from app.services.core.managed_storage import StorageError
 
@@ -129,6 +133,7 @@ async def _spool_selection(
                             read_cache=files.read_cache,
                             owners=page,
                             json_columns=source.json_columns,
+                            raw_only=True,
                         )
                     # Do not let changed pages outgrow the frozen raw-spool plan.
                     # Current SQL also guards its own preflight/data race before
@@ -249,13 +254,19 @@ async def prepare_paged_study_projection(
                 user_id=user_id,
                 session_factory=session_factory,
             )
-            # Outer raw framing, one decoded row and normalization coexist.
-            # Both reducer passes replay only this sealed request-private spool.
-            with files.read_cache.reserve(_CONTROL_RAM + maximum_row * 512):
+            # Outer framing + one decoded JSON row remain live while one small
+            # lexical batch normalizes. Admit those lifetimes separately: a large
+            # click array must not reserve all its Unicode expansions together.
+            # No normalization runs during the sealed spool's sizing pass.
+            with files.read_cache.reserve(_CONTROL_RAM + maximum_row * 32):
                 try:
-                    prepared = await reduced_owner.enter_async_context(
-                        prepare_study_projection(files, sources)
+                    working_bytes = await files.work.run(
+                        measure_study_input_working_bytes, sources
                     )
+                    with files.read_cache.reserve(working_bytes):
+                        prepared = await reduced_owner.enter_async_context(
+                            prepare_study_projection(files, sources)
+                        )
                 except BaseException as exc:
                     discard_reader_failure_frames(exc)
                     raise

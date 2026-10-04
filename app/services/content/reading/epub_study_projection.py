@@ -7,6 +7,7 @@ crosses a worker operation. Lookup facts are frozen before mastery exclusion.
 
 from contextlib import AsyncExitStack, asynccontextmanager, closing, contextmanager
 from dataclasses import dataclass
+from itertools import chain
 import json
 from pathlib import Path
 import sqlite3
@@ -20,21 +21,85 @@ from app.services.core.scratch_sqlite import ScratchHandles, sqlite_storage_erro
 from app.services.learning.lexical_mastery_service import project_mastered_lexical_keys
 
 _WORKING_RAM = 2 * 1024**2  # One 1 MiB SQLite cache plus fixed driver/control buffers.
+_CLICK_BATCH_ROWS = 128
+_CLICK_BATCH_BYTES = 16 * 1024
 
 
 def _json(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def _lexical_bytes(value):
+    return len(value.encode("utf-8")) if isinstance(value, str) else 0
+
+
+def _click_batches(words, phrases):
+    """Bound normalization, not accepted history. A large scalar stays intact.
+
+    Per-batch deduplication is only a work optimization; the scratch primary key
+    deduplicates across batches/records. Do not keep a whole row's normalized
+    identities or a second, unbounded in-memory set.
+    """
+    batch, byte_count = [], 0
+    for value in chain(words or (), phrases or ()):
+        size = _lexical_bytes(value)
+        if batch and (
+            len(batch) == _CLICK_BATCH_ROWS or byte_count + size > _CLICK_BATCH_BYTES
+        ):
+            yield batch, byte_count
+            batch, byte_count = [], 0
+        batch.append(value)
+        byte_count += size
+    if batch:
+        yield batch, byte_count
+
+
+def measure_study_input_working_bytes(snapshots):
+    """Measure before normalization, under the caller's decoded-row reservation.
+
+    The sealed spool is replayed unchanged. Keep the existing conservative Unicode
+    expansion for the largest actual batch, rather than the entire click array.
+    Lookup words are individual scalars; unclear controls are not normalized.
+    """
+    maximum = 0
+    for words, phrases in snapshots[0].iter_decoded():
+        try:
+            for _batch, size in _click_batches(words, phrases):
+                maximum = max(maximum, size)
+        finally:
+            # A for-loop obtains the next row before rebinding its variables.
+            # Retire this row/batch first, including ignored non-string values.
+            words = phrases = _batch = None
+    for word, _source in snapshots[1].iter_decoded():
+        try:
+            maximum = max(maximum, _lexical_bytes(word))
+        finally:
+            word = _source = None
+    return 64 * 1024 + _CLICK_BATCH_ROWS * 1280 + maximum * 512
+
+
 def _projected_rows(snapshots):
     for words, phrases in snapshots[0].iter_decoded():
-        for identity in overlays.study_click_lexical_items(words, phrases):
-            yield "highlight", identity.canonical_text
-    for word, _ in snapshots[1].iter_decoded():
-        if (text := overlays.project_lookup_word(word)) is not None:
-            yield "lookup", text
+        try:
+            for batch, _ in _click_batches(words, phrases):
+                try:
+                    for identity in overlays.study_click_lexical_items(batch, ()):
+                        yield "highlight", identity.canonical_text
+                finally:
+                    batch = identity = None
+        finally:
+            words = phrases = None
+    for word, _source in snapshots[1].iter_decoded():
+        try:
+            if (text := overlays.project_lookup_word(word)) is not None:
+                yield "lookup", text
+        finally:
+            word = _source = text = None
     for row in snapshots[2].iter_decoded():
-        yield "unclear", _json(overlays.project_unclear_record(row))
+        try:
+            yield "unclear", _json(overlays.project_unclear_record(row))
+        finally:
+            row = None
 
 
 def _candidate(value):

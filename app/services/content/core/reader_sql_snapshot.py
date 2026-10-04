@@ -206,14 +206,18 @@ async def read_reader_transport_rows(
     read_cache,
     owners,
     json_columns=(),
+    raw_only: bool = False,
 ) -> ReaderSqlTransportRows:
-    """Admit complete raw SQL transport plus one row's decoding/normalization.
+    """Admit raw SQL transport and, by default, one decoded/normalized row.
 
-    As with read_reader_rows, the input owns filters/order/limits and selects
-    scalars, except explicit JSON positions converted to text. Close the owning
-    session before passing these detached values to a decoding/normalizing worker.
-    This is not paged SQL or an arbitrary-large-inventory fallback.
+    Filters/order/limits belong to the input. Explicit JSON positions become
+    text. Close SQL before passing detached values to a worker. ``raw_only`` is
+    for an undecoded file spool; its caller must separately admit replay and
+    normalization before decoding. Both modes retain the same SQL race guards.
+    This is not an arbitrary-large-inventory fallback.
     """
+    if type(raw_only) is not bool:
+        raise StorageError("storage.invalid_request")
     json_columns = frozenset(json_columns)
     source, values, raw_bytes = _reader_sql_values(statement, json_columns)
     result = await db.execute(
@@ -229,12 +233,12 @@ async def read_reader_transport_rows(
     finally:
         result.close()
     # Raw transport stays live: 16x covers driver string widening/copies/containers.
-    # Only the largest row may expand through JSON + NFKC/normalization at a time.
+    # A raw-only caller defers (rather than removes) decoded working admission.
     charge = (
         64 * 1024
         + count * (1024 + len(values) * 256)
         + byte_count * 16
-        + max_row_bytes * 256
+        + (0 if raw_only else max_row_bytes * 256)
     )
     _reserve_reader_rows(read_cache, owners, charge)
     rows = await _read_guarded_rows(

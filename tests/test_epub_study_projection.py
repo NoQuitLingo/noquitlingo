@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import json
 import tracemalloc
+import weakref
 
 import pytest
 
@@ -169,6 +170,37 @@ def test_malformed_event_behavior_is_not_silently_replaced_with_empty_state(
     with pytest.raises(type(original.value)):
         projection._measure(snapshots([], [], rows))
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("stage", ["input-sizing", "measure", "write"])
+def test_decoded_click_row_and_last_batch_retire_before_next_decode(tmp_path, stage):
+    class TrackedList(list):
+        pass
+
+    class TrackedDict(dict):
+        pass
+
+    class CheckedRows:
+        def iter_decoded(self):
+            for _ in range(2):
+                values = TrackedList(TrackedDict() for _ in range(300))
+                row_ref, tail_ref = weakref.ref(values), weakref.ref(values[-1])
+                values.append("alpha")
+                yield values, []
+                values = None
+                # The consumer owns one decoded row, not current + previous.
+                # This also catches the final ignored values held by a batch.
+                assert row_ref() is None and tail_ref() is None
+
+    inputs = (CheckedRows(), Transport((), ()), Transport((), (3,)))
+    if stage == "input-sizing":
+        assert projection.measure_study_input_working_bytes(inputs) > 0
+    else:
+        sizing = projection._measure(inputs)
+        assert sizing.text_count == 2
+        if stage == "write":
+            output = projection._write(tmp_path / "study.sqlite", inputs, sizing)
+            assert output.highlight_count == 1
 
 
 def test_repetitive_histories_have_small_reduced_output_and_bounded_python_working_memory(

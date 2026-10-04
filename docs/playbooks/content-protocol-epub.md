@@ -383,7 +383,7 @@ complete raw driver results from one-row JSON/Unicode normalization, rather than
 charging every historical record as a simultaneously expanded final model.
 `reading/epub_study_projection.py` reduces detached rows into request-private
 SQLite scratch with a page quota and fixed working admission. It reuses the
-ordinary per-record normalization, lookup provenance/cap and unclear-event policy;
+ordinary lexical normalization, lookup provenance/cap and unclear-event policy;
 no mandatory records are silently omitted. The existing three selections keep
 their filters/limits and short-session grouping on the ordinary transport path.
 Scratch preparation drops raw input references and releases their charge before
@@ -400,11 +400,23 @@ uses a demand-only alternative. A metadata-only SQL inventory freezes selected
 IDs, order and byte ceilings: latest 3000 global click records, latest 3000
 unit/alias lookups, and every canonical-unit unclear record. Guarded ID pages
 re-admit the publication, adapt count only on untouched preflight refusal, and
-close SQL before appending to a bounded private raw spool. Missing/ineligible or
-grown pages fail retryably rather than omitting state. Both reduction passes
-replay that one sealed spool; they do not read the database twice. Page work
+close SQL before appending to a bounded private raw spool. That undecoded transport
+explicitly defers JSON/normalization admission; it does not remove the SQL byte or
+race guards. Missing/ineligible or grown pages fail retryably rather than omitting
+state. Both reduction passes replay that one sealed spool; they do not read the
+database twice. Page work
 drains before releasing its input charge, and raw files/inventories retire before
 final output admission.
+
+Click normalization uses batches of at most 128 values/16 KiB of input text, with
+one larger scalar kept intact rather than truncated or split across Unicode
+normalization boundaries. Scratch primary keys deduplicate across batches and
+records. The sealed-spool path first admits framing/one decoded JSON row, measures
+the largest batch without normalizing, then separately admits its conservative
+Unicode expansion. A large array of ordinary words therefore does not reserve all
+normalized identities simultaneously. These are working-set bounds, not history
+acceptance limits; no mandatory highlight is dropped or total RAM budget raised.
+Individual raw rows and genuinely huge lexical scalars still require admission.
 
 The fallback freezes membership, not values across pages: selected records may
 contribute values observed by different short SQL phases; later inserts do not
