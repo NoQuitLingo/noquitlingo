@@ -1058,7 +1058,7 @@ There was one controlled image-provider invocation across both clients. A strict
 screenshot RGB comparison failed and is retained; visible decode and HTTP-byte
 equality do not claim exact display-color parity or a native byte hash.
 
-**Native avatar acceptance remains open:** the real Photo picker/crop returned a
+**Native avatar failure and correction:** the real Photo picker/crop returned a
 sanitized `TypeError` before any avatar POST reached the server. Source diagnosis
 points to calling `AbortSignal.throwIfAborted` on React Native's smaller signal
 interface. The installed `abort-controller` package lacks that method, and a
@@ -1071,9 +1071,9 @@ existing browser/runtime ownership cases passed (27 focused tests).
 The complete client gate passed **17/17 tasks: 12 freshly executed, five cached**;
 7,636 tests passed in the executed API/Shared/Web/Mobile suites. Both changed
 source hashes and HEAD remained unchanged during the run. Evidence:
-`avatar-native-abort-20261004-01`. An actual corrected-APK avatar journey is still
-required; these tests do not establish device acceptance. Multipart transport and
-global fetch were not changed.
+`avatar-native-abort-20261004-01`. These tests did not themselves establish device
+acceptance; the corrected-APK journey below supplies that separate evidence.
+Multipart transport and global fetch were not changed.
 
 The fixture is closed: all four original accounts, active account, manual backend,
 Books route and permissions were restored; original account/library UI trees
@@ -1083,6 +1083,39 @@ unchanged; production and dictionaries were untouched. Evidence, including faile
 oracles and exact cleanup receipts, is retained under
 `small-assets-native-desktop-20261004-01`. Review-clip, native transport-policy,
 OCR and remaining reader/intake resource journeys are separate outstanding scopes.
+
+The corrected **23214ad71** ARM64 APK then passed actual native avatar acceptance
+against a fresh real COS/server fixture. Same-signer installation retained app
+data and all four original accounts; the built DEX still contained the corrected
+file-descriptor owners. Three real picker/crop uploads produced normalized
+512×512 WebP avatars. **40 independent HTTP checks** covered exact body equality,
+private headers, GET/HEAD/conditional behavior, anonymous/foreign denial and
+retired-key rejection. Alice's and Bob's identical red inputs produced identical
+normalized bytes at distinct private URLs. Six owned screenshot crops verified
+native presentation, not exact display-color parity or a native byte hash.
+
+A 29.48-second background interval had no avatar reads; foreground re-entry kept
+the same process and made fresh successful reads. The empty Bob account did not
+read/display Alice's avatar. Saved-account switching, Alice logout, placeholder
+presentation and Bob's saved-session re-entry completed. The final execution-only
+runner reused already-recorded Bob upload/switch/logout evidence rather than
+repeating those mutations; it performed saved-session re-entry and restoration.
+
+The parent independently verified HTTP/crop hashes, exact original account,
+manual-backend and ready-Library UI trees, unchanged source/APK hashes, listener
+closure and owned reverse/directory removal. Both owned photo records and both
+remaining fresh-database COS objects were removed; permissions, all four original
+accounts and their active account were preserved. Evidence:
+`native-avatar-acceptance-20261004-02` and
+`pi-deepseek-mobile-20261004-01/parent-verified.json`. Earlier picker-order oracle
+and tool-access failures remain retained. Native avatar acceptance is closed;
+other client/provider scopes are not implied complete.
+
+The APK build succeeded, but Expo Doctor's version-alignment phase reported
+20 patch-version mismatches (20/21 checks passed), including the pinned/patched
+`expo-file-system@57.0.6` versus recommended `~57.0.7`. This is a separate dependency
+health item, not an all-green Doctor result; no exclusions or incidental SDK
+upgrades were introduced to qualify this storage fix.
 
 ### Reconciled implementation scope
 
