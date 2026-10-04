@@ -589,6 +589,76 @@ before/after. The backend skips include PostgreSQL opt-ins, platform-only cases
 and absent dictionary/EPUB fixtures; separate real PostgreSQL results above remain
 necessary. Gate evidence: `final-7ykycyam` and `final-client-range-20261004.log`.
 
+### Native 2 GiB upload and long-recording checkpoint — local candidate, 2026-10-04
+
+The physical Android journey exposed and corrected three distinct boundaries:
+
+- Android's Downloads provider labels WAV as `audio/x-wav`. Mobile now admits that
+  picker alias alongside `audio/wav`; filename and backend codec validation remain
+  unchanged. The original disabled-file attempt transferred no bytes.
+- Expo FileSystem 57.0.6 constructed content-URI channels without retaining their
+  `ParcelFileDescriptor` owner. Independent device read/write probes reproduced
+  descriptor collection closing live channels. The pinned pnpm patch uses
+  `AutoCloseInputStream`/`AutoCloseOutputStream`; both survived 60 forced-GC rounds
+  and closed with their channel. Earlier real uploads stopped after one or two
+  4 MiB chunks. The exact JavaScript guard that threw was not instrumented.
+- A successful patched-source APK build still selected Expo's precompiled Maven
+  AAR. Actual DEX inspection proved the old constructors remained. Mobile now
+  selects `expo-file-system` through `expo.autolinking.android.buildFromSource`.
+  The final build executed its Kotlin/Java compilation, and the exact candidate
+  DEX contained both AutoClose constructors before installation. The earlier
+  two-chunk failure therefore did **not** test the native patch.
+
+At **d6b0ff8b1**, an in-place same-signer update preserved all four original
+accounts and settings; 1,704 non-signature APK entries were unchanged by local
+re-signing. The actual picker then uploaded **2,147,483,648 bytes in 512 separate
+4 MiB chunks**, with exact offsets and cumulative 200 acknowledgements. The
+session linked to one Ready asset. Stored managed bytes matched the original
+SHA-256, and the verified accepted-package manifest described **11,184.8104375
+seconds** of stereo PCM. The other account had an empty shelf and book-detail 404. This was a fresh **Local/server** App with SQLite, 64 MiB reader RAM and an
+explicit **8 GiB scratch allowance**, not default-capacity or real-S3 qualification.
+
+Actual native playback discovered the three-hour duration, sought beyond 2h39m,
+then advanced **120.976 seconds over 120.479 seconds** while backgrounded; all
+nine observations were playing in the same process. After foreground checkpoint,
+a cold process restart resumed at **9,928.855 seconds**. The final server-acknowledged
+cursor was **9,974.423 seconds**. Native late reads received 206 ranges starting at
+bytes **1,836,663,596** and **1,905,629,036** of the same 2 GiB object.
+
+Across cold start, picker, complete upload, playback and restart, **905 passive
+samples over 1,379.609 seconds** recorded kernel process RSS high-water
+**556,028 KiB** and maximum sampled PSS **457,430 KiB**. Sampling used
+`dumpsys meminfo --local`, not the earlier app-callback/explicit-GC sampler.
+This qualifies the tested 2 GiB **input**, not a constrained 2 GiB-RAM device,
+an instantaneous PSS maximum, real publisher material, or an uninterrupted
+multi-hour playthrough. The fixture is synthetic PCM silence. The upload-process
+logcat buffer had rotated before final collection; do not claim complete absence
+of logged errors from that buffer.
+
+Two controller failures remain preserved: the initial checker incorrectly
+required nullable local-book fields populated by the RSS projection, and a later
+controller token expired. Verified manifest/byte receipts replaced the former
+assumption; renewing only the disposable controller sessions restored admission.
+Neither correction repeated the upload or changed product permissions.
+
+Focused MIME tests passed **99 cases**. The final native-patch/autolinking focused
+set passed **69 cases**, and `LUMORA_TEST_VERBOSE=1 pnpm test:ci` passed **17/17
+tasks: 13 cached, four freshly executed Mobile tasks** (1,964 Vitest tests,
+921 Jest tests, typecheck and lint; seven tooling tests were reported separately).
+The final client audit verified 5,150 tracked working-file hashes; nine dotenv
+paths were deliberately not read, while all 5,159 tracked index entries stayed
+unchanged. Normal commit gates passed. Build inputs and all 1,898 monitored
+source hashes were independently checked before the update.
+
+The owned native session, phone fixture, backend, memory observer, listener,
+ADB reverse and credential placeholders were removed or drained. Original active
+account, four-account inventory, manual server/custom flag, Books route and
+unrelated ADB mappings were restored without clearing app data. Exact owned
+runtime/failed-attempt evidence remains retained. Production and dictionaries
+were unchanged. Evidence: `native-handle-apk-20261004-02`,
+`native-source-client-gate-20261004-01`, and
+`native-large-audio-20261004-04/{qualification-result,cleanup-result}.json`.
+
 ### Retained-data reader audit — 2026-10-03
 
 A read-only audit restored the verified **2026-10-02 10:55:29 UTC** backup into
@@ -864,7 +934,22 @@ reentry then reproduced the original collision and preserved two complete record
 with per-interpreter nonce filenames. The exact formerly failing CLI node passed
 with both empty-stderr assertions intact; all 1,375 source hashes and 13 retained
 receipt hashes matched. This private harness correction is verified, but the
-corrected full Windows gate still needs to run (`observer-reuse-20261004-01`).
+corrected full Windows gate was still pending at that checkpoint
+(`observer-reuse-20261004-01`).
+
+The corrected-observer full Windows run subsequently finished **11,151 passed,
+2,389 skipped, one failure, no errors** across 13,541 cases. Its sole failure was
+`test_audiobook_refresh_releases_single_connection_pool`: the 10-second wait for
+entry into the paused indexing phase expired **before the pool assertions ran**.
+The preceding real native WAV validation envelope took 13,109 ms; subsequent
+indexing completed after the test's `finally` released the barrier. This establishes
+slow phase entry, not the specific cause inside worker setup/validation/cleanup.
+It does not demonstrate connection retention or explain older native timeouts.
+All 1,375 source hashes and 2,285 original/copied evidence hashes were verified.
+The gate remains red; evidence is retained in
+`reader-bounds-windows-20261004-02`. A focused pool-boundary test should retain real
+validation and pool assertions without coupling its entry deadline to an unrelated
+fresh-worker startup; that correction and the next full gate are still pending.
 
 ### Reconciled implementation scope
 
@@ -872,15 +957,15 @@ Read the completed-slice notes and the production checkpoint above before treati
 older umbrella checkboxes as missing code. Local/package tests are not substitutes
 for the remaining device, failure-lifecycle and optional edge acceptance:
 
-| Area                     | Implemented milestones                                                                                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                                                          |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                                                  |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, batched single-record study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                                                      | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers.                                  |
-| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                                                                |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Real RSS owner/ASR, Chromium playback and Android download/offline checks pass; Windows RSS download is blocked by fake-IP DNS admission. Remaining small-asset client/provider breadth and permanent production ASR connectivity stay separate. |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                                                                |
-| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery          | 2 GiB device peak memory, multi-hour audio, Windows RSS download on an admitted network; native transport policy and independent upstream teardown.                                                                                              |
-| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                          | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                                                     |
+| Area                     | Implemented milestones                                                                                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                                                                              |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                                                                      |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, batched single-record study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                                                      | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers.                                                      |
+| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                                                                                    |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Real RSS owner/ASR, Chromium playback and Android download/offline checks pass; Windows RSS download is blocked by fake-IP DNS admission. Remaining small-asset client/provider breadth and permanent production ASR connectivity stay separate.                     |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                                                                                    |
+| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery          | Constrained-device and uninterrupted multi-hour playback breadth, Windows RSS download on an admitted network; native transport policy and independent upstream teardown. Actual 2 GiB upload, measured Android memory and late long-recording seek/resume now pass. |
+| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                          | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                                                                         |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
