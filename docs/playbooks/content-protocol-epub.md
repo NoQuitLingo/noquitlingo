@@ -486,8 +486,13 @@ English eligibility. Existing reasoning/key-word/difficulty/confidence and
 low-value/nested filtering remain shared with the ordinary normalizer. Missing
 extent tails/invalid UTF-8 still fail even after an early match or when all cached
 items are rejected. Worker frames drain and retire before scanner RAM is released.
-Cached JSON and actual pre-nested candidate/results still need separate admission;
-this does not yet handle a huge intermediate set that only later filters small.
+Cached JSON and retained results keep separate admission. If the measured
+pre-nested candidate list cannot fit, the span reader reduces it in request-private
+SQLite scratch instead: first occurrence wins for equal span/text keys, while all
+candidate difficulties participate in contained-harder-phrase filtering. Only the
+surviving result is RAM-admitted and decoded. Candidate count/bytes are checked
+against the sizing pass; no partial result, live SQL session, retry after failed
+work, or larger shared memory limit is introduced.
 
 `reading/epub_bundle_response.py` composes every admitted managed decorated
 `/bundle` response from the same three verified raw files and separately admitted live

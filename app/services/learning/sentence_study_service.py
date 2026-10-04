@@ -990,6 +990,18 @@ class SentenceStudyService:
                     if not self._is_low_value_phrase_tokens(fixed, tokens):
                         yield fixed
 
+    def _collocation_noise_fields(self, item):
+        """Shared identity/rank policy for in-memory and scratch reduction."""
+        start = int(item.get("start_word_idx"))
+        end = int(item.get("end_word_idx"))
+        difficulty = int(item.get("difficulty", 2))
+        text_key = " ".join(
+            token
+            for word in self._tokenize_sentence_words(str(item.get("text") or ""))
+            if (token := self._normalize_word_token(word))
+        )
+        return start, end, difficulty, text_key
+
     def _remove_nested_collocation_noise(
         self, items: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
@@ -1000,22 +1012,10 @@ class SentenceStudyService:
         seen_spans: set[tuple[int, int, str]] = set()
         for idx, item in enumerate(items):
             try:
-                start = int(item.get("start_word_idx"))
-                end = int(item.get("end_word_idx"))
-                difficulty = int(item.get("difficulty", 2))
+                start, end, difficulty, text_key = self._collocation_noise_fields(item)
             except (TypeError, ValueError):
                 continue
 
-            text_key = " ".join(
-                token
-                for token in (
-                    self._normalize_word_token(word)
-                    for word in self._tokenize_sentence_words(
-                        str(item.get("text") or "")
-                    )
-                )
-                if token
-            )
             span_key = (start, end, text_key)
             if span_key in seen_spans:
                 continue
