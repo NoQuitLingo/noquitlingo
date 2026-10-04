@@ -704,6 +704,80 @@ executed runner checks; it is not a fresh rerun of every client test. No
 dictionaries were uploaded; production remains unchanged at S3/server. Build
 inventory evidence: `frozen-runtime-isolation-20261003-01`.
 
+### Demand-only lookup aliases — 2026-10-04
+
+A real Reading-state regression with **4,000 ordinary historical aliases** exceeded
+whole-graph admission under the unchanged **64 MiB** budget. On that preflight
+refusal only, the reader now pages this account's possible history source IDs and
+loads just their consumed paths. The existing resolver still owns chained-anchor,
+cycle, unmapped and eight-hop behavior. SQL phases close before decoding/resolution;
+path batches split only on preflight refusal, and workers drain before their RAM
+loans retire. No persistent alias index, revision framework, larger budget or
+legacy-serving path was added.
+
+Candidate paging uses stable source identity, not mutable lookup timestamps.
+Every candidate page is inspected and every retained matching ID is charged.
+The existing final SQL query still selects the **global latest 3,000 matching
+rows**, rather than a pruned set of sources or the first 3,000 unrelated histories.
+Factual bootstrap counts remain counts of unique normalized terms. Repeated
+lookups and concurrent deletions have explicit regressions; managed publication
+rechecks retain the existing alias-revision fence.
+
+The first PostgreSQL attempt hit the unchanged statement deadline while testing
+membership against repeatedly reconstructed nested JSONB. An uncorrelated alias-key
+relation replaces that expression. Self-review also reproduced an empty-key
+discrepancy with the authoritative resolver; the narrow path now ignores blank
+alias keys, with real-state/path regressions. The final seven-module matrix passed
+**204/204**: **101 SQLite, 101 parameterized PostgreSQL and two PostgreSQL lifecycle
+tests**, with no skips/errors. All **1,373** source hashes and owned SQL/schema/
+container/listener cleanup passed (`alias-demand-postgres-20261004-03`).
+
+The first complete-gate invocation accidentally included a trailing `.` and
+collected a dictionary utility outside `tests/`; its missing `mdx_path` fixture
+caused a setup error. That failed receipt is retained, not reported as a green
+gate, and the utility was not changed or quarantined. The replacement launcher
+pins the intended `pytest tests --ignore=tests/e2e` scope. That exact C:-volume
+run then reported **11,139 passed, 2,381 skipped, five failures and one teardown
+error**, involving an invalid worker workspace, PDF scratch cleanup and Comic
+snapshot-directory disappearance. Sources were unchanged. All five failing nodes
+passed a single four-worker observational follow-up; that does **not** establish
+the earlier failures' cause. The exact full gate on an owned E: temporary root,
+with passive directory observations and unchanged guards/budgets/test selection,
+reported **11,142 passed, 2,381 skipped, two failures and no teardown errors**.
+The RAR rebuild exceeded its existing 120-second process limit; the EPUB
+session-boundary test timed out awaiting worker entry, before its pool assertion
+or concurrent replacement ran. Read-only SQL inspection of the retained synthetic
+fixture supports eventual materialization, but does not identify the delayed
+phase. Earlier directory failures did not recur; their cause remains unknown.
+These Windows runs are not green gates; their causes remain open under #177/#178.
+
+The exact full backend fast gate then passed once on the existing Linux runner:
+**11,162 passed, 2,363 classified skips, zero failures/errors** in 1,755.42 seconds
+(`alias-demand-linux-20261004-01`). Selection remained `pytest tests
+--ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4
+--dist=loadfile`. Skips comprise 2,298 PostgreSQL-dependent cases, 37 missing
+LDOCE fixtures, 12 missing real-converter cases, nine platform-specific cases,
+one missing EPUB fixture, four optional `lzokay` cases and two opt-in dictionary
+performance cases. The separate 204-case matrix supplies focused PostgreSQL
+coverage, not every skipped PostgreSQL workflow.
+
+The frozen source, all seven current code/test overlays, Python/native/JS tools
+and controller inputs remained unchanged; generated test/build additions were
+recorded separately. The owned process group drained and the temporary remote
+root was removed after evidence retrieval. Python matched the current `uv.lock`;
+the reused API-generator closure was unchanged, while the cached whole JS lock
+has reviewed Mobile/Desktop-only differences. This is **backend-only** validation,
+not new client or native qualification. The Linux pass does not explain or close
+either Windows failure group.
+
+This closes the reproduced whole-graph admission pattern, **not all of #81**.
+Very large matching-ID sets, whole unclear-row inventories, indivisible raw values
+and other result bounds still need separate qualification/alternatives. Existing
+indexed navigation already bounds ordinary neighbors. No native/whole-process
+memory or unlimited-history latency claim is made. Production remains unchanged
+at S3/server; failed attempts and detailed evidence stay in the private
+`alias-demand-20261004` qualification directory.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating

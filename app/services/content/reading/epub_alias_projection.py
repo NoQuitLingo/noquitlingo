@@ -6,6 +6,7 @@ as request data. Retain values/types, segment order and every resolution control
 this is not a new resolver, alias-inventory bound or permission check.
 """
 
+from sqlalchemy import Boolean
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.sql.functions import FunctionElement
 
@@ -34,7 +35,17 @@ def _pg_fields(expression, fields):
 
 @compiles(LookupAliasControls, "postgresql")
 def _postgresql(element, compiler, **kwargs):
-    source = compiler.process(next(iter(element.clauses)), **kwargs)
+    clauses = tuple(element.clauses)
+    source = compiler.process(clauses[0], **kwargs)
+    selected = ", ".join(compiler.process(value, **kwargs) for value in clauses[1:])
+    alias_filter = f"WHERE entry.key IN ({selected})" if selected else ""
+    unmapped = "payload.value -> 'unmapped_source_ids'"
+    if selected:
+        unmapped = f"""CASE WHEN jsonb_typeof({unmapped}) = 'array' THEN
+          (SELECT COALESCE(jsonb_agg(part.value ORDER BY part.ordinal), '[]'::jsonb)
+           FROM jsonb_array_elements({unmapped}) WITH ORDINALITY AS part(value, ordinal)
+           WHERE jsonb_typeof(part.value) <> 'string'
+             OR part.value #>> '{{}}' IN ({selected})) ELSE {unmapped} END"""
     controls = _pg_fields("part.value", _SEGMENT_FIELDS)
     # Reconstruct containers inside SQL before the reader's existing raw-byte
     # preflight/data gate. CASE keeps malformed scalar/array values unchanged.
@@ -42,7 +53,7 @@ def _postgresql(element, compiler, **kwargs):
       SELECT CASE WHEN jsonb_typeof(payload.value) = 'object' THEN
         jsonb_build_object(
           'schema_version', payload.value -> 'schema_version',
-          'unmapped_source_ids', payload.value -> 'unmapped_source_ids',
+          'unmapped_source_ids', {unmapped},
           'aliases', CASE WHEN jsonb_typeof(payload.value -> 'aliases') = 'object' THEN
             (SELECT COALESCE(jsonb_object_agg(entry.key,
               CASE WHEN jsonb_typeof(entry.value) = 'object' THEN
@@ -57,7 +68,8 @@ def _postgresql(element, compiler, **kwargs):
                        WITH ORDINALITY AS part(value, ordinal))
                     ELSE entry.value -> 'segments' END)
                 ELSE entry.value END), '{{}}'::jsonb)
-             FROM jsonb_each(payload.value -> 'aliases') AS entry(key, value))
+             FROM jsonb_each(payload.value -> 'aliases') AS entry(key, value)
+             {alias_filter})
             ELSE payload.value -> 'aliases' END)
         ELSE payload.value END
       FROM (SELECT CAST({source} AS jsonb) AS value) AS payload
@@ -85,7 +97,18 @@ def _sqlite_raw(entry):
 
 @compiles(LookupAliasControls, "sqlite")
 def _sqlite(element, compiler, **kwargs):
-    source = compiler.process(next(iter(element.clauses)), **kwargs)
+    clauses = tuple(element.clauses)
+    source = compiler.process(clauses[0], **kwargs)
+    selected = ", ".join(compiler.process(value, **kwargs) for value in clauses[1:])
+    alias_filter = f"WHERE entry.key IN ({selected})" if selected else ""
+    unmapped = _sqlite_field("payload.value", "unmapped_source_ids")
+    if selected:
+        unmapped = f"""json(CASE WHEN json_type(payload.value, '$.unmapped_source_ids') = 'array' THEN
+          (SELECT json_group_array(json(piece)) FROM (
+            SELECT {_sqlite_raw("part")} AS piece
+            FROM json_each(payload.value, '$.unmapped_source_ids') AS part
+            WHERE part.type <> 'text' OR part.value IN ({selected})
+            ORDER BY CAST(part.key AS INTEGER))) ELSE {unmapped} END)"""
     controls = ", ".join(
         f"'{key}', {_sqlite_field('part.value', key)}" for key in _SEGMENT_FIELDS
     )
@@ -93,7 +116,7 @@ def _sqlite(element, compiler, **kwargs):
       SELECT CASE WHEN json_type(payload.value) = 'object' THEN
         json_object(
           'schema_version', {_sqlite_field("payload.value", "schema_version")},
-          'unmapped_source_ids', {_sqlite_field("payload.value", "unmapped_source_ids")},
+          'unmapped_source_ids', {unmapped},
           'aliases', json(CASE WHEN json_type(payload.value, '$.aliases') = 'object' THEN
             (SELECT json_group_object(entry.key, json(
               CASE WHEN entry.type = 'object' THEN
@@ -107,8 +130,40 @@ def _sqlite(element, compiler, **kwargs):
                       ORDER BY CAST(part.key AS INTEGER)))
                     ELSE json_quote({_sqlite_field("entry.value", "segments")}) END))
                 ELSE {_sqlite_raw("entry")} END))
-             FROM json_each(payload.value, '$.aliases') AS entry)
+             FROM json_each(payload.value, '$.aliases') AS entry {alias_filter})
             ELSE json_quote({_sqlite_field("payload.value", "aliases")}) END))
         ELSE payload.value END
       FROM (SELECT {source} AS value) AS payload
     )"""
+
+
+class HasLookupAlias(FunctionElement):
+    """Candidate filtering only; the existing resolver still decides equivalence."""
+
+    type = Boolean()
+    inherit_cache = True
+
+
+@compiles(HasLookupAlias, "postgresql")
+def _postgresql_has_alias(element, compiler, **kwargs):
+    payload, source_id = (
+        compiler.process(value, **kwargs) for value in element.clauses
+    )
+    # An uncorrelated key relation can be hashed once per query. jsonb_exists
+    # against the nested aliases value reconstructed that large JSONB object
+    # for every history row and hit the ordinary PostgreSQL statement deadline.
+    return f"""({source_id} IN (
+      SELECT entry.key FROM jsonb_object_keys(CASE
+        WHEN jsonb_typeof(CAST({payload} AS jsonb) -> 'aliases') = 'object'
+        THEN CAST({payload} AS jsonb) -> 'aliases' ELSE '{{}}'::jsonb END) AS entry(key)))"""
+
+
+@compiles(HasLookupAlias, "sqlite")
+def _sqlite_has_alias(element, compiler, **kwargs):
+    payload, source_id = (
+        compiler.process(value, **kwargs) for value in element.clauses
+    )
+    return f"""({source_id} IN (
+      SELECT entry.key FROM json_each(CASE
+        WHEN json_type({payload}, '$.aliases') = 'object'
+        THEN json_extract({payload}, '$.aliases') ELSE '{{}}' END) AS entry))"""

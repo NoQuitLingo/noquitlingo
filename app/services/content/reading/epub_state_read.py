@@ -20,6 +20,7 @@ from app.services.content.core.reader_sql_snapshot import (
     read_reader_rows,
     read_reader_transport_rows,
 )
+from app.services.content.reading.epub_lookup_aliases import read_history_lookup_ids
 from app.services.content.reading.epub_study_pages import prepare_paged_study_projection
 from app.services.content.reading.epub_study_projection import (
     PreparedStudyProjection,
@@ -245,9 +246,17 @@ async def read_epub_state_data(files, read, facts, *, user_id, session_factory, 
             json_columns=json_columns,
         )
 
-    lookup_ids = await _read_lookup_ids(
-        files, read, user_id=user_id, session_factory=session_factory, owners=owners
-    )
+    try:
+        lookup_ids = await _read_lookup_ids(
+            files, read, user_id=user_id, session_factory=session_factory, owners=owners
+        )
+    except ReaderSqlAdmissionError as exc:
+        # The complete graph has not crossed the driver. Resolve only actual
+        # history paths instead; never change plans after data-snapshot failure.
+        discard_reader_failure_frames(exc)
+        lookup_ids = await read_history_lookup_ids(
+            files, read, user_id=user_id, session_factory=session_factory, owners=owners
+        )
 
     statements = overlays.study_overlay_statements(user_id, read.source_id, lookup_ids)
     study = await _read_study(
