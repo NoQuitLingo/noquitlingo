@@ -339,11 +339,29 @@ model memory or large-result qualification.
 The configured remote ASR could not accept the **5.745-second** generated speech
 clip: its hostname returns **EAI_NONAME** from production, while the OCR control
 hostname resolves. No transcription job was submitted. This is a worker-address/
-DNS blocker, **not evidence of an invalid account or API key**. A reachable
-existing worker address is required before resuming this check; do not guess a
-replacement URL or alter production settings. Safe evidence and cleanup receipts:
-`live-provider-acceptance-20261003-01` and `-02`. No database or learning state was
-accessed or modified.
+DNS blocker, **not evidence of an invalid account or API key**. The owner then
+clarified that this hostname points to the local machine and authorized using
+that machine directly instead of requiring the public address for qualification.
+
+The existing Windows GPU runtime subsequently passed one real HTTP multipart
+upload → async job → polling → Cohere recognition → Qwen forced-alignment journey.
+All **13 spoken words** were present in **two valid timed segments**; the job took
+**33.018 seconds**, including cold model loading. Both pinned models were already
+cached; network access outside loopback and model downloads were disabled. The
+current worker's missing/invalid/valid-key boundaries returned **401/403/404** for
+an unknown job with the loopback-auth shortcut disabled. The worker drained and
+its listener/upload/chunk files were removed; the borrowed input was unchanged.
+An independent receipt check corrected only the helper's precision label: the
+unchanged engine selects native **FP16**, not emulated BF16. No inference rerun,
+online ASR charge, database access or learning-state change was required.
+
+**The synthetic provider checks now pass; production-to-worker reachability does
+not.** The temporary local worker was stopped, and production's unresolved public
+hostname/configuration was not changed. An always-on reachable worker remains an
+operational requirement for production transcription, separate from the passed
+model/adapter check and remaining RSS/long-audio acceptance. Safe evidence:
+`live-provider-acceptance-20261003-01`, `-02`, and
+`local-asr-acceptance-20261003-01` (including independent receipt verification).
 
 ### Native Comic lifecycle checkpoint — local candidate, 2026-10-03
 
@@ -589,15 +607,15 @@ Read the completed-slice notes and the production checkpoint above before treati
 older umbrella checkboxes as missing code. Local/package tests are not substitutes
 for the remaining device, failure-lifecycle and optional edge acceptance:
 
-| Area                     | Implemented milestones                                                                                                                                                                                                                                   | Remaining implementation and acceptance                                                                                                                                                                         |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                   | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                 |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, batched single-record study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                                             | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
-| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                        | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                               |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android managed transcript selection and playback; avatars, review audio, generated images and relocation     | Configured ASR worker DNS is blocked; RSS publisher and remaining small-asset client/provider breadth are unqualified. Scoped fixtures are not universal live-provider acceptance.                              |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                         | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                               |
-| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery | 2 GiB device memory, downloads/long audio; native transport policy and independent upstream teardown.                                                                                                           |
-| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                 | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                    |
+| Area                     | Implemented milestones                                                                                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                 |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, batched single-record study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                                                      | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers. |
+| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                               |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Production-to-worker reachability, RSS publisher and remaining small-asset client/provider breadth are unqualified. Synthetic provider acceptance is not a deployed end-to-end journey.                         |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                               |
+| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery          | 2 GiB device memory, downloads/long audio; native transport policy and independent upstream teardown.                                                                                                           |
+| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                          | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                    |
 
 Two historical failures remain unexplained: generated-image PostgreSQL publication
 and an isolated original-image member-response 503. Later green runs are not causal
@@ -606,8 +624,10 @@ Shared test-source contracts and exported query result types are now repaired;
 its maintained `typecheck` script runs in the complete Web/Mobile fast gate.
 The historical runtime failures remain open rather than being silently closed
 by later passing runs. The owner has now confirmed revocation of the temporary
-experimental token. The live ASR check is explicitly blocked on its configured
-worker hostname, not on further permission to spend a small provider charge.
+experimental token. Real synthetic OCR and local GPU ASR checks now pass without
+additional credentials or model downloads. Production's configured ASR hostname
+still does not resolve; restoring an always-on reachable worker is an operational
+follow-up, not a failed model/adapter check or a need for another paid provider.
 
 ## 1. Constraints that must survive implementation
 
