@@ -18,6 +18,7 @@ from app.services.content.reading.epub_alias_projection import (
     HasLookupAlias,
     LookupAliasControls,
 )
+from app.services.content.reading.epub_lookup_selection import PackedLookupSources
 from app.services.content.reading.epub_study_controls import StudyInteractionControls
 from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
@@ -178,7 +179,9 @@ def study_overlay_statements(user_id, source_id, lookup_source_ids, max_scan_row
         select(VocabLearningLog.word, VocabLearningLog.source_id)
         .where(
             VocabLearningLog.user_id == user_id,
-            VocabLearningLog.source_id.in_(lookup_source_ids),
+            lookup_source_ids.contains(VocabLearningLog.source_id)
+            if isinstance(lookup_source_ids, PackedLookupSources)
+            else VocabLearningLog.source_id.in_(lookup_source_ids),
         )
         .order_by(VocabLearningLog.last_looked_up_at.desc())
         .limit(max_scan_rows),

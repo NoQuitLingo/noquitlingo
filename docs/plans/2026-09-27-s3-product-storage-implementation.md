@@ -810,6 +810,35 @@ C: raw artifacts as still retained. Detailed observations live in
 `windows-directory-investigation-20261004`; current SQL receipts are in
 `compact-inventory-postgres-20261004-02`.
 
+### Compact lookup membership — 2026-10-04
+
+Demand-only alias selection now appends bounded source-ID pages into one admitted
+JSON byte bind. The final SQL query consumes an uncorrelated membership relation,
+not one bind per source or a retained Python set. Exact IDs, account isolation,
+resolver semantics and the global latest-3,000 matching-row policy are unchanged;
+duplicate membership cannot multiply result rows. Encoding, buffer growth,
+freezing and driver-copy allowances remain charged through use, with worker drain
+before cancellation releases the loan. No staging schema or larger budget was
+introduced.
+
+The five-module SQLite/PostgreSQL matrix passed **86/86 with no skips**. Its real
+50,000-source/50,003-row case fits the unchanged 64 MiB budget, uses at most four
+SQL parameters, preserves the exact 3,000-row result window and keeps measured
+Python peak inside the membership loan. Unicode, quoting, SQLite NUL, empty
+membership, admission refusal and cancellation are covered. Existing real-route
+4,000-alias growth and concurrent timestamp/deletion tests also pass. This is not
+50,000-path resolver-latency, database-native-memory or unlimited-history proof;
+indivisible raw values and the broader reader qualification remain open. All
+1,375 inventoried source hashes and owned PostgreSQL cleanup passed. Receipts:
+`lookup-membership-postgres-20261004-01`. Full final-range backend gates remain due.
+
+**Desktop environment follow-up:** namespace-only public DNS works on the owned
+Ubuntu probe, but verified vendor Electron 43.1.0 cannot start its sandbox there.
+The secure user-namespace probe also fails; no unsafe sandbox flag, privileged
+host change or product guard relaxation was used. A read-only JP probe confirms
+public publisher DNS but lacks required Desktop libraries and display/runtime
+tools. Neither prerequisite probe is an RSS download/offline acceptance pass.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating

@@ -3,6 +3,7 @@
 
 from contextlib import AsyncExitStack
 from datetime import datetime, timedelta, timezone
+import json
 
 import pytest
 from sqlalchemy import delete, update
@@ -91,7 +92,7 @@ async def test_repeat_lookup_cannot_move_unread_source_behind_cursor(
             session_factory=book.sessions,
             owners=owners,
         )
-        assert changed and set(sources) <= selected
+        assert changed and set(sources) <= set(json.loads(selected.payload))
         async with book.sessions() as db:
             rows = (
                 await db.execute(
@@ -127,7 +128,7 @@ async def test_deletion_keeps_global_row_window_not_a_pruned_source_window(state
             session_factory=book.sessions,
             owners=owners,
         )
-        assert set(sources) <= selected
+        assert set(sources) <= set(json.loads(selected.payload))
         async with book.sessions() as db:
             await db.execute(
                 delete(VocabLearningLog).where(

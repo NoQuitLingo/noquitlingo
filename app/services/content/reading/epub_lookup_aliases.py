@@ -15,6 +15,9 @@ from app.services.content.core.reader_sql_snapshot import (
     discard_reader_failure_frames,
     read_reader_control_rows,
 )
+from app.services.content.reading.epub_lookup_selection import (
+    LookupSourceSelectionBuilder,
+)
 from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_SCHEMA_VERSION,
     _EPUB_UNIT_ALIAS_MAX_HOPS,
@@ -174,15 +177,17 @@ async def read_history_lookup_ids(files, read, *, user_id, session_factory, owne
     sources by their observed latest row. The final ordinary query still chooses
     the global latest 3000 matching rows, including concurrent timestamp changes
     and deletions. Newly introduced sources behind the cursor await the next read.
-    Very large matching-ID sets still require their own admitted representation.
+    Matching IDs survive as one byte-admitted SQL membership bind, not an expanded
+    parameter list or Python set. No candidate count is used as a row-window cap.
     """
     direct_ids, _ = await _resolve_batch(
         files, read, (), user_id=user_id, session_factory=session_factory, owners=owners
     )
-    matched = set()
+    selection = LookupSourceSelectionBuilder(files, owners)
     after = snapshot = rows = candidates = selected = None
     cursor_owner = AsyncExitStack()
     try:
+        await selection.append(tuple(sorted(direct_ids)))
         while True:
             page = AsyncExitStack()
             try:
@@ -212,16 +217,11 @@ async def read_history_lookup_ids(files, read, *, user_id, session_factory, owne
                     session_factory=session_factory,
                     owners=page,
                 )
-                additions = []
-                for source_id in candidates:
-                    if source_id in selected and source_id not in matched:
-                        additions.append(source_id)
-                if additions:
-                    owners.enter_context(
-                        files.read_cache.reserve(_id_charge(additions))
-                    )
-                    matched.update(additions)
-                additions = None
+                # The stable source cursor supplies each candidate once. Direct
+                # IDs already have membership, and SQL IN tolerates duplicates.
+                await selection.append(
+                    tuple(value for value in candidates if value in selected)
+                )
                 if rows[-1][0] == after:
                     raise _busy()
                 next_cursor = AsyncExitStack()
@@ -233,17 +233,18 @@ async def read_history_lookup_ids(files, read, *, user_id, session_factory, owne
                 await cursor_owner.aclose()
                 cursor_owner = next_cursor
             except BaseException as exc:
-                snapshot = rows = candidates = selected = additions = None
+                snapshot = rows = candidates = selected = None
                 discard_reader_failure_frames(exc)
                 raise
             finally:
-                snapshot = rows = candidates = selected = additions = None
+                snapshot = rows = candidates = selected = None
                 await page.aclose()
-        return direct_ids | matched
+        return await selection.finish()
     except BaseException as exc:
         after = snapshot = rows = candidates = selected = None
         discard_reader_failure_frames(exc)
         raise
     finally:
         after = snapshot = rows = candidates = selected = None
+        selection.discard()
         await cursor_owner.aclose()
