@@ -189,7 +189,7 @@ async def _capture_spools(
             ceilings = tuple(
                 _CONTROL_RAM
                 + len(inventory.rows) * 1024
-                + sum(size for _, size in inventory.rows) * _FRAME_EXPANSION
+                + inventory.captured_bytes * _FRAME_EXPANSION
                 for inventory in inventories
             )
             workspace = await workspace_owner.enter_async_context(
@@ -201,9 +201,7 @@ async def _capture_spools(
                     len(inventory.rows),
                     len(statement.selected_columns),
                     columns,
-                    1024
-                    + max((size for _, size in inventory.rows), default=0)
-                    * _FRAME_EXPANSION,
+                    1024 + inventory.captured_max_row_bytes * _FRAME_EXPANSION,
                     ceiling,
                 )
                 for index, (statement, inventory, columns, ceiling) in enumerate(
@@ -226,7 +224,7 @@ async def _capture_spools(
                     session_factory=session_factory,
                 )
             maximum_row = max(
-                (size for inventory in inventories for _, size in inventory.rows),
+                (inventory.captured_max_row_bytes for inventory in inventories),
                 default=0,
             )
             return sources, maximum_row

@@ -778,6 +778,38 @@ memory or unlimited-history latency claim is made. Production remains unchanged
 at S3/server; failed attempts and detailed evidence stay in the private
 `alias-demand-20261004` qualification directory.
 
+### Compact frozen reader inventories — 2026-10-04
+
+Frozen study membership now streams **numeric controls only** in at most 128-row
+driver pages into fixed-width ID/size pairs. Slices are views; count/sum/max and
+uniqueness checks remain in the data statement's own snapshot. Shared SQL relations
+project numbers before materialization, rather than spooling the selected JSON
+bodies. SQL still closes before decoding/file work; repeated cancellation drains
+the cursor before its RAM loan retires. No staging table, migration or larger
+reader budget was added.
+
+A real **150,000-row** regression exceeds the former whole-inventory reservation
+at 64 MiB, retains every row with less than 16 MiB charged, and checks Python peak
+allocation against that loan on SQLite and PostgreSQL. This is not unlimited
+inventory or database-native/whole-process memory qualification. Matching-ID bind
+representation, indivisible values and the remaining reader bounds stay open.
+The broader preceding matrix passed **497 tests with three PostgreSQL-only NUL
+skips**. After projecting numeric controls before the shared SQL relation, the
+final focused inventory/study-page matrix passed **77 with one PostgreSQL NUL
+skip**, including duplicate/growth/cancellation checks; all 1,373 source hashes
+and owned PostgreSQL cleanup passed. Full backend qualification over this new
+slice remains due before final handoff.
+
+**Evidence-retention correction:** later inspection found the earlier C:-TEMP
+qualification directories missing, including their raw logs/JUnit. The deleting
+actor and its relationship to historical failures are not established. Surviving
+controller summaries and extracted failure texts remain available; surviving E:
+receipts were copied outside TEMP. New gates immediately retain logs, JUnit and
+source manifests in the ignored qualification directory. Do not describe the old
+C: raw artifacts as still retained. Detailed observations live in
+`windows-directory-investigation-20261004`; current SQL receipts are in
+`compact-inventory-postgres-20261004-02`.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating

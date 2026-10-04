@@ -13,7 +13,9 @@ Callers retain the reservation through projection/serialization and response
 teardown; never insert these personal snapshots into shared caches.
 """
 
-from collections.abc import Iterator
+from array import array
+import asyncio
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 import json
 import traceback
@@ -252,14 +254,59 @@ async def read_reader_transport_rows(
     return ReaderSqlTransportRows(rows, json_columns, count, byte_count, max_row_bytes)
 
 
+_INVENTORY_PAGE_ROWS = 128
+
+
+class ReaderInventoryRows(Sequence):
+    """Compact frozen integer pairs; slicing is a view, not another inventory.
+
+    The producer alone mutates the backing array before publishing this view.
+    Consumers admit any expanded page separately; ordinary iteration yields just
+    one pair at a time. IDs/sizes are signed database BIGINT controls, not JSON.
+    """
+
+    __slots__ = ("_values", "_indices")
+
+    def __init__(self, values: array, indices: range | None = None):
+        self._values = values
+        self._indices = indices if indices is not None else range(len(values) // 2)
+
+    def __len__(self):
+        return len(self._indices)
+
+    def __getitem__(self, index):
+        selected = self._indices[index]
+        if isinstance(index, slice):
+            return ReaderInventoryRows(self._values, selected)
+        offset = selected * 2
+        return self._values[offset], self._values[offset + 1]
+
+
 @dataclass(frozen=True)
 class ReaderSqlRowInventory:
-    """Frozen membership and raw byte sizes, without account payload transport."""
+    """Frozen membership and byte sizes; no payload or complete driver row list."""
 
-    rows: tuple[tuple[int, int], ...]
+    rows: ReaderInventoryRows
     planned_count: int
     planned_bytes: int
     planned_max_row_bytes: int
+    captured_bytes: int
+    captured_max_row_bytes: int
+
+
+async def _close_inventory_cursor(result):
+    # Repeated cancellation must not retire the inventory loan while its cursor
+    # still owns driver buffers. The surrounding short phase owns the session.
+    closing = asyncio.create_task(result.close())
+    canceled = False
+    while not closing.done():
+        try:
+            await asyncio.shield(closing)
+        except asyncio.CancelledError:
+            canceled = True
+    closing.result()
+    if canceled:
+        raise asyncio.CancelledError
 
 
 async def read_reader_row_inventory(
@@ -272,11 +319,12 @@ async def read_reader_row_inventory(
     owners,
     json_columns=(),
 ) -> ReaderSqlRowInventory:
-    """Capture bounded ID/control metadata; payload bytes remain inside SQL.
+    """Capture frozen controls with bounded driver pages in one SQL snapshot.
 
-    The caller supplies the domain statement's ordering for the ordinal window.
-    It is added before the original LIMIT, which remains owned by the statement.
-    Reservations remain owned by the caller through replay and teardown.
+    Only numeric metadata crosses the cursor; packing a page performs no JSON
+    decoding, worker/file operation or provider wait. The session closes before
+    replay. The compact inventory remains charged, including array reallocation;
+    it is not an unlimited-inventory or database-native-memory guarantee.
     """
     json_columns = frozenset(json_columns)
     payload_count = len(tuple(statement.selected_columns))
@@ -294,54 +342,93 @@ async def read_reader_row_inventory(
     raw_bytes = sum(
         func.coalesce(_Utf8Length(cast(column, Text)), 0) for column in values
     )
-    result = await db.execute(
-        select(
-            func.count(),
-            func.coalesce(func.sum(raw_bytes), 0),
-            func.coalesce(func.max(raw_bytes), 0),
-        ).select_from(source)
-    )
-    try:
-        count, byte_count, max_row_bytes = (int(value) for value in result.one())
-    finally:
-        result.close()
-    _reserve_reader_rows(read_cache, owners, 64 * 1024 + count * 512)
-    measured = select(
+    # Only numeric controls enter the shared relation. Materializing the domain
+    # selection itself could spool every large JSON payload inside the database.
+    controls = select(
         columns[-2].label("identity"),
         columns[-1].label("ordinal"),
         raw_bytes.label("raw_bytes"),
-        func.count().over().label("row_count"),
-        func.sum(raw_bytes).over().label("byte_count"),
-        func.max(raw_bytes).over().label("max_row_bytes"),
-    ).subquery()
-    fits = (
-        (measured.c.row_count <= count)
-        & (measured.c.byte_count <= byte_count)
-        & (measured.c.max_row_bytes <= max_row_bytes)
-    )
-    result = await db.execute(
-        select(
-            fits.label("fits"),
-            case((fits, measured.c.identity), else_=None),
-            case((fits, measured.c.raw_bytes), else_=None),
-            case((fits, measured.c.ordinal), else_=None),
-        )
-        .order_by(measured.c.ordinal)
-        .limit(count + 1)
-    )
+    ).cte()
+    statistics = select(
+        func.count().label("row_count"),
+        func.coalesce(func.sum(controls.c.raw_bytes), 0).label("byte_count"),
+        func.coalesce(func.max(controls.c.raw_bytes), 0).label("max_row_bytes"),
+        func.count(func.distinct(controls.c.identity)).label("identity_count"),
+    ).select_from(controls)
+    result = await db.execute(statistics)
     try:
-        captured = result.all()
-        if len(captured) > count or any(not row[0] for row in captured):
-            raise StorageError("storage.busy", retryable=True)
-        rows = tuple((row[1], row[2]) for row in captured)
-        if any(
-            type(identity) is not int or type(size) is not int or size < 0
-            for identity, size in rows
-        ) or len({identity for identity, _ in rows}) != len(rows):
-            raise StorageError("storage.invalid_request")
-        return ReaderSqlRowInventory(rows, count, byte_count, max_row_bytes)
+        count, byte_count, max_row_bytes, identities = (
+            int(value) for value in result.one()
+        )
     finally:
         result.close()
+    if identities != count:
+        raise StorageError("storage.invalid_request")
+    page_rows = min(_INVENTORY_PAGE_ROWS, count + 1)
+    # Two int64s take 16 bytes/row. 64 covers capacity growth and a simultaneous
+    # old/new buffer during reallocation. Driver tuples/ints only occupy one page.
+    _reserve_reader_rows(read_cache, owners, 64 * 1024 + page_rows * 1024 + count * 64)
+    current = statistics.cte()
+    identities_valid = current.c.identity_count == current.c.row_count
+    fits = (
+        (current.c.row_count <= count)
+        & (current.c.byte_count <= byte_count)
+        & (current.c.max_row_bytes <= max_row_bytes)
+        & identities_valid
+    )
+    guarded = (
+        select(
+            fits.label("fits"),
+            case((fits, controls.c.identity), else_=None),
+            case((fits, controls.c.raw_bytes), else_=None),
+            case((fits, controls.c.ordinal), else_=None),
+            identities_valid.label("identities_valid"),
+        )
+        .select_from(controls.join(current, current.c.row_count >= 0))
+        .order_by(controls.c.ordinal)
+        .limit(count + 1)
+    )
+    result = await db.stream(guarded, execution_options={"yield_per": page_rows})
+    packed = array("q")
+    captured_bytes = captured_max = captured_count = 0
+    previous_ordinal = 0
+    try:
+        async for page in result.partitions(page_rows):
+            for row in page:
+                if not row[4]:
+                    raise StorageError("storage.invalid_request")
+                if not row[0] or captured_count >= count:
+                    raise StorageError("storage.busy", retryable=True)
+                identity, size, ordinal = row[1:4]
+                if (
+                    type(identity) is not int
+                    or not -(2**63) <= identity < 2**63
+                    or type(size) is not int
+                    or not 0 <= size < 2**63
+                    or type(ordinal) is not int
+                    or ordinal <= previous_ordinal
+                ):
+                    raise StorageError("storage.invalid_request")
+                packed.append(identity)
+                packed.append(size)
+                captured_bytes += size
+                captured_max = max(captured_max, size)
+                captured_count += 1
+                previous_ordinal = ordinal
+        return ReaderSqlRowInventory(
+            ReaderInventoryRows(packed),
+            count,
+            byte_count,
+            max_row_bytes,
+            captured_bytes,
+            captured_max,
+        )
+    except BaseException as exc:
+        packed = None
+        discard_reader_failure_frames(exc)
+        raise
+    finally:
+        await _close_inventory_cursor(result)
 
 
 def _reader_sql_values(statement, json_columns):
