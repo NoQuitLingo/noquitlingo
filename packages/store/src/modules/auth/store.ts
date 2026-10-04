@@ -23,12 +23,13 @@ export const useAuthStore = create<AuthState>()((set, get) => {
   const current = (epoch: number, scope: string | null) =>
     generation === epoch && authService.getSessionScope() === scope;
 
-  function publish(user: User | null, displayUntil: number | null) {
+  function publish(user: User | null, displayUntil: number | null, retainedLocalAccess = false) {
     clearTimeout(expiryTimer);
     expiryTimer = undefined;
     set({
       user,
       displayUntil,
+      retainedLocalAccess,
       isLoading: false,
       isInitialized: true,
       error: null,
@@ -38,18 +39,24 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     expiryTimer = setTimeout(
       () => {
         if (epoch !== generation) return;
-        // Expiry is absolute, even when an outstanding /me never settles.
-        set({ user: null, displayUntil: null });
-        void get().refreshUser();
+        // Retained admission is separate from the expired online display lease.
+        void restoreRetained(epoch, authService.getSessionScope()).then(() => get().refreshUser());
       },
       Math.max(0, displayUntil - Date.now()),
     );
   }
 
+  async function restoreRetained(epoch: number, scope: string | null) {
+    const retained = await authService.getRetainedCurrentUser();
+    if (!current(epoch, scope)) return false;
+    publish(retained?.user ?? null, null, Boolean(retained));
+    return Boolean(retained);
+  }
+
   function refresh(): Promise<void> {
     const displayUntil = get().displayUntil;
     if (displayUntil !== null && displayUntil <= Date.now()) {
-      set({ user: null, displayUntil: null });
+      set({ user: null, displayUntil: null, retainedLocalAccess: false });
     }
     if (refreshFlight) return refreshFlight;
     const epoch = generation;
@@ -60,19 +67,20 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         if (!get().user) {
           const cached = await authService.getCachedCurrentUser();
           if (!current(epoch, scope)) return;
-          if (cached)
-            publish(cached.user, cached.verifiedAt + CACHED_SESSION_LEASE_MS);
+          if (cached) publish(cached.user, cached.verifiedAt + CACHED_SESSION_LEASE_MS);
+          else await restoreRetained(epoch, scope);
         }
         const user = await authService.getCurrentUser();
         if (!current(epoch, scope)) return;
-        publish(user, user ? Date.now() + CACHED_SESSION_LEASE_MS : null);
+        if (user) publish(user, Date.now() + CACHED_SESSION_LEASE_MS);
+        else await restoreRetained(epoch, scope);
       } catch {
         if (!current(epoch, scope)) return;
         // A temporary verification failure neither logs out an admitted session
         // nor extends its lease. Confirmed rejection is null / token revocation.
         const until = get().displayUntil;
         if (!until || until <= Date.now()) {
-          publish(null, null);
+          await restoreRetained(epoch, scope);
         } else {
           set({ isInitialized: true, isLoading: false });
         }
@@ -91,7 +99,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     cancelSessionWork();
     const epoch = generation;
     const scope = authService.getSessionScope();
-    set({ user: null, displayUntil: null, isLoading: true, error: null });
+    set({ user: null, displayUntil: null, retainedLocalAccess: false, isLoading: true, error: null });
     try {
       await work(() => {
         if (!current(epoch, scope)) throw new AuthRuntimeChangedError();
@@ -105,6 +113,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         set({
           user: null,
           displayUntil: null,
+          retainedLocalAccess: false,
           isLoading: false,
           isInitialized: true,
           error: failure,
@@ -118,6 +127,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     user: null,
     sessionScope: null,
     displayUntil: null,
+    retainedLocalAccess: false,
     isLoading: false,
     isInitialized: false,
     error: null,
@@ -157,6 +167,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         sessionScope: scope,
         user: null,
         displayUntil: null,
+        retainedLocalAccess: false,
         // Initialization is app-lifetime state. Resetting it during a submitted
         // login would unmount the form and lose its eventual failure feedback.
         isLoading: true,
@@ -182,4 +193,4 @@ export const useAuthStore = create<AuthState>()((set, get) => {
 
 export const selectUser = (state: AuthState) => state.user;
 export const selectIsLoggedIn = (state: AuthState) => !!state.user;
-export const selectIsAdmin = (state: AuthState) => state.user?.role === "admin";
+export const selectIsAdmin = (state: AuthState) => !state.retainedLocalAccess && state.user?.role === "admin";

@@ -141,6 +141,13 @@ Logout clears local tokens before waiting for the remote request. Account remova
 uses `removeAccountById` so the target session and rebuildable read cache are
 cleared without deleting explicit downloads or event outboxes.
 
+Native clients also use an auth-owned retained-local binding for previously
+verified accounts; see [Local data](local-data.md). This binding survives token
+expiry independently of the cached session lease, restores only unprivileged local
+identity, and is revoked by explicit logout/removal or confirmed account revocation.
+Browser authentication keeps its existing lease behavior. Expired credentials
+must not clear retained business data or be treated as explicit logout.
+
 A durable explicit-download owner binding is not a cached login and never makes
 `isAuthenticated` true. It may admit only the matching retained media,
 metadata, progress, and learning outboxes after a display lease expires or the

@@ -249,10 +249,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     }
   };
 
-  const savedAccounts =
-    savedAccountRegistry?.accounts.filter((account) =>
-      Boolean(savedAccountRegistry.tokensByAccountId[account.id]?.accessToken),
-    ) ?? [];
+  const savedAccounts = savedAccountRegistry?.accounts ?? [];
 
   return (
     <LoginSurface

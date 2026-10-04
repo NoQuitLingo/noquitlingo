@@ -60,7 +60,7 @@ type AvatarSelection = {
 export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const navigate = useNavigate();
   const { t, formatMessage } = useI18n();
-  const { user, logout, setUser } = useAuth() as {
+  const { user, logout, setUser, restoreRetainedLocalAccess } = useAuth() as {
     user?: {
       username?: string;
       email?: string;
@@ -69,6 +69,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     } | null;
     logout: () => Promise<void>;
     setUser: (nextUser: unknown | null) => void;
+    restoreRetainedLocalAccess: () => Promise<boolean>;
   };
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
@@ -254,6 +255,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     setAccountMessage(null);
     try {
       activateAccountById(account.id);
+      if (await restoreRetainedLocalAccess()) {
+        refreshAccounts();
+        navigate("/nav");
+        return;
+      }
       const nextUser = await getCurrentUser();
       if (!nextUser) {
         setUser(null);
@@ -324,6 +330,10 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         return;
       }
 
+      if (await restoreRetainedLocalAccess()) {
+        navigate("/nav", { replace: true });
+        return;
+      }
       const nextUser = await getCurrentUser();
       if (!nextUser) {
         setUser(null);

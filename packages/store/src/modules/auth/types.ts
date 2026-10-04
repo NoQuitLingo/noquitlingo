@@ -17,6 +17,8 @@ export interface AuthState {
   user: User | null;
   sessionScope: string | null;
   displayUntil: number | null;
+  /** Local identity permits retained data; it never supplies network authority. */
+  retainedLocalAccess: boolean;
   isLoading: boolean;
   isInitialized: boolean;
   error: string | null;

@@ -545,6 +545,7 @@ export function initializePlatformAdapters() {
 
   // 1. Set storage adapter for auth tokens and store persistence
   authService.setStorage(createAccountAwareTokenStorage(mobileStorageAdapter));
+  authService.setRetainedLocalAccessEnabled(true);
   authService.setRequestHeadersProvider(() => ({
     "Accept-Language": getResolvedMobileUiLocale(),
   }));
@@ -559,7 +560,7 @@ export function initializePlatformAdapters() {
       bindMedia3PlaybackCacheOwner(state.sessionScope);
     }
     getMobileClientCache().setScope(
-      state.user && state.displayUntil && state.displayUntil > Date.now()
+      state.user && (state.retainedLocalAccess || (state.displayUntil && state.displayUntil > Date.now()))
         ? state.sessionScope
         : null,
     );
@@ -568,6 +569,10 @@ export function initializePlatformAdapters() {
   });
   authService.subscribeAccessToken((token) => {
     if (token !== null) return;
+    if (authService.getTokenClearReason() === "expired") {
+      void useAuthStore.getState().refreshUser();
+      return;
+    }
     const scope = authService.getSessionScope();
     void mobileAudioOwnership.stopActive();
     bindMedia3PlaybackCacheOwner(null);

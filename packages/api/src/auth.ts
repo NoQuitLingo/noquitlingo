@@ -15,6 +15,9 @@ export {
   type CachedSessionProfile,
 } from "./cachedSession";
 
+import { retainedLocalAccessKey, restoreRetainedLocalAccess, type RetainedLocalAccess } from "./retainedLocalAccess";
+export type { RetainedLocalAccess } from "./retainedLocalAccess";
+
 const API_BASE = "/api/auth";
 export const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
 
@@ -185,6 +188,23 @@ export class AuthService {
   private runtimeGeneration = 0;
   private sessionScope: string | null = null;
   private tokenRefreshOwner: "client" | "host" = "client";
+  private retainedLocalAccessEnabled = false;
+  private tokenClearReason: "expired" | "revoked" | "logout" | null = null;
+  private retainedWrites: Promise<void> = Promise.resolve();
+  private revokedLocalScopes = new Set<string>();
+
+  setRetainedLocalAccessEnabled(enabled: boolean) { this.retainedLocalAccessEnabled = enabled; }
+  getTokenClearReason() { return this.tokenClearReason; }
+  async getRetainedCurrentUser(): Promise<RetainedLocalAccess | null> {
+    const scope = this.sessionScope, guard = this.captureRuntimeGuard();
+    if (!this.retainedLocalAccessEnabled || !scope || this.revokedLocalScopes.has(scope)) return null;
+    try {
+      await this.retainedWrites;
+      const raw = await this.storage.getItem(retainedLocalAccessKey(scope));
+      if (!guard() || this.revokedLocalScopes.has(scope)) return null;
+      return restoreRetainedLocalAccess(raw, scope);
+    } catch { return null; }
+  }
   private hostTokenRefreshHandler:
     ((rejectedToken: string) => Promise<void>) | null = null;
 
@@ -267,7 +287,14 @@ export class AuthService {
     scope: string | null = this.sessionScope,
     storage: TokenStorage = this.storage,
   ): Promise<void> {
-    if (scope) await storage.removeItem(cachedSessionKey(scope));
+    if (!scope) return;
+    this.revokedLocalScopes.add(scope);
+    const removal = this.retainedWrites.catch(() => undefined).then(async () => {
+      await storage.removeItem(retainedLocalAccessKey(scope));
+      await storage.removeItem(cachedSessionKey(scope));
+    });
+    this.retainedWrites = removal.catch(() => undefined);
+    await removal;
   }
 
   private async rememberVerifiedUser(user: UserProfile, generation: number) {
@@ -303,6 +330,20 @@ export class AuthService {
       /* Persistence must not fail a verified online session. */
     }
     this.assertRuntime(generation);
+    if (this.retainedLocalAccessEnabled) {
+      const storage = this.storage;
+      const write = this.retainedWrites.catch(() => undefined).then(async () => {
+        this.assertRuntime(generation);
+        await storage.setItem(retainedLocalAccessKey(scope), JSON.stringify({
+          ...snapshot, subject: user.id, user: { ...snapshot.user, role: "user" },
+        }));
+        this.assertRuntime(generation);
+        this.revokedLocalScopes.delete(scope);
+      });
+      this.retainedWrites = write.catch(() => undefined);
+      await write.catch(() => undefined);
+      this.assertRuntime(generation);
+    }
   }
 
   /**
@@ -462,17 +503,22 @@ export class AuthService {
       await this.storage.setItem(REFRESH_TOKEN_KEY, refreshToken.trim());
       this.assertRuntime(generation);
     }
+    this.tokenClearReason = null;
     this.notifyAccessTokenListeners(token);
   }
 
   /**
    * Clear stored tokens
    */
-  async clearTokens() {
+  async clearTokens(reason: "expired" | "revoked" | "logout" = "logout") {
     this.invalidateRuntime();
     const generation = this.runtimeGeneration;
+    this.tokenClearReason = reason;
+    if (reason !== "expired" && this.sessionScope) this.revokedLocalScopes.add(this.sessionScope);
     this.notifyAccessTokenListeners(null);
-    await this.forgetCachedSession().catch(() => undefined);
+    if (reason === "expired") {
+      if (this.sessionScope) await this.storage.removeItem(cachedSessionKey(this.sessionScope)).catch(() => undefined);
+    } else await this.forgetCachedSession().catch(() => undefined);
     this.assertRuntime(generation);
     await this.storage.removeItem(ACCESS_TOKEN_KEY);
     this.assertRuntime(generation);
@@ -645,7 +691,7 @@ export class AuthService {
         }
 
         if (this.isSessionExpiredStatus(response.status)) {
-          await this.clearTokens();
+          await this.clearTokens("expired");
           throw new AuthSessionExpiredError();
         }
 
@@ -729,7 +775,7 @@ export class AuthService {
     }
     this.assertRuntime(generation);
     if (response.status === 401 || response.status === 403) {
-      await this.clearTokens();
+      await this.clearTokens(response.status === 403 ? "revoked" : "expired");
       return null;
     }
     if (!response.ok)
@@ -741,7 +787,7 @@ export class AuthService {
     this.assertRuntime(generation);
     if (signal.aborted) throw new RequestTimeoutError();
     if (isRecord(responseUser) && responseUser.is_active === false) {
-      await this.clearTokens();
+      await this.clearTokens("revoked");
       return null;
     }
     const user = normalizeSessionUser(responseUser);
@@ -910,7 +956,7 @@ export class AuthService {
       notifyMutation(retried);
       this.assertRuntime(generation);
       if (retried.status === 401) {
-        await this.clearTokens();
+        await this.clearTokens("expired");
         throw new AuthSessionExpiredError();
       }
       return retried;

@@ -23,6 +23,7 @@ import {
 } from "../../api/auth";
 import { readAccountRegistry } from "../../auth/accountProfiles";
 import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
 import {
   beginLoginAccountAttempt,
   rollbackLoginAccountAttempt,
@@ -34,6 +35,7 @@ import { LoginSurface, type LoginServerSettings } from "./LoginSurface";
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   setUser?: (nextUser: unknown | null) => void;
+  restoreRetainedLocalAccess: () => Promise<boolean>;
 }
 
 class SignInConfigurationError extends Error {
@@ -46,7 +48,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { formatMessage, t } = useI18n();
-  const { login, setUser } = useAuth() as AuthContextValue;
+  const { login, setUser, restoreRetainedLocalAccess } = useAuth() as AuthContextValue;
   const isAddAccountMode = isAddAccountLoginMode(location.search);
   const {
     actions: { updateSetting },
@@ -174,6 +176,10 @@ export default function LoginPage() {
     setSwitchingAccountId(accountId);
     try {
       activateAccountById(accountId);
+      if (await restoreRetainedLocalAccess()) {
+        navigate("/nav");
+        return;
+      }
       const nextUser = await getCurrentUser();
       if (!nextUser) {
         throw new Error("Saved session unavailable");
@@ -230,7 +236,7 @@ export default function LoginPage() {
   };
 
   const savedAccounts = savedAccountRegistry.accounts.filter((account) =>
-    Boolean(savedAccountRegistry.tokensByAccountId[account.id]?.accessToken),
+    isDesktopRuntime() || Boolean(savedAccountRegistry.tokensByAccountId[account.id]?.accessToken),
   );
   const hasDesktopTitlebar = Boolean(getDesktopWindowControls());
 
