@@ -303,6 +303,7 @@ describe("Mobile content upload adapter", () => {
         "application/vnd.comicbook-rar",
         "application/vnd.rar",
         "audio/x-wav",
+        "application/x-cbr",
         "application/octet-stream",
       ],
       copyToCacheDirectory: false,
@@ -334,6 +335,34 @@ describe("Mobile content upload adapter", () => {
           "audiobook",
         ),
       ).toThrow();
+    },
+  );
+
+  it.each(["application/vnd.comicbook-rar", "application/x-cbr"])(
+    "allows native CBR selection reported as %s without opening the grant",
+    (mimeType) => {
+      const cbr = {
+        ...asset,
+        name: "owned-compressed.cbr",
+        mimeType,
+        size: 60029,
+      };
+      expect(getMobileContentUploadPickerOptions().type).toContain(mimeType);
+      expect(createMobileContentUploadSource(cbr, "comic")).toEqual({
+        name: cbr.name,
+        asset: cbr,
+        contentKind: "comic",
+        inputKind: "file",
+        totalSizeBytes: cbr.size,
+      });
+      expect(() =>
+        createMobileContentUploadSource(
+          { ...cbr, name: "Unsupported.txt" },
+          "comic",
+        ),
+      ).toThrow();
+      expect(() => createMobileContentUploadSource(cbr, "reading")).toThrow();
+      expect(mocks.nativeOpen).not.toHaveBeenCalled();
     },
   );
 

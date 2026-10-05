@@ -1259,6 +1259,33 @@ captured, so this reproduction is not independent stack attribution for that
 request or an explanation of the separate historical incidents. Source-download
 removal is proven; deletion of every failed app-private staging file is not.
 
+### Native image-page EPUB and CBR picker — local candidate, 2026-10-05
+
+The unchanged **23214ad71** Android APK passed an actual system-picker import of
+an image-page EPUB against source **6cc5a85e8** and a fresh App/SQLite/COS-server
+fixture. The 15,378-byte input reached Ready; native navigation visited pages
+1 → 2 → 3 → 2 and reopened on page 2. Independent SQL and protected HTTP checks
+verified all three original page hashes in OPF spine order, not filename order.
+The other account's shelf was empty and its bundle/page requests returned 404.
+These checks do not establish exact display-pixel parity or OCR acceptance.
+
+A genuinely compressed CBR was disabled in the actual Android picker before any
+upload. A read-only provider query identified `application/x-cbr`, which was
+missing from the picker filter. The correction adds only that observed alias;
+filename/destination checks and server validation remain unchanged. **68 focused
+tests** and the full client gate passed: **17/17 tasks**, **4 newly executed** and
+**13 cached**, including **2,887 fresh Mobile tests**. A rebuilt-APK CBR journey is
+still required; source tests alone do not qualify native selection or delivery.
+
+All four original accounts, the manual backend, ready Library, beta-feature
+preference, APK, permissions and radios were restored or verified unchanged.
+The owned listener/process/reverse, two exact staged input files and four COS
+objects were removed; independent fixture originals and failure evidence remain.
+Evidence: `native-comic-formats-20261005-01/` and
+`native-cbr-mime-20261005-01/`. The first credential helper had a stale ownership
+prefix and refused before typing; that harness failure is retained separately
+from the later successful EPUB journey and the observed CBR picker refusal.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating

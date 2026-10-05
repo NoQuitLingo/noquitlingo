@@ -140,12 +140,13 @@ export function createMobileContentUploadSource(
       };
 }
 
-// Android document providers may label supported WAV files as audio/x-wav
-// and ebook files as generic binary data. Filename and server validation still
-// determine the supported format after selection.
+// Android document providers may label supported WAV files as audio/x-wav,
+// CBR files as application/x-cbr, and ebook files as generic binary data.
+// Filename and server validation still determine the supported format after selection.
 export const MOBILE_CONTENT_UPLOAD_PICKER_MEDIA_TYPES = Object.freeze([
   ...CONTENT_UPLOAD_MEDIA_TYPES,
   "audio/x-wav",
+  "application/x-cbr",
   "application/octet-stream",
 ]) as readonly string[];
 
