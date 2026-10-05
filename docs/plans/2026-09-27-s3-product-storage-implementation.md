@@ -1301,8 +1301,45 @@ The focused patch/picker gate passed **73 tests**. The full client gate passed
 **17/17 tasks**, with **6 newly executed** and **11 cached**; **5,349 fresh tests**
 passed across Mobile and Web. Only the Mobile lockfile importer changed, together
 with its Expo dependency graph. Evidence: `expo-patch-align-20261005-01/`.
-Native compilation, full build-time Doctor and rebuilt-APK acceptance remain
-separate checks; this source checkpoint does not claim those have passed.
+The subsequent **d710af92c** ARM64 build passed **21/21 Doctor checks** and
+executed all **1,126 Gradle tasks**, including native FileSystem/audio compilation.
+The parent verified all **1,898 source/build hashes** and the APK's actual
+`AutoCloseInputStream`/`AutoCloseOutputStream` instructions before installation.
+The existing authorized local signer matched the installed app; all **1,704
+non-signature APK entries** remained identical through signing. An in-place
+`install -r` preserved the four original accounts, manual backend, preferences,
+permissions and radios. No uninstall, data clearing or key transfer occurred.
+Evidence: `native-cbr-expo-apk-20261005-01/`.
+
+### Compressed CBR native acceptance — local candidate, 2026-10-05
+
+The rebuilt **d710af92c** APK passed a fresh Android/App/SQLite/COS-server
+journey. Through the actual system picker, the 60,029-byte CBR became selectable
+and was selected **once**. Its single upload returned 201/200/202 and reached
+Ready. The original RAR contains a genuinely compressed JPEG, not only stored
+members. The reader opened and, with controls visible, reopened settled on
+**PAGE 1/1**. This single-page fixture proves neither nonfirst-page progress nor
+multipage ordering; the separate image-page EPUB journey covers ordering.
+
+**Six independent HTTP checks** verified an empty foreign shelf, foreign
+bundle/page 404s and the exact **40,372-byte** original JPEG. The protected page
+was independently observed fetching its prepared S3 object, with **zero source
+archive reads** during that check; this is not inferred from a cache hit. The
+parent verified **3,271 source/build hashes**, restored all four original
+accounts and the exact backend/preferences/ready-Library state, and verified the
+APK, permissions and radios unchanged during the journey. The owned process,
+listener, reverse mapping, single staged input and **five COS objects** were
+removed; fixture originals and evidence remain.
+
+Preserved harness failures include a Windows text-decoding error, an unsupported
+CLI help command and an empty virtual Downloads-provider view. Navigating the
+actual device storage's `Download` directory exposed the already staged file;
+no filter relaxation, MediaStore injection or upload retry was needed. An initial
+page-counter wait also missed hidden reader controls; the later visible-controls
+open/reopen evidence is separate. Parent-completed native actions and cleanup
+are recorded in `native-cbr-formats-20261005-02/parent-verified.json`; the earlier
+partial child receipts are not relabeled as passes. OCR and reader resource
+qualification remain separate.
 
 ### Reconciled implementation scope
 
