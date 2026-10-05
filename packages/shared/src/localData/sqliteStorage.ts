@@ -99,6 +99,10 @@ export async function createSqliteLocalDataStorage(database: CacheSqlDatabase): 
       const outcome = await database.transaction(async (tx) => {
         const state = await scopeState(tx, scope);
         if (!state.generation || state.generation !== expected) return { status: "obsolete" as const };
+        if (batch.ifCheckpoint) {
+          const [row] = await tx.all<{ payload: string }>("SELECT payload FROM local_checkpoints WHERE scope = ? AND id = ?", [scope, batch.ifCheckpoint.id]);
+          if ((row ? JSON.parse(row.payload).snapshot : null) !== batch.ifCheckpoint.snapshot) throw new LocalDataError("conflict");
+        }
         if (batch.operation) {
           const [duplicate] = await tx.all<{ payload: string }>("SELECT payload FROM local_operations WHERE scope = ? AND id = ?", [scope, batch.operation.id]);
           if (duplicate) {

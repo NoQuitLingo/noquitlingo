@@ -103,7 +103,18 @@ export function useClientReadInfiniteQuery<T, P>({
         ),
       networkMode: "always",
       retry: false,
-      staleTime: CLIENT_CACHE_LIMITS.domains[domain].freshMs,
+      staleTime: (query) => {
+        const freshMs = CLIENT_CACHE_LIMITS.domains[domain].freshMs;
+        const pages = query.state.data?.pages;
+        if (!pages?.length) return freshMs;
+        if (pages.some((page) => page.result.stale)) return 0;
+        // Appending/restoring a page cannot renew another page's freshness.
+        const validatedAt = pages.reduce(
+          (earliest, page) => Math.min(earliest, page.result.updatedAt),
+          pages[0].result.updatedAt,
+        );
+        return Math.max(0, validatedAt + freshMs - query.state.dataUpdatedAt);
+      },
       initialPageParam: { value: initialPageParam, index: 0 },
       getNextPageParam: (last, pages) => {
         const value = current.current.getNextPageParam(

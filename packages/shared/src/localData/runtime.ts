@@ -1,7 +1,8 @@
 import type { ClientReadCache } from "../clientCache/clientReadCache";
+import type { createFeatureRegistry } from "./registry";
 import {
   LOCAL_DATA_LIMITS, LocalDataError, type LocalBatch, type LocalChange, type LocalCommand,
-  type LocalDataStorage, type LocalReadContext, type LocalResource, type PreparationRecipe,
+  type LocalDataStorage, type LocalReadContext, type LocalResource, type PreparationRecipe, type LocalPlatform,
 } from "./contracts";
 
 type Admission = { scope: string; epoch: number; generation: number; controller: AbortController };
@@ -25,6 +26,35 @@ export class LocalDataRuntime {
   private unsubscribe?: () => void;
   private cacheSubscription?: () => void;
   private replay?: Promise<void>;
+  private featureRegistry?: { registry: ReturnType<typeof createFeatureRegistry>; platform: LocalPlatform };
+
+  /** Installed before app owners register. Isolated storage contract fixtures
+   * can still construct a runtime without loading the product composition. */
+  useFeatureRegistry(registry: ReturnType<typeof createFeatureRegistry>, platform: LocalPlatform) {
+    if (this.featureRegistry || this.commands.size || this.recipes.size) throw new LocalDataError("invalid-data");
+    this.featureRegistry = { registry, platform };
+  }
+  assertFeatureComposition() {
+    if (!this.featureRegistry) throw new LocalDataError("invalid-data");
+    const { registry, platform } = this.featureRegistry;
+    for (const feature of registry.declarations(platform)) {
+      for (const command of feature.commands) {
+        if (command.mode === "local" && !this.commands.has(command.id)) throw new LocalDataError("invalid-data");
+      }
+      if (feature.preparation.mode === "coordinated" && ![...this.recipes.values()].some(recipe => recipe.feature === feature.id)) {
+        throw new LocalDataError("invalid-data");
+      }
+    }
+  }
+  featureCoverage() {
+    if (!this.featureRegistry) return [];
+    const { registry, platform } = this.featureRegistry;
+    return registry.coverage(platform).map(row => ({
+      ...row,
+      registeredCommands: row.commands.filter(command => this.commands.has(command.id)).map(command => command.id),
+      registeredRecipes: [...this.recipes.values()].filter(recipe => recipe.feature === row.feature).map(recipe => recipe.id),
+    }));
+  }
 
   constructor(private readonly open: () => Promise<LocalDataStorage>, private readonly now = Date.now) {}
   private async storage() {
@@ -110,6 +140,7 @@ export class LocalDataRuntime {
     this.refreshes.clear(); this.recipeDue.clear(); this.wake();
   }
   synchronize<T>(resource: LocalResource<T>, force = false): Promise<void> {
+    this.featureRegistry?.registry.get(resource.feature, this.featureRegistry.platform);
     const existing = this.flights.get(resource.id);
     if (existing) return existing;
     const previous = this.refreshes.get(resource.id);
@@ -142,10 +173,14 @@ export class LocalDataRuntime {
     return result;
   }
   registerCommand(command: LocalCommand) {
+    this.featureRegistry?.registry.commandOwner(command.id, this.featureRegistry.platform);
     if (this.commands.has(command.id)) throw new LocalDataError("invalid-data");
     this.commands.set(command.id, command);
   }
   registerRecipe(recipe: PreparationRecipe) {
+    if (this.featureRegistry && this.featureRegistry.registry.get(recipe.feature, this.featureRegistry.platform).preparation.mode !== "coordinated") {
+      throw new LocalDataError("invalid-data");
+    }
     if (this.recipes.has(recipe.id)) throw new LocalDataError("invalid-data");
     this.recipes.set(recipe.id, recipe); this.wake();
     return () => { this.recipes.delete(recipe.id); this.recipeDue.delete(recipe.id); };
@@ -153,6 +188,8 @@ export class LocalDataRuntime {
   /** Reachability belongs to the selected source. Loopback remains enabled when
    * only internet connectivity disappears. Foreground owner supplies this flag. */
   setAvailable(available: boolean) { this.enabled = available; if (available) this.wake(); }
+  canSynchronize() { return this.enabled && this.admission !== null; }
+  wakeRecipe(id: string) { this.recipeDue.delete(id); this.wake(); }
   wake() {
     if (this.timer || !this.enabled || !this.admission) return;
     this.timer = setTimeout(() => { this.timer = undefined; void this.prepare(); }, 250);
@@ -195,7 +232,7 @@ export class LocalDataRuntime {
           const response = await command.execute(operation, context);
           if (context.signal.aborted) return;
           if (response.status === "acknowledged") {
-            await context.commit({ origin: "remote", upserts: response.records, receipt: { id: operation.id, sequence: operation.sequence } });
+            await context.commit({ origin: "remote", upserts: response.records, checkpoint: response.checkpoint, receipt: { id: operation.id, sequence: operation.sequence } });
           } else {
             await storage.quarantine(context.scope, operation.id, response.status); blockedEntities.add(key);
           }
@@ -209,6 +246,24 @@ export class LocalDataRuntime {
     await (await this.storage()).restrict(scope); this.emit();
   }
   dispose() { this.retire(); this.unsubscribe?.(); this.cacheSubscription?.(); this.listeners.clear(); }
+}
+/** Imperative entry points share the same durable-read/independent-sync rule as
+ * observers. A refresh error never invalidates an already committed value. */
+export async function readLocalResource<T>(runtime: LocalDataRuntime, resource: LocalResource<T>,
+  options: { localOnly?: boolean; refresh?: boolean; signal?: AbortSignal } = {}): Promise<T> {
+  const context = await runtime.context();
+  if (options.signal?.aborted) throw new LocalDataError("retired");
+  const saved = await resource.read(context);
+  if (!options.localOnly) {
+    const refresh = runtime.synchronize(resource, options.refresh);
+    if (saved.data === undefined || options.refresh) await refresh;
+    else void refresh.catch(() => undefined);
+  }
+  if (context.signal.aborted || options.signal?.aborted) throw new LocalDataError("retired");
+  if (saved.data !== undefined && !options.refresh) return saved.data;
+  const updated = await resource.read(context);
+  if (updated.data === undefined) throw new LocalDataError("missing");
+  return updated.data;
 }
 const runtimes = new WeakMap<ClientReadCache, LocalDataRuntime>();
 let activeRuntime: LocalDataRuntime | undefined;

@@ -1,4 +1,8 @@
-import { runWithRequestDeadline, type components } from "@lumoralingo/api";
+import { authService, getLocalLearningAccess, runWithRequestDeadline, type components } from "@lumoralingo/api";
+import { getPlatformAdapter } from "../platform/adapter";
+import { createReadingBookmarkController, readingBookmarkIdentity, type ReadingBookmarkController } from "./readingBookmarkController";
+import { createReadingProgressBinding } from "./readingProgressBinding";
+import { prepareLearningContent } from "../localData/features/learning";
 import { CacheReadError, cacheReadErrorForStatus } from "../clientCache/errors";
 import { loadReadingContent } from "./loadReadingContent";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
@@ -11,8 +15,14 @@ export async function readSentenceStudyProgress(
   request: NavigationRequest,
   sourceId: string,
   signal: AbortSignal,
+  contentRevision?: string,
 ): Promise<SentenceStudyProgress> {
   try {
+    const local = getLocalLearningAccess();
+    if (local) {
+      if (contentRevision) await prepareLearningContent(sourceId, contentRevision);
+      return await local.read({ type: "study.progress", sourceId }, signal);
+    }
     return await runWithRequestDeadline(
       async (activeSignal) => {
         const init = {
@@ -63,20 +73,21 @@ export async function readSentenceStudyProgress(
   }
 }
 
-/** The reusable core may be displayed early. Learning counters and the canonical
- * cursor remain live; failed requests are never interpreted as an empty history. */
+/** Content, revision-bound learning evidence and the existing cursor owner must
+ * all be ready. Missing saved history is never interpreted as an empty history. */
 export async function loadSentenceStudyContent(
   options: Parameters<typeof loadReadingContent>[0],
 ) {
   const { cache, signal, request } = options;
-  const scope = cache.getScope();
+  const admission = cache.getAdmission();
+  const { scope } = admission;
   const controller = new AbortController();
   const cancel = () => controller.abort();
   if (!scope || signal.aborted) throw new CacheReadError("obsolete");
   signal.addEventListener("abort", cancel, { once: true });
   let denial: CacheDenialReason | undefined;
   const unsubscribe = cache.subscribe((change) => {
-    if (change.kind === "scope" && change.scope !== scope) cancel();
+    if (change.kind === "scope" || cache.getAdmission() !== admission) cancel();
     if (
       change.kind === "denied" &&
       change.scope === scope &&
@@ -88,12 +99,23 @@ export async function loadSentenceStudyContent(
   });
   const assertCurrent = () => {
     if (denial) throw new CacheReadError(denial);
-    if (controller.signal.aborted || cache.getScope() !== scope)
+    if (controller.signal.aborted || cache.getAdmission() !== admission)
       throw new CacheReadError("obsolete");
   };
+  let bookmark: ReadingBookmarkController | undefined;
+  const runtimeCurrent = authService.captureLocalAdmissionGuard();
   try {
     const content = await loadReadingContent({
       ...options,
+      ...(getLocalLearningAccess() ? { createBookmark: async (core: import("../clientCache/resources/readingCore").ReadingCore) => {
+        const storage = getPlatformAdapter()?.storage;
+        if (!storage) throw new CacheReadError("unavailable");
+        bookmark = createReadingBookmarkController({ storage,
+          binding: createReadingProgressBinding(scope, () => runtimeCurrent() && !controller.signal.aborted && cache.getAdmission() === admission),
+          identity: readingBookmarkIdentity(core), signal: controller.signal,
+        });
+        return bookmark;
+      } } : {}),
       includeSentences: true,
       signal: controller.signal,
     });
@@ -102,10 +124,12 @@ export async function loadSentenceStudyContent(
       request,
       content.core.id,
       controller.signal,
+      String(content.core.metadata?.artifact_key ?? content.core.metadata?.document_revision ?? content.core.core_revision),
     );
     assertCurrent();
     return { ...content, progress };
   } catch (error) {
+    if (cache.getAdmission() !== admission || signal.aborted) throw new CacheReadError("obsolete");
     if (denial) throw new CacheReadError(denial);
     const status = (error as { status?: unknown } | null)?.status;
     const failure =
@@ -125,6 +149,7 @@ export async function loadSentenceStudyContent(
     assertCurrent();
     throw failure;
   } finally {
+    bookmark?.dispose();
     unsubscribe();
     signal.removeEventListener("abort", cancel);
   }

@@ -11,7 +11,7 @@ function reviewActivityRecord(value: SavedReviewActivity) {
 /** This is the durable owner of review-active v2 events. General factual
  * analytics keep their existing queue; the same event never enters both. */
 export function createReviewActivityWriter(source: ReviewActivityAnalyticsSource) {
-  const guard = authService.captureRuntimeGuard();
+  const guard = authService.captureLocalAdmissionGuard();
   return async (delta: ReviewActiveDelta) => {
     if (!guard()) throw new LocalDataError("retired");
     await saveReviewActivity(delta, source);

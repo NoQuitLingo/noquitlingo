@@ -489,6 +489,9 @@ importers:
       "@lumoralingo/i18n":
         specifier: workspace:*
         version: link:../i18n
+      "@noble/hashes":
+        specifier: ^2.3.0
+        version: 2.3.0
       "@tanstack/react-query":
         specifier: ^5.102.4
         version: 5.102.4(react@19.2.3)

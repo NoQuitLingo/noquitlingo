@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   parsePdfReaderSession,
+  isPdfReaderSessionAdmitted,
+  pdfReaderSessionDeadline,
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
   type PdfReaderSession,
@@ -38,6 +40,22 @@ describe("native PDF session boundary", () => {
       { ...session, sourceId: "pdf:other:0" },
     ])
       expect(parsePdfReaderSession(value, session.sourceId)).toBeNull();
+  });
+  it("admits only the explicit retained shape without inventing an expiry", () => {
+    const retained = { ...session, version: 2, displayUntil: null, admission: "retained-local" };
+    const parsed = parsePdfReaderSession(retained, session.sourceId)!;
+    expect(parsed).toEqual(retained);
+    expect(pdfReaderSessionDeadline(parsed)).toBeNull();
+    expect(isPdfReaderSessionAdmitted(parsed, 4_000_000_000_000)).toBe(true);
+    expect(isPdfReaderSessionAdmitted(session, session.displayUntil)).toBe(false);
+    for (const input of [
+      { ...retained, admission: undefined }, { ...retained, admission: "online" },
+      { ...retained, displayUntil: session.displayUntil }, { ...retained, version: 3 },
+      { ...session, displayUntil: null }, { ...session, admission: "retained-local" },
+      { ...retained, scope: '["https://other.test","account-a"]' },
+    ]) expect(parsePdfReaderSession(input, session.sourceId)).toBeNull();
+    expect(unwrapPdfReaderMessage(wrapPdfReaderMessage(parsed, { type: "RETIRE" }),
+      { ...parsed, id: "later-native-lifetime-0002" })).toBeNull();
   });
   it("rejects unscoped, cross-account, cross-document and old A -> B -> A messages", () => {
     const message = { type: "HIGHLIGHT_DELETED", annotationId: 4 };

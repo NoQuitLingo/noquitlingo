@@ -9,11 +9,13 @@ import {
 import {
   apiPost,
   apiGet,
+  vocabularyApi,
   authService,
   canonicalGeneratedImagePath,
   runWithRequestDeadline,
 } from "@lumoralingo/api";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
+import { openSavedTextResult } from "../localData/features/savedResults";
 import {
   normalizeSourceIds,
   type InspectorData,
@@ -83,6 +85,7 @@ export interface LookupLoggedPayload {
 interface DictionaryLookupRequest {
   lookupWord: string;
   keyWord?: string;
+  contentRevision?: string;
 }
 
 const toExplainLookupOrigin = (origin?: LookupOrigin | null) => {
@@ -179,6 +182,8 @@ export interface UseWordExplainerOptions {
   deferDictionaryLookup?: boolean;
   dictionaryLookupDelayMs?: number;
   logLookups?: boolean;
+  /** Revision of the reading material that supplied this lookup. */
+  contentRevision?: string;
   dictionarySourceIds?: string[];
   getDictionarySourceIds?: () => string[] | null | undefined;
   dictionaryLookupClient?: DictionaryLookupClient;
@@ -579,13 +584,14 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       let logRes: { id?: number } | null = null;
       if (logLookups && selectedWord) {
         try {
-          logRes = await runWithRequestDeadline(
+          const saved = await runWithRequestDeadline(
             () =>
-              apiPost("/api/vocabulary/log", {
+              vocabularyApi.logLookup({
                 word: selectedWord,
                 context_sentence: currentSentenceContext,
                 source_type: lookupSource.sourceType || "sentence_study",
                 source_id: lookupSource.sourceId || undefined,
+                content_revision: lookupRequest.contentRevision,
                 ...(lookupSource.sourceTitle
                   ? { source_title: lookupSource.sourceTitle }
                   : {}),
@@ -598,6 +604,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
               }),
             15_000,
           );
+          logRes = "id" in saved ? { id: saved.id } : null;
         } catch (error) {
           reportSharedActionFailure(error, {
             operation: "dictionary.lookup.history.save",
@@ -672,6 +679,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       const currentRequestId = ++explainRequestIdRef.current;
       let cancelled = false;
       let cleanupStream: WordExplanationCleanup | undefined;
+      const runtimeCurrent = authService.captureRuntimeGuard();
 
       activeExplanationKeyRef.current = requestKey;
       setIsExplaining(true);
@@ -685,7 +693,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       explanationCleanupRef.current = cleanup;
 
       const isCurrent = () =>
-        !cancelled && explainRequestIdRef.current === currentRequestId;
+        !cancelled && runtimeCurrent() && explainRequestIdRef.current === currentRequestId;
 
       const clearCurrentCleanup = () => {
         if (explanationCleanupRef.current === cleanup) {
@@ -707,16 +715,32 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       const startStream = async () => {
         try {
+          const saved = await openSavedTextResult({ kind: "word-explanation", ...payload }).catch(() => null);
+          const restored = await saved?.read().catch(() => null);
+          if (!isCurrent()) return;
+          if (restored) {
+            setContextExplanation(restored);
+            setIsExplaining(false);
+            clearCurrentCleanup();
+            return;
+          }
+          let completedText = "";
           const maybeCleanup = await streamExplanation(payload, {
             isCurrent,
             onChunk: (text) => {
-              if (isCurrent()) setContextExplanation((prev) => prev + text);
+              if (isCurrent()) {
+                completedText += text;
+                setContextExplanation((prev) => prev + text);
+              }
             },
             onImagePrompt: (prompt) => {
               if (isCurrent()) setImagePrompt(prompt);
             },
             onDone: () => {
-              if (isCurrent()) setIsExplaining(false);
+              if (isCurrent()) {
+                setIsExplaining(false);
+                if (!hasReportedStreamFailure && completedText) void saved?.save(completedText).catch(() => undefined);
+              }
               clearCurrentCleanup();
             },
             onError: (error) => {
@@ -908,6 +932,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         : undefined;
       scheduleDictionaryLookup({
         lookupWord: cleanWord,
+        contentRevision: options.contentRevision,
         keyWord:
           normalizedKeyWord && normalizedKeyWord !== cleanWord
             ? normalizedKeyWord
@@ -921,6 +946,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       emitLookupObservation,
       explanationLocale,
       learningLanguage,
+      options.contentRevision,
       resetConversation,
       retireGeneratedImage,
       scheduleDictionaryLookup,

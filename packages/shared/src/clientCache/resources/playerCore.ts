@@ -67,6 +67,11 @@ export function projectPlayerCore(
     invalid();
   const metadata: Record<string, unknown> = {};
   const rawMetadata = row.metadata == null ? {} : object(row.metadata);
+  if (rawMetadata.local_content_revision != null) {
+    const revision = string(rawMetadata.local_content_revision);
+    if (!/^[a-f0-9]{64}$/.test(revision)) invalid();
+    metadata.local_content_revision = revision;
+  }
   for (const key of ["feed_title", "book_title", "author", "published_at"])
     if (rawMetadata[key] != null) metadata[key] = string(rawMetadata[key]);
   for (const key of ["duration_seconds", "start_time", "end_time"])
@@ -210,12 +215,12 @@ export function playerCoreResource(
         !Number.isSafeInteger(Number(options.contentId))))
   )
     invalid();
-  const path = `/api/content/player/${options.sourceType}/${encodeURIComponent(options.contentId)}${options.sourceType === "audiobook" ? `?track=${track}` : ""}`;
+  const path = `/api/content/player/${options.sourceType}/${encodeURIComponent(options.contentId)}${options.sourceType === "audiobook" ? `?track=${track}&core=true` : "?core=true"}`;
   return {
     domain: "player-core",
     representation: "player-core-v1",
     id: `${options.sourceType}:${options.contentId}`,
-    parameters: { track, locale: options.locale },
+    parameters: { track },
     validate: (value): value is PlayerCore => {
       try {
         return (
@@ -230,6 +235,8 @@ export function playerCoreResource(
       fetchConditionalCacheJson({
         signal,
         validators,
+        content: { key: `player-core/${encodeURIComponent(options.sourceType === "podcast" ? `podcast:${options.contentId}` : `audiobook:${options.contentId}:${track}`)}/v1`, revisionOf: (data) => String(data.metadata.local_content_revision ?? "missing") },
+        maxResponseBytes: 8 * 1024 * 1024,
         request: (init) => request(path, init),
         project: (value) => projectPlayerCore(value, options),
       }),

@@ -3,19 +3,22 @@ import type { LocalCursor, LocalCollection } from "../contracts";
 import type { LocalDataRuntime } from "../runtime";
 
 export interface LocalImageOwner {
-  prepare(uri: string, kind: "covers" | "pages", signal: AbortSignal, version?: string): Promise<boolean>;
+  prepare(uri: string, kind: "covers" | "pages", signal: AbortSignal, version?: string,
+    options?: { localOnly?: boolean }): Promise<boolean>;
 }
 export function localImageOwner(options: {
   cache: (kind: "covers" | "pages") => MediaReadCache;
   resource: (uri: string, kind: "covers" | "pages", version?: string) => Promise<MediaResource | null>;
 }): LocalImageOwner {
-  return { async prepare(uri, kind, signal, version) {
+  return { async prepare(uri, kind, signal, version, preparation) {
     const resource = await options.resource(uri, kind, version);
     if (!resource || signal.aborted) return false;
     const cache = options.cache(kind);
-    const fetched = await cache.read(resource, { signal });
-    fetched.file?.release();
-    if (fetched.transient || signal.aborted) return false;
+    if (!preparation?.localOnly) {
+      const fetched = await cache.read(resource, { signal });
+      fetched.file?.release();
+      if (fetched.transient || signal.aborted) return false;
+    }
     const stored = await cache.read(resource, { cacheOnly: true, signal });
     const ready = !!stored.file && !stored.transient;
     stored.file?.release();

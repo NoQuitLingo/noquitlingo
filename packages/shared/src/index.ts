@@ -92,6 +92,8 @@ export * from "./hooks/usePdfReadModel";
 export * from "./hooks/useComicReadModel";
 export * from "./utils/resolveReviewPreviewLaunch";
 export * from "./hooks/usePodcast";
+export * from "./hooks/usePodcastLists";
+export * from "./hooks/useLocalLearningRecords";
 export * from "./hooks/usePodcastReview";
 export * from "./hooks/usePodcastClipPlan";
 export * from "./hooks/useVoicePracticeSession";

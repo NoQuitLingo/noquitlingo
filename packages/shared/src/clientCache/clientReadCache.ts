@@ -221,7 +221,8 @@ export class ClientReadCache {
     return this.scope ? this.invalidateScope(this.scope, domains) : true;
   }
 
-  /** Non-destructive mutations retire JSON, not eligible mounted display/media. */
+  /** Refresh retires temporary JSON and old writers, preserving revision-retained
+   * content and eligible mounted display/media. Explicit invalidation still clears. */
   async refresh(domains: readonly CacheDomain[]): Promise<boolean> {
     return this.scope ? this.refreshScope(this.scope, domains) : true;
   }
@@ -664,7 +665,9 @@ export class ClientReadCache {
         updatedAt: restored.entry!.validatedAt,
         retained: hasRevisionRetention(restored.entry),
         source: "disk",
-        stale: this.now() - restored.entry!.validatedAt >= policy.freshMs,
+        stale:
+          restored.entry!.needsRevalidation === true ||
+          this.now() - restored.entry!.validatedAt >= policy.freshMs,
         refreshFailed: false,
         ...(restored.entry?.pageRevision != null
           ? { pageRevision: restored.entry.pageRevision }

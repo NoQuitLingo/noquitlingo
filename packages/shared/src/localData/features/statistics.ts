@@ -13,7 +13,9 @@ import type { CachedPodcastFeed } from "../../clientCache/resources/podcastCatal
 import { roundHalfEven } from "./podcastActivity";
 import { defineFeatureData } from "../registry";
 
-export const statisticsData = defineFeatureData({ id: "statistics", resources: [
+export const statisticsData = defineFeatureData({ id: "statistics",
+  preparation: { mode: "coordinated", owner: "registerStatisticsPreparation", detail: "Acquire bounded immutable daily/feed/inclusion pages, then publish the complete snapshot and prune superseded artifacts." },
+  resources: [
   { id: "daily", policy: "synced-records", owner: "statistics-daily", representation: 1, platforms: ["mobile", "desktop", "browser"] },
   { id: "daily-feeds", policy: "synced-records", owner: "statistics-daily", representation: 1, platforms: ["mobile", "desktop", "browser"] },
   { id: "profile", policy: "synced-records", owner: "statistics-profile", representation: 1, platforms: ["mobile", "desktop", "browser"] },

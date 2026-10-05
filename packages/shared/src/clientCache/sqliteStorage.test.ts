@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +10,9 @@ import {
 } from "./sqliteStorage";
 import { CLIENT_CACHE_LIMITS, CLIENT_CACHE_STORAGE_VERSION } from "./policies";
 import { createCacheKey, createCacheScope, utf8ByteLength } from "./identity";
-import type { CacheDomain, CacheEntry } from "./types";
+import type { CacheDomain, CacheEntry, CacheResource } from "./types";
+import { ClientReadCache } from "./clientReadCache";
+import { CacheReadError } from "./errors";
 
 const databases: DatabaseSync[] = [];
 const directories: string[] = [];
@@ -106,6 +108,151 @@ afterEach(() => {
 });
 
 describe("real SQLite client cache storage", () => {
+  it("preserves revision content on refresh while fencing old writers and removing temporary rows", async () => {
+    const storage = await createSqliteCacheStorage(open().driver);
+    const etag = `"${"a".repeat(64)}"`;
+    const retained = entry({ key: "retained", etag, retainUntil: 100,
+      retention: { kind: "revision", key: "fixture/chapter", revision: "r1", etag } });
+    const temporary = entry({ key: "temporary" });
+    const before = await storage.read(retained.scope, retained.key, 100);
+    expect((await storage.commit(retained, before.generation, CLIENT_CACHE_LIMITS, 100)).status).toBe("stored");
+    expect((await storage.commit(temporary, before.generation, CLIENT_CACHE_LIMITS, 100)).status).toBe("stored");
+    await storage.invalidate(retained.scope, [retained.domain], undefined, "refresh");
+    expect((await storage.read(retained.scope, retained.key, 200)).entry).toMatchObject({ validatedAt: 100, retention: retained.retention, needsRevalidation: true });
+    expect((await storage.read(temporary.scope, temporary.key, 200)).entry).toBeNull();
+    expect((await storage.commit(retained, before.generation, CLIENT_CACHE_LIMITS, 200)).status).toBe("obsolete");
+    await storage.invalidate(retained.scope, [retained.domain], "forbidden", "refresh");
+    expect((await storage.read(retained.scope, retained.key, 200)).entry).toBeNull();
+  });
+
+  it.each(["not-modified", "modified"] as const)("reopens refreshed fresh content as stale until %s validation commits", async (status) => {
+    const scope = createCacheScope("https://backend.test", "alice");
+    const directory = mkdtempSync(join(tmpdir(), "lumora-client-cache-refresh-"));
+    directories.push(directory);
+    const path = join(directory, "cache.sqlite");
+    const first = open(path);
+    let storage = await createSqliteCacheStorage(first.driver);
+    const revision = "a".repeat(64);
+    const etag = `"${"b".repeat(64)}"`;
+    let now = 1000;
+    const retention = { kind: "revision" as const, key: "fixture/chapter", revision, etag };
+    const fetch = vi.fn<CacheResource<{ revision: string }>["fetch"]>()
+      .mockResolvedValue({ status: "modified", data: { revision }, etag, retention });
+    const resource: CacheResource<{ revision: string }> = {
+      domain: "reading-core", id: "chapter", representation: "refresh-test-v1", fetch,
+      validate: (value): value is { revision: string } => !!value && typeof value === "object" && (value as { revision?: unknown }).revision === revision,
+    };
+    let cache = new ClientReadCache(storage, { now: () => now });
+    cache.setScope(scope);
+    const signal = new AbortController().signal;
+    try {
+      await cache.prefetch(resource, { signal });
+      const original = await storage.read(scope, createCacheKey(resource), now);
+      expect(await cache.read(resource)).toMatchObject({ stale: false, updatedAt: 1000 });
+      now = 2000;
+      await cache.refresh([resource.domain]);
+      cache.dispose();
+      first.sqlite.close();
+      const second = open(path);
+      storage = await createSqliteCacheStorage(second.driver);
+      cache = new ClientReadCache(storage, { now: () => now });
+      cache.setScope(scope);
+      expect(await cache.read(resource, { cacheOnly: true })).toMatchObject({ stale: true, updatedAt: 1000, source: "disk" });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      fetch.mockRejectedValue(new CacheReadError("unavailable"));
+      expect(await cache.read(resource)).toMatchObject({ stale: true, refreshFailed: true, updatedAt: 1000 });
+      expect(fetch.mock.calls.at(-1)?.[0].validators).toMatchObject({ etag, retention });
+      expect((await storage.read(scope, createCacheKey(resource), now)).entry).toMatchObject({
+        payload: original.entry!.payload, etag, retention, validatedAt: 1000, retainUntil: 1000, needsRevalidation: true,
+      });
+      expect((await storage.commit(original.entry!, original.generation, CLIENT_CACHE_LIMITS, now)).status).toBe("obsolete");
+      fetch.mockResolvedValue(status === "not-modified"
+        ? { status, etag, retention }
+        : { status, data: { revision }, etag, retention });
+      expect(await cache.prefetch(resource, { signal })).toMatchObject({ stale: false, updatedAt: 2000 });
+      expect((await storage.read(scope, createCacheKey(resource), now)).entry?.needsRevalidation).not.toBe(true);
+      expect(second.sqlite.prepare("SELECT needsRevalidation FROM cache_entries").get()).toEqual({ needsRevalidation: 0 });
+      const calls = fetch.mock.calls.length;
+      expect(await cache.read(resource)).toMatchObject({ stale: false, source: "disk", updatedAt: 2000 });
+      expect(fetch).toHaveBeenCalledTimes(calls);
+      await cache.refresh([resource.domain]);
+      fetch.mockRejectedValue(new CacheReadError("forbidden"));
+      await expect(cache.read(resource)).rejects.toMatchObject({ code: "forbidden" });
+      expect((await storage.read(scope, createCacheKey(resource), now)).entry).toBeNull();
+    } finally { cache.dispose(); }
+  });
+
+  it("adds the refresh marker to the legacy schema without changing rows, timestamps or generations", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "lumora-client-cache-migration-"));
+    directories.push(directory);
+    const path = join(directory, "cache.sqlite");
+    const first = open(path);
+    let storage = await createSqliteCacheStorage(first.driver);
+    const etag = `"${"a".repeat(64)}"`;
+    const retained = entry({ etag, retainUntil: 100,
+      retention: { kind: "revision", key: "fixture/chapter", revision: "r1", etag } });
+    expect((await storage.commit(retained, 0, CLIENT_CACHE_LIMITS, 100)).status).toBe("stored");
+    // Recreate the current-version schema from before the optional marker existed.
+    first.sqlite.exec("ALTER TABLE cache_entries DROP COLUMN needsRevalidation");
+    const before = first.sqlite.prepare("SELECT * FROM cache_entries").get();
+    const scopes = first.sqlite.prepare("SELECT * FROM cache_scopes ORDER BY scope").all();
+    first.sqlite.close();
+    const second = open(path);
+    storage = await createSqliteCacheStorage(second.driver);
+    expect(second.sqlite.prepare("SELECT * FROM cache_entries").get()).toEqual({ ...before, needsRevalidation: 0 });
+    expect(second.sqlite.prepare("SELECT * FROM cache_scopes ORDER BY scope").all()).toEqual(scopes);
+    expect(second.sqlite.prepare("PRAGMA user_version").get()).toEqual({ user_version: CLIENT_CACHE_STORAGE_VERSION });
+    expect((await storage.read(retained.scope, retained.key, 100)).entry).toMatchObject({ retention: retained.retention, validatedAt: 100, retainUntil: 100 });
+    expect((await storage.read(retained.scope, retained.key, 100)).entry).not.toHaveProperty("needsRevalidation");
+    await createSqliteCacheStorage(second.driver);
+    expect(second.sqlite.prepare("SELECT needsRevalidation FROM cache_entries").get()).toEqual({ needsRevalidation: 0 });
+  });
+
+  it("removes malformed or ETag-conflicting retention during refresh without loading payloads", async () => {
+    const { driver, sqlite } = open();
+    const statements: string[] = [];
+    const observed: CacheSqlDatabase = {
+      ...driver,
+      transaction: (work) => driver.transaction((connection) => work({
+        run: (sql, values) => { statements.push(sql); return connection.run(sql, values); },
+        all: (sql, values) => { statements.push(sql); return connection.all(sql, values); },
+      })),
+    };
+    const storage = await createSqliteCacheStorage(observed);
+    const etag = `"${"a".repeat(64)}"`;
+    const retained = entry({ key: "valid", etag, retainUntil: 100,
+      retention: { kind: "revision", key: "fixture/chapter", revision: "r1", etag } });
+    for (const key of ["valid", "json", "shape", "etag", "temporary"])
+      await storage.commit({ ...retained, key }, 0, CLIENT_CACHE_LIMITS, 100);
+    sqlite.prepare("UPDATE cache_entries SET retention = ? WHERE key = ?").run("{broken", "json");
+    sqlite.prepare("UPDATE cache_entries SET retention = ? WHERE key = ?").run('{}', "shape");
+    sqlite.prepare("UPDATE cache_entries SET etag = ? WHERE key = ?").run('"conflicting"', "etag");
+    sqlite.prepare("UPDATE cache_entries SET retention = NULL WHERE key = ?").run("temporary");
+    statements.length = 0;
+    await storage.invalidate(retained.scope, [retained.domain], undefined, "refresh");
+    expect(statements.filter(sql => sql.startsWith("SELECT"))).toEqual([
+      "SELECT key, retention, etag FROM cache_entries WHERE scope = ? AND domain = ?",
+    ]);
+    expect(sqlite.prepare("SELECT key, needsRevalidation FROM cache_entries").all()).toEqual([{ key: "valid", needsRevalidation: 1 }]);
+  });
+
+  it("rolls back refresh generations, deletions and markers together when marking fails", async () => {
+    const { driver, sqlite } = open();
+    const storage = await createSqliteCacheStorage(driver);
+    const etag = `"${"a".repeat(64)}"`;
+    const retained = entry({ key: "retained", etag, retainUntil: 100,
+      retention: { kind: "revision", key: "fixture/chapter", revision: "r1", etag } });
+    const temporary = entry({ key: "temporary" });
+    await storage.commit(temporary, 0, CLIENT_CACHE_LIMITS, 100);
+    await storage.commit(retained, 0, CLIENT_CACHE_LIMITS, 100);
+    const before = sqlite.prepare("SELECT * FROM cache_entries ORDER BY key").all();
+    const scopes = sqlite.prepare("SELECT * FROM cache_scopes ORDER BY scope").all();
+    sqlite.exec("CREATE TRIGGER interrupt_refresh BEFORE UPDATE OF needsRevalidation ON cache_entries BEGIN SELECT RAISE(ABORT, 'injected failure'); END");
+    await expect(storage.invalidate(retained.scope, [retained.domain], undefined, "refresh")).rejects.toThrow();
+    expect(sqlite.prepare("SELECT * FROM cache_entries ORDER BY key").all()).toEqual(before);
+    expect(sqlite.prepare("SELECT * FROM cache_scopes ORDER BY scope").all()).toEqual(scopes);
+  });
+
   it("isolates domains and accounts through the Expo C-string argument boundary", async () => {
     const { driver } = open();
     // Expo's pinned JSI StringFrontendConverter calls NewStringUTF(c_str()).

@@ -1,5 +1,13 @@
 import { isExactDocumentRevision } from "../resources/pdfManifest";
 
+/** Retention identity for an admitted direct page response. */
+export function pageImageRetentionKey(input: string, backend: string): string | undefined {
+  const descriptor = createPageImageDescriptor(input, backend);
+  if (!descriptor) return undefined;
+  const [, source, path, revision] = JSON.parse(descriptor) as string[];
+  return `page-image/${encodeURIComponent(source)}/${encodeURIComponent(path)}/${revision}`;
+}
+
 /** Full-page raster identity. Only our exact-revision backend page endpoint is
  * eligible; this is not a general signed-URL or document download cache. */
 export function createPageImageDescriptor(

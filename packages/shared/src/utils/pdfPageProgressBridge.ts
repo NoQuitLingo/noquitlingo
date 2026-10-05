@@ -1,4 +1,7 @@
-import type { PdfReaderSession } from "./pdfReaderSession";
+import {
+  isPdfReaderSessionAdmitted,
+  type PdfReaderSession,
+} from "./pdfReaderSession";
 import {
   PAGE_PROGRESS_PREFIX,
   parsePageBookmark,
@@ -61,7 +64,9 @@ export function createPdfPageProgressHost(options: {
       const requestId = value.requestId as number;
       lastId = requestId;
       const current = () =>
-        alive && options.isCurrent() && now() < options.session.displayUntil;
+        alive &&
+        options.isCurrent() &&
+        isPdfReaderSessionAdmitted(options.session, now());
       const check = () => {
         if (
           !current() ||

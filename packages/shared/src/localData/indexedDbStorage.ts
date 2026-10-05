@@ -102,6 +102,10 @@ export async function createIndexedDbLocalDataStorage(factory: IDBFactory = inde
       const outcome = await transaction(["scopes", "records", "checkpoints", "operations"], "readwrite", async (tx) => {
         const row = await state(tx, scope);
         if (!row.generation || row.generation !== generation) return { status: "obsolete" as const };
+        if (batch.ifCheckpoint) {
+          const checkpoint = await request(tx.objectStore("checkpoints").get([scope, batch.ifCheckpoint.id])) as Scoped<LocalCheckpoint> | undefined;
+          if ((checkpoint?.snapshot ?? null) !== batch.ifCheckpoint.snapshot) throw new LocalDataError("conflict");
+        }
         const records = tx.objectStore("records"), operations = tx.objectStore("operations");
         if (batch.operation) {
           const duplicate = await request(operations.get([scope, batch.operation.id])) as Scoped<LocalOperation> | undefined;

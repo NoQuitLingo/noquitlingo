@@ -44,6 +44,7 @@ export function useCachedArticleReader(
     locale: string;
     queryClient?: QueryClient;
     navigationIntent?: ReadingNavigationIntent;
+    reviewItemId?: string | number;
   },
 ) {
   const { cache, request, delivery, locale, queryClient, navigationIntent } =
@@ -61,7 +62,7 @@ export function useCachedArticleReader(
       authService.getSessionScope() === scope &&
       !owner.current.binding?.isCurrent())
   ) {
-    const guard = authService.captureRuntimeGuard();
+    const guard = authService.captureLocalAdmissionGuard();
     owner.current = {
       scope,
       epoch: owner.current.epoch + 1,
@@ -191,6 +192,7 @@ export function useCachedArticleReader(
     readPendingProgress: readPending,
     prepareProgress,
     createBookmark: trackingOwner === "reading" ? createBookmark : undefined,
+    reviewItemId: trackingOwner === "review" ? options.reviewItemId : undefined,
     enabled: Boolean(binding?.isCurrent()),
     ownerEpoch: epoch,
     navigationIntent:

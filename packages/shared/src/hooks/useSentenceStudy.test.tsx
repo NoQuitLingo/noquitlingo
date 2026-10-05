@@ -593,6 +593,7 @@ describe("useSentenceStudy content progress", () => {
 
     expect(sentenceStudyApi.recordReviewEvidence).toHaveBeenCalledWith({
       source_id: "epub:book:1",
+      content_revision: "a".repeat(64),
       sentence_index: 1,
       sentence_text: "Two.",
       reason: "lookup",
@@ -645,6 +646,7 @@ describe("useSentenceStudy content progress", () => {
 
     expect(sentenceStudyApi.recordReviewEvidence).toHaveBeenCalledWith({
       source_id: "epub:book:1",
+      content_revision: "a".repeat(64),
       sentence_index: 1,
       sentence_text: "Two.",
       reason: "sentence_unclear",

@@ -49,6 +49,8 @@ export interface CacheEntry extends CacheValidators {
   bytes: number;
   payload: string;
   validatedAt: number;
+  /** A durable refresh request; never changes the original validation time. */
+  needsRevalidation?: boolean;
   accessedAt: number;
   retainUntil: number;
   /** Optional finite-pagination fence. The first page owns the revision. */

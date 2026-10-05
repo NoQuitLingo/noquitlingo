@@ -22,10 +22,11 @@ import {
 } from "../utils/pageProgress";
 import { notifyContentProgressChanged } from "../utils/contentProgressEvents";
 import { wakePageProgressSync } from "../utils/pageProgressSync";
+import { rememberActiveVisual } from "../localData/features/visual";
+import type { PdfManifest } from "../clientCache/resources/pdfManifest";
+import type { ComicManifest } from "../clientCache/resources/comicManifest";
 
-interface VisualDocumentDirectory {
-  metadata: { document_revision: string; page_count: number };
-}
+type VisualDocumentDirectory = PdfManifest | ComicManifest;
 const empty: PageProgressState = {
   ready: false,
   resume: undefined,
@@ -142,6 +143,9 @@ export function useVisualDocumentReadModel<T extends VisualDocumentDirectory>({
     controller?.getSnapshot ?? emptySnapshot,
     emptySnapshot,
   );
+  useEffect(() => {
+    if (state.ready && manifest.data) void rememberActiveVisual(manifest.data, state.resume?.pageIndex ?? 0, cache).catch(() => undefined);
+  }, [cache, state.ready, state.resume?.pageIndex, manifest.data]);
   const denyAccess = useCallback(
     async (reason: "unauthorized" | "forbidden" | "not-found") => {
       if (scope)

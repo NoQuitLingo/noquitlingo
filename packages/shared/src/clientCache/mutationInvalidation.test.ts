@@ -104,6 +104,33 @@ describe("explicit mutation to cache-domain map", () => {
     }
   });
 
+  it("uses refresh hints for migrated catalog edits and leaves journal-owned changes to their owners", async () => {
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    const refresh = vi.spyOn(cache, "refreshScope").mockResolvedValue(true);
+    const invalidate = vi.spyOn(cache, "invalidateScope").mockResolvedValue(true);
+    const remove = bindClientCacheMutations(cache, { localRecords: true });
+    try {
+      publishApiMutation("account-a", "POST", "/api/content/index/refresh");
+      publishApiMutation("account-a", "DELETE", "/api/content/library-entries/reading/book-7");
+      publishApiMutation("account-a", "DELETE", "/api/podcast/feed/42");
+      expect(refresh).toHaveBeenCalledTimes(3);
+      expect(invalidate).not.toHaveBeenCalled();
+      for (const [method, path] of [
+        ["PUT", "/api/vocabulary/mastery"],
+        ["PATCH", "/api/settings/preferences"],
+        ["POST", "/api/settings/wordbooks/local-command"],
+        ["POST", "/api/podcast/local-list-command"],
+        ["POST", "/api/content/notes/local-command"],
+        ["POST", "/api/learning/local/evidence"],
+        ["POST", "/api/podcast-review/local/evidence"],
+      ]) publishApiMutation("account-a", method, path);
+      expect(refresh).toHaveBeenCalledTimes(3);
+      expect(invalidate).not.toHaveBeenCalled();
+      publishApiMutation("account-a", "DELETE", "/api/dictionary/sources/custom");
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith("account-a", ["dictionary"]);
+    } finally { remove(); cache.dispose(); }
+  });
+
   it("does not treat OCR reads or nonexistent artifact routes as mutations", () => {
     expect(
       cacheDomainsForMutation({

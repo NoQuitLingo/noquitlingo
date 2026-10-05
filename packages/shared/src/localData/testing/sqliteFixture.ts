@@ -1,0 +1,27 @@
+import { DatabaseSync } from "node:sqlite";
+import type { CacheSqlConnection } from "../../clientCache/sqliteStorage";
+import { createSqliteLocalDataStorage } from "../sqliteStorage";
+
+/** Real SQL schema/transactions, with the native owner's serialized connection. */
+export async function createLocalSqliteFixture(filename = ":memory:") {
+  const database = new DatabaseSync(filename);
+  const sql: CacheSqlConnection = {
+    async run(query, values = []) { database.prepare(query).run(...values); },
+    async all<T>(query: string, values = []) { return database.prepare(query).all(...values) as T[]; },
+  };
+  let tail: Promise<unknown> = Promise.resolve();
+  const serial = <T>(work: () => Promise<T>): Promise<T> => {
+    const result = tail.catch(() => undefined).then(work);
+    tail = result; return result;
+  };
+  const storage = await createSqliteLocalDataStorage({
+    run: (query, values) => serial(() => sql.run(query, values)),
+    all: <T>(query: string, values?: Parameters<CacheSqlConnection["all"]>[1]) => serial(() => sql.all<T>(query, values)),
+    transaction: (work) => serial(async () => {
+      database.exec("BEGIN IMMEDIATE");
+      try { const result = await work(sql); database.exec("COMMIT"); return result; }
+      catch (error) { database.exec("ROLLBACK"); throw error; }
+    }),
+  });
+  return { storage, close: () => database.close() };
+}

@@ -72,6 +72,7 @@ export function useClientReadQuery<T>({
       // observer unmount cancels validation and a later observer reuses it.
       staleTime: (query) => {
         const result = query.state.data?.result;
+        if (result?.stale) return 0;
         const freshMs = CLIENT_CACHE_LIMITS.domains[resource.domain].freshMs;
         return result
           ? Math.max(0, result.updatedAt + freshMs - query.state.dataUpdatedAt)

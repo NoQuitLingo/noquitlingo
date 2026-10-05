@@ -5,7 +5,7 @@ export const LOCAL_COLLECTIONS = [
   "library-sources", "library-items", "library-units", "library-memberships", "open-targets",
   "podcast-feeds", "podcast-episodes", "podcast-memberships",
   "statistics-days", "statistics-feeds", "statistics-inclusions", "activity-events", "activity-sessions",
-  "notes", "vocabulary", "wordbooks", "preferences",
+  "notes", "pdf-annotations", "vocabulary", "wordbooks", "preferences",
   "review-items", "review-sessions", "study-results",
   "voice-history", "video-items", "generated-results", "visual-manifests",
   "resource-snapshots",
@@ -64,6 +64,9 @@ export interface LocalBatch {
   /** Only explicit tombstones or membership verified by a fenced snapshot. */
   removals?: readonly { collection: LocalCollection; id: string }[];
   checkpoint?: LocalCheckpoint;
+  /** Atomic acquisition fence. Reject a stale snapshot if a local edit changed
+   * this checkpoint while the remote read was in flight. */
+  ifCheckpoint?: { id: string; snapshot: string | null };
   operation?: NewLocalOperation;
   /** Acknowledges this exact operation; never a whole entity's pending queue. */
   receipt?: { id: string; sequence: number };
@@ -126,12 +129,19 @@ export interface PreparationRecipe {
 export interface LocalCommand {
   id: string;
   execute(operation: LocalOperation, context: LocalReadContext): Promise<
-    | { status: "acknowledged"; records?: readonly LocalRecord[] }
+    | { status: "acknowledged"; records?: readonly LocalRecord[]; checkpoint?: LocalCheckpoint }
     | { status: "conflict" | "restricted" }
   >;
 }
 export interface FeatureDeclaration {
   id: string;
+  /** Preparation is either coordinated here or explicitly left with its owner.
+   * A declaration describes source integration, never runtime qualification. */
+  preparation: {
+    mode: "coordinated" | "delegated" | "on-demand";
+    owner: string;
+    detail: string;
+  };
   resources: readonly {
     id: string;
     policy: LocalPolicy;
@@ -155,7 +165,7 @@ export function normalizeLocalSearch(value: string): string {
   return value.normalize("NFKC").toLowerCase().trim();
 }
 export class LocalDataError extends Error {
-  constructor(readonly code: "storage-unavailable" | "invalid-data" | "retired" | "conflict" | "restricted") {
+  constructor(readonly code: "missing" | "storage-unavailable" | "invalid-data" | "retired" | "conflict" | "restricted") {
     super(code);
     this.name = "LocalDataError";
   }

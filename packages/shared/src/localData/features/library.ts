@@ -13,6 +13,7 @@ const collections = ["library-sources", "library-items", "library-memberships", 
 const collectionId = (sourceId: string, collectionKey?: string | null) => JSON.stringify(["library", sourceId, collectionKey ?? null]);
 export const libraryData = defineFeatureData({
   id: "library",
+  preparation: { mode: "coordinated", owner: "registerLibraryPreparation/registerThumbnailPreparation", detail: "Sync directory/catalog/open targets and bounded thumbnails; source originals and indexing keep their existing owners." },
   resources: [
     { id: "directory", policy: "synced-records", owner: "library-records", representation: 1, platforms: ["mobile", "desktop", "browser"] },
     { id: "catalog", policy: "synced-records", owner: "library-records", representation: 1, platforms: ["mobile", "desktop", "browser"] },

@@ -139,11 +139,12 @@ describe("useSyncedPreferences", () => {
 
     expect(hook.data.preferences.autoPronounce).toBe(false);
     expect(hook.data.syncStatus).toBe("offline-pending");
-    expect(
-      storage.map.get(
-        "synced_preferences_pending:https%3A%2F%2Fapi.example.com:42:default",
-      ),
-    ).toBe(JSON.stringify({ autoPronounce: false }));
+    const pending = JSON.parse(storage.map.get(
+      "synced_preferences_pending:https%3A%2F%2Fapi.example.com:42:default",
+    )!);
+    expect(pending.version).toBe(2);
+    expect(pending.changes.autoPronounce.value).toBe(false);
+    expect(pending.sending.changes).toEqual({ autoPronounce: false });
   });
 
   it("uses separate cache keys for different accounts", async () => {

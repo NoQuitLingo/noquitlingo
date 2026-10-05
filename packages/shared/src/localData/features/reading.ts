@@ -1,18 +1,21 @@
 import { bindReadingUnitsReader, type ReadingUnitsOptions } from "@lumoralingo/api";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
-import { readingCoreResource, type ReadingCore } from "../../clientCache/resources/readingCore";
+import type { ReadingCore } from "../../clientCache/resources/readingCore";
 import type { ClientReadCache } from "../../clientCache/clientReadCache";
 import type { ChapterDeliveryTransport } from "../../clientCache/chapterDelivery";
 import type { EpubTocItem } from "../../utils/epubToc";
 import { readingBookmarkIdentity } from "../../utils/readingBookmarkController";
-import { LocalDataError, type LocalReadContext, type LocalResource } from "../contracts";
+import { LocalDataError, type LocalCursor, type LocalReadContext, type LocalRecord, type LocalResource } from "../contracts";
 import { projectedRecord, readRecord, readLocalWindow, requestLocalJson } from "../records";
+import { localInputDigest } from "../identity";
 import { defineFeatureData } from "../registry";
 import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
 import type { LocalImageOwner } from "./images";
+import { prepareReadingMaterial } from "./readingMaterial";
 
 export const readingData = defineFeatureData({
   id: "reading",
+  preparation: { mode: "coordinated", owner: "registerReadingPreparation", detail: "Prepare known directories and current/recent/neighbor chapters in both Reading and Study representations with essential images." },
   resources: [
     { id: "units", policy: "synced-records", owner: "reading-directory", representation: 1, platforms: ["mobile", "desktop", "browser"] },
     { id: "chapters", policy: "versioned-content", owner: "client-content", representation: 1, platforms: ["mobile", "desktop", "browser"] },
@@ -109,8 +112,74 @@ export async function rememberActiveReading(core: ReadingCore, expectedScope: st
       sourceId: core.id, title: core.title, bookmarkIdentity: readingBookmarkIdentity(core),
     }, { parent: "reading:entries", revision, order: String(8_640_000_000_000_000 - Date.now()) }),
   ] });
+  runtime.wakeRecipe("reading:neighbors");
+  runtime.wakeRecipe("learning:study-material");
 }
-export function registerReadingPreparation(runtime: LocalDataRuntime, request: NavigationRequest, cache: ClientReadCache, delivery?: ChapterDeliveryTransport, images?: LocalImageOwner, includeSentences = true) {
+
+// Recent history is deliberately bounded; prepared neighbors never become new
+// roots, so ordinary preparation cannot recursively download a whole book.
+const recentReadingLimit = 20;
+export async function readingPreparationCandidates(context: LocalReadContext) {
+  const active = (await readRecord(context, "open-targets", "reading:active"))?.value as
+    { sourceId?: string; documentRevision?: string } | undefined;
+  const recent = await context.query({
+    collection: "open-targets", parent: "reading:entries", limit: recentReadingLimit,
+  });
+  const roots = [
+    ...(active?.sourceId && active.documentRevision
+      ? [{ sourceId: active.sourceId, revision: active.documentRevision }] : []),
+    ...recent.records.flatMap((row) => {
+      const sourceId = (row.value as { sourceId?: string }).sourceId;
+      return sourceId && row.revision ? [{ sourceId, revision: row.revision }] : [];
+    }),
+  ];
+  if (!roots.length) return [];
+  const revisions = new Set(roots.map((root) => root.revision));
+  // Directories share the collection with entries and projections. A single
+  // first page can be filled by those unrelated records, so scan with a cursor.
+  const directories: LocalRecord[] = [];
+  let after: LocalCursor | undefined;
+  do {
+    const page = await context.query({ collection: "open-targets", after, limit: 200 });
+    directories.push(...page.records.filter((row) =>
+      row.id.startsWith("reading:book:") && row.revision && revisions.has(row.revision)));
+    after = page.next ?? undefined;
+  } while (after);
+  const unitsByParent = new Map<string, LocalRecord[]>();
+  const candidates = new Map<string, { sourceId: string; revision: string }>();
+  const add = (sourceId: string, revision: string) => {
+    if (!candidates.has(sourceId)) candidates.set(sourceId, { sourceId, revision });
+  };
+  for (const root of roots) {
+    // A saved chapter can be prepared even when its directory is unavailable.
+    add(root.sourceId, root.revision);
+    for (const directory of directories) {
+      if (directory.revision !== root.revision) continue;
+      const book = directory.value as unknown as BookDirectory;
+      let units = unitsByParent.get(book.parent);
+      if (!units) {
+        units = (await readLocalWindow(context, {
+          collection: "library-units", parent: book.parent,
+        }, book.total_units)).records;
+        unitsByParent.set(book.parent, units);
+      }
+      const current = units.find((row) =>
+        (row.value as { source_id: string }).source_id === root.sourceId);
+      if (!current) continue;
+      const position = Number(current.order);
+      // These are attested directory positions, never source-ID arithmetic.
+      // Missing offset pages must not turn distant known units into neighbors.
+      for (const delta of [1, 2, -1]) {
+        const neighbor = units.find((row) => Number(row.order) === position + delta);
+        if (neighbor) add((neighbor.value as { source_id: string }).source_id, root.revision);
+      }
+      break;
+    }
+  }
+  return [...candidates.values()];
+}
+
+export function registerReadingPreparation(runtime: LocalDataRuntime, request: NavigationRequest, cache: ClientReadCache, delivery?: ChapterDeliveryTransport, images?: LocalImageOwner, includeSentences = false) {
   const unbind = bindReadingUnitsReader(async (item, options, load) => {
     const context = await runtime.context();
     const id = JSON.stringify(["reading:units", item, options.offset ?? 0, options.limit ?? null, options.mode ?? "reading"]);
@@ -142,38 +211,33 @@ export function registerReadingPreparation(runtime: LocalDataRuntime, request: N
     return more || !!page.next;
   } });
   const removeContent = runtime.registerRecipe({ id: "reading:neighbors", feature: "reading", kind: "asset", run: async (context) => {
-    const active = (await readRecord(context, "open-targets", "reading:active"))?.value as { sourceId?: string; documentRevision?: string } | undefined;
-    if (!active?.sourceId || !active.documentRevision) return false;
-    // Known navigable units only. No source ID arithmetic or recursive discovery.
-    const directories = (await context.query({ collection: "open-targets", limit: 200 })).records.filter((row) => row.id.startsWith("reading:book:") && row.revision === active.documentRevision);
-    for (const directory of directories) {
-      const book = directory.value as unknown as BookDirectory;
-      const units = (await readLocalWindow(context, { collection: "library-units", parent: book.parent }, book.total_units)).records;
-      const index = units.findIndex((row) => (row.value as { source_id: string }).source_id === active.sourceId);
-      if (index < 0) continue;
-      for (const row of units.slice(Math.max(0, index - 1), index + 3)) {
-        const sourceId = (row.value as { source_id: string }).source_id;
-        const resource = readingCoreResource(request, { sourceId, locale: "en-US", includeSentences, delivery });
-        await cache.prefetch(resource, { signal: context.signal });
-        // A completed attempt is not a storage receipt. Reopen through its owner.
-        const saved = await cache.read(resource, { cacheOnly: true, signal: context.signal });
-        if ((saved.data.metadata.artifact_key ?? saved.data.metadata.document_revision) !== active.documentRevision) continue;
-        const paths = [...new Set(saved.data.blocks.flatMap((block) => block.type === "image" && block.image_path ? [block.image_path] : []))];
-        const hints = saved.data.metadata.image_delivery_urls as Record<string, string> | undefined;
-        const receiptId = `reading:prepared:${sourceId}`;
-        const previous = await context.checkpoint(receiptId);
-        let prepared = previous?.snapshot === active.documentRevision ? Number((previous.cursor as { images?: number }).images ?? 0) : 0;
-        if (prepared >= paths.length) prepared = 0;
-        if (images) for (const path of paths.slice(prepared, prepared + 2)) {
-          const uri = hints?.[path];
-          if (!uri || !await images.prepare(uri, "pages", context.signal)) break;
-          prepared++;
-        }
-        const assetsReady = prepared === paths.length;
-        await context.commit({ origin: "remote", checkpoint: { id: receiptId, recipe: 1, cursor: { sourceId, textReady: true, assetsReady, images: prepared }, snapshot: active.documentRevision, coverage: assetsReady ? "complete" : "partial", synchronizedAt: Date.now() } });
-        if (!assetsReady) return prepared > 0;
+    const owner = { request, cache, delivery, images };
+    // Reading uses block text; Study uses the explicit sentence array. Both
+    // variants have distinct retention identities and must actually be stored.
+    const candidates = (await readingPreparationCandidates(context)).flatMap((candidate) =>
+      [includeSentences, !includeSentences].map((sentences) => ({
+        ...candidate, sentences,
+        key: localInputDigest(JSON.stringify([candidate.sourceId, candidate.revision, sentences])),
+      })));
+    if (!candidates.length) return false;
+    const previous = await context.checkpoint("reading:neighbors");
+    const last = previous?.snapshot === candidates[0].key
+      ? (previous.cursor as { after?: string } | null)?.after : undefined;
+    const start = Math.max(0, candidates.findIndex((candidate) => candidate.key === last) + 1);
+    // Advance after failures and partial chapters too. A large or unavailable
+    // active chapter must not monopolize recent books, even across restarts.
+    for (let offset = 0; offset < candidates.length; offset++) {
+      const candidate = candidates[(start + offset) % candidates.length];
+      const result = await prepareReadingMaterial(context, owner,
+        candidate.sourceId, candidate.revision, candidate.sentences);
+      if (result.attempted) {
+        await context.commit({ origin: "remote", checkpoint: {
+          id: "reading:neighbors", recipe: 2, snapshot: candidates[0].key,
+          cursor: { after: candidate.key }, coverage: "partial", synchronizedAt: Date.now(),
+        } });
+        runtime.wakeRecipe("learning:study-material");
+        return true;
       }
-      break;
     }
     return false;
   } });

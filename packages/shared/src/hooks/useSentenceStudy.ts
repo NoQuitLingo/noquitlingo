@@ -17,6 +17,8 @@ import {
 } from "../utils/readingProgressBinding";
 import { createReadingProgressWriter } from "../utils/readingProgressWriter";
 import { parseJSONSSEStream } from "../utils/sseParser";
+import { openSavedTextResult } from "../localData/features/savedResults";
+import { learningContentRevision } from "../localData/features/learning";
 import {
   getSentenceStudySentenceCount,
   isSentenceStudyCapableBundle,
@@ -84,8 +86,9 @@ export function useSentenceStudy(
   const seed = useRef(content).current;
   const sourceId = seed.core.id;
   const sourceType = seed.core.source_type;
+  const contentRevision = learningContentRevision(seed.core);
   const activityBuffer = useRef(new ContentActivityBuffer()).current;
-  const activityCurrent = useRef(authService.captureRuntimeGuard()).current;
+  const activityCurrent = useRef(authService.captureLocalAdmissionGuard()).current;
   const alive = useRef(false);
   const sessionEpoch = useRef(0);
   const writer = useRef<ReturnType<typeof createReadingProgressWriter> | null>(
@@ -375,6 +378,7 @@ export function useSentenceStudy(
         try {
           await sentenceStudyApi.recordReviewEvidence({
             source_id: sourceId,
+            content_revision: contentRevision,
             sentence_index: currentIndex,
             sentence_text: sentenceText,
             reason: "lookup",
@@ -398,19 +402,20 @@ export function useSentenceStudy(
       currentSentence,
       explainer,
       sourceId,
+      contentRevision,
       currentIndex,
       captureSessionGuard,
     ],
   );
 
   const advance = useCallback(
-    async (result: "clear" | "unclear") => {
+    async (result: "clear" | "unclear", savedProgress?: StudyProgress) => {
       const current = captureSessionGuard();
       if (!current()) return;
       const nextIndex = currentIndex + 1;
 
       // Update local progress
-      setProgress((prev) => ({
+      setProgress((prev) => savedProgress ?? ({
         ...prev,
         studied_count: prev.studied_count + 1,
         current_index: nextIndex,
@@ -460,9 +465,10 @@ export function useSentenceStudy(
     const current = captureSessionGuard();
     if (!current()) return false;
     const dwellTime = Date.now() - startTimeRef.current;
-    await sentenceStudyApi.recordLearning({
+    const saved = await sentenceStudyApi.recordLearning({
       source_type: sourceType,
       source_id: sourceId,
+      content_revision: contentRevision,
       sentence_index: currentIndex,
       sentence_text: currentSentence?.text,
       initial_response: "clear",
@@ -473,10 +479,11 @@ export function useSentenceStudy(
     });
     if (!current()) return false;
     reportStudyActivity(dwellTime);
-    await advance("clear");
+    await advance("clear", saved?.progress);
     return current();
   }, [
     sourceId,
+    contentRevision,
     currentIndex,
     currentSentence,
     wordClicks,
@@ -495,6 +502,7 @@ export function useSentenceStudy(
         try {
           await sentenceStudyApi.recordReviewEvidence({
             source_id: sourceId,
+            content_revision: contentRevision,
             sentence_index: currentIndex,
             sentence_text: currentSentence.text,
             reason: "sentence_unclear",
@@ -524,10 +532,10 @@ export function useSentenceStudy(
       setSimplificationErrorDescriptor(null);
 
       try {
-        const res = await sentenceStudyApi.simplify({
-          sentence: currentSentence?.text,
+        const input = {
+          sentence: currentSentence?.text ?? "",
           simplify_type: type,
-          workflow: "sentence_study",
+          workflow: "sentence_study" as const,
           stage,
           learning_language: learningLanguage,
           explanation_locale: explanationLocale,
@@ -538,16 +546,22 @@ export function useSentenceStudy(
             currentIndex < flatSentences.length - 1
               ? flatSentences[currentIndex + 1]?.text
               : null,
-        });
-
+        };
+        const saved = await openSavedTextResult({ kind: "sentence-simplification", ...input }).catch(() => null);
+        const restored = await saved?.read().catch(() => null);
+        if (!current()) return;
+        if (restored) { setSimplifiedText(restored); return; }
+        const res = await sentenceStudyApi.simplify(input);
+        let text = "", completed = false;
         await parseJSONSSEStream(res, {
           onChunk: (c) => {
-            if (current()) setSimplifiedText((p) => (p || "") + c);
+            if (current()) { text += c; setSimplifiedText(text); }
           },
           onDone: (d) => {
-            if (current()) setSimplifyStage(d.stage);
+            if (current()) { setSimplifyStage(d.stage); completed = true; }
           },
         });
+        if (current() && completed) await saved?.save(text).catch(() => undefined);
       } catch (error) {
         if (!current()) return;
         reportSharedActionFailure(error, {
@@ -568,6 +582,7 @@ export function useSentenceStudy(
       currentIndex,
       flatSentences,
       sourceId,
+      contentRevision,
       wordClicks,
       phraseClicks,
       learningLanguage,
@@ -594,9 +609,10 @@ export function useSentenceStudy(
       const effectiveType =
         options.simplifyType || simplifyingType || "meaning";
       const dwellTime = Date.now() - startTimeRef.current;
-      await sentenceStudyApi.recordLearning({
+      const saved = await sentenceStudyApi.recordLearning({
         source_type: sourceType,
         source_id: sourceId,
+        content_revision: contentRevision,
         sentence_index: currentIndex,
         sentence_text: currentSentence?.text,
         initial_response: "unclear",
@@ -612,7 +628,7 @@ export function useSentenceStudy(
       reportStudyActivity(dwellTime);
       const advances = gotIt || effectiveStage >= 4;
       if (advances) {
-        await advance("unclear");
+        await advance("unclear", saved?.progress);
       } else if (options.continueAssistance !== false) {
         await handleSimplify(effectiveType, effectiveStage + 1);
       }
@@ -620,6 +636,7 @@ export function useSentenceStudy(
     },
     [
       sourceId,
+      contentRevision,
       currentIndex,
       currentSentence,
       simplifyingType,

@@ -116,7 +116,7 @@ export function registerPodcastActivity(runtime: LocalDataRuntime) {
   const unbind = bindLocalPodcastSessions({
     async start(episodeId, mode, playbackContext, timezone, activityOwner = "client") {
       if (!Number.isSafeInteger(episodeId) || episodeId < 1 || !["normal", "intensive"].includes(mode)) throw new LocalDataError("invalid-data");
-      const isCurrent = authService.captureRuntimeGuard();
+      const isCurrent = authService.captureLocalAdmissionGuard();
       const admission = runtime.getAdmission(), context = await runtime.context();
       if (!admission || !isCurrent() || admission.epoch !== runtime.getAdmission()?.epoch) throw new LocalDataError("retired");
       const sessionId: PodcastSessionIdentity = `local:${newReadingProgressWriteId().replace(/:/g, "-")}`;
@@ -126,10 +126,12 @@ export function registerPodcastActivity(runtime: LocalDataRuntime) {
       const sourceContext = { episode_id: episodeId, source_type: source.source_type, source_id: source.source_id,
         order_mode: source.order_mode, source_order: source.source_order ?? null };
       const row = projectedRecord("resource-snapshots", "podcast:playback-context", sourceContext);
-      await context.commit({ origin: "local", upserts: [projectedRecord("activity-sessions", sessionId, session), row], operation: {
+      await context.commit({ origin: "local", upserts: [projectedRecord("activity-sessions", sessionId, session), row,
+        projectedRecord("open-targets", "audio:active", { sourceType: "podcast", contentId: String(episodeId), trackIndex: 0 })], operation: {
         id: `${sessionId}:context`, command: "podcast.context", collection: row.collection, entityId: row.id, payload: row.value, basis: null,
       } });
       sessions.set(sessionId, { epoch: admission.epoch, isCurrent });
+      runtime.wakeRecipe("audio:active");
       void runtime.flush().catch(() => undefined);
       return { session_id: sessionId, session_token: null, tracking_version: 3, started_at: new Date().toISOString() };
     },

@@ -6,6 +6,7 @@ import type {
 import type { PdfManifest } from "../clientCache/resources/pdfManifest";
 import { createPdfResumePreview } from "./pdfResumePreview";
 import { pageProgressKey } from "./pageProgress";
+import type { PdfReaderSession } from "./pdfReaderSession";
 
 const revision = `sha256:${"a".repeat(64)}`;
 const otherRevision = `sha256:${"b".repeat(64)}`;
@@ -54,7 +55,10 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-function harness() {
+const retainedSession: PdfReaderSession = {
+  ...session, version: 2, displayUntil: null, admission: "retained-local",
+};
+function harness(readerSession: PdfReaderSession = session, canAcquire?: () => boolean) {
   const listeners = new Set<(change: MediaCacheChange) => void>();
   let admission = { scope: session.scope, epoch: 1 };
   const release = vi.fn();
@@ -84,8 +88,9 @@ function harness() {
   const resource = vi.fn(async () => ({ key, fetch }));
   const isCurrent = vi.fn(() => true);
   const owner = createPdfResumePreview({
-    session,
+    session: readerSession,
     isCurrent,
+    canAcquire,
     restoreManifest,
     progressStore,
     images,
@@ -126,6 +131,66 @@ afterEach(() => {
 });
 
 describe("PDF loading preview", () => {
+  it("restores retained local bytes after days without an expiry timer or speculative acquisition", async () => {
+    const canAcquire = vi.fn(() => false);
+    const h = harness(retainedSession, canAcquire);
+    await vi.advanceTimersByTimeAsync(7 * 86_400_000);
+    expect(vi.getTimerCount()).toBe(0);
+    await h.owner.start();
+    expect(h.owner.getSnapshot()).toMatchObject({ revision, pageIndex: 1, file: h.file });
+    expect(h.read).toHaveBeenCalledWith(
+      { key, fetch: h.fetch }, { cacheOnly: true, signal: expect.any(AbortSignal) },
+    );
+    h.ready();
+    h.resource.mockClear(); h.read.mockClear();
+    h.owner.rendered({ revision, pageIndex: 1 });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(canAcquire).toHaveBeenCalled();
+    expect(h.resource).not.toHaveBeenCalled();
+    expect(h.read).not.toHaveBeenCalled();
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+  it("rechecks acquisition permission after delayed resource resolution", async () => {
+    const canAcquire = vi.fn(() => true);
+    const h = harness(retainedSession, canAcquire);
+    const gate = deferred<Awaited<ReturnType<typeof h.resource>>>();
+    h.resource.mockReturnValueOnce(gate.promise);
+    h.ready(); h.owner.rendered({ revision, pageIndex: 1 });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.resource).toHaveBeenCalledTimes(1);
+    canAcquire.mockReturnValue(false);
+    gate.resolve({ key, fetch: h.fetch });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.read).not.toHaveBeenCalled();
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+  it("refuses retained restoration and queued acquisition after real runtime retirement", async () => {
+    const h = harness(retainedSession);
+    await vi.advanceTimersByTimeAsync(7 * 86_400_000);
+    h.ready(); h.owner.rendered({ revision, pageIndex: 1 });
+    h.isCurrent.mockReturnValue(false);
+    await h.owner.start();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.restoreManifest).not.toHaveBeenCalled();
+    expect(h.resource).not.toHaveBeenCalled();
+    expect(h.read).not.toHaveBeenCalled();
+  });
+  it.each(["manifest-source", "bookmark-source", "bookmark-scope", "bookmark-revision"])(
+    "refuses retained preview with foreign %s identity", async kind => {
+      const h = harness(retainedSession);
+      await vi.advanceTimersByTimeAsync(7 * 86_400_000);
+      if (kind === "manifest-source") h.restoreManifest.mockResolvedValue({ ...manifest, id: "pdf:other:0" });
+      else h.progressStore.read.mockResolvedValue(JSON.stringify({
+        ...bookmark,
+        ...(kind === "bookmark-source" ? { sourceId: "pdf:other:0" } :
+          kind === "bookmark-scope" ? { scope: "bob" } : { revision: otherRevision }),
+      }));
+      await h.owner.start();
+      expect(h.owner.getSnapshot()).toBeNull();
+      expect(h.read).not.toHaveBeenCalled();
+      expect(h.fetch).not.toHaveBeenCalled();
+    },
+  );
   it("restores only the durable same-revision page through the existing cache-only image owner", async () => {
     const h = harness();
     await h.owner.start();

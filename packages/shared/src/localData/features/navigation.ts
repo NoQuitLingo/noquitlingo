@@ -10,7 +10,9 @@ import { cacheDomainsForMutation } from "../../clientCache/mutationInvalidation"
 import type { LocalDataRuntime } from "../runtime";
 import { defineFeatureData } from "../registry";
 
-export const navigationData = defineFeatureData({ id: "navigation", resources: [
+export const navigationData = defineFeatureData({ id: "navigation",
+  preparation: { mode: "coordinated", owner: "registerNavigationPreparation", detail: "Refresh summary/Continue and project existing bookmarks and saved catalog open targets." },
+  resources: [
   { id: "summary", policy: "synced-records", owner: "library-catalog", representation: 1, platforms: ["mobile", "desktop", "browser"] },
   { id: "continue", policy: "synced-records", owner: "domain-progress-projections", representation: 1, platforms: ["mobile", "desktop", "browser"] },
 ], commands: [] });

@@ -3,6 +3,7 @@ import {
   authService,
   reviewApi,
   type CompleteReviewResponse,
+  type LocalLearningSaved,
   type ReviewQueueItem,
   type ReviewStats,
   type SentenceReviewAction,
@@ -188,7 +189,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRandomMode, setIsRandomMode] = useState(!!options.randomMode);
-  const [lastResult, setLastResult] = useState<CompleteReviewResponse | null>(
+  const [lastResult, setLastResult] = useState<CompleteReviewResponse | LocalLearningSaved | null>(
     null,
   );
   const [selectedAction, setSelectedAction] =
@@ -418,10 +419,11 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         const result = lastResult
           ? await reviewApi.correct(
               currentItem.id,
-              lastResult.transition_id,
+              "operation_id" in lastResult ? lastResult.answer_operation_id ?? lastResult.operation_id : lastResult.transition_id,
               action,
+              currentItem.learning_version,
             )
-          : await reviewApi.complete(currentItem.id, action);
+          : await reviewApi.complete(currentItem.id, action, currentItem.learning_version);
 
         if (!isCurrent()) return false;
         setLastResult(result);
@@ -445,11 +447,11 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
           action,
           trigger,
           durationMs,
-          outcomeAuthority: "schedule_transition",
-          result,
+          outcomeAuthority: "operation_id" in result ? "session_state" : "schedule_transition",
+          result: "operation_id" in result ? undefined : result,
         });
         try {
-          options.onAnswerAccepted?.({
+          if (!("operation_id" in result)) options.onAnswerAccepted?.({
             kind,
             action,
             trigger,

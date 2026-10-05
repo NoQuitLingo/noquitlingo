@@ -14,6 +14,7 @@ import { podcastRecentResource } from "../../clientCache/resources/podcastRecent
 
 export const podcastData = defineFeatureData({
   id: "podcast",
+  preparation: { mode: "coordinated", owner: "registerPodcastPreparation", detail: "Sync subscriptions and recent/feed pages in bounded turns; download and transcription owners remain separate." },
   resources: [
     { id: "subscriptions", policy: "synced-records", owner: "podcast-records", representation: 1, platforms: ["mobile", "desktop", "browser"] },
     { id: "episodes", policy: "synced-records", owner: "podcast-records", representation: 1, platforms: ["mobile", "desktop", "browser"] },
@@ -201,8 +202,9 @@ export async function ingestPodcastRecords(context: LocalReadContext, items: Pod
     for (const item of items.slice(start, start + 50)) {
       const prior = await readRecord(context, "podcast-episodes", String(item.episode.id));
       const old = recordObject(prior);
+      const previousFeed = await readRecord(context, "podcast-feeds", String(item.feed.id));
       const page = projectPodcastFeedPage({
-        feed: item.feed, total_episodes: 1,
+        feed: { ...recordObject(previousFeed), ...item.feed }, total_episodes: 1,
         episodes: [{ ...old, ...item.episode, guid: item.episode.guid ?? old?.guid ?? String(item.episode.id) }],
       }, { feedId: item.feed.id, pageSize: 1, offset: 0, index: 0, locale: "en-US" });
       const progress = item.episode.position_seconds;
@@ -210,6 +212,9 @@ export async function ingestPodcastRecords(context: LocalReadContext, items: Pod
         ? { id: item.episode.id, position_seconds: progress, is_finished: item.episode.is_finished, ...(typeof item.episode.progress_percent === "number" ? { progress_percent: item.episode.progress_percent } : {}) }
         : undefined;
       const episode = page.episodes[0];
+      const feedIndex = records.findIndex((row) => row.collection === "podcast-feeds" && row.id === String(page.feed.id));
+      const feed = feedRecord(page.feed, previousFeed);
+      if (feedIndex < 0) records.push(feed); else records[feedIndex] = feed;
       records.push(projectedRecord("podcast-episodes", String(episode.id), {
         ...old, ...episode, feed_id: item.feed.id,
         ...(preview ? { preview } : {}),

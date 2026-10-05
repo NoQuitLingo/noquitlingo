@@ -104,6 +104,10 @@ export function localBatch(value: unknown): LocalBatch {
       synchronizedAt: localInteger(row.synchronizedAt),
     };
   }
+  if (input.ifCheckpoint !== undefined) {
+    const row = object(input.ifCheckpoint);
+    result.ifCheckpoint = { id: localString(row.id), snapshot: row.snapshot === null ? null : localString(row.snapshot) };
+  }
   if (input.operation !== undefined) {
     if (result.origin !== "local") invalid();
     const row = object(input.operation);

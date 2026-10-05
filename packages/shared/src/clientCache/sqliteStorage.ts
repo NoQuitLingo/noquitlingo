@@ -26,6 +26,20 @@ export interface CacheSqlDatabase extends CacheSqlConnection {
   ): Promise<T>;
 }
 
+type CacheSqlEntry = Omit<CacheEntry, "needsRevalidation"> & {
+  needsRevalidation: number;
+};
+
+function restoreEntry(row: CacheSqlEntry | undefined): CacheEntry | undefined {
+  if (!row || (row.needsRevalidation !== 0 && row.needsRevalidation !== 1))
+    return undefined;
+  const { needsRevalidation, ...entry } = restoreRetention(row);
+  return {
+    ...entry,
+    ...(needsRevalidation === 1 ? { needsRevalidation: true } : {}),
+  };
+}
+
 // "LLCH": do not rebuild a database belonging to the business/profile stores.
 export const CLIENT_CACHE_SQLITE_APPLICATION_ID = 0x4c4c4348;
 
@@ -100,6 +114,7 @@ export async function createSqliteCacheStorage(
       etag TEXT,
       lastModified TEXT,
       retention TEXT,
+      needsRevalidation INTEGER NOT NULL DEFAULT 0,
       pageFamily TEXT,
       pageIndex INTEGER,
       pageRevision INTEGER,
@@ -108,6 +123,10 @@ export async function createSqliteCacheStorage(
     const columns = await connection.all<{ name: string }>("PRAGMA table_info(cache_entries)");
     if (!columns.some((column) => column.name === "retention"))
       await connection.run("ALTER TABLE cache_entries ADD COLUMN retention TEXT");
+    if (!columns.some((column) => column.name === "needsRevalidation"))
+      await connection.run(
+        "ALTER TABLE cache_entries ADD COLUMN needsRevalidation INTEGER NOT NULL DEFAULT 0",
+      );
     await connection.run(
       "CREATE INDEX IF NOT EXISTS cache_entries_lru ON cache_entries (accessedAt)",
     );
@@ -139,17 +158,17 @@ export async function createSqliteCacheStorage(
           connection,
           cacheGenerationScope(scope, key),
         );
-        const rows = await connection.all<CacheEntry>(
+        const rows = await connection.all<CacheSqlEntry>(
           "SELECT * FROM cache_entries WHERE scope = ? AND key = ?",
           [scope, key],
         );
-        let entry: CacheEntry | undefined = rows[0] ? restoreRetention(rows[0]) : undefined;
+        let entry = restoreEntry(rows[0]);
         if (entry?.pageFamily && entry.pageIndex !== 0) {
-          const [head] = await connection.all<CacheEntry>(
+          const [head] = await connection.all<CacheSqlEntry>(
             "SELECT * FROM cache_entries WHERE scope = ? AND key = ?",
             [scope, entry.pageFamily],
           );
-          if (!isCachePageCurrent(entry, head, now)) entry = undefined;
+          if (!isCachePageCurrent(entry, restoreEntry(head), now)) entry = undefined;
         }
         if (entry) {
           await connection.run(
@@ -180,6 +199,8 @@ export async function createSqliteCacheStorage(
           !policy ||
           !isCachePageMetadataValid(entry) ||
           (entry.retention !== undefined && !hasRevisionRetention(entry)) ||
+          (entry.needsRevalidation !== undefined &&
+            typeof entry.needsRevalidation !== "boolean") ||
           bytes !== entry.bytes ||
           bytes > policy.maxEntryBytes ||
           bytes > limits.maxBytes
@@ -199,24 +220,24 @@ export async function createSqliteCacheStorage(
           [entry.scope],
         );
         const [head] = entry.pageFamily
-          ? await connection.all<CacheEntry>(
+          ? await connection.all<CacheSqlEntry>(
               "SELECT * FROM cache_entries WHERE scope = ? AND key = ?",
               [entry.scope, entry.pageFamily],
             )
           : [];
         const [previous] =
           entry.pageFamily && entry.pageIndex !== 0
-            ? await connection.all<CacheEntry>(
+            ? await connection.all<CacheSqlEntry>(
                 "SELECT * FROM cache_entries WHERE scope = ? AND key = ?",
                 [entry.scope, entry.key],
               )
             : [];
         const page = planCachePageWrite(
           entry,
-          head,
+          restoreEntry(head),
           scopeState.pageRevision,
           now,
-          previous,
+          restoreEntry(previous),
         );
         if (!page) return { status: "obsolete", evicted: 0 };
         entry = page.entry;
@@ -250,15 +271,16 @@ export async function createSqliteCacheStorage(
         await connection.run(
           `INSERT INTO cache_entries (
         scope, key, domain, representation, schema, payload, bytes,
-        validatedAt, accessedAt, retainUntil, etag, lastModified, pageFamily, pageIndex, pageRevision, retention
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        validatedAt, accessedAt, retainUntil, etag, lastModified, pageFamily, pageIndex, pageRevision, retention, needsRevalidation
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(scope, key) DO UPDATE SET
         domain = excluded.domain, representation = excluded.representation,
         schema = excluded.schema, payload = excluded.payload, bytes = excluded.bytes,
         validatedAt = excluded.validatedAt, accessedAt = excluded.accessedAt,
         retainUntil = excluded.retainUntil, etag = excluded.etag,
         pageFamily = excluded.pageFamily, pageIndex = excluded.pageIndex, pageRevision = excluded.pageRevision,
-        lastModified = excluded.lastModified, retention = excluded.retention`,
+        lastModified = excluded.lastModified, retention = excluded.retention,
+        needsRevalidation = excluded.needsRevalidation`,
           [
             entry.scope,
             entry.key,
@@ -276,6 +298,7 @@ export async function createSqliteCacheStorage(
             entry.pageIndex ?? null,
             entry.pageRevision ?? null,
             entry.retention ? JSON.stringify(entry.retention) : null,
+            entry.needsRevalidation === true ? 1 : 0,
           ],
         );
         const metadata = await connection.all<CacheMetadata>(
@@ -299,7 +322,7 @@ export async function createSqliteCacheStorage(
             : {}),
         };
       }, signal),
-    invalidate: (scope, domains) =>
+    invalidate: (scope, domains, reason, mode) =>
       database.transaction(async (connection) => {
         for (const target of cacheInvalidationScopes(scope, domains))
           await connection.run(
@@ -313,10 +336,30 @@ export async function createSqliteCacheStorage(
           ]);
         } else {
           for (const domain of domains) {
-            await connection.run(
-              "DELETE FROM cache_entries WHERE scope = ? AND domain = ?",
-              [scope, domain],
-            );
+            if (!reason && mode === "refresh") {
+              // Validate only bounded retention metadata, never chapter payloads.
+              const rows = await connection.all<{
+                key: string;
+                retention?: unknown;
+                etag?: string;
+              }>(
+                "SELECT key, retention, etag FROM cache_entries WHERE scope = ? AND domain = ?",
+                [scope, domain],
+              );
+              for (const row of rows) {
+                await connection.run(
+                  hasRevisionRetention(restoreRetention(row))
+                    ? "UPDATE cache_entries SET needsRevalidation = 1 WHERE scope = ? AND key = ?"
+                    : "DELETE FROM cache_entries WHERE scope = ? AND key = ?",
+                  [scope, row.key],
+                );
+              }
+            } else {
+              await connection.run(
+                "DELETE FROM cache_entries WHERE scope = ? AND domain = ?",
+                [scope, domain],
+              );
+            }
           }
         }
       }),

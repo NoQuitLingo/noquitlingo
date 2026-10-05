@@ -1,4 +1,5 @@
-import { runWithRequestDeadline } from "@lumoralingo/api";
+import { getLocalLearningAccess, runWithRequestDeadline } from "@lumoralingo/api";
+import { prepareLearningContent, prepareReadingReviewContent, learningContentRevision } from "../localData/features/learning";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
 import type { ReadingNavigationIntent } from "../clientCache/readingNavigationIntent";
@@ -39,6 +40,7 @@ export async function loadReadingContent({
   readPendingProgress,
   prepareProgress,
   createBookmark,
+  reviewItemId,
   onCore,
   force = false,
   includeSentences = false,
@@ -53,13 +55,15 @@ export async function loadReadingContent({
   readPendingProgress?: ReadPendingReadingProgress;
   prepareProgress?: PrepareReadingProgress;
   createBookmark?: (core: ReadingCore) => Promise<ReadingBookmarkController>;
+  reviewItemId?: string | number;
   onCore?: (result: CacheReadResult<ReadingCore>) => void;
   force?: boolean;
   includeSentences?: boolean;
   navigationIntent?: ReadingNavigationIntent;
   delivery?: ChapterDeliveryTransport;
 }) {
-  const scope = cache.getScope();
+  const admission = cache.getAdmission();
+  const { scope } = admission;
   if (!scope || signal.aborted) {
     navigationIntent?.retire();
     throw new CacheReadError("obsolete");
@@ -67,8 +71,11 @@ export async function loadReadingContent({
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal.addEventListener("abort", cancel, { once: true });
+  const unsubscribe = cache.subscribe(change => {
+    if (change.kind === "scope" || cache.getAdmission() !== admission) cancel();
+  });
   const assertCurrent = () => {
-    if (controller.signal.aborted || cache.getScope() !== scope)
+    if (controller.signal.aborted || cache.getAdmission() !== admission)
       throw new CacheReadError("obsolete");
   };
   const publish = (result: CacheReadResult<ReadingCore>) => {
@@ -77,6 +84,7 @@ export async function loadReadingContent({
   };
   let denial: ReturnType<typeof denied> = null;
   const checkFailure = (error: unknown): never => {
+    if (cache.getAdmission() !== admission || signal.aborted) throw new CacheReadError("obsolete");
     const reason = denied(error);
     if (reason) {
       denial = reason;
@@ -93,6 +101,14 @@ export async function loadReadingContent({
       navigationIntent,
       delivery,
     });
+    if (reviewItemId != null && getLocalLearningAccess()) {
+      const result = await cache.read(resource, { signal: controller.signal, force, onCached: publish });
+      publish(result);
+      await prepareReadingReviewContent(reviewItemId, result.data.id,
+        String(result.data.metadata.artifact_key ?? result.data.metadata.document_revision ?? result.data.core_revision));
+      assertCurrent();
+      return { article: result.data, core: result.data, updatedAt: result.updatedAt };
+    }
     if (createBookmark) {
       let result: CacheReadResult<ReadingCore>;
       try {
@@ -110,6 +126,7 @@ export async function loadReadingContent({
         if (state.restriction) throw state.restriction;
         if (!state.ready || state.localFailure) throw new CacheReadError("unavailable");
         void rememberActiveReading(result.data, scope).catch(() => undefined);
+        void prepareLearningContent(result.data.id, learningContentRevision(result.data)).catch(() => undefined);
         // Refresh commits replacement data for later entries. It cannot move this
         // entry's frozen viewport or promote a stale progress preview to authority.
         void cache.read(resource, { signal, force }).catch(() => undefined);
@@ -197,7 +214,7 @@ export async function loadReadingContent({
     throw new CacheReadError("unavailable");
   } catch (error) {
     if (denial) throw new CacheReadError(denial);
-    if (signal.aborted || cache.getScope() !== scope)
+    if (signal.aborted || cache.getAdmission() !== admission)
       throw new CacheReadError("obsolete");
     throw error instanceof CacheReadError
       ? error
@@ -205,5 +222,6 @@ export async function loadReadingContent({
   } finally {
     navigationIntent?.retire();
     signal.removeEventListener("abort", cancel);
+    unsubscribe();
   }
 }

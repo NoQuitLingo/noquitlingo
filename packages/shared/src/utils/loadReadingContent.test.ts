@@ -371,6 +371,24 @@ describe("imperative Reading content adapter", () => {
     expect(coreRequest).toHaveBeenCalledTimes(3);
     expect(liveRequest).toHaveBeenCalledTimes(3);
   });
+  it.each([200, 403])("rejects a late state response after A to B to A without denying the new admission (%s)", async (status) => {
+    const held = deferred<Response>();
+    liveRequest.mockReturnValueOnce(held.promise);
+    const onCore = vi.fn();
+    const loading = loadReadingContent({ ...options(), onCore });
+    const failure = expect(loading).rejects.toMatchObject({ code: "obsolete" });
+    await vi.waitFor(() => expect(onCore).toHaveBeenCalled());
+    const previous = cache.getScope();
+    cache.setScope("scope-b");
+    cache.setScope(previous);
+    const changes: string[] = [];
+    const unsubscribe = cache.subscribe(change => changes.push(change.kind));
+    held.resolve(status === 200 ? Response.json(state()) : new Response(null, { status }));
+    await failure;
+    expect(changes).not.toContain("denied");
+    expect(cache.getScope()).toBe(previous);
+    unsubscribe();
+  });
   it("does not publish a delayed result after the account scope changes", async () => {
     const body = deferred<Response>();
     coreRequest.mockReturnValueOnce(body.promise);

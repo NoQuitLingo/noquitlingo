@@ -1,5 +1,9 @@
-import type { PdfReaderSession } from "../utils/pdfReaderSession";
+import {
+  isPdfReaderSessionAdmitted,
+  type PdfReaderSession,
+} from "../utils/pdfReaderSession";
 import { createCacheKey, utf8ByteLength } from "./identity";
+import { hasRevisionRetention, validContentRetention } from "./localRetention";
 import { CLIENT_CACHE_LIMITS, CLIENT_CACHE_SCHEMA } from "./policies";
 import { pdfManifestResource, type PdfManifest } from "./resources/pdfManifest";
 import type {
@@ -58,7 +62,9 @@ export function createPdfReaderCacheHost(options: {
   let pending = 0;
   let lastRequestId = 0;
   const current = () =>
-    alive && options.isCurrent() && options.session.displayUntil > now();
+    alive &&
+    options.isCurrent() &&
+    isPdfReaderSessionAdmitted(options.session, now());
   const resourceForLocale = (locale: string) =>
     pdfManifestResource(
       async () => {
@@ -71,10 +77,8 @@ export function createPdfReaderCacheHost(options: {
     if (typeof key !== "string" || key.length > 4096) throw new Error();
     const parts: unknown = JSON.parse(key);
     if (!Array.isArray(parts) || parts.length !== 4) throw new Error();
-    const locale = object(parts[3]).locale;
-    if (typeof locale !== "string" || !/^[a-zA-Z0-9-]{2,32}$/.test(locale))
-      throw new Error();
-    const resource = resourceForLocale(locale);
+    if (Object.keys(object(parts[3])).length) throw new Error();
+    const resource = resourceForLocale("en-US");
     if (createCacheKey(resource) !== key) throw new Error();
     return resource;
   };
@@ -85,12 +89,19 @@ export function createPdfReaderCacheHost(options: {
       entry.schema !== CLIENT_CACHE_SCHEMA ||
       entry.domain !== resource.domain ||
       entry.representation !== resource.representation ||
+      (entry.needsRevalidation !== undefined &&
+        typeof entry.needsRevalidation !== "boolean") ||
       typeof entry.payload !== "string" ||
       entry.payload.length > policy.maxEntryBytes ||
       utf8ByteLength(entry.payload) > policy.maxEntryBytes ||
       !resource.validate(JSON.parse(entry.payload))
     )
       throw new Error();
+    if (entry.retention !== undefined) {
+      const value = JSON.parse(entry.payload) as PdfManifest;
+      if (!validContentRetention(entry.retention) || entry.retention.key !== `visual-manifest/${encodeURIComponent(options.session.sourceId)}/v1` ||
+          entry.retention.revision !== value.metadata.document_revision || entry.retention.etag !== entry.etag) throw new Error();
+    }
   };
   const run = async (request: Record<string, unknown>, deadline: number) => {
     const ensureCurrent = () => {
@@ -172,11 +183,12 @@ export function createPdfReaderCacheHost(options: {
       payload: entry.payload,
       bytes: utf8ByteLength(entry.payload),
       validatedAt: timestamp,
+      ...(entry.needsRevalidation === true ? { needsRevalidation: true } : {}),
       accessedAt: timestamp,
       // A no-store response must still remove a previously retained row.
-      retainUntil:
-        timestamp +
-        Math.min(policy.retainMs, entry.retainUntil - entry.validatedAt),
+      retainUntil: hasRevisionRetention(entry) ? timestamp :
+        timestamp + Math.min(policy.retainMs, entry.retainUntil - entry.validatedAt),
+      ...(entry.retention ? { retention: entry.retention } : {}),
       etag: validator(entry.etag, 2048),
       lastModified: validator(entry.lastModified, 128),
     };
@@ -202,9 +214,9 @@ export function createPdfReaderCacheHost(options: {
           !Number.isSafeInteger(entry.validatedAt) ||
           entry.validatedAt < 0 ||
           entry.validatedAt > timestamp ||
-          timestamp - entry.validatedAt >= policy.displayMs ||
+          (!hasRevisionRetention(entry) && timestamp - entry.validatedAt >= policy.displayMs) ||
           !Number.isSafeInteger(entry.retainUntil) ||
-          entry.retainUntil <= timestamp
+          (!hasRevisionRetention(entry) && entry.retainUntil <= timestamp)
         )
           return null;
         return JSON.parse(entry.payload) as PdfManifest;

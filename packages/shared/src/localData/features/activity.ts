@@ -5,9 +5,16 @@ import { projectedRecord, readRecord } from "../records";
 import type { LocalDataRuntime } from "../runtime";
 import { defineFeatureData } from "../registry";
 
-export const activityData = defineFeatureData({ id: "learning-activity", resources: [
+export const activityData = defineFeatureData({ id: "learning-activity",
+  preparation: { mode: "delegated", owner: "activity-lifecycle", detail: "ContentActivityBuffer, PodcastSessionTracker and Review activity append measured facts; replay shares the runtime journal." },
+  resources: [
   { id: "events", policy: "synced-records", owner: "learning-activity-journal", representation: 1, platforms: ["mobile", "desktop", "browser"] },
-], commands: [{ id: "record", owner: "learning-activity-journal", mode: "local" }] });
+], commands: [
+  { id: "activity.record", owner: "learning-activity-journal", mode: "local" },
+  { id: "podcast.context", owner: "podcast-activity-journal", mode: "local" },
+  { id: "podcast.activity", owner: "podcast-activity-journal", mode: "local" },
+  { id: "review.activity", owner: "review-activity-journal", mode: "local" },
+] });
 export interface SavedActivity {
   request: Omit<ContentActivityRequest, "mode"> & { event_id: string; mode: ContentActivityRequest["mode"] | "podcast_normal" | "podcast_intensive" };
   contributions?: Array<{ date: string; seconds: number }>;

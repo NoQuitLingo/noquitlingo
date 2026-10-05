@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { CacheReadError } from "./errors";
 import { ClientReadCache } from "./clientReadCache";
 import { fetchConditionalCacheJson } from "./conditionalJson";
 import { createCacheKey, createCacheScope, utf8ByteLength } from "./identity";
@@ -83,9 +84,58 @@ describe("authenticated representation retention", () => {
     expect((await storage.commit(entry, 0, CLIENT_CACHE_LIMITS, 1000)).status).toBe("stored");
     const cache = new ClientReadCache(storage, { now: () => 365 * 86400000 });
     cache.setScope(scope);
-    const result = await cache.read(resource, { cacheOnly: true });
-    expect(result).toMatchObject({ data: { revision }, updatedAt: 1000, source: "disk" });
-    expect(fetch).not.toHaveBeenCalled();
-    cache.dispose();
+    try {
+      await cache.refresh(["reading-core"]);
+      const result = await cache.read(resource, { cacheOnly: true });
+      expect(result).toMatchObject({ data: { revision }, updatedAt: 1000, source: "disk" });
+      expect(fetch).not.toHaveBeenCalled();
+      expect((await storage.commit(entry, 0, CLIENT_CACHE_LIMITS, 1000)).status).toBe("obsolete");
+      await cache.invalidate(["reading-core"]);
+      await expect(cache.read(resource, { cacheOnly: true })).rejects.toMatchObject({ code: "unavailable" });
+    } finally { cache.dispose(); }
+  });
+
+  it.each(["not-modified", "modified"] as const)("keeps a fresh refresh stale through offline failure until %s validation commits", async (status) => {
+    const scope = createCacheScope("https://backend.test", "alice");
+    const storage = createMemoryCacheStorage();
+    let now = 1000;
+    const retention = readContentRetention(headers(), { key })!;
+    const fetch = vi.fn<CacheResource<{ revision: string }>["fetch"]>()
+      .mockResolvedValue({ status: "modified", data: { revision }, etag, retention });
+    const resource: CacheResource<{ revision: string }> = {
+      domain: "reading-core", id: source, representation: "refresh-test-v1", fetch,
+      validate: (value): value is { revision: string } => !!value && typeof value === "object" && (value as { revision?: unknown }).revision === revision,
+    };
+    const cache = new ClientReadCache(storage, { now: () => now });
+    cache.setScope(scope);
+    const signal = new AbortController().signal;
+    try {
+      await cache.prefetch(resource, { signal });
+      const original = await storage.read(scope, createCacheKey(resource), now);
+      expect(await cache.read(resource)).toMatchObject({ stale: false, updatedAt: 1000 });
+      now = 2000;
+      await cache.refresh([resource.domain]);
+      expect(await cache.read(resource, { cacheOnly: true })).toMatchObject({ stale: true, updatedAt: 1000, source: "disk" });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      fetch.mockRejectedValue(new CacheReadError("unavailable"));
+      expect(await cache.read(resource)).toMatchObject({ stale: true, refreshFailed: true, updatedAt: 1000 });
+      expect(fetch.mock.calls.at(-1)?.[0].validators).toMatchObject({ etag, retention });
+      expect((await storage.read(scope, createCacheKey(resource), now)).entry).toMatchObject({
+        payload: original.entry!.payload, etag, retention, validatedAt: 1000, retainUntil: 1000, needsRevalidation: true,
+      });
+      expect((await storage.commit(original.entry!, original.generation, CLIENT_CACHE_LIMITS, now)).status).toBe("obsolete");
+      fetch.mockResolvedValue(status === "not-modified"
+        ? { status, etag, retention }
+        : { status, data: { revision }, etag, retention });
+      expect(await cache.prefetch(resource, { signal })).toMatchObject({ stale: false, updatedAt: 2000 });
+      expect((await storage.read(scope, createCacheKey(resource), now)).entry?.needsRevalidation).not.toBe(true);
+      const calls = fetch.mock.calls.length;
+      expect(await cache.read(resource)).toMatchObject({ stale: false, source: "disk", updatedAt: 2000 });
+      expect(fetch).toHaveBeenCalledTimes(calls);
+      await cache.refresh([resource.domain]);
+      fetch.mockRejectedValue(new CacheReadError("forbidden"));
+      await expect(cache.read(resource)).rejects.toMatchObject({ code: "forbidden" });
+      expect((await storage.read(scope, createCacheKey(resource), now)).entry).toBeNull();
+    } finally { cache.dispose(); }
   });
 });

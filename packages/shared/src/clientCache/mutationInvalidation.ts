@@ -30,14 +30,16 @@ type Mutation = Pick<ApiMutation, "method" | "path">;
 type Change = {
   domains: readonly CacheDomain[];
   mode: "refresh" | "invalidate";
+  localMode?: "refresh";
 };
 const refresh = (domains: readonly CacheDomain[]): Change => ({
   domains,
   mode: "refresh",
 });
-const invalidate = (domains: readonly CacheDomain[]): Change => ({
+const invalidate = (domains: readonly CacheDomain[], localMode?: "refresh"): Change => ({
   domains,
   mode: "invalidate",
+  ...(localMode ? { localMode } : {}),
 });
 
 /** Intent belongs to the authoritative operation, never to a guessed property
@@ -82,7 +84,7 @@ function changeForMutation({ method, path }: Mutation): Change | null {
   )
     return refresh(podcast);
   if (method === "DELETE" && /^\/api\/podcast\/feed\/\d+$/.test(path))
-    return invalidate(podcast);
+    return invalidate(podcast, "refresh");
   if (
     /^\/api\/podcast\/(?:playlists(?:\/|$)|episode\/\d+\/favorite$)/.test(path)
   )
@@ -110,7 +112,7 @@ function changeForMutation({ method, path }: Mutation): Change | null {
         path,
       ))
   )
-    return invalidate(library);
+    return invalidate(library, "refresh");
   if (method === "POST" && /^\/api\/content\/ocr\/(?:scan|jobs)$/.test(path))
     return refresh(["ocr-result"]);
   if (/^\/api\/dictionary\/(?:sources|local-imports\/jobs)(?:\/|$)/.test(path))
@@ -133,12 +135,30 @@ export function cacheDomainsForMutation(
   return changeForMutation(event)?.domains ?? [];
 }
 
-/** Install once at the runtime owner so changes invalidate unmounted screens too. */
-export function bindClientCacheMutations(cache: ClientReadCache): () => void {
+/** These successful mutations already publish through the durable feature or
+ * preference owner. Keep the legacy map only for clients without that runtime. */
+function hasLocalRecordOwner({ method, path }: Mutation): boolean {
+  return (method === "PUT" && path === "/api/vocabulary/mastery") ||
+    /^\/api\/settings\/(?:wordbooks|preferences)(?:\/|$)/.test(path) ||
+    path === "/api/content/notes/local-command" ||
+    path === "/api/podcast/local-list-command" ||
+    path === "/api/learning/local/evidence" ||
+    path === "/api/podcast-review/local/evidence";
+}
+
+/** Install once at composition. Metadata edits in the migrated product are
+ * refresh hints, not authority to withdraw revision-bound content. Explicit
+ * denial/account retirement and dictionary removal retain their own boundaries. */
+export function bindClientCacheMutations(
+  cache: ClientReadCache,
+  options: { localRecords?: boolean } = {},
+): () => void {
   return subscribeApiMutations((event) => {
+    if (options.localRecords && hasLocalRecordOwner(event)) return;
     const change = changeForMutation(event);
     if (!change) return;
-    if (change.mode === "invalidate")
+    const mode = options.localRecords ? change.localMode ?? change.mode : change.mode;
+    if (mode === "invalidate")
       void cache.invalidateScope(event.scope, change.domains);
     else void cache.refreshScope(event.scope, change.domains);
   });
