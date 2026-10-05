@@ -20,6 +20,10 @@ import type {
 import { CONTEXT_INSPECTOR_IPC_CHANNELS } from "./contextInspectorIpcChannels";
 import { MAIN_IPC_CHANNELS } from "./mainIpcChannels";
 
+export type DesktopNetworkSettings = {
+  trustedDnsCidrs: string[];
+};
+
 export const IPC_CHANNELS = {
   ...MAIN_IPC_CHANNELS,
   ...CONTEXT_INSPECTOR_IPC_CHANNELS,
@@ -101,6 +105,7 @@ export type DesktopProviderSettingsPatch = Partial<
 >;
 
 export type DesktopSettingsPatch = Record<string, unknown> & {
+  network?: DesktopNetworkSettings;
   desktopRuntimeMode?: DesktopRuntimeMode;
   uiLocalePreference?: UiLocalePreference;
   resolvedUiLocale?: SupportedUiLocale;
@@ -114,6 +119,7 @@ export type DesktopSettingsPatch = Record<string, unknown> & {
 };
 
 export type DesktopSettingsSnapshot = Record<string, unknown> & {
+  network?: DesktopNetworkSettings;
   desktopRuntimeMode: DesktopRuntimeMode;
   uiLocalePreference: UiLocalePreference;
   resolvedUiLocale: SupportedUiLocale;

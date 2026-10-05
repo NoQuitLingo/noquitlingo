@@ -55,11 +55,15 @@ const harness = (globalThis.__audiobookPublisherTransportTest = {
 try {
   const output = join(root, "publisher.mjs");
   await build({
-    entryPoints: [resolve(here, "../src/main/audiobookPublisherTransport.ts")],
+    entryPoints: {
+      publisher: resolve(here, "../src/main/audiobookPublisherTransport.ts"),
+      network: resolve(here, "../src/main/outboundNetworkPolicy.ts"),
+    },
     bundle: true,
     format: "esm",
     platform: "node",
-    outfile: output,
+    outdir: root,
+    outExtension: { ".js": ".mjs" },
     logLevel: "silent",
     plugins: [
       {
@@ -76,7 +80,7 @@ try {
           const h = globalThis.__audiobookPublisherTransportTest;
           h.lookups.push(hostname);
           if (hostname === "127.0.0.1") return [{ address: "127.0.0.1", family: 4 }];
-          return h.answers;
+          return h.answersByHost?.[hostname] ?? h.answers;
         }
       `,
           }));
@@ -111,10 +115,45 @@ try {
   });
   const {
     fetchAudiobookPublisher: fetchPublisher,
-    isPublicAudiobookAddress: isPublic,
     canRelayAudiobookPublisherError: canRelay,
     AudiobookPublisherError,
   } = await import(pathToFileURL(output).href);
+  const {
+    isPublicOutboundAddress: isPublic,
+    normalizeDesktopNetworkSettings: normalizeNetwork,
+  } = await import(pathToFileURL(join(root, "network.mjs")).href);
+  assert.deepEqual(
+    normalizeNetwork({ trustedDnsCidrs: [" 198.18.0.0/16 ", "198.18.0.0/16"] }),
+    { trustedDnsCidrs: ["198.18.0.0/16"] },
+  );
+  assert.deepEqual(
+    normalizeNetwork({ trustedDnsCidrs: ["198.18.0.0/15", "198.19.1.7/32"] }),
+    { trustedDnsCidrs: ["198.18.0.0/15", "198.19.1.7/32"] },
+  );
+  for (const ranges of [
+    null,
+    "198.18.0.0/16",
+    [null],
+    [1],
+    new Array(1),
+    ["0.0.0.0/0"],
+    ["10.0.0.0/8"],
+    ["127.0.0.0/8"],
+    ["169.254.0.0/16"],
+    ["::/0"],
+    ["198.18.0.1/16"],
+    ["198.19.0.0/15"],
+    ["198.18.0.0/14"],
+    ["198.18.0.0/33"],
+    ["198.18.0.0/016"],
+    ["198.18.256.0/24"],
+    ["198.18.0.0/16", "invalid"],
+  ]) {
+    assert.throws(
+      () => normalizeNetwork({ trustedDnsCidrs: ranges }),
+      TypeError,
+    );
+  }
   for (const address of [
     "127.0.0.1",
     "10.0.0.1",
@@ -125,6 +164,8 @@ try {
     "192.0.2.1",
     "198.51.100.1",
     "203.0.113.1",
+    "198.18.1.124",
+    "198.19.0.1",
     "224.0.0.1",
     "::1",
     "fc00::1",
@@ -214,6 +255,100 @@ try {
       false,
     );
   assert.equal(canRelay(new Error("ENOSPC")), false);
+  const network = { trustedDnsCidrs: ["198.18.0.0/16"] };
+  harness.answers = [{ address: "198.18.1.124", family: 4 }];
+  const beforeFake = requests.length;
+  await assert.rejects(
+    fetchPublisher("https://publisher.example.test/audio", signal),
+    (error) => error.kind === "unsafe_url" && !canRelay(error),
+  );
+  for (const value of [
+    "http://198.18.1.124/audio",
+    "http://3323068796/audio",
+    "http://127.0.0.1/audio",
+    "http://localhost/audio",
+    "http://host.internal/audio",
+    "http://host.local./audio",
+    "http://host.lan/audio",
+    "http://singlelabel/audio",
+    "http://[::ffff:198.18.1.124]/audio",
+  ]) {
+    await assert.rejects(
+      fetchPublisher(value, signal, network),
+      (error) => error.kind === "unsafe_url",
+    );
+  }
+  assert.equal(
+    requests.length,
+    beforeFake,
+    "DNS trust never admits unsafe URL literals/names",
+  );
+  const accepted = await fetchPublisher(
+    "https://publisher.example.test/audio",
+    signal,
+    network,
+  );
+  assert.equal(await accepted.text(), "audio-bytes");
+  assert.equal(harness.pins.at(-1).address, "198.18.1.124");
+  assert.equal(harness.pins.at(-1).host, "publisher.example.test");
+  const acceptedRequest = requests.at(-1);
+  assert.equal(acceptedRequest.headers.authorization, undefined);
+  assert.equal(acceptedRequest.headers.cookie, undefined);
+  harness.answers = [{ address: "198.19.0.1", family: 4 }];
+  await assert.rejects(
+    fetchPublisher("https://publisher.example.test/audio", signal, network),
+    (error) => error.kind === "unsafe_url",
+  );
+  harness.answers = [
+    { address: "198.18.1.124", family: 4 },
+    { address: "169.254.169.254", family: 4 },
+  ];
+  await assert.rejects(
+    fetchPublisher("https://publisher.example.test/audio", signal, network),
+    (error) => error.kind === "unsafe_url",
+  );
+  harness.answers = [{ address: "198.18.1.124", family: 4 }];
+  harness.answersByHost = {
+    "cdn.example.test": [{ address: "198.19.1.124", family: 4 }],
+  };
+  const beforeRedirect = requests.length;
+  await assert.rejects(
+    fetchPublisher("http://publisher.example.test/redirect", signal, network),
+    (error) => error.kind === "unsafe_url",
+  );
+  assert.equal(
+    requests.length,
+    beforeRedirect + 1,
+    "every redirect must satisfy the same exact CIDRs",
+  );
+  delete harness.answersByHost;
+  assert.equal(
+    await (
+      await fetchPublisher(
+        "http://publisher.example.test/redirect",
+        signal,
+        network,
+      )
+    ).text(),
+    "audio-bytes",
+  );
+  await assert.rejects(
+    fetchPublisher("https://publisher.example.test/downgrade", signal, network),
+    (error) => error.kind === "unsafe_url",
+  );
+  await assert.rejects(
+    fetchPublisher("http://publisher.example.test/audio", signal, {
+      trustedDnsCidrs: [],
+    }),
+    (error) => error.kind === "unsafe_url",
+  );
+  await assert.rejects(
+    fetchPublisher("http://publisher.example.test/audio", signal, {
+      trustedDnsCidrs: ["0.0.0.0/0"],
+    }),
+    (error) => error.kind === "unsafe_url",
+  );
+  harness.answers = [{ address: "93.184.216.34", family: 4 }];
   const controller = new AbortController();
   streamClosed = Promise.withResolvers();
   const slow = await fetchPublisher(

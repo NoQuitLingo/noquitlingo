@@ -203,6 +203,47 @@ clearing are separate operations.
   storage handle; progress totals may be unknown. Audio bytes never cross IPC
   as base64 or a whole-buffer result.
 
+## Host-Local Network Trust
+
+For a trusted TUN/fake-IP proxy, quit Desktop and edit the `network` field in
+its user-data `desktop-settings.json`, preserving other settings:
+
+```json
+{
+  "network": {
+    "trustedDnsCidrs": ["198.18.0.0/16"]
+  }
+}
+```
+
+This is a machine-local setting, not an account preference or a permission
+supplied by RSS/download capabilities. Desktop currently accepts canonical IPv4
+subnets within the reserved fake-IP pool `198.18.0.0/15` only. Use
+`198.18.0.0/16`, not the proxy's host-bit notation `198.18.0.1/16`.
+Whitespace/duplicates are normalized; malformed or broader ranges are rejected
+on settings writes. Invalid on-disk network settings disable additional DNS
+trust without resetting the rest of the runtime/provider settings.
+
+The default is no additional Desktop DNS trust. Publisher downloads capture the
+policy when the transfer starts, validate every redirect and DNS answer, and
+pin the approved address. The exception never admits a literal fake/private IP
+URL, local hostname, unsafe IPv6 form, or HTTPS downgrade. TLS verification,
+credential isolation and the signed download capability remain unchanged.
+The TUN must actually route the fake IPs; this setting does not configure a proxy.
+Trusting that route delegates the hidden final destination to the proxy.
+
+The same explicit setting is passed to Desktop-owned managed/sidecar backend
+processes as the existing `PODCAST_TRUSTED_DNS_CIDRS`, which already covers
+Podcast and RSS audiobook audio. An explicit empty list withdraws that
+additional trust; an absent setting leaves the backend operator environment
+unchanged. Settings patches restart only owned backends when the network field
+changes; external/remote backends are never configured by Desktop. Account
+switches and ordinary renderer settings patches preserve this field.
+This does not change ordinary browser/native fetch, RSS XML/artwork fetching,
+or provider-endpoint policies. See
+[Environment Configuration](environment-configuration.md) for independently
+administered server settings.
+
 ## Main Process Structure
 
 - `apps/desktop/src/main/index.ts` delegates IPC registration to:
@@ -211,8 +252,10 @@ clearing are separate operations.
   - `ipcFileHandlers.ts`
   - `audiobookDownloadIpc.ts` for capability approval, retained audiobook
     storage, and the range-capable local protocol
-  - `audiobookPublisherTransport.ts` for credential-free, DNS-pinned public
-    publisher requests and redirect validation
+  - `audiobookPublisherTransport.ts` for credential-free, DNS-pinned publisher
+    requests and redirect validation
+  - `outboundNetworkPolicy.ts` for shared host-local public-address/fake-IP DNS
+    admission and strict configuration validation
 - Backend lifecycle orchestration lives in `backendLifecycle.ts`.
 
 ## Security Guardrails
@@ -224,8 +267,8 @@ clearing are separate operations.
 - Audiobook retention is narrower than generic file IPC. Main accepts only
   signed chapter-scoped `download-source` capabilities on the active backend,
   validates sender/frame, owner admission, and the returned source identity,
-  then downloads from the publisher with public DNS validation/pinning at every
-  redirect. No renderer headers, app cookies, or bearer tokens reach publishers.
+  then downloads from the publisher with public-or-explicitly-trusted fake-IP
+  DNS validation/pinning at every redirect. No renderer headers, app cookies, or bearer tokens reach publishers.
   Only a capability-approved relay may be attempted, once, after an eligible
   network/access failure. Storage, cancellation, invalid files, and unsafe URLs
   do not relay. Main uses opaque owner/chapter tokens, rejects path/symlink

@@ -142,7 +142,7 @@ await build({
             import { AudiobookPublisherError, canRelayAudiobookPublisherError } from ${JSON.stringify(resolve(here, "../src/main/audiobookPublisherTransport.ts").replace(/\\/g, "/"))};
             export { AudiobookPublisherError, canRelayAudiobookPublisherError };
             globalThis.__lumoraAudiobookElectronHarness.PublisherError = AudiobookPublisherError;
-            export const fetchAudiobookPublisher = (url, signal) => globalThis.__lumoraAudiobookElectronHarness.publisherFetch(url, { signal });
+            export const fetchAudiobookPublisher = (url, signal, network) => globalThis.__lumoraAudiobookElectronHarness.publisherFetch(url, { signal, network });
           `,
             loader: "js",
             resolveDir: here,
@@ -257,6 +257,7 @@ function createHarness(
     sourceOverride = {},
     relayEnabled = false,
     relayFetch = fetchImplementation,
+    network,
   } = {},
 ) {
   runtime.resetAudiobookDownloadRuntimeForTests();
@@ -299,6 +300,7 @@ function createHarness(
     logDesktop: () => undefined,
   });
   runtime.registerAudiobookDownloadIpcHandlers({
+    getNetworkSettings: () => network,
     assertTrustedIpcSender: () => undefined,
     getRootPath: () => root,
     ipcMain,
@@ -344,8 +346,13 @@ try {
       headers: { Authorization: "must-not-leak" },
       expectedLength: 1,
       mediaRevision: "0".repeat(64),
+      network: { trustedDnsCidrs: ["0.0.0.0/0"] },
     };
-    const harness = createHarness(root, async () => responseFor(bytes));
+    const network = { trustedDnsCidrs: ["198.18.0.0/16"] };
+    const harness = createHarness(root, async () => responseFor(bytes), {
+      network,
+      sourceOverride: { network: { trustedDnsCidrs: ["0.0.0.0/0"] } },
+    });
     assert.equal(
       await harness.invoke(CHANNELS.admit, { ownerScope: OWNER_SCOPE }),
       true,
@@ -361,6 +368,11 @@ try {
     assert.equal(harness.calls[0].init.redirect, "error");
     assert.equal(harness.calls[1].url, "https://publisher.test/track-a.mp3");
     assert.equal(harness.calls[1].init.headers, undefined);
+    assert.deepEqual(
+      harness.calls[1].init.network,
+      network,
+      "trust comes only from local main-process settings, never IPC or publisher data",
+    );
     assert.equal(await harness.invoke(CHANNELS.exists, request), true);
     assert(
       harness.progress.length > 0,

@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -20,6 +26,46 @@ try {
   assert.equal(fresh.backendBaseUrl, "");
   assert.equal(fresh.cloudSyncEnabled, false);
   assert.equal(fresh.localMergeRequired, false);
+  assert.equal(
+    fresh.network,
+    undefined,
+    "old settings do not override operator backend environment",
+  );
+  const trustedNetwork = { trustedDnsCidrs: ["198.18.0.0/16"] };
+  assert.deepEqual(
+    normalizeDesktopSettingsSnapshot({ network: trustedNetwork }).network,
+    trustedNetwork,
+  );
+  for (const network of [
+    null,
+    {},
+    [],
+    { trustedDnsCidrs: ["198.18.0.1/16"] },
+  ]) {
+    assert.throws(
+      () => normalizeDesktopSettingsSnapshot({ network }),
+      TypeError,
+    );
+  }
+  writeFileSync(
+    settingsPath,
+    JSON.stringify({
+      desktopRuntimeMode: "self-hosted",
+      backendBaseUrl: "https://own.example.test",
+      extraSetting: "preserved",
+      network: { trustedDnsCidrs: ["bad"] },
+    }),
+  );
+  const invalidNetworkLogs = [];
+  const failClosed = readDesktopSettingsSnapshotFromPath(
+    settingsPath,
+    (message) => invalidNetworkLogs.push(message),
+  );
+  assert.deepEqual(failClosed.network, { trustedDnsCidrs: [] });
+  assert.equal(failClosed.desktopRuntimeMode, "self-hosted");
+  assert.equal(failClosed.backendBaseUrl, "https://own.example.test");
+  assert.equal(failClosed.extraSetting, "preserved");
+  assert.equal(invalidNetworkLogs.length, 1);
 
   const invalid = normalizeDesktopSettingsSnapshot({
     desktopRuntimeMode: "invalid",
@@ -77,6 +123,7 @@ try {
       },
     },
     extraSetting: "kept",
+    network: trustedNetwork,
   });
 
   const commitObservations = [];
@@ -104,6 +151,7 @@ try {
     "C:\\Users\\Ada\\Dictionaries\\runtime-artifacts",
   );
   assert.equal(runtimePatch.extraSetting, "kept");
+  assert.deepEqual(runtimePatch.network, trustedNetwork);
   assert.equal(runtimePatch.providerSettings.ai.provider, "ollama");
   assert.equal(runtimePatch.providerSettings.voice.provider, "azure");
 
@@ -164,6 +212,13 @@ try {
   );
 
   const beforeFailedWrite = readFileSync(settingsPath, "utf8");
+  await assert.rejects(
+    settingsStore.patchSettingsSnapshot({
+      network: { trustedDnsCidrs: ["0.0.0.0/0"] },
+    }),
+    TypeError,
+  );
+  assert.equal(readFileSync(settingsPath, "utf8"), beforeFailedWrite);
   const circularValue = {};
   circularValue.self = circularValue;
   await assert.rejects(
@@ -211,6 +266,16 @@ try {
   release();
   await settingsStore.patchSettingsSnapshot({ writesResumed: true });
   assert.equal(settingsStore.readSettingsSnapshot().writesResumed, true);
+  assert.deepEqual(
+    settingsStore.readSettingsSnapshot().network,
+    trustedNetwork,
+  );
+  await settingsStore.patchSettingsSnapshot({
+    network: { trustedDnsCidrs: [] },
+  });
+  assert.deepEqual(settingsStore.readSettingsSnapshot().network, {
+    trustedDnsCidrs: [],
+  });
 } finally {
   rmSync(tempRoot, { recursive: true, force: true });
 }

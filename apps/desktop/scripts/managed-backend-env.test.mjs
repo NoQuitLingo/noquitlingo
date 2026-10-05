@@ -22,6 +22,34 @@ for (const keyParts of [
   assert.equal(env[keyParts.join("_")], undefined);
 }
 
+const inheritedNetworkEnv = { PODCAST_TRUSTED_DNS_CIDRS: '["198.19.0.0/16"]' };
+assert.equal(
+  buildManagedBackendContentEnv(inheritedNetworkEnv, "")
+    .PODCAST_TRUSTED_DNS_CIDRS,
+  inheritedNetworkEnv.PODCAST_TRUSTED_DNS_CIDRS,
+);
+const networkEnv = buildManagedBackendContentEnv(inheritedNetworkEnv, "", "", {
+  network: { trustedDnsCidrs: ["198.18.0.0/16"] },
+});
+assert.equal(networkEnv.PODCAST_TRUSTED_DNS_CIDRS, '["198.18.0.0/16"]');
+assert.equal(
+  inheritedNetworkEnv.PODCAST_TRUSTED_DNS_CIDRS,
+  '["198.19.0.0/16"]',
+);
+assert.equal(
+  buildManagedBackendContentEnv(inheritedNetworkEnv, "", "", {
+    network: { trustedDnsCidrs: [] },
+  }).PODCAST_TRUSTED_DNS_CIDRS,
+  "[]",
+);
+assert.throws(
+  () =>
+    buildManagedBackendContentEnv({}, "", "", {
+      network: { trustedDnsCidrs: ["198.18.0.1/16"] },
+    }),
+  TypeError,
+);
+
 const emptyEnv = buildManagedBackendContentEnv(
   { CONTENT_ROOT: "from-parent" },
   " ",

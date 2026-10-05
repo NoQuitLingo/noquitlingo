@@ -3,6 +3,11 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { Readable } from "node:stream";
+import {
+  createOutboundDnsPolicy,
+  isPublicOutboundAddress,
+  type DesktopNetworkSettings,
+} from "./outboundNetworkPolicy";
 
 /** Transport failures may relay; URL-policy and completed-file failures may not. */
 export class AudiobookPublisherError extends Error {
@@ -12,41 +17,6 @@ export class AudiobookPublisherError extends Error {
   ) {
     super("Audiobook publisher transfer failed");
   }
-}
-
-export function isPublicAudiobookAddress(address: string): boolean {
-  const family = isIP(address);
-  if (family === 4) {
-    const [a, b, c] = address.split(".").map(Number);
-    return !(
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      a >= 224 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && (b === 168 || b === 0)) ||
-      (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
-      (a === 203 && b === 0 && c === 113)
-    );
-  }
-  if (family !== 6) return false;
-  // Positive global-unicast policy also excludes mapped IPv4, NAT64, ULA,
-  // link-local and multicast. Block special-use and legacy transition ranges.
-  const canonical = new URL(`http://[${address}]/`).hostname.slice(1, -1);
-  const [first, second = "0"] = canonical.split(":");
-  const prefix = Number.parseInt(first, 16);
-  return (
-    prefix >= 0x2000 &&
-    prefix <= 0x3fff &&
-    prefix !== 0x2002 &&
-    prefix !== 0x3fff &&
-    !(
-      prefix === 0x2001 &&
-      (Number.parseInt(second || "0", 16) < 0x200 || second === "db8")
-    )
-  );
 }
 
 function publisherUrl(value: string, base?: URL): URL {
@@ -62,6 +32,17 @@ function publisherUrl(value: string, base?: URL): URL {
     url.password
   )
     throw new AudiobookPublisherError("unsafe_url");
+  const hostname = url.hostname
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.$/, "")
+    .toLowerCase();
+  if (
+    /(^|\.)(localhost|localdomain|local|internal|lan)$/.test(hostname) ||
+    (isIP(hostname)
+      ? !isPublicOutboundAddress(hostname)
+      : !hostname.includes("."))
+  )
+    throw new AudiobookPublisherError("unsafe_url");
   url.hash = "";
   return url;
 }
@@ -70,7 +51,14 @@ function publisherUrl(value: string, base?: URL): URL {
 export async function fetchAudiobookPublisher(
   value: string,
   signal: AbortSignal,
+  network?: DesktopNetworkSettings,
 ): Promise<Response> {
+  let policy;
+  try {
+    policy = createOutboundDnsPolicy(network);
+  } catch {
+    throw new AudiobookPublisherError("unsafe_url");
+  }
   let url = publisherUrl(value);
   for (let redirect = 0; redirect <= 5; redirect += 1) {
     signal.throwIfAborted();
@@ -85,7 +73,7 @@ export async function fetchAudiobookPublisher(
     signal.throwIfAborted();
     if (
       !addresses.length ||
-      addresses.some(({ address }) => !isPublicAudiobookAddress(address))
+      addresses.some(({ address }) => !policy.allowsResolvedAddress(address))
     )
       throw new AudiobookPublisherError("unsafe_url");
     const selected = addresses[0];

@@ -341,6 +341,7 @@ function getManagedBackendEnv(): NodeJS.ProcessEnv {
       desktopRuntimeMode: snapshot.desktopRuntimeMode,
       localDatabasePath: localBackendDatabasePath,
       providerSettings: snapshot.providerSettings,
+      network: snapshot.network,
     },
   );
   if (snapshot.desktopRuntimeMode === "local-only") {
@@ -1029,7 +1030,10 @@ async function applyManagedBackendSettingsChange(
       ? nextSettings.desktopRuntimeMode
       : "";
   const backendEnvironmentChanged =
-    previousDir !== nextDir || previousRuntimeMode !== nextRuntimeMode;
+    previousDir !== nextDir ||
+    previousRuntimeMode !== nextRuntimeMode ||
+    JSON.stringify(previousSettings?.network) !==
+      JSON.stringify(nextSettings.network);
   const dictionaryEnvironmentChanged =
     previousDictionaryArtifactDir !== nextDictionaryArtifactDir ||
     previousRuntimeMode !== nextRuntimeMode;
@@ -2052,6 +2056,7 @@ registerFileSystemIpcHandlers({
   logDesktop,
 });
 registerAudiobookDownloadIpcHandlers({
+  getNetworkSettings: () => readDesktopSettingsSnapshot().network,
   assertTrustedIpcSender,
   getRootPath: () =>
     join(app.getPath("userData"), "downloads", "audiobooks-v1"),
