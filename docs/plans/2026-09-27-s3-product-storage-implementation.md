@@ -995,9 +995,10 @@ TEXT binds. These are distinct mechanisms, not one retrospectively green run.
 All **1,379** source hashes and five original/copied receipt hashes matched;
 owned PostgreSQL clients, schemas, container and listener were drained/removed.
 Evidence: `reader-array-postgres-20261004-03`, with failures in preceding scopes.
-Individual raw JSON elements above 64 KiB retain explicit admission refusal;
-other indivisible values and broader reader performance/resource qualification
-remain separate.
+The oversized-array paging fallback refuses individual raw JSON elements above
+64 KiB; this is not a universal schema limit on the ordinary whole-row path.
+Other indivisible values and broader reader performance/resource qualification
+remained separate at this checkpoint; see the residual admission decision below.
 
 The complete Windows gate at **197c10b2a** then finished **11,170 passed,
 12 failed, 2,423 skipped, no errors**. The failures were eight aggregate-output
@@ -1028,6 +1029,49 @@ performance cases. This does not substitute for the separate PostgreSQL matrix.
 All 1,379 source hashes and 2,283 original/copied evidence hashes matched;
 `reader-array-windows-final-20261004-02/evidence/parent-verified.json` records the
 parent audit. Earlier failed runs and unknown historical causes remain retained.
+
+### Residual reader admission decision — 2026-10-05
+
+The remaining admission assessment distinguishes ordinary accumulated history
+from an arbitrarily large indivisible value. Indexed navigation, demand-only
+alias paths, compact row inventories and lookup membership, streamed mandatory
+outputs and sealed distinct-click pages now address the reproduced aggregate
+failures without increasing the **64 MiB** reader budget or truncating results.
+
+Keep finite admission for a single value or consumed interaction-control row
+that cannot fit. The **64 KiB element ceiling belongs to the oversized click-array
+paging fallback**, not a universal word-length schema limit; a whole row admitted
+by the ordinary path remains governed by that path's measured reservation.
+Required data is never silently dropped to return a partial success. Refusal
+before payload hydration and complete loan/workspace retirement are intentional
+resource boundaries, not support for unlimited JSON strings.
+
+No additional interaction-log parser or SQL maximum shortcut is justified by
+normal repeated study requests: `record_learning_command` creates a new record
+for each request, rather than appending events to an old row. Existing row paging
+handles that growth. Current handwritten Web/Mobile/shared API callers do not
+produce `interaction_events`; arbitrary direct API submissions still require
+finite admission. A generic incremental JSON reducer or compact stage-only SQL
+shortcut would need independent malformed-value, duplicate-key, ordering and
+numeric-type parity. Neither is introduced merely to accept an unbounded
+single submission. Revisit this decision if a concrete supported workflow
+reproduces an indivisible-value failure, rather than raising limits or refusing
+ordinary aggregate history.
+
+The unchanged-source focused gate at **e12728a69** passed **71 tests**, with
+**75 classified skips** (73 unconfigured PostgreSQL cases and two SQLite skips
+of asyncpg-only checks), no failures/errors. It covers giant-value refusal without
+truncation, projected controls, distinct-array growth, same-size/ABA/eligibility
+changes, cancellation and pre-driver accounting. All **1,379** source hashes
+matched. The preceding actual PostgreSQL matrix and complete Windows gate remain
+separate evidence; this run does not repeat them. Private receipt:
+`final-euu8hdja` under the owned native qualification directory.
+
+This completes the residual admission assessment for **#81**, not unlimited
+individual-value/event-list support or a database-native/whole-process memory
+claim. Actual server-to-provider read-ahead, resource and OCR qualification
+remain **#69**; earlier checkpoint statements of remaining admission work are
+superseded only to this stated extent.
 
 ### Real small-asset client acceptance — 2026-10-04
 
