@@ -1481,6 +1481,46 @@ This completes the finite **#69** server-resource/actual-OCR qualification. The
 thin Web/Android UI-navigation-to-provider join and native delivery-policy cases
 remain explicit **#73** client acceptance, not evidence supplied by the HTTP trace.
 
+### Actual Web navigation-to-provider qualification — 2026-10-05
+
+A real Chromium UI joined the existing server trace: ordinary login, actual TOC
+selection **0 → 1 → 2 → 0 → 6 → 7**, Back to the article list, then direct reopen
+of chapter 7. The fixture had twelve chapters, imported through the real App into
+COS. No route interception, auth seeding or client-supplied test navigation hints
+were used. All **seven core and seven personal-state GETs** returned 200; all
+seven cores matched the independent whole-canonical `include_sentences=false`
+projection.
+
+Only consecutive foreground moves supplied the correct previous source/revision.
+Cold open, backward movement, jump and reopen supplied neither hint. Each action
+had one core demand and an explicitly measured **1.7-second negative-observation
+window after readiness**, without further chapter demand. Observed learning
+mutations referenced only visited units. This finite window is not a claim that
+no later unrelated application task can run.
+
+Across core and personal-state delivery, **27 provider GETs transferred 36,129
+bytes**. Exactly two multichapter batches covered **1–3 and 7–9**; the containing
+hit for chapter 2 did not advance the batch. Cold/back/jump/reopen reads had no
+multichapter expansion, and every stream reached exact-length EOF and closed.
+Personal-state reads can duplicate exact streams: this is not the HTTP-only
+six-GET benchmark. Concurrent short core/state SQL phases also mean aggregate
+pool samples are not proof of one request holding a connection across provider
+I/O; the separate session-boundary evidence remains authoritative.
+
+Browser, App, engine, streams and charges drained, the listener/process closed,
+and all **four exact owned COS objects** were deleted. The parent verified
+**2,902 unchanged source/build hashes**. There were no observed page, reading
+request, observer or cleanup errors. Authority:
+`reader-ui-s3-20261005-04/parent-verified.json`.
+
+Three earlier harness failures remain preserved: a chapter-1 prefix also matched
+10/11; exact button-name matching missed appended progress text; and an exit
+assertion wrongly expected a URL change although Reading renders its article list
+within the same route. The last failed run also recorded a browser-close deadline.
+The passing helper uses the actual title span and list-state contract, with no
+product changes. This closes the **Web** navigation join only; Android navigation,
+native transport and the finite recovery-policy cases remain **#73**.
+
 ### Finite intake qualification reconciliation — 2026-10-05
 
 The remaining **#68** intake cases were Android image-page EPUB and genuinely
