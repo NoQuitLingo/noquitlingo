@@ -25,6 +25,8 @@ class _FakeDb:
         )
         self.flush_calls = 0
         self.commit_calls = 0
+        self.rollback_calls = 0
+        self.events = []
 
     async def execute(self, _stmt):
         return SimpleNamespace(
@@ -37,6 +39,35 @@ class _FakeDb:
 
     async def commit(self):
         self.commit_calls += 1
+        self.events.append("commit")
+
+    async def rollback(self):
+        self.rollback_calls += 1
+        self.events.append("rollback")
+
+
+@pytest.fixture
+def activity_db(monkeypatch):
+    db = _FakeDb()
+
+    async def _local_mutation(actual_db, **kwargs):
+        assert actual_db is db
+        assert kwargs["commit"] is False
+        assert kwargs["user_id"] == "u1"
+        assert kwargs["mutation_class"] == "append_only_event"
+        assert kwargs["domain"] == "content"
+        assert kwargs["entity_type"] == "content_activity"
+        db.events.append("local_mutation")
+
+    async def _invalidate(user_id):
+        assert user_id == "u1"
+        db.events.append("invalidate")
+
+    monkeypatch.setattr(
+        router, "record_desktop_local_mutation_if_enabled", _local_mutation
+    )
+    monkeypatch.setattr(router, "invalidate_statistics", _invalidate)
+    return db
 
 
 async def _noop_progress_cursor(*_args, **_kwargs):
@@ -283,10 +314,12 @@ async def test_put_pdf_progress_requires_and_validates_document_revision(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_post_content_activity_records_delta(monkeypatch):
+async def test_post_content_activity_records_delta(monkeypatch, activity_db):
     calls = []
 
     async def _record(_db, **kwargs):
+        assert _db is activity_db
+        activity_db.events.append("record")
         calls.append(kwargs)
         return SimpleNamespace(active_seconds=30)
 
@@ -305,12 +338,16 @@ async def test_post_content_activity_records_delta(monkeypatch):
             active_seconds_delta=30,
         ),
         user_id="u1",
-        db=cast(Any, object()),
+        db=cast(Any, activity_db),
     )
 
     assert payload == {"status": "ok"}
+    assert activity_db.events == ["record", "local_mutation", "commit", "invalidate"]
+    assert activity_db.commit_calls == 1
+    assert activity_db.rollback_calls == 0
     assert calls == [
         {
+            "commit": False,
             "user_id": "u1",
             "source_type": "epub",
             "source_id": "epub:stable:2",
@@ -322,10 +359,14 @@ async def test_post_content_activity_records_delta(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_post_comic_activity_forwards_page_source_contract(monkeypatch):
+async def test_post_comic_activity_forwards_page_source_contract(
+    monkeypatch, activity_db
+):
     calls = []
 
     async def _record(_db, **kwargs):
+        assert _db is activity_db
+        activity_db.events.append("record")
         calls.append(kwargs)
         return SimpleNamespace(active_seconds=30)
 
@@ -344,12 +385,16 @@ async def test_post_comic_activity_forwards_page_source_contract(monkeypatch):
             active_seconds_delta=30,
         ),
         user_id="u1",
-        db=cast(Any, object()),
+        db=cast(Any, activity_db),
     )
 
     assert payload == {"status": "ok"}
+    assert activity_db.events == ["record", "local_mutation", "commit", "invalidate"]
+    assert activity_db.commit_calls == 1
+    assert activity_db.rollback_calls == 0
     assert calls == [
         {
+            "commit": False,
             "user_id": "u1",
             "source_type": "comic",
             "source_id": "comic:comic-id:0",
@@ -361,10 +406,14 @@ async def test_post_comic_activity_forwards_page_source_contract(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_post_youtube_activity_forwards_fixed_activity_identity(monkeypatch):
+async def test_post_youtube_activity_forwards_fixed_activity_identity(
+    monkeypatch, activity_db
+):
     calls = []
 
     async def _record(_db, **kwargs):
+        assert _db is activity_db
+        activity_db.events.append("record")
         calls.append(kwargs)
         return SimpleNamespace(**kwargs)
 
@@ -383,12 +432,16 @@ async def test_post_youtube_activity_forwards_fixed_activity_identity(monkeypatc
             active_seconds_delta=60,
         ),
         user_id="u1",
-        db=cast(Any, object()),
+        db=cast(Any, activity_db),
     )
 
     assert payload == {"status": "ok"}
+    assert activity_db.events == ["record", "local_mutation", "commit", "invalidate"]
+    assert activity_db.commit_calls == 1
+    assert activity_db.rollback_calls == 0
     assert calls == [
         {
+            "commit": False,
             "user_id": "u1",
             "source_type": "youtube",
             "source_id": "youtube",

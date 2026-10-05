@@ -841,14 +841,20 @@ async def test_metadata_controls_are_bounded_unambiguous_and_private_even_on_err
         assert response.status_code == 422, response.text
         private_image(response)
         assert "private/path" not in response.text
+    accepted = await rt.client.head(url, headers={**headers, ACCEPT: "v3"})
+    assert accepted.status_code == 200 and not accepted.content
+    private_image(accepted)
     for key, value in (
-        (ACCEPT, "v3"),
+        (ACCEPT, "v1"),
+        (ACCEPT, "v2"),
+        (ACCEPT, ""),
+        (ACCEPT, "unknown"),
         ("Range", "x" * 1025),
         ("If-None-Match", "x" * 8193),
         ("If-Range", "x" * 8193),
     ):
         response = await rt.client.get(url, headers={**headers, key: value})
-        assert response.status_code == 422
+        assert response.status_code == 422, (key, value, response.status_code)
         private_image(response)
     for key, value in (
         (ACCEPT, "v3"),

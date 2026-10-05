@@ -2,6 +2,7 @@ import asyncio
 import copy
 import json
 from unittest.mock import AsyncMock
+from urllib.parse import quote
 
 import pytest
 from fastapi import FastAPI, HTTPException, Response
@@ -102,10 +103,22 @@ async def test_plain_text_core_conditional_requests_recheck_authority_and_state_
         assert response.status_code == 200, response.text
         core = response.json()
         etag = response.headers["etag"]
-        assert response.headers["cache-control"] == "private, no-cache"
+        retention_headers = {
+            "cache-control": "private, max-age=0",
+            "x-lumora-local-retention": "v1",
+            "x-lumora-content-key": (
+                f"chapter-core/{quote(source_id, safe='')}/core-sentences"
+            ),
+            "x-lumora-content-revision": core["core_revision"],
+        }
+        for header, value in retention_headers.items():
+            assert response.headers[header] == value
         assert set(response.headers["vary"].split(", ")) == {
             "Authorization",
+            "X-Lumora-Local-Profile-ID",
+            "X-Lumora-Delivery-Capability",
             "Accept-Encoding",
+            "X-Lumora-Accept-Delivery",
         }
         assert response.headers["content-encoding"] == "gzip"
         assert etag.startswith('W/"')
@@ -116,6 +129,8 @@ async def test_plain_text_core_conditional_requests_recheck_authority_and_state_
         )
         assert identity.headers.get("content-encoding") is None
         assert identity.json() == core and identity.headers["etag"] == etag
+        for header, value in retention_headers.items():
+            assert identity.headers[header] == value
         assert "resume_anchor" not in core["metadata"]
         assert "study_highlights" not in core
 
@@ -126,6 +141,8 @@ async def test_plain_text_core_conditional_requests_recheck_authority_and_state_
                 headers={"If-None-Match": validator},
             )
             assert unchanged.status_code == 304 and not unchanged.content
+            for header, value in retention_headers.items():
+                assert unchanged.headers[header] == value
         compact = await client.get(
             path,
             params={"source_id": source_id, "include_sentences": "false"},
@@ -134,6 +151,12 @@ async def test_plain_text_core_conditional_requests_recheck_authority_and_state_
         assert compact.status_code == 200
         assert compact.json()["core_revision"] == core["core_revision"]
         assert "sentences" not in compact.json()
+        for header, value in retention_headers.items():
+            assert compact.headers[header] == (
+                f"chapter-core/{quote(source_id, safe='')}/core"
+                if header == "x-lumora-content-key"
+                else value
+            )
 
         db_session.add(
             ContentProgress(
@@ -150,6 +173,7 @@ async def test_plain_text_core_conditional_requests_recheck_authority_and_state_
         )
         assert state.status_code == 200, state.text
         assert state.headers["cache-control"] == "no-store"
+        assert not any(header.startswith("x-lumora-") for header in state.headers)
         assert state.json()["core_revision"] == core["core_revision"]
         assert state.json()["metadata"]["resume_anchor"] == {
             "kind": "sentence",
@@ -162,6 +186,7 @@ async def test_plain_text_core_conditional_requests_recheck_authority_and_state_
             path, params={"source_id": source_id}, headers={"If-None-Match": etag}
         )
         assert denied.status_code == 404
+        assert not any(header.startswith("x-lumora-") for header in denied.headers)
         denied_state = await client.get(
             "/api/content/reading/state", params={"source_id": source_id}
         )

@@ -3,6 +3,7 @@
 
 import hashlib
 from io import BytesIO
+from urllib.parse import urlencode
 
 from httpx import ASGITransport, AsyncClient
 from PIL import Image
@@ -46,11 +47,12 @@ async def test_prepared_shelf_covers_are_receipt_only_and_always_authorized(
     async with sessions() as db:
         item = await db.get(SourceItem, ready.source_item_id)
         shelf = build_shelf_cover_resource(item, include_cover=True)
+        version_query = urlencode({"v": shelf.version})
         assert shelf.thumbnail_url == (
-            f"/api/content/delivery/cover/{item.id}/cover-thumb?v={shelf.version}"
+            f"/api/content/delivery/cover/{item.id}/cover-thumb?{version_query}"
         )
         assert shelf.image_url == (
-            f"/api/content/delivery/cover/{item.id}/cover-large?v={shelf.version}"
+            f"/api/content/delivery/cover/{item.id}/cover-large?{version_query}"
         )
         snapshots = {
             key: await resolve_content_resource(

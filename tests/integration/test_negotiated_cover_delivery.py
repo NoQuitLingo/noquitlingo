@@ -522,9 +522,19 @@ async def test_validation_auth_unknown_items_and_unavailable_owner_all_vary_with
         )
         assert response.status_code == 422
         private_cover(response)
+    revision_only = await rt.client.head(
+        cover_url(book, revision=book.revision), headers=headers
+    )
+    assert revision_only.status_code == 200 and not revision_only.content
+    private_cover(revision_only)
+    assert revision_only.headers["x-lumora-content-revision"] == book.revision
+    stale = await rt.client.head(
+        cover_url(book, revision="sha256:" + "f" * 64), headers=headers
+    )
+    assert stale.status_code == 409
+    private_cover(stale)
     for url, extra in (
         (cover_url(book, "document"), {}),
-        (cover_url(book, revision=book.revision), {}),
         (cover_url(book, validator="a" * 64), {}),
         (cover_url(book, revision="/private", validator="a" * 64), {}),
         (cover_url(book, revision=book.revision, validator="bad"), {}),
@@ -536,7 +546,7 @@ async def test_validation_auth_unknown_items_and_unavailable_owner_all_vary_with
         (cover_url(book), {ACCEPT: ""}),
     ):
         response = await rt.client.get(url, headers={**headers, **extra})
-        assert response.status_code == 422, response.text
+        assert response.status_code == 422, (url, extra, response.status_code)
         private_cover(response)
         assert "private" not in response.text and "unknown-input" not in response.text
     repeated = await rt.client.get(

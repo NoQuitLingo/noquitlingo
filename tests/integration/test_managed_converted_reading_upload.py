@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from zipfile import ZipFile
+from urllib.parse import quote
 
 from httpx import ASGITransport, AsyncClient
 import pytest
@@ -28,6 +29,7 @@ from tests.integration.test_library_entries import library_database  # noqa: F40
 from tests.integration.test_managed_pdf_routes import product_app
 from tests.integration.test_managed_reading_upload import reading_upload  # noqa: F401
 from tests.test_epub_import_builder import image_book
+from tests.helpers.local_retention import assert_not_retained, assert_retained
 
 pytestmark = pytest.mark.integration
 
@@ -195,7 +197,11 @@ async def test_real_converted_intake_preserves_exact_render_and_private_reads(
                 "/api/content/reading/core", params={"source_id": source_id}
             )
             assert core.status_code == 200, core.text
-            assert core.headers["cache-control"] == "private, no-store"
+            assert_retained(
+                core,
+                key=f"chapter-core/{quote(source_id, safe='')}/core-sentences",
+                revision=resources["canonical"].revision,
+            )
             texts.append(core.json()["full_text"])
         assert sum("This is the first useful sentence." in text for text in texts) == 3
         # Cores use only the bounded resource directory and canonical members,
@@ -215,6 +221,7 @@ async def test_real_converted_intake_preserves_exact_render_and_private_reads(
             headers={"x-user": "bob"},
         )
         assert foreign.status_code == 404 and len(opened) == before
+        assert_not_retained(foreign)
         puts = len(provider.calls)
         duplicate = await client.post(
             "/api/content/uploads",

@@ -4,6 +4,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -83,6 +84,32 @@ def _install_fake_cli(fake_bin: Path, name: str, source: str) -> None:
         encoding="utf-8",
     )
     shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
+
+
+def _normalize_powershell_diagnostic(diagnostic: str) -> str:
+    # PowerShell 7 decorates and wraps stderr without changing the diagnostic.
+    plain = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", diagnostic)
+    plain = re.sub(r"(?m)^\s*(?:\d+\s*)?\|\s*", "", plain)
+    return " ".join(plain.split())
+
+
+@pytest.mark.parametrize(
+    "diagnostic",
+    [
+        "PostgreSQL major upgrades are not supported.",
+        "     | PostgreSQL major upgrades\n     | are not supported.\n",
+        "\x1b[31;1m     | PostgreSQL major upgrades\x1b[0m\n"
+        "\x1b[36;1m     | \x1b[31;1mare not supported.\x1b[0m\n",
+    ],
+)
+def test_powershell_diagnostic_normalization_preserves_rejection(diagnostic):
+    assert _normalize_powershell_diagnostic(diagnostic) == (
+        "PostgreSQL major upgrades are not supported."
+    )
+    assert (
+        _normalize_powershell_diagnostic(diagnostic.replace("major", "minor"))
+        == "PostgreSQL minor upgrades are not supported."
+    )
 
 
 def _current_alembic_revision_pair() -> tuple[str, str]:
@@ -431,7 +458,8 @@ def test_self_host_builder_rejects_pg16_previous_manifest(tmp_path: Path) -> Non
     )
 
     assert result.returncode != 0
-    assert "PostgreSQL major upgrades are not supported" in result.stderr
+    diagnostic = _normalize_powershell_diagnostic(result.stderr)
+    assert "PostgreSQL major upgrades are not supported." in diagnostic
     docker_log = Path(environment["FAKE_DOCKER_LOG"])
     assert not docker_log.exists() or "buildx" not in docker_log.read_text(
         encoding="utf-8"

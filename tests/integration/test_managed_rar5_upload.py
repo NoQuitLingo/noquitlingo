@@ -2,6 +2,7 @@
 """Stored RAR5 intake qualifies existing RAR/CBR aliases, not a new format."""
 
 import hashlib
+from urllib.parse import quote
 
 import pytest
 from sqlalchemy import select
@@ -23,6 +24,7 @@ from tests.integration.test_managed_comic_upload import (
     receive,
 )
 from tests.test_comic_import import image_bytes
+from tests.helpers.local_retention import assert_not_retained, assert_retained
 
 pytestmark = pytest.mark.integration
 
@@ -142,7 +144,16 @@ async def test_rar5_upload_prepares_private_pages_without_source_reads(
         assert response.status_code == 200, response.text
         assert response.content == original
         assert response.headers["content-type"] == "image/png"
-        assert response.headers["cache-control"] == "private, no-store"
+        digest = hashlib.sha256(original).hexdigest()
+        assert_retained(
+            response,
+            key=(
+                f"page-image/{quote(source_id, safe='')}/"
+                f"{quote(page['asset_path'], safe='')}/{query['document_revision']}"
+            ),
+            revision=digest,
+            etag=f'"{digest}"',
+        )
     assert {hashlib.sha256(image).hexdigest() for image in expected} <= set(opened)
 
     before_denial = len(opened)
@@ -151,11 +162,13 @@ async def test_rar5_upload_prepares_private_pages_without_source_reads(
             endpoint, params={**query, "path": "pages/0"}, headers={"x-user": "bob"}
         )
         assert foreign.status_code == 404, foreign.text
+        assert_not_retained(foreign)
     await remove_imported_library_entry(
         audio.sessions, user_id="alice", kind="comic", item_id=ready["item_id"]
     )
     for endpoint in ("/api/content/bundle", "/api/content/asset"):
         removed = await client.get(endpoint, params={**query, "path": "pages/0"})
         assert removed.status_code == 404, removed.text
+        assert_not_retained(removed)
     assert len(opened) == before_denial
     assert not audio.files._readers and audio.files.read_cache._users == 0

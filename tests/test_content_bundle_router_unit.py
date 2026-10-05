@@ -1115,8 +1115,21 @@ async def test_get_content_asset_uses_revision_addressed_pdf_page_cache(
         db=db_session,
     )
 
-    assert response.headers["cache-control"] == "private, max-age=31536000, immutable"
-    assert response.headers["etag"] == '"' + "a" * 64 + '"'
+    content_revision = hashlib.sha256(b"png").hexdigest()
+    assert response.headers["cache-control"] == "private, max-age=0"
+    assert response.headers["x-lumora-local-retention"] == "v1"
+    assert response.headers["x-lumora-content-key"] == (
+        f"page-image/pdf%3Apdf-item%3A0/pages%2F0/{revision}"
+    )
+    assert response.headers["x-lumora-content-revision"] == content_revision
+    assert response.headers["etag"] == f'"{content_revision}"'
+    assert set(response.headers["vary"].split(", ")) == {
+        "Authorization",
+        "X-Lumora-Local-Profile-ID",
+        "X-Lumora-Delivery-Capability",
+        "Accept-Encoding",
+        "X-Lumora-Accept-Delivery",
+    }
 
 
 @pytest.mark.asyncio

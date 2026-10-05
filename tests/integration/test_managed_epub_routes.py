@@ -4,6 +4,7 @@
 import gzip
 import hashlib
 import json
+from urllib.parse import quote
 
 from httpx import ASGITransport, AsyncClient
 import pytest
@@ -25,6 +26,11 @@ from tests.integration.test_library_entries import library_database  # noqa: F40
 from tests.integration.test_managed_reading_upload import reading_upload, uploaded  # noqa: F401
 from tests.integration.test_managed_pdf_routes import product_app
 from tests.test_epub_import_builder import image_book
+from tests.helpers.local_retention import (
+    assert_ephemeral,
+    assert_not_retained,
+    assert_retained,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -138,7 +144,11 @@ async def test_packed_chapter_and_image_routes_preserve_projection_without_sourc
         assert core.json() == project_reading_core(expected, source_ids[0]).model_dump(
             mode="json", exclude_none=True
         )
-        assert core.headers["cache-control"] == "private, no-store"
+        retention = {
+            "key": f"chapter-core/{quote(source_ids[0], safe='')}/core-sentences",
+            "revision": indexed.artifact_key,
+        }
+        assert_retained(core, **retention)
         assert set(ranges) == {
             (
                 selected.object_sha256,
@@ -163,6 +173,10 @@ async def test_packed_chapter_and_image_routes_preserve_projection_without_sourc
         ):
             warm = await client.get(endpoint, params=query)
             assert warm.status_code == 200, warm.text
+            if endpoint == "/api/content/reading/core":
+                assert_retained(warm, **retention, etag=core.headers["etag"])
+            else:
+                assert_ephemeral(warm)
             if endpoint != "/api/content/reading/state":
                 assert (
                     warm.json()["metadata"]["image_delivery_urls"]
@@ -178,6 +192,7 @@ async def test_packed_chapter_and_image_routes_preserve_projection_without_sourc
             headers={"If-None-Match": core.headers["etag"]},
         )
         assert unchanged.status_code == 304
+        assert_retained(unchanged, **retention, etag=core.headers["etag"])
         image_path = next(
             block.image_path for block in expected_bundle.blocks if block.image_path
         )
@@ -208,6 +223,7 @@ async def test_packed_chapter_and_image_routes_preserve_projection_without_sourc
                 endpoint, params=image_query, headers={"x-user": "bob"}
             )
             assert foreign.status_code == 404, foreign.text
+            assert_not_retained(foreign)
         async with sessions() as db:
             await withdraw_content_entry(db, item_id=item_id, user_id="alice")
             await db.commit()
@@ -224,6 +240,7 @@ async def test_packed_chapter_and_image_routes_preserve_projection_without_sourc
                 headers={"If-None-Match": core.headers["etag"]},
             )
             assert revoked.status_code == 404, revoked.text
+            assert_not_retained(revoked)
         assert len(ranges) == before
     assert not files._readers and files.read_cache._users == 0
     assert files.read_cache.used_bytes == files.read_cache._retained

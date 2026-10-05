@@ -26,6 +26,7 @@ from tests.integration.test_library_entries import library_database as shared_da
 from tests.integration.test_managed_pdf_routes import product_app
 from tests.integration.test_managed_reading_upload import reading_upload, uploaded  # noqa: F401
 from tests.test_epub_import_builder import image_book
+from tests.helpers.local_retention import assert_ephemeral, assert_retained
 
 pytestmark = pytest.mark.integration
 RAM_BYTES = 384 * 1024
@@ -133,7 +134,14 @@ async def test_epub_image_and_original_cover_stream_with_small_ram_and_no_source
             assert response.status_code == 200, response.text[:300]
             assert response.content == image and len(opened) == before + 1
             assert response.headers["content-encoding"] == "identity"
-            assert response.headers["cache-control"] == "private, no-store"
+            if query["path"] == "cover":
+                retention = {"key": f"book-cover/{item_id}/cover", "revision": revision}
+                for retained in (head, unchanged, response):
+                    assert_retained(retained, **retention, etag=head.headers["etag"])
+            else:
+                # The compatibility EPUB image path has not opted into retention.
+                for ephemeral in (head, unchanged, response):
+                    assert_ephemeral(ephemeral)
             assert_released(files)
             foreign = await client.head(
                 "/api/content/asset",
