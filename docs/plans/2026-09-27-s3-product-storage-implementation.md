@@ -1521,6 +1521,43 @@ The passing helper uses the actual title span and list-state contract, with no
 product changes. This closes the **Web** navigation join only; Android navigation,
 native transport and the finite recovery-policy cases remain **#73**.
 
+### Actual Android Fetch transport qualification — 2026-10-05
+
+The existing SDK57 Android development client ran the current product
+`mobileChapterDelivery.edgeRequest` through actual `expo/fetch`, not a mocked
+Fetch implementation. This used production-mode, fully bundled JavaScript,
+React Native **0.86.3**, and an owned HTTP-loopback observer. No application build,
+installation, account seeding or data clearing was needed.
+
+A positive control first proved that the native runtime stored and sent a unique
+dummy cookie, authorization header and referrer. The product transport then
+received deliberately hostile headers and caller options. Both its ordinary
+request and manual-redirect request omitted cookies, authorization, referrer and
+the extra non-allowlisted header, while retaining Accept and the dummy capability.
+Exactly one of each request occurred. The redirect returned **302** and the
+independent target ledger recorded **zero follow-up requests**.
+
+Expo reported **`redirected: true`** on that unfollowed 302. Its Android response
+implementation derives the property from OkHttp's `response.isRedirect`, so a
+strict false-value test was an incorrect oracle. The shared consumer already
+rejects redirect status/flags; it was not relaxed. Keep the native flag and the
+independent no-follow observation distinct.
+
+The exact dummy cookie was expired once and its absence verified. Both original
+developer-launcher preference files were restored byte-for-byte, all owned Metro/
+HTTP processes and listeners closed, and the owned emulator was shut down without
+wiping its data. **1,773 source hashes** remained unchanged. Authority:
+`native-network-probe-20261005-06/parent-verified.json`.
+
+Earlier isolated harness failures remain preserved: Metro readiness, private-root
+lazy-chunk resolution, production-mode chunk location, and the incorrect redirect
+flag assertion. `--no-dev` alone did not remove lazy loading; the final private
+harness used Expo's supported `EXPO_NO_METRO_LAZY=1`, without substituting product
+transport code. This is actual **Android transport** evidence, not a production
+HTTPS, iOS, release-APK or full consumer negotiation/recovery claim. Those policy
+transitions and the Android UI navigation join remain scoped **#73** work;
+production delivery was not changed from S3/server.
+
 ### Finite intake qualification reconciliation — 2026-10-05
 
 The remaining **#68** intake cases were Android image-page EPUB and genuinely
