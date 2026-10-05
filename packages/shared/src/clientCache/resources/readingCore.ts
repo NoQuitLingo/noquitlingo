@@ -384,7 +384,7 @@ export function readingCoreResource(
           signal,
           project,
         });
-      return fetchConditionalCacheJson({
+      return fetchConditionalCacheJson<ReadingCore>({
         signal,
         validators,
         request: initialRequest,

@@ -15,7 +15,11 @@ export {
   type CachedSessionProfile,
 } from "./cachedSession";
 
-import { retainedLocalAccessKey, restoreRetainedLocalAccess, type RetainedLocalAccess } from "./retainedLocalAccess";
+import {
+  retainedLocalAccessKey,
+  restoreRetainedLocalAccess,
+  type RetainedLocalAccess,
+} from "./retainedLocalAccess";
 export type { RetainedLocalAccess } from "./retainedLocalAccess";
 
 const API_BASE = "/api/auth";
@@ -195,19 +199,30 @@ export class AuthService {
   private revokedLocalScopes = new Set<string>();
 
   setRetainedLocalAccessEnabled(enabled: boolean) {
-    if (this.retainedLocalAccessEnabled !== enabled) this.localAdmissionGeneration++;
+    if (this.retainedLocalAccessEnabled !== enabled)
+      this.localAdmissionGeneration++;
     this.retainedLocalAccessEnabled = enabled;
   }
-  getTokenClearReason() { return this.tokenClearReason; }
+  getTokenClearReason() {
+    return this.tokenClearReason;
+  }
   async getRetainedCurrentUser(): Promise<RetainedLocalAccess | null> {
-    const scope = this.sessionScope, guard = this.captureLocalAdmissionGuard();
-    if (!this.retainedLocalAccessEnabled || !scope || this.revokedLocalScopes.has(scope)) return null;
+    const scope = this.sessionScope,
+      guard = this.captureLocalAdmissionGuard();
+    if (
+      !this.retainedLocalAccessEnabled ||
+      !scope ||
+      this.revokedLocalScopes.has(scope)
+    )
+      return null;
     try {
       await this.retainedWrites;
       const raw = await this.storage.getItem(retainedLocalAccessKey(scope));
       if (!guard() || this.revokedLocalScopes.has(scope)) return null;
       return restoreRetainedLocalAccess(raw, scope);
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   }
   private hostTokenRefreshHandler:
     ((rejectedToken: string) => Promise<void>) | null = null;
@@ -309,10 +324,12 @@ export class AuthService {
     if (!scope) return;
     if (scope === this.sessionScope) this.localAdmissionGeneration++;
     this.revokedLocalScopes.add(scope);
-    const removal = this.retainedWrites.catch(() => undefined).then(async () => {
-      await storage.removeItem(retainedLocalAccessKey(scope));
-      await storage.removeItem(cachedSessionKey(scope));
-    });
+    const removal = this.retainedWrites
+      .catch(() => undefined)
+      .then(async () => {
+        await storage.removeItem(retainedLocalAccessKey(scope));
+        await storage.removeItem(cachedSessionKey(scope));
+      });
     this.retainedWrites = removal.catch(() => undefined);
     await removal;
   }
@@ -352,14 +369,21 @@ export class AuthService {
     this.assertRuntime(generation);
     if (this.retainedLocalAccessEnabled) {
       const storage = this.storage;
-      const write = this.retainedWrites.catch(() => undefined).then(async () => {
-        this.assertRuntime(generation);
-        await storage.setItem(retainedLocalAccessKey(scope), JSON.stringify({
-          ...snapshot, subject: user.id, user: { ...snapshot.user, role: "user" },
-        }));
-        this.assertRuntime(generation);
-        this.revokedLocalScopes.delete(scope);
-      });
+      const write = this.retainedWrites
+        .catch(() => undefined)
+        .then(async () => {
+          this.assertRuntime(generation);
+          await storage.setItem(
+            retainedLocalAccessKey(scope),
+            JSON.stringify({
+              ...snapshot,
+              subject: user.id,
+              user: { ...snapshot.user, role: "user" },
+            }),
+          );
+          this.assertRuntime(generation);
+          this.revokedLocalScopes.delete(scope);
+        });
       this.retainedWrites = write.catch(() => undefined);
       await write.catch(() => undefined);
       this.assertRuntime(generation);
@@ -535,10 +559,17 @@ export class AuthService {
     else this.invalidateRuntime();
     const generation = this.runtimeGeneration;
     this.tokenClearReason = reason;
-    if (reason !== "expired" && this.sessionScope) this.revokedLocalScopes.add(this.sessionScope);
+    if (reason !== "expired" && this.sessionScope)
+      this.revokedLocalScopes.add(this.sessionScope);
     this.notifyAccessTokenListeners(null);
     if (reason === "expired") {
-      if (this.sessionScope) await this.storage.removeItem(cachedSessionKey(this.sessionScope)).catch(() => undefined);
+      if (this.sessionScope) {
+        try {
+          await this.storage.removeItem(cachedSessionKey(this.sessionScope));
+        } catch {
+          // Removing online credentials must also work with synchronous storage.
+        }
+      }
     } else await this.forgetCachedSession().catch(() => undefined);
     this.assertRuntime(generation);
     await this.storage.removeItem(ACCESS_TOKEN_KEY);
@@ -895,8 +926,13 @@ export class AuthService {
     // A native PDF host can admit retained local data with no network bearer.
     // Do not send anonymous requests/cookies or turn their 401 into a content
     // withdrawal. Tokenless Local-Only has no renewal handler and stays valid.
-    if (!token && ((hostOwnsToken && this.hostTokenRefreshHandler) ||
-      (!hostOwnsToken && this.retainedLocalAccessEnabled && this.sessionScope))) {
+    if (
+      !token &&
+      ((hostOwnsToken && this.hostTokenRefreshHandler) ||
+        (!hostOwnsToken &&
+          this.retainedLocalAccessEnabled &&
+          this.sessionScope))
+    ) {
       throw new ApiError(503, "Network credentials unavailable");
     }
 

@@ -22,18 +22,25 @@ describe("preferencesApi", () => {
 
     await preferencesApi.getPreferences();
 
-    expect(apiGetMock).toHaveBeenCalledWith("/api/settings/preferences");
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/settings/preferences",
+      undefined,
+    );
   });
 
   it("patches preferences", async () => {
     const payload = { base_revision: 0, changes: { autoPronounce: false } };
-    apiPatchMock.mockResolvedValue({ revision: 1, preferences: payload.changes });
+    apiPatchMock.mockResolvedValue({
+      revision: 1,
+      preferences: payload.changes,
+    });
 
     await preferencesApi.patchPreferences(payload);
 
     expect(apiPatchMock).toHaveBeenCalledWith(
       "/api/settings/preferences",
       payload,
+      undefined,
     );
   });
 });

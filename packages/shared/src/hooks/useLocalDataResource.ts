@@ -1,11 +1,26 @@
-import { useCallback, useEffect, useMemo, useReducer, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useSyncExternalStore,
+} from "react";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import type { LocalReadState, LocalResource } from "../localData/contracts";
+import {
+  LocalDataError,
+  type LocalReadState,
+  type LocalResource,
+} from "../localData/contracts";
 import type { LocalDataRuntime } from "../localData/runtime";
 
 /** Query observes local committed data. Remote synchronization never pauses a
  * database query, replaces a usable result with an error, or owns pagination. */
-export function useLocalDataResource<T>({ runtime, resource, queryClient, enabled = true }: {
+export function useLocalDataResource<T>({
+  runtime,
+  resource,
+  queryClient,
+  enabled = true,
+}: {
   runtime: LocalDataRuntime;
   resource: LocalResource<T>;
   queryClient?: QueryClient;
@@ -21,34 +36,96 @@ export function useLocalDataResource<T>({ runtime, resource, queryClient, enable
     () => "unbound",
   );
   const admission = runtime.getAdmission();
-  const scope = admission?.scope ?? null, epoch = admission?.epoch ?? 0;
-  const query = useQuery({
-    queryKey: ["local-data", scope, epoch, resource.feature, resource.queryKey ?? resource.id],
-    queryFn: async () => resource.read(await runtime.context()),
-    enabled: enabled && Boolean(scope),
-    networkMode: "always", retry: false, staleTime: 0,
-  }, queryClient);
+  const scope = admission?.scope ?? null,
+    epoch = admission?.epoch ?? 0;
+  const query = useQuery(
+    {
+      queryKey: [
+        "local-data",
+        scope,
+        epoch,
+        resource.feature,
+        resource.queryKey ?? resource.id,
+      ],
+      queryFn: async () => resource.read(await runtime.context()),
+      enabled: enabled && Boolean(scope),
+      networkMode: "always",
+      retry: false,
+      staleTime: 0,
+    },
+    queryClient,
+  );
   const refetch = query.refetch;
-  useEffect(() => runtime.subscribe((change) => {
-    if (!change || change.kind !== "commit" || !change.collections.length || change.collections.some((collection) => resource.collections.includes(collection))) {
-      changed();
-      if (change?.kind === "commit") void refetch();
-    }
-  }), [runtime, resource.id, resource.queryKey, resource.collections, refetch]);
+  useEffect(
+    () =>
+      runtime.subscribe((change) => {
+        if (
+          !change ||
+          change.kind !== "commit" ||
+          !change.collections.length ||
+          change.collections.some((collection) =>
+            resource.collections.includes(collection),
+          )
+        ) {
+          changed();
+          if (change?.kind === "commit") void refetch();
+        }
+      }),
+    [runtime, resource.id, resource.queryKey, resource.collections, refetch],
+  );
   useEffect(() => {
     if (!enabled || !scope) return;
     void runtime.synchronize(resource).catch(() => undefined);
   }, [runtime, resource, enabled, scope, epoch]);
   const refresh = useCallback(async () => {
-    await runtime.synchronize(resource, true);
+    // Refresh errors belong to the observed failure/admission state, not an
+    // unhandled promise from a UI action. Always reread committed authority.
+    await runtime.synchronize(resource, true).catch(() => undefined);
     return refetch();
   }, [runtime, resource, refetch]);
-  const state: LocalReadState<T> = useMemo(() => ({
-    data: enabled && scope ? query.data?.data : undefined,
-    availability: !scope ? "restricted" : query.data?.data === undefined ? "missing" : query.data.complete ? "ready" : "partial",
-    refresh: runtime.refreshState(resource.id),
-    persistence: query.error ? "failed" : query.data ? "committed" : "pending",
-    coverage: query.data?.complete ? "complete" : "partial",
-  }), [enabled, scope, query.data, query.error, runtime, resource.id, revision]);
-  return { ...state, refreshStatus: state.refresh, isLoading: enabled && (!scope || query.isLoading), failure: query.error, refresh, reread: refetch };
+  const revalidate = useCallback(async () => {
+    await runtime.synchronize(resource).catch(() => undefined);
+    return refetch();
+  }, [runtime, resource, refetch]);
+  const restricted =
+    query.error instanceof LocalDataError && query.error.code === "restricted";
+  const state: LocalReadState<T> = useMemo(
+    () => ({
+      data: enabled && scope && !restricted ? query.data?.data : undefined,
+      availability:
+        !scope || restricted
+          ? "restricted"
+          : query.data?.data === undefined
+            ? "missing"
+            : query.data.complete
+              ? "ready"
+              : "partial",
+      refresh: runtime.refreshState(resource.id),
+      persistence: query.error
+        ? "failed"
+        : query.data
+          ? "committed"
+          : "pending",
+      coverage: query.data?.complete ? "complete" : "partial",
+    }),
+    [
+      enabled,
+      scope,
+      restricted,
+      query.data,
+      query.error,
+      runtime,
+      resource.id,
+      revision,
+    ],
+  );
+  return {
+    ...state,
+    refreshStatus: state.refresh,
+    isLoading: enabled && (!scope || query.isLoading),
+    failure: query.error,
+    refresh,
+    revalidate,
+    reread: refetch,
+  };
 }

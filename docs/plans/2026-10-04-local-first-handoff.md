@@ -1,12 +1,25 @@
 # LumoraLingo Product-Grade Local-first — Handoff
 
-Current handoff: **source-only continuation and local delivery**, following the user's “ok do them all, and give me final report”. The user retained the execution ban (“No, source changes only”) and selected **Commit locally**. The previous stop instruction and uncommitted-state descriptions below are historical, not the current request.
+Current handoff: **executed Desktop/integration qualification with unresolved full-suite blockers**. After the source-only local delivery, the user authorized Desktop E2E/integration tests and use of a real backend/local account if needed, then selected fixes and retesting for the observed Home denial defect. The prior execution ban is historical, not current authorization.
 
-The authoritative current state is §0 and [the final source report](2026-10-04-local-first-final-report.md). §0B, §0A and §4–9 preserve earlier implementation history; their open-breakpoint lists and HEADs must not override §0. Work stays in `C:/work/lumoralingo-local-first` and the paired existing Worker directory. No other session's original checkout was changed.
+The authoritative current state is §0Q and [the executed qualification report](2026-10-04-local-first-desktop-qualification.md). §0 and [the source delivery report](2026-10-04-local-first-final-report.md) preserve the earlier local-commit record; §0B, §0A and §4–9 are older implementation history. Their unexecuted-status statements must not override §0Q. Work stays in `C:/work/lumoralingo-local-first`. The original checkout and paired Worker source were not changed during qualification.
 
-**Not release-qualified.** No tests, collection, typecheck, lint, formatter, builds, services, devices, migration, gate or `git diff --check` ran. The AST/coverage scripts are authored and wired, not passing checks. This continuation generated only i18n source artifacts, not API types or runtime evidence. Local commits do not authorize push, PR, merge or deployment.
+**Not release-qualified.** Scoped Desktop gates pass, but the complete Shared and backend integration suites remain red. The user subsequently requested **commit**; qualification fixes and this report are included in the local commit containing this update, above `5c445c5e3695dbd3e20ebbdc39f9b4997e7c492f`. No push, PR, merge, deployment or personal-database migration was performed.
 
-## 0. Current source delivery and qualification boundary
+## 0Q. Current executed qualification and next actions
+
+- **Desktop PASS:** smoke, shell E2E, prepared and natural production-renderer cache E2E, and strict typecheck. Real Electron/SQLite restart, cached actionable Home/Books before held validation, confirmed denial withdrawal and explicit Retry readmission passed. Cache API responses were fixtures, not the actual backend.
+- **Actual-backend scoped PASS:** a separate Electron Library hub diagnostic used an owned FastAPI app, isolated SQLite and a synthetic account through public registration/login/subscription. Only upstream RSS transport was controlled. The usual backend was not listening; no personal account/database was used. The maintained Home+Library journey is **not qualified**: an RSS-only account had zero Home summary counts, and the runner assumes obsolete default navigation/Beta availability.
+- **Other PASS:** API suite (236 tests), focused durable local-data suite (311), Home UI (14), retained PDF bridge/chapter delivery (191), AST/coverage guard (27), Shared/API strict typechecks, seven backend local regressions (70), two EPUB modules (82 passed/78 skipped), and two actual PostgreSQL contract modules (13 passed/no skips).
+- **Shared BLOCKER:** complete suite has **61 failures across 19 files plus one unhandled rejection**, with 2,387 passes. Runtime composition, restoration, identity/activity/lookup, media repair/cancellation and IndexedDB full-suite timeout remain unresolved. Focused green does not supersede this result.
+- **Backend BLOCKER:** completed four-worker integration run has **34 failures**, 2,607 passes and 2,239 skips. Thirty retained-content cache expectations and two PDF URL expectations appear stale; two 422-versus-200 validation loops require case-level diagnosis. The earlier serial timeout is not a completed gate.
+- Fixes include durable Home restriction/recovery, synchronous token-storage expiry support, scoped IndexedDB point reads, strict typing and contract fixture/AST guard corrections. Failed attempts and exact failing nodes are preserved under `.local/desktop-qualification/`; see the report for commands, evidence and limitations.
+
+- **Commit-hook BLOCKER:** after a scoped formatting correction, seven normal hook gates passed, but `pnpm test:ci` stopped at the i18n guard for `statistics.ts:146` (`localeCompare`). The user explicitly approved a **one-time local-commit hook bypass**. Hook configuration is unchanged; the full frontend/bootstrap checks remain unqualified. Evidence: `.local/desktop-qualification/commit-hook-blocked.log`.
+
+**Next:** resolve the i18n hook violation and complete frontend gate, the complete Shared and backend failures, populate supported real-backend Home fixtures and repeat the maintained journey, then qualify remaining packaged Remote/Local-Only, populated upgrades, Web/Mobile/Worker and cross-client boundaries. Do not weaken tests or mark original plan acceptance boxes complete. All validation agents finished; no background agent remains. The follow-up local commit is explicitly user-authorized despite the recorded red gates; it does not close qualification blockers.
+
+## 0. Historical source delivery and qualification boundary
 
 ### Resolved source breakpoints
 
@@ -93,7 +106,7 @@ Phase 6 only did a limited source-path search and read Web eslint output; **no A
 1. **First fix the two inconsistencies between test assertions and the async interface that were just discovered.** The main agent ultimately made `createLocalPdfAnnotation`, `removeLocalPdfAnnotation`, the port create/remove, and Web `createContentAnnotation` async so that geometry/missing-owner errors are not thrown synchronously. Reading the subagent's tests at the very end revealed:
    - The last native geometry case in `packages/shared/src/localData/features/annotations.test.ts` still has two `expect(() => createLocalPdfAnnotation(...)).toThrow(...)` assertions; they must become `await expect(...).rejects...`.
    - In the “fails when durable ownership is missing” case of `apps/web/src/api/contentAnnotations.behavior.test.ts`, create still uses a synchronous `.toThrow` and must likewise become async rejects.
-   After the user stopped, **these three assertions were not fixed**; do not hand this off directly or claim the regressions are consistent.
+     After the user stopped, **these three assertions were not fixed**; do not hand this off directly or claim the regressions are consistent.
 2. **The Mobile retained-local admission gap is confirmed and not yet changed.** `packages/store/src/modules/auth/store.ts` restores a retained binding with `displayUntil=null, retainedLocalAccess=true`; `WebViewPdfReaderScreen.tsx` still requires displayUntil/token, times by deadline, and renders on `accessToken && session`; and the `apps/web/src/lib/nativePdfSession.ts` bootstrap still forces a non-empty token and a 24h deadline. So without a valid token, or after the lease expires, the annotation native bridge cannot open through that entry at all. The next step needs an **explicit retained-session admission contract** built on the real auth owner plus scope retirement/revocation; it must not stuff in an infinite future time or remove all authorization. The connected owners are already located:
    `utils/pdfReaderSession.ts`, `pdfPageProgressBridge.ts`, `pdfResumePreview.ts`, `clientCache/pdfReaderCacheBridge.ts`, Web `nativePdfSession/Runtime/CacheStorage/ProgressStore/Annotations.ts`, and the Mobile host. Only these relevant passages were read so far, and no version change was implemented.
 3. **PDF sync/status/UI still needs a final integration review.** Geometry/journal for conflict/restricted is preserved, but the direct recovery actions for read failures/admission state, the status display, and create/subscribe/delete interleavings still need a full product check; the current generic error copy is not a complete conflict-recovery experience. The strict local parser also runs on remote historical rows, so it must be checked whether legacy allows larger bodies/rect lists that need a separate compatibility projection — historical annotations must not be silently dropped. The main agent wrote no coverage exemptions.
@@ -103,12 +116,12 @@ Phase 6 only did a limited source-path search and read Web eslint output; **no A
 
 ### 0.7 Subagents, static generation, and stop state
 
-| Subagent / ID | Actual scope and status |
-| --- | --- |
-| `annotation-backend` / `13ab8bfe-88c7-42d` | Finished; the 8 designated backend schema/ORM/service/router/migration files; the main agent read the actual production source/diff |
-| `annotation-native-bridge` / `4c08ff2d-38f8-4d9` | Finished; shared host, Web client, native wiring, and 2 test files; the main agent read the real implementation and the full tests and added the deadline/activation fixes |
-| `annotation-protocol-tests` / `675721c9-1685-433` | Finished (turn-limit report PARTIAL); 2 new backend tests and adaptations to 2 existing tests; the main agent read the actual source/diff, not executed |
-| `annotation-client-tests` / `90516db3-7031-4bc` | Finished; the dual-adapter test, the Web port test, and adaptations to 3 UI tests; the main agent read all new tests and the UI diff and found the §0.6 async breakpoints |
+| Subagent / ID                                     | Actual scope and status                                                                                                                                                    |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `annotation-backend` / `13ab8bfe-88c7-42d`        | Finished; the 8 designated backend schema/ORM/service/router/migration files; the main agent read the actual production source/diff                                        |
+| `annotation-native-bridge` / `4c08ff2d-38f8-4d9`  | Finished; shared host, Web client, native wiring, and 2 test files; the main agent read the real implementation and the full tests and added the deadline/activation fixes |
+| `annotation-protocol-tests` / `675721c9-1685-433` | Finished (turn-limit report PARTIAL); 2 new backend tests and adaptations to 2 existing tests; the main agent read the actual source/diff, not executed                    |
+| `annotation-client-tests` / `90516db3-7031-4bc`   | Finished; the dual-adapter test, the Web port test, and adaptations to 3 UI tests; the main agent read all new tests and the UI diff and found the §0.6 async breakpoints  |
 
 All four full returns were read and no agent is running; a PARTIAL/written report from an agent must not be treated as passing. This round the main agent itself wrote the shared owner/contracts/API/types exports, registry/bootstrap, Web port/UI, Reading/Study epoch, and the Local data playbook; nothing whose design was not understood was delegated wholesale.
 
@@ -156,7 +169,7 @@ The previous round's `{ localRecords: true }` in `mutationInvalidation.ts`, the 
 3. **A shared real-signature sample on both sides**: the claims in Python `tests/test_content_delivery_tickets.py` now call the real `local_retention_headers` and keep fields such as ETag. Using the production `DeliveryTicketClaims`, `DeliveryTicketSigner`, and header owner, one synthetic wire form was statically generated and written to:
    - main repo `tests/fixtures/content_delivery/offline_ticket_v3.json`
    - Worker `test/offline-ticket-v3.json`
-   No test module was imported/executed and no signer verify was run; the main agent confirmed by read-only comparison that both files hold identical content. The ticket is still v3, authority/public descriptor are still v1, and the signature derivation context is still `lumoralingo:content-delivery:ed25519:v2`.
+     No test module was imported/executed and no signer verify was run; the main agent confirmed by read-only comparison that both files hold identical content. The ticket is still v3, authority/public descriptor are still v1, and the signature derivation context is still `lumoralingo:content-delivery:ed25519:v2`.
 4. **Real-router regression source**: new `tests/integration/test_content_delivery_retention_headers.py` uses the real router/APIRoute/httpx ASGITransport, a controlled admission owner, and the real `ManagedStreamingResponse`. It covers GET/HEAD 200/206/304 for cover/image/PDF/independent read, exact headers/unique Vary, descriptor/resolve, auth/argument/return errors, and the chapter 200/304/502/open-error that is only finalized after the first iteration. No provider/DB/external network. The main agent read it in full and checked it against the real streaming owner; **it was not executed**.
 5. `docs/playbooks/s3-storage-foundation.md` gained the exact Vary, the real fixture, and the final ASGI header contract, and one stale chapter V2 opt-in sentence was corrected to V3.
 
@@ -191,11 +204,11 @@ These six Worker files are the dirty set for that round: `src/retention.ts`, `te
 
 ### 0A.6 That round's subagents, execution, and stop state
 
-| Subagent / ID | Actual scope / completion |
-| --- | --- |
-| `cache-refresh-storage` / `284326a8-76f3-4e2` | Finished; only the memory/SQLite/IndexedDB storage and the three retention test files; the main agent read the actual adapter diff and the new tests |
-| `worker-retention-vary` / `09e04999-56f9-48e` | Finished; Worker constants/fixtures/tests, the Python ticket test, and the statically generated synthetic signature samples on both sides; the main agent checked the actual diff/samples |
-| `delivery-route-regressions` / `6a330115-2297-490` | Finished; only the new 421-line delivery-headers integration regression source; the main agent read it in full and checked the router/streaming contract |
+| Subagent / ID                                      | Actual scope / completion                                                                                                                                                                 |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cache-refresh-storage` / `284326a8-76f3-4e2`      | Finished; only the memory/SQLite/IndexedDB storage and the three retention test files; the main agent read the actual adapter diff and the new tests                                      |
+| `worker-retention-vary` / `09e04999-56f9-48e`      | Finished; Worker constants/fixtures/tests, the Python ticket test, and the statically generated synthetic signature samples on both sides; the main agent checked the actual diff/samples |
+| `delivery-route-regressions` / `6a330115-2297-490` | Finished; only the new 421-line delivery-headers integration regression source; the main agent read it in full and checked the router/streaming contract                                  |
 
 The main agent additionally changed the types/read owner, the single-page/paginated hooks and their tests, the Desktop/PDF bridge and its tests, the backend route wrapper, the Unicode generator/consumer/artifact, and the matching playbook. No subagent is running.
 
@@ -217,12 +230,12 @@ That round applied the diagnosing-bugs, native-data-fetching, and workers-best-p
 
 ## 2. Branches and workspaces
 
-| Item | Directory | Branch / recorded HEAD | State this round |
-| --- | --- | --- | --- |
-| Main task directory | `C:/work/lumoralingo-local-first` | `feat/product-local-first` / `007d054edcbe130960565345bab1abce3024a81f` | ahead 6; keeps every Phase 5 dirty/deleted/untracked file, and this round added PDF annotations and updated both schemas |
-| Worker task directory | `C:/work/lumoralingo-content-delivery-local-first` | `feat/product-local-first` / `452bd922ba7f3a9f805a96979b1f51ca145fd8be` | not changed this round; keeps the previous round's six dirty files, see §0.7 / §0A.2 |
-| Original main-repo checkout | `C:/work/lumoralingo` | used by other sessions | this round only read skills; no source or dependency writes |
-| Original Worker checkout | `C:/work/lumoralingo-content-delivery` | original working directory | unrelated files preserved |
+| Item                        | Directory                                            | Branch / recorded HEAD                                                  | State this round                                                                                                         |
+| --------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Main task directory         | `C:/work/lumoralingo-local-first`                  | `feat/product-local-first` / `007d054edcbe130960565345bab1abce3024a81f` | ahead 6; keeps every Phase 5 dirty/deleted/untracked file, and this round added PDF annotations and updated both schemas |
+| Worker task directory       | `C:/work/lumoralingo-content-delivery-local-first` | `feat/product-local-first` / `452bd922ba7f3a9f805a96979b1f51ca145fd8be` | not changed this round; keeps the previous round's six dirty files, see §0.7 / §0A.2                                     |
+| Original main-repo checkout | `C:/work/lumoralingo`                              | used by other sessions                                                  | this round only read skills; no source or dependency writes                                                              |
+| Original Worker checkout    | `C:/work/lumoralingo-content-delivery`             | original working directory                                              | unrelated files preserved                                                                                                |
 
 The full HEAD values were confirmed read-only with `git rev-parse HEAD` at the stop point; no commit was created this round. Main repo baseline `1fe497ba85ef90d6c3323719314886b1f36a03e6`, remote `https://github.com/lumoralingo/lumoralingo`. Worker baseline `84406b7`, remote `https://github.com/AHGGG/lumoralingo-content-delivery.git`; the Worker's actual remote base branch still needs to be queried before opening a Worker PR.
 
@@ -267,17 +280,17 @@ Android Media3 timing must be accepted after rebuilding the native shell; the ex
 
 ## 5. Inherited Phase 5 worktree
 
-| Area | Main files / state |
-| --- | --- |
+| Area                     | Main files / state                                                                                                                                                                        |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Generic command receipts | `local_command_orm.py`, `local_command_receipts.py`, `app/db/local_commands_v1.py`, Alembic `71dad3e50918_local_command_receipts.py`; wired into ORM/local schema, migration not executed |
-| Podcast lists | `features/podcastLists.ts`, `podcastEpisodes.ts`, `podcast_local_list_service.py`, Web/Mobile favorites/playlists wiring |
-| Notes | `features/notes.ts`, API `contentNotes.ts`, backend note sync/replay; UUID, expected-version, conflict body, and tombstone |
-| Vocabulary/wordbooks | `features/vocabulary.ts`, `lexicalIdentity.ts`, `lexicalCasefold.json` and the generator script; full wordbook revision, mastery/highlight owner |
-| Preferences | `preferences/preferenceJournal.ts`, the shared hook, and backend receipts; field identity and the frozen sending batch |
-| Audio/visual | `features/audio.ts`, `visual.ts`, retained JSON/projections, Web PDF raster, Mobile/Web player |
-| Dictionary/AI/voice | `features/savedResults.ts`, `voice.ts`, dictionary retention, and the finished explanation/simplification/speech text |
-| Learning evidence | `local_learning_schemas.py`, `local_learning_service.py`, `local_learning.py`, API `local-learning.ts`, `features/learning.ts` |
-| Podcast Clip | standalone local schemas/service/API, `features/podcastClips.ts`, `podcastClipAudio.ts`, and platform adapters |
+| Podcast lists            | `features/podcastLists.ts`, `podcastEpisodes.ts`, `podcast_local_list_service.py`, Web/Mobile favorites/playlists wiring                                                                  |
+| Notes                    | `features/notes.ts`, API `contentNotes.ts`, backend note sync/replay; UUID, expected-version, conflict body, and tombstone                                                                |
+| Vocabulary/wordbooks     | `features/vocabulary.ts`, `lexicalIdentity.ts`, `lexicalCasefold.json` and the generator script; full wordbook revision, mastery/highlight owner                                          |
+| Preferences              | `preferences/preferenceJournal.ts`, the shared hook, and backend receipts; field identity and the frozen sending batch                                                                    |
+| Audio/visual             | `features/audio.ts`, `visual.ts`, retained JSON/projections, Web PDF raster, Mobile/Web player                                                                                            |
+| Dictionary/AI/voice      | `features/savedResults.ts`, `voice.ts`, dictionary retention, and the finished explanation/simplification/speech text                                                                     |
+| Learning evidence        | `local_learning_schemas.py`, `local_learning_service.py`, `local_learning.py`, API `local-learning.ts`, `features/learning.ts`                                                            |
+| Podcast Clip             | standalone local schemas/service/API, `features/podcastClips.ts`, `podcastClipAudio.ts`, and platform adapters                                                                            |
 
 Earlier rounds already have regression source for Notes/Vocabulary/Lists/Audio/Preferences and local commands/learning/retention. This round did not audit every domain draft; a file's existence does not mean its tests pass.
 
@@ -442,20 +455,20 @@ UV_PROJECT_ENVIRONMENT=C:/work/lumoralingo/.venv UV_NO_SYNC=1 node scripts/gener
 
 The three Trivial subagents from that earlier round all finished, and the main agent read the full results and checked the actual source:
 
-| Subagent | Scoped output |
-| --- | --- |
-| `command-fixtures` / `cd7183fe-4618-4c4` | local savepoints for the two learning/record command backend tests and retry after rollback |
-| `clip-audio-contracts` / `2e2f0b1e-aade-4b7` | added `podcastClipAudio.test.ts`, no production owner changed |
-| `learning-fences` / `5a9ed911-121b-49c` | the two failure markers in `learning.ts` and the interleaving cases in `learning.test.ts` |
+| Subagent                                     | Scoped output                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `command-fixtures` / `cd7183fe-4618-4c4`     | local savepoints for the two learning/record command backend tests and retry after rollback |
+| `clip-audio-contracts` / `2e2f0b1e-aade-4b7` | added `podcastClipAudio.test.ts`, no production owner changed                               |
+| `learning-fences` / `5a9ed911-121b-49c`      | the two failure markers in `learning.ts` and the interleaving cases in `learning.test.ts`   |
 
 That round's main agent also changed `podcastClips.ts`, `podcastClips.test.ts`, `local_learning_service.py`, and the handoff. All writes went to the task directory, and no subagent was left running.
 
 The latest continuation used two Trivial subagents:
 
-| Subagent | Status and scoped range |
-| --- | --- |
-| `reading-lock-regression` / `edf0b31c-1575-471` | Finished; the main agent read the full return and the 533 lines of actual source and checked the prerequisite tables and lock order. Only added `tests/integration/test_local_learning_postgres.py`, no verification executed |
-| `reading-preparation-regressions` / `75ddb53c-1884-4cf` | Finished; the main agent read the full return and the two actual files and checked the cache retention/image URL/fixture contracts; no verification executed |
+| Subagent                                                | Status and scoped range                                                                                                                                                                                                       |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reading-lock-regression` / `edf0b31c-1575-471`         | Finished; the main agent read the full return and the 533 lines of actual source and checked the prerequisite tables and lock order. Only added `tests/integration/test_local_learning_postgres.py`, no verification executed |
+| `reading-preparation-regressions` / `75ddb53c-1884-4cf` | Finished; the main agent read the full return and the two actual files and checked the cache retention/image URL/fixture contracts; no verification executed                                                                  |
 
 The latest main agent changed `reading.ts`, `learning.ts`, `images.ts`, and the Web/Mobile `*ClientCache.ts`, added `readingMaterial.ts`, checked the tests and added the two image-owner cases to `readingMaterial.test.ts`, and synced the Local data playbook, execution, and the handoff. No API schema contract or artifact was changed. Both subagents finished and none is running.
 
@@ -494,4 +507,3 @@ Execute only after the user lifts the restriction or hands the work to a verific
 ## 12. Prompt that can be handed to the next agent
 
 > The user's latest request was “Now update the handoff document and stop”, so source work stopped and only the handoff was updated. Work resumes in `C:/work/lumoralingo-local-first` only after a new continuation next round; main HEAD `007d054ed` (ahead 6) and Worker HEAD `452bd92` are unchanged, both task directories are dirty, and the Worker was not touched (still the same 6 modified files). Read the new §0 first: the PDF annotations backend standalone version-1 UUID/exact-revision/geometry replay, numeric ID + client UUID + tombstone, atomic effect/receipt/Desktop outbox, Alembic 82ebe4f61029/LocalOnly 26, the shared annotation owner, the Web/Desktop port, and the Mobile native bridge and test source are all written. Both API schemas were statically generated successfully this round. The four Trivial subagents finished and their full results/actual changes were read, with no agent running. Definite open items: the three async test assertions in §0.6 are unfixed; Mobile PDF still requires displayUntil/token and the retained binding has no deadline, so the offline-entry gap is not implemented; conflict recovery/historical geometry compatibility, all callers, and the AST boundary still await review. The two Reading/Study imperative loaders gained the admission epoch fence. Execution is still behind, and only the local-data playbook has the annotations contract update. All tests/collection/typecheck/lint/formatter/build/services/devices/migrations/gate and `git diff --check` stay forbidden, and a plain continue does not lift that; there was no commit/push/PR/merge/deploy. Keep §0A cache/Worker/Unicode and all earlier dirty/deleted/new files, continue per §10, do not redo existing owners, and do not claim Phase 5/6 or platform qualification is complete.
-

@@ -1,5 +1,14 @@
 # Product local-first — final source delivery report
 
+> **Historical source-delivery snapshot.** The execution ban and unexecuted
+> statements below describe delivery through `5c445c5e3`, not the current state.
+> The user subsequently authorized Desktop/integration execution and scoped fixes.
+> See [the executed qualification report](2026-10-04-local-first-desktop-qualification.md)
+> and [the current handoff §0Q](2026-10-04-local-first-handoff.md#0q-current-executed-qualification-and-next-actions).
+> Desktop checks pass, but full Shared/backend suites remain red. The user
+> subsequently requested a local commit of the qualification fixes and report;
+> the change range is still **not release-qualified**.
+
 ## Verdict
 
 **Source delivery, not a qualified release.** The remaining requested source
@@ -25,26 +34,27 @@ Application baseline: `1fe497ba85ef90d6c3323719314886b1f36a03e6`.
 This continuation starts after `007d054edcbe130960565345bab1abce3024a81f`.
 The six earlier application source commits are:
 
-| Commit | Source slice |
-| --- | --- |
-| `7435e6749` | Plan/inventory |
-| `2e40131af` | Durable repositories/adapters |
-| `1e50eb153` | Native retained account admission |
-| `e52698029` | Approved revision-bound content retention |
-| `09fd8df40` | Catalogs and Reading preparation |
+| Commit      | Source slice                                   |
+| ----------- | ---------------------------------------------- |
+| `7435e6749` | Plan/inventory                                 |
+| `2e40131af` | Durable repositories/adapters                  |
+| `1e50eb153` | Native retained account admission              |
+| `e52698029` | Approved revision-bound content retention      |
+| `09fd8df40` | Catalogs and Reading preparation               |
 | `007d054ed` | Activity/statistics journal and reconciliation |
 
 Worker baseline: `84406b7`; earlier source commit: `452bd92` (v3 retention).
 
 <!-- DELIVERY-COMMITS -->
-| Repository | Commit | Source slice |
-| --- | --- | --- |
-| Application | `dd099f5e2` | Durable backend command/annotation replay, retained projections, API contracts and regression sources |
-| Application | `83f024cfd` | Shared feature journals, preparation, PDF compatibility and local identity fences |
-| Application | `c594150ba` | Retained client integration, native PDF admission, authoritative UI recovery and locales |
-| Application | `cee7e0d85` | Finite AST ownership/coverage tooling, fixture sources and CI wiring |
-| Paired Worker | `c9ea5f8` | Local Profile response variance and coordinated retained v3 fixture/regression sources |
-| Application | Report-containing branch HEAD | Maintenance playbooks, synchronized handoff/execution and this final report |
+
+| Repository    | Commit                        | Source slice                                                                                          |
+| ------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Application   | `dd099f5e2`                   | Durable backend command/annotation replay, retained projections, API contracts and regression sources |
+| Application   | `83f024cfd`                   | Shared feature journals, preparation, PDF compatibility and local identity fences                     |
+| Application   | `c594150ba`                   | Retained client integration, native PDF admission, authoritative UI recovery and locales              |
+| Application   | `cee7e0d85`                   | Finite AST ownership/coverage tooling, fixture sources and CI wiring                                  |
+| Paired Worker | `c9ea5f8`                     | Local Profile response variance and coordinated retained v3 fixture/regression sources                |
+| Application   | Report-containing branch HEAD | Maintenance playbooks, synchronized handoff/execution and this final report                           |
 
 This continuation delivers **five application commits and one paired Worker
 commit**, including the final documentation commit. Both branches remain
@@ -164,27 +174,27 @@ limitations. `scripts/local-data-boundaries.mjs` reads the actual registry liter
 without executing app code. Every row below is **registered source; qualification
 NOT RUN**, not an assertion that its test source passes or its native journey works.
 
-| Feature | Durable/delegated source owner | Deliberate limitation |
-| --- | --- | --- |
-| Navigation | Catalog and existing domain cursor projections | Matching saved cursors only |
-| Library | Entities, membership, verified open targets | Partial pages are not a complete remote set |
-| Reading | Directory/material + existing bookmark/outbox | Prepared text/images only |
-| Podcast | Feed/episode metadata + existing playback/downloads | Metadata does not imply audio |
-| Podcast lists | Favorites/playlists journal | Separate from physical transfers |
-| Audio content | Catalog/transcript + existing audio downloads | Only owned available audio plays |
-| Visual Reading | Revision-bound manifests/raster/completed OCR | PDF.js bytes and WebView shell are separate |
-| Saved results | Dictionary/completed-text owners | No provider generation or modal conversation replay |
-| Vocabulary | Mastery/highlights/complete wordbooks | Actual Unicode runtime parity pending |
-| Content Notes | Versioned Notes journal | No new native Notes UI implied |
-| PDF annotations | Exact-revision highlight journal/native port | Retained budgets; no cold PDF shell promise |
-| Learning | Prepared evidence/receipts + domain scheduling | Bounded prepared queues; stale basis conflicts |
-| Podcast Clips | Clip evidence + retained short audio | Full server selection/budgets/native playback pending |
-| Activity | Stable-ID exact-receipt journal | Rebuilt Android timing owner required |
-| Statistics | Immutable aggregate/exact-inclusion snapshots | Known coverage only; DST/precision pending |
-| Voice practice | Final text/history | Cloud sessions/speech generation remain live |
-| Preferences | Existing preference/settings journals | No second outbox |
-| Content imports | Existing originals/upload queue | File reselection/server processing remain capability-owned |
-| Account capabilities | Auth-owned native retained binding | Not network/billing/admin/provider authority |
+| Feature              | Durable/delegated source owner                      | Deliberate limitation                                      |
+| -------------------- | --------------------------------------------------- | ---------------------------------------------------------- |
+| Navigation           | Catalog and existing domain cursor projections      | Matching saved cursors only                                |
+| Library              | Entities, membership, verified open targets         | Partial pages are not a complete remote set                |
+| Reading              | Directory/material + existing bookmark/outbox       | Prepared text/images only                                  |
+| Podcast              | Feed/episode metadata + existing playback/downloads | Metadata does not imply audio                              |
+| Podcast lists        | Favorites/playlists journal                         | Separate from physical transfers                           |
+| Audio content        | Catalog/transcript + existing audio downloads       | Only owned available audio plays                           |
+| Visual Reading       | Revision-bound manifests/raster/completed OCR       | PDF.js bytes and WebView shell are separate                |
+| Saved results        | Dictionary/completed-text owners                    | No provider generation or modal conversation replay        |
+| Vocabulary           | Mastery/highlights/complete wordbooks               | Actual Unicode runtime parity pending                      |
+| Content Notes        | Versioned Notes journal                             | No new native Notes UI implied                             |
+| PDF annotations      | Exact-revision highlight journal/native port        | Retained budgets; no cold PDF shell promise                |
+| Learning             | Prepared evidence/receipts + domain scheduling      | Bounded prepared queues; stale basis conflicts             |
+| Podcast Clips        | Clip evidence + retained short audio                | Full server selection/budgets/native playback pending      |
+| Activity             | Stable-ID exact-receipt journal                     | Rebuilt Android timing owner required                      |
+| Statistics           | Immutable aggregate/exact-inclusion snapshots       | Known coverage only; DST/precision pending                 |
+| Voice practice       | Final text/history                                  | Cloud sessions/speech generation remain live               |
+| Preferences          | Existing preference/settings journals               | No second outbox                                           |
+| Content imports      | Existing originals/upload queue                     | File reselection/server processing remain capability-owned |
+| Account capabilities | Auth-owned native retained binding                  | Not network/billing/admin/provider authority               |
 
 The AST guard checks explicit consumer roots plus new owned-feature/annotation
 files, follows relative helpers and re-exports, recognizes type-only imports and
@@ -231,7 +241,12 @@ changes inspected. One UI agent declined without editing; the parent implemented
 that work. No agent is still running. The self-evolution audit produced no new
 executed reusable learning, so no memory note was written.
 
-## Remaining work — execution permission required
+## Historical qualification backlog — permission subsequently granted
+
+This was the source-delivery backlog. The latest qualification report records
+which checks have since run and the unresolved failures; this list does not
+assert that those checks are still unexecuted or that all remaining execution is
+authorized. Production deployment still requires separate authorization.
 
 1. **Source gates:** run the new AST/coverage/fixture checks; `pnpm check:api-types`,
    `pnpm typecheck`, the shared/API suites, `pnpm test:ci`, and the full Web

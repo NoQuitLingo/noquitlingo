@@ -1,12 +1,29 @@
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { createFeatureRegistry } from "./registry";
 import {
-  LOCAL_DATA_LIMITS, LocalDataError, type LocalBatch, type LocalChange, type LocalCommand,
-  type LocalDataStorage, type LocalReadContext, type LocalResource, type PreparationRecipe, type LocalPlatform,
+  LOCAL_DATA_LIMITS,
+  LocalDataError,
+  type LocalBatch,
+  type LocalChange,
+  type LocalCommand,
+  type LocalDataStorage,
+  type LocalReadContext,
+  type LocalResource,
+  type PreparationRecipe,
+  type LocalPlatform,
 } from "./contracts";
 
-type Admission = { scope: string; epoch: number; generation: number; controller: AbortController };
-type SyncState = { status: "idle" | "running" | "deferred" | "failed"; due: number; failures: number };
+type Admission = {
+  scope: string;
+  epoch: number;
+  generation: number;
+  controller: AbortController;
+};
+type SyncState = {
+  status: "idle" | "running" | "deferred" | "failed";
+  due: number;
+  failures: number;
+};
 /** Scoped owner for records and preparation. Existing content/download/write
  * owners remain separate and can register bounded recipes or delegated commands. */
 export class LocalDataRuntime {
@@ -26,12 +43,19 @@ export class LocalDataRuntime {
   private unsubscribe?: () => void;
   private cacheSubscription?: () => void;
   private replay?: Promise<void>;
-  private featureRegistry?: { registry: ReturnType<typeof createFeatureRegistry>; platform: LocalPlatform };
+  private featureRegistry?: {
+    registry: ReturnType<typeof createFeatureRegistry>;
+    platform: LocalPlatform;
+  };
 
   /** Installed before app owners register. Isolated storage contract fixtures
    * can still construct a runtime without loading the product composition. */
-  useFeatureRegistry(registry: ReturnType<typeof createFeatureRegistry>, platform: LocalPlatform) {
-    if (this.featureRegistry || this.commands.size || this.recipes.size) throw new LocalDataError("invalid-data");
+  useFeatureRegistry(
+    registry: ReturnType<typeof createFeatureRegistry>,
+    platform: LocalPlatform,
+  ) {
+    if (this.featureRegistry || this.commands.size || this.recipes.size)
+      throw new LocalDataError("invalid-data");
     this.featureRegistry = { registry, platform };
   }
   assertFeatureComposition() {
@@ -39,9 +63,15 @@ export class LocalDataRuntime {
     const { registry, platform } = this.featureRegistry;
     for (const feature of registry.declarations(platform)) {
       for (const command of feature.commands) {
-        if (command.mode === "local" && !this.commands.has(command.id)) throw new LocalDataError("invalid-data");
+        if (command.mode === "local" && !this.commands.has(command.id))
+          throw new LocalDataError("invalid-data");
       }
-      if (feature.preparation.mode === "coordinated" && ![...this.recipes.values()].some(recipe => recipe.feature === feature.id)) {
+      if (
+        feature.preparation.mode === "coordinated" &&
+        ![...this.recipes.values()].some(
+          (recipe) => recipe.feature === feature.id,
+        )
+      ) {
         throw new LocalDataError("invalid-data");
       }
     }
@@ -49,38 +79,83 @@ export class LocalDataRuntime {
   featureCoverage() {
     if (!this.featureRegistry) return [];
     const { registry, platform } = this.featureRegistry;
-    return registry.coverage(platform).map(row => ({
+    return registry.coverage(platform).map((row) => ({
       ...row,
-      registeredCommands: row.commands.filter(command => this.commands.has(command.id)).map(command => command.id),
-      registeredRecipes: [...this.recipes.values()].filter(recipe => recipe.feature === row.feature).map(recipe => recipe.id),
+      registeredCommands: row.commands
+        .filter((command) => this.commands.has(command.id))
+        .map((command) => command.id),
+      registeredRecipes: [...this.recipes.values()]
+        .filter((recipe) => recipe.feature === row.feature)
+        .map((recipe) => recipe.id),
     }));
   }
 
-  constructor(private readonly open: () => Promise<LocalDataStorage>, private readonly now = Date.now) {}
+  constructor(
+    private readonly open: () => Promise<LocalDataStorage>,
+    private readonly now = Date.now,
+  ) {}
   private async storage() {
-    if (!this.opening) this.opening = this.open().then((storage) => {
-      this.unsubscribe = storage.subscribe?.((change) => {
-        const current = this.admission;
-        if (current?.scope !== change.scope) return;
-        if (change.kind === "restriction") { this.retire(); this.emit(change); return; }
-        if (change.generation > current.generation) {
-          current.controller.abort();
-          this.admission = { ...current, epoch: ++this.epoch, generation: change.generation, controller: new AbortController() };
-          this.flights.clear(); this.refreshes.clear();
-        }
-        this.emit(change);
-      });
-      return storage;
-    }).catch((error) => { this.opening = undefined; throw error; });
+    if (!this.opening)
+      this.opening = this.open()
+        .then((storage) => {
+          this.unsubscribe = storage.subscribe?.((change) => {
+            const current = this.admission;
+            if (current?.scope !== change.scope) return;
+            if (change.kind === "restriction") {
+              this.retire();
+              this.emit(change);
+              return;
+            }
+            if (change.generation > current.generation) {
+              current.controller.abort();
+              this.admission = {
+                ...current,
+                epoch: ++this.epoch,
+                generation: change.generation,
+                controller: new AbortController(),
+              };
+              this.flights.clear();
+              this.refreshes.clear();
+            }
+            this.emit(change);
+          });
+          return storage;
+        })
+        .catch((error) => {
+          this.opening = undefined;
+          throw error;
+        });
     return this.opening;
   }
-  private emit(change?: LocalChange) { for (const listener of this.listeners) { try { listener(change); } catch { /* Isolate observers. */ } } }
-  subscribe(listener: (change?: LocalChange) => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
-  getAdmission() { return this.admission ? { scope: this.admission.scope, epoch: this.admission.epoch } : null; }
+  private emit(change?: LocalChange) {
+    for (const listener of this.listeners) {
+      try {
+        listener(change);
+      } catch {
+        /* Isolate observers. */
+      }
+    }
+  }
+  subscribe(listener: (change?: LocalChange) => void) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  getAdmission() {
+    return this.admission
+      ? { scope: this.admission.scope, epoch: this.admission.epoch }
+      : null;
+  }
   private retire() {
-    this.admission?.controller.abort(); this.admission = null; this.epoch++;
-    this.flights.clear(); this.refreshes.clear(); this.recipeDue.clear();
-    if (this.timer) clearTimeout(this.timer); this.timer = undefined;
+    this.admission?.controller.abort();
+    this.admission = null;
+    this.epoch++;
+    this.flights.clear();
+    this.refreshes.clear();
+    this.recipeDue.clear();
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
   }
   setScope(scope: string | null) {
     this.retire();
@@ -93,8 +168,14 @@ export class LocalDataRuntime {
       if (epoch !== this.epoch) return;
       const generation = await storage.admit(scope);
       if (epoch !== this.epoch) return;
-      this.admission = { scope, epoch, generation, controller: new AbortController() };
-      this.emit(); this.wake();
+      this.admission = {
+        scope,
+        epoch,
+        generation,
+        controller: new AbortController(),
+      };
+      this.emit();
+      this.wake();
     });
     void this.activation.catch(() => this.emit());
   }
@@ -115,57 +196,119 @@ export class LocalDataRuntime {
     if (!admission) throw new LocalDataError("restricted");
     const storage = await this.storage();
     const check = () => {
-      if (admission !== this.admission || admission.controller.signal.aborted) throw new LocalDataError("retired");
+      if (admission !== this.admission || admission.controller.signal.aborted)
+        throw new LocalDataError("retired");
     };
     return {
-      scope: admission.scope, signal: admission.controller.signal,
-      query: async (query) => { check(); const result = await storage.query(admission.scope, query); check(); return result; },
-      checkpoint: async (id) => { check(); const result = await storage.checkpoint(admission.scope, id); check(); return result; },
+      scope: admission.scope,
+      signal: admission.controller.signal,
+      query: async (query) => {
+        check();
+        const result = await storage.query(admission.scope, query);
+        check();
+        return result;
+      },
+      checkpoint: async (id) => {
+        check();
+        const result = await storage.checkpoint(admission.scope, id);
+        check();
+        return result;
+      },
       commit: async (batch) => {
         check();
-        const result = await storage.apply(admission.scope, admission.generation, batch);
+        const result = await storage.apply(
+          admission.scope,
+          admission.generation,
+          batch,
+        );
         check();
         if (result.status === "obsolete") throw new LocalDataError("retired");
-        this.emit({ scope: admission.scope, generation: admission.generation, kind: "commit", collections: result.collections });
+        this.emit({
+          scope: admission.scope,
+          generation: admission.generation,
+          kind: "commit",
+          collections: result.collections,
+        });
         return result;
       },
     };
   }
-  refreshState(id: string) { return this.refreshes.get(id)?.status ?? "idle"; }
+  refreshState(id: string) {
+    return this.refreshes.get(id)?.status ?? "idle";
+  }
   changed(collections: LocalChange["collections"]) {
     const current = this.admission;
-    if (current) this.emit({ scope: current.scope, generation: current.generation, kind: "commit", collections });
+    if (current)
+      this.emit({
+        scope: current.scope,
+        generation: current.generation,
+        kind: "commit",
+        collections,
+      });
   }
   requestRefresh() {
-    this.refreshes.clear(); this.recipeDue.clear(); this.wake();
+    this.refreshes.clear();
+    this.recipeDue.clear();
+    this.wake();
   }
   synchronize<T>(resource: LocalResource<T>, force = false): Promise<void> {
-    this.featureRegistry?.registry.get(resource.feature, this.featureRegistry.platform);
+    this.featureRegistry?.registry.get(
+      resource.feature,
+      this.featureRegistry.platform,
+    );
     const existing = this.flights.get(resource.id);
     if (existing) return existing;
     const previous = this.refreshes.get(resource.id);
-    if (!this.enabled) { this.refreshes.set(resource.id, { status: "deferred", due: 0, failures: previous?.failures ?? 0 }); this.emit(); return Promise.resolve(); }
-    if (!force && previous && previous.due > this.now()) return Promise.resolve();
-    this.refreshes.set(resource.id, { status: "running", due: 0, failures: previous?.failures ?? 0 });
+    if (!this.enabled) {
+      this.refreshes.set(resource.id, {
+        status: "deferred",
+        due: 0,
+        failures: previous?.failures ?? 0,
+      });
+      this.emit();
+      return Promise.resolve();
+    }
+    if (!force && previous && previous.due > this.now())
+      return Promise.resolve();
+    this.refreshes.set(resource.id, {
+      status: "running",
+      due: 0,
+      failures: previous?.failures ?? 0,
+    });
     const epoch = this.epoch;
     let work: Promise<void>;
     work = (async () => {
       try {
         const context = await this.context();
-        await resource.synchronize(context);
+        await resource.synchronize({ ...context, refreshRequested: force });
         if (epoch !== this.epoch) return;
-        this.refreshes.set(resource.id, { status: "idle", due: this.now() + (resource.refreshMs ?? LOCAL_DATA_LIMITS.metadataRefreshMs), failures: 0 });
+        this.refreshes.set(resource.id, {
+          status: "idle",
+          due:
+            this.now() +
+            (resource.refreshMs ?? LOCAL_DATA_LIMITS.metadataRefreshMs),
+          failures: 0,
+        });
       } catch (error) {
         if (epoch !== this.epoch) return;
         const failures = (previous?.failures ?? 0) + 1;
-        this.refreshes.set(resource.id, { status: "failed", due: this.now() + Math.min(300_000, 1000 * 2 ** Math.min(failures, 8)) * (0.8 + Math.random() * 0.4), failures });
+        this.refreshes.set(resource.id, {
+          status: "failed",
+          due:
+            this.now() +
+            Math.min(300_000, 1000 * 2 ** Math.min(failures, 8)) *
+              (0.8 + Math.random() * 0.4),
+          failures,
+        });
         throw error;
       } finally {
         if (epoch === this.epoch) this.flights.delete(resource.id);
         this.emit();
       }
     })();
-    this.flights.set(resource.id, work); this.emit(); return work;
+    this.flights.set(resource.id, work);
+    this.emit();
+    return work;
   }
   async write(batch: LocalBatch) {
     const result = await (await this.context()).commit(batch);
@@ -173,26 +316,50 @@ export class LocalDataRuntime {
     return result;
   }
   registerCommand(command: LocalCommand) {
-    this.featureRegistry?.registry.commandOwner(command.id, this.featureRegistry.platform);
+    this.featureRegistry?.registry.commandOwner(
+      command.id,
+      this.featureRegistry.platform,
+    );
     if (this.commands.has(command.id)) throw new LocalDataError("invalid-data");
     this.commands.set(command.id, command);
   }
   registerRecipe(recipe: PreparationRecipe) {
-    if (this.featureRegistry && this.featureRegistry.registry.get(recipe.feature, this.featureRegistry.platform).preparation.mode !== "coordinated") {
+    if (
+      this.featureRegistry &&
+      this.featureRegistry.registry.get(
+        recipe.feature,
+        this.featureRegistry.platform,
+      ).preparation.mode !== "coordinated"
+    ) {
       throw new LocalDataError("invalid-data");
     }
     if (this.recipes.has(recipe.id)) throw new LocalDataError("invalid-data");
-    this.recipes.set(recipe.id, recipe); this.wake();
-    return () => { this.recipes.delete(recipe.id); this.recipeDue.delete(recipe.id); };
+    this.recipes.set(recipe.id, recipe);
+    this.wake();
+    return () => {
+      this.recipes.delete(recipe.id);
+      this.recipeDue.delete(recipe.id);
+    };
   }
   /** Reachability belongs to the selected source. Loopback remains enabled when
    * only internet connectivity disappears. Foreground owner supplies this flag. */
-  setAvailable(available: boolean) { this.enabled = available; if (available) this.wake(); }
-  canSynchronize() { return this.enabled && this.admission !== null; }
-  wakeRecipe(id: string) { this.recipeDue.delete(id); this.wake(); }
+  setAvailable(available: boolean) {
+    this.enabled = available;
+    if (available) this.wake();
+  }
+  canSynchronize() {
+    return this.enabled && this.admission !== null;
+  }
+  wakeRecipe(id: string) {
+    this.recipeDue.delete(id);
+    this.wake();
+  }
   wake() {
     if (this.timer || !this.enabled || !this.admission) return;
-    this.timer = setTimeout(() => { this.timer = undefined; void this.prepare(); }, 250);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.prepare();
+    }, 250);
   }
   private async prepare() {
     if (!this.enabled || !this.admission) return;
@@ -200,66 +367,131 @@ export class LocalDataRuntime {
     const epoch = this.epoch;
     for (const kind of ["metadata", "asset"] as const) {
       if (this.preparation.has(kind)) continue;
-      const recipe = [...this.recipes.values()].find((item) => item.kind === kind && (this.recipeDue.get(item.id) ?? 0) <= this.now());
+      const recipe = [...this.recipes.values()].find(
+        (item) =>
+          item.kind === kind &&
+          (this.recipeDue.get(item.id) ?? 0) <= this.now(),
+      );
       if (!recipe) continue;
       this.preparation.add(kind);
       // Move selected recipe to the tail: one large collection cannot starve peers.
-      this.recipes.delete(recipe.id); this.recipes.set(recipe.id, recipe);
+      this.recipes.delete(recipe.id);
+      this.recipes.set(recipe.id, recipe);
       void (async () => {
         try {
           const more = await recipe.run(await this.context());
-          if (epoch === this.epoch) this.recipeDue.set(recipe.id, this.now() + (more ? 1000 : LOCAL_DATA_LIMITS.metadataRefreshMs));
+          if (epoch === this.epoch)
+            this.recipeDue.set(
+              recipe.id,
+              this.now() + (more ? 1000 : LOCAL_DATA_LIMITS.metadataRefreshMs),
+            );
         } catch {
-          if (epoch === this.epoch) this.recipeDue.set(recipe.id, this.now() + 30_000 + Math.random() * 5000);
-        } finally { this.preparation.delete(kind); this.wake(); }
+          if (epoch === this.epoch)
+            this.recipeDue.set(
+              recipe.id,
+              this.now() + 30_000 + Math.random() * 5000,
+            );
+        } finally {
+          this.preparation.delete(kind);
+          this.wake();
+        }
       })();
     }
-    if (this.recipes.size && !this.timer) this.timer = setTimeout(() => { this.timer = undefined; this.wake(); }, 5000);
+    if (this.recipes.size && !this.timer)
+      this.timer = setTimeout(() => {
+        this.timer = undefined;
+        this.wake();
+      }, 5000);
   }
   flush(): Promise<void> {
     if (this.replay) return this.replay;
     if (!this.enabled || !this.admission) return Promise.resolve();
     const work = (async () => {
-      const context = await this.context(), storage = await this.storage();
+      const context = await this.context(),
+        storage = await this.storage();
       const blockedEntities = new Set<string>();
       for (const operation of await storage.operations(context.scope, 100)) {
         if (context.signal.aborted) return;
         const key = `${operation.collection}\0${operation.entityId}`;
         if (blockedEntities.has(key)) continue;
         const command = this.commands.get(operation.command);
-        if (!command) { blockedEntities.add(key); continue; }
+        if (!command) {
+          blockedEntities.add(key);
+          continue;
+        }
         try {
           const response = await command.execute(operation, context);
           if (context.signal.aborted) return;
           if (response.status === "acknowledged") {
-            await context.commit({ origin: "remote", upserts: response.records, checkpoint: response.checkpoint, receipt: { id: operation.id, sequence: operation.sequence } });
+            await context.commit({
+              origin: "remote",
+              upserts: response.records,
+              checkpoint: response.checkpoint,
+              receipt: { id: operation.id, sequence: operation.sequence },
+            });
           } else {
-            await storage.quarantine(context.scope, operation.id, response.status); blockedEntities.add(key);
+            await storage.quarantine(
+              context.scope,
+              operation.id,
+              response.status,
+            );
+            blockedEntities.add(key);
           }
-        } catch { blockedEntities.add(key); }
+        } catch {
+          blockedEntities.add(key);
+        }
       }
-    })().finally(() => { if (this.replay === work) this.replay = undefined; });
-    this.replay = work; return work;
+    })().finally(() => {
+      if (this.replay === work) this.replay = undefined;
+    });
+    this.replay = work;
+    return work;
   }
   async restrict(scope: string) {
     if (this.admission?.scope === scope) this.retire();
-    await (await this.storage()).restrict(scope); this.emit();
+    await (await this.storage()).restrict(scope);
+    this.emit();
   }
-  dispose() { this.retire(); this.unsubscribe?.(); this.cacheSubscription?.(); this.listeners.clear(); }
+  dispose() {
+    this.retire();
+    this.unsubscribe?.();
+    this.cacheSubscription?.();
+    this.listeners.clear();
+  }
 }
 /** Imperative entry points share the same durable-read/independent-sync rule as
  * observers. A refresh error never invalidates an already committed value. */
-export async function readLocalResource<T>(runtime: LocalDataRuntime, resource: LocalResource<T>,
-  options: { localOnly?: boolean; refresh?: boolean; signal?: AbortSignal } = {}): Promise<T> {
+export async function readLocalResource<T>(
+  runtime: LocalDataRuntime,
+  resource: LocalResource<T>,
+  options: {
+    localOnly?: boolean;
+    refresh?: boolean;
+    signal?: AbortSignal;
+  } = {},
+): Promise<T> {
   const context = await runtime.context();
   if (options.signal?.aborted) throw new LocalDataError("retired");
-  const saved = await resource.read(context);
+  let saved: Awaited<ReturnType<typeof resource.read>>;
+  try {
+    saved = await resource.read(context);
+  } catch (error) {
+    if (
+      !options.refresh ||
+      options.localOnly ||
+      !(error instanceof LocalDataError) ||
+      error.code !== "restricted"
+    )
+      throw error;
+    saved = { complete: false };
+  }
   if (!options.localOnly) {
     const refresh = runtime.synchronize(resource, options.refresh);
     if (saved.data === undefined || options.refresh) await refresh;
     else void refresh.catch(() => undefined);
   }
-  if (context.signal.aborted || options.signal?.aborted) throw new LocalDataError("retired");
+  if (context.signal.aborted || options.signal?.aborted)
+    throw new LocalDataError("retired");
   if (saved.data !== undefined && !options.refresh) return saved.data;
   const updated = await resource.read(context);
   if (updated.data === undefined) throw new LocalDataError("missing");
@@ -267,10 +499,19 @@ export async function readLocalResource<T>(runtime: LocalDataRuntime, resource: 
 }
 const runtimes = new WeakMap<ClientReadCache, LocalDataRuntime>();
 let activeRuntime: LocalDataRuntime | undefined;
-export function bindLocalDataRuntime(cache: ClientReadCache, open: () => Promise<LocalDataStorage>) {
+export function bindLocalDataRuntime(
+  cache: ClientReadCache,
+  open: () => Promise<LocalDataStorage>,
+) {
   let runtime = runtimes.get(cache);
-  if (!runtime) { runtime = new LocalDataRuntime(open); runtimes.set(cache, runtime); runtime.attach(cache); }
+  if (!runtime) {
+    runtime = new LocalDataRuntime(open);
+    runtimes.set(cache, runtime);
+    runtime.attach(cache);
+  }
   activeRuntime = runtime;
   return runtime;
 }
-export function getLocalDataRuntime(cache?: ClientReadCache) { return cache ? runtimes.get(cache) : activeRuntime; }
+export function getLocalDataRuntime(cache?: ClientReadCache) {
+  return cache ? runtimes.get(cache) : activeRuntime;
+}

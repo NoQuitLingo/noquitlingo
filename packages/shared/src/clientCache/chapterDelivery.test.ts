@@ -194,7 +194,7 @@ describe("chapter negotiation and projection", () => {
     );
     expect(h.request.mock.calls[0][1].headers).toHaveProperty(
       "X-Lumora-Accept-Delivery",
-      "v2",
+      "v3",
     );
     expect(createCacheKey(h.resource)).toBe(
       createCacheKey(readingCoreResource(h.request, options)),
@@ -1510,7 +1510,7 @@ describe("public Reading owners", () => {
         delivery: h.delivery,
         signal: h.controller.signal,
       });
-      expect(result.article.study_highlights).toEqual(["one"]);
+      expect(result.article).toHaveProperty("study_highlights", ["one"]);
       expect(result.core).not.toHaveProperty("study_highlights");
       const stateCall = h.request.mock.calls.find(([url]) =>
         url.includes("/reading/state?"),

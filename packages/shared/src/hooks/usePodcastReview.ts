@@ -18,14 +18,17 @@ export interface UsePodcastReviewOptions {
   limit?: number;
 }
 
-const captureReviewGuard = () => getLocalPodcastClipAccess()
-  ? authService.captureLocalAdmissionGuard()
-  : authService.captureRuntimeGuard();
+const captureReviewGuard = () =>
+  getLocalPodcastClipAccess()
+    ? authService.captureLocalAdmissionGuard()
+    : authService.captureRuntimeGuard();
 
 export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
   const [inventory, setInventory] =
     useState<PodcastReviewInventoryResponse | null>(null);
-  const [session, setSession] = useState<PodcastReviewSessionResponse | null>(null);
+  const [session, setSession] = useState<PodcastReviewSessionResponse | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -41,56 +44,72 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
     return value;
   }, []);
 
-  const load = useCallback(async (retry = false) => {
-    const requestId = ++requestIdRef.current;
-    const guard = captureReviewGuard();
-    const current = () => guard() && requestId === requestIdRef.current;
-    busyRef.current = requestId;
-    setLoading(true);
-    setSubmitting(false);
-    setError(null);
-    try {
-      const local = getLocalPodcastClipAccess();
-      if (retry && local) {
-        const queues = options.queueKind ? [options.queueKind] : ["new", "due"] as const;
-        for (const queue of queues) await local.retry(queue);
-      }
-      if (!current()) return null;
-      let sessionValue: PodcastReviewSessionResponse | null = null;
-      if (options.sessionId) {
-        sessionValue = await podcastReviewApi.getSession(options.sessionId);
-      } else if (options.autoStart && options.queueKind && local) {
-        sessionValue = await local.resume(options.queueKind);
-      }
-      if (!current()) return null;
-      // Session evidence survives an empty or unavailable queue snapshot. Restore
-      // it without making inventory acquisition a prerequisite for continuing.
-      if (sessionValue) {
-        setSession(sessionValue);
-        void refreshInventory().catch(() => undefined);
-        return sessionValue;
-      }
-      const inventoryValue = await podcastReviewApi.getInventory();
-      if (!current()) return null;
-      if (options.autoStart && options.queueKind) {
-        const count = options.queueKind === "new"
-          ? inventoryValue.new_count : inventoryValue.due_count;
-        if (count > 0) {
-          sessionValue = await podcastReviewApi.startSession(options.queueKind, options.limit ?? 20);
+  const load = useCallback(
+    async (retry = false) => {
+      const requestId = ++requestIdRef.current;
+      const guard = captureReviewGuard();
+      const current = () => guard() && requestId === requestIdRef.current;
+      busyRef.current = requestId;
+      setLoading(true);
+      setSubmitting(false);
+      setError(null);
+      try {
+        const local = getLocalPodcastClipAccess();
+        if (retry && local) {
+          const queues = options.queueKind
+            ? [options.queueKind]
+            : (["new", "due"] as const);
+          for (const queue of queues) await local.retry(queue);
         }
+        if (!current()) return null;
+        let sessionValue: PodcastReviewSessionResponse | null = null;
+        if (options.sessionId) {
+          sessionValue = await podcastReviewApi.getSession(options.sessionId);
+        } else if (options.autoStart && options.queueKind && local) {
+          sessionValue = await local.resume(options.queueKind);
+        }
+        if (!current()) return null;
+        // Session evidence survives an empty or unavailable queue snapshot. Restore
+        // it without making inventory acquisition a prerequisite for continuing.
+        if (sessionValue) {
+          setSession(sessionValue);
+          void refreshInventory().catch(() => undefined);
+          return sessionValue;
+        }
+        const inventoryValue = await podcastReviewApi.getInventory();
+        if (!current()) return null;
+        if (options.autoStart && options.queueKind) {
+          const count =
+            options.queueKind === "new"
+              ? inventoryValue.new_count
+              : inventoryValue.due_count;
+          if (count > 0) {
+            sessionValue = await podcastReviewApi.startSession(
+              options.queueKind,
+              options.limit ?? 20,
+            );
+          }
+        }
+        if (!current()) return null;
+        setInventory(inventoryValue);
+        setSession(sessionValue);
+        return sessionValue;
+      } catch (loadError) {
+        if (current()) setError(loadError);
+        return null;
+      } finally {
+        if (busyRef.current === requestId) busyRef.current = null;
+        if (current()) setLoading(false);
       }
-      if (!current()) return null;
-      setInventory(inventoryValue);
-      setSession(sessionValue);
-      return sessionValue;
-    } catch (loadError) {
-      if (current()) setError(loadError);
-      return null;
-    } finally {
-      if (busyRef.current === requestId) busyRef.current = null;
-      if (current()) setLoading(false);
-    }
-  }, [options.autoStart, options.limit, options.queueKind, options.sessionId, refreshInventory]);
+    },
+    [
+      options.autoStart,
+      options.limit,
+      options.queueKind,
+      options.sessionId,
+      refreshInventory,
+    ],
+  );
 
   useEffect(() => {
     void load();
@@ -111,24 +130,32 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
       const currentObservation = ++observation;
       const requestId = requestIdRef.current;
       const guard = captureReviewGuard();
-      const publish = () => !disposed && guard() &&
-        currentObservation === observation && requestId === requestIdRef.current &&
+      const publish = () =>
+        !disposed &&
+        guard() &&
+        currentObservation === observation &&
+        requestId === requestIdRef.current &&
         busyRef.current === null;
       void Promise.allSettled([
         local.inventory({ localOnly: true }),
         sessionId ? local.session(sessionId) : Promise.resolve(null),
       ]).then(([inventoryResult, sessionResult]) => {
         if (!publish()) return;
-        if (inventoryResult.status === "fulfilled") setInventory(inventoryResult.value);
+        if (inventoryResult.status === "fulfilled")
+          setInventory(inventoryResult.value);
         if (sessionResult.status === "fulfilled") {
           if (sessionResult.value) setSession(sessionResult.value);
           const previous = observationErrorRef.current;
           if (previous) {
-            setError(value => value === previous ? null : value);
+            setError((value: unknown) => (value === previous ? null : value));
             observationErrorRef.current = null;
           }
-        } else if (sessionResult.reason instanceof LocalDataError &&
-          ["restricted", "conflict", "retired"].includes(sessionResult.reason.code)) {
+        } else if (
+          sessionResult.reason instanceof LocalDataError &&
+          ["restricted", "conflict", "retired"].includes(
+            sessionResult.reason.code,
+          )
+        ) {
           observationErrorRef.current = sessionResult.reason;
           setError(sessionResult.reason);
         }
@@ -136,7 +163,7 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
         // admitted session or turn a successfully saved answer into a failure.
       });
     };
-    const unsubscribe = local.subscribe(change => {
+    const unsubscribe = local.subscribe((change) => {
       if (disposed) return;
       if (change === "scope") {
         observation++;
@@ -152,7 +179,10 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
     });
     // Close the gap between the action's last read/commit and this subscription.
     observe();
-    return () => { disposed = true; unsubscribe(); };
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
   }, [sessionId, loading, submitting, load]);
 
   const currentItem = useMemo(
@@ -160,56 +190,77 @@ export function usePodcastReview(options: UsePodcastReviewOptions = {}) {
     [session],
   );
 
-  const start = useCallback(async (queueKind: PodcastReviewQueueKind) => {
-    if (busyRef.current !== null) return null;
-    const requestId = ++requestIdRef.current;
-    const guard = captureReviewGuard();
-    const current = () => guard() && requestId === requestIdRef.current;
-    busyRef.current = requestId;
-    setLoading(true);
-    setError(null);
-    try {
-      const value = await podcastReviewApi.startSession(queueKind, options.limit ?? 20);
-      if (!current()) return null;
-      setSession(value);
-      return value;
-    } catch (startError) {
-      if (current()) setError(startError);
-      return null;
-    } finally {
-      if (busyRef.current === requestId) busyRef.current = null;
-      if (current()) setLoading(false);
-    }
-  }, [options.limit]);
+  const start = useCallback(
+    async (queueKind: PodcastReviewQueueKind) => {
+      if (busyRef.current !== null) return null;
+      const requestId = ++requestIdRef.current;
+      const guard = captureReviewGuard();
+      const current = () => guard() && requestId === requestIdRef.current;
+      busyRef.current = requestId;
+      setLoading(true);
+      setError(null);
+      try {
+        const value = await podcastReviewApi.startSession(
+          queueKind,
+          options.limit ?? 20,
+        );
+        if (!current()) return null;
+        setSession(value);
+        return value;
+      } catch (startError) {
+        if (current()) setError(startError);
+        return null;
+      } finally {
+        if (busyRef.current === requestId) busyRef.current = null;
+        if (current()) setLoading(false);
+      }
+    },
+    [options.limit],
+  );
 
-  const answer = useCallback(async (
-    outcome: PodcastReviewOutcome,
-    assistance: Record<string, boolean> = {},
-  ) => {
-    if (!session || !currentItem || busyRef.current !== null) return null;
-    const requestId = ++requestIdRef.current;
-    const guard = captureReviewGuard();
-    const current = () => guard() && requestId === requestIdRef.current;
-    busyRef.current = requestId;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const value = await podcastReviewApi.answer(session.id, currentItem.id, { outcome, assistance });
-      if (!current()) return null;
-      setSession(value.session);
-      void refreshInventory().catch(() => undefined);
-      return value;
-    } catch (answerError) {
-      if (current()) setError(answerError);
-      return null;
-    } finally {
-      if (busyRef.current === requestId) busyRef.current = null;
-      if (current()) setSubmitting(false);
-    }
-  }, [currentItem, refreshInventory, session]);
+  const answer = useCallback(
+    async (
+      outcome: PodcastReviewOutcome,
+      assistance: Record<string, boolean> = {},
+    ) => {
+      if (!session || !currentItem || busyRef.current !== null) return null;
+      const requestId = ++requestIdRef.current;
+      const guard = captureReviewGuard();
+      const current = () => guard() && requestId === requestIdRef.current;
+      busyRef.current = requestId;
+      setSubmitting(true);
+      setError(null);
+      try {
+        const value = await podcastReviewApi.answer(
+          session.id,
+          currentItem.id,
+          { outcome, assistance },
+        );
+        if (!current()) return null;
+        setSession(value.session);
+        void refreshInventory().catch(() => undefined);
+        return value;
+      } catch (answerError) {
+        if (current()) setError(answerError);
+        return null;
+      } finally {
+        if (busyRef.current === requestId) busyRef.current = null;
+        if (current()) setSubmitting(false);
+      }
+    },
+    [currentItem, refreshInventory, session],
+  );
 
   return {
-    data: { inventory, session, currentItem, loading, submitting, error, completed: session?.status === "completed" },
+    data: {
+      inventory,
+      session,
+      currentItem,
+      loading,
+      submitting,
+      error,
+      completed: session?.status === "completed",
+    },
     actions: { load, refreshInventory, start, answer },
   };
 }

@@ -121,6 +121,14 @@ async function loadLiveAccount() {
   return { auth, rssBook: rssBooks[0] };
 }
 
+function childEnvironment() {
+  // Login is owned by this runner, not Vite or the Electron renderer.
+  const environment = { ...process.env };
+  delete environment.LUMORALINGO_LIBRARY_E2E_EMAIL;
+  delete environment.LUMORALINGO_LIBRARY_E2E_PASSWORD;
+  return environment;
+}
+
 function startVite() {
   const pnpmCli = process.env.npm_execpath;
   const pnpmArguments = [
@@ -149,7 +157,7 @@ function startVite() {
   const child = spawn(command.executable, command.arguments, {
     cwd: workspaceRoot,
     env: {
-      ...process.env,
+      ...childEnvironment(),
       VITE_API_TARGET: backendOrigin,
     },
     windowsHide: true,
@@ -204,7 +212,7 @@ async function run() {
         mainEntry,
       ],
       env: {
-        ...process.env,
+        ...childEnvironment(),
         LUMORALINGO_DESKTOP_WEB_URL: BASE_URL,
         LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
         LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",

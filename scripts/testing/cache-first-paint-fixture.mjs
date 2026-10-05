@@ -85,6 +85,17 @@ export async function startCacheFirstPaintFixture({ webRoot } = {}) {
         });
       if (url.pathname === "/api/content/uploads/sessions")
         return send({ items: [] });
+      // The fixture account has no Podcast membership. Registered list
+      // preparation still reads these bounded, authoritative empty snapshots.
+      if (
+        req.method === "GET" &&
+        [
+          "/api/podcast/favorites/ids",
+          "/api/podcast/favorites",
+          "/api/podcast/playlists",
+        ].includes(url.pathname)
+      )
+        return send([]);
       if (url.pathname === "/api/settings/wordbooks/active-entries")
         return send({ words: [] });
       if (url.pathname === "/api/analytics/events/batch")

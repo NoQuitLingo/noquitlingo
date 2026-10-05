@@ -272,7 +272,7 @@ function resource<T>(
       }
     },
     fetch: ({ signal, validators }) =>
-      fetchConditionalCacheJson({
+      fetchConditionalCacheJson<T>({
         signal,
         validators,
         content: options.content,
@@ -310,14 +310,25 @@ export function dictionaryLookupResource(
   const query = ids.length
     ? `?${ids.map((id) => `source_id=${encodeURIComponent(id)}`).join("&")}`
     : "";
-  return resource(request, {
+  return resource<DictionaryMultiLookupResponse>(request, {
     representation: "dictionary-lookup-v1",
     id: word,
     parameters: { sourceIds: ids },
     path: `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}${query ? "&" : "?"}retained_result=true`,
     content: {
       key: `dictionary-lookup/${encodeURIComponent(word)}/${ids.join(",") || "all"}/v1`,
-      revisionOf: (data) => localInputDigest([...data.results].sort((a, b) => a.source_id < b.source_id ? -1 : a.source_id > b.source_id ? 1 : 0).map(row => [row.source_id, row.source_record_hash || null])),
+      revisionOf: (data) =>
+        localInputDigest(
+          [...data.results]
+            .sort((a, b) =>
+              a.source_id < b.source_id
+                ? -1
+                : a.source_id > b.source_id
+                  ? 1
+                  : 0,
+            )
+            .map((row) => [row.source_id, row.source_record_hash || null]),
+        ),
     },
     project: (value) => {
       const data = projectDictionaryLookup(value);

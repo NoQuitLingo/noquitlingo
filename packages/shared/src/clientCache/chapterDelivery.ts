@@ -442,7 +442,8 @@ export async function fetchChapterDelivery(options: {
       (!readContentRetention(response.headers, {
         key: chapterContentKey(options.sourceId, options.includeSentences),
         revision: pinned?.selection.revision,
-      }) && !privateNoStore(response)) ||
+      }) &&
+        !privateNoStore(response)) ||
       (response.status === 200 && mediaType(response) !== "application/json")
     ) {
       await cancel(response);
@@ -451,7 +452,7 @@ export async function fetchChapterDelivery(options: {
     return response;
   };
   try {
-    return await fetchConditionalCacheJson({
+    return await fetchConditionalCacheJson<ReadingCore>({
       signal: options.signal,
       validators: {},
       content: {
@@ -545,9 +546,13 @@ export async function fetchChapterDelivery(options: {
                 if (
                   mediaType(edge) !== "application/json" ||
                   (!readContentRetention(edge.headers, {
-                    key: chapterContentKey(options.sourceId, options.includeSentences),
+                    key: chapterContentKey(
+                      options.sourceId,
+                      options.includeSentences,
+                    ),
                     revision: pinned.selection.revision,
-                  }) && !privateNoStore(edge)) ||
+                  }) &&
+                    !privateNoStore(edge)) ||
                   !/^(?:W\/)?"reading-core-v1-[a-f0-9]{64}"$/.test(
                     edge.headers.get("ETag") ?? "",
                   )
