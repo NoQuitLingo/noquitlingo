@@ -5,15 +5,16 @@ description: Use when modifying Reading or Podcast review enrollment, queues, se
 
 # Content Review Queues
 
-> **When to use**: 调整 Reading/Podcast 复习的 enrollment、queue、session、resume 或 scheduling 逻辑时。
+> **When to use**: when adjusting Reading/Podcast review enrollment, queue, session, resume, or scheduling logic.
 
 ## Overview
 
-Sentence and Reading own separate domain data but share one FSRS scheduling boundary. Podcast remains on the older Content Review substrate until its product semantics receive a separate design. Do not add a mixed cross-mode queue or move Podcast into FSRS merely for structural symmetry.
+Sentence, Reading and Podcast Clip Review own separate domain data and share the existing FSRS scheduling boundary. Podcast episode Review remains on the older Content Review substrate. Keep these two Podcast paths distinct; local retention and evidence replay must not change either scheduling model or add a mixed cross-mode queue.
 
 - Shared scheduling: `review_schedules`, `review_transitions`, and `app/services/learning/review_scheduling_service.py`
 - Reading: `app/models/learning/reading_review_orm.py`, `app/services/learning/reading_review_service.py`, and `/api/reading-review/*`
-- Podcast: `content_review_items`, `content_review_signals`, `content_review_sessions`, and `app/services/learning/content_review_service.py`
+- Podcast episodes: `content_review_items`, `content_review_signals`, `content_review_sessions`, and `app/services/learning/content_review_service.py`
+- Podcast clips: `podcast_review_*` clips/items/sessions/answers and `app/services/learning/podcast_review_service.py`; `/api/podcast-review/*` keeps FSRS rating and due-date ownership on the server.
 
 ## Entry Points
 
@@ -54,10 +55,21 @@ Sentence and Reading own separate domain data but share one FSRS scheduling boun
 - `POST /api/reading-review/sessions/{session_id}/complete` is the only Rating boundary. The server counts distinct persisted Signals and maps `0 -> Good`, `1-2 -> Hard`, and `3+ -> Again` using `reading-rating-v1`.
 - Repeating Complete returns the Session's stored response and cannot create a second Transition. Reading has no server-side abandon, clear-signals, or undo command.
 
-## Podcast Review
+## Podcast Episode Review
 
 - Manual enrollment remains `POST /api/content-review/podcast/{episode_id}/enqueue`.
 - The generic `POST /api/content-review/items/{item_id}/sessions` path is Podcast-only and resume-first.
 - `content_review_sessions.progress_state` and `progress_updated_at` own in-progress Podcast resume state; `result_summary` is final-outcome data only.
 - Podcast resume is keyed by `signal_key` and autosaves through `PUT /api/content-review/items/{item_id}/sessions/{session_id}/progress`.
 - Podcast completion and abandon remain idempotent under the legacy stage scheduler. Interrupted sessions do not change schedule; explicit abandon resets the legacy stage.
+
+## Podcast Clip Local Review
+
+- `GET /api/podcast-review/local/prepare/{new|due}` freezes a bounded selection and each Clip's content/schedule basis without creating a session. A cached inventory is an as-of projection, not fresh due authority.
+- `clip.start` records the exact ordered selection, including an expected existing session when resuming. Retained audio must be verified before local session creation; resuming a server session preserves every pending Clip and its original order.
+- `clip.answer` records comprehension and assistance against that selection and start operation. The server rechecks the basis and delegates to the existing answer owner; clients never create Ratings, Transitions or due dates.
+- Exact UUID/payload receipts commit with the domain effects and Desktop mutation. Conflicting or restricted sessions retain their evidence and block dependent replay. Late acknowledgments cannot replace newer local answers.
+- Restore an active or still-unacknowledged local session before consulting refreshed queue counts. An empty or unavailable preparation window cannot erase that session. Inventory overlays its pending Clips without treating saved counts as fresh scheduling authority.
+- Preparation denial withdraws local admission but preserves evidence. An explicit Retry may revalidate that queue; only a successful preparation removes the restriction. Replay conflicts/restrictions remain preserved and must not be silently rebased or unquarantined.
+- Local observers re-read committed state after an action settles and after subscribing. Transient inventory/storage reads retain an already admitted session; confirmed session restriction/conflict withdraws its actions. Account changes retire pending reads, answers and media before restoring the new account.
+- Completed upload tasks are not a retained playback store. Clip audio has a separate account-scoped owner bound to Asset ID, canonical SHA-256 and retention headers. Missing/corrupt bytes require preparation; an integrity or admission failure must not fall through to a raw media URL. Playback leases follow session/item/asset identity, not freshly allocated projection objects; metadata notifications must not restart playback. Detach the physical player before releasing its lease.

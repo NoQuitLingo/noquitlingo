@@ -153,6 +153,37 @@ The Python sidecar remains the sole owner of the Local-Only business database;
 Electron/Mobile read caches are separate disposable databases. PostgreSQL engine
 and Alembic behavior must not inherit the local SQLite policy.
 
+### Local command receipts and PDF annotations
+
+The additive Alembic chain is `60c9d2e4f708` → `71dad3e50918` →
+`82ebe4f61029`: `71dad3e50918_local_command_receipts.py` has
+`down_revision="60c9d2e4f708"`; `82ebe4f61029_local_pdf_annotations.py` has
+`down_revision="71dad3e50918"`. Local-Only uses the separate ordered ledger in
+`app/db/local_schema.py`: revision 25 (`local-command-receipts-v1`) adds exact
+command receipts, and revision 26 (`local-pdf-annotations-v1`) invokes the same
+frozen additive helper, `app/db/local_annotations_v1.py`, as Alembic.
+
+Revision 26 adds nullable `content_annotations.client_id` (`VARCHAR(36)`) and
+`deleted_at` (`AppDateTime`), plus the unique `(user_id, client_id)` index
+`uq_content_annotations_user_client_id`. Historical numeric IDs, text, geometry,
+document revisions (including NULL), timestamps and rows stay untouched; no UUID
+or document revision is inferred for old rows. Historical reads must not inherit
+new local-create size caps or truncate retained text/geometry. Exact-revision
+replay does not make unversioned history eligible for a current PDF revision.
+
+Annotation deletion retains the row, client UUID and `deleted_at` tombstone,
+not a hard delete. Normal lists exclude tombstones; local snapshots include them
+and restart at numeric ID zero to observe deletions of earlier IDs. Downgrade
+refuses populated client identities/tombstones, and the receipt migration refuses
+populated command receipts; use coordinated backup recovery rather than discard
+replay protection.
+
+Populated PostgreSQL migration rehearsal and an existing Local-Only store upgrade
+through revision 26 are **UNEXECUTED**. Fresh SQLite source fixtures, including
+synthetic historical annotation rows, are not qualification of either upgrade or
+of the complete production revision interval. Apply the continuity gate above
+before release; source inspection alone is not migration evidence.
+
 ### Portable instant columns
 
 Application ORM instant columns use `AppDateTime` from `app/db/types.py`, not

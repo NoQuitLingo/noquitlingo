@@ -26,7 +26,16 @@ existing bytes usable but does not renew freshness. See
   retires only the exact legacy unscoped `podcast-api-cache`, `images-cache` and
   `podcast-audio-cache` names; never delete `podcast-audio-cache::<scope>` downloads.
 
-## Favorites (Server-backed)
+## Favorites and playlists
+
+Migrated clients use the shared `localData/features/podcastLists.ts` owner for
+saved membership, playlists and ordered edits. Each accepted edit commits its
+projection and journal entry together. `/api/podcast/local-list-command` replays
+allowlisted domain commands with an exact transactional operation receipt;
+relative move is applied once even if its response is lost. Local acceptance is
+not a server acknowledgment. Older endpoints remain available for older clients.
+Audio transfers and progress keep their existing owners. Legacy unscoped playlist
+files are recovery material and cannot be silently imported into an active account.
 
 Resume cursors and downloaded audio are business-owned offline data, not
 disposable feed previews. Server progress remains authoritative while online;
@@ -219,7 +228,7 @@ flowchart LR
 ## Playlists, Current Podcast List, and Downloads
 
 - Target product contract: user-created podcast playlists are saved collections; the current podcast playback list is player-owned and must not appear as a playlist in Podcast tabs.
-- Podcast playlists are server-backed per account (`podcast_playlists` + `podcast_playlist_items` + `/api/podcast/playlists*`). Web/Mobile legacy local playlist stores should only be used as one-time import sources.
+- Podcast playlists synchronize per account with `podcast_playlists`, `podcast_playlist_items` and `/api/podcast/playlists*`. Web/Mobile use the shared `features/podcastLists.ts` records and typed local commands; their mutation and replay intent commit together. Legacy local playlist stores are only one-time import sources.
 - User-facing `Play Queue` is superseded. If legacy/default queue rows still exist during migration, clients should hide them from playlist lists and add-to-playlist surfaces.
 - Direct normal podcast playback should start immediately and set source context to the current channel/feed when available; it should not block on current-list/source-context hydration or append to a default playlist before audio starts.
 - Playlist playback should set source context to the selected user playlist; tapping an item in a playlist should continue within that playlist context.
@@ -228,11 +237,11 @@ flowchart LR
 - Completion should resolve the next episode from source context rather than a long-lived static client-side upcoming-list snapshot.
 - Add-to-playlist should target user-created playlists only; it should not include the current podcast playback list.
 - Routes for saved playlists remain `/podcast/playlists` and `/podcast/playlist/:playlistId`.
-- Playlist detail should prune stale episode IDs (missing from `/api/podcast/episodes/batch`) to keep counts/details consistent.
+- Playlist detail uses saved episode records and acquires missing metadata separately. A failed or partial episode-batch read must not remove membership; only the list owner's authoritative snapshot or an explicit command changes the collection.
 - Downloads badge source of truth is `PodcastContext.offlineEpisodes` (not direct `localStorage.offline_episodes`).
 - Podcast surfaces that render many artwork URLs must use `PodcastArtworkImage`. Visibility admits cold work; the global three-request window bounds actual fetches and direct image fallbacks, not cache lookup or component mounting. Warm/disk covers must never wait behind slow publisher requests. Keep artwork low-priority so cold misses cannot occupy every HTTP/1.1 connection and block navigation-critical API requests.
 - Favorites project the same structured episode/feed artwork as Library and episode-batch responses. A favorite must not fall back to a different publisher-URL cache identity merely because its metadata came from another endpoint.
-- Web/Desktop reuses discovery and list previews in the existing account/admission-scoped QueryClient, never a second persister. Trending is fresh for five minutes; Favorites and Playlist membership previews for thirty seconds. Mutation invalidation retires these detached snapshots. Playlist cover projections may reuse five-minute metadata, but playback still fetches live episode data. Transcription-job reads stay live and must not block publication of an already-loaded Favorites list.
+- Discovery/Trending remains a temporary account-scoped query. Favorites and Playlist membership use durable client-data records observed through shared hooks; thirty-second previews no longer own these lists. Cover metadata and live transcription jobs are optional enrichment. Playback resolves existing downloaded audio through its owner before acquiring missing live inputs.
 
 ## Cross-Domain Audio Ownership and Offline Admission
 
@@ -408,9 +417,24 @@ pnpm --filter @lumoralingo/mobile typecheck
 ## Client Subtitle Read Ownership
 
 - Prepared subtitles in Web normal playback and transcript context in Web episode review share the bounded `player-core` read cache. A cached subtitle is not a playback credential, current progress, or review session.
-- Normal prepared captions render before validation and remain usable during temporary refresh failures, until their display deadline. Scope changes and confirmed denial retire the active prepared session; confirmed content invalidation refreshes it without blanking the old display first. Realtime ASR output is not persisted in this cache.
+- Normal prepared captions render before validation and remain usable during temporary refresh failures. Revision-retained player content has no time-based display expiry; unmarked temporary rows keep their display deadline. Scope changes and confirmed denial retire the active prepared session; confirmed content invalidation refreshes it without blanking the old display first. Realtime ASR output is not persisted in this cache.
 - Web `usePodcastPlaybackSource` resolves explicit downloads before live playback metadata, cancels obsolete requests and releases owned Blob URLs. Both unified playback and episode review consume it, but retain separate progress/session authorities. Subtitle refresh does not recreate a review session, and changing backend/account unmounts the old review UI.
 - Web/Mobile unified players, Web episode review and active normal-playback prepared captions validate the published revision. They wait for an existing core refresh before deciding another is needed, retain old subtitles while replacement is pending, and do not refetch the full body for the same completed publication on every reopen. Feed completion invalidates only catalog snapshots and signals a version recheck; it does not blank the player's core.
+
+## Local Review Ownership
+
+Whole-episode Review uses `/api/learning/local/*` with domain `podcast` and the
+legacy `content_review_*` scheduler. Clip Review uses its own
+`/api/podcast-review/local/prepare/{new|due}` and `/local/evidence` routes over
+`podcast_review_*` plus the shared FSRS adapter. Clients save frozen selections and
+comprehension/assistance evidence; neither local path invents Ratings or due dates.
+
+Clip preparation is read-only with respect to sessions. An existing server session
+resumes its entire ordered pending selection; a new local session may select the
+Clips whose audio has been verified. Restore active/pending evidence before consulting
+inventory. Restricted preparation has explicit Retry; replay conflicts retain their
+journal and block dependent answers. See [Content Review](content-review-queues.md#podcast-clip-local-review)
+and [Local data](local-data.md#podcast-clip-evidence-and-audio).
 
 ## Review Clip Audio Assets
 
@@ -431,6 +455,15 @@ uses the exact Asset owner and current managed link; managed audio stays
 server-delivered, not CF. Legacy paths need explicit conversion rather than an
 HTTP filesystem fallback. See [Managed Podcast review audio](s3-storage-foundation.md#managed-podcast-review-audio)
 for lifetime, concurrency, recovery and qualification details.
+
+Successful retained responses bind `podcast-review-audio/{id}/v1` to the canonical
+SHA-256 and immutable ETag. The client audio owner separately verifies complete bytes,
+publishes metadata only after reopening them, and protects preparation/playback leases.
+Limits are 16 MiB per asset and 128 MiB / 256 files per account scope. Mobile private
+Documents, Desktop restricted file IPC and Browser IndexedDB adapters remain separate;
+completed upload tasks do not serve as the retained playback store. Audio failure offers
+Retry without a raw URL fallback while local access is registered. Runtime qualification
+of these adapters and session/eviction interleavings remains deferred.
 
 ## Audio Format Support
 

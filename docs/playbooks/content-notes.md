@@ -22,6 +22,20 @@ A note stores both:
 - `source_id`: the canonical unit/chapter identity used for unit-scoped queries and jumps.
 - `item_id`: the stable parsed content-item identity used for whole-item note lists.
 
+## Local replay
+
+The shared local-data notes owner persists note content and a typed command in one
+transaction. `/api/content/notes/local-command` keeps an exact operation receipt
+with the existing UUID/expected-version mutation. Lost responses replay safely;
+a version conflict preserves the local body and marks it for explicit resolution.
+`GET /api/content/notes/sync` returns account-owned notes and explicit tombstones
+in bounded UUID-keyset pages. The next cycle revisits earlier UUIDs, so concurrent
+updates are eventually observed without treating missing offset rows as deletes.
+Pending/conflicted local bodies remain protected from remote ingestion.
+No client chooses the server's canonical locator. A pending new note keeps its
+captured anchor separately until the server returns a canonical note. Backend-only
+notes support does not imply a new Mobile editor in this migration.
+
 ## Note Identity And Versions
 
 - IDs are client-supplied or server-generated UUIDs, stored as 36-character strings. A client-supplied UUID makes future offline creation and merge identity deterministic.

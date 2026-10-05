@@ -57,12 +57,26 @@ target when applicable, and final route.
 ### Native-hosted reader session
 
 `WebViewPdfReaderScreen` creates a new immutable session for each native reader
-lifetime: full account/backend scope, source ID, random session ID, and the
-existing native admission deadline. A batched A→B→A still replaces the WebView.
+lifetime: full account/backend scope, source ID and random session ID. Version 1
+is explicitly leased with a finite `displayUntil`; version 2 is explicitly
+`admission: "retained-local"` with `displayUntil: null`, issued only by the native
+auth owner for a verified retained binding. A saved profile alone cannot issue it.
+Use `isPdfReaderSessionAdmitted` and `pdfReaderSessionDeadline`, never a fabricated
+future expiry or a numeric comparison with null. A batched A→B→A still replaces
+the WebView, including re-admission to the same scope.
 Scope retirement immediately rejects old callbacks, sends a scoped `RETIRE`,
 and stops the old view. React StrictMode cleanup alone must not stop a view that
 the matching setup will reuse. Explicit reload creates a new session; revision
 conflicts offer a direct reload instead of an automatic retry loop.
+
+A retained version-2 bootstrap can omit the bearer; its manifest/bookmark/annotation
+ports remain admitted without an expiry timer. Missing/cleared credentials defer
+HTTP, not local reads. Leased version 1 still requires its bearer and deadline.
+Every bridge operation retains finite deadlines, bounds, session/source checks and
+native epoch fences; explicit RETIRE/pagehide/logout/revocation still retire all
+ports. Raster restoration is cache-only. Speculative preview acquisition needs a
+current native token and synchronizable runtime; retained admission alone cannot
+start it. This does not install an offline WebView shell or persist PDF.js full bytes.
 
 Bootstrap credentials are injected into an ephemeral JS object and consumed into
 in-memory token storage, never into the browser account registry or legacy token
@@ -188,6 +202,34 @@ Durable page bookmarks use a separate, bounded `PDF_PROGRESS_REQUEST` bridge to
 native business MMKV. It permits only read/CAS/list for this account and PDF;
 there is no delete/clear operation, browser fallback, or arbitrary native storage
 access. Cache clearing must not erase local bookmarks or pending synchronization.
+
+PDF highlights use `features/annotations.ts` and the separate version-1
+`/api/content/annotations/local[/replay]` protocol: exact source/revision,
+stable client UUID, numeric historical IDs, immutable geometry, tombstones and
+atomic operation/effect/receipt/Local-Only outbox. The native
+`PDF_ANNOTATIONS_REQUEST` port owns business SQLite; the embedded reader must not
+create an IndexedDB journal or fall back to HTTP mutations. The list carries
+`complete` plus optional `conflict|restricted` admission, including empty lists.
+
+New creates retain 4096-character/256-geometry-element limits. Historical reads
+preserve original text and all geometry within the 1 MiB business-record and
+20,000-element bounds; an oversized record/512 KiB bridge packet yields fixed
+`capacity`, never truncated highlights or an advanced sweep checkpoint. Only the
+normalized search index is capped. Deletes keep UUID/numeric tombstones. Old
+unversioned rows are not silently rebound to the current PDF.
+
+`usePdfAnnotationState` observes committed local state. Successful action replies
+trigger a local reread rather than replacing the list; late reads/writes from an
+old account/revision cannot erase or resurrect newer state. Existing highlight
+cards show pending/conflict/restriction copy; ordinary pending saves never add a
+banner. Persistent recovery remains accessible without a selection: explicit
+refresh for read/restriction failures, document reload for revision conflict, and
+fixed capacity copy preserving originals. All 15 authored locales share these
+keys. Refreshing highlights does not reload PDF.js or move the viewport.
+
+These contracts and regression sources are unexecuted. SQLite/IndexedDB close/reopen,
+actual native bridge interleavings, populated schema upgrades, and packaged/native
+PDF shell/document delivery need separate qualification.
 
 Backend native-text fallback is a separate, volatile window owner, not another
 manifest snapshot. A window covers at most three pages of one exact PDF revision.
@@ -348,7 +390,7 @@ this hint through both Desktop/Web and native-hosted HTML. A changed hint retire
 the old document just like a changed source/revision; it never changes page-tree
 attestation or creates a second PDF cache.
 
-`PdfDeliverySession` negotiates only GET using `X-Lumora-Accept-Delivery: v2`.
+`PdfDeliverySession` negotiates only GET using `X-Lumora-Accept-Delivery: v3`.
 HEAD remains an independently authenticated backend metadata read. A validated
 64 KiB-bounded descriptor (with a capability of at most 32 KiB) permits
 credential-free, no-referrer, no-redirect edge

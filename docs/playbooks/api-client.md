@@ -92,10 +92,15 @@ an unsuccessful attempt and reinitialize the previous runtime. After
 switching or removing the active account, reinitialize routing with
 `activateAccountById` or `initializeAuthBaseUrlFromStorage`.
 
-Capture `authService.captureRuntimeGuard()` before any asynchronous operation
-that can publish tokens, profiles, downloaded bytes, or business state. A late
-result from account A must be rejected after A to B to A, even if the final scope
-string is equal. A retired read must not clear a newer account.
+Capture `authService.captureRuntimeGuard()` before asynchronous credential,
+verified-profile or HTTP/provider work. Expiring credentials retires that work.
+For an already-admitted local read/edit/activity owner, capture
+`captureLocalAdmissionGuard()` together with its store/cache epoch and domain
+identity instead: credential expiry must not strand a retained local port.
+That guard grants no authority, and both guards retire on account/storage/origin
+changes, logout/removal and revocation. A late result from account A must be rejected
+after A to B to A, even if the final scope string is equal. A retired read must not
+clear a newer account.
 
 Cross-tab registry events can arrive before their asynchronous token writes.
 Retire the old scope immediately, coalesce related storage events, and retry
@@ -155,6 +160,16 @@ network is unavailable. Explicit logout/account switching synchronously revokes
 runtime/media admission before asynchronous teardown; returning to a matching
 verified owner can re-admit its retained records. See
 [Audiobook System](audiobook-system.md).
+
+Native retained-enabled account transport with a bound scope, and embedded PDF
+host-owned transport with an installed native renewal handler, both defer HTTP
+without a bearer with a fixed transient 503 before sending any request; it
+must not send credentialless traffic and interpret the resulting 401 as local
+withdrawal. Retained local reads/edits remain admitted independently. Explicit
+renewal is bounded/correlated to the native owner. This guard is deliberately
+narrow: tokenless Desktop Local-Only is host-owned without a native handler and
+remains valid. An expired/missing bearer cannot be exchanged for cookie authority
+or a credentialless 401 interpreted as retained-content withdrawal.
 
 ## Cancellation And Deadlines
 

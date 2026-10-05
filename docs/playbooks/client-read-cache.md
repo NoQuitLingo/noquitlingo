@@ -485,6 +485,15 @@ Use `cache.refresh` / `refreshScope` for non-destructive read-model changes. The
 advance the same durable JSON generations and retire detached snapshots, but mark
 notifications with `mode: "refresh"`. Mounted owners keep admitted same-identity
 data while revalidating; neither validation timestamps nor authentication leases move.
+For domain refresh without a denial, retain revision-bound JSON and atomically mark
+it `needsRevalidation` while advancing the generation. The marker survives storage
+reopen and crosses Desktop/PDF cache bridges. Cache-only restoration may display it;
+an ordinary read publishes it as stale and sends its existing validators even inside
+the normal fresh window. Transient failure preserves both bytes and marker. Only a
+successful current-generation validation commit clears the marker. Temporary rows,
+explicit clears, repairs and denials retain their removal semantics. SQLite adds
+the marker column in place; do not bump the destructive cache schema version merely
+to introduce this optional field.
 Infinite reads refresh the already loaded depth sequentially. A changed page
 membership retires the obsolete tail; a domain may declare a pagination identity
 so a progress-only update does not masquerade as a reordered episode list. Old
