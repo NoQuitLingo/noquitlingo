@@ -1385,6 +1385,52 @@ are recorded in `native-cbr-formats-20261005-02/parent-verified.json`; the earli
 partial child receipts are not relabeled as passes. OCR and reader resource
 qualification remain separate.
 
+### Live S3/server reader resource trace — 2026-10-05
+
+Three fresh App/SQLite/COS profiles each imported the same synthetic twelve-chapter
+EPUB through HTTP, then requested **0 → 1 → 2 → 6 → 7**. Valid forward-navigation
+hints accompanied consecutive moves; the first open and jump remained exact.
+Every one of the five successful responses matched an independent whole-canonical
+projection. This is an actual HTTP client → App → bucket measurement, **not** a
+browser/native navigation journey or exhaustive reading of all twelve chapters.
+
+| Retention profile         | Reader provider GETs | Transferred bytes | Unused chapter-member bytes | Maximum charged reader RAM |
+| ------------------------- | -------------------: | ----------------: | --------------------------: | -------------------------: |
+| Normal 32 MiB             |                    6 |            11,204 |                       3,240 |                    704,989 |
+| Disabled                  |                   15 |            17,803 |                           0 |                    692,663 |
+| Synthetically full 32 MiB |                   15 |            17,803 |                           0 |                 34,247,095 |
+
+The normal profile batched chapters 1–3 and 7–9; chapter 2 needed no provider GET,
+and unused members were exactly **3, 8 and 9**. Its additional span gaps cost
+**84 bytes**. Counts exclude one independent oracle GET per profile. Disabled
+retention and a deliberately retained 32 MiB test-only cache entry both preserved
+bounded successful foreground reads, with no optional expansion; the full cache
+entry remained retained throughout. This controlled pressure is not an observed
+customer workload or a change to the **64 MiB** global allowance.
+
+All reader phases reserved **zero disk-work bytes**, with empty scratch at the
+observed snapshots. Charged RAM is not process memory: sampled process-lifetime
+working-set peaks were **288,763,904 / 288,608,256 / 289,013,760 bytes**, respectively,
+and include startup/import. Physical scratch observations are samples, not peak
+measurements. Each profile's slowest observed chapter response was below 0.28s;
+these five-request synthetic traces are not latency SLOs or user-capacity claims.
+
+Every observed provider stream reached exact-length EOF and closed; open/read/
+close observations had no checked-out SQL connection. Hot foreign-account and
+withdrawn-owner reads returned 404 before provider access. All three Apps and
+engines drained with zero active leases/charges, all listeners closed, and all
+**twelve exact owned COS objects** were deleted. The parent independently checked
+**1,379 unchanged source hashes** and the receipts. Evidence:
+`reader-live-s3-20261005-02/parent-verified.json`.
+
+The preceding scope failed before App import: its minimal Windows environment
+omitted `SYSTEMDRIVE`, and interpreter startup created a literal `%SystemDrive%`
+directory that violated the harness preflight. A paired `python -c pass` probe
+reproduced that behavior and eliminated it by inheriting only that variable.
+The corrected scope changed no product source or ownership guard. The failed
+receipt and paired probe remain preserved. Actual-client OCR and any remaining
+client navigation-policy qualification are separate.
+
 ### Finite intake qualification reconciliation — 2026-10-05
 
 The remaining **#68** intake cases were Android image-page EPUB and genuinely
