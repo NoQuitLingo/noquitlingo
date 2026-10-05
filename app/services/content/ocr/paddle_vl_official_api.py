@@ -10,7 +10,10 @@ from urllib.parse import urlparse
 import httpx
 
 from app.services.content.ocr.content_ocr_service import ContentOcrUnavailable
-from app.services.content.ocr.paddle_vl_normalizer import normalize_paddle_vl_payload
+from app.services.content.ocr.paddle_vl_normalizer import (
+    PADDLE_VL_PARSER_SIGNATURE,
+    normalize_paddle_vl_payload,
+)
 
 API_JOB_URL = "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
 API_MODEL = "PaddleOCR-VL-1.6"
@@ -101,7 +104,7 @@ class PaddleOcrVlOfficialApiProvider:
             image_width=image_width,
             image_height=image_height,
             provider="paddleocr-vl-1.6-api",
-            engine_signature="paddleocr-vl-1.6:official-api",
+            engine_signature=f"paddleocr-vl-1.6:official-api:{PADDLE_VL_PARSER_SIGNATURE}",
             latency_ms=latency_ms,
         )
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from typing import Any
 
 from app.models.content.content_schemas import (
@@ -15,6 +16,87 @@ from app.services.content.ocr.providers import ContentOcrProviderResult
 
 _BBOX_RE = re.compile(r"bbox:\s*\[([^\]]+)\]", re.IGNORECASE)
 _PADDLE_BLOCK_DELIMITER_RE = re.compile(r"(?:^|\n)\s*#{3,}\s*(?:\n|$)")
+_PADDLE_LABEL_RE = re.compile(r"(?:^|\n)\s*label:[ \t]*([^\n]+)", re.IGNORECASE)
+_FORMATTED_BLOCK_LABELS = frozenset({"table", "html", "formatted_text"})
+PADDLE_VL_PARSER_SIGNATURE = "paddle-vl-parser:v2"
+
+
+def can_reuse_paddle_vl_result(engine_signature: str) -> bool:
+    # Status/history still expose saved evidence unchanged. Only new scans must
+    # not reuse Paddle results produced before this plain-text parser contract.
+    return not engine_signature.startswith(
+        "paddleocr-vl-"
+    ) or engine_signature.endswith(f":{PADDLE_VL_PARSER_SIGNATURE}")
+
+
+class _FormattedTextParser(HTMLParser):
+    """Extract inert provider text; never render HTML or inspect its attributes."""
+
+    _NON_TEXT_TAGS = frozenset(
+        {"script", "style", "template", "noscript", "iframe", "object", "svg", "head"}
+    )
+    _ROW_TAGS = frozenset(
+        {
+            "table",
+            "tr",
+            "caption",
+            "p",
+            "div",
+            "li",
+            "br",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+        }
+    )
+    _CELL_TAGS = frozenset({"td", "th"})
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._parts: list[str] = []
+        self._suppressed: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if tag in self._NON_TEXT_TAGS:
+            self._suppressed.append(tag)
+        if self._suppressed:
+            return
+        self._separate(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._suppressed:
+            if tag == self._suppressed[-1]:
+                self._suppressed.pop()
+            return
+        self._separate(tag)
+
+    def handle_data(self, data: str) -> None:
+        if not self._suppressed:
+            self._parts.append(data)
+
+    def _separate(self, tag: str) -> None:
+        if tag in self._ROW_TAGS:
+            self._parts.append("\n")
+        elif tag in self._CELL_TAGS:
+            self._parts.append(" ")
+
+    def text(self) -> str:
+        # Decode entities once through HTMLParser. Re-parsing decoded text would
+        # erase literal examples such as &lt;word&gt; inside a table cell.
+        lines = (" ".join(line.split()) for line in "".join(self._parts).splitlines())
+        return "\n".join(line for line in lines if line)
+
+
+def _block_text(text: str, label: Any) -> str:
+    if str(label or "").strip().lower() not in _FORMATTED_BLOCK_LABELS:
+        return text
+    parser = _FormattedTextParser()
+    parser.feed(text)
+    parser.close()
+    return parser.text()
 
 
 @dataclass(frozen=True)
@@ -44,14 +126,20 @@ def normalize_paddle_vl_payload(
         if not text:
             continue
 
-        bbox = _clip_bbox(block.bbox, image_width=image_width, image_height=image_height)
+        bbox = _clip_bbox(
+            block.bbox, image_width=image_width, image_height=image_height
+        )
         if bbox is None:
             dropped_invalid_region_count += 1
             continue
 
         region_index = len(regions)
-        region_id = f"r{block.block_id}" if block.block_id is not None else f"r{region_index}"
-        reading_order = block.reading_order if block.reading_order is not None else region_index
+        region_id = (
+            f"r{block.block_id}" if block.block_id is not None else f"r{region_index}"
+        )
+        reading_order = (
+            block.reading_order if block.reading_order is not None else region_index
+        )
         polygon = _bbox_polygon(bbox)
         line_texts = [line.strip() for line in text.splitlines() if line.strip()]
         lines = [
@@ -160,7 +248,7 @@ def _parse_block(value: Any) -> _Block | None:
         if not isinstance(bbox, list):
             return None
         return _Block(
-            text=text,
+            text=_block_text(text, value.get("block_label") or value.get("label")),
             bbox=bbox,
             block_id=value.get("block_id"),
             reading_order=_parse_int(value.get("block_order")),
@@ -184,7 +272,11 @@ def _parse_string_block(value: str) -> _Block | None:
     delimiter_match = _PADDLE_BLOCK_DELIMITER_RE.search(text)
     if delimiter_match is not None:
         text = text[: delimiter_match.start()]
-    return _Block(text=text.strip(), bbox=bbox)
+    label_match = (
+        _PADDLE_LABEL_RE.search(value[:content_index]) if content_index >= 0 else None
+    )
+    label = label_match.group(1) if label_match is not None else None
+    return _Block(text=_block_text(text.strip(), label), bbox=bbox)
 
 
 def _clip_bbox(

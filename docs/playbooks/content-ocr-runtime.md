@@ -80,6 +80,15 @@ source context and provider payloads are not persistent reader data. Network
 transient states remain usable but cannot be restored from disk. Bound both
 HTTP bytes and projected regions/text, in addition to per-domain/total quotas.
 
+Paddle's engine signature includes `paddle-vl-parser:v2` for inert plain-text
+extraction from formatted/table blocks. New explicit scans (including jobs)
+reuse Paddle results only when this parser signature matches; both durable and
+in-memory old results require reacquisition. Status reads still return historical
+saved evidence unchanged. The existing engine-signature uniqueness key saves a
+new parser result alongside old evidence; do not delete rows or rewrite saved
+text to repair normalization. Keep both Paddle providers and scan-cache admission
+on the same parser version when this representation changes.
+
 Consumer rollout and device acceptance remain tracked in the implementation
 plan; this contract alone does not demonstrate Web/Mobile cache-first rendering.
 
@@ -137,6 +146,13 @@ install PaddleOCR inside a running container.
 ## PaddleOCR-VL Facts
 
 PaddleOCR-VL is a full document parsing pipeline, not just a VLM.
+
+Known `table`, `html`, and `formatted_text` blocks pass through the standard-library
+HTML text extractor: attributes/comments and script/style/non-text containers are
+ignored, entities are decoded once, and cells/rows retain useful separators.
+Region IDs, reading order and block geometry remain provider-owned; per-row lines
+reuse that geometry rather than inventing cell boxes. Plain `text` blocks remain
+verbatim, including angle-bracket English comparisons and literal markup prose.
 
 - Full pipeline = layout analysis + VLM recognition.
 - vLLM/SGLang/FastDeploy service modes only move the VLM recognition stage to a service; layout analysis still runs in the PaddleOCR client environment.

@@ -10,7 +10,10 @@ from typing import Any, Callable
 from fastapi.concurrency import run_in_threadpool
 
 from app.services.content.ocr.content_ocr_service import ContentOcrUnavailable
-from app.services.content.ocr.paddle_vl_normalizer import normalize_paddle_vl_payload
+from app.services.content.ocr.paddle_vl_normalizer import (
+    PADDLE_VL_PARSER_SIGNATURE,
+    normalize_paddle_vl_payload,
+)
 
 VL16_INIT_KWARGS = {
     "use_doc_orientation_classify": False,
@@ -122,7 +125,7 @@ class PaddleOcrVlLocalProvider:
                     image_width=image_width,
                     image_height=image_height,
                     provider="paddleocr-vl-1.6-local",
-                    engine_signature=f"paddleocr-vl-1.6:local:{_signature_device(device)}",
+                    engine_signature=f"paddleocr-vl-1.6:local:{_signature_device(device)}:{PADDLE_VL_PARSER_SIGNATURE}",
                     latency_ms=latency_ms,
                 )
             except ContentOcrUnavailable as exc:
