@@ -1220,6 +1220,45 @@ independent owned-process absence checks. Scope 03 retained the ChildProcess
 handle before close and passed both the journey and cleanup. Android clip
 qualification remains separate.
 
+### Native review clips — local candidate, 2026-10-05
+
+The unchanged **23214ad71** Android APK passed a fresh real App/SQLite/COS-server
+journey against source **21e44a9cf**. Actual native controls downloaded the
+publisher MP3, played/paused it, marked one manual Clip and saved once. Media3
+exported **483,748 bytes** of 22,050 Hz stereo AAC. The real backend normalized
+that already-cut input to **43,035 bytes** of 32,000 Hz mono AAC LC, lasting
+5.036 seconds. Independent multipart, retained-file, SQL, protected GET and
+FFprobe checks verified source and canonical identities separately; normalization
+must not be mistaken for byte-identical source reuse.
+
+**38 independent HTTP checks** before and after review covered owner
+GET/HEAD/304/206/416, anonymous 401, foreign-account 404 and an empty foreign
+inventory. Actual native playback changed to the Pause control and paused again.
+A 7.78-second paused background/foreground interval retained the process and
+playable review item. One Understood answer completed the session and scheduled
+the Clip; reopening remained complete. Removing only the source download through
+the native UI retained the managed asset and schedule, with no duplicate upload.
+The synthetic transcript and seeded subscription do not qualify ASR or RSS
+subscription UI; button callbacks do not establish measured playback advancement
+or a native byte hash.
+
+The parent rechecked **3,271** source/build hashes, the unchanged APK, permissions,
+radios and exact original account/backend/ready-Library trees. All four original
+accounts were restored. The owned listener/process/reverse were drained, prior
+reverse mappings preserved, and the single allocated COS object deleted.
+Evidence: `review-clip-native-live-20261005-02/parent-verified.json`.
+
+The earlier native scope's 503 remains preserved. A controlled paired probe
+identified an invalid qualification environment: replacing Windows Store Python's
+`USERPROFILE` disabled its base-interpreter launch path, causing WinError 6 at the
+multiprocessing start gate before Clip preparation. Inheriting that OS variable
+made the unchanged worker normalize successfully; the corrected fixture also
+passed a native-process preflight before device mutations. No product supervisor
+or resource limit was relaxed. The original 503's initiating exception was not
+captured, so this reproduction is not independent stack attribution for that
+request or an explanation of the separate historical incidents. Source-download
+removal is proven; deletion of every failed app-private staging file is not.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating
@@ -1231,7 +1270,7 @@ for the remaining device, failure-lifecycle and optional edge acceptance:
 | Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                                                                                                                |
 | Managed server readers   | EPUB core/state/bundle/images/read-ahead, sealed oversized click-array pages and batched study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                             | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers.                                                                                                |
 | Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                                                                                                                              |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Real RSS owner/ASR, Chromium playback, Android offline and Windows explicit-trust download/cold-resume checks pass within the scopes above. Remaining review-clip client/provider breadth and permanent production ASR connectivity stay separate.                                                             |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Real RSS owner/ASR, Chromium playback, Android offline and Windows explicit-trust download/cold-resume checks pass within the scopes above. Real-COS Electron and Android review-clip lifecycles now pass as scoped above. Permanent production ASR connectivity remains a separate deployment choice.         |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                                                                                                                              |
 | Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery          | Windows RSS explicit-trust download and API/publisher-unavailable cold resume pass; remaining native transport policy and independent upstream teardown. Actual 2 GiB input upload, sampled Android memory/RSS high-water and late long-recording seek/background/cold-resume pass; see evidence limits below. |
 | Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                          | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                                                                                                                   |
