@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
 const directory = process.argv[2];
+const control = process.argv[3] === "control";
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "lumora-vite-watch-"));
 const output = path.join(root, directory, "favicon.svg");
 const source = path.join(root, "src", "example.js");
@@ -61,7 +62,7 @@ try {
     server: {
       middlewareMode: true,
       watch: {
-        ...(process.argv[3] === "control" ? {} : loaded.config.server.watch),
+        ...(control ? {} : loaded.config.server.watch),
         // Exercise the Node native-watch path on every host, including macOS.
         useFsEvents: false,
       },
@@ -69,11 +70,21 @@ try {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   await ready;
-  // Vite adds env/config paths while the initial crawl is in flight. Wait
-  // for the actual source watch, not only Chokidar's first ready event.
+  // Vite adds env/config paths while the initial crawl is in flight. The
+  // source watch can register before the output watch; the control must reach
+  // its injected error, not pass through this fixture before it is attempted.
   const deadline = Date.now() + 2000;
-  while (!sourceWatched) {
-    assert.ok(Date.now() < deadline, "source watcher was not registered");
+  while (
+    !sourceWatched ||
+    (control &&
+      !errors.some((error) => error.code === "EBUSY" && error.path === output))
+  ) {
+    // Do not name the expected error here: the parent must distinguish a
+    // missing observation from the actual injected filesystem failure.
+    assert.ok(
+      Date.now() < deadline,
+      "required watcher observation was not reached",
+    );
     await delay(10);
   }
 
