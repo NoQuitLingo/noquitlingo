@@ -1718,7 +1718,7 @@ those read-only checks did not repeat the journey or change its successful exit.
 This closes the scoped **real backend-denied renewal** check. Expiration was a
 controlled HTTP classification, not elapsed ticket lifetime or Cloudflare cache/key
 retirement. No product source, production configuration or device state changed;
-independent optional-edge termination remains **#57**.
+independent optional-edge termination is qualified separately in the **#57** checkpoint below.
 
 ### Live hot-cache expiry and key retirement — 2026-10-05
 
@@ -1769,9 +1769,84 @@ provider Cartesian matrix. The native navigation evidence remains the explicit
 three-chapter forward join with its preserved controller-timeout boundary; native
 Fetch evidence is not a release-APK full recovery matrix. Historical failures are
 not erased by current passing gates. Independent optional-edge upstream/writer
-termination and slow/full-PDF deadline qualification remain **#57**; unexplained
-historical failures retain their separate investigation scopes. Production stays
-on S3/server by owner choice.
+termination and slow/full-PDF deadline qualification are recorded separately under
+**#57** below; unexplained historical failures retain their separate investigation
+scopes. Production stays on S3/server by owner choice.
+
+### Independent live PDF stream teardown — 2026-10-05
+
+The remaining **#57** owner/deadline gate passed **six actual HTTPS cases** against
+a disposable Cloudflare Worker and two synthetic, valid COS PDFs. This was a
+private snapshot of Worker revision `84406b7d1`, with reviewed scalar observation
+taps around the existing provider reader, writer, cancellation promises and final
+lease/operation release. A secret-protected six-ID/120-second diagnostic mailbox
+stored only those finite counters **after** the original owners drained. It was
+not a product PDF cache. Neither the mailbox nor its responses contained content
+bytes, tickets or signed source URLs. No provider proxy, backend callback,
+automatic request trace or production-setting change was used.
+
+The staged typecheck and **61 PDF runtime tests** passed. The maintained operator
+fenced both installations; only the private snapshot's configured deadline changed
+from the existing **10,000 ms default** to its existing **15,000 ms maximum**.
+Neither maintained repository was edited.
+
+| Case                     | Client bytes | Provider-reader bytes | Accepted writer bytes | Worker-owned duration |
+| ------------------------ | -----------: | --------------------: | --------------------: | --------------------: |
+| 10 s, complete small PDF |    1,049,129 |             1,049,129 |             1,049,129 |              1,766 ms |
+| 10 s, exact range        |      524,288 |               524,288 |               524,288 |              1,407 ms |
+| 10 s, caller abort       |       65,536 |             5,245,512 |             5,245,512 |                786 ms |
+| 10 s, slow large PDF     |   12,476,808 |            12,875,784 |            12,871,688 |             10,000 ms |
+| 15 s, complete small PDF |    1,049,129 |             1,049,129 |             1,049,129 |              5,827 ms |
+| 15 s, slow large PDF     |   12,668,620 |            12,672,716 |            12,668,620 |             15,000 ms |
+
+The full/range cases independently observed provider EOF and successful writer
+close, with exact client hashes and no cancellation. The abort and slow cases
+observed **no provider EOF and no successful writer close**. Instead, provider
+reader cancellation and writer abortion both settled successfully; the writer's
+closed promise settled/rejected. Every case released both locks, the fill lease
+and the operation. The slow cases reported `deadline_exceeded` at exactly the
+configured deadline, rather than misclassifying a short body as a complete PDF.
+
+These measurements deliberately distinguish boundaries: the abort had already
+handed about 5 MiB to Cloudflare while the caller consumed only 64 KiB. Buffered
+client consumption of the slow truncated bodies ended at **17.673/21.933 seconds**,
+not at the 10/15-second Worker deadlines. This proves bounded Worker-owned
+teardown, **not zero over-read, a bound on Cloudflare's output buffers, physical
+provider TCP accounting, or arbitrary-duration whole-document delivery**. It does
+not repeat the previously qualified PDF.js/Android/Electron renderer journeys.
+The independently authorized server baseline remains necessary and production
+remains S3/server.
+
+The parent reconstructed the staged taps, checked **54 original source/helper
+hashes** and both deployment fences, rechecked exact body/prefix hashes, and made
+fresh read-only checks that the Worker and **both exact objects** were absent.
+All **six diagnostic mailbox entries** were deleted, processes/owned client sockets
+closed, the API-token copy and short staging runtime path were removed, and no
+configured Cloudflare API/S3 credential values were found in retained artifacts.
+Source/evidence remains private and preserved. Authority: `pdf-stream-live-20261005-03/parent-verified.json`.
+Scopes 01/02 stopped before any PDF case at route/clock-readiness guards; they
+remain failed evidence, and the successful scope does not establish their causes.
+
+### Unresolved historical investigations — 2026-10-05
+
+Finite implementation and current acceptance gates **#68/#69/#73/#81/#57** are
+complete within their documented scopes. Four forensic tasks remain open rather
+than being relabeled as fixes or inferred from later passing tests:
+
+- **#102:** the original intermittent member-response 503 lacks its initiating
+  exception; subsequent diagnostics and successful image journeys do not identify it.
+- **#177:** original owned temporary evidence directories disappeared without an
+  available OS deletion attribution; retained copies are not the missing audit trail.
+- **#178:** earlier native full-gate entry/timeouts remain causally unexplained;
+  phase-isolated and full passing gates establish current behavior, not the past cause.
+- **#188:** the first isolated live ticket request returned `access_denied` without
+  sufficient original ticket/time observations to identify its refusal stage.
+
+These are not evidence that the implemented storage cutovers or current gates are
+missing. Resolving their original causes requires additional contemporaneous
+failure evidence or a causally matched reproduction; another unrelated passing
+run cannot supply that evidence. No production rollout, cleanup of originals or
+relaxation of limits/security is authorized by this reconciliation.
 
 ### Finite intake qualification reconciliation — 2026-10-05
 
@@ -1798,15 +1873,15 @@ Read the completed-slice notes and the production checkpoint above before treati
 older umbrella checkboxes as missing code. Local/package tests are not substitutes
 for the remaining device, failure-lifecycle and optional edge acceptance:
 
-| Area                     | Implemented milestones                                                                                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                                                                                                                                                         |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Finite #68 intake qualification is complete as reconciled above. Additional provider/hardware claims require their own opt-in evidence; historical identity-preserving migration is separate from fresh intake.                                                                                                                                 |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, sealed oversized click-array pages and batched study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                             | #81 finite-value assessment and #69 live reader-resource/actual official-OCR gates are complete as scoped above. Web navigation, the scoped Android forward join/Fetch isolation and finite #73 delivery recovery checks are demonstrated above. The native controller deadline failure remains preserved.                                      |
-| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                                                                                                                                                               |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Real RSS owner/ASR, Chromium playback, Android offline and Windows explicit-trust download/cold-resume checks pass within the scopes above. Real-COS Electron and Android review-clip lifecycles now pass as scoped above. Permanent production ASR connectivity remains a separate deployment choice.                                          |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                                                                                                                                                               |
-| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery          | Windows RSS explicit-trust download and API/publisher-unavailable cold resume pass; finite #73 recovery qualification is complete above, while independent upstream teardown remains #57. Actual 2 GiB input upload, sampled Android memory/RSS high-water and late long-recording seek/background/cold-resume pass; see evidence limits below. |
-| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                          | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                                                                                                                                                    |
+| Area                     | Implemented milestones                                                                                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                                                                                                                                     |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Finite #68 intake qualification is complete as reconciled above. Additional provider/hardware claims require their own opt-in evidence; historical identity-preserving migration is separate from fresh intake.                                                                                                             |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, sealed oversized click-array pages and batched study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                             | #81 finite-value assessment and #69 live reader-resource/actual official-OCR gates are complete as scoped above. Web navigation, the scoped Android forward join/Fetch isolation and finite #73 delivery recovery checks are demonstrated above. The native controller deadline failure remains preserved.                  |
+| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | The finite #57 COS reader/writer/lease teardown and 10/15-second deadline gate is complete above. Arbitrary-duration full downloads, additional provider/fleet/load claims require separately scoped evidence. PDF blocks and audio edge delivery remain excluded.                                                          |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Real RSS owner/ASR, Chromium playback, Android offline and Windows explicit-trust download/cold-resume checks pass within the scopes above. Real-COS Electron and Android review-clip lifecycles now pass as scoped above. Permanent production ASR connectivity remains a separate deployment choice.                      |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                                                                                                                                           |
+| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery          | Windows RSS explicit-trust download and API/publisher-unavailable cold resume pass; finite #73 recovery and #57 scoped stream-owner qualification are complete above. Actual 2 GiB input upload, sampled Android memory/RSS high-water and late long-recording seek/background/cold-resume pass; see evidence limits below. |
+| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                          | Finite #73 client and #57 stream-owner acceptance are complete as scoped above. Original reclamation and any new production release remain separately authorized work.                                                                                                                                                      |
 
 The native large-input checkpoint does not establish operation on a 2 GiB
 physical-RAM device or uninterrupted three-hour playback. Neither is a numeric
