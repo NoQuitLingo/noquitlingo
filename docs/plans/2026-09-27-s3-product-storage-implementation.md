@@ -1188,6 +1188,38 @@ harness's incorrect assumption that no service worker existed. Attempt 03 used
 pre-window Electron session denial and independent server accounting rather than
 removing that safety assertion without a replacement.
 
+### Real Electron review-clip checkpoint — local candidate, 2026-10-04
+
+Actual sandboxed Electron **43.1.0**, a fresh SQLite App and real COS/server
+passed nine phases: manual evidence → plan → confirmation → AAC cutting and
+multipart upload → native validation/managed publication → private HTTP → review
+playback → first answer/schedule → authoritative reload. The actual **34,316-byte**
+canonical upload matched its source/canonical hashes and independent server GET
+bytes. Nineteen HTTP probes covered GET/HEAD, 304, exact 206 Range, 416 and
+foreign/anonymous denial. Playback advanced, the completed session and schedule
+survived reload, and exactly one upload occurred with zero source fallback
+requests or page errors.
+
+The 4.108-second WebM source was seeded into the isolated renderer's CacheStorage
+through current account-scope helpers. This qualifies the real Electron cutter,
+transport, managed asset and review lifecycle—not the download UI, Desktop file
+IPC or Android Media3 exporter. No API/media responses or playback methods were
+mocked; the fixture's unrelated controlled ASR seam was unused.
+
+The single actual test passed with zero retries/skips. Parent checks rehashed
+**2,527** source/build files, including **59** Desktop output files, and verified
+owned process/profile/listener absence, empty managed scratch and deletion of the
+one allocated COS object. No production or original account state changed.
+Evidence: `review-clip-desktop-live-20261004-03`.
+
+The earlier failures remain recorded: scope 01 failed collection because its
+copied spec's `import.meta` was compiled as CommonJS outside the Web package.
+Scope 02 completed the product journey but its teardown queried Playwright's
+process dispatcher after closing it. Its leftover profile was removed only after
+independent owned-process absence checks. Scope 03 retained the ChildProcess
+handle before close and passed both the journey and cleanup. Android clip
+qualification remains separate.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating
