@@ -19,11 +19,14 @@ from app.models.orm import (
     SentenceLearningRecord,
     ReviewSchedule,
     ReviewTransition,
+    ReadingReviewEvidence,
     ReadingReviewSession,
+    ReadingReviewSessionSignal,
 )
 from app.services.learning import local_learning_service as learning
 from app.services.learning import reading_review_service as reading
 from app.services.learning import review_command_service as sentence
+from app.services.learning.review_scheduling_service import SCHEDULER_VERSION
 
 
 @pytest.fixture
@@ -271,12 +274,28 @@ async def test_sentence_answer_chain_and_cross_device_schedule_conflict(db):
         enrolled_at=utc_now() - timedelta(days=3),
     )
     item_id, schedule_id = item.id, item.schedule_id
+    first_due = item.enrolled_at + timedelta(hours=24)
     await db.commit()
     snapshot = await learning.prepare_learning(
         db, user_id="a", domain="sentence", target=str(item_id)
     )
+    assert snapshot.data["eligible"]
+    assert snapshot.data["item"]["is_first_review"]
+    assert snapshot.data["item"]["due_at"] == first_due.isoformat()
+    assert (
+        await learning.prepare_learning(
+            db, user_id="a", domain="sentence", target=str(item_id)
+        )
+        == snapshot
+    )
+    assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 0
     answer = command(snapshot, {"type": "sentence.answer", "action": "easy"})
     first = await replay(db, answer)
+    assert first.result["rating"] == "Easy"
+    assert await replay(db, answer) == first
+    transition = await db.get(ReviewTransition, first.result["transition_id"])
+    assert transition.scheduler_version == SCHEDULER_VERSION
+    assert transition.rating_mapper_version == sentence.SENTENCE_RATING_MAPPER_VERSION
     correction = command(
         snapshot,
         {
@@ -328,11 +347,23 @@ async def test_reading_start_signal_complete_replay_uses_one_session(db):
         observed_at=utc_now() - timedelta(days=3),
         commit=False,
     )
-    item_id = enrolled.item.id
+    item_id, schedule_id = enrolled.item.id, enrolled.schedule.id
+    first_due = enrolled.item.enrolled_at + timedelta(hours=24)
     await db.commit()
     snapshot = await learning.prepare_learning(
         db, user_id="a", domain="reading", target=str(item_id)
     )
+    assert snapshot.data["eligible"]
+    assert snapshot.data["session_id"] is None
+    assert snapshot.data["item"]["last_review_at"] is None
+    assert snapshot.data["item"]["due_at"] == first_due.isoformat()
+    assert (
+        await learning.prepare_learning(
+            db, user_id="a", domain="reading", target=str(item_id)
+        )
+        == snapshot
+    )
+    assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 0
     start = command(snapshot, {"type": "reading.start"})
     started = await replay(db, start)
     assert await replay(db, start) == started
@@ -350,7 +381,15 @@ async def test_reading_start_signal_complete_replay_uses_one_session(db):
         },
         after=start.operation_id,
     )
-    await replay(db, signal)
+    signaled = await replay(db, signal)
+    assert await replay(db, signal) == signaled
+    assert (
+        await db.scalar(
+            select(ReviewSchedule.due_at).where(ReviewSchedule.id == schedule_id)
+        )
+        == first_due
+    )
+    assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 0
     complete = command(
         snapshot,
         {"type": "reading.complete", "session": str(start.operation_id)},
@@ -360,7 +399,22 @@ async def test_reading_start_signal_complete_replay_uses_one_session(db):
     assert completed.result["rating"] == "Hard"
     assert await replay(db, complete) == completed
     assert await db.scalar(select(func.count()).select_from(ReadingReviewSession)) == 1
+    assert await db.scalar(select(func.count()).select_from(ReadingReviewEvidence)) == 1
+    assert (
+        await db.scalar(select(func.count()).select_from(ReadingReviewSessionSignal))
+        == 1
+    )
     assert await db.scalar(select(func.count()).select_from(ReviewTransition)) == 1
+    assert await db.scalar(select(func.count()).select_from(LocalCommandReceipt)) == 3
+    stored = await db.get(LocalCommandReceipt, ("a", str(complete.operation_id)))
+    assert stored.result == completed.model_dump(mode="json")
+    transition = await db.get(ReviewTransition, completed.result["transition_id"])
+    schedule = await db.get(ReviewSchedule, schedule_id)
+    assert transition.scheduler_version == SCHEDULER_VERSION
+    assert transition.rating_mapper_version == reading.READING_RATING_MAPPER_VERSION
+    assert schedule.last_review_at == transition.answered_at
+    assert schedule.due_at.isoformat() == completed.result["next_due_at"]
+    assert schedule.due_at > transition.answered_at
 
 
 @pytest.mark.asyncio
