@@ -1687,6 +1687,39 @@ not actual Cloudflare, a provider proxy, UI/native policy execution, hot-cache
 wall-clock expiry/key retirement, denied backend renewal, or independent upstream
 termination. Those remaining **#73/#57** scopes are not inferred from these cases.
 
+### Actual backend-denied renewal qualification — 2026-10-05
+
+Three actual Chromium consumer owners—chapter core, cover and PDF—were qualified
+against real App/SQLite/COS admission after withdrawal. The chapter and cover
+obtained separate descriptors for one owned Reading book. The controlled TLS
+origin held their classified-expiry responses while the actual
+`libraryEntriesApi.remove` call removed that account's entry using its **public
+catalog ID**, not a shared storage ID. Releasing the responses caused both owners
+to attempt renewal; the backend returned **404**, and neither owner fell back.
+The separate owned PDF entry followed the same sequence through its document owner.
+
+Across the two phases there were **six authenticated consumer GETs, two successful
+owned-entry DELETEs, and three credential-free external GETs**. Each consumer made
+one initial request and exactly one denied renewal. Chapter binding, media revision/
+validator and PDF Range/If-Range/If-None-Match remained unchanged. Capability hashes
+correlated each external request with its actual descriptor; no session header,
+cookie or referrer reached the external origin. Foreign-account 404 checks occurred
+before withdrawal, and both removal responses retained the learning-data contract.
+The phases ended with 250 ms negative-observation windows and no extra requests.
+
+All **three cases passed** in the single automation invocation. The parent then
+independently verified the original wire receipts, **2,723 source and eight helper
+hashes**, all **ten owned objects deleted**, all **five provider streams closed**,
+zero final charges, and absent owned processes/App/TLS listeners. Authority:
+`renewal-withdrawal-live-20261005-01/parent-verified.json`. Post-run verifier mistakes
+(nullable state PID and an inline audit method name) remain recorded; correcting
+those read-only checks did not repeat the journey or change its successful exit.
+
+This closes the scoped **real backend-denied renewal** check. Expiration was a
+controlled HTTP classification, not elapsed ticket lifetime or Cloudflare cache/key
+retirement. No product source, production configuration or device state changed;
+independent optional-edge termination remains **#57**.
+
 ### Finite intake qualification reconciliation — 2026-10-05
 
 The remaining **#68** intake cases were Android image-page EPUB and genuinely
