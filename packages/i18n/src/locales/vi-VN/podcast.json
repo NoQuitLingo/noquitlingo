@@ -721,7 +721,7 @@
     "replay": "Phát lại",
     "slowerReplay": "Phát lại chậm hơn",
     "completeTitle": "Đã hoàn tất ôn tập",
-    "completeMessage": "Câu trả lời của bạn đã được lên lịch cho lần ôn tập tiếp theo.",
+    "completeMessage": "Câu trả lời ôn tập của bạn đã được lưu.",
     "savingAnswer": "Đang lưu câu trả lời…",
     "queues": {
       "new": "Đoạn trích mới",

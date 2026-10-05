@@ -30,7 +30,6 @@ import {
 } from "@lumoralingo/store";
 import {
   getPlaylistById,
-  pruneMissingEpisodesFromPlaylist,
   removeEpisodeFromPlaylist,
   renamePlaylist,
   reorderEpisodeInPlaylist,
@@ -46,7 +45,6 @@ import {
 import { rgbaToken } from "../../../styles/tokens";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
 import { showNativeAlert } from "../../../components/ui/nativeDialog";
-import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -229,33 +227,9 @@ function PodcastPlaylistDetailContent() {
         });
         if (!isCurrent()) return;
         const data = result.data;
-        const existingIds = data.map((item) => item.episode.id);
-        // Only a live response can prove that an episode was removed. Offline
-        // metadata must never trigger a destructive membership reconciliation.
-        const { playlist: prunedPlaylist, removedCount } =
-          result.source === "network" && !result.refreshFailed
-            ? await pruneMissingEpisodesFromPlaylist(playlist.id, existingIds)
-            : { playlist, removedCount: 0 };
-        if (!isCurrent()) return;
-        const orderedEpisodeIds = prunedPlaylist.items.map(
-          (item) => item.episodeId,
-        );
-        loadedEpisodeDataKeyRef.current =
-          getEpisodeMembershipKey(orderedEpisodeIds);
-        if (removedCount > 0) {
-          setPlaylist(prunedPlaylist);
-          showNativeNotice({
-            title: describeMessage("podcast:playlists.detail.updatedTitle"),
-            message: describeMessage(
-              "podcast:playlists.detail.unavailableRemoved",
-              {
-                count: removedCount,
-                formattedCount: removedCount,
-              },
-            ),
-            tone: "info",
-          });
-        }
+        // Missing local metadata does not remove an intentional membership.
+        const orderedEpisodeIds = playlist.items.map((item) => item.episodeId);
+        loadedEpisodeDataKeyRef.current = getEpisodeMembershipKey(orderedEpisodeIds);
         setItems(sortEpisodeBatchItems(data, orderedEpisodeIds));
       } catch (error) {
         if (!isCurrent()) return;

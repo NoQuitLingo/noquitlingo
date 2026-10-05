@@ -8,6 +8,7 @@ import type { LocalChange } from "@lumoralingo/shared/local-data";
 import type {
   DesktopRendererLogPayload,
   DesktopDirectoryEntry,
+  DesktopDirectoryPage,
   DesktopPathStat,
   DesktopTaskInput,
   DesktopTaskRecord,
@@ -447,6 +448,29 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       return [] as DesktopDirectoryEntry[];
     }
     return result as DesktopDirectoryEntry[];
+  },
+  listDirectoryPage: async (directoryPath: string, after?: string): Promise<DesktopDirectoryPage> => {
+    const unavailable: DesktopDirectoryPage = { status: "unavailable", entries: [], nextCursor: null };
+    try {
+      const result = await ipcRenderer.invoke(IPC_CHANNELS.listDirectoryPage, directoryPath, after);
+      if (!result || typeof result !== "object" ||
+          !Array.isArray(result.entries) || result.entries.length > 2000 ||
+          !result.entries.every((entry: DesktopDirectoryEntry) => entry &&
+            typeof entry.name === "string" && entry.name.length > 0 && entry.name.length <= 255 &&
+            entry.name !== "." && entry.name !== ".." && !/[\\/\0]/.test(entry.name) &&
+            typeof entry.path === "string" && entry.path.length > 0 &&
+            typeof entry.isDirectory === "boolean" &&
+            Number.isSafeInteger(entry.size) && entry.size >= 0 && Number.isFinite(entry.mtimeMs)) ||
+          !(result.status === "complete" && result.nextCursor === null ||
+            result.status === "unavailable" && result.nextCursor === null && result.entries.length === 0 ||
+            result.status === "partial" && typeof result.nextCursor === "string" &&
+            result.nextCursor.length > 0 && result.nextCursor.length <= 255 &&
+            result.nextCursor !== "." && result.nextCursor !== ".." && !/[\\/\0]/.test(result.nextCursor)))
+        return unavailable;
+      return result as DesktopDirectoryPage;
+    } catch {
+      return unavailable;
+    }
   },
   minimizeWindow: async () => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.windowMinimize);

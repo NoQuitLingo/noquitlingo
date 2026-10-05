@@ -36,12 +36,20 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   parsePdfReaderSession,
+  isPdfReaderSessionAdmitted,
+  pdfReaderSessionDeadline,
   notifyContentProgressChanged,
   unwrapPdfReaderMessage,
   type PdfReaderSession,
   createPdfPageProgressHost,
   type LookupOrigin,
 } from "@lumoralingo/shared";
+import {
+  createLocalPdfAnnotationsPort,
+  createPdfAnnotationsHost,
+  getLocalDataRuntime,
+  type PdfAnnotationsPort,
+} from "@lumoralingo/shared/pdf-annotations";
 import {
   createVisualTextRegionActivityContribution,
   pdfActivity,
@@ -114,6 +122,9 @@ const createBootstrapScript = (
 export function WebViewPdfReaderScreen(props: WebViewPdfReaderScreenProps) {
   const cache = getMobileClientCache();
   const [generation, setGeneration] = useState(0);
+  const authAdmission = useAuthStore(state => JSON.stringify([
+    state.sessionScope, state.user?.id ?? null, state.retainedLocalAccess,
+  ]));
   // A -> B -> A in one React batch must still replace the native WebView.
   useLayoutEffect(
     () =>
@@ -124,7 +135,7 @@ export function WebViewPdfReaderScreen(props: WebViewPdfReaderScreenProps) {
   );
   return (
     <NativePdfReaderLifetime
-      key={`${generation}:${cache.getScope()}:${props.itemId}`}
+      key={`${generation}:${cache.getScope()}:${authAdmission}:${props.itemId}`}
       {...props}
       onRestart={() => setGeneration((value) => value + 1)}
     />
@@ -142,7 +153,7 @@ function NativePdfReaderLifetime({
   const router = useRouter();
   const webViewRef = useRef<WebView | null>(null);
   const cache = getMobileClientCache();
-  const [runtimeGuard] = useState(() => authService.captureRuntimeGuard());
+  const [runtimeGuard] = useState(() => authService.captureLocalAdmissionGuard());
   const [session] = useState(() => {
     const auth = useAuthStore.getState();
     const scope = cache.getScope();
@@ -150,18 +161,18 @@ function NativePdfReaderLifetime({
       !scope ||
       !auth.user ||
       auth.sessionScope !== scope ||
-      !auth.displayUntil ||
-      auth.displayUntil <= Date.now()
+      (!auth.retainedLocalAccess && (!auth.displayUntil || auth.displayUntil <= Date.now()))
     )
       return null;
     return parsePdfReaderSession(
       {
-        version: 1,
+        ...(auth.retainedLocalAccess
+          ? { version: 2, admission: "retained-local", displayUntil: null }
+          : { version: 1, displayUntil: auth.displayUntil }),
         id: randomUUID(),
         scope,
         sourceId: `pdf:${itemId}:0`,
         baseUrl: authService.getBaseUrl(),
-        displayUntil: auth.displayUntil,
       },
       `pdf:${itemId}:0`,
     );
@@ -173,6 +184,9 @@ function NativePdfReaderLifetime({
   const cacheHostRef = useRef<ReturnType<
     typeof createPdfReaderCacheHost
   > | null>(null);
+  const annotationsHostRef = useRef<ReturnType<
+    typeof createPdfAnnotationsHost
+  > | null>(null);
   const isCurrent = useCallback(
     () =>
       Boolean(
@@ -180,7 +194,11 @@ function NativePdfReaderLifetime({
         runtimeGuard() &&
         session &&
         cache.getScope() === session.scope &&
-        session.displayUntil > Date.now(),
+        useAuthStore.getState().sessionScope === session.scope &&
+        Boolean(useAuthStore.getState().user) &&
+        (session.version === 1 || useAuthStore.getState().retainedLocalAccess ||
+          (useAuthStore.getState().displayUntil ?? 0) > Date.now()) &&
+        isPdfReaderSessionAdmitted(session),
       ),
     [cache, runtimeGuard, session],
   );
@@ -230,7 +248,11 @@ function NativePdfReaderLifetime({
         runtimeGuard() &&
         session &&
         cache.getScope() === session.scope &&
-        session.displayUntil > Date.now(),
+        useAuthStore.getState().sessionScope === session.scope &&
+        Boolean(useAuthStore.getState().user) &&
+        (session.version === 1 || useAuthStore.getState().retainedLocalAccess ||
+          (useAuthStore.getState().displayUntil ?? 0) > Date.now()) &&
+        isPdfReaderSessionAdmitted(session),
       ),
     [cache, runtimeGuard, session],
   );
@@ -334,6 +356,8 @@ function NativePdfReaderLifetime({
 
   useEffect(() => {
     if (!session) return;
+    const deadline = pdfReaderSessionDeadline(session);
+    if (deadline === null) return;
     const timer = setTimeout(
       () => {
         if (
@@ -343,7 +367,7 @@ function NativePdfReaderLifetime({
         )
           onRestart();
       },
-      Math.max(0, session.displayUntil - Date.now()),
+      Math.max(0, deadline - Date.now()),
     );
     return () => clearTimeout(timer);
   }, [cache, onRestart, runtimeGuard, session]);
@@ -374,12 +398,12 @@ function NativePdfReaderLifetime({
           return;
         accessTokenRef.current = token;
         setAccessToken(token);
-        if (!token) {
+        if (!token && session?.version !== 2) {
           setError(describeMessage("content:pdf.signInRequired"));
         }
       })
       .catch((tokenError) => {
-        if (!mounted || readerGenerationRef.current !== readerGeneration)
+        if (!mounted || readerGenerationRef.current !== readerGeneration || session?.version === 2)
           return;
         setError(
           getMobileActionFailureFeedback(
@@ -404,7 +428,7 @@ function NativePdfReaderLifetime({
         authRecoveryRef.current = null;
       }
     };
-  }, [isCurrent, itemId]);
+  }, [isCurrent, itemId, session]);
 
   useEffect(() => {
     return () => {
@@ -441,6 +465,40 @@ function NativePdfReaderLifetime({
       postMessage: sendToReader,
     });
     progressHostRef.current = progressHost;
+    const runtime = getLocalDataRuntime(cache);
+    let admittedPort: PdfAnnotationsPort | undefined;
+    const resolvePort = async () => {
+      if (!runtime || !isCurrent()) throw Object.assign(new Error("storage-unavailable"), { code: "storage-unavailable" });
+      const context = await runtime.context();
+      if (!isCurrent() || context.scope !== session.scope) throw Object.assign(new Error("retired"), { code: "retired" });
+      // Opening the native business database may still be in flight when the
+      // reader mounts. That is a wait for this runtime, never a browser fallback.
+      admittedPort ??= createLocalPdfAnnotationsPort(runtime);
+      return admittedPort;
+    };
+    const annotationsPort: PdfAnnotationsPort = {
+      list: async (...args) => (await resolvePort()).list(...args),
+      create: async (...args) => (await resolvePort()).create(...args),
+      remove: async (...args) => (await resolvePort()).remove(...args),
+      subscribe: (_sourceId, _revision, listener) => runtime?.subscribe(change => {
+        if (isCurrent() && (!change || !change.collections.length || change.collections.includes("pdf-annotations") || change.collections.includes("resource-snapshots"))) listener();
+      }) ?? (() => {}),
+    };
+    const annotationsHost = createPdfAnnotationsHost({
+      session,
+      isCurrent,
+      port: annotationsPort,
+      getManifest: async () => {
+        const manifest = await host.restoreManifest("en-US");
+        return manifest ? {
+          sourceId: manifest.id,
+          revision: manifest.metadata.document_revision,
+          pageCount: manifest.metadata.page_count,
+        } : null;
+      },
+      postMessage: sendToReader,
+    });
+    annotationsHostRef.current = annotationsHost;
     const unsubscribe = subscribeMobileCacheStorage((change) => {
       if (
         change.scope === session.scope &&
@@ -469,6 +527,9 @@ function NativePdfReaderLifetime({
     return () => {
       host.dispose();
       progressHost.dispose();
+      annotationsHost.dispose();
+      if (annotationsHostRef.current === annotationsHost)
+        annotationsHostRef.current = null;
       if (progressHostRef.current === progressHost)
         progressHostRef.current = null;
       if (cacheHostRef.current === host) cacheHostRef.current = null;
@@ -483,6 +544,8 @@ function NativePdfReaderLifetime({
     locale: readerLocale,
     hasPainted: pageRendered,
     cacheHost: cacheHostRef,
+    canAcquire: () => Boolean(accessTokenRef.current && isCurrent() &&
+      (getLocalDataRuntime(cache)?.canSynchronize() ?? session?.version === 1)),
   });
   const previewActions = preview.actions;
   useLayoutEffect(() => {
@@ -589,7 +652,7 @@ function NativePdfReaderLifetime({
       onRestart();
       return;
     }
-    if (!accessToken || !readerReady || !pageRendered) {
+    if ((!accessToken && session.version !== 2) || !readerReady || !pageRendered) {
       onRestart();
       return;
     }
@@ -707,7 +770,8 @@ function NativePdfReaderLifetime({
       const payload = unwrapPdfReaderMessage(event.nativeEvent.data, session);
       if (
         cacheHostRef.current?.handle(payload) ||
-        progressHostRef.current?.handle(payload)
+        progressHostRef.current?.handle(payload) ||
+        annotationsHostRef.current?.handle(payload)
       )
         return;
       const message = parsePdfReaderBridgeMessage(
@@ -833,7 +897,7 @@ function NativePdfReaderLifetime({
       style={themedStyles.container}
       edges={["top", "left", "right"]}
     >
-      {!loadingToken && accessToken && session && isCurrent() ? (
+      {!loadingToken && session && (accessToken || session.version === 2) && isCurrent() ? (
         <WebView
           ref={webViewRef}
           source={{ uri: readerUrl }}

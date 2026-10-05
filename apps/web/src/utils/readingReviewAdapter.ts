@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from "../api/auth";
+import { readingReviewApi, type LearningVersion } from "@lumoralingo/api";
 import type { ReadingReviewSignalPayload } from "@lumoralingo/shared";
 import type { DesktopSettingsSnapshot } from "./desktopBridge";
 
@@ -39,29 +39,22 @@ export type StartReadingReviewSessionResponse = {
   highlight_sentence_indexes?: number[];
 };
 
-const endpointId = (id: ReadingReviewEntityId) =>
-  encodeURIComponent(String(id));
-
 export async function getReadingReviewQueue(
   limit = 20,
   settings?: DesktopSettingsSnapshot | null,
 ): Promise<ReadingReviewQueueResponse> {
   void settings;
   const boundedLimit = Math.min(100, Math.max(1, Math.floor(limit)));
-  return apiGet(
-    `/api/reading-review/queue?limit=${boundedLimit}`,
-  ) as Promise<ReadingReviewQueueResponse>;
+  return readingReviewApi.getQueue(boundedLimit);
 }
 
 export async function startReadingReviewSession(
   itemId: ReadingReviewEntityId,
   settings?: DesktopSettingsSnapshot | null,
+  version?: LearningVersion,
 ): Promise<StartReadingReviewSessionResponse> {
   void settings;
-  return apiPost(
-    `/api/reading-review/items/${endpointId(itemId)}/sessions`,
-    {},
-  ) as Promise<StartReadingReviewSessionResponse>;
+  return readingReviewApi.startSession(itemId, version);
 }
 
 export async function recordReadingReviewSignal(
@@ -71,16 +64,13 @@ export async function recordReadingReviewSignal(
   settings?: DesktopSettingsSnapshot | null,
 ): Promise<ReadingReviewSignalPayload> {
   void settings;
-  return apiPost(
-    `/api/reading-review/sessions/${endpointId(sessionId)}/signals`,
-    {
-      unit_source_id: unitSourceId,
-      sentence_index: signal.sentence_index,
-      sentence_text: signal.sentence_text,
-      query: signal.normalized_query,
-      metadata: signal.metadata,
-    },
-  ) as Promise<ReadingReviewSignalPayload>;
+  return readingReviewApi.recordSignal(sessionId, {
+    unit_source_id: unitSourceId,
+    sentence_index: signal.sentence_index,
+    sentence_text: signal.sentence_text,
+    query: signal.normalized_query,
+    metadata: signal.metadata,
+  });
 }
 
 export async function saveReadingReviewProgress(
@@ -89,10 +79,7 @@ export async function saveReadingReviewProgress(
   settings?: DesktopSettingsSnapshot | null,
 ) {
   void settings;
-  return apiPut(
-    `/api/reading-review/sessions/${endpointId(sessionId)}/progress`,
-    { progress: { sentence_index: sentenceIndex } },
-  );
+  return readingReviewApi.saveProgress(sessionId, sentenceIndex);
 }
 
 export async function completeReadingReviewSession(
@@ -100,8 +87,5 @@ export async function completeReadingReviewSession(
   settings?: DesktopSettingsSnapshot | null,
 ) {
   void settings;
-  return apiPost(
-    `/api/reading-review/sessions/${endpointId(sessionId)}/complete`,
-    {},
-  );
+  return readingReviewApi.completeSession(sessionId);
 }

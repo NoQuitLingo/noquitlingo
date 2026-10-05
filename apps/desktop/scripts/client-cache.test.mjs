@@ -404,6 +404,30 @@ try {
     bytes: 16,
   });
 
+  // A refresh must carry its semantics through preload/main to SQLite. It
+  // fences old writes and removes temporary rows, but keeps approved bytes.
+  const retainedEtag = `"${"a".repeat(64)}"`;
+  const retained = { ...entry, key: "retained-chapter", domain: "reading-core",
+    retainUntil: entry.validatedAt, etag: retainedEtag,
+    retention: { kind: "revision", key: "fixture/chapter", revision: "r1", etag: retainedEtag } };
+  const retainedGeneration = (await invoke("read", scope, retained.key)).generation;
+  assert.equal((await invoke("commit", retained, retainedGeneration)).status, "stored");
+  const temporary = { ...entry, key: "temporary-chapter", domain: "reading-core" };
+  assert.equal((await invoke("commit", temporary, retainedGeneration)).status, "stored");
+  await preloadApi.clientCache.invalidate(scope, ["reading-core"], undefined, "refresh");
+  const refreshed = await preloadApi.clientCache.read(scope, retained.key);
+  assert.equal(refreshed.entry.validatedAt, entry.validatedAt);
+  assert.equal(refreshed.entry.needsRevalidation, true);
+  assert.equal((await invoke("read", scope, temporary.key)).entry, null);
+  assert.equal((await invoke("commit", retained, retainedGeneration)).status, "obsolete");
+  // Both projections must preserve the flag; successful validation clears it.
+  assert.equal((await preloadApi.clientCache.commit(refreshed.entry, refreshed.generation)).status, "stored");
+  assert.equal((await invoke("read", scope, retained.key)).entry.needsRevalidation, true);
+  assert.equal((await invoke("commit", retained, refreshed.generation)).status, "stored");
+  assert.notEqual((await invoke("read", scope, retained.key)).entry.needsRevalidation, true);
+  await preloadApi.clientCache.invalidate(scope, ["reading-core"], "forbidden", "refresh");
+  assert.equal((await invoke("read", scope, retained.key)).entry, null);
+
   const openedBeforeBadRequests = opens;
   for (const [method, args] of [
     ["read", ["arbitrary-path.sqlite", "home"]],
@@ -411,6 +435,7 @@ try {
     ["commit", [{ ...entry, domain: "unknown" }, 1]],
     ["commit", [{ ...entry, payload: "x".repeat(1024 * 1024 + 1) }, 1]],
     ["commit", [{ ...entry, bytes: -1 }, 1]],
+    ["commit", [{ ...entry, needsRevalidation: "true" }, 1]],
     ["commit", [{ ...entry, retainUntil: now + 1e12 }, 1]],
     ["commit", [entry, -1]],
     ["invalidate", [scope, ["business-data"]]],

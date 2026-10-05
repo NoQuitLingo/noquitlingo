@@ -12,6 +12,7 @@ import {
 } from "@lumoralingo/shared";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clearPdfAnnotationApiTestState } from "./pdfAnnotationApiTestAdapter";
 
 const activityProbe = createCurrentActivityTestProbe();
 const PDF_DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
@@ -49,6 +50,8 @@ const annotationMocks = vi.hoisted(() => ({
   createContentAnnotation: vi.fn(),
   deleteContentAnnotation: vi.fn(),
   getContentAnnotations: vi.fn(),
+  subscribeContentAnnotations: () => vi.fn(),
+  newPdfAnnotationClientId: () => "8b6fd4ae-f312-4eba-a116-c06f4813f450",
 }));
 
 const loaderMocks = vi.hoisted(() => ({
@@ -88,7 +91,10 @@ const runtimeMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/pdf", () => pdfApiMocks);
-vi.mock("../../api/contentAnnotations", () => annotationMocks);
+vi.mock("../../api/contentAnnotations", async () => ({
+  ...annotationMocks,
+  ...(await import("./pdfAnnotationApiTestAdapter")).createPdfAnnotationApiTestAdapter(annotationMocks),
+}));
 vi.mock("./pdfDocumentLoader", () => loaderMocks);
 vi.mock("./mobilePdfBridge", () => bridgeMocks);
 vi.mock("./pdfRuntimeCapabilities", () => runtimeMocks);
@@ -198,6 +204,7 @@ function createDeferred<T>() {
 
 describe("MobilePdfReaderView", () => {
   beforeEach(() => {
+    clearPdfAnnotationApiTestState();
     vi.restoreAllMocks();
     // Vitest 4 restores spies separately from module mock implementations/queues.
     vi.resetAllMocks();
@@ -265,8 +272,10 @@ describe("MobilePdfReaderView", () => {
     });
     annotationMocks.getContentAnnotations.mockResolvedValue({ items: [] });
     annotationMocks.createContentAnnotation.mockImplementation(
-      async (payload) => ({
-        id: 10,
+      async (payload, clientId) => ({
+        id: `client:${clientId}`,
+        client_id: clientId,
+        status: "pending",
         ...payload,
       }),
     );
@@ -1071,6 +1080,7 @@ describe("MobilePdfReaderView", () => {
       expect(annotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(
         41,
         PDF_DOCUMENT_REVISION,
+        "pdf:book-one:0",
       ),
     );
     await waitFor(() =>
@@ -1078,7 +1088,7 @@ describe("MobilePdfReaderView", () => {
     );
   });
 
-  it("restores only the failed highlight when drawer deletes overlap", async () => {
+  it("retains the failed highlight and removes only the committed highlight when drawer deletes overlap", async () => {
     const firstDelete = createDeferred<void>();
     const secondDelete = createDeferred<void>();
     annotationMocks.getContentAnnotations.mockResolvedValue({
@@ -1134,10 +1144,8 @@ describe("MobilePdfReaderView", () => {
       screen.getByRole("button", { name: "Confirm delete highlight 42" }),
     );
 
-    await waitFor(() =>
-      expect(screen.queryByText("first highlight")).not.toBeInTheDocument(),
-    );
-    expect(screen.queryByText("second highlight")).not.toBeInTheDocument();
+    expect(screen.getByText("first highlight")).toBeVisible();
+    expect(screen.getByText("second highlight")).toBeVisible();
 
     secondDelete.resolve();
     await waitFor(() =>
@@ -1146,11 +1154,16 @@ describe("MobilePdfReaderView", () => {
         annotationId: 42,
       }),
     );
+    expect(screen.getByText("first highlight")).toBeVisible();
+    expect(screen.queryByText("second highlight")).not.toBeInTheDocument();
+    expect(annotationMocks.getContentAnnotations).toHaveBeenLastCalledWith(
+      "pdf", "pdf:book-one:0", PDF_DOCUMENT_REVISION,
+      { signal: expect.any(AbortSignal), localOnly: true },
+    );
 
     firstDelete.reject(new Error("delete failed"));
-    await waitFor(() =>
-      expect(screen.getByText("first highlight")).toBeVisible(),
-    );
+    expect(await screen.findByText("We couldn't remove this highlight. Try again.")).toBeVisible();
+    expect(screen.getByText("first highlight")).toBeVisible();
     expect(screen.queryByText("second highlight")).not.toBeInTheDocument();
   });
 
@@ -1501,6 +1514,7 @@ describe("MobilePdfReaderView", () => {
           }),
         ],
       }),
+      "8b6fd4ae-f312-4eba-a116-c06f4813f450",
     );
     expect(loaderMocks.documentGetPage).not.toHaveBeenCalled();
   });

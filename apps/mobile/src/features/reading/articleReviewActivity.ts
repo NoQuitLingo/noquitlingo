@@ -1,4 +1,5 @@
 import type { ReviewActivityItem } from "@lumoralingo/shared";
+import { isLearningSessionId } from "@lumoralingo/api";
 
 interface ArticleReviewSessionAuthority {
   session_id?: unknown;
@@ -13,7 +14,7 @@ export function buildArticleReviewActivityItem(
   response: ArticleReviewSessionAuthority,
   expectedItemId: number,
 ): ReviewActivityItem | null {
-  const sessionId = Number(response.session_id);
+  const sessionId = response.session_id;
   const itemId = Number(response.item?.id);
   const sourceType =
     typeof response.item?.source_type === "string"
@@ -25,8 +26,7 @@ export function buildArticleReviewActivityItem(
       : "";
 
   if (
-    !Number.isInteger(sessionId) ||
-    sessionId <= 0 ||
+    !isLearningSessionId(sessionId) ||
     !Number.isInteger(itemId) ||
     itemId !== expectedItemId ||
     !sourceType ||

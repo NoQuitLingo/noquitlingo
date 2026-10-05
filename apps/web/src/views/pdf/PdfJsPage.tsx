@@ -173,7 +173,8 @@ export type PdfTextSelection = {
 };
 
 export type PdfSavedHighlight = {
-  id: number;
+  id: number | string;
+  status?: "saved" | "pending" | "conflict" | "restricted";
   text: string;
   color: PdfHighlightColor;
   pageIndex: number;
@@ -190,7 +191,7 @@ export type PdfSavedHighlight = {
 };
 
 export type PdfSavedHighlightClick = {
-  highlightId: number;
+  highlightId: number | string;
   pageIndex: number;
   menuAnchor: { left: number; top: number };
 };

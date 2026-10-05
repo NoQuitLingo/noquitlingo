@@ -20,6 +20,10 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useSavedVoiceHistory, useCacheAdmission } from "@lumoralingo/shared";
+import { authService } from "@lumoralingo/api";
+import { getMobileClientCache } from "../../../lib/mobileClientCache";
+import { openVoiceHistory } from "@lumoralingo/shared/local-data";
 
 import type { RealtimeVoiceAudioSession } from "../../../services/voice/RealtimeVoiceAudioSession";
 import {
@@ -109,6 +113,9 @@ export default function MobileRealtimeConversationPanel({
   const [outputBytes, setOutputBytes] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [transcripts, setTranscripts] = useState<TranscriptRow[]>([]);
+  const savedHistory = useSavedVoiceHistory("conversation");
+  const { scope, epoch } = useCacheAdmission(getMobileClientCache());
+  const visibleTranscripts = transcripts.length ? transcripts : (showAudioEngineSelector ? [] : savedHistory.data ?? []).map(row => ({ ...row, final: true }));
   const [audioEngine, setAudioEngine] =
     useState<VoiceLabAudioEngine>("expo-wav");
   const clientRef = useRef<RealtimeConversationClient | null>(null);
@@ -197,6 +204,10 @@ export default function MobileRealtimeConversationPanel({
 
   const stopSessionRef = useRef(stopSession);
   stopSessionRef.current = stopSession;
+  useEffect(() => {
+    setTranscripts([]);
+    void stopSessionRef.current();
+  }, [scope, epoch]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -329,6 +340,8 @@ export default function MobileRealtimeConversationPanel({
       },
       "duplex",
     );
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const historyOwner = showAudioEngineSelector ? Promise.resolve(null) : openVoiceHistory("conversation").catch(() => null);
     const client = new RealtimeConversationClient({
       onAudioChunk: (chunk) => {
         if (mountedRef.current) {
@@ -394,9 +407,14 @@ export default function MobileRealtimeConversationPanel({
         if (mountedRef.current) setConnectionState(state);
       },
       onTranscript: (event) => {
-        if (mountedRef.current) {
+        if (mountedRef.current && runtimeCurrent() && sessionGenerationRef.current === generation) {
           setTranscripts((current) => updateTranscripts(current, event));
           onTranscript?.(event);
+          if (event.type === "transcript.done" && event.status === "final" && event.text.trim()) {
+            void historyOwner.then(owner => owner?.save({ id: event.transcript_id, role: event.role, text: event.text })).catch(cause => {
+              reportMobileActionFailure(cause, { operation: "voice.history.save", severity: "warning" });
+            });
+          }
         }
       },
       onDisconnect: () => {
@@ -731,8 +749,8 @@ export default function MobileRealtimeConversationPanel({
             {t("voice:conversation.liveTranscripts")}
           </Text>
         </View>
-        {transcripts.length ? (
-          transcripts.map((row) => (
+        {visibleTranscripts.length ? (
+          visibleTranscripts.map((row) => (
             <View
               key={row.id}
               style={[
@@ -829,6 +847,7 @@ export function updateTranscripts(
   const existingIndex = current.findIndex(
     (row) => row.id === event.transcript_id,
   );
+  if (event.type === "transcript.done" && event.status === "discarded") return current.filter(row => row.id !== event.transcript_id);
   const final = event.type === "transcript.done";
   const nextText = final
     ? event.text

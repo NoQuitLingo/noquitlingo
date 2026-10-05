@@ -745,7 +745,7 @@
     "replay": "Relire",
     "slowerReplay": "Relire plus lentement",
     "completeTitle": "Révision terminée",
-    "completeMessage": "Vos réponses ont été programmées pour la prochaine révision.",
+    "completeMessage": "Vos réponses de révision ont été enregistrées.",
     "savingAnswer": "Enregistrement de la réponse…",
     "queues": {
       "new": "Nouveaux extraits",

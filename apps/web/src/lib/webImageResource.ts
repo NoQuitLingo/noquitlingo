@@ -1,6 +1,7 @@
 import { authService } from "@lumoralingo/api";
 import {
   CacheReadError, createMediaDescriptor, createOriginalImageDescriptor,
+  createPageImageDescriptor, pageImageRetentionKey, PAGE_IMAGE_CACHE_LIMITS,
   fetchConditionalImage, isManagedCoverDeliveryUrl, isManagedOriginalImageDeliveryUrl,
   isOriginalImageDeliveryCandidate, podcastArtworkRetentionKey, type MediaResource,
 } from "@lumoralingo/shared/client-cache";
@@ -11,7 +12,8 @@ import type { ImageRequestAdmission } from "../hooks/useImageRequestAdmission";
 export async function createWebImageResource(uri: string, backend: string, version?: string | number, requestAdmission?: ImageRequestAdmission): Promise<MediaResource | null> {
   const original = isOriginalImageDeliveryCandidate(uri);
   if (original && !isManagedOriginalImageDeliveryUrl(uri, backend)) throw new CacheReadError("delivery-terminal");
-  const descriptor = original ? createOriginalImageDescriptor(uri, backend) : createMediaDescriptor(uri, backend, version);
+  const pageDescriptor = createPageImageDescriptor(uri, backend);
+  const descriptor = original ? createOriginalImageDescriptor(uri, backend) : pageDescriptor ?? createMediaDescriptor(uri, backend, version);
   if (!descriptor || !globalThis.crypto?.subtle) return null;
   const managed = original || isManagedCoverDeliveryUrl(uri, backend);
   const current = authService.captureRuntimeGuard();
@@ -34,8 +36,9 @@ export async function createWebImageResource(uri: string, backend: string, versi
     async fetch({ signal, validators, imageSession }) {
       const release = await requestAdmission?.(signal);
       try {
-        const contentKey = podcastArtworkRetentionKey(uri, backend);
+        const contentKey = managed ? undefined : pageImageRetentionKey(uri, backend) ?? podcastArtworkRetentionKey(uri, backend);
         const result = await fetchConditionalImage({ signal, validators, imageSession,
+          ...(pageDescriptor || original ? { limits: PAGE_IMAGE_CACHE_LIMITS } : {}),
           ...(contentKey ? { content: { key: contentKey, async sha256(bytes: Uint8Array) {
             const hash = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes).buffer);
             return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");

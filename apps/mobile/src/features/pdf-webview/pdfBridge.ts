@@ -7,7 +7,12 @@ import {
   wrapPdfReaderMessage,
   type PdfReaderSession,
   type PdfProgressHostMessage,
-} from "@lumoralingo/shared";
+} from "@lumoralingo/shared/pdf-reader";
+import {
+  isPdfAnnotationId,
+  type PdfAnnotationId,
+  type PdfAnnotationsHostMessage,
+} from "@lumoralingo/shared/pdf-annotations";
 import {
   isExactDocumentRevision,
   type PdfCacheHostMessage,
@@ -86,9 +91,9 @@ export type PdfReaderBridgeMessage =
     }
   | {
       type: "HIGHLIGHT_CREATED";
-      annotation: { source_id: string; id: number; text?: string };
+      annotation: { source_id: string; id: PdfAnnotationId; text?: string };
     }
-  | { type: "HIGHLIGHT_DELETED"; annotationId: number }
+  | { type: "HIGHLIGHT_DELETED"; annotationId: PdfAnnotationId }
   | {
       type: "PDF_ERROR";
       sourceId: string;
@@ -106,6 +111,7 @@ export type PdfReaderShellFailureAction = "fallback_visual" | "show_error";
 
 export type NativePdfReaderMessage =
   | PdfProgressHostMessage
+  | PdfAnnotationsHostMessage
   | PdfCacheHostMessage
   | {
       type: "SET_AUTH";
@@ -333,7 +339,7 @@ export const parsePdfReaderBridgeMessage = (
       if (
         !isRecord(parsed.annotation) ||
         parsed.annotation.source_id !== expectedSourceId ||
-        !isFiniteNumber(parsed.annotation.id)
+        !isPdfAnnotationId(parsed.annotation.id)
       )
         return null;
       return {
@@ -348,7 +354,9 @@ export const parsePdfReaderBridgeMessage = (
         },
       };
     case "HIGHLIGHT_DELETED":
-      return isFiniteNumber(parsed.annotationId)
+      if (parsed.sourceId !== undefined && parsed.sourceId !== expectedSourceId)
+        return null;
+      return isPdfAnnotationId(parsed.annotationId)
         ? { type: "HIGHLIGHT_DELETED", annotationId: parsed.annotationId }
         : null;
     case "PDF_ERROR": {

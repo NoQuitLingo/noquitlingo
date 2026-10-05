@@ -20,6 +20,7 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { message } from "@lumoralingo/i18n";
+import { rememberActiveAudio, audiobookTranscriptResource } from "@lumoralingo/shared/local-data";
 import { useDownloadStore } from "@lumoralingo/store";
 
 import { getScopedPodcastDownload } from "../podcast/downloadScope";
@@ -154,6 +155,7 @@ export function useUnifiedPlayerContent({
       downloadGeneration,
     ],
     queryFn: () => audiobookDownloadService.list(),
+    networkMode: "always",
     enabled: Boolean(validId && isRssAudiobook),
     staleTime: 0,
     gcTime: 0,
@@ -193,6 +195,7 @@ export function useUnifiedPlayerContent({
   });
   const rssBookQuery = useQuery({
     queryKey: ["mobile-unified-player", "rss-book", scope, epoch, contentId],
+    networkMode: "always",
     queryFn: ({ signal }) =>
       runWithRequestDeadline(
         (signal) => audiobookApi.getBookDetails(contentId || "", { signal }),
@@ -222,7 +225,9 @@ export function useUnifiedPlayerContent({
       ) ?? null,
     [audiobookDownloadsQuery.data, contentId, rssChapter?.track_id],
   );
-  const rssTranscriptQuery = useQuery({
+  const rssTranscriptQuery = useClientReadQuery({
+    cache,
+    resource: audiobookTranscriptResource(authFetch, contentId || "pending", rssChapter?.track_id || "pending"),
     queryKey: [
       "mobile-unified-player",
       "rss-transcript",
@@ -231,26 +236,15 @@ export function useUnifiedPlayerContent({
       contentId,
       rssChapter?.track_id,
     ],
-    queryFn: ({ signal }) =>
-      runWithRequestDeadline(
-        (signal) =>
-          audiobookApi.getTrackTranscript(
-            contentId || "",
-            rssChapter?.track_id || "",
-            { signal },
-          ),
-        15_000,
-        signal,
-      ),
     enabled: Boolean(scope && validId && isRssAudiobook && rssChapter),
-    refetchInterval: (query) =>
-      ["queued", "generating"].includes(String(query.state.data?.status || ""))
-        ? 3_000
-        : false,
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
   });
+  const rssTranscriptStatus = rssTranscriptQuery.data?.status;
+  const refreshRssTranscript = rssTranscriptQuery.refetch;
+  useEffect(() => {
+    if (!scope || !isRssAudiobook || !["queued", "generating"].includes(rssTranscriptStatus ?? "")) return;
+    const timer = setTimeout(() => { void refreshRssTranscript(); }, 3000);
+    return () => clearTimeout(timer);
+  }, [scope, epoch, isRssAudiobook, rssTranscriptStatus, rssTranscriptQuery.dataUpdatedAt, refreshRssTranscript]);
   const rssCoreData = useMemo(() => {
     const book = rssBook;
     const chapter = rssChapter;
@@ -311,6 +305,11 @@ export function useUnifiedPlayerContent({
     };
   }, [offlineChapter, rssBook, rssChapter, rssTranscriptQuery.data]);
   const coreData = isRssAudiobook ? rssCoreData : coreQuery.data;
+  const hasSavedCore = Boolean(coreData);
+  useEffect(() => {
+    if (!scope || !validId || !normalizedSourceType || !contentId || !hasSavedCore) return;
+    void rememberActiveAudio(cache, { sourceType: normalizedSourceType, contentId, trackIndex: audiobookTrackIndex, locale }).catch(() => undefined);
+  }, [cache, scope, epoch, validId, normalizedSourceType, contentId, audiobookTrackIndex, hasSavedCore, locale]);
   const audiobookProgressQuery = useQuery({
     queryKey: [
       "mobile-unified-player",
@@ -319,6 +318,7 @@ export function useUnifiedPlayerContent({
       epoch,
       contentId,
     ],
+    networkMode: "always",
     queryFn: ({ signal }) =>
       audiobookProgressService.load({
         bookId: contentId || "",
@@ -491,6 +491,7 @@ export function useUnifiedPlayerContent({
           podcastScopeKey &&
           !downloadedPodcastAudioPath)),
     ),
+    networkMode: "always",
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -515,7 +516,7 @@ export function useUnifiedPlayerContent({
       !coreData ||
       playbackDenied ||
       (normalizedSourceType === "audiobook" &&
-        (!playbackQuery.data ||
+        !offlineChapter && (!playbackQuery.data ||
           (Boolean(scope) && audiobookProgressQuery.isLoading)))
     )
       return null;
@@ -523,7 +524,7 @@ export function useUnifiedPlayerContent({
     return resolveUnifiedPlayerPlaybackUrl({
       sourceType: normalizedSourceType,
       contentId,
-      serverAudioUrl: playbackQuery.data?.audio_url,
+      serverAudioUrl: offlineChapter?.storageRef ?? playbackQuery.data?.audio_url,
       downloadedAudioPath: downloadedPodcastAudioPath,
       podcastDownloadScopeReady:
         normalizedSourceType !== "podcast" || podcastScopeKey !== null,
@@ -585,9 +586,9 @@ export function useUnifiedPlayerContent({
         const outcome = await rssTranscriptQuery.refetch();
         if (!operation.isCurrent()) return;
         if (
-          outcome.error ||
-          outcome.data?.source_revision !== selection.source_revision ||
-          outcome.data?.transcript_revision !==
+          outcome.error || outcome.data?.error || outcome.data?.result?.refreshFailed ||
+          outcome.data?.result?.data.source_revision !== selection.source_revision ||
+          outcome.data?.result?.data.transcript_revision !==
             selection.selected.transcript_revision
         )
           throw new Error("transcript_refresh_failed");

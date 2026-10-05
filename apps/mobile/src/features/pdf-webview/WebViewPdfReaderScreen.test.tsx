@@ -23,6 +23,7 @@ import {
   wrapPdfReaderMessage,
   unwrapPdfReaderMessage,
   subscribeContentProgressChanged,
+  pageProgressKey,
   type PdfReaderSession,
 } from "@lumoralingo/shared";
 import { renderWithProviders } from "../../test/renderWithProviders";
@@ -99,7 +100,7 @@ const scope = createCacheScope(baseUrl, "account-a");
 let credentials: Map<string, string>;
 function bootstrap(props = mocks.props): {
   session: PdfReaderSession;
-  accessToken: string;
+  accessToken: string | null;
 } {
   return JSON.parse(
     /window\.__lumoraNativePdfBootstrap = (.*);/.exec(
@@ -159,6 +160,7 @@ beforeEach(() => {
       created_at: "2026-01-01",
     },
     sessionScope: scope,
+    retainedLocalAccess: false,
     displayUntil: Date.now() + 60_000,
   });
   vi.spyOn(authService, "refreshAccessToken").mockResolvedValue({});
@@ -193,7 +195,7 @@ describe("native PDF host lifetime", () => {
       domain: "visual-content",
       representation: "pdf-manifest-v1",
       id: sourceId,
-      parameters: { locale: "en-US" },
+      parameters: {},
     });
     const now = Date.now();
     await storage.commit(
@@ -473,7 +475,7 @@ describe("native PDF host lifetime", () => {
         domain: "visual-content",
         representation: "pdf-manifest-v1",
         id: owner.sourceId,
-        parameters: { locale: "en-US" },
+        parameters: {},
       });
       const packet = {
         type: "PDF_CACHE_REQUEST",
@@ -613,6 +615,40 @@ describe("native PDF host lifetime", () => {
     expect(mocks.props.injectedJavaScriptBeforeContentLoaded).not.toContain(
       "localStorage.setItem('access_token'",
     );
+  });
+
+  it("opens retained local admission without a bearer and keeps native progress after days", async () => {
+    credentials.clear();
+    useAuthStore.setState({ displayUntil: null, retainedLocalAccess: true });
+    vi.spyOn(mobilePageProgressStore, "read").mockResolvedValue("saved-native-bookmark");
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    await screen.findByTestId("native-pdf-webview");
+    const props = mocks.props, owner = bootstrap(props).session;
+    expect(owner).toMatchObject({ version: 2, admission: "retained-local", displayUntil: null, scope });
+    expect(bootstrap(props).accessToken).toBeNull();
+    const later = Date.now() + 3 * 86_400_000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    const key = pageProgressKey({ scope, sourceType: "pdf", sourceId: owner.sourceId, revision: `sha256:${"a".repeat(64)}`, pageCount: 1 });
+    await act(async () => {
+      message(props, { type: "PDF_PROGRESS_REQUEST", requestId: 1, operation: "read", key, expiresAt: later + 1_500 });
+    });
+    await waitFor(() => expect(mobilePageProgressStore.read).toHaveBeenCalledWith(key));
+    expect(authService.refreshAccessToken).not.toHaveBeenCalled();
+    expect(bootstrap().session.id).toBe(owner.id);
+    await act(async () => { useAuthStore.setState({ user: null, retainedLocalAccess: false }); });
+    expect(screen.queryByTestId("native-pdf-webview")).toBeNull();
+    await act(async () => {
+      message(props, { type: "WORD_TAPPED", sourceId: owner.sourceId, pageIndex: 0, text: "retired", context: "retired" });
+    });
+    expect(mocks.openLookup).not.toHaveBeenCalled();
+  });
+
+  it("does not treat a saved profile with a null lease as retained authority", async () => {
+    credentials.clear();
+    useAuthStore.setState({ displayUntil: null, retainedLocalAccess: false });
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    await screen.findByText("Sign in to open this PDF, then try again.");
+    expect(screen.queryByTestId("native-pdf-webview")).toBeNull();
   });
 
   it("coalesces native renewal and replies to each request without replacing the reader", async () => {

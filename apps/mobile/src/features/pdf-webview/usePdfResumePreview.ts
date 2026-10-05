@@ -29,11 +29,14 @@ export function usePdfResumePreview(options: {
   locale: string;
   hasPainted: boolean;
   cacheHost: RefObject<ReturnType<typeof createPdfReaderCacheHost> | null>;
+  canAcquire?(): boolean;
 }) {
   const { session, isCurrent, locale, cacheHost } = options;
   // A locale change must not resurrect a loading preview over an open reader.
   const [restoreLocale] = useState(locale);
   const ownerRef = useRef<PreviewOwner | null>(null);
+  const canAcquireRef = useRef(options.canAcquire);
+  canAcquireRef.current = options.canAcquire;
   const paintedRef = useRef(options.hasPainted);
   useLayoutEffect(() => {
     paintedRef.current = options.hasPainted;
@@ -45,6 +48,7 @@ export function usePdfResumePreview(options: {
     const owner = createPdfResumePreview({
       session,
       isCurrent,
+      canAcquire: () => canAcquireRef.current?.() ?? true,
       restoreManifest: () =>
         cacheHost.current?.restoreManifest(restoreLocale) ??
         Promise.resolve(null),

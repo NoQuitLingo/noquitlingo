@@ -23,8 +23,12 @@ import {
   unlink as unlinkAsync,
   writeFile as writeFileAsync,
 } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
-import { IPC_CHANNELS, type SaveFileToPathResult } from "../shared/ipc";
+import { basename, dirname, isAbsolute, join } from "node:path";
+import {
+  IPC_CHANNELS,
+  type DesktopDirectoryPage,
+  type SaveFileToPathResult,
+} from "../shared/ipc";
 import { createDesktopLocalMediaUrl } from "./localMediaProtocol";
 import {
   resolveUniqueFilePath,
@@ -635,6 +639,65 @@ export function registerFileSystemIpcHandlers({
       return null;
     }
   });
+
+  ipcMain.handle(
+    IPC_CHANNELS.listDirectoryPage,
+    async (_event, rawPath: unknown, after: unknown): Promise<DesktopDirectoryPage> => {
+      assertTrustedIpcSender(_event, IPC_CHANNELS.listDirectoryPage);
+      const unavailable: DesktopDirectoryPage = {
+        status: "unavailable", entries: [], nextCursor: null,
+      };
+      if (typeof rawPath !== "string" ||
+          (after !== undefined && (typeof after !== "string" ||
+            !after || after.length > 255 || after === "." || after === ".." ||
+            /[\\/\0]/.test(after)))) return unavailable;
+      const directoryPath = rawPath.trim();
+      const cursor = typeof after === "string" ? after : undefined;
+      if (!directoryPath || !isAbsolute(directoryPath) ||
+          !isDesktopPathAllowed(directoryPath)) return unavailable;
+
+      try {
+        let dirents;
+        try {
+          dirents = await readdirAsync(directoryPath, { withFileTypes: true });
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT")
+            return { status: "complete", entries: [], nextCursor: null };
+          throw error;
+        }
+        // UTF-16 keyset order survives deletion of earlier pages; offsets do not.
+        const remaining = dirents
+          .filter(dirent => cursor === undefined || dirent.name > cursor)
+          .sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
+        const scanned = remaining.slice(0, MAX_LIST_DIRECTORY_ENTRIES);
+        const entries: DesktopDirectoryPage["entries"] = [];
+        for (const dirent of scanned) {
+          const fullPath = join(directoryPath, dirent.name);
+          if (!isDesktopPathAllowed(fullPath)) return unavailable;
+          try {
+            const stats = await statAsync(fullPath);
+            entries.push({
+              name: dirent.name, path: fullPath, isDirectory: stats.isDirectory(),
+              size: stats.size, mtimeMs: stats.mtimeMs,
+            });
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          }
+        }
+        if (remaining.length > scanned.length) {
+          const nextCursor = scanned[scanned.length - 1]!.name;
+          if (!nextCursor || nextCursor.length > 255 ||
+              nextCursor === "." || nextCursor === ".." || /[\\/\0]/.test(nextCursor))
+            return unavailable;
+          return { status: "partial", entries, nextCursor };
+        }
+        return { status: "complete", entries, nextCursor: null };
+      } catch (error) {
+        logDesktop(`Failed to list directory page: ${error instanceof Error ? error.message : String(error)}`);
+        return unavailable;
+      }
+    },
+  );
 
   ipcMain.handle(IPC_CHANNELS.listDirectory, async (_event, rawPath) => {
     assertTrustedIpcSender(_event, IPC_CHANNELS.listDirectory);

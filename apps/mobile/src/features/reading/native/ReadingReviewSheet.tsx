@@ -22,7 +22,7 @@ import { createThemedStyles } from "../../../theme/mobileTheme";
 interface ReadingReviewSheetProps {
   visible: boolean;
   title: string;
-  reviewSessionId: number | null;
+  reviewSessionId: number | string | null;
   isReviewSessionLoading: boolean;
   isReviewSubmitting: boolean;
   targets: ReadingReviewAgendaItem[];

@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { authService } from "@lumoralingo/api";
+import { subscribePodcastLists } from "@lumoralingo/shared/local-data";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -539,7 +540,13 @@ export default function PodcastFavoritesView() {
 
   useEffect(() => {
     void loadFavorites();
+    const unsubscribe = subscribePodcastLists(() => void loadFavorites(), () => {
+      loadSequence.current++;
+      setItems([]);
+      hasFetchedOnce.current = false;
+    });
     return () => {
+      unsubscribe();
       loadSequence.current++;
     };
   }, [loadFavorites]);

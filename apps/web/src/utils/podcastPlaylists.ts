@@ -7,7 +7,6 @@ import {
   deletePodcastPlaylist,
   getPodcastPlaylist,
   getPodcastPlaylists,
-  importPodcastPlaylists,
   moveEpisodeInPodcastPlaylist,
   removeEpisodeFromPodcastPlaylist,
   renamePodcastPlaylist,
@@ -32,26 +31,6 @@ export interface PodcastPlaylist {
   items: PodcastPlaylistItem[];
 }
 
-const STORAGE_KEY = "podcast_playlists_v1";
-const IMPORT_MARKER_KEY = "podcast_playlists_v1_imported_to_server";
-
-function canUseLocalStorage(): boolean {
-  return typeof localStorage !== "undefined";
-}
-
-function loadLegacyRaw(): PodcastPlaylist[] {
-  try {
-    if (!canUseLocalStorage()) return [];
-    const data = localStorage.getItem(STORAGE_KEY);
-    if (!data) return [];
-    const parsed = JSON.parse(data);
-    if (!Array.isArray(parsed)) return [];
-    return parsed as PodcastPlaylist[];
-  } catch {
-    return [];
-  }
-}
-
 function fromServerPlaylist(
   playlist: PodcastPlaylistResponse,
 ): PodcastPlaylist {
@@ -68,20 +47,6 @@ function fromServerPlaylist(
   };
 }
 
-function toServerPlaylist(playlist: PodcastPlaylist): PodcastPlaylistResponse {
-  return {
-    id: playlist.id,
-    name: playlist.name,
-    is_default: Boolean(playlist.isDefault),
-    created_at: playlist.createdAt,
-    updated_at: playlist.updatedAt,
-    items: playlist.items.map((item) => ({
-      episode_id: item.episodeId,
-      added_at: item.addedAt,
-    })),
-  };
-}
-
 function sortPlaylists(playlists: PodcastPlaylist[]): PodcastPlaylist[] {
   return playlists
     .filter((item) => !item.isDefault)
@@ -92,19 +57,7 @@ function sortPlaylists(playlists: PodcastPlaylist[]): PodcastPlaylist[] {
     });
 }
 
-async function importLegacyPlaylistsOnce(): Promise<void> {
-  if (!canUseLocalStorage()) return;
-  if (localStorage.getItem(IMPORT_MARKER_KEY) === "true") return;
-
-  const legacyPlaylists = loadLegacyRaw();
-  if (legacyPlaylists.length === 0) return;
-
-  await importPodcastPlaylists(legacyPlaylists.map(toServerPlaylist));
-  localStorage.setItem(IMPORT_MARKER_KEY, "true");
-}
-
 export async function getPlaylists(): Promise<PodcastPlaylist[]> {
-  await importLegacyPlaylistsOnce();
   const playlists = await getPodcastPlaylists();
   return sortPlaylists(playlists.map(fromServerPlaylist));
 }
@@ -112,7 +65,6 @@ export async function getPlaylists(): Promise<PodcastPlaylist[]> {
 export async function getPlaylistById(
   playlistId: string,
 ): Promise<PodcastPlaylist | null> {
-  await importLegacyPlaylistsOnce();
   try {
     return fromServerPlaylist(await getPodcastPlaylist(playlistId));
   } catch (error) {

@@ -721,7 +721,7 @@
     "replay": "重播",
     "slowerReplay": "慢速重播",
     "completeTitle": "複習完成",
-    "completeMessage": "你的回答已安排到下次複習。",
+    "completeMessage": "你的複習回答已儲存。",
     "savingAnswer": "正在儲存回答…",
     "queues": {
       "new": "新片段",

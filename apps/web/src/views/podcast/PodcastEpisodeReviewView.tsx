@@ -20,7 +20,8 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { CheckCircle2, Loader2, RotateCcw, Volume2 } from "lucide-react";
 
-import { apiGet, apiPost, apiPut, authFetch } from "../../api/auth";
+import { authFetch } from "../../api/auth";
+import { contentReviewApi, isLearningSessionId, type LearningVersion } from "@lumoralingo/api";
 import { playerCoreResource } from "@lumoralingo/shared/client-cache";
 import {
   getWebClientCache,
@@ -51,6 +52,7 @@ import {
 } from "../../utils/actionFailureReporting";
 
 interface PodcastReviewItem {
+  learning_version?: LearningVersion;
   id: number;
   title: string;
   subtitle?: string | null;
@@ -323,7 +325,7 @@ function PodcastEpisodeReviewContent({
     null,
   );
   const [audioRetryKey, setAudioRetryKey] = useState(0);
-  const [sessionId, setSessionId] = useState<number | null>(null);
+  const [sessionId, setSessionId] = useState<number | string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(previewCurrentIndex);
   const [completedSignalKeys, setCompletedSignalKeys] = useState<string[]>([]);
   const [reviewComplete, setReviewComplete] = useState(false);
@@ -520,12 +522,8 @@ function PodcastEpisodeReviewContent({
     setItemLoadFailure(null);
 
     void Promise.all([
-      apiGet(
-        `/api/content-review/items/${itemId}`,
-      ) as Promise<PodcastReviewItem>,
-      apiGet(`/api/content-review/items/${itemId}/signals`) as Promise<
-        PodcastReviewSignal[]
-      >,
+      contentReviewApi.getItem<PodcastReviewItem>(itemId),
+      contentReviewApi.getSignals<PodcastReviewSignal>(itemId),
     ])
       .then(([nextItem, nextSignals]) => {
         if (cancelled) return;
@@ -610,15 +608,15 @@ function PodcastEpisodeReviewContent({
     let cancelled = false;
     setProgressReady(false);
     setSessionFailure(null);
-    void apiPost(`/api/content-review/items/${itemId}/sessions`, {})
+    void contentReviewApi.startSession<PodcastReviewProgressState>(itemId, item?.learning_version)
       .then((response) => {
         if (cancelled) return;
         const sessionResponse = response as {
-          review_session_id?: number;
+          review_session_id?: number | string;
           progress_state?: PodcastReviewProgressState | null;
         };
-        const nextSessionId = Number(sessionResponse.review_session_id);
-        if (!Number.isFinite(nextSessionId)) {
+        const nextSessionId = sessionResponse.review_session_id;
+        if (!isLearningSessionId(nextSessionId)) {
           throw new Error("Missing review_session_id");
         }
         const resumeState = resolvePodcastReviewResumeState({
@@ -667,6 +665,7 @@ function PodcastEpisodeReviewContent({
     effectiveItem,
     effectiveSignals,
     itemId,
+    item?.learning_version,
     loading,
     previewItem,
     sessionId,
@@ -686,8 +685,8 @@ function PodcastEpisodeReviewContent({
     }
 
     const timer = window.setTimeout(() => {
-      void apiPut(
-        `/api/content-review/items/${itemId}/sessions/${sessionId}/progress`,
+      void contentReviewApi.saveSessionProgress(
+        itemId, sessionId,
         {
           progress_state: progressState,
         },
@@ -965,7 +964,7 @@ function PodcastEpisodeReviewContent({
 
     setSubmitting(true);
     try {
-      await apiPost(`/api/content-review/items/${itemId}/complete`, {
+      await contentReviewApi.completeItem(itemId, {
         review_session_id: sessionId,
         signal_count: highDifficultyCount,
         signals: effectiveSignals
@@ -1037,7 +1036,7 @@ function PodcastEpisodeReviewContent({
 
     setSubmitting(true);
     try {
-      await apiPost(`/api/content-review/items/${itemId}/abandon`, {
+      await contentReviewApi.abandonItem(itemId, {
         review_session_id: sessionId,
         result_summary: {
           high_difficulty_count: highDifficultyCount,

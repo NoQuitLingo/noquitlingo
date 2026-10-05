@@ -33,6 +33,7 @@ import {
 } from "@lumoralingo/shared/current-activity";
 
 import AppTopNav from "../../components/layout/AppTopNav";
+import CachedImage from "../../components/CachedImage";
 import { useScrollReaderChrome } from "../../hooks/useScrollReaderChrome";
 import { CollapsibleReaderChrome } from "../../components/reading/CollapsibleReaderChrome";
 import { OverflowMarquee } from "../../components/ui/OverflowMarquee";
@@ -52,6 +53,7 @@ import { getActivityPlatform } from "../../currentActivity/platform";
 import { PdfJsPage } from "./PdfJsPage";
 import { normalizePdfPages } from "./pdfReaderState";
 import { usePdfAnnotations } from "./usePdfAnnotations";
+import { PdfAnnotationNotice, PdfAnnotationStatus } from "./PdfAnnotationNotice";
 import {
   usePdfContinuousNavigation,
   type PdfReaderMode,
@@ -203,6 +205,8 @@ export default function PdfReaderView() {
       textSelection,
       highlightSelection,
       selectionError,
+      annotationIssue,
+      annotationReadError,
       pendingDeleteHighlightId,
       savedHighlights,
       savedHighlightsByPage,
@@ -210,6 +214,7 @@ export default function PdfReaderView() {
       selectionMenuAnchor,
     },
     actions: {
+      refreshAnnotations,
       clearSelection: clearTextSelection,
       selectText: handleTextSelection,
       selectHighlight: handleHighlightSelection,
@@ -243,8 +248,10 @@ export default function PdfReaderView() {
     const width = basePageWidth ?? currentPage?.width ?? 0;
     return width > 0 ? width * zoom : 0;
   }, [basePageWidth, currentPage?.width, zoom]);
+  // The revision-bound raster owner can restore a page while PDF.js acquires
+  // document ranges. A slow/unreachable remote document must not gate it.
   const shouldWaitForPdfDocument = Boolean(
-    bundle?.metadata?.document_asset_path && !pdfDocument && !pdfLoadError,
+    !currentPage?.assetPath && bundle?.metadata?.document_asset_path && !pdfDocument && !pdfLoadError,
   );
   const shouldWaitForFitZoom = Boolean(
     pdfDocument &&
@@ -1041,6 +1048,11 @@ export default function PdfReaderView() {
           </div>
         ) : null}
       </CollapsibleReaderChrome>
+      {(annotationIssue || annotationReadError) ? (
+        <div className="shrink-0 px-4 py-2 lg:ms-28">
+          <PdfAnnotationNotice issue={annotationIssue} error={annotationReadError} onRetry={refreshAnnotations} />
+        </div>
+      ) : null}
       <main className="relative flex min-h-0 flex-1 flex-col">
         {sourceId && pageCount > 0 ? (
           <nav
@@ -1185,6 +1197,7 @@ export default function PdfReaderView() {
                                 {highlight.text}
                               </span>
                             </button>
+                            <PdfAnnotationStatus status={highlight.status} />
                             <button
                               type="button"
                               aria-label={
@@ -1302,7 +1315,7 @@ export default function PdfReaderView() {
                   <Loader2 className="h-4 w-4 animate-spin" />
                   {t("content:pdf.loadingDocument")}
                 </div>
-              ) : pdfDocument && pageCount > 0 ? (
+              ) : pageCount > 0 ? (
                 scrollPageIndexes.map((scrollPageIndex) => {
                   const scrollPage = pages[scrollPageIndex] ?? {
                     index: scrollPageIndex,
@@ -1333,7 +1346,7 @@ export default function PdfReaderView() {
                       data-pdf-scroll-page-index={scrollPageIndex}
                       className="flex w-full justify-center"
                     >
-                      {shouldMountPage ? (
+                      {shouldMountPage && pdfDocument ? (
                         <div
                           data-pdf-page-frame="true"
                           className="relative mx-auto min-w-fit"
@@ -1355,6 +1368,18 @@ export default function PdfReaderView() {
                           />
                           {renderSelectionMenu(scrollPageIndex)}
                         </div>
+                      ) : shouldMountPage && sourceId ? (
+                        <CachedImage
+                          src={buildContentAssetUrl(sourceId, scrollPage.assetPath, {
+                            documentRevision: bundle?.metadata?.document_revision,
+                          })}
+                          loading="eager"
+                          alt={scrollPage.alt || t("content:pdf.pageAlt", {
+                            page: formatter.formatNumber(scrollPageIndex + 1),
+                          })}
+                          style={{ width: placeholderWidth, height: placeholderHeight }}
+                          className="object-contain"
+                        />
                       ) : (
                         <div
                           aria-label={t("content:pdf.pagePlaceholder", {
@@ -1513,8 +1538,9 @@ export default function PdfReaderView() {
                     className="relative w-full max-w-[min(100%,56rem)] overflow-hidden rounded-lg border border-border-default bg-surface-card shadow-card"
                     style={{ aspectRatio }}
                   >
-                    <img
+                    <CachedImage
                       src={imageUrl}
+                      loading="eager"
                       alt={
                         currentPage.alt ||
                         t("content:pdf.pageAlt", {

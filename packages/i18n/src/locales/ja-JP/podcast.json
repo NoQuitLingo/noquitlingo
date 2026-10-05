@@ -733,7 +733,7 @@
     "replay": "もう一度再生",
     "slowerReplay": "ゆっくり再生",
     "completeTitle": "復習が完了しました",
-    "completeMessage": "回答に基づき次回の復習を予定しました。",
+    "completeMessage": "復習の回答を保存しました。",
     "savingAnswer": "回答を保存中…",
     "queues": {
       "new": "新しいクリップ",

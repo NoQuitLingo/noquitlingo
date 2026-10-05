@@ -781,7 +781,7 @@
     "replay": "إعادة التشغيل",
     "slowerReplay": "إعادة أبطأ",
     "completeTitle": "اكتملت المراجعة",
-    "completeMessage": "جُدولت إجاباتك للمراجعة التالية.",
+    "completeMessage": "تم حفظ إجابات المراجعة.",
     "savingAnswer": "جارٍ حفظ الإجابة…",
     "queues": {
       "new": "مقاطع جديدة",

@@ -13,7 +13,9 @@ import VoiceSessionTracker from "../../utils/VoiceSessionTracker";
 import { ScaffoldPanel } from "./ScaffoldPanel";
 import { SourceSelectorPanel } from "./SourceSelectorPanel";
 import { useVoiceTtsPlayback } from "./useVoiceTtsPlayback";
-import type { ExplanationLocale } from "@lumoralingo/shared";
+import { useSavedVoiceHistory, type ExplanationLocale } from "@lumoralingo/shared";
+import { openVoiceHistory } from "@lumoralingo/shared/local-data";
+import { authService } from "@lumoralingo/api";
 import { voicePracticeActivity } from "@lumoralingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
@@ -166,6 +168,23 @@ const VoicePracticeInterface = () => {
   // Step history for back navigation
   const [stepHistory, setStepHistory] = useState<StepSnapshot[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+  const savedHistory = useSavedVoiceHistory("practice");
+  useEffect(() => {
+    if (hasStarted || !savedHistory.data?.length) return;
+    const rows = savedHistory.data.map(row => ({ text: row.text, step: row.step ?? "original", sourceWord: row.sourceWord ?? "",
+      definition: row.definition ?? "", translation: row.translation ?? "", senseIndex: 0, exampleIndex: 0 }));
+    const latest = rows[rows.length - 1];
+    setStepHistory(rows);
+    setHistoryIndex(rows.length - 1);
+    setCurrentText(latest.text);
+    setStep(latest.step);
+    setSourceWord(latest.sourceWord);
+    setDefinition(latest.definition);
+    setTranslation(latest.translation);
+    setNeedsContext(true);
+    setIsTextVisible(true);
+    setHasStarted(true);
+  }, [hasStarted, savedHistory.data]);
 
   // Multi-example navigation
   const [wordExamples, setWordExamples] = useState<WordExampleSet | null>(null); // WordExampleSet from API
@@ -357,6 +376,9 @@ const VoicePracticeInterface = () => {
   };
 
   const handleInteraction = async (intention: string) => {
+    const current = authService.captureRuntimeGuard();
+    const saved = await openVoiceHistory("practice").catch(() => null);
+    if (!current()) return;
     setIsLoading(true);
     setActionFeedback(null);
     try {
@@ -398,6 +420,9 @@ const VoicePracticeInterface = () => {
         "/api/voice-practice/interact",
         requestBody,
       )) as InteractionResponse;
+      if (!current()) return;
+      void saved?.save({ id: `${sessionId}:${historyIndex + 1}`, role: "assistant", text: data.audio_text, step: data.next_step,
+        sourceWord, definition, translation }).catch(error => reportWebActionFailure(error, { operation: "voice.history.save", severity: "warning" }));
       voicePracticeActivity.responseRecorded({
         sourceId: "web:voice-practice",
         resource: {
@@ -584,10 +609,16 @@ const VoicePracticeInterface = () => {
     customIndices: CustomIndices | null = null,
   ) => {
     setActionFeedback(null);
+    const current = authService.captureRuntimeGuard();
+    const saved = await openVoiceHistory("practice").catch(() => null);
+    if (!current()) return;
     try {
       const data = (await apiGet(
         getContentUrl(excludeWord, customIndices),
       )) as ContentResponse;
+      if (!current()) return;
+      void saved?.save({ id: `${sessionId}:content:${Date.now()}`, role: "assistant", text: data.text, step: "original",
+        sourceWord: data.source_word, definition: data.definition, translation: data.translation }).catch(error => reportWebActionFailure(error, { operation: "voice.history.save", severity: "warning" }));
       setCurrentText(data.text);
       setSourceWord(data.source_word || "");
       setDefinition(data.definition || "");

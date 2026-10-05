@@ -79,7 +79,8 @@ import {
   type ReadingReviewEntityId,
   type ReadingReviewTarget,
 } from "../../utils/readingReviewAdapter";
-import { recordDesktopLocalLookupEvent } from "../../utils/localLearningEvents";
+import { vocabularyApi } from "@lumoralingo/api";
+import { learningContentRevision } from "@lumoralingo/shared/local-data";
 import { trackEvent } from "../../utils/analyticsTracker";
 import { resolveReadingBootstrapTarget } from "./bootstrap";
 import {
@@ -689,6 +690,7 @@ const ScopedReadingMode = () => {
     prefetchContextExplanation,
   } = useWordExplainer({
     logLookups: !isContentReviewMode,
+    contentRevision: selectedArticle ? learningContentRevision(selectedArticle) : undefined,
     onLookupLogged: (payload) => {
       if (isContentReviewMode) {
         return;
@@ -1329,12 +1331,13 @@ const ScopedReadingMode = () => {
       setIsLoading(true);
       let stoppingPrevious: Promise<void> | undefined;
       try {
-        const scope = cache.getScope();
-        const runtimeCurrent = authService.captureRuntimeGuard();
+        const admission = cache.getAdmission();
+        const scope = admission.scope;
+        const runtimeCurrent = authService.captureLocalAdmissionGuard();
         const readCurrent = () =>
           Boolean(
             scope &&
-            cache.getScope() === scope &&
+            cache.getAdmission() === admission &&
             authService.getSessionScope() === scope &&
             runtimeCurrent() &&
             !controller.signal.aborted &&
@@ -1345,6 +1348,7 @@ const ScopedReadingMode = () => {
         const pendingBinding = createReadingProgressBinding(scope, readCurrent);
         const loaded = await loadReadingContent({
           cache,
+          reviewItemId: isContentReviewMode ? activeReviewItemId ?? undefined : undefined,
           delivery: createWebChapterDelivery(readCurrent),
           sourceId,
           locale,
@@ -1389,7 +1393,7 @@ const ScopedReadingMode = () => {
             await stoppingPrevious;
             let bookmark: ReadingBookmarkController;
             const binding = createReadingProgressBinding(scope, () =>
-              runtimeCurrent() && cache.getScope() === scope &&
+              runtimeCurrent() && cache.getAdmission() === admission &&
               (readCurrent() || activeReadingDocumentRef.current?.bookmark === bookmark),
             );
             bookmark = createReadingBookmarkController({
@@ -1411,10 +1415,8 @@ const ScopedReadingMode = () => {
         });
         const data = loaded.article as ReadingArticleData;
 
-        if (
-          isUnmountedRef.current ||
-          loadEpoch !== articleLoadEpochRef.current
-        ) {
+        if (!readCurrent()) {
+          loaded.bookmark?.dispose();
           return;
         }
 
@@ -1484,10 +1486,8 @@ const ScopedReadingMode = () => {
 
         await (stoppingPrevious ?? shutdownTracker());
 
-        if (
-          isUnmountedRef.current ||
-          loadEpoch !== articleLoadEpochRef.current
-        ) {
+        if (!readCurrent()) {
+          loaded.bookmark?.dispose();
           return;
         }
 
@@ -1501,7 +1501,7 @@ const ScopedReadingMode = () => {
           scope,
           () =>
             runtimeCurrent() &&
-            cache.getScope() === scope &&
+            cache.getAdmission() === admission &&
             authService.getSessionScope() === scope &&
             activeReadingDocumentRef.current === documentOwner,
         );
@@ -2009,7 +2009,9 @@ const ScopedReadingMode = () => {
     let cancelled = false;
     setIsReviewSessionLoading(true);
 
-    void startReadingReviewSession(activeReviewItemId, runtimeSettings)
+    void startReadingReviewSession(activeReviewItemId, runtimeSettings, {
+      content_revision: selectedArticle ? learningContentRevision(selectedArticle) : "",
+    })
       .then((response) => {
         if (
           cancelled ||
@@ -2544,52 +2546,22 @@ const ScopedReadingMode = () => {
           };
         });
 
-        if (isDesktopLocalOnly) {
-          void recordDesktopLocalLookupEvent({
-            sourceType,
-            sourceId,
-            word: normalizedText,
-            contextSentence: sentence,
-            sourceTitle: lookupSourceTitle,
-            chapterTitle: selectedArticle?.title || null,
-            sentenceIndex,
-          }).catch((error) => {
-            reportWebActionFailure(error, {
-              operation: "reading.lookup.save_local",
-              severity: "warning",
-            });
-            addToast(t("reading:feedback.lookupNotSaved"), "warning");
-          });
-        } else {
-          void apiPost("/api/vocabulary/log", {
-            word: normalizedText,
-            context_sentence: sentence,
-            source_type: sourceType,
-            source_id: sourceId,
-            sentence_index: sentenceIndex,
-            ...(lookupSourceTitle ? { source_title: lookupSourceTitle } : {}),
-            ...(selectedArticle?.title
-              ? { chapter_title: selectedArticle.title }
-              : {}),
-          })
-            .then((logRes) => {
-              const lookupId =
-                logRes && typeof logRes.id === "number" ? logRes.id : undefined;
-              if (!lookupId) {
-                return;
-              }
-              setLookupItems((prev) =>
-                attachLookupId(prev, optimisticKey, lookupId),
-              );
-            })
-            .catch((error) => {
-              reportWebActionFailure(error, {
-                operation: "reading.lookup.sync",
-                severity: "warning",
-              });
-              addToast(t("reading:feedback.lookupNotSynced"), "warning");
-            });
-        }
+        void vocabularyApi.logLookup({
+          word: normalizedText,
+          context_sentence: sentence,
+          source_type: sourceType,
+          source_id: sourceId,
+          content_revision: selectedArticle ? learningContentRevision(selectedArticle) : undefined,
+          sentence_index: sentenceIndex,
+          ...(lookupSourceTitle ? { source_title: lookupSourceTitle } : {}),
+          ...(selectedArticle?.title ? { chapter_title: selectedArticle.title } : {}),
+        }).then((logRes) => {
+          const lookupId = logRes && typeof logRes.id === "number" ? logRes.id : undefined;
+          if (lookupId) setLookupItems((prev) => attachLookupId(prev, optimisticKey, lookupId));
+        }).catch((error) => {
+          reportWebActionFailure(error, { operation: "reading.lookup.save", severity: "warning" });
+          addToast(t("reading:feedback.lookupNotSaved"), "warning");
+        });
 
         if (settings.markerModePrefetchExplanation) {
           prefetchContextExplanation(normalizedText, sentence, "default");

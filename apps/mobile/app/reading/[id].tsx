@@ -40,6 +40,7 @@ import {
   recordMobileReadingLookupActivity,
 } from "../../src/currentActivity/mobileReadingActivity";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
+import { vocabularyApi } from "@lumoralingo/api";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
 import {
   lexicalMasteryApi,
@@ -402,6 +403,7 @@ function ReadingScreen() {
       <ReadingCacheBoundary
         sourceId={id || ""}
         trackingOwner={review ? "review" : "reading"}
+        reviewItemId={review ? review_item_id : undefined}
         isResumeEntry={resume === "1" || Boolean(resume_nonce)}
         includeCollocationBootstrap={shouldUseReadingCollocationBootstrap({
           sourceId: id || "",
@@ -579,7 +581,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const [lookupLoadedSourceId, setLookupLoadedSourceId] = useState("");
   const [lookupHasMore, setLookupHasMore] = useState(false);
   const [isLookupItemsLoading, setIsLookupItemsLoading] = useState(false);
-  const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
+  const [reviewSessionId, setReviewSessionId] = useState<number | string | null>(null);
   const [reviewActivityItem, setReviewActivityItem] =
     useState<ReviewActivityItem | null>(null);
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
@@ -748,7 +750,9 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     let cancelled = false;
     setIsReviewSessionLoading(true);
     void readingReviewApi
-      .startSession(reviewItemId)
+      .startSession(reviewItemId, {
+        content_revision: String(article?.metadata?.artifact_key ?? article?.metadata?.document_revision ?? ""),
+      })
       .then((response) => {
         if (cancelled) return;
         const nextActivityItem = buildArticleReviewActivityItem(
@@ -758,7 +762,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         if (!nextActivityItem) {
           throw new Error("Incomplete Reading Review session authority");
         }
-        const nextSessionId = Number(nextActivityItem.reviewSessionId);
+        const nextSessionId = response.session_id;
         const contextSessionId = String(nextSessionId);
         readingReviewContextSequenceRef.current = 0;
         readingReviewExitedSessionRef.current = null;
@@ -1115,6 +1119,8 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       const append = options.append === true;
       const sourceItemId = tocSourceItemId;
       const generation = tocLoadGenerationRef.current;
+      const admitted = authService.captureLocalAdmissionGuard();
+      const current = () => admitted() && generation === tocLoadGenerationRef.current;
       const offset = append ? tocNextOffsetRef.current : 0;
       let request: Promise<void>;
       request = (async () => {
@@ -1132,7 +1138,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             offset?: number;
             has_more?: boolean;
           };
-          if (generation !== tocLoadGenerationRef.current) return;
+          if (!current()) return;
 
           const page = Array.isArray(response.units) ? response.units : [];
           const titledPage = page.filter(
@@ -1169,6 +1175,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           );
           setTocLoadedSourceItemId(sourceItemId);
         } catch (error) {
+          if (!current()) return;
           reportMobileActionFailure(error, {
             operation: append
               ? "reading.toc_progress.load_more"
@@ -1176,7 +1183,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             severity: "warning",
           });
         } finally {
-          if (generation === tocLoadGenerationRef.current) {
+          if (current()) {
             setIsTocUnitsLoading(false);
           }
         }
@@ -1409,6 +1416,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const explainer = useWordExplainer({
     onLookupLogged: handleLookupLogged,
     logLookups: !isContentReviewMode,
+    contentRevision: String(article?.metadata?.artifact_key ?? article?.metadata?.document_revision ?? ""),
   });
   const activityRecentLookups = useMemo(
     () =>
@@ -2951,7 +2959,8 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           );
           setLookupLoadFailed(false);
 
-          void apiPost("/api/vocabulary/log", {
+          void vocabularyApi.logLookup({
+            content_revision: String(article?.metadata?.artifact_key ?? article?.metadata?.document_revision ?? ""),
             word: optimisticLookupInput.text,
             context_sentence: sentence,
             source_type: article?.source_type || "epub",

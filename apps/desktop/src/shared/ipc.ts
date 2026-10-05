@@ -350,6 +350,18 @@ export type DesktopDirectoryEntry = {
   mtimeMs: number;
 };
 
+export type DesktopDirectoryPage =
+  | {
+      status: "complete" | "unavailable";
+      entries: DesktopDirectoryEntry[];
+      nextCursor: null;
+    }
+  | {
+      status: "partial";
+      entries: DesktopDirectoryEntry[];
+      nextCursor: string;
+    };
+
 export type LumoraDesktopApi = {
   mediaCache: {
     read(
@@ -474,6 +486,10 @@ export type LumoraDesktopApi = {
   pathExists: (filePath: string) => Promise<boolean>;
   statPath: (filePath: string) => Promise<DesktopPathStat | null>;
   listDirectory: (directoryPath: string) => Promise<DesktopDirectoryEntry[]>;
+  listDirectoryPage: (
+    directoryPath: string,
+    after?: string,
+  ) => Promise<DesktopDirectoryPage>;
   minimizeWindow: () => Promise<boolean>;
   toggleMaximizeWindow: () => Promise<boolean>;
   closeWindow: () => Promise<boolean>;

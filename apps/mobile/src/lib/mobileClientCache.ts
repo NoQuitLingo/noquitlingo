@@ -9,11 +9,14 @@ import {
   type CacheInvalidation,
 } from "@lumoralingo/shared/client-cache";
 import { createMobileCacheDatabase } from "./mobileCacheDatabase";
-import { bindLocalDataRuntime, registerPodcastPreparation, registerLibraryPreparation, registerReadingPreparation, localImageOwner, registerThumbnailPreparation, registerNavigationPreparation, bindLocalDataLifecycle, registerActivityCommands, registerStatisticsPreparation, registerPodcastActivity, registerReviewActivity } from "@lumoralingo/shared/local-data";
+import { buildMobileContentAssetUrl } from "../features/visual-reading/comicAssetUrl";
+import { bindActiveWordbookSnapshot } from "./activeWordbookSnapshot";
+import { bindLocalDataRuntime, registerPodcastPreparation, registerLibraryPreparation, registerReadingPreparation, localImageOwner, registerThumbnailPreparation, registerNavigationPreparation, bindLocalDataLifecycle, registerActivityCommands, registerStatisticsPreparation, registerPodcastActivity, registerReviewActivity, registerPodcastLists, registerNotes, registerVocabulary, registerLearning, registerVisualPreparation, registerAudioContent } from "@lumoralingo/shared/local-data";
 import { mobileReadingRequest, mobileChapterDelivery } from "./mobileChapterDelivery";
 import { openMobileLocalData } from "./mobileLocalData";
+import { createMobilePodcastClipAudioStorage } from "./mobilePodcastClipAudio";
+import { productFeatureRegistry, registerPodcastClips, registerPdfAnnotations } from "@lumoralingo/shared/local-data";
 import {
-  subscribeContentProgressChanged,
   bindPageProgressSync,
   bindReadingBookmarkSync,
 } from "@lumoralingo/shared";
@@ -90,10 +93,18 @@ export function getMobileClientCache(): ClientReadCache {
   void runtime.media.usage().catch(() => undefined);
   const cache = runtime.cache;
   const localData = bindLocalDataRuntime(cache, openMobileLocalData);
+  localData.useFeatureRegistry(productFeatureRegistry, "mobile");
   bindLocalDataLifecycle(localData);
   registerActivityCommands(localData);
   registerReviewActivity(localData);
   registerPodcastActivity(localData);
+  registerPodcastLists(localData);
+  registerNotes(localData);
+  registerPdfAnnotations(localData);
+  registerVocabulary(localData);
+  registerAudioContent(localData, cache, authFetch);
+  registerPodcastClips(localData, createMobilePodcastClipAudioStorage(), authFetch);
+  bindActiveWordbookSnapshot(localData);
   registerStatisticsPreparation(localData);
   registerPodcastPreparation(localData, authFetch);
   registerLibraryPreparation(localData, authFetch);
@@ -101,15 +112,16 @@ export function getMobileClientCache(): ClientReadCache {
     cache: (kind) => kind === "pages" ? runtime!.pageImages! : runtime!.media,
     resource: (uri, kind, version) => createMobileImageResource(uri, authService.getBaseUrl(), kind, version),
   });
+  registerLearning(localData, { cache, request: mobileReadingRequest, delivery: mobileChapterDelivery, images });
   registerThumbnailPreparation(localData, images);
+  registerVisualPreparation(localData, authFetch, cache, images,
+    (sourceId, path, revision, hints) => buildMobileContentAssetUrl(sourceId, path, { documentRevision: revision, imageDeliveryUrls: hints }));
   registerNavigationPreparation(localData, authFetch, mobileStorageAsync);
   registerReadingPreparation(localData, mobileReadingRequest, cache, mobileChapterDelivery, images);
-  bindClientCacheMutations(cache);
+  localData.assertFeatureComposition();
+  bindClientCacheMutations(cache, { localRecords: true });
   bindPageProgressSync(cache, mobilePageProgressStore, authFetch);
   bindReadingBookmarkSync(cache, mobileStorageAsync);
-  subscribeContentProgressChanged(() => {
-    void cache.refresh(["user-state-preview", "statistics"]);
-  });
   return cache;
 }
 

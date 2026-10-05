@@ -745,7 +745,7 @@
     "replay": "Repetir",
     "slowerReplay": "Repetir más lento",
     "completeTitle": "Repaso completado",
-    "completeMessage": "Tus respuestas se programaron para el próximo repaso.",
+    "completeMessage": "Tus respuestas del repaso se guardaron.",
     "savingAnswer": "Guardando respuesta…",
     "queues": {
       "new": "Clips nuevos",

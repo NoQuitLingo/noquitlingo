@@ -1,4 +1,5 @@
 import {
+  isPdfReaderSessionAdmitted,
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
   type PdfReaderSession,
@@ -12,6 +13,7 @@ import {
   type PdfCacheHostMessage,
 } from "@lumoralingo/shared/client-cache";
 import {
+  getNativePdfSession,
   isNativePdfSessionActive,
   subscribeNativePdfSession,
 } from "./nativePdfSession";
@@ -29,8 +31,20 @@ export function createNativePdfCacheStorage(
     { resolve: (value: unknown) => void; reject: () => void; timer: number }
   >();
   const unavailable = () => new Error("Native PDF cache unavailable");
-  const current = () =>
-    !retired && isNativePdfSessionActive() && session.displayUntil > Date.now();
+  const current = () => {
+    const active = getNativePdfSession();
+    return (
+      !retired &&
+      isNativePdfSessionActive() &&
+      isPdfReaderSessionAdmitted(session) &&
+      active?.id === session.id &&
+      active.scope === session.scope &&
+      active.sourceId === session.sourceId &&
+      active.baseUrl === session.baseUrl &&
+      active.version === session.version &&
+      active.displayUntil === session.displayUntil
+    );
+  };
   const handleMessage = (event: MessageEvent) => {
     if (
       !current() ||

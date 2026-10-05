@@ -1,5 +1,6 @@
-import { apiGet } from "@lumoralingo/api";
-import { useQuery } from "@tanstack/react-query";
+import { authFetch } from "@lumoralingo/api";
+import { useNavigationReadModel } from "@lumoralingo/shared";
+import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useRouter } from "expo-router";
 import { Beaker, BookOpen, Mic, Zap } from "lucide-react-native";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -38,14 +39,6 @@ import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
 
 type VoicePracticeMode = "scenario" | "reading";
 
-type ContinueApiItem = {
-  id: string;
-  source_type: "epub" | "podcast" | "audiobook";
-  title: string;
-  subtitle?: string;
-  source_id?: string;
-};
-
 const SCENARIOS = [
   { key: "daily life", messageId: "voice:practice.scenarios.daily" },
   { key: "travel", messageId: "voice:practice.scenarios.travel" },
@@ -58,7 +51,7 @@ const TENSES = [
 ] as const;
 
 export default function VoiceScreen() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
@@ -72,11 +65,8 @@ export default function VoiceScreen() {
   const [tense, setTense] = useState("present");
   const [selectedReadingSourceId, setSelectedReadingSourceId] = useState("");
 
-  const continueQuery = useQuery({
-    queryKey: ["voice-mode", "continue-reading"],
-    queryFn: () =>
-      apiGet("/api/content/continue") as Promise<{ items?: ContinueApiItem[] }>,
-  });
+  const navigation = useNavigationReadModel({ cache: getMobileClientCache(), request: authFetch, locale });
+  const continueQuery = { data: navigation.data.continued.value };
   const readingCandidates = useMemo(
     () =>
       (continueQuery.data?.items ?? []).filter(

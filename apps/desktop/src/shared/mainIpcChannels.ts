@@ -65,6 +65,7 @@ export const MAIN_IPC_CHANNELS = {
   pathExists: "desktop:path-exists",
   statPath: "desktop:stat-path",
   listDirectory: "desktop:list-directory",
+  listDirectoryPage: "desktop:list-directory-page",
   windowMinimize: "desktop:window-minimize",
   windowToggleMaximize: "desktop:window-toggle-maximize",
   windowClose: "desktop:window-close",

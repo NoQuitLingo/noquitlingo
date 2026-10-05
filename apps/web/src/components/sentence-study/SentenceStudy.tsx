@@ -61,6 +61,7 @@ import { useGlobalState } from "../../context/GlobalContext";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { parseJSONSSEStream } from "../../utils/sseParser";
+import { openSavedTextResult } from "@lumoralingo/shared/local-data";
 import { useToast } from "../../components/ui/Toast";
 import { navigateBackOr } from "../../utils/navigation";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
@@ -128,6 +129,7 @@ interface ArticleBlock {
 
 interface CurrentArticle {
   id: string;
+  content_revision?: string;
   title: string;
   full_text?: string;
   sentence_count?: number;
@@ -269,7 +271,7 @@ const ScopedSentenceStudy = () => {
     setExtraContext,
     recordLookupInteraction,
     addToReview,
-  } = useWordExplainer();
+  } = useWordExplainer({ contentRevision: currentArticle?.content_revision });
 
   // Collocations
   const [collocations, setCollocations] = useState<Collocation[]>([]);
@@ -348,6 +350,7 @@ const ScopedSentenceStudy = () => {
     (
       result: "clear" | "unclear",
       reason: "clear" | "got_it" | "max_stage",
+      savedProgress?: ProgressState,
     ) => Promise<void>
   >(async () => {});
 
@@ -1100,12 +1103,13 @@ const ScopedSentenceStudy = () => {
     studyTargetRef.current = sourceId;
     studyReadBusyRef.current = true;
     if (!options.background) studyRefreshQueuedRef.current = false;
-    const scope = cache.getScope();
-    const runtimeCurrent = authService.captureRuntimeGuard();
+    const admission = cache.getAdmission();
+    const scope = admission.scope;
+    const runtimeCurrent = authService.captureLocalAdmissionGuard();
     const readCurrent = () =>
       Boolean(
         scope &&
-        cache.getScope() === scope &&
+        cache.getAdmission() === admission &&
         authService.getSessionScope() === scope &&
         runtimeCurrent() &&
         !controller.signal.aborted &&
@@ -1174,7 +1178,9 @@ const ScopedSentenceStudy = () => {
           })(source, signal);
         },
       });
-      const article = loaded.article as CurrentArticle;
+      const article: CurrentArticle = { ...loaded.article,
+        content_revision: String(loaded.core.metadata.artifact_key ?? loaded.core.metadata.document_revision ?? loaded.core.core_revision),
+      };
       const progressData = loaded.progress;
       const contentProgress: SentenceStudyContentProgress = {
         source_type: loaded.core.source_type,
@@ -1486,6 +1492,7 @@ const ScopedSentenceStudy = () => {
         try {
           await sentenceStudyApi.recordReviewEvidence({
             source_id: currentArticle.id,
+            content_revision: currentArticle.content_revision,
             sentence_index: currentIndex,
             sentence_text: sentenceText,
             reason: "lookup",
@@ -1561,6 +1568,7 @@ const ScopedSentenceStudy = () => {
       currentIndex,
       currentArticle?.id,
       currentArticle?.title,
+      currentArticle?.content_revision,
       playAudio,
       settings.autoPronounce,
       addToast,
@@ -1578,9 +1586,10 @@ const ScopedSentenceStudy = () => {
       currentSentence?.text?.split(/\s+/).filter((w) => w.length > 0).length ||
       0;
 
-    await sentenceStudyApi.recordLearning({
+    const saved = await sentenceStudyApi.recordLearning({
       source_type: getSentenceStudySourceType(currentArticle.id),
       source_id: currentArticle.id,
+      content_revision: currentArticle.content_revision,
       sentence_index: currentIndex,
       sentence_text: currentSentence?.text,
       initial_response: "clear",
@@ -1597,7 +1606,7 @@ const ScopedSentenceStudy = () => {
       advances: true,
     });
 
-    await advanceToNextRef.current("clear", "clear");
+    await advanceToNextRef.current("clear", "clear", saved?.progress);
   }, [
     currentArticle,
     currentIndex,
@@ -1630,19 +1639,14 @@ const ScopedSentenceStudy = () => {
           : null;
 
       try {
-        const res = await sentenceStudyApi.simplifyStreaming(
-          {
-            sentence: currentSentence,
-            simplify_type: type,
-            workflow: "sentence_study",
-            stage,
-            learning_language: settings.learningLanguage,
-            explanation_locale: settings.explanationLocale,
-            prev_sentence: prevSentence,
-            next_sentence: nextSentence,
-          },
-          controller.signal,
-        );
+        const input = { sentence: currentSentence, simplify_type: type, workflow: "sentence_study" as const, stage,
+          learning_language: settings.learningLanguage, explanation_locale: settings.explanationLocale,
+          prev_sentence: prevSentence, next_sentence: nextSentence };
+        const saved = await openSavedTextResult({ kind: "sentence-simplification", ...input }).catch(() => null);
+        const restored = await saved?.read().catch(() => null);
+        if (controller.signal.aborted || isUnmountedRef.current || simplifyEpoch !== simplifyEpochRef.current) return;
+        if (restored) { setSimplifiedText(restored); return; }
+        const res = await sentenceStudyApi.simplifyStreaming(input, controller.signal);
 
         if (
           isUnmountedRef.current ||
@@ -1654,6 +1658,7 @@ const ScopedSentenceStudy = () => {
         if (!res.ok) throw new Error("Simplify request failed");
 
         let streamedText = "";
+        let completed = false;
         await parseJSONSSEStream(res, {
           onChunk: (content) => {
             if (
@@ -1673,8 +1678,11 @@ const ScopedSentenceStudy = () => {
               return;
             }
             setSimplifyStage(data.stage);
+            completed = true;
           },
         });
+        if (completed && !controller.signal.aborted && !isUnmountedRef.current && simplifyEpoch === simplifyEpochRef.current)
+          await saved?.save(streamedText).catch(() => undefined);
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") {
           return;
@@ -1725,6 +1733,7 @@ const ScopedSentenceStudy = () => {
       try {
         await sentenceStudyApi.recordReviewEvidence({
           source_id: currentArticle.id,
+          content_revision: currentArticle.content_revision,
           sentence_index: currentIndex,
           sentence_text: sentenceText,
           reason: "sentence_unclear",
@@ -1785,9 +1794,10 @@ const ScopedSentenceStudy = () => {
         currentSentence?.text?.split(/\s+/).filter((w) => w.length > 0)
           .length || 0;
 
-      await sentenceStudyApi.recordLearning({
+      const saved = await sentenceStudyApi.recordLearning({
         source_type: getSentenceStudySourceType(currentArticle.id),
         source_id: currentArticle.id,
+        content_revision: currentArticle.content_revision,
         sentence_index: currentIndex,
         sentence_text: currentSentence?.text,
         initial_response: "unclear",
@@ -1809,7 +1819,7 @@ const ScopedSentenceStudy = () => {
       });
 
       if (gotIt) {
-        await advanceToNextRef.current("unclear", "got_it");
+        await advanceToNextRef.current("unclear", "got_it", saved?.progress);
       } else if (simplifyStage < 4) {
         // Move to next stage
         const nextStage = simplifyStage + 1;
@@ -1823,7 +1833,7 @@ const ScopedSentenceStudy = () => {
         handleDifficultyChoice(simplifyingType || "meaning", nextStage);
       } else {
         // Max stage reached
-        await advanceToNextRef.current("unclear", "max_stage");
+        await advanceToNextRef.current("unclear", "max_stage", saved?.progress);
       }
     },
     [
@@ -1843,11 +1853,12 @@ const ScopedSentenceStudy = () => {
   async function advanceToNext(
     result: "clear" | "unclear",
     reason: "clear" | "got_it" | "max_stage",
+    savedProgress?: ProgressState,
   ) {
     const owner = studyOwnerRef.current;
     if (!currentArticle || !owner?.binding.isCurrent()) return;
 
-    const updateProgress = (prev: ProgressState): ProgressState => ({
+    const updateProgress = (prev: ProgressState): ProgressState => savedProgress ?? ({
       ...prev,
       studied_count: prev.studied_count + 1,
       current_index: (prev.current_index || 0) + 1,
@@ -1906,7 +1917,7 @@ const ScopedSentenceStudy = () => {
         completedStudySessionRef.current = studySessionIdRef.current;
         publishSentenceStudyObservation({
           type: "session_completed",
-          studiedCount: progress.studied_count + 1,
+          studiedCount: savedProgress?.studied_count ?? progress.studied_count + 1,
         });
       }
     }

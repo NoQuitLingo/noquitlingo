@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from "../api/auth";
+import { contentReviewApi, type LocalLearningSaved } from "@lumoralingo/api";
 import type { DesktopSettingsSnapshot } from "./desktopBridge";
 
 export type ContentReviewType = "podcast_episode";
@@ -79,9 +79,6 @@ export async function shouldUseDesktopLocalContentReview(
   return false;
 }
 
-const endpointId = (id: ContentReviewEntityId) =>
-  encodeURIComponent(String(id));
-
 export async function getPodcastContentReviewQueue(
   limit = 20,
   settings?: DesktopSettingsSnapshot | null,
@@ -89,10 +86,8 @@ export async function getPodcastContentReviewQueue(
   void settings;
   const boundedLimit = Math.min(100, Math.max(1, Math.floor(limit)));
 
-  const params = new URLSearchParams({ limit: String(boundedLimit) });
-  return apiGet(
-    `/api/content-review/podcast/queue?${params.toString()}`,
-  ) as Promise<ContentReviewQueueResponse>;
+  const response = await contentReviewApi.getPodcastQueue<ContentReviewQueueItem>(boundedLimit);
+  return { items: response.items ?? [], due_count: response.due_count ?? 0, total_count: response.total_count ?? 0 };
 }
 
 export async function startContentReviewSession(
@@ -101,40 +96,27 @@ export async function startContentReviewSession(
 ): Promise<ContentReviewSessionStartResponse | null> {
   void settings;
 
-  return apiPost(
-    `/api/content-review/items/${endpointId(itemId)}/sessions`,
-    {},
-  ) as Promise<ContentReviewSessionStartResponse>;
+  const response = await contentReviewApi.startSession(itemId);
+  return response.review_session_id == null ? null : { ...response, review_session_id: response.review_session_id };
 }
 
 export async function completeContentReviewSession(
   request: ContentReviewCompleteRequest,
   settings?: DesktopSettingsSnapshot | null,
-): Promise<ContentReviewSessionResultResponse> {
+): Promise<ContentReviewSessionResultResponse | LocalLearningSaved> {
   void settings;
-
-  return apiPost(
-    `/api/content-review/items/${endpointId(request.itemId)}/complete`,
-    {
-      review_session_id: request.reviewSessionId,
-      signal_count: request.signalCount,
-      signals: request.signals,
-      result_summary: request.resultSummary,
-    },
-  ) as Promise<ContentReviewSessionResultResponse>;
+  return contentReviewApi.completeItem(request.itemId, {
+    review_session_id: request.reviewSessionId, signal_count: request.signalCount,
+    signals: request.signals, result_summary: request.resultSummary,
+  }) as Promise<ContentReviewSessionResultResponse | LocalLearningSaved>;
 }
 
 export async function abandonContentReviewSession(
   request: ContentReviewAbandonRequest,
   settings?: DesktopSettingsSnapshot | null,
-): Promise<ContentReviewSessionResultResponse> {
+): Promise<ContentReviewSessionResultResponse | LocalLearningSaved> {
   void settings;
-
-  return apiPost(
-    `/api/content-review/items/${endpointId(request.itemId)}/abandon`,
-    {
-      review_session_id: request.reviewSessionId,
-      result_summary: request.resultSummary,
-    },
-  ) as Promise<ContentReviewSessionResultResponse>;
+  return contentReviewApi.abandonItem(request.itemId, {
+    review_session_id: request.reviewSessionId, result_summary: request.resultSummary,
+  }) as Promise<ContentReviewSessionResultResponse | LocalLearningSaved>;
 }

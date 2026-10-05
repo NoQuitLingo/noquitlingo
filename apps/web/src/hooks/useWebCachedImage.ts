@@ -4,6 +4,7 @@ import { useMediaReadModel } from "@lumoralingo/shared";
 import {
 
   createMediaDescriptor,
+  createPageImageDescriptor,
   createOriginalImageDescriptor,
 
   isManagedCoverDeliveryUrl,
@@ -25,11 +26,12 @@ export function useWebCachedImage(
   const backend = resolveBackendOrigin();
   const originalCandidate = isOriginalImageDeliverySource(uri);
   const managedOriginal = isManagedOriginalImageDeliveryUrl(uri, backend);
+  const pageDescriptor = createPageImageDescriptor(uri, backend);
   const descriptor = originalCandidate
     ? createOriginalImageDescriptor(uri, backend)
-    : createMediaDescriptor(uri, backend, version);
+    : pageDescriptor ?? createMediaDescriptor(uri, backend, version);
   const managedCover = isManagedCoverDeliveryUrl(uri, backend);
-  const managedImage = managedCover || originalCandidate;
+  const managedImage = managedCover || originalCandidate || !!pageDescriptor;
   const imageStatus = useRef<string>("idle");
   const [foreground, setForeground] = useState(() => ({
     visible:

@@ -15,7 +15,7 @@ import {
   type PodcastDiscoveryEntry,
 } from "@lumoralingo/api";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
-import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
+import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
 import { readPodcastPreview } from "../lib/podcastPreviewRead";
 
 const BASE_URL = "/api/podcast";
@@ -631,57 +631,15 @@ export function resetPodcastApiRequestCacheForTest() {
   inFlightReadRequests.clear();
 }
 
-export async function getFavoriteEpisodeIds() {
-  const url = `${BASE_URL}/favorites/ids`;
-  return dedupeInFlightRead(`GET:${url}`, () => apiGet(url));
-}
-
-export async function getFavorites(limit = 100, offset = 0) {
-  return readPodcastPreview(
-    ["favorites", limit, offset],
-    "user-state-preview",
-    (signal) =>
-      apiGet(`${BASE_URL}/favorites?limit=${limit}&offset=${offset}`, {
-        signal,
-      }),
-  );
-}
-
-export async function addFavoriteEpisode(episodeId: number) {
-  return apiPost(`${BASE_URL}/episode/${episodeId}/favorite`);
-}
-
-export async function removeFavoriteEpisode(episodeId: number) {
-  return apiDelete(`${BASE_URL}/episode/${episodeId}/favorite`);
-}
-
-export async function getPodcastPlaylists() {
-  return readPodcastPreview(["playlists"], "podcast-catalog", (signal) =>
-    apiGet<PodcastPlaylistResponse[]>(`${BASE_URL}/playlists`, { signal }),
-  );
-}
-
-export async function getPodcastPlaylist(playlistId: string) {
-  return apiGet(
-    `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}`,
-  ) as Promise<PodcastPlaylistResponse>;
-}
-
-export async function createPodcastPlaylist(name: string) {
-  return apiPost(`${BASE_URL}/playlists`, {
-    name,
-  }) as Promise<PodcastPlaylistResponse>;
-}
-
-export async function renamePodcastPlaylist(playlistId: string, name: string) {
-  return apiPatch(`${BASE_URL}/playlists/${encodeURIComponent(playlistId)}`, {
-    name,
-  }) as Promise<PodcastPlaylistResponse>;
-}
-
-export async function deletePodcastPlaylist(playlistId: string) {
-  return apiDelete(`${BASE_URL}/playlists/${encodeURIComponent(playlistId)}`);
-}
+export const getFavoriteEpisodeIds = () => sharedPodcastApi.getFavoriteEpisodeIds();
+export const getFavorites = (limit = 100, offset = 0) => sharedPodcastApi.getFavorites(limit, offset);
+export const addFavoriteEpisode = (episodeId: number) => sharedPodcastApi.addFavoriteEpisode(episodeId);
+export const removeFavoriteEpisode = (episodeId: number) => sharedPodcastApi.removeFavoriteEpisode(episodeId);
+export const getPodcastPlaylists = () => sharedPodcastApi.getPlaylists();
+export const getPodcastPlaylist = (playlistId: string) => sharedPodcastApi.getPlaylist(playlistId);
+export const createPodcastPlaylist = (name: string) => sharedPodcastApi.createPlaylist(name);
+export const renamePodcastPlaylist = (playlistId: string, name: string) => sharedPodcastApi.renamePlaylist(playlistId, name);
+export const deletePodcastPlaylist = (playlistId: string) => sharedPodcastApi.deletePlaylist(playlistId);
 
 export async function importPodcastPlaylists(
   playlists: PodcastPlaylistResponse[],
@@ -695,18 +653,14 @@ export async function addEpisodeToPodcastPlaylist(
   playlistId: string,
   episodeId: number,
 ) {
-  return apiPost(
-    `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
-  ) as Promise<PodcastPlaylistResponse>;
+  return sharedPodcastApi.addEpisodeToPlaylist(playlistId, episodeId);
 }
 
 export async function removeEpisodeFromPodcastPlaylist(
   playlistId: string,
   episodeId: number,
 ) {
-  return apiDelete(
-    `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
-  ) as Promise<PodcastPlaylistResponse>;
+  return sharedPodcastApi.removeEpisodeFromPlaylist(playlistId, episodeId);
 }
 
 export async function moveEpisodeInPodcastPlaylist(
@@ -714,10 +668,7 @@ export async function moveEpisodeInPodcastPlaylist(
   episodeId: number,
   direction: "up" | "down",
 ) {
-  return apiPost(
-    `${BASE_URL}/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}/move`,
-    { direction },
-  ) as Promise<PodcastPlaylistResponse>;
+  return sharedPodcastApi.moveEpisodeInPlaylist(playlistId, episodeId, direction);
 }
 
 export async function checkEpisodeSizes(episodeIds: number[]) {

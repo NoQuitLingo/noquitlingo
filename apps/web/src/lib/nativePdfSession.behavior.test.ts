@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { waitForNativePdfBootstrap } from "./nativePdfSession";
+import { readNativePdfBootstrap, waitForNativePdfBootstrap } from "./nativePdfSession";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -15,6 +15,58 @@ afterEach(() => {
 const nativeBridge = () => {
   window.ReactNativeWebView = { postMessage: vi.fn() };
 };
+const retainedSession = () => ({
+  version: 2,
+  admission: "retained-local",
+  displayUntil: null,
+  id: "retained-bootstrap-0001",
+  scope: '["https://native.test","alice"]',
+  sourceId: "pdf:book:0",
+  baseUrl: "https://native.test",
+});
+
+describe("native PDF bootstrap admission", () => {
+  beforeEach(() => {
+    nativeBridge();
+    window.history.replaceState({}, "", "/mobile-pdf/book");
+  });
+
+  it.each([null, undefined])("accepts retained local admission without credentials (%j)", (accessToken) => {
+    Object.assign(window, { __lumoraNativePdfBootstrap: { session: retainedSession(), accessToken } });
+    expect(readNativePdfBootstrap()).toEqual({ session: retainedSession(), accessToken: null, colorScheme: undefined });
+    expect(window.__lumoraNativePdfBootstrap).toBeUndefined();
+  });
+
+  it("accepts a retained bearer without inventing a deadline", () => {
+    Object.assign(window, { __lumoraNativePdfBootstrap: { session: retainedSession(), accessToken: "native-token" } });
+    expect(readNativePdfBootstrap()).toMatchObject({ session: { version: 2, displayUntil: null }, accessToken: "native-token" });
+  });
+
+  it.each([
+    { accessToken: "" },
+    { accessToken: "   " },
+    { accessToken: "x".repeat(32_769) },
+    { accessToken: 42 },
+    { accessToken: {} },
+    { session: { ...retainedSession(), admission: "online" } },
+    { session: { ...retainedSession(), displayUntil: Date.now() + 60_000 } },
+    { session: { ...retainedSession(), version: 1 } },
+    { session: { ...retainedSession(), sourceId: "pdf:other:0" } },
+    { session: { ...retainedSession(), baseUrl: "https://other.test" } },
+    { session: { ...retainedSession(), scope: "alice" } },
+  ])("rejects malformed retained bootstrap %#", (fields) => {
+    Object.assign(window, { __lumoraNativePdfBootstrap: { session: retainedSession(), accessToken: null, ...fields } });
+    expect(readNativePdfBootstrap()).toBeNull();
+  });
+
+  it.each(["missing", "null-token", "expired", "over-24h"])("rejects invalid leased admission (%s)", (problem) => {
+    Object.assign(window, { __lumoraNativePdfBootstrap: {
+      session: { ...retainedSession(), version: 1, admission: undefined, displayUntil: Date.now() + (problem === "expired" ? -1 : problem === "over-24h" ? 86_400_001 : 60_000) },
+      ...(problem === "missing" ? {} : { accessToken: problem === "null-token" ? null : "native-token" }),
+    } });
+    expect(readNativePdfBootstrap()).toBeNull();
+  });
+});
 
 describe("native PDF bootstrap rendezvous", () => {
   it("does not wait or poll for ordinary browser startup", async () => {

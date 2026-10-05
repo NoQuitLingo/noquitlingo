@@ -728,6 +728,7 @@ export function PodcastClipReviewCard({
   sourceTitle,
   durationLabel,
   playing,
+  submitting = false,
   playbackRate,
   transcriptVisible,
   contextVisible,
@@ -746,6 +747,7 @@ export function PodcastClipReviewCard({
   sourceTitle: string;
   durationLabel: string;
   playing: boolean;
+  submitting?: boolean;
   playbackRate: 0.8 | 1;
   transcriptVisible: boolean;
   contextVisible: boolean;
@@ -871,10 +873,10 @@ export function PodcastClipReviewCard({
       ) : null}
 
       <div className="mt-6 grid grid-cols-2 gap-3">
-        <Button type="button" variant="outline" onClick={onStillUnclear}>
+        <Button type="button" variant="outline" disabled={submitting} onClick={onStillUnclear}>
           {t("podcast:clip.stillUnclear")}
         </Button>
-        <Button type="button" onClick={onUnderstood}>
+        <Button type="button" disabled={submitting} onClick={onUnderstood}>
           {t("podcast:clip.understood")}
         </Button>
       </div>

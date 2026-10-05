@@ -75,6 +75,7 @@ import {
   getServerHostLabel,
   normalizeDictionaryRuntimeState,
   useCacheAdmission,
+  useLocalWordbooks,
   type AccountProfile,
   type CollocationDisplayLevel,
   type ExplanationLocale,
@@ -752,7 +753,8 @@ function SettingsScreen({
   const [passwordError, setPasswordError] = useState<MessageDescriptor | null>(
     null,
   );
-  const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
+  const { data: wordbookRecords, reread: rereadWordbooks } = useLocalWordbooks();
+  const wordbooks = wordbookRecords?.items ?? [];
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const [wordbookMessage, setWordbookMessage] =
     useState<MessageDescriptor | null>(null);
@@ -938,9 +940,9 @@ function SettingsScreen({
   };
 
   const refreshWordbooks = useCallback(async () => {
-    const response = await userSettingsApi.getWordbooks();
-    setWordbooks(Array.isArray(response?.items) ? response.items : []);
-  }, []);
+    await userSettingsApi.getWordbooks();
+    await rereadWordbooks();
+  }, [rereadWordbooks]);
 
   const refreshDictionarySources = async () => {
     setDictionaryMessage("");
@@ -1097,7 +1099,6 @@ function SettingsScreen({
     try {
       await activateMobileAccountById(account.id);
       detachActiveWordbookSnapshot();
-      setWordbooks([]);
       setWordbookMessage(null);
       setActiveWordbookWords([]);
       setActiveWordbookPhrases([]);
@@ -1145,7 +1146,6 @@ function SettingsScreen({
       if (registry.activeAccountId === activeAccountId) return;
 
       detachActiveWordbookSnapshot();
-      setWordbooks([]);
       setActiveWordbookWords([]);
       setActiveWordbookPhrases([]);
       await refreshUser();
@@ -1337,22 +1337,15 @@ function SettingsScreen({
   const handleToggleWordbook = async (bookId: number) => {
     if (updatingWordbookIdsRef.current.has(bookId)) return;
 
-    const previousWordbooks = wordbooks;
     const current = wordbooks.find((book) => book.id === bookId);
     if (!current) return;
 
     setWordbookMessage(null);
     updatingWordbookIdsRef.current.add(bookId);
-    setWordbooks((items) =>
-      items.map((book) =>
-        book.id === bookId ? { ...book, is_active: !book.is_active } : book,
-      ),
-    );
     try {
       await userSettingsApi.setWordbookActive(bookId, !current.is_active);
       await syncActiveWordbookWords();
     } catch (error) {
-      setWordbooks(previousWordbooks);
       setWordbookMessage(
         resolveFailure(
           error,

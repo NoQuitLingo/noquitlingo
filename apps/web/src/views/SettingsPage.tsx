@@ -59,6 +59,7 @@ import {
   normalizeBackendOrigin,
   normalizeDictionaryRuntimeState,
   THEME_PREFERENCES,
+  useLocalWordbooks,
   type CollocationDisplayLevel,
   type ExplanationLocale,
   type ThemePreference,
@@ -737,7 +738,8 @@ const SettingsPage = () => {
     useState<DesktopLocalBackupPayload | null>(null);
   const [localBackupLoading, setLocalBackupLoading] = useState(false);
   const [localBackupExportBusy, setLocalBackupExportBusy] = useState(false);
-  const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
+  const wordbookRecords = useLocalWordbooks();
+  const wordbooks = wordbookRecords.data?.items ?? [];
   const [wordbookMessage, setWordbookMessage] =
     useState<MessageDescriptor | null>(null);
   const [wordbookBusy, setWordbookBusy] = useState(false);
@@ -1016,9 +1018,8 @@ const SettingsPage = () => {
   };
 
   const refreshWordbooks = async () => {
-    const response = await getWordbooks();
-    const items = Array.isArray(response?.items) ? response.items : [];
-    setWordbooks(items);
+    await getWordbooks();
+    await wordbookRecords.reread();
   };
 
   const handleRefreshWordbooks = async () => {
