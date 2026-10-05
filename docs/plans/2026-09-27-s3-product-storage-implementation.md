@@ -1597,6 +1597,49 @@ do not turn the failed controller into a passing end-to-end run. The scoped nati
 forward-hint join is demonstrated; finite delivery recovery transitions remain
 **#73**, separately from **#57** optional-edge teardown.
 
+### Actual browser chapter recovery qualification — 2026-10-05
+
+Eleven cases ran the unchanged `readingCoreResource`, Web delivery adapter and
+`authService.login/authFetch` in Chromium against an isolated real App/SQLite/COS
+fixture. A process-local, certificate-pinned TLS fault origin supplied controlled
+edge responses; it was **not Cloudflare**, a provider proxy, or production delivery.
+The successful edge body came from the independent canonical oracle. Negotiation,
+renewal and fallback used actual authenticated App routes, without Fetch/Response
+mocks or route interception.
+
+The cases covered valid bytes, eligible transport fallback, classified expiration
+followed by edge success or capacity fallback, refusal of a second renewal,
+terminal denial/integrity/cancellation, a bad body digest, actual caller abort, and
+edge switch-off after descriptor issuance. Per flight, observations showed at most
+**one renewal and one independently authenticated fallback transition**, unchanged
+selection/revision/binding, and no fallback after terminal refusal or abort.
+Session credentials stayed off all **14 edge requests**; independent pinned-route
+checks returned **401 without a session, 404 for the other account, and 409 for a
+changed binding**. Successful cores matched the independent projection.
+
+Switch-off used a genuinely new App process with the same owned database, origin
+and secret, started with server delivery. To keep the test inside the unchanged
+15-second client deadline, its imports were prepared beforehand under a guard
+that observed **zero database checkouts and no App creation**. Only after the first
+App drained was the second allowed to create/start. The handoff took **2.406
+seconds**; the admitted chapter request completed in **4.527 seconds**, with one
+renewal returning ordinary pinned server JSON, not another descriptor.
+
+Both Apps, engines, all **11 provider streams**, browser and TLS listener drained;
+all **four exact owned objects** were deleted. The parent independently verified
+**2,723 source hashes** and ten helper hashes unchanged. Authority:
+`chapter-recovery-live-20261005-04/parent-verified.json`. Earlier scope 01
+misclassified a fallback path ending in `/core` as an initial request. Scope 03
+passed ten cases but failed the switch-off check after a **14.169-second cold
+restart**; its renewed request did not complete, and its exact client error was
+not retained. Both failures remain preserved; the staged pass does not establish
+the latter's initiating cause.
+
+This closes the scoped **browser chapter recovery** check, not actual wall-clock
+capability expiry, native policy, PDF/cover policy, or independent live edge
+teardown. Those distinct remaining **#73/#57** boundaries are not inferred from
+these eleven cases. No production setting or product source changed.
+
 ### Finite intake qualification reconciliation — 2026-10-05
 
 The remaining **#68** intake cases were Android image-page EPUB and genuinely
