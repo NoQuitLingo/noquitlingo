@@ -1431,6 +1431,56 @@ The corrected scope changed no product source or ownership guard. The failed
 receipt and paired probe remain preserved. Actual-client OCR and any remaining
 client navigation-policy qualification are separate.
 
+### Actual-client official OCR qualification — 2026-10-05
+
+A fresh real Chromium → App/SQLite → COS journey imported one explicitly titled
+synthetic CBZ through the file chooser, observed automatic Ready shelf refresh,
+and rendered the exact **23,942-byte, 1400 × 450 PNG**. One actual **OCR Scan**
+click invoked the configured official PaddleOCR API once: **2.227 seconds**, three
+normalized regions and **104 UTF-8 text bytes**. All expected fixture words and
+three visible original-coordinate region controls passed. The browser did not
+redownload its displayed original merely because OCR completed.
+
+A new Chromium context logged in normally and reopened the reader through real
+HTTP. The full normalized result, including identity, revision, engine and
+`generated_at`, matched without another scan. The independent SQLite audit found
+exactly that private persisted result. The foreign account had an empty shelf,
+status 404 and scan 404; no second provider invocation occurred. Actual removal
+UI named retained learning state, supported Cancel, then withdrew only the owned
+entry. The old-revision OCR request and reopened reader were denied, with no stale
+regions or original image remaining. This is new-context online reopen, not an
+offline cache-first or native OCR claim.
+
+The official provider received a leased original file and preserved it until
+return. Provider entry/return observed zero SQL checkouts; scan charged high-water
+was **802,331 RAM bytes / 23,942 disk bytes**. The workspace then returned to zero.
+Process-lifetime working-set peak was **300,785,664 bytes**, including startup and
+import, not an isolated OCR peak or remote-model memory bound. All owners, streams,
+App/engine and browser processes drained; the listener closed and all **four exact
+owned COS objects** were deleted. The parent checked **2,902 source/build hashes**.
+There were no page errors; five hashed browser request failures were recorded
+without causal classification, rather than called a zero-failure network trace.
+
+The browser journey itself passed. Its enclosing controller then failed a test
+oracle that compared integer `User.id` with textual auth/OCR owner identity.
+A separate **read-only** audit used the actual string identity contract and passed
+full SQL/result/privacy/resource/cleanup parity, without replaying the browser or
+provider. All 34 prior receipts/helpers remained unchanged. Authority:
+`ocr-live-client-20261005-03/parent-verified.json`; the original controller exit 2
+remains recorded, not overwritten.
+
+Earlier scopes remain separate: an untitled fixture's incorrect title assumption
+and an unscoped storage-init script failed before OCR; a later real scan succeeded
+but an unbounded browser observation wait timed out before reopen. That wait did
+not record its exact pending operation. A controlled Blob-response probe refuted
+one proposed explanation. The final helper restricts observation to required finite
+bodies, bounds drains and records phase receipts; its pass is not a retrospective
+explanation of the old timeout. Production and the phone were not accessed.
+
+This completes the finite **#69** server-resource/actual-OCR qualification. The
+thin Web/Android UI-navigation-to-provider join and native delivery-policy cases
+remain explicit **#73** client acceptance, not evidence supplied by the HTTP trace.
+
 ### Finite intake qualification reconciliation — 2026-10-05
 
 The remaining **#68** intake cases were Android image-page EPUB and genuinely
@@ -1459,7 +1509,7 @@ for the remaining device, failure-lifecycle and optional edge acceptance:
 | Area                     | Implemented milestones                                                                                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                                                                                                                        |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Finite #68 intake qualification is complete as reconciled above. Additional provider/hardware claims require their own opt-in evidence; historical identity-preserving migration is separate from fresh intake.                                                                                                |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, sealed oversized click-array pages and batched study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                             | #81 admission assessment is complete with explicit finite-value limits. Actual OCR-model/result and server-to-provider read-ahead/resource qualification remain #69; do not reopen completed ordinary-route cutovers.                                                                                          |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, sealed oversized click-array pages and batched study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                             | #81 finite-value assessment and #69 live reader-resource/actual official-OCR gates are complete as scoped above. UI-generated navigation-hint and native transport-policy acceptance remain #73; no remote-model/native-database memory claim.                                                                 |
 | Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                                                                                                                              |
 | Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Real RSS owner/ASR, Chromium playback, Android offline and Windows explicit-trust download/cold-resume checks pass within the scopes above. Real-COS Electron and Android review-clip lifecycles now pass as scoped above. Permanent production ASR connectivity remains a separate deployment choice.         |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                                                                                                                              |
