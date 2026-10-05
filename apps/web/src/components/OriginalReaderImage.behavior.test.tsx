@@ -355,7 +355,7 @@ it("uses the real negotiation owner for one bound renewal and authenticated fall
     expect(url).toBe("https://edge.test/v1/read");
     expect(init).toMatchObject({
       credentials: "omit",
-      redirect: "error",
+      redirect: "manual",
       referrerPolicy: "no-referrer",
     });
     const headers = new Headers(init?.headers);

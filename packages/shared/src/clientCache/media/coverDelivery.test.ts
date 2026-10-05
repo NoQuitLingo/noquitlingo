@@ -244,7 +244,7 @@ it("negotiates an edge read and genuine conditional 304 without copying session 
         "X-Lumora-Delivery-Capability": "opaque-capability",
       },
       cache: "no-store",
-      redirect: "error",
+      redirect: "manual",
       credentials: "omit",
       referrer: "",
       referrerPolicy: "no-referrer",
@@ -654,6 +654,7 @@ it.each(["redirected", "opaqueredirect", "redirect-status"])(
       Object.defineProperty(response, "type", { value: "opaqueredirect" });
     h.edgeRequest.mockResolvedValueOnce(response);
     await expect(h.read()).rejects.toMatchObject({ code: "delivery-terminal" });
+    expect(h.edgeRequest.mock.calls[0][1].redirect).toBe("manual");
     expect(h.sessionRequest).not.toHaveBeenCalled();
   },
 );

@@ -1640,6 +1640,53 @@ capability expiry, native policy, PDF/cover policy, or independent live edge
 teardown. Those distinct remaining **#73/#57** boundaries are not inferred from
 these eleven cases. No production setting or product source changed.
 
+### Actual browser media recovery corrections — 2026-10-05
+
+The controlled-TLS media matrix exposed two product defects, not merely test
+expectation differences. A real PDF **304** completed with zero wire bytes while
+Chromium exposed a non-null empty stream; the shared owner incorrectly rejected
+that stream's presence. An actual image **302** under `redirect: "error"` became a
+Fetch TypeError, which incorrectly permitted authenticated fallback. No redirect
+target was followed, but that alone did not establish terminal refusal.
+
+The PDF owner now retains its conditional ETag, length, range, encoding and MIME
+guards, cancels the control stream without reading it, and returns a bodyless
+response only after cancellation settles. A deferred-cancellation regression
+also verifies header-queue ownership. The shared image edge hop now uses manual
+redirects so its existing redirect guard can refuse them terminally; authenticated
+request options remain unchanged. Cover and original-image tests, including
+Web/Mobile transport assertions, cover the same shared correction.
+
+The fresh real Chromium/shared-owner → authenticated App/SQLite/COS matrix passed
+**15/15 cases**, with **24 backend requests and 16 external requests** across the
+cases. It verified exact cover/PDF bytes, conditional reads, one bound renewal and
+one authorized fallback, terminal denial/integrity/cancellation, and actual caller
+abort. The same PDF owner retained server-only fallback across exact **0–63** and
+**64–127** ranges and its final empty 304; Range/If-Range/If-None-Match and validators
+were preserved. The present-but-empty browser 304 stream was observed again and
+accepted correctly. The image redirect was terminal, with **zero target requests
+and zero fallback requests**. Both independent foreign-account reads returned 404.
+
+All **eight provider streams** closed, all **ten exact owned objects** were deleted,
+and cache/disk/pool charges, owned processes and App/TLS listeners drained. The
+parent independently matched **2,723 source hashes and eight helper hashes**.
+Authority: `media-recovery-live-20261005-05/parent-verified.json`. The earlier
+13-pass/two-failure runtime and all preceding harness failures remain preserved.
+No production setting or device state changed.
+
+Shared focused tests passed **266 cases**, Mobile focused tests passed **45**, and
+`pnpm test:ci` passed **17/17 tasks: thirteen cached, four freshly executed**.
+Earlier full-gate failures remain recorded: four platform expectations still
+required the old edge option, and a separate watcher control could finish before
+observing its injected output-lock error. That test fixture now awaits its exact
+error under the unchanged deadline; all four focused watcher controls and the
+complete gate pass, without changing product watcher settings.
+
+This is actual browser **consumer-policy** qualification using controlled TLS,
+not actual Cloudflare, a provider proxy, UI/native policy execution, hot-cache
+wall-clock expiry/key retirement, denied backend renewal, or independent upstream
+termination. Those remaining **#73/#57** scopes are not inferred from these cases.
+
 ### Finite intake qualification reconciliation — 2026-10-05
 
 The remaining **#68** intake cases were Android image-page EPUB and genuinely

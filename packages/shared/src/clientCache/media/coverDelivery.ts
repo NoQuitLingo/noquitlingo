@@ -583,7 +583,8 @@ export class ImageReadSession {
               "X-Lumora-Delivery-Capability": route.capability,
             },
             cache: "no-store",
-            redirect: "error",
+            // "error" disguises redirects as network errors eligible for fallback.
+            redirect: "manual",
             credentials: "omit",
             referrer: "",
             referrerPolicy: "no-referrer",

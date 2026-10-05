@@ -506,7 +506,7 @@ it("uses credential-free streaming transport for the selected capability hop", a
     expect(headers.has(name)).toBe(false);
   expect(init).toMatchObject({
     credentials: "omit",
-    redirect: "error",
+    redirect: "manual",
     referrerPolicy: "no-referrer",
   });
 });

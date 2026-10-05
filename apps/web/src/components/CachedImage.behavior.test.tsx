@@ -639,7 +639,7 @@ it("keeps backend auth on the backend and sends only the flight capability to de
   expect(init).toMatchObject({
     credentials: "omit",
     referrerPolicy: "no-referrer",
-    redirect: "error",
+    redirect: "manual",
   });
 });
 

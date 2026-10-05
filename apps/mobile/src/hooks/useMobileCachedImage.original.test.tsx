@@ -232,7 +232,7 @@ it("reads capability bytes without session headers, cookies, tokens or persisted
   expect(url).toBe("https://edge.test/v1/read");
   expect(init).toMatchObject({
     credentials: "omit",
-    redirect: "error",
+    redirect: "manual",
     referrerPolicy: "no-referrer",
   });
   const headers = new Headers(init.headers);

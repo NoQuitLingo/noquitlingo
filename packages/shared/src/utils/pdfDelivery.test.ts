@@ -398,6 +398,59 @@ describe("PDF document recovery", () => {
     },
   );
 
+  it("discards a browser-exposed 304 stream and retains the queue until cancellation settles", async () => {
+    const h = owner();
+    let started!: () => void;
+    let finish!: () => void;
+    const cancellationStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const cancellationFinished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const pull = vi.fn();
+    const cancelBody = vi.fn(() => {
+      started();
+      return cancellationFinished;
+    });
+    const stream = new ReadableStream<Uint8Array>(
+      { pull, cancel: cancelBody },
+      { highWaterMark: 0 },
+    );
+    const getReader = vi.spyOn(stream, "getReader");
+    const read = vi.spyOn(ReadableStreamDefaultReader.prototype, "read");
+    const response = pdf({ status: 304 });
+    Object.defineProperty(response, "body", { value: stream });
+    h.sessionRequest
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(pdf({ head: true }));
+    let settled = false;
+    const first = h.session
+      .request({ headers: { "If-None-Match": etag } })
+      .then((result) => {
+        settled = true;
+        return result;
+      });
+    await cancellationStarted;
+    const second = h.session.request({ method: "HEAD" });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(h.sessionRequest).toHaveBeenCalledOnce();
+    expect(cancelBody).toHaveBeenCalledOnce();
+    finish();
+    const result = await first;
+    expect(result.status).toBe(304);
+    expect(result.body).toBeNull();
+    expect(result.headers.get("ETag")).toBe(etag);
+    expect((await second).body).toBeNull();
+    expect(getReader).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    expect(pull).not.toHaveBeenCalled();
+    expect(cancelBody).toHaveBeenCalledOnce();
+    expect(h.sessionRequest).toHaveBeenCalledTimes(2);
+    expect(h.edgeRequest).not.toHaveBeenCalled();
+  });
+
   it("keeps ordinary PDF, HEAD and conditional 304 on one authenticated request without a grant", async () => {
     const h = owner();
     h.sessionRequest
@@ -701,6 +754,22 @@ describe("PDF byte response and lifetime", () => {
       });
       expect(cancelBody).toHaveBeenCalledOnce();
       expect(h.sessionRequest).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    ["Content-Length", { "Content-Length": "0" }],
+    ["Content-Range", { "Content-Range": "bytes 0-9/10" }],
+  ] as const)(
+    "rejects conditional 304 with %s metadata",
+    async (_kind, headers) => {
+      const h = owner();
+      h.sessionRequest.mockResolvedValueOnce(pdf({ status: 304, headers }));
+      await expect(
+        h.session.request({ headers: { "If-None-Match": etag } }),
+      ).rejects.toMatchObject({ name: "PdfDeliveryError" });
+      expect(h.sessionRequest).toHaveBeenCalledOnce();
+      expect(h.edgeRequest).not.toHaveBeenCalled();
     },
   );
 

@@ -494,10 +494,11 @@ export class PdfDeliverySession {
       if (
         !notModified ||
         range !== null ||
-        response.headers.has("Content-Length") ||
-        response.body !== null
+        response.headers.has("Content-Length")
       )
         throw terminal();
+      // Browsers may expose an empty 304 stream; discard it as HEAD metadata
+      // without reading it in request().
       this.validator ??= etag!.slice(1, -1);
       return undefined;
     }
@@ -589,7 +590,7 @@ export class PdfDeliverySession {
         this.check(signal);
         const length = this.validate(response, request);
         if (length === undefined) {
-          // HEAD metadata describes the representation, not a body to consume.
+          // HEAD/304 metadata describes the representation, not a body to consume.
           // Never read/buffer it; retain the header queue until teardown settles.
           await cancel(response);
           this.check(signal);
