@@ -1144,8 +1144,49 @@ gates and were independently checked afterward. The initial E2E expected a
 thrown error instead of the existing IPC contract's `null` refusal; its failed
 receipt is retained separately. The corrected gate asserts both refusal and
 unchanged saved trust. Evidence: `desktop-dns-trust-20261004-01` through `03`.
-This qualifies the implementation, not real publisher download/offline playback;
-that separate Desktop RSS journey follows. No production configuration changed.
+This implementation gate is separate from the real publisher journey below.
+No production configuration changed.
+
+### Desktop RSS with explicit DNS trust — local candidate, 2026-10-04
+
+Source **585197c38** passed a fresh real App/SQLite fixture configured for
+COS/server and actual sandboxed Electron **43.1.0**. The real LibriVox feed
+returned preview/subscription 200s and a private fifteen-chapter library. The
+696-second chapter first failed with the expected default-deny IPC result;
+explicit host-local `198.18.0.0/16` trust then permitted its actual publisher
+redirects and download. Original IPC, the retained download record and an
+independent local-protocol read matched **5,569,158 bytes**, SHA-256
+`8c24694f4c0c59bb07ead129e715d303966a4ea6aa7972872e63439806faf1ac`.
+
+- Warm Chromium-offline playback advanced from the retained local file; actual
+  keyboard seeking and pause saved **45.029865 seconds**.
+- A new sandboxed Electron process reconstructed the download and resumed at
+  that exact cursor. Before product window creation, an owned session-level
+  guard denied HTTP API/external requests, including service-worker traffic;
+  the existing local static Web shell remained available. Local-protocol playback
+  advanced to **46.592447 seconds**. Independent server receipts counted **zero
+  API requests**, and the Node observer counted **zero publisher requests**
+  during the cold phase. This is not whole-machine or Node network disconnection.
+- The other account had an empty library and received book-detail 404. Separately,
+  real typed preload owner revocation/readmission produced local-protocol
+  **404/206**; this assertion is not UI account-switch acceptance.
+- Download-only removal emptied the local manifest while preserving server
+  membership and acknowledged progress at **46.632093 seconds**. No renderer
+  page errors or observed publisher credential leaks occurred.
+
+All **2,272** inventoried source/build files were independently rehashed without
+change. The owned App drained; its listener, two Electron processes and private
+profile were absent afterward. No managed objects were allocated: RSS media
+remains publisher-owned, so this is not a managed-object upload gate. No phone,
+real account, production setting, original or dictionary was changed. Evidence:
+`rss-desktop-trusted-dns-20261004-03`, including the parent audit receipt.
+
+Earlier receipts remain separate: attempt 01 failed after two redirects without
+capturing the final IPC failure; a later transport pass does not explain it.
+Attempt 02 completed the exact download/warm playback but stopped on the
+harness's incorrect assumption that no service worker existed. Attempt 03 used
+pre-window Electron session denial and independent server accounting rather than
+removing that safety assertion without a replacement.
 
 ### Reconciled implementation scope
 
@@ -1153,15 +1194,15 @@ Read the completed-slice notes and the production checkpoint above before treati
 older umbrella checkboxes as missing code. Local/package tests are not substitutes
 for the remaining device, failure-lifecycle and optional edge acceptance:
 
-| Area                     | Implemented milestones                                                                                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                                                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                                                                                                |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, sealed oversized click-array pages and batched study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                             | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers.                                                                                |
-| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                                                                                                              |
-| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Real RSS owner/ASR, Chromium playback and Android download/offline checks pass; Windows RSS download/offline acceptance awaits the newly implemented explicit Desktop DNS trust opt-in. Remaining small-asset client/provider breadth and permanent production ASR connectivity stay separate. |
-| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                                                                                                              |
-| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery          | Windows RSS download on an admitted network; remaining native transport policy and independent upstream teardown. Actual 2 GiB input upload, sampled Android memory/RSS high-water and late long-recording seek/background/cold-resume pass; see evidence limits below.                        |
-| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                          | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                                                                                                   |
+| Area                     | Implemented milestones                                                                                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                                                                                                                        |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                                                                                                                |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, sealed oversized click-array pages and batched study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                             | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers.                                                                                                |
+| Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                                                                                                                              |
+| Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Real RSS owner/ASR, Chromium playback, Android offline and Windows explicit-trust download/cold-resume checks pass within the scopes above. Remaining review-clip client/provider breadth and permanent production ASR connectivity stay separate.                                                             |
+| Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                                                                                                                              |
+| Clients                  | Shared account-fenced delivery; Chromium/Electron real-COS EPUB lifecycle; Android EPUB/Comic ZIP lifecycle, bounded audiobook intake/playback, exact pause/reselect/resume and account retirement; PDF Range EOFs; packaged Windows Local-Only recovery          | Windows RSS explicit-trust download and API/publisher-unavailable cold resume pass; remaining native transport policy and independent upstream teardown. Actual 2 GiB input upload, sampled Android memory/RSS high-water and late long-recording seek/background/cold-resume pass; see evidence limits below. |
+| Migration/release        | Rehearsed production S3 cutover and v0.6.38 ticket rollout; preserved account/learning state, retained originals and repaired cover variants; see production checkpoints                                                                                          | Remaining cross-client lifecycle acceptance; original reclamation remains separately scoped.                                                                                                                                                                                                                   |
 
 The native large-input checkpoint does not establish operation on a 2 GiB
 physical-RAM device or uninterrupted three-hour playback. Neither is a numeric
