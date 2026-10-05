@@ -1385,6 +1385,25 @@ are recorded in `native-cbr-formats-20261005-02/parent-verified.json`; the earli
 partial child receipts are not relabeled as passes. OCR and reader resource
 qualification remain separate.
 
+### Finite intake qualification reconciliation — 2026-10-05
+
+The remaining **#68** intake cases were Android image-page EPUB and genuinely
+compressed CBR, not another format × platform × provider Cartesian matrix.
+Both now have actual picker → Ready → reader/reopen evidence above; EPUB proves
+multipage order and the CBR check proves prepared-page delivery without reading
+the source archive. Together with the earlier owner-selected bulk import,
+converted-book/RAR5 gates, actual interrupted native transfer, live-COS publication
+journal recovery and real PostgreSQL serialization/replay checks, this closes
+that finite intake task. No additional uncovered PostgreSQL intake race was
+identified by the reconciliation.
+
+This is not universal hardware/codec/provider qualification. In particular,
+Backblaze's opt-in authenticated product-intake journey is not established by
+the Tencent journey or earlier storage-module probes. Actual OCR and reader
+resource measurements remain #69; optional-edge teardown and unexplained
+historical failures remain separate. Supported intake and original-input
+preservation contracts are unchanged.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating
@@ -1393,8 +1412,8 @@ for the remaining device, failure-lifecycle and optional edge acceptance:
 
 | Area                     | Implemented milestones                                                                                                                                                                                                                                            | Remaining implementation and acceptance                                                                                                                                                                                                                                                                        |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Additional native compression/platform, crash-boundary and live-provider qualification. Historical identity-preserving migration is separate from fresh intake.                                                                                                                                                |
-| Managed server readers   | EPUB core/state/bundle/images/read-ahead, sealed oversized click-array pages and batched study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                             | Remaining individual-value/result admission alternatives, actual OCR-model/result limits and native/Electron/provider performance and lifecycle qualification. Do not reopen completed ordinary-route cutovers.                                                                                                |
+| Intake/publication       | Direct Reading/Comic/Audiobook intake, owner-selected fresh bulk intake, exact packed artifacts/maps, covers, large-core lane, generation fencing and startup recovery                                                                                            | Finite #68 intake qualification is complete as reconciled above. Additional provider/hardware claims require their own opt-in evidence; historical identity-preserving migration is separate from fresh intake.                                                                                                |
+| Managed server readers   | EPUB core/state/bundle/images/read-ahead, sealed oversized click-array pages and batched study reduction, PDF byte ranges/file leases, Comic pages/OCR integration and real official-provider synthetic OCR, Audiobook server streams                             | #81 admission assessment is complete with explicit finite-value limits. Actual OCR-model/result and server-to-provider read-ahead/resource qualification remain #69; do not reopen completed ordinary-route cutovers.                                                                                          |
 | Optional delivery        | Offline Ed25519 tickets, private image/chapter caches, uncached PDF transport and maintained operator; real COS/Cloudflare, Chromium, Electron and Android PDF journeys qualified                                                                                 | Independent live upstream/writer teardown, slow/full-document deadline and broader provider/load qualification. PDF blocks and audio edge delivery remain out of this checkpoint.                                                                                                                              |
 | Transcripts/small assets | Managed/RSS normalized transcripts, historical file conversion, startup recovery, private selections/Web/Mobile pickers; real-COS Electron/Android transcript selection/playback; real local GPU HTTP ASR; avatars, review audio, generated images and relocation | Real RSS owner/ASR, Chromium playback, Android offline and Windows explicit-trust download/cold-resume checks pass within the scopes above. Real-COS Electron and Android review-clip lifecycles now pass as scoped above. Permanent production ASR connectivity remains a separate deployment choice.         |
 | Maintenance/removal      | Account-only withdrawal, retained learning, last-entry liveness, 30-day grace, exact deletion, fair collection, startup recovery, targeted rebuilds; real-COS journal crashes and Windows native-exposure review                                                  | Broader live PostgreSQL concurrency and native-platform qualification; historical migration/recovery is complete.                                                                                                                                                                                              |
