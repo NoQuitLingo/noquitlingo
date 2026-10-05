@@ -3,6 +3,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
+from app.models.content.podcast_local_list_schemas import PodcastLocalListCommand, PodcastLocalListReceipt
+from app.services.content.podcast.podcast_local_list_service import replay_podcast_list_command
 from app.models.content.podcast_schemas import (
     PodcastPlaylistCreateRequest,
     PodcastPlaylistImportRequest,
@@ -40,6 +42,15 @@ async def _record_playlist_mutation(
         operation=operation,
         payload=payload,
     )
+
+
+@router.post("/local-list-command", response_model=PodcastLocalListReceipt)
+async def replay_local_list_command(
+    req: PodcastLocalListCommand,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    return await replay_podcast_list_command(db, user_id, req)
 
 
 @router.get("/playlists", response_model=list[PodcastPlaylistResponse])

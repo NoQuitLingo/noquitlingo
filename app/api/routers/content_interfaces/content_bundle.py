@@ -30,6 +30,10 @@ from app.services.content.core.content_delivery import (
 )
 from app.services.core.managed_files import ManagedFiles
 from app.services.content.core.managed_byte_response import managed_byte_response
+from app.services.content.core.local_retention import (
+    page_image_content_key,
+    retained_image_response,
+)
 from app.services.content.core.bundle_projection import (
     build_core_bundle_payload as _build_core_bundle_payload,
 )
@@ -524,6 +528,28 @@ async def _trigger_epub_reindex(reason: str) -> None:
         level=logging.WARNING,
         fields={"reason": reason},
     )
+
+
+@router.get("/api/content/local-manifest")
+async def get_local_manifest(
+    source_id: str,
+    request: Request,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
+    read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
+):
+    from app.services.content.core.retained_json import retained_json_key, retained_json_response, visual_manifest
+
+    parsed = parse_source_id(source_id)
+    if parsed is None or parsed.source_type not in {"pdf", "comic"}:
+        raise HTTPException(status_code=400, detail="visual_manifest_source_invalid")
+    payload = await get_content_bundle(source_id=source_id, include_sentences=False,
+        user_id=user_id, db=db, session_factory=session_factory, managed_files=managed_files, read_stack=read_stack)
+    projected = await run_in_threadpool(visual_manifest, payload)
+    return await retained_json_response(projected, key=retained_json_key("visual-manifest", source_id),
+        revision=projected["metadata"]["document_revision"], if_none_match=request.headers.get("if-none-match"))
 
 
 @router.get(
@@ -1080,6 +1106,11 @@ async def get_content_asset(
                     read,
                     read_stack if read_stack is not None else temporary,
                     is_head=is_head,
+                    retained_content_key=(
+                        page_image_content_key(source_id, path, document_revision)
+                        if document_revision and path.startswith("pages/")
+                        else None
+                    ),
                     if_none_match=if_none_match
                     if isinstance(if_none_match, str)
                     else None,
@@ -1145,6 +1176,14 @@ async def get_content_asset(
             raise HTTPException(status_code=409, detail=exc.detail) from exc
         except ComicArchiveError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if document_revision and path.startswith("pages/"):
+            return await retained_image_response(
+                image_data,
+                content_type,
+                key=page_image_content_key(source_id, path, document_revision),
+                is_head=is_head,
+                if_none_match=if_none_match if isinstance(if_none_match, str) else None,
+            )
         return Response(
             content=image_data,
             media_type=content_type,
@@ -1198,6 +1237,14 @@ async def get_content_asset(
                 )
             except PdfRuntimeBusyError as exc:
                 raise _pdf_runtime_busy(exc) from exc
+            if document_revision and path.startswith("pages/"):
+                return await retained_image_response(
+                    image_data,
+                    content_type,
+                    key=page_image_content_key(source_id, path, document_revision),
+                    is_head=is_head,
+                    if_none_match=if_none_match if isinstance(if_none_match, str) else None,
+                )
             return Response(
                 content=b"" if is_head else image_data,
                 media_type=content_type,
@@ -1250,6 +1297,14 @@ async def get_content_asset(
         except (FileNotFoundError, IndexError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         revision_addressed = document_revision == resource.document_revision
+        if revision_addressed and path.startswith("pages/"):
+            return await retained_image_response(
+                image_data,
+                content_type,
+                key=page_image_content_key(source_id, path, resource.document_revision),
+                is_head=is_head,
+                if_none_match=if_none_match if isinstance(if_none_match, str) else None,
+            )
         return Response(
             content=image_data,
             media_type=content_type,

@@ -5,8 +5,12 @@ caches must partition credentials and revalidate; the scoped application store
 may open its verified copy using auth-owned retained local access.
 """
 
+import hashlib
 import re
 from urllib.parse import quote
+
+from fastapi import Response
+from fastapi.concurrency import run_in_threadpool
 
 LOCAL_RETENTION_HEADERS = (
     "X-Lumora-Local-Retention",
@@ -34,11 +38,43 @@ def local_retention_headers(*, key: str, revision: str) -> dict[str, str]:
         raise ValueError("Invalid local content identity")
     return {
         "Cache-Control": "private, max-age=0",
-        "Vary": "Authorization, X-Lumora-Delivery-Capability, Accept-Encoding, X-Lumora-Accept-Delivery",
+        "Vary": "Authorization, X-Lumora-Local-Profile-ID, X-Lumora-Delivery-Capability, Accept-Encoding, X-Lumora-Accept-Delivery",
         "X-Lumora-Local-Retention": "v1",
         "X-Lumora-Content-Key": key,
         "X-Lumora-Content-Revision": revision,
     }
+
+
+def page_image_content_key(source_id: str, path: str, document_revision: str) -> str:
+    encoded_source = quote(source_id, safe="-_.!~*'()")
+    encoded_path = quote(path, safe="-_.!~*'()")
+    return f"page-image/{encoded_source}/{encoded_path}/{document_revision}"
+
+
+async def retained_image_response(
+    payload: bytes,
+    media_type: str,
+    *,
+    key: str,
+    is_head: bool = False,
+    if_none_match: str | None = None,
+) -> Response:
+    revision = await run_in_threadpool(lambda: hashlib.sha256(payload).hexdigest())
+    etag = f'"{revision}"'
+    headers = {
+        **local_retention_headers(key=key, revision=revision),
+        "ETag": etag,
+        "Content-Length": str(len(payload)),
+        "X-Content-Type-Options": "nosniff",
+    }
+    candidates = [
+        value.strip().removeprefix("W/")
+        for value in (if_none_match or "").split(",")
+    ]
+    if etag in candidates or "*" in candidates:
+        headers.pop("Content-Length")
+        return Response(status_code=304, headers=headers)
+    return Response(b"" if is_head else payload, media_type=media_type, headers=headers)
 
 
 def retain_response(response, *, key: str, revision: str):

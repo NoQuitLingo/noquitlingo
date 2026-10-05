@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from typing import Literal
 
 from fastapi import (
     APIRouter,
@@ -23,12 +24,10 @@ from app.api.deps.auth import (
 )
 from app.api.deps.content_runtime import get_managed_podcast_review_assets
 from app.core.db import get_db
-from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.learning.podcast_review_orm import (
     PodcastClipPlan,
     PodcastReviewClip,
     PodcastReviewEvidence,
-    PodcastReviewSession,
 )
 from app.models.learning.podcast_review_schemas import (
     PodcastClipCandidateResponse,
@@ -44,9 +43,18 @@ from app.models.learning.podcast_review_schemas import (
     PodcastReviewEvidenceResponse,
     PodcastReviewInventoryResponse,
     PodcastReviewSessionCreateRequest,
-    PodcastReviewSessionItemResponse,
     PodcastReviewSessionResponse,
 )
+from app.services.learning.podcast_review_projection import (
+    episode_labels as _episode_labels,
+    clip_response as _clip_response,
+    session_response as _session_response,
+)
+from app.services.content.core.local_retention import retain_response
+from app.models.learning.podcast_clip_local_schemas import (
+    PodcastClipPreparation, PodcastClipLocalCommand, PodcastClipLocalReceipt,
+)
+from app.services.learning.podcast_clip_local_service import prepare_clips, replay_clip
 from app.services.core.managed_byte_response import managed_object_response
 from app.services.learning.managed_podcast_review_assets import (
     ManagedPodcastReviewAssets,
@@ -136,87 +144,6 @@ def _plan_response(plan: PodcastClipPlan) -> PodcastClipPlanResponse:
         ],
         created_at=plan.created_at,
         confirmed_at=plan.confirmed_at,
-    )
-
-
-async def _episode_labels(
-    db: AsyncSession, episode_ids: set[int]
-) -> dict[int, tuple[str, str | None]]:
-    if not episode_ids:
-        return {}
-    rows = list(
-        (
-            await db.execute(
-                select(PodcastEpisode.id, PodcastEpisode.title, PodcastFeed.title)
-                .join(PodcastFeed, PodcastFeed.id == PodcastEpisode.feed_id)
-                .where(PodcastEpisode.id.in_(episode_ids))
-            )
-        ).all()
-    )
-    return {row[0]: (row[1], row[2]) for row in rows}
-
-
-def _clip_response(
-    clip: PodcastReviewClip,
-    *,
-    title: str,
-    source_title: str | None,
-) -> PodcastReviewClipResponse:
-    asset = clip.asset
-    return PodcastReviewClipResponse(
-        id=clip.id,
-        episode_id=clip.episode_id,
-        candidate_key=clip.candidate_key,
-        title=title,
-        source_title=source_title,
-        start_seconds=clip.start_seconds,
-        end_seconds=clip.end_seconds,
-        duration_seconds=clip.end_seconds - clip.start_seconds,
-        transcript=clip.transcript,
-        previous_context=clip.previous_context,
-        next_context=clip.next_context,
-        reasons=list(clip.reasons or []),
-        is_manual=clip.is_manual,
-        status=clip.status,  # type: ignore[arg-type]
-        upload_error=clip.upload_error,
-        asset_id=asset.id if asset else None,
-        asset_sha256=asset.sha256 if asset else None,
-        source_sha256=clip.source_sha256,
-        asset_url=f"/api/podcast-review/assets/{asset.id}" if asset else None,
-    )
-
-
-async def _session_response(
-    db: AsyncSession, session: PodcastReviewSession
-) -> PodcastReviewSessionResponse:
-    labels = await _episode_labels(
-        db, {session_item.clip.episode_id for session_item in session.items}
-    )
-    current_position = next(
-        (item.position for item in session.items if item.status == "pending"),
-        len(session.items),
-    )
-    return PodcastReviewSessionResponse(
-        id=session.id,
-        queue_kind=session.queue_kind,  # type: ignore[arg-type]
-        status=session.status,  # type: ignore[arg-type]
-        started_at=session.started_at,
-        completed_at=session.completed_at,
-        current_position=current_position,
-        total_count=len(session.items),
-        items=[
-            PodcastReviewSessionItemResponse(
-                id=item.id,
-                position=item.position,
-                status=item.status,  # type: ignore[arg-type]
-                clip=_clip_response(
-                    item.clip,
-                    title=labels.get(item.clip.episode_id, ("Podcast Clip", None))[0],
-                    source_title=labels.get(item.clip.episode_id, ("", None))[1],
-                ),
-            )
-            for item in session.items
-        ],
     )
 
 
@@ -424,6 +351,30 @@ async def upload_podcast_clip_asset(
     )
 
 
+@router.get("/local/prepare/{queue_kind}", response_model=PodcastClipPreparation)
+async def prepare_local_clips(
+    queue_kind: Literal["new", "due"], response: Response,
+    db: AsyncSession = Depends(get_db), user_id: str = Depends(get_current_user_id),
+):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await prepare_clips(db, user_id=user_id, queue_kind=queue_kind)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail="podcast_clip_evidence_conflict") from exc
+
+
+@router.post("/local/evidence", response_model=PodcastClipLocalReceipt)
+async def replay_local_clip(
+    payload: PodcastClipLocalCommand, response: Response,
+    db: AsyncSession = Depends(get_db), user_id: str = Depends(get_current_user_id),
+):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await replay_clip(db, user_id=user_id, request=payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail="podcast_clip_evidence_conflict") from exc
+
+
 @router.head("/assets/{asset_id}", include_in_schema=False)
 @router.get("/assets/{asset_id}")
 async def get_podcast_clip_asset(
@@ -439,7 +390,7 @@ async def get_podcast_clip_asset(
     # Resolve live ownership even for HEAD/304. The returned descriptor owns no
     # SQL session, cached permission, mutable path or provider capability.
     admitted = await assets.resolve(asset_id=asset_id, user_id=user_id)
-    return await managed_object_response(
+    response = await managed_object_response(
         admitted,
         assets.files,
         method=request.method,
@@ -447,6 +398,7 @@ async def get_podcast_clip_asset(
         if_none_match=request.headers.get("if-none-match"),
         if_range=request.headers.get("if-range"),
     )
+    return retain_response(response, key=f"podcast-review-audio/{asset_id}/v1", revision=admitted.sha256)
 
 
 @router.post("/sessions", response_model=PodcastReviewSessionResponse)

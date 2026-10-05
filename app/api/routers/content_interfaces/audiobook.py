@@ -475,6 +475,7 @@ async def get_audiobook_library(
 async def get_rss_audiobook_transcription(
     book_id: str,
     track_id: str,
+    retained_result: bool = False,
     user_id: str = Depends(get_current_user_id),
     owner: RssAudiobookTranscription | None = Depends(get_rss_transcription_owner),
 ):
@@ -487,7 +488,7 @@ async def get_rss_audiobook_transcription(
         _raise_feed_error(error)
     # A Response bypasses response-model hydration; the schema documents the
     # unchanged wire shape only. Text is streamed from a validated normalized file.
-    return rss_transcript_response(owner, read, job, user_id=user_id)
+    return rss_transcript_response(owner, read, job, user_id=user_id, retained_result=retained_result)
 
 
 @router.post(

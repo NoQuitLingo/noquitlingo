@@ -27,6 +27,7 @@ from app.services.learning.lexical_mastery_service import (
     get_mastered_lexical_item_keys,
 )
 from app.services.core.source_id import parse_strict_source_id
+from app.services.learning.sentence_study_projection import latest_study_observation_clause
 
 
 def _equivalent_epub_unit_source_ids(
@@ -133,6 +134,7 @@ def study_overlay_statements(user_id, source_id, lookup_source_ids, max_scan_row
             SentenceLearningRecord.user_id == user_id,
             SentenceLearningRecord.source_id == source_id,
             SentenceLearningRecord.initial_response == "unclear",
+            latest_study_observation_clause(),
         ),
     )
 

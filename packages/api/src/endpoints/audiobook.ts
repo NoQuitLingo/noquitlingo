@@ -173,6 +173,17 @@ export interface AudiobookProgressUpsertRequest {
   if_updated_at?: string | null;
 }
 
+export interface AudiobookReadOptions { signal?: AbortSignal; refresh?: boolean }
+export interface AudiobookContentReader {
+  book(id: string, options: AudiobookReadOptions): Promise<AudiobookBook>;
+  transcript(book: string, track: string, options: AudiobookReadOptions): Promise<AudiobookTrackTranscript>;
+}
+let localContentReader: AudiobookContentReader | undefined;
+export function bindAudiobookContentReader(reader: AudiobookContentReader) {
+  localContentReader = reader;
+  return () => { if (localContentReader === reader) localContentReader = undefined; };
+}
+
 export const audiobookApi = {
   async list() {
     return apiGet("/api/content/audiobook/") as Promise<AudiobookLibraryItem[]>;
@@ -220,7 +231,12 @@ export const audiobookApi = {
     }>;
   },
 
-  async getBookDetails(bookId: string, options: { signal?: AbortSignal } = {}) {
+  async getBookDetails(bookId: string, options: AudiobookReadOptions = {}): Promise<AudiobookBook> {
+    if (localContentReader) return localContentReader.book(bookId, options);
+    return audiobookApi.fetchBookDetails(bookId, options);
+  },
+
+  async fetchBookDetails(bookId: string, options: AudiobookReadOptions = {}) {
     return apiGet(
       `/api/content/audiobook/books/${encodeURIComponent(bookId)}`,
       { cache: "no-store", signal: options.signal },
@@ -253,8 +269,9 @@ export const audiobookApi = {
   async getTrackTranscript(
     bookId: string,
     trackId: string,
-    options: { signal?: AbortSignal } = {},
-  ) {
+    options: AudiobookReadOptions = {},
+  ): Promise<AudiobookTrackTranscript> {
+    if (localContentReader) return localContentReader.transcript(bookId, trackId, options);
     return apiGet(
       `/api/content/audiobook/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(trackId)}/transcription`,
       { cache: "no-store", signal: options.signal },

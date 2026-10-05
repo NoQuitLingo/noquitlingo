@@ -40,33 +40,39 @@ from app.services.content.core.content_delivery import (
     DeliveryActor,
     delivery_error,
 )
+from app.services.content.core.local_retention import LOCAL_RETENTION_HEADERS
 
 
 _ACCEPT_DELIVERY = "X-Lumora-Accept-Delivery"
+
+
+def _finalize_delivery_headers(headers: MutableHeaders, status_code: int) -> None:
+    # Only the admitted content owner grants retention. Control/error responses
+    # never inherit it, even if a lazy body changed status after construction.
+    if status_code not in {200, 206, 304} or headers.get(
+        "X-Lumora-Local-Retention"
+    ) != "v1":
+        headers["Cache-Control"] = "private, no-store"
+        for name in LOCAL_RETENTION_HEADERS:
+            if name in headers:
+                del headers[name]
+    vary = {value.strip().lower() for value in headers.get("Vary", "").split(",")}
+    if _ACCEPT_DELIVERY.lower() not in vary:
+        headers.add_vary_header(_ACCEPT_DELIVERY)
 
 
 class _PrivateDeliveryRoute(APIRoute):
     async def handle(self, scope, receive, send):
         # Wrap the ASGI route, not just the endpoint: auth/validation and lazy
         # stream-open errors are rendered by Starlette after handler return.
-        if self.path.endswith(
-            (
-                "/cover/{item_id}/{variant}",
-                "/image/{item_id}/{variant:path}",
-                "/pdf/{item_id}",
-            )
-        ):
+        async def private_send(message):
+            if message["type"] == "http.response.start":
+                _finalize_delivery_headers(
+                    MutableHeaders(scope=message), message["status"]
+                )
+            await send(message)
 
-            async def private_send(message):
-                if message["type"] == "http.response.start":
-                    headers = MutableHeaders(scope=message)
-                    headers["Cache-Control"] = "private, no-store"
-                    headers.add_vary_header(_ACCEPT_DELIVERY)
-                await send(message)
-
-            await super().handle(scope, receive, private_send)
-        else:
-            await super().handle(scope, receive, send)
+        await super().handle(scope, receive, private_send)
 
     def get_route_handler(self):
         handler = super().get_route_handler()
@@ -101,7 +107,9 @@ class _PrivateDeliveryRoute(APIRoute):
                     "Cache-Control": "private, no-store",
                 }
                 raise
-            response.headers["Cache-Control"] = "private, no-store"
+            # Chapter response owners may still finalize retention during their
+            # first body read. The ASGI wrapper above sees those final headers.
+            _finalize_delivery_headers(response.headers, response.status_code)
             if self.path.endswith("/resolve"):
                 # Match negotiated GET controls: Fetch's decoded body must have
                 # the same bounded length advertised on the wire.

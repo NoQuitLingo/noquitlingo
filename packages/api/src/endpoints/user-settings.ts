@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, authFetch } from "../auth";
+import { apiDelete, apiGet, apiPatch, authFetch, authService } from "../auth";
 import type { components } from "../schema";
 
 export type WordbookSummary = components["schemas"]["WordbookSummary"];
@@ -23,12 +23,27 @@ const responseError = async (response: Response, fallback: string) => {
   return fallback;
 };
 
+export interface LocalWordbooks {
+  list(): Promise<WordbookListResponse>;
+  active(bookId: number, isActive: boolean): Promise<{ item: WordbookSummary }>;
+  remove(bookId: number): Promise<{ status: string; book_id: number }>;
+  entries(): Promise<ActiveEntriesResult>;
+  ingest(item: WordbookSummary): Promise<void>;
+}
+let localWordbooks: LocalWordbooks | undefined;
+export function bindLocalWordbooks(owner: LocalWordbooks) {
+  localWordbooks = owner;
+  return () => { if (localWordbooks === owner) localWordbooks = undefined; };
+}
+
 export const userSettingsApi = {
   async getWordbooks() {
+    if (localWordbooks) return localWordbooks.list();
     return apiGet("/api/settings/wordbooks") as Promise<WordbookListResponse>;
   },
 
   async importWordbook(file: Blob | NativeUpload, filename?: string) {
+    const current = authService.captureRuntimeGuard(), owner = localWordbooks;
     const formData = new FormData();
     if (file instanceof Blob) {
       formData.append("file", file, filename);
@@ -43,16 +58,21 @@ export const userSettingsApi = {
     if (!response.ok) {
       throw new Error(await responseError(response, "Failed to import Wordbook"));
     }
-    return response.json() as Promise<WordbookImportResponse>;
+    const result = await response.json() as WordbookImportResponse;
+    if (!current()) throw new Error("wordbook_runtime_retired");
+    if (owner === localWordbooks) await owner?.ingest(result.item);
+    return result;
   },
 
   async setWordbookActive(bookId: number, isActive: boolean) {
+    if (localWordbooks) return localWordbooks.active(bookId, isActive);
     return apiPatch(`/api/settings/wordbooks/${bookId}/active`, {
       is_active: isActive,
     }) as Promise<{ item: WordbookSummary }>;
   },
 
   async deleteWordbook(bookId: number) {
+    if (localWordbooks) return localWordbooks.remove(bookId);
     return apiDelete(`/api/settings/wordbooks/${bookId}`) as Promise<{
       status: string;
       book_id: number;
@@ -60,6 +80,7 @@ export const userSettingsApi = {
   },
 
   async getActiveWordbookEntries(etag?: string | null): Promise<ActiveEntriesResult> {
+    if (localWordbooks) return localWordbooks.entries();
     const response = await authFetch("/api/settings/wordbooks/active-entries", {
       headers: etag ? { "If-None-Match": etag } : undefined,
     });

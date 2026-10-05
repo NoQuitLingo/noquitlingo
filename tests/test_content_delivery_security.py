@@ -70,7 +70,7 @@ def security(configured):
 
 def scope_values(**overrides):
     return {
-        "version": 2,
+        "version": 3,
         "deployment_id": DEPLOYMENT,
         "audience": ORIGIN,
         "user_id": 17,
@@ -292,7 +292,7 @@ def test_backend_key_minimum_is_utf8_bytes(configured, key):
     config = configured(SECRET_KEY=key)
     owner = DeliverySecurity(config)
     token = mint(owner).value.get_secret_value()
-    assert owner.verify(token, now=NOW).version == 2
+    assert owner.verify(token, now=NOW).version == 3
     assert key not in repr(config)
 
 
@@ -358,6 +358,12 @@ def test_scope_is_exact_required_frozen_and_has_no_callback_chapter_fields():
 def test_ticket_scope_integer_fields_do_not_coerce(field, value):
     with pytest.raises(ValidationError):
         DeliveryTicketScope(**scope_values(**{field: value}))
+
+
+@pytest.mark.parametrize("version", [1, 2, 4])
+def test_ticket_scope_rejects_versions_without_the_retention_contract(version):
+    with pytest.raises(ValidationError):
+        DeliveryTicketScope(**scope_values(version=version))
 
 
 @pytest.mark.parametrize("remaining", [1, 17, 299, 300])

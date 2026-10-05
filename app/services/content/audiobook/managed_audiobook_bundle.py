@@ -6,7 +6,8 @@ source audio nor mutable subtitle paths are opened. No account output is cached.
 """
 
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+import hashlib
 
 from sqlalchemy import select
 
@@ -73,6 +74,11 @@ class AudiobookBundleRead:
     default: NormalizedTranscriptPublication | None
     selected: NormalizedTranscriptPublication | None
     personal_state: tuple[tuple[str, object], ...] = field(default=(), compare=False)
+    retained_core: bool = field(default=False, compare=False)
+
+    @property
+    def local_content_revision(self):
+        return hashlib.sha256(f"player-core-v1:{self.media.directory.revision}:{self.media.track_index}:{self.selected.transcript_revision if self.selected else 'missing'}".encode()).hexdigest()
 
     @property
     def binding(self):
@@ -202,6 +208,7 @@ async def initialize_audiobook_transcript_default(session_factory, read, user_id
         read.default,
         selected,
         read.personal_state,
+        read.retained_core,
     )
 
 
@@ -235,6 +242,7 @@ def _project(read, directory_path, transcript, output, maximum):
         else "missing",
         maximum=maximum,
         personal_state=dict(read.personal_state),
+        retained_core_revision=read.local_content_revision if read.retained_core else None,
     )
 
 
@@ -333,6 +341,14 @@ class _BundleBody:
             async with open_async_session(self.session_factory) as db:
                 await recheck_audiobook_bundle(db, user_id=self.user_id, read=self.read)
             self.response.headers["Content-Length"] = str(content.size_bytes)
+            if self.read.retained_core:
+                from app.services.content.core.retained_json import retained_json_key
+                from app.services.content.core.local_retention import local_retention_headers
+
+                self.response.headers.update(local_retention_headers(
+                    key=retained_json_key("player-core", f"audiobook:{self.read.media.book_id}:{self.read.media.track_index}"),
+                    revision=self.read.local_content_revision))
+                self.response.headers["ETag"] = f'"{content.sha256}"'
             source = await self.owners.enter_async_context(
                 self.files.work.resource(
                     content.path.open,
@@ -362,10 +378,10 @@ class _BundleBody:
             raise _storage_error(exc) from None
 
 
-def audiobook_bundle_response(files, read, *, session_factory, user_id):
+def audiobook_bundle_response(files, read, *, session_factory, user_id, retained_core=False):
     """Lazy private JSON; conditional headers never validate another account's state."""
     require_audiobook_files(files)
-    body = _BundleBody(files, read, session_factory, user_id)
+    body = _BundleBody(files, replace(read, retained_core=retained_core), session_factory, user_id)
     response = ManagedStreamingResponse(
         body,
         media_type="application/json",

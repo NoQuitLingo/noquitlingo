@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
+from app.db.upsert import with_for_update_if_supported
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.orm import (
     ContentReviewItem,
@@ -301,13 +302,15 @@ async def _finalize_write(db: AsyncSession, instance: Any, *, commit: bool) -> N
 
 
 async def get_content_review_item(
-    *, db: AsyncSession, user_id: str, item_id: int
+    *, db: AsyncSession, user_id: str, item_id: int, lock: bool = False
 ) -> ContentReviewItem | None:
     stmt = select(ContentReviewItem).where(
         ContentReviewItem.id == item_id,
         ContentReviewItem.user_id == user_id,
         ContentReviewItem.review_type == "podcast_episode",
     )
+    if lock:
+        stmt = with_for_update_if_supported(stmt, db).execution_options(populate_existing=True)
     result = await db.execute(stmt)
     item = result.scalar_one_or_none()
     _normalize_item_response_datetimes(item)
@@ -400,6 +403,7 @@ async def upsert_content_review_item(
         ContentReviewItem.review_type == review_type,
         ContentReviewItem.content_scope_id == content_scope_id,
     )
+    stmt = with_for_update_if_supported(stmt, db).execution_options(populate_existing=True)
     result = await db.execute(stmt)
     existing = result.scalar_one_or_none()
 
@@ -442,6 +446,8 @@ async def upsert_content_review_item(
         _normalize_item_response_datetimes(item)
         return item, True
     except IntegrityError:
+        if not commit:
+            raise
         await db.rollback()
         retry_result = await db.execute(stmt)
         retry_existing = retry_result.scalar_one_or_none()
@@ -570,6 +576,11 @@ async def upsert_content_review_signal(
     metadata: Mapping[str, Any] | None = None,
     commit: bool = True,
 ) -> tuple[ContentReviewSignal, bool]:
+    # Every signal writer shares the parent's lock with session completion and
+    # prepared-evidence replay, including ordinary Study Basket enrollment.
+    item = await get_content_review_item(db=db, user_id=user_id, item_id=review_item_id, lock=True)
+    if item is None:
+        raise ContentReviewItemNotFoundError("Content review item not found")
     stmt = select(ContentReviewSignal).where(
         ContentReviewSignal.review_item_id == review_item_id,
         ContentReviewSignal.signal_key == signal_key,
@@ -619,6 +630,8 @@ async def upsert_content_review_signal(
         await _finalize_write(db, signal, commit=commit)
         return signal, True
     except IntegrityError:
+        if not commit:
+            raise
         await db.rollback()
         retry_result = await db.execute(stmt)
         retry_existing = retry_result.scalar_one_or_none()
@@ -659,7 +672,7 @@ def build_session_result_payload(
 async def start_content_review_session(
     *, db: AsyncSession, user_id: str, item_id: int, commit: bool = True
 ) -> tuple[ContentReviewItem, ContentReviewSession, bool]:
-    item = await get_content_review_item(db=db, user_id=user_id, item_id=item_id)
+    item = await get_content_review_item(db=db, user_id=user_id, item_id=item_id, lock=True)
     if item is None:
         raise ContentReviewItemNotFoundError("Content review item not found")
 
@@ -718,6 +731,8 @@ async def start_content_review_session(
     try:
         await _finalize_write(db, session, commit=commit)
     except IntegrityError:
+        if not commit:
+            raise
         await db.rollback()
         retry_result = await db.execute(active_session_stmt)
         retry_session = retry_result.scalar_one_or_none()
@@ -738,7 +753,7 @@ async def update_content_review_session_progress(
     progress_state: Mapping[str, Any] | None,
     commit: bool = True,
 ) -> Dict[str, Any]:
-    item = await get_content_review_item(db=db, user_id=user_id, item_id=item_id)
+    item = await get_content_review_item(db=db, user_id=user_id, item_id=item_id, lock=True)
     if item is None:
         raise ContentReviewItemNotFoundError("Content review item not found")
 
@@ -780,7 +795,7 @@ async def _apply_session_outcome(
     result_summary: Mapping[str, Any] | None = None,
     commit: bool = True,
 ) -> Dict[str, Any]:
-    item = await get_content_review_item(db=db, user_id=user_id, item_id=item_id)
+    item = await get_content_review_item(db=db, user_id=user_id, item_id=item_id, lock=True)
     if item is None:
         raise ContentReviewItemNotFoundError("Content review item not found")
 

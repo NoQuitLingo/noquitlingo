@@ -1,5 +1,6 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -151,6 +152,8 @@ class ContentAnnotationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    client_id: UUID | None = None
+    deleted_at: datetime | None = None
     user_id: str
     source_type: str
     source_id: str
@@ -176,3 +179,62 @@ class ContentAnnotationResponse(BaseModel):
 
 class ContentAnnotationListResponse(BaseModel):
     items: list[ContentAnnotationResponse]
+
+
+class ContentAnnotationLocalCreate(ContentAnnotationCreateRequest):
+    model_config = ConfigDict(extra="forbid")
+
+    source_type: Literal["pdf"]
+    source_id: str = Field(min_length=1, max_length=1024)
+    annotation_type: Literal["highlight"]
+    document_revision: str = Field(pattern=r"^sha256:[a-f0-9]{64}$")
+    text: str = Field(min_length=1, max_length=4096)
+    rects: list[ContentAnnotationRect] = Field(min_length=1, max_length=256)
+    pdf_quad_points: list[ContentAnnotationQuadPoint] | None = Field(
+        default=None, min_length=1, max_length=256
+    )
+
+
+class LocalAnnotationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["create"]
+    client_id: UUID
+    value: ContentAnnotationLocalCreate
+
+
+class LocalAnnotationDelete(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["delete"]
+    source_id: str = Field(min_length=1, max_length=1024)
+    document_revision: str = Field(pattern=r"^sha256:[a-f0-9]{64}$")
+    annotation_id: int | None = Field(default=None, gt=0)
+    client_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_identity(self):
+        if (self.annotation_id is None) == (self.client_id is None):
+            raise ValueError("Exactly one annotation identity is required")
+        return self
+
+
+class LocalAnnotationReplayRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1]
+    operation_id: UUID
+    command: Annotated[
+        LocalAnnotationCreate | LocalAnnotationDelete, Field(discriminator="action")
+    ]
+
+
+class LocalAnnotationReplayResponse(BaseModel):
+    version: Literal[1] = 1
+    operation_id: str
+    annotation: ContentAnnotationResponse
+
+
+class LocalAnnotationSyncResponse(BaseModel):
+    items: list[ContentAnnotationResponse]
+    next_id: int | None

@@ -5,14 +5,15 @@ export type SyncedPreferencesSnapshot = components["schemas"]["UserPreferencesRe
 export type SyncedPreferencesPatch = components["schemas"]["UserPreferencesUpdate"];
 
 export const preferencesApi = {
-  getPreferences() {
-    return apiGet("/api/settings/preferences") as Promise<SyncedPreferencesSnapshot>;
+  getPreferences(options?: RequestInit) {
+    return apiGet("/api/settings/preferences", options) as Promise<SyncedPreferencesSnapshot>;
   },
 
-  patchPreferences(payload: SyncedPreferencesPatch) {
+  patchPreferences(payload: SyncedPreferencesPatch & { operation_id?: string }, options?: RequestInit) {
     return apiPatch(
       "/api/settings/preferences",
       payload,
+      options,
     ) as Promise<SyncedPreferencesSnapshot>;
   },
 };

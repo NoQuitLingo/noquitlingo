@@ -61,6 +61,7 @@ from app.models.learning.learning_orm import (
     UserWordbook,
     UserWordbookEntry,
 )
+from app.models.core.local_command_orm import LocalCommandReceipt
 from app.models.learning.local_activity_orm import ContentActivityReceipt, PerformanceSnapshot, PerformanceSnapshotFeed, PerformanceSnapshotEvent
 from app.models.voice.voice_orm import VoiceSession
 from app.models.learning.lexical_mastery_orm import UserMasteredLexicalItem
@@ -105,6 +106,7 @@ from app.models.content.podcast_orm import (
 )
 
 __all__ = [
+    "LocalCommandReceipt",
     "ContentActivityReceipt", "PerformanceSnapshot", "PerformanceSnapshotFeed", "PerformanceSnapshotEvent",
     "ContentPublication",
     "ContentPublicationResource",

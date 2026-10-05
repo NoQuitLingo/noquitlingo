@@ -80,10 +80,27 @@ class PreferencesService:
         user_id: str,
         payload: UserPreferencesUpdate,
     ) -> UserPreferencesRead:
-        row = await self.get_or_create(db, user_id)
+        # Initial empty-row creation has its own idempotent owner. All actual
+        # preference effects below share the operation receipt transaction.
+        await self.get_or_create(db, user_id)
+        row = await db.scalar(select(UserPreference).where(
+            UserPreference.user_id == user_id, UserPreference.namespace == "default"
+        ).with_for_update().execution_options(populate_existing=True))
+        receipt = None
+        if payload.operation_id:
+            from app.services.core.local_command_receipts import claim_local_command
+
+            receipt, fresh = await claim_local_command(db, user_id=user_id,
+                operation_id=payload.operation_id, domain="preferences", payload=payload.model_dump(mode="json"))
+            if not fresh:
+                return UserPreferencesRead.model_validate(receipt.result)
         changes = normalize_preferences_patch(payload.changes)
         if not changes:
-            return self.to_read(row)
+            result = self.to_read(row)
+            if receipt is not None:
+                receipt.result = result.model_dump(mode="json")
+                await db.commit()
+            return result
 
         now = utc_now().isoformat()
         current = {
@@ -106,9 +123,11 @@ class PreferencesService:
         row.field_updated_at_json = field_updated_at
         row.revision = int(row.revision or 0) + 1
         row.updated_at = utc_now()
+        result = self.to_read(row)
+        if receipt is not None:
+            receipt.result = result.model_dump(mode="json")
         await db.commit()
-        await db.refresh(row)
-        return self.to_read(row)
+        return result
 
 
 preferences_service = PreferencesService()

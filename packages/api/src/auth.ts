@@ -186,6 +186,7 @@ export class AuthService {
   private requestHeadersProvider: RequestHeadersProvider | null = null;
   private accessTokenListeners = new Set<AccessTokenListener>();
   private runtimeGeneration = 0;
+  private localAdmissionGeneration = 0;
   private sessionScope: string | null = null;
   private tokenRefreshOwner: "client" | "host" = "client";
   private retainedLocalAccessEnabled = false;
@@ -193,10 +194,13 @@ export class AuthService {
   private retainedWrites: Promise<void> = Promise.resolve();
   private revokedLocalScopes = new Set<string>();
 
-  setRetainedLocalAccessEnabled(enabled: boolean) { this.retainedLocalAccessEnabled = enabled; }
+  setRetainedLocalAccessEnabled(enabled: boolean) {
+    if (this.retainedLocalAccessEnabled !== enabled) this.localAdmissionGeneration++;
+    this.retainedLocalAccessEnabled = enabled;
+  }
   getTokenClearReason() { return this.tokenClearReason; }
   async getRetainedCurrentUser(): Promise<RetainedLocalAccess | null> {
-    const scope = this.sessionScope, guard = this.captureRuntimeGuard();
+    const scope = this.sessionScope, guard = this.captureLocalAdmissionGuard();
     if (!this.retainedLocalAccessEnabled || !scope || this.revokedLocalScopes.has(scope)) return null;
     try {
       await this.retainedWrites;
@@ -223,9 +227,16 @@ export class AuthService {
 
   /** Call before switching accounts, including two accounts on the same backend. */
   invalidateRuntime() {
+    this.localAdmissionGeneration++;
+    this.invalidateCredentials();
+    this.hostTokenRefreshHandler = null;
+  }
+
+  private invalidateCredentials() {
     this.runtimeGeneration++;
     this.refreshPromise = null;
-    this.hostTokenRefreshHandler = null;
+    // Expiry cannot remove the admitted host handler: during asynchronous token
+    // deletion it still fences missing-bearer HTTP and owns explicit renewal.
   }
 
   setSessionScope(scope: string | null) {
@@ -261,6 +272,14 @@ export class AuthService {
     return () => generation === this.runtimeGeneration;
   }
 
+  /** Identity fence for an already admitted local owner, NOT authorization.
+   * Ordinary credential expiry retires HTTP work but not retained local data.
+   * Account/storage/origin changes, logout, removal and revocation retire both. */
+  captureLocalAdmissionGuard(): () => boolean {
+    const generation = this.localAdmissionGeneration;
+    return () => generation === this.localAdmissionGeneration;
+  }
+
   private assertRuntime(generation: number) {
     if (generation !== this.runtimeGeneration)
       throw new AuthRuntimeChangedError();
@@ -288,6 +307,7 @@ export class AuthService {
     storage: TokenStorage = this.storage,
   ): Promise<void> {
     if (!scope) return;
+    if (scope === this.sessionScope) this.localAdmissionGeneration++;
     this.revokedLocalScopes.add(scope);
     const removal = this.retainedWrites.catch(() => undefined).then(async () => {
       await storage.removeItem(retainedLocalAccessKey(scope));
@@ -511,7 +531,8 @@ export class AuthService {
    * Clear stored tokens
    */
   async clearTokens(reason: "expired" | "revoked" | "logout" = "logout") {
-    this.invalidateRuntime();
+    if (reason === "expired") this.invalidateCredentials();
+    else this.invalidateRuntime();
     const generation = this.runtimeGeneration;
     this.tokenClearReason = reason;
     if (reason !== "expired" && this.sessionScope) this.revokedLocalScopes.add(this.sessionScope);
@@ -871,6 +892,13 @@ export class AuthService {
     };
     let token = await this.getAccessToken();
     this.assertRuntime(generation);
+    // A native PDF host can admit retained local data with no network bearer.
+    // Do not send anonymous requests/cookies or turn their 401 into a content
+    // withdrawal. Tokenless Local-Only has no renewal handler and stays valid.
+    if (!token && ((hostOwnsToken && this.hostTokenRefreshHandler) ||
+      (!hostOwnsToken && this.retainedLocalAccessEnabled && this.sessionScope))) {
+      throw new ApiError(503, "Network credentials unavailable");
+    }
 
     // Try to refresh if expired
     const expired = await this.isTokenExpired();

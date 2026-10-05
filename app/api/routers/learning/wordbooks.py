@@ -6,6 +6,7 @@ from fastapi import (
     File,
     Header,
     HTTPException,
+    Query,
     Response,
     UploadFile,
 )
@@ -23,6 +24,8 @@ from app.models.learning.wordbook_schemas import (
     WordbookSetActiveRequest,
     WordbookSetActiveResponse,
     WordbookSummary,
+    LocalWordbookCommand,
+    WordbookEntriesPage,
 )
 from app.services.core.cache_invalidation import invalidate_highlight_state
 from app.services.core.observability import ApplicationError
@@ -144,6 +147,42 @@ async def import_wordbook_file(
         skipped_count=result.skipped_count,
         total_count=result.counts.total,
     )
+
+
+@router.post("/local-command")
+async def replay_wordbook_command(
+    payload: LocalWordbookCommand,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+):
+    try:
+        result = await run_wordbook_command(db, lambda command_db:
+            wordbook_settings_service.replay_local_command(command_db, user_id, payload))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="wordbook_unavailable") from exc
+    except WordbookDatabaseBusyError as exc:
+        raise HTTPException(status_code=503, detail="wordbook_busy") from exc
+    await invalidate_highlight_state(user_id)
+    return result
+
+
+@router.get("/{book_id}/entries", response_model=WordbookEntriesPage)
+async def get_wordbook_entries(
+    book_id: int,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=200, ge=1, le=200),
+    revision: str | None = Query(default=None, max_length=200),
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+):
+    try:
+        current_revision, rows = await wordbook_settings_service.get_entries_page(db, user_id, book_id, offset, limit, revision)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="wordbook_unavailable") from exc
+    return WordbookEntriesPage(book_id=book_id, revision=current_revision,
+        words=[value for kind, value in rows[:limit] if kind == "word"],
+        phrases=[value for kind, value in rows[:limit] if kind == "phrase"],
+        next_offset=offset + limit if len(rows) > limit else None)
 
 
 @router.patch("/{book_id}/active", response_model=WordbookSetActiveResponse)

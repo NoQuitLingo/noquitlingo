@@ -115,9 +115,10 @@ export interface PodcastEpisode {
   image_url?: string;
   published_at?: string;
   transcript_status: string;
-  position_seconds: number;
+  /** Saved metadata may have no progress observation; resume uses its owner. */
+  position_seconds?: number;
   progress_percent?: number | null;
-  is_finished: boolean;
+  is_finished?: boolean;
 }
 
 export interface FeedDetailResponse {
@@ -190,6 +191,27 @@ export interface PodcastPlaylist {
   created_at: string;
   updated_at: string;
   items: PodcastPlaylistItem[];
+}
+
+export interface PodcastListReadOptions { localOnly?: boolean; refresh?: boolean }
+export type PodcastListCommand =
+  | { kind: "favorite"; action: "set"; episode_id: number; favorite: boolean }
+  | { kind: "playlist"; action: "create" | "rename"; playlist_id: string; name: string }
+  | { kind: "playlist"; action: "delete"; playlist_id: string }
+  | { kind: "playlist"; action: "add" | "remove"; playlist_id: string; episode_id: number }
+  | { kind: "playlist"; action: "move"; playlist_id: string; episode_id: number; direction: "up" | "down" };
+export interface LocalPodcastLists {
+  favoriteIds(): Promise<number[]>;
+  favorites(limit: number, offset: number): Promise<PodcastFavoriteItem[]>;
+  playlists(options?: PodcastListReadOptions): Promise<PodcastPlaylist[]>;
+  playlist(id: string): Promise<PodcastPlaylist>;
+  create(name: string): Promise<PodcastPlaylist>;
+  edit(command: PodcastListCommand): Promise<PodcastPlaylist | undefined>;
+}
+let localPodcastLists: LocalPodcastLists | undefined;
+export function bindLocalPodcastLists(owner: LocalPodcastLists) {
+  localPodcastLists = owner;
+  return () => { if (localPodcastLists === owner) localPodcastLists = undefined; };
 }
 
 export interface PodcastTranscriptionJobResponse {
@@ -668,6 +690,7 @@ export const podcastApi = {
   },
 
   async getFavoriteEpisodeIds() {
+    if (localPodcastLists) return localPodcastLists.favoriteIds();
     const result = await apiGet("/api/podcast/favorites/ids");
     if (Array.isArray(result)) {
       return result as number[];
@@ -683,36 +706,43 @@ export const podcastApi = {
   },
 
   async getFavorites(limit = 100, offset = 0) {
+    if (localPodcastLists) return localPodcastLists.favorites(limit, offset);
     return apiGet(
       `/api/podcast/favorites?limit=${limit}&offset=${offset}`,
     ) as Promise<PodcastFavoriteItem[]>;
   },
 
   async addFavoriteEpisode(episodeId: number) {
+    if (localPodcastLists) return localPodcastLists.edit({ kind: "favorite", action: "set", episode_id: episodeId, favorite: true });
     return apiPost(`/api/podcast/episode/${episodeId}/favorite`, {});
   },
 
   async removeFavoriteEpisode(episodeId: number) {
+    if (localPodcastLists) return localPodcastLists.edit({ kind: "favorite", action: "set", episode_id: episodeId, favorite: false });
     return apiDelete(`/api/podcast/episode/${episodeId}/favorite`);
   },
 
-  async getPlaylists() {
+  async getPlaylists(options?: PodcastListReadOptions) {
+    if (localPodcastLists) return localPodcastLists.playlists(options);
     return apiGet("/api/podcast/playlists") as Promise<PodcastPlaylist[]>;
   },
 
   async getPlaylist(playlistId: string) {
+    if (localPodcastLists) return localPodcastLists.playlist(playlistId);
     return apiGet(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}`,
     ) as Promise<PodcastPlaylist>;
   },
 
   async createPlaylist(name: string) {
+    if (localPodcastLists) return localPodcastLists.create(name);
     return apiPost("/api/podcast/playlists", {
       name,
     }) as Promise<PodcastPlaylist>;
   },
 
   async renamePlaylist(playlistId: string, name: string) {
+    if (localPodcastLists) return (await localPodcastLists.edit({ kind: "playlist", action: "rename", playlist_id: playlistId, name }))!;
     return apiPatch(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}`,
       {
@@ -722,6 +752,7 @@ export const podcastApi = {
   },
 
   async deletePlaylist(playlistId: string) {
+    if (localPodcastLists) return localPodcastLists.edit({ kind: "playlist", action: "delete", playlist_id: playlistId });
     return apiDelete(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}`,
     );
@@ -734,6 +765,7 @@ export const podcastApi = {
   },
 
   async addEpisodeToPlaylist(playlistId: string, episodeId: number) {
+    if (localPodcastLists) return (await localPodcastLists.edit({ kind: "playlist", action: "add", playlist_id: playlistId, episode_id: episodeId }))!;
     return apiPost(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
       {},
@@ -741,6 +773,7 @@ export const podcastApi = {
   },
 
   async removeEpisodeFromPlaylist(playlistId: string, episodeId: number) {
+    if (localPodcastLists) return (await localPodcastLists.edit({ kind: "playlist", action: "remove", playlist_id: playlistId, episode_id: episodeId }))!;
     return apiDelete(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}`,
     ) as Promise<PodcastPlaylist>;
@@ -751,6 +784,7 @@ export const podcastApi = {
     episodeId: number,
     direction: "up" | "down",
   ) {
+    if (localPodcastLists) return (await localPodcastLists.edit({ kind: "playlist", action: "move", playlist_id: playlistId, episode_id: episodeId, direction }))!;
     return apiPost(
       `/api/podcast/playlists/${encodeURIComponent(playlistId)}/episodes/${episodeId}/move`,
       { direction },
