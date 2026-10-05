@@ -1286,6 +1286,24 @@ Evidence: `native-comic-formats-20261005-01/` and
 prefix and refused before typing; that harness failure is retained separately
 from the later successful EPUB journey and the observed CBR picker refusal.
 
+### Expo patch alignment — local candidate, 2026-10-05
+
+The 20 SDK 57 patch-version mismatches reported by the earlier APK's Doctor phase
+are aligned to Expo's recommended versions. `expo install --check` now passes;
+React Native 0.86.3 and Worklets 0.10.1 remain pinned. The file-system 57.0.7 patch
+is byte-identical to the prior ownership fix. The audio 57.0.5 patch changes only
+the removed publication-version context and its base hash; all **11 installed
+patched-file postimages** match the existing fixes. Source-built FileSystem and
+audio's disabled precompiled publication remain intact. No upstream ownership fix
+was assumed merely from a patch-version bump.
+
+The focused patch/picker gate passed **73 tests**. The full client gate passed
+**17/17 tasks**, with **6 newly executed** and **11 cached**; **5,349 fresh tests**
+passed across Mobile and Web. Only the Mobile lockfile importer changed, together
+with its Expo dependency graph. Evidence: `expo-patch-align-20261005-01/`.
+Native compilation, full build-time Doctor and rebuilt-APK acceptance remain
+separate checks; this source checkpoint does not claim those have passed.
+
 ### Reconciled implementation scope
 
 Read the completed-slice notes and the production checkpoint above before treating
