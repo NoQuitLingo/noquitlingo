@@ -47,6 +47,14 @@ let exitCode = await runProcess(
 );
 
 if (exitCode === 0) {
+  exitCode = await runProcess(
+    pnpm.command,
+    [...pnpm.prefix, "local-data:check"],
+    { env, shell: pnpm.shell, bufferOnSuccess: !parsed.verbose, label: "Local-data ownership" },
+  );
+}
+
+if (exitCode === 0) {
   const turboArgs = buildTurboArgs(
     [
       "run",
