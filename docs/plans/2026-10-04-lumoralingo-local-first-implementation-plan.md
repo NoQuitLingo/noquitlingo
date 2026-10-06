@@ -1,5 +1,7 @@
 # LumoraLingo — Product-wide local-first implementation plan
 
+> **Implementation update, 2026-10-06:** see [the final cross-platform qualification report](2026-10-06-local-first-final-qualification.md) and [current handoff](2026-10-04-local-first-handoff.md). The specification/baseline and original acceptance checklists below are historical planning records; they are not substituted for the report's executed evidence or release boundaries.
+
 **Status:** Proposed implementation specification, ready for review and subsequent implementation.  
 **Prepared:** October 3, 2026.  
 **Repository:** `lumoralingo/lumoralingo`.  
@@ -40,17 +42,17 @@
 
 ### 1.1 Agreed direction
 
-| Decision | Implementation consequence |
-| --- | --- |
-| Product-wide local-first behavior | Every data-bearing feature must be inventoried and declared. The four initially reported failures are not the scope boundary. |
-| No new offline product controls | Do not add an offline-mode switch, “Keep available offline” button, or new download/settings experience in this project. Preserve existing download controls. |
-| High-level declarations are acceptable | Shared presets provide defaults; feature/resource declarations provide identity, safe projection, preparation, and domain-specific mutation behavior. |
-| One registration per feature | Screens consume its shared read models and actions. Platform adapters are injected once at bootstrap. |
-| Automatic preparation | Prepare eligible data and dependencies incrementally without blocking navigation or requiring users to visit every view first. |
-| No age-based expiry for suitable content | Versioned covers, chapter artifacts, and similar reusable content remain usable until replacement, explicit withdrawal, corruption, or budget eviction. |
-| Simple update mechanisms | Typed local change events, throttled metadata refresh, revisions/ETags, and explicit deletion semantics. No mandatory WebSocket system. |
-| Pre-release migration | Replace old paths feature by feature and remove superseded owners. Avoid a permanent compatibility framework. Preserve existing user-created data and pending writes. |
-| Web remains included at the data layer | Do not disable shared local-data behavior in `apps/web`, because Desktop uses that runtime too. Offline browser shell startup is a separate, deferred commitment. |
+| Decision                                 | Implementation consequence                                                                                                                                            |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product-wide local-first behavior        | Every data-bearing feature must be inventoried and declared. The four initially reported failures are not the scope boundary.                                         |
+| No new offline product controls          | Do not add an offline-mode switch, “Keep available offline” button, or new download/settings experience in this project. Preserve existing download controls.         |
+| High-level declarations are acceptable   | Shared presets provide defaults; feature/resource declarations provide identity, safe projection, preparation, and domain-specific mutation behavior.                 |
+| One registration per feature             | Screens consume its shared read models and actions. Platform adapters are injected once at bootstrap.                                                                 |
+| Automatic preparation                    | Prepare eligible data and dependencies incrementally without blocking navigation or requiring users to visit every view first.                                        |
+| No age-based expiry for suitable content | Versioned covers, chapter artifacts, and similar reusable content remain usable until replacement, explicit withdrawal, corruption, or budget eviction.               |
+| Simple update mechanisms                 | Typed local change events, throttled metadata refresh, revisions/ETags, and explicit deletion semantics. No mandatory WebSocket system.                               |
+| Pre-release migration                    | Replace old paths feature by feature and remove superseded owners. Avoid a permanent compatibility framework. Preserve existing user-created data and pending writes. |
+| Web remains included at the data layer   | Do not disable shared local-data behavior in `apps/web`, because Desktop uses that runtime too. Offline browser shell startup is a separate, deferred commitment.     |
 
 ### 1.2 Non-goals
 
@@ -70,20 +72,20 @@ Data never transferred to a device cannot be available on that device offline. P
 
 The following findings come from the pinned source snapshot and maintained playbooks. They are not device reproductions. Some playbook protocol details lag the implementation; use the pinned code as the authority for actual wire formats.
 
-| Area | Current behavior | Required change |
-| --- | --- | --- |
-| Shared cache | `ClientReadCache`, `CacheResource`, read hooks, media ownership, conditional requests, scopes, generations, and platform adapters already exist. | Extend these mechanisms; do not add a competing cache. [^R02] [^R03] |
-| Native persistence | Mobile cache storage uses OP-SQLite/private files. Electron owns its client cache; the Python sidecar separately owns Local-Only business data. | Reuse the current adapters and preserve the business/cache separation. Do not plan against an outdated Expo SQLite assumption. [^R04] |
-| Browser/Desktop composition | `webClientCache.ts` selects IndexedDB or Desktop bridges. | Maintain one shared data interface, with platform composition at bootstrap. [^R05] |
-| Cache lifetime | Navigation, podcast catalog, and statistics generally have one-day display limits; reading core has seven days. Retention can exceed display eligibility. | For migrated resources, separate refresh scheduling from local usability and retention. [^R06] |
-| Pagination | Only a three-page prefix is durable in the existing HTTP-page cache. Refresh failures can prevent source/podcast `loadMore` calls. | Durable catalog records and local queries; refresh errors must not block local pagination. [^R07] [^R08] [^R09] |
-| Managed content delivery | Managed cover and negotiated chapter delivery require `private, no-store`; fetch helpers propagate non-cacheability. | Revise the delivery contract for explicitly retainable content before changing expiration. [^R10] [^R11] [^R12] |
-| Image failures | Managed transport errors can become terminal withdrawals and trigger storage clearing. | Preserve verified usable content on connectivity failures; maintain fail-closed behavior for authoritative denial and rejected new bytes. [^R10] |
-| Reading entry | Home already routes directly. Normal Mobile Reading has a durable bookmark path; Library generally calls `sourcesApi.openItem()` first. Web/Desktop bookmark integration is incomplete according to the playbook. | Shared local open-target resolution plus completion of platform integration. Do not add an unnecessary Home-only bypass. [^R13] [^R14] [^R15] |
-| Statistics | Day/week/month are distinct request identities/windows, including date/timezone/locale parameters. Podcast rankings are window aggregates. | Canonical daily records plus per-podcast daily records, or an interim set of all supported snapshots. [^R16] |
-| Authentication | `CACHED_SESSION_LEASE_MS` is 24 hours; cached-session restoration checks scope, age, and subject. | Separate retained local-data access from online authentication. Content without expiry still cannot solve an expired auth gate by itself. [^R17] |
-| Preparation | `ClientReadCache.prefetch` already exists and can wait for an attempted persistence operation; resolving does not necessarily mean “stored.” | A product-wide coordinator should call existing owners and record actual durable outcomes. [^R04] |
-| Mutations | A central URL-pattern map selects invalidation domains. Some progress/domain stores already have durable synchronization. | Feature-owned typed effects; delegate existing write protocols instead of introducing duplicate queues. [^R18] [^R04] |
+| Area                        | Current behavior                                                                                                                                                                                                  | Required change                                                                                                                                  |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Shared cache                | `ClientReadCache`, `CacheResource`, read hooks, media ownership, conditional requests, scopes, generations, and platform adapters already exist.                                                                  | Extend these mechanisms; do not add a competing cache. [^R02] [^R03]                                                                             |
+| Native persistence          | Mobile cache storage uses OP-SQLite/private files. Electron owns its client cache; the Python sidecar separately owns Local-Only business data.                                                                   | Reuse the current adapters and preserve the business/cache separation. Do not plan against an outdated Expo SQLite assumption. [^R04]            |
+| Browser/Desktop composition | `webClientCache.ts` selects IndexedDB or Desktop bridges.                                                                                                                                                         | Maintain one shared data interface, with platform composition at bootstrap. [^R05]                                                               |
+| Cache lifetime              | Navigation, podcast catalog, and statistics generally have one-day display limits; reading core has seven days. Retention can exceed display eligibility.                                                         | For migrated resources, separate refresh scheduling from local usability and retention. [^R06]                                                   |
+| Pagination                  | Only a three-page prefix is durable in the existing HTTP-page cache. Refresh failures can prevent source/podcast `loadMore` calls.                                                                                | Durable catalog records and local queries; refresh errors must not block local pagination. [^R07] [^R08] [^R09]                                  |
+| Managed content delivery    | Managed cover and negotiated chapter delivery require `private, no-store`; fetch helpers propagate non-cacheability.                                                                                              | Revise the delivery contract for explicitly retainable content before changing expiration. [^R10] [^R11] [^R12]                                  |
+| Image failures              | Managed transport errors can become terminal withdrawals and trigger storage clearing.                                                                                                                            | Preserve verified usable content on connectivity failures; maintain fail-closed behavior for authoritative denial and rejected new bytes. [^R10] |
+| Reading entry               | Home already routes directly. Normal Mobile Reading has a durable bookmark path; Library generally calls `sourcesApi.openItem()` first. Web/Desktop bookmark integration is incomplete according to the playbook. | Shared local open-target resolution plus completion of platform integration. Do not add an unnecessary Home-only bypass. [^R13] [^R14] [^R15]    |
+| Statistics                  | Day/week/month are distinct request identities/windows, including date/timezone/locale parameters. Podcast rankings are window aggregates.                                                                        | Canonical daily records plus per-podcast daily records, or an interim set of all supported snapshots. [^R16]                                     |
+| Authentication              | `CACHED_SESSION_LEASE_MS` is 24 hours; cached-session restoration checks scope, age, and subject.                                                                                                                 | Separate retained local-data access from online authentication. Content without expiry still cannot solve an expired auth gate by itself. [^R17] |
+| Preparation                 | `ClientReadCache.prefetch` already exists and can wait for an attempted persistence operation; resolving does not necessarily mean “stored.”                                                                      | A product-wide coordinator should call existing owners and record actual durable outcomes. [^R04]                                                |
+| Mutations                   | A central URL-pattern map selects invalidation domains. Some progress/domain stores already have durable synchronization.                                                                                         | Feature-owned typed effects; delegate existing write protocols instead of introducing duplicate queues. [^R18] [^R04]                            |
 
 The old client-read-cache playbook deliberately describes a disposable optimization and prohibits some behavior requested here. This plan intentionally changes those contracts **for migrated resources**. Update the playbook alongside the implementation, rather than weakening its existing safeguards incidentally.
 
@@ -113,15 +115,15 @@ Mobile UI                       Web UI / Desktop renderer
 
 ### 3.1 Responsibilities
 
-| Layer | Owns | Must not own |
-| --- | --- | --- |
-| Screen/component | Rendering and user interaction | SQL, cache keys, request retry rules, platform cache selection |
-| Shared feature module | Data shapes, resource identities, domain operations, local projections, required assets, preparation recipes | Native filesystem details or a separate screen-specific cache |
-| Shared runtime | Policy resolution, scoped scheduling, deduplication, common read states, change notifications, adapter wiring | Guessing permissions, business conflicts, review ratings, or asset relationships |
-| Durable repository | Local records, indexes, short transactions, query semantics | HTTP calls inside transactions |
-| Content/media owner | Verified files, leases, content revisions, quotas, safe publication | User-state synchronization or deletion of user-owned originals |
-| Existing domain write owner | Its established bookmark/progress/download/import protocol | A second queue for the same operation |
-| Platform adapter | Safe persistence and transport capabilities | Feature-specific decisions that differ between Mobile and Desktop |
+| Layer                       | Owns                                                                                                          | Must not own                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Screen/component            | Rendering and user interaction                                                                                | SQL, cache keys, request retry rules, platform cache selection                   |
+| Shared feature module       | Data shapes, resource identities, domain operations, local projections, required assets, preparation recipes  | Native filesystem details or a separate screen-specific cache                    |
+| Shared runtime              | Policy resolution, scoped scheduling, deduplication, common read states, change notifications, adapter wiring | Guessing permissions, business conflicts, review ratings, or asset relationships |
+| Durable repository          | Local records, indexes, short transactions, query semantics                                                   | HTTP calls inside transactions                                                   |
+| Content/media owner         | Verified files, leases, content revisions, quotas, safe publication                                           | User-state synchronization or deletion of user-owned originals                   |
+| Existing domain write owner | Its established bookmark/progress/download/import protocol                                                    | A second queue for the same operation                                            |
+| Platform adapter            | Safe persistence and transport capabilities                                                                   | Feature-specific decisions that differ between Mobile and Desktop                |
 
 ### 3.2 React Query remains useful
 
@@ -157,12 +159,12 @@ Keep feature repositories beside the relevant shared feature code where practica
 
 ### 4.1 Four presets
 
-| Preset | Appropriate data | Read behavior | Retention |
-| --- | --- | --- | --- |
+| Preset              | Appropriate data                                                                         | Read behavior                                        | Retention                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `versioned-content` | Covers, chapter artifacts, transcript revisions, page images, compiled dictionary assets | Use the matching verified local revision immediately | No age expiry; bounded eviction for reusable content, except existing explicitly retained/user-owned assets |
-| `synced-records` | Library/episode metadata, notes, bookmarks, settings, vocabulary, learning records | Query local records; synchronize separately | No disposable TTL; deletion and compaction follow domain rules |
-| `temporary` | Discovery/search responses, temporary job status, disposable previews | Existing cache-backed reads | Finite freshness/display/retention rules remain valid |
-| `online-only` | New cloud generation, purchase, first sign-in, server processing | Execute only through its online owner | Do not persist credentials or treat a failed request as queued success |
+| `synced-records`    | Library/episode metadata, notes, bookmarks, settings, vocabulary, learning records       | Query local records; synchronize separately          | No disposable TTL; deletion and compaction follow domain rules                                              |
+| `temporary`         | Discovery/search responses, temporary job status, disposable previews                    | Existing cache-backed reads                          | Finite freshness/display/retention rules remain valid                                                       |
+| `online-only`       | New cloud generation, purchase, first sign-in, server processing                         | Execute only through its online owner                | Do not persist credentials or treat a failed request as queued success                                      |
 
 These are policies, not four new databases. A feature can contain resources from several presets. Never give an entire “Podcast” or “AI” module one blanket cache rule.
 
@@ -194,13 +196,13 @@ Each shared feature module exports its declaration, read models, and actions. Re
 
 The declaration needs only these categories:
 
-| Category | Required information |
-| --- | --- |
-| Identity | Feature/resource ID, representation/schema version, stable entity identity and true response-varying parameters |
-| Persistence | Preset, safe projection/validation, repository or existing owner |
-| Updates | Refresh/sync function, revision/validator mapping, relevant typed changes |
-| Preparation | Bounded recipes and explicit required/optional dependencies |
-| Commands | Existing owner delegation, or a declared local-first/online-only operation with reconciliation semantics |
+| Category    | Required information                                                                                            |
+| ----------- | --------------------------------------------------------------------------------------------------------------- |
+| Identity    | Feature/resource ID, representation/schema version, stable entity identity and true response-varying parameters |
+| Persistence | Preset, safe projection/validation, repository or existing owner                                                |
+| Updates     | Refresh/sync function, revision/validator mapping, relevant typed changes                                       |
+| Preparation | Bounded recipes and explicit required/optional dependencies                                                     |
+| Commands    | Existing owner delegation, or a declared local-first/online-only operation with reconciliation semantics        |
 
 Do not require every declaration to implement every mechanism. Supply helpers for common record, versioned-content, and temporary-resource cases.
 
@@ -272,16 +274,16 @@ Do not migrate all existing MMKV/IndexedDB bookmark and download owners merely t
 
 Create tables/object stores when their feature migrates, not all in the foundation PR.
 
-| Logical record | Required properties |
-| --- | --- |
-| Library items | Scope, stable item identity, safe metadata, collection membership, revision hints, local open target |
-| Library units | Item/document revision, ordered canonical unit IDs, navigation and content references |
-| Podcast feeds | Scope, feed identity, safe metadata, subscription state with provenance |
-| Podcast episodes | Scope/feed/episode identity, publication order, safe detail metadata, audio/transcript identities |
-| Statistics daily | Scope, timezone/calendar contract, date, category totals, coverage/snapshot identity |
-| Statistics podcast daily | Scope, timezone/calendar contract, date, feed identity, listening totals |
-| Sync/preparation checkpoints | Scope, feature/job identity, recipe version, cursor, coverage, successful synchronization metadata |
-| New pending commands, only where needed | Scope, operation ID, entity, typed payload, basis/server version, local sequence, retry/ack state |
+| Logical record                          | Required properties                                                                                  |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Library items                           | Scope, stable item identity, safe metadata, collection membership, revision hints, local open target |
+| Library units                           | Item/document revision, ordered canonical unit IDs, navigation and content references                |
+| Podcast feeds                           | Scope, feed identity, safe metadata, subscription state with provenance                              |
+| Podcast episodes                        | Scope/feed/episode identity, publication order, safe detail metadata, audio/transcript identities    |
+| Statistics daily                        | Scope, timezone/calendar contract, date, category totals, coverage/snapshot identity                 |
+| Statistics podcast daily                | Scope, timezone/calendar contract, date, feed identity, listening totals                             |
+| Sync/preparation checkpoints            | Scope, feature/job identity, recipe version, cursor, coverage, successful synchronization metadata   |
+| New pending commands, only where needed | Scope, operation ID, entity, typed payload, basis/server version, local sequence, retry/ack state    |
 
 Use typed repository queries and appropriate indexes, for example `(scope, feed_id, published_at, episode_id)`. Avoid storing one entire library in one JSON row or hydrating all records into a global store.
 
@@ -365,15 +367,15 @@ For an online cold miss, a validated remote response may still render before opt
 
 ### 7.3 Error classification
 
-| Failure | Behavior |
-| --- | --- |
-| Offline, DNS, timeout, ordinary remote 5xx | Keep usable local data; defer/retry synchronization with backoff. |
-| Cancellation or retired account/runtime | Ignore late completion; do not relabel as corruption or delete another owner's data. |
-| Local file missing | Mark only that asset absent; fetch when possible. Keep unrelated metadata usable. |
-| Rejected new bytes / integrity mismatch | Reject/quarantine candidate; no unverified raw/native fallback. An independently verified previous revision may remain only where domain/access policy permits. |
-| Confirmed source access denial/withdrawal | Restrict affected data and apply the precise authoritative cleanup policy. |
-| Changed document revision | Keep identities separate; do not overlay old progress/transcripts onto new content. |
-| Storage full or failed commit | Do not claim local save/preparation success. Preserve existing records and unsynchronized data. |
+| Failure                                    | Behavior                                                                                                                                                        |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Offline, DNS, timeout, ordinary remote 5xx | Keep usable local data; defer/retry synchronization with backoff.                                                                                               |
+| Cancellation or retired account/runtime    | Ignore late completion; do not relabel as corruption or delete another owner's data.                                                                            |
+| Local file missing                         | Mark only that asset absent; fetch when possible. Keep unrelated metadata usable.                                                                               |
+| Rejected new bytes / integrity mismatch    | Reject/quarantine candidate; no unverified raw/native fallback. An independently verified previous revision may remain only where domain/access policy permits. |
+| Confirmed source access denial/withdrawal  | Restrict affected data and apply the precise authoritative cleanup policy.                                                                                      |
+| Changed document revision                  | Keep identities separate; do not overlay old progress/transcripts onto new content.                                                                             |
+| Storage full or failed commit              | Do not claim local save/preparation success. Preserve existing records and unsynchronized data.                                                                 |
 
 Do not classify every HTTP `401` alike. Distinguish rejected/expired delivery capabilities, online session refresh failure, and authoritative account revocation. A token that needs renewal is not a command to delete all local files.
 
@@ -389,12 +391,12 @@ HTTP `private` excludes shared HTTP caching; it does not mean the same thing as 
 
 **Selected implementation direction:** extend the existing delivery protocol to distinguish ephemeral control information from explicitly retainable content. Do not introduce an alternative provider/CDN/cache framework.
 
-| Response/data | Proposed contract |
-| --- | --- |
-| Delivery descriptor, capability, renewal/error envelope | Remains private/no-store; never persist the envelope, capability, or expiring route. |
-| Eligible content bytes | Backend explicitly permits local persistence for the exact selected representation. Use cache directives compatible with that permission. |
-| Content not approved for retention | Remains no-store/transient; declaration must not pretend it is offline-capable. |
-| Local record projection | Persist only the approved domain shape under account/profile scope; no arbitrary raw response storage. |
+| Response/data                                           | Proposed contract                                                                                                                         |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Delivery descriptor, capability, renewal/error envelope | Remains private/no-store; never persist the envelope, capability, or expiring route.                                                      |
+| Eligible content bytes                                  | Backend explicitly permits local persistence for the exact selected representation. Use cache directives compatible with that permission. |
+| Content not approved for retention                      | Remains no-store/transient; declaration must not pretend it is offline-capable.                                                           |
+| Local record projection                                 | Persist only the approved domain shape under account/profile scope; no arbitrary raw response storage.                                    |
 
 An appropriate starting response policy for approved bytes is `Cache-Control: private, max-age=0`, with explicit backend-originated local-persistence metadata bound to the selection. This is a **proposed wire contract**, not a header currently supported by the code. Do not apply it to control envelopes. Keep ordinary HTTP freshness handling distinct from opening an installed application-owned artifact under local admission.
 
@@ -439,13 +441,13 @@ Missing bytes, even for an unchanged revision, require acquisition. A `304` is n
 
 ### 8.4 Generalization to other content
 
-| Content | Identity requirement |
-| --- | --- |
-| Chapter | Document/artifact revision + canonical unit ID + representation variant/schema |
-| Transcript | Episode/book identity + exact audio asset identity + transcript revision + representation |
-| Page image/OCR result | Document revision + page/region identity + result/version where applicable |
-| Dictionary | Installed dictionary/source identity + dictionary version + entry identity |
-| Generated explanation | Input/content identity + explanation language + relevant generation/result version |
+| Content               | Identity requirement                                                                      |
+| --------------------- | ----------------------------------------------------------------------------------------- |
+| Chapter               | Document/artifact revision + canonical unit ID + representation variant/schema            |
+| Transcript            | Episode/book identity + exact audio asset identity + transcript revision + representation |
+| Page image/OCR result | Document revision + page/region identity + result/version where applicable                |
+| Dictionary            | Installed dictionary/source identity + dictionary version + entry identity                |
+| Generated explanation | Input/content identity + explanation language + relevant generation/result version        |
 
 Do not preserve an old transcript as though it matches newly replaced audio. Do not restore a bookmark into a different document revision without the existing domain's validated mapping/reconciliation.
 
@@ -473,15 +475,15 @@ This is a deliberate security/product contract change and must pass auth review 
 
 ### 9.3 Required behavior
 
-| Situation | Local behavior | Network behavior |
-| --- | --- | --- |
-| First use/new remote account | No invented local authenticated identity | Requires online verification |
-| Previously verified native account, network absent | Open approved retained data; local writes use scoped owners | Defer remote work |
-| Access token expires | Do not delete local data solely due to token age | Authenticate/refresh normally before future requests |
-| Account A → B → A | Retire each runtime epoch; re-admit only the selected saved binding | Reject late A/B work and credentials from retired epochs |
-| Explicit logout/account removal | Revoke local admission according to account policy; preserve/delete business files only through their existing explicit ownership rules | Retire credentials and in-flight work |
-| Confirmed revocation/withdrawal | Restrict the exact affected scope/resource; preserve pending user changes in a non-replayable/quarantined state where appropriate | No automatic replay until valid authority exists |
-| Desktop Local-Only | Use the stable local profile and its business owners | Do not require internet connectivity for loopback/local operations |
+| Situation                                          | Local behavior                                                                                                                          | Network behavior                                                   |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| First use/new remote account                       | No invented local authenticated identity                                                                                                | Requires online verification                                       |
+| Previously verified native account, network absent | Open approved retained data; local writes use scoped owners                                                                             | Defer remote work                                                  |
+| Access token expires                               | Do not delete local data solely due to token age                                                                                        | Authenticate/refresh normally before future requests               |
+| Account A → B → A                                  | Retire each runtime epoch; re-admit only the selected saved binding                                                                     | Reject late A/B work and credentials from retired epochs           |
+| Explicit logout/account removal                    | Revoke local admission according to account policy; preserve/delete business files only through their existing explicit ownership rules | Retire credentials and in-flight work                              |
+| Confirmed revocation/withdrawal                    | Restrict the exact affected scope/resource; preserve pending user changes in a non-replayable/quarantined state where appropriate       | No automatic replay until valid authority exists                   |
+| Desktop Local-Only                                 | Use the stable local profile and its business owners                                                                                    | Do not require internet connectivity for loopback/local operations |
 
 Do not derive cloud entitlements or admin authority from stale saved profile fields. Do not use an unverified JWT payload to create the binding. An offline device cannot discover a remote revocation until it reconnects; acknowledge that tradeoff rather than imply immediate remote revocation enforcement offline.
 
@@ -515,12 +517,12 @@ For large libraries, populate progressively without retaining all pages in memor
 
 Use four mechanisms:
 
-| Mechanism | Purpose |
-| --- | --- |
-| Typed local change event | Notify local projections immediately after accepted local change/commit. |
-| Throttled startup/foreground/reconnect synchronization | Discover changes made elsewhere. |
-| Revision/ETag comparison | Avoid retransmitting unchanged content or metadata when supported. |
-| Explicit deletion result or validated complete snapshot | Remove/retire known remote records accurately. |
+| Mechanism                                               | Purpose                                                                  |
+| ------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Typed local change event                                | Notify local projections immediately after accepted local change/commit. |
+| Throttled startup/foreground/reconnect synchronization  | Discover changes made elsewhere.                                         |
+| Revision/ETag comparison                                | Avoid retransmitting unchanged content or metadata when supported.       |
+| Explicit deletion result or validated complete snapshot | Remove/retire known remote records accurately.                           |
 
 A refresh marks data due for synchronization; it does **not** first delete the durable rows. Replace the destructive invalidation behavior only for migrated durable resources. Retain the existing safety behavior for confirmed clears/denials and unmigrated paths.
 
@@ -550,12 +552,12 @@ The coordinator replaces scattered timers and independent speculative loops. It 
 
 Provide four recipe helpers:
 
-| Recipe | Intent |
-| --- | --- |
-| `syncMetadata` | Small records needed for browsing, navigation, and local projections |
-| `prepareRecent` | Active/recent content and likely immediate successors |
-| `prepareDependencies` | A finite list of required/optional assets for one exact content identity |
-| `delegateLargeAsset` | Existing explicit download/import/local-engine owners with their established constraints |
+| Recipe                | Intent                                                                                   |
+| --------------------- | ---------------------------------------------------------------------------------------- |
+| `syncMetadata`        | Small records needed for browsing, navigation, and local projections                     |
+| `prepareRecent`       | Active/recent content and likely immediate successors                                    |
+| `prepareDependencies` | A finite list of required/optional assets for one exact content identity                 |
+| `delegateLargeAsset`  | Existing explicit download/import/local-engine owners with their established constraints |
 
 A recipe is normal domain code returning bounded work and a continuation/checkpoint. Do not create a declarative graph language. Dependencies are explicit finite references, not recursive network discovery.
 
@@ -580,16 +582,16 @@ Internet connectivity is not the same as reachability of a Desktop sidecar. A lo
 
 Initial defaults are engineering starting points, not measured performance guarantees. Centralize them in policy code.
 
-| Work | Initial policy |
-| --- | --- |
-| User-initiated missing-content read | Highest priority; never wait behind a large preparation backlog |
-| Pending durable user writes | High priority when authority/reachability permits; domain ordering remains intact |
-| Active content dependencies | Next priority |
-| Metadata and recent content preparation | Lower priority; yield to foreground work |
-| Large speculative media | Off by default; existing downloads/local policies remain in charge |
-| Preparation scheduling | One coordinator; initially one metadata job and one small-asset job at a time |
-| Request capacity | Preparation must share existing owner limits, not multiply them per feature; reserve foreground capacity |
-| Refresh cooldown | Begin with a shared five-minute mutable-metadata preset, immediate eligible mutation refresh, and feature overrides only when justified |
+| Work                                    | Initial policy                                                                                                                          |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| User-initiated missing-content read     | Highest priority; never wait behind a large preparation backlog                                                                         |
+| Pending durable user writes             | High priority when authority/reachability permits; domain ordering remains intact                                                       |
+| Active content dependencies             | Next priority                                                                                                                           |
+| Metadata and recent content preparation | Lower priority; yield to foreground work                                                                                                |
+| Large speculative media                 | Off by default; existing downloads/local policies remain in charge                                                                      |
+| Preparation scheduling                  | One coordinator; initially one metadata job and one small-asset job at a time                                                           |
+| Request capacity                        | Preparation must share existing owner limits, not multiply them per feature; reserve foreground capacity                                |
+| Refresh cooldown                        | Begin with a shared five-minute mutable-metadata preset, immediate eligible mutation refresh, and feature overrides only when justified |
 
 Account activation/reconnection may make overdue work eligible; repeated lifecycle events must coalesce rather than restart every job. Explicit user refresh still works through its owner. Use capped backoff with jitter for remote failures; no tight offline loops.
 
@@ -597,18 +599,18 @@ Checkpoints allow fair round-robin progress across subscribed feeds/collections.
 
 ### 11.4 Domain preparation defaults
 
-| Data | Automatic preparation |
-| --- | --- |
-| Library/subscription metadata | Progressively synchronize eligible catalog records; do not require scrolling to retain already known records. |
-| Covers | Prepare small thumbnails progressively with current/recent content first; full-size artwork only when useful. |
-| Reading | Active chapter, navigation metadata, previous chapter where useful, and initially the next two known navigable units within byte budgets. |
-| Visual reading | Manifest/index plus a bounded nearby page window and essential page assets. |
-| Podcast | Feed metadata and a bounded recent episode catalog for every subscribed feed; persist every fuller episode record received through supported entry points. |
-| Transcript/study content | Active/recent eligible completed results; never trigger generation as a side effect of preparation. |
-| Dictionary | Installed local sources remain available; retain eligible results/assets according to dictionary version and rights. |
-| Statistics | Canonical supported history coverage and per-podcast daily aggregates, not only the currently visible tab. |
-| Notes/vocabulary/settings | Synchronize small eligible user records through their domain owners. |
-| Review | Prepare eligible item content and approved local session/evidence dependencies, subject to the domain contract. |
+| Data                          | Automatic preparation                                                                                                                                      |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Library/subscription metadata | Progressively synchronize eligible catalog records; do not require scrolling to retain already known records.                                              |
+| Covers                        | Prepare small thumbnails progressively with current/recent content first; full-size artwork only when useful.                                              |
+| Reading                       | Active chapter, navigation metadata, previous chapter where useful, and initially the next two known navigable units within byte budgets.                  |
+| Visual reading                | Manifest/index plus a bounded nearby page window and essential page assets.                                                                                |
+| Podcast                       | Feed metadata and a bounded recent episode catalog for every subscribed feed; persist every fuller episode record received through supported entry points. |
+| Transcript/study content      | Active/recent eligible completed results; never trigger generation as a side effect of preparation.                                                        |
+| Dictionary                    | Installed local sources remain available; retain eligible results/assets according to dictionary version and rights.                                       |
+| Statistics                    | Canonical supported history coverage and per-podcast daily aggregates, not only the currently visible tab.                                                 |
+| Notes/vocabulary/settings     | Synchronize small eligible user records through their domain owners.                                                                                       |
+| Review                        | Prepare eligible item content and approved local session/evidence dependencies, subject to the domain contract.                                            |
 
 “All subscribed feeds” does not mean “all historical episodes and all audio.” Bound the initial episode window per feed; grow saved coverage as users browse or domain policy schedules more.
 
@@ -643,30 +645,30 @@ An accepted local change is not server acknowledgment. A late acknowledgment can
 
 ### 12.2 Minimum operation contract
 
-| Field/behavior | Requirement |
-| --- | --- |
-| Operation identity | Stable unique operation ID reused on retries |
-| Scope | Stable deployment/account/profile binding |
-| Entity and operation type | Allowlisted domain identity and command name |
-| Basis | Expected server/content version where required |
-| Local ordering | Domain-local monotonic sequence or existing CAS/version mechanism; not device wall-clock ordering |
-| Payload | Explicitly validated minimum command data; no credentials/raw errors |
-| Retry | Classified retryability, bounded backoff, cancellation ownership |
-| Acknowledgment | Exact operation/version receipt and an idempotent server effect |
-| Conflict | Domain-defined reconciliation, not an infrastructure guess |
+| Field/behavior            | Requirement                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------- |
+| Operation identity        | Stable unique operation ID reused on retries                                                      |
+| Scope                     | Stable deployment/account/profile binding                                                         |
+| Entity and operation type | Allowlisted domain identity and command name                                                      |
+| Basis                     | Expected server/content version where required                                                    |
+| Local ordering            | Domain-local monotonic sequence or existing CAS/version mechanism; not device wall-clock ordering |
+| Payload                   | Explicitly validated minimum command data; no credentials/raw errors                              |
+| Retry                     | Classified retryability, bounded backoff, cancellation ownership                                  |
+| Acknowledgment            | Exact operation/version receipt and an idempotent server effect                                   |
+| Conflict                  | Domain-defined reconciliation, not an infrastructure guess                                        |
 
 Server idempotency must prevent duplicate effects even when delivery succeeds but the response is lost. Reuse existing endpoints that already provide this; add the smallest domain-specific support where absent.
 
 ### 12.3 Domain conflict rules
 
-| Domain | Rule |
-| --- | --- |
-| Reading/page position | Preserve existing revision/basis checks and intentional-navigation semantics. “Furthest position wins” and device-clock wins are forbidden. |
-| Listening position/completion | Delegate existing owner; preserve audio identity and intentional replay/completion rules. |
-| Notes | Conditional version update; preserve conflicting text rather than silently discard it. |
-| Vocabulary/favorites | Typed set/add/remove operations with domain ordering; distinguish an intentional removal from missing state. |
-| Study-time events | Stable event/session identities and additive deduplication; derive time from actual activity records, not bookmark movement. |
-| Review | Record supported evidence using the domain contract. Server-owned scheduling/rating rules stay with their existing owners. |
+| Domain                        | Rule                                                                                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reading/page position         | Preserve existing revision/basis checks and intentional-navigation semantics. “Furthest position wins” and device-clock wins are forbidden. |
+| Listening position/completion | Delegate existing owner; preserve audio identity and intentional replay/completion rules.                                                   |
+| Notes                         | Conditional version update; preserve conflicting text rather than silently discard it.                                                      |
+| Vocabulary/favorites          | Typed set/add/remove operations with domain ordering; distinguish an intentional removal from missing state.                                |
+| Study-time events             | Stable event/session identities and additive deduplication; derive time from actual activity records, not bookmark movement.                |
+| Review                        | Record supported evidence using the domain contract. Server-owned scheduling/rating rules stay with their existing owners.                  |
 
 Do not queue arbitrary POST/PUT requests. Cloud generation, purchases, destructive processing, and operations without defined replay semantics remain online-only until deliberately designed.
 
@@ -680,29 +682,29 @@ If required local persistence fails, use existing failure feedback and retain an
 
 This is the required starting inventory, not a claim that every listed current route was exhaustively audited. Phase 0 must enumerate actual Mobile/Web/Desktop routes, data hooks, endpoint wrappers, mutations, and asset owners, then reconcile this matrix. Repository ownership guidance covers the major domains below. [^R21]
 
-| Domain | Local target | Preparation and updates | Explicit limits |
-| --- | --- | --- | --- |
-| Home/Continue | Local projections from saved catalog and progress/open targets | Recompute from typed domain changes; enrich from remote sync | Never present a preview as live progress authority |
-| Library/collections | Saved metadata, details, local search/filter/pagination | Progressive catalog sync, collection membership, thumbnails | Server index rebuild/AI organization stays online unless a local owner already supports it |
-| EPUB/plain-text Reading | Saved units, TOC/navigation, resume, supported notes/lookup | Current/recent/neighbor units and assets by revision | Missing units cannot be invented; parser migrations remain revision-aware |
-| Sentence Study | Saved content and eligible exercises/results | Prepare active/recent study material | Do not bypass current live gates without implementing local state/evidence semantics |
-| Podcast subscriptions/feed/details | Saved feeds and episode detail records | Subscriptions plus recent/fetched catalog data | Audio availability is separate from metadata |
-| Podcast playback/intensive listening | Retained audio, matching transcript, progress and supported evidence | Reuse download/player owners; prepare eligible transcript data | Streaming/new transcription/Live CC requires the appropriate available engine or network |
-| Audiobooks | Saved book/chapter metadata, retained audio, transcript and resume | Existing Local-Only/download/mirror owners; metadata and recent transcript preparation | Do not create a second audio downloader |
-| PDF/comics/visual reading | Saved manifest and available pages, bookmarks, saved OCR | Nearby essential assets, revision-bound OCR results | Cloud OCR/new image processing stays online; original files stay with their owners |
-| Dictionaries/contextual lookup | Installed dictionaries and eligible saved lookup results | Versioned dictionary/result dependencies | Do not auto-import arbitrary proprietary datasets or require a full dictionary-engine rewrite here |
-| Vocabulary/wordbooks/mastery | Saved lists, supported edits and local highlighting inputs | Small-record synchronization and typed changes | Preserve distinctions between local edits and authoritative review scheduling |
-| Notes/annotations/bookmarks | Read/edit supported local records | Local-first writes and conditional sync | Conflict safety; no TTL eviction of user notes |
-| Review/learning plans | Saved material, approved local evidence/session behavior | Prepare content needed for eligible upcoming/active sessions | Cached due queues are not fresh server scheduling authority |
-| Statistics/calendar/rankings | Local supported windows and new offline activity | Canonical aggregates plus correctly reconciled local events | Missing history is unknown, not zero |
-| Voice/scenario/conversation practice | Saved history/material and local drafts where appropriate | Eligible completed results and installed local engines | New cloud conversation, scoring, synthesis, or recognition remains capability-dependent |
-| YouTube/video | Saved metadata, permitted transcript/study material and progress | Small-data preparation through existing owners | No automatic third-party video downloader or rights bypass |
-| AI explanations/images/TTS/OCR results | Approved completed results tied to inputs/revisions | Retain reusable results; synchronize publication metadata | Preparation must not initiate paid/provider work |
-| Settings/profile/preferences | Saved preferences needed to render/use the app | Domain-owned local edits and sync | Secrets stay in credential stores; stale roles/entitlements do not authorize privileged work |
-| Imports/uploads/source processing | Existing local originals and supported local import state | Resume appropriate existing journals; sync resulting metadata | Server upload/processing is online; never evict the user's only original |
-| Downloads/playlists/favorites | Existing retained media and eligible saved lists | Delegate transfer owners; local-first list mutations when designed | Failed downloads do not become “available”; no replacement of existing retention semantics |
-| Search/discovery | Local search plus temporary online discovery | Temporary query caching; ingest selected safe entities into repositories | Global search coverage cannot be claimed offline |
-| Auth/billing/admin/provider configuration | Existing local profile where authorized | Auth-owned retained binding; online verification when required | No offline purchase, admin authority, provider secret cache, or fabricated authentication |
+| Domain                                    | Local target                                                         | Preparation and updates                                                                | Explicit limits                                                                                    |
+| ----------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Home/Continue                             | Local projections from saved catalog and progress/open targets       | Recompute from typed domain changes; enrich from remote sync                           | Never present a preview as live progress authority                                                 |
+| Library/collections                       | Saved metadata, details, local search/filter/pagination              | Progressive catalog sync, collection membership, thumbnails                            | Server index rebuild/AI organization stays online unless a local owner already supports it         |
+| EPUB/plain-text Reading                   | Saved units, TOC/navigation, resume, supported notes/lookup          | Current/recent/neighbor units and assets by revision                                   | Missing units cannot be invented; parser migrations remain revision-aware                          |
+| Sentence Study                            | Saved content and eligible exercises/results                         | Prepare active/recent study material                                                   | Do not bypass current live gates without implementing local state/evidence semantics               |
+| Podcast subscriptions/feed/details        | Saved feeds and episode detail records                               | Subscriptions plus recent/fetched catalog data                                         | Audio availability is separate from metadata                                                       |
+| Podcast playback/intensive listening      | Retained audio, matching transcript, progress and supported evidence | Reuse download/player owners; prepare eligible transcript data                         | Streaming/new transcription/Live CC requires the appropriate available engine or network           |
+| Audiobooks                                | Saved book/chapter metadata, retained audio, transcript and resume   | Existing Local-Only/download/mirror owners; metadata and recent transcript preparation | Do not create a second audio downloader                                                            |
+| PDF/comics/visual reading                 | Saved manifest and available pages, bookmarks, saved OCR             | Nearby essential assets, revision-bound OCR results                                    | Cloud OCR/new image processing stays online; original files stay with their owners                 |
+| Dictionaries/contextual lookup            | Installed dictionaries and eligible saved lookup results             | Versioned dictionary/result dependencies                                               | Do not auto-import arbitrary proprietary datasets or require a full dictionary-engine rewrite here |
+| Vocabulary/wordbooks/mastery              | Saved lists, supported edits and local highlighting inputs           | Small-record synchronization and typed changes                                         | Preserve distinctions between local edits and authoritative review scheduling                      |
+| Notes/annotations/bookmarks               | Read/edit supported local records                                    | Local-first writes and conditional sync                                                | Conflict safety; no TTL eviction of user notes                                                     |
+| Review/learning plans                     | Saved material, approved local evidence/session behavior             | Prepare content needed for eligible upcoming/active sessions                           | Cached due queues are not fresh server scheduling authority                                        |
+| Statistics/calendar/rankings              | Local supported windows and new offline activity                     | Canonical aggregates plus correctly reconciled local events                            | Missing history is unknown, not zero                                                               |
+| Voice/scenario/conversation practice      | Saved history/material and local drafts where appropriate            | Eligible completed results and installed local engines                                 | New cloud conversation, scoring, synthesis, or recognition remains capability-dependent            |
+| YouTube/video                             | Saved metadata, permitted transcript/study material and progress     | Small-data preparation through existing owners                                         | No automatic third-party video downloader or rights bypass                                         |
+| AI explanations/images/TTS/OCR results    | Approved completed results tied to inputs/revisions                  | Retain reusable results; synchronize publication metadata                              | Preparation must not initiate paid/provider work                                                   |
+| Settings/profile/preferences              | Saved preferences needed to render/use the app                       | Domain-owned local edits and sync                                                      | Secrets stay in credential stores; stale roles/entitlements do not authorize privileged work       |
+| Imports/uploads/source processing         | Existing local originals and supported local import state            | Resume appropriate existing journals; sync resulting metadata                          | Server upload/processing is online; never evict the user's only original                           |
+| Downloads/playlists/favorites             | Existing retained media and eligible saved lists                     | Delegate transfer owners; local-first list mutations when designed                     | Failed downloads do not become “available”; no replacement of existing retention semantics         |
+| Search/discovery                          | Local search plus temporary online discovery                         | Temporary query caching; ingest selected safe entities into repositories               | Global search coverage cannot be claimed offline                                                   |
+| Auth/billing/admin/provider configuration | Existing local profile where authorized                              | Auth-owned retained binding; online verification when required                         | No offline purchase, admin authority, provider secret cache, or fabricated authentication          |
 
 A domain with a missing local mutation protocol is **partially supported**, not automatically exempt. Record its remaining work and acceptance test. Whole-product completion requires closing eligible gaps or documenting a genuine capability/security reason.
 
@@ -786,9 +788,9 @@ A native binding change requires a compatible rebuilt shell; do not claim a JS-o
 
 Support both existing modes explicitly:
 
-| Mode | Required behavior |
-| --- | --- |
-| Remote account | Local records/assets remain usable without the server and without starting Python merely to read an Electron-owned cache. |
+| Mode               | Required behavior                                                                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Remote account     | Local records/assets remain usable without the server and without starting Python merely to read an Electron-owned cache.                                    |
 | Local-Only profile | Delegate business operations to existing sidecar/local-file owners; no internet gate for local work; stable profile identity survives loopback port changes. |
 
 Electron main remains responsible for native client-data storage and file access. Add only validated, bounded, typed IPC operations needed by shared repository adapters. Preserve origin/frame checks and opaque file protocols. Never expose arbitrary SQL, paths, or filesystem roots to the renderer.
@@ -956,23 +958,23 @@ Each module needs the same complete journey tests and an explicit decision for u
 
 ### 17.1 Concrete existing touchpoints
 
-| Existing area | Planned action |
-| --- | --- |
-| `packages/shared/src/clientCache/types.ts`, `policies.ts` | Introduce/consume policy distinctions; retain compatibility only during migration. |
-| `clientReadCache.ts`, storage/eviction implementations | Separate refresh from destructive removal for migrated persistent content; preserve generation and commit ownership. |
-| `hooks/useClientReadQuery.ts`, `useClientReadInfiniteQuery.ts` | Availability versus refresh failure; keep local restoration independent of connectivity. |
-| `clientCache/media/*`, `hooks/useMediaReadModel.ts` | Revision identities, permitted persistence, non-destructive transport failures, warm/disk lifetime separation. |
-| `clientCache/chapterDelivery.ts`, `conditionalJson.ts` | Retainable content protocol; keep ephemeral capabilities and verified revision binding. |
-| `packages/api/src/auth.ts`, `cachedSession.ts` and platform auth integration | Auth-owned retained local access distinct from online token/session authority. |
-| `hooks/usePodcastFeedReadModel.ts`, `useSourceLibraryReadModel.ts` | Local indexed records, local pagination, shared ingestion and sync. |
-| `hooks/useReadingContentReadModel.ts`, Reading bookmark/progress owners | Preserve existing domain protocol; finish platform parity and local entry dependencies. |
-| `hooks/usePerformanceStats.ts`, statistics resource/backend contracts | Canonical local aggregates and precise local-event reconciliation. |
-| `clientCache/mutationInvalidation.ts` | Incremental replacement with feature-owned typed changes. |
-| `apps/mobile/src/lib/mobileClientCache.ts`, current native storage/files/auth owners | Compose durable records and coordinator with existing OP-SQLite/business owners. |
-| `apps/web/src/lib/webClientCache.ts`, Desktop client-storage bridge, browser adapters | Common feature behavior, correct platform adapters, no accidental Desktop browser fallback. |
-| `apps/desktop/src/shared/ipc.ts` and corresponding main/preload implementation | Extend validated typed storage operations where necessary; keep renderer access constrained. |
-| Backend content/delivery/domain owners | Add retainability, revision/deletion metadata, aggregate receipts, or idempotency only where missing. |
-| Existing playbooks and test scripts | Update intentionally changed rules; retain existing safety/release gates. |
+| Existing area                                                                         | Planned action                                                                                                       |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `packages/shared/src/clientCache/types.ts`, `policies.ts`                             | Introduce/consume policy distinctions; retain compatibility only during migration.                                   |
+| `clientReadCache.ts`, storage/eviction implementations                                | Separate refresh from destructive removal for migrated persistent content; preserve generation and commit ownership. |
+| `hooks/useClientReadQuery.ts`, `useClientReadInfiniteQuery.ts`                        | Availability versus refresh failure; keep local restoration independent of connectivity.                             |
+| `clientCache/media/*`, `hooks/useMediaReadModel.ts`                                   | Revision identities, permitted persistence, non-destructive transport failures, warm/disk lifetime separation.       |
+| `clientCache/chapterDelivery.ts`, `conditionalJson.ts`                                | Retainable content protocol; keep ephemeral capabilities and verified revision binding.                              |
+| `packages/api/src/auth.ts`, `cachedSession.ts` and platform auth integration          | Auth-owned retained local access distinct from online token/session authority.                                       |
+| `hooks/usePodcastFeedReadModel.ts`, `useSourceLibraryReadModel.ts`                    | Local indexed records, local pagination, shared ingestion and sync.                                                  |
+| `hooks/useReadingContentReadModel.ts`, Reading bookmark/progress owners               | Preserve existing domain protocol; finish platform parity and local entry dependencies.                              |
+| `hooks/usePerformanceStats.ts`, statistics resource/backend contracts                 | Canonical local aggregates and precise local-event reconciliation.                                                   |
+| `clientCache/mutationInvalidation.ts`                                                 | Incremental replacement with feature-owned typed changes.                                                            |
+| `apps/mobile/src/lib/mobileClientCache.ts`, current native storage/files/auth owners  | Compose durable records and coordinator with existing OP-SQLite/business owners.                                     |
+| `apps/web/src/lib/webClientCache.ts`, Desktop client-storage bridge, browser adapters | Common feature behavior, correct platform adapters, no accidental Desktop browser fallback.                          |
+| `apps/desktop/src/shared/ipc.ts` and corresponding main/preload implementation        | Extend validated typed storage operations where necessary; keep renderer access constrained.                         |
+| Backend content/delivery/domain owners                                                | Add retainability, revision/deletion metadata, aggregate receipts, or idempotency only where missing.                |
+| Existing playbooks and test scripts                                                   | Update intentionally changed rules; retain existing safety/release gates.                                            |
 
 Some backend/main-process implementation files must be selected during the inventory from the current ownership map; this document does not invent filenames or claim those exact routes were audited.
 
@@ -982,32 +984,32 @@ Some backend/main-process implementation files must be selected during the inven
 
 Use deterministic unit/integration tests against the shared external interface and real adapter integration tests. Both native adapters must satisfy the same semantic contract. Browser tests cover its supported subset explicitly.
 
-| ID | Scenario | Required assertion |
-| --- | --- | --- |
-| C01 | Resource registered without effective policy/projection/identity | Registration or CI fails. |
-| C02 | Local hit with all remote requests blocked | Returns local data; no network prerequisite or retry spinner blocks it. |
-| C03 | Refresh fails after a usable local read | Data remains; refresh status changes without deleting durable rows. |
-| C04 | Versioned asset aged beyond old display/retention thresholds | Same verified revision remains eligible under retained local admission; no timestamp renewal trick. |
-| C05 | Metadata refresh reports unchanged revision | No asset download; local file identity remains stable. |
-| C06 | Metadata reports new revision; candidate download fails | Previous allowed content remains; desired and available revisions stay distinct. |
-| C07 | Candidate bytes have wrong digest/type/identity | Candidate rejected; no unverified fallback or relabeling. |
-| C08 | Body is no-store despite an allow-persistence marker | No durable/warm/native caching; conflicting contract is diagnosed. |
-| C09 | Cold restart after verified commit | Same scoped records/assets restore without prior JS/Query memory. |
-| C10 | Account A→B→A while reads/writes are delayed | Old epochs cannot publish, delete, or overwrite the re-admitted account's data. |
-| C11 | Explicit logout/removal/authoritative withdrawal | Local admission and affected owners retire correctly; pending data obeys its preservation/quarantine policy. |
-| C12 | Expired remote token and long offline native use | Approved retained content/local operations still work; cloud calls remain unauthorized/deferred. |
-| C13 | More than three pages committed | Local pagination reaches every matching stored row despite remote errors. |
-| C14 | Partial page missing or concurrent remote insert | No false deletion, duplicates, or falsely complete coverage. |
-| C15 | Local command delivered twice / ACK lost | One server effect; exact receipt clears only that operation. |
-| C16 | New local edit while older ACK arrives | Newer pending state survives. |
-| C17 | Process ends during file publication/checkpoint commit | No ready reference to incomplete bytes; checkpoint does not skip uncommitted records. |
-| C18 | Disk full, unavailable driver, denied browser storage | No false save/preparation success; existing durable data remains protected. |
-| C19 | Deadline expires before native operation completes | Actual completion stays owned; no overlapping unsafe teardown or fabricated rollback. |
-| C20 | Budget eviction with active readers/pending writes | Evict only allowed reusable data; active leases/originals/pending writes survive. |
-| C21 | Display locale changes without content-language change | No unnecessary asset/catalog identity churn; presentation updates. |
-| C22 | Desktop sidecar port changes / internet off | Local profile data retains identity; local work is not suppressed by remote connectivity. |
-| C23 | Normal cache clear/repair | Durable business records and unsynchronized commands are not dropped by disposable repair. |
-| C24 | Foreground/reconnect storms | Coalesced bounded work; no per-feature multiplication of request limits. |
+| ID  | Scenario                                                         | Required assertion                                                                                           |
+| --- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| C01 | Resource registered without effective policy/projection/identity | Registration or CI fails.                                                                                    |
+| C02 | Local hit with all remote requests blocked                       | Returns local data; no network prerequisite or retry spinner blocks it.                                      |
+| C03 | Refresh fails after a usable local read                          | Data remains; refresh status changes without deleting durable rows.                                          |
+| C04 | Versioned asset aged beyond old display/retention thresholds     | Same verified revision remains eligible under retained local admission; no timestamp renewal trick.          |
+| C05 | Metadata refresh reports unchanged revision                      | No asset download; local file identity remains stable.                                                       |
+| C06 | Metadata reports new revision; candidate download fails          | Previous allowed content remains; desired and available revisions stay distinct.                             |
+| C07 | Candidate bytes have wrong digest/type/identity                  | Candidate rejected; no unverified fallback or relabeling.                                                    |
+| C08 | Body is no-store despite an allow-persistence marker             | No durable/warm/native caching; conflicting contract is diagnosed.                                           |
+| C09 | Cold restart after verified commit                               | Same scoped records/assets restore without prior JS/Query memory.                                            |
+| C10 | Account A→B→A while reads/writes are delayed                     | Old epochs cannot publish, delete, or overwrite the re-admitted account's data.                              |
+| C11 | Explicit logout/removal/authoritative withdrawal                 | Local admission and affected owners retire correctly; pending data obeys its preservation/quarantine policy. |
+| C12 | Expired remote token and long offline native use                 | Approved retained content/local operations still work; cloud calls remain unauthorized/deferred.             |
+| C13 | More than three pages committed                                  | Local pagination reaches every matching stored row despite remote errors.                                    |
+| C14 | Partial page missing or concurrent remote insert                 | No false deletion, duplicates, or falsely complete coverage.                                                 |
+| C15 | Local command delivered twice / ACK lost                         | One server effect; exact receipt clears only that operation.                                                 |
+| C16 | New local edit while older ACK arrives                           | Newer pending state survives.                                                                                |
+| C17 | Process ends during file publication/checkpoint commit           | No ready reference to incomplete bytes; checkpoint does not skip uncommitted records.                        |
+| C18 | Disk full, unavailable driver, denied browser storage            | No false save/preparation success; existing durable data remains protected.                                  |
+| C19 | Deadline expires before native operation completes               | Actual completion stays owned; no overlapping unsafe teardown or fabricated rollback.                        |
+| C20 | Budget eviction with active readers/pending writes               | Evict only allowed reusable data; active leases/originals/pending writes survive.                            |
+| C21 | Display locale changes without content-language change           | No unnecessary asset/catalog identity churn; presentation updates.                                           |
+| C22 | Desktop sidecar port changes / internet off                      | Local profile data retains identity; local work is not suppressed by remote connectivity.                    |
+| C23 | Normal cache clear/repair                                        | Durable business records and unsynchronized commands are not dropped by disposable repair.                   |
+| C24 | Foreground/reconnect storms                                      | Coalesced bounded work; no per-feature multiplication of request limits.                                     |
 
 ### 18.2 Required feature journeys
 
@@ -1034,13 +1036,13 @@ Simulated clocks are appropriate for deterministic expiry/auth tests, but do not
 
 ### 18.4 Build matrix
 
-| Build/runtime | Minimum qualification |
-| --- | --- |
-| Non-debuggable Mobile build | Native SQLite/private files, real navigation, process restart without debugger/Metro dependence |
-| Packaged Desktop Remote mode | Packaged shell/assets, Electron main storage, remote backend blocked |
-| Packaged Desktop Local-Only mode | Stable profile, local backend/file operation with internet disabled, sidecar lifecycle |
-| Browser | Existing application/session with network interruption, IndexedDB semantics, storage failure, no new shell-startup claim |
-| Shared/adapter tests | Deterministic identity, revision, transaction, failure, and synchronization cases |
+| Build/runtime                    | Minimum qualification                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Non-debuggable Mobile build      | Native SQLite/private files, real navigation, process restart without debugger/Metro dependence                          |
+| Packaged Desktop Remote mode     | Packaged shell/assets, Electron main storage, remote backend blocked                                                     |
+| Packaged Desktop Local-Only mode | Stable profile, local backend/file operation with internet disabled, sidecar lifecycle                                   |
+| Browser                          | Existing application/session with network interruption, IndexedDB semantics, storage failure, no new shell-startup claim |
+| Shared/adapter tests             | Deterministic identity, revision, transaction, failure, and synchronization cases                                        |
 
 The existing first-paint/cache playbook documents important fixture limitations and qualification procedures. Extend those tests rather than interpreting externally served Desktop assets or a retained-memory screen as proof of packaged offline startup. [^R04]
 
