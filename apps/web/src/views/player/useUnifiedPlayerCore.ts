@@ -33,7 +33,11 @@ import {
 } from "../../utils/audiobookDownloads";
 import type { AudioDownloadRecord } from "@lumoralingo/shared";
 
-import { rememberActiveAudio } from "@lumoralingo/shared/local-data";
+import {
+  rememberActiveAudio,
+  retryActiveAudioPreparation,
+} from "@lumoralingo/shared/local-data";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 const INVALID_LINK = new Error("incomplete_content_link");
 
@@ -293,20 +297,44 @@ export function useUnifiedPlayerCore(options: {
             ? offlineChapterRecord
             : null;
         const matchingLocalUrl = matchingOffline ? localAudioUrl : null;
-        const sourceRevision = matchingOffline?.sourceRevision ?? chapter.media_revision;
+        const sourceRevision =
+          matchingOffline?.sourceRevision ?? chapter.media_revision;
         let audioUrl = matchingLocalUrl ?? "";
         // Saved text does not wait for a new streaming credential. Media access
         // can enrich this same content identity independently when reachable.
-        if (!matchingLocalUrl) void audiobookApi.getTrackMediaAccess(contentId, chapter.track_id, { signal: controller.signal })
-          .then((media) => {
-            if (controller.signal.aborted || cache.getScope() !== scope || media.source_revision !== sourceRevision) return;
-            audioUrl = resolveBackendResourceUrl(media.audio_url, { accessTokenFallback: "never" });
-            setRssState(previous => previous?.identity === identity && previous.bundle
-              ? { ...previous, bundle: { ...previous.bundle, audio_url: audioUrl } } : previous);
-          }).catch((error) => {
-            if (controller.signal.aborted || cache.getScope() !== scope) return;
-            setRssState(previous => previous?.identity === identity ? { ...previous, error } : previous);
-          });
+        if (!matchingLocalUrl)
+          void audiobookApi
+            .getTrackMediaAccess(contentId, chapter.track_id, {
+              signal: controller.signal,
+            })
+            .then((media) => {
+              if (
+                controller.signal.aborted ||
+                cache.getScope() !== scope ||
+                media.source_revision !== sourceRevision
+              )
+                return;
+              audioUrl = resolveBackendResourceUrl(media.audio_url, {
+                accessTokenFallback: "never",
+              });
+              setRssState((previous) =>
+                previous?.identity === identity && previous.bundle
+                  ? {
+                      ...previous,
+                      bundle: { ...previous.bundle, audio_url: audioUrl },
+                    }
+                  : previous,
+              );
+            })
+            .catch((error) => {
+              if (controller.signal.aborted || cache.getScope() !== scope)
+                return;
+              setRssState((previous) =>
+                previous?.identity === identity
+                  ? { ...previous, error }
+                  : previous,
+              );
+            });
         const buildBundle = (
           transcript: Awaited<
             ReturnType<typeof audiobookApi.getTrackTranscript>
@@ -339,8 +367,7 @@ export function useUnifiedPlayerCore(options: {
             author: book.author ?? undefined,
             track_id: chapter.track_id,
             track_index: chapter.track_index,
-            media_revision:
-              matchingOffline?.mediaRevision ?? sourceRevision,
+            media_revision: matchingOffline?.mediaRevision ?? sourceRevision,
             subtitle_revision: transcript.transcript_revision ?? "missing",
             transcript_status: transcript.status,
             track_count: book.chapters.length,
@@ -436,9 +463,38 @@ export function useUnifiedPlayerCore(options: {
   );
   const hasCore = Boolean(coreBundle);
   useEffect(() => {
-    if (!scope || !validLink || !contentId || !hasCore || (sourceType !== "podcast" && sourceType !== "audiobook")) return;
-    void rememberActiveAudio(cache, { sourceType, contentId, trackIndex: audiobookTrackIndex, locale }).catch(() => undefined);
-  }, [cache, scope, identity, validLink, contentId, sourceType, audiobookTrackIndex, hasCore, locale]);
+    if (
+      !scope ||
+      !validLink ||
+      !contentId ||
+      !hasCore ||
+      (sourceType !== "podcast" && sourceType !== "audiobook")
+    )
+      return;
+    void rememberActiveAudio(cache, {
+      sourceType,
+      contentId,
+      trackIndex: audiobookTrackIndex,
+      locale,
+    }).catch((error) => {
+      if (cache.getAdmission() === admission)
+        reportWebActionFailure(error, {
+          operation: "unified_player.preparation.remember",
+          severity: "warning",
+        });
+    });
+  }, [
+    admission,
+    cache,
+    scope,
+    identity,
+    validLink,
+    contentId,
+    sourceType,
+    audiobookTrackIndex,
+    hasCore,
+    locale,
+  ]);
   const coreMediaRevision =
     coreBundle?.metadata?.source_revision ??
     coreBundle?.metadata?.media_revision;
@@ -507,11 +563,9 @@ export function useUnifiedPlayerCore(options: {
   const liveAudioUrl = currentLiveMedia?.audioUrl;
   const bundle = useMemo<ContentBundle | undefined>(
     () =>
-      needsLiveAudiobookMedia && liveAudioUrl
-        ? { ...(coreBundle as ContentBundle), audio_url: liveAudioUrl }
-        : needsLiveAudiobookMedia
-          ? undefined
-          : coreBundle,
+      needsLiveAudiobookMedia && coreBundle
+        ? { ...coreBundle, audio_url: liveAudioUrl ?? "" }
+        : coreBundle,
     [coreBundle, liveAudioUrl, needsLiveAudiobookMedia],
   );
   const { refresh: refreshRemote } = remote.actions;
@@ -522,7 +576,7 @@ export function useUnifiedPlayerCore(options: {
     }
     if (currentLocal?.bundle || currentLocal?.error)
       setLocalReload((value) => value + 1);
-    else return refreshRemote();
+    else return refreshRemote({ cancelRefetch: false });
   }, [currentLocal?.bundle, currentLocal?.error, refreshRemote, rssAudiobook]);
   const transcribeAudiobook = useCallback(async () => {
     if (sourceType !== "audiobook" || !contentId || !bundle) return;
@@ -547,8 +601,8 @@ export function useUnifiedPlayerCore(options: {
     request: authFetch,
     bookId: contentId,
     track: audiobookTrackIndex,
-    currentRevision: bundle
-      ? String(bundle.metadata?.subtitle_revision ?? "unknown")
+    currentRevision: coreBundle
+      ? String(coreBundle.metadata?.subtitle_revision ?? "unknown")
       : undefined,
     refreshCore,
     isCoreRefreshing: remoteEnabled && remote.data.isRefreshing,
@@ -656,7 +710,7 @@ export function useUnifiedPlayerCore(options: {
             : previous,
         );
       } else {
-        const outcome = await refreshRemote();
+        const outcome = await refreshRemote({ cancelRefetch: false });
         if (!operation.isCurrent()) return;
         if (
           outcome.error ||
@@ -689,10 +743,19 @@ export function useUnifiedPlayerCore(options: {
   });
   const { retry: retryPodcastStatus } = podcastUpdates.actions;
   const refresh = useCallback(() => {
+    if (cache.getAdmission() !== admission) return;
+    retryActiveAudioPreparation(cache);
     if (sourceType === "audiobook") void retrySubtitleStatus();
     if (sourceType === "podcast") void retryPodcastStatus();
     return refreshCore();
-  }, [refreshCore, retrySubtitleStatus, retryPodcastStatus, sourceType]);
+  }, [
+    admission,
+    cache,
+    refreshCore,
+    retrySubtitleStatus,
+    retryPodcastStatus,
+    sourceType,
+  ]);
   return {
     identity,
     scope,

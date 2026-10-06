@@ -9,7 +9,46 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { notifyContentUploadBatchCompleted } from "@lumoralingo/api";
+import {
+  notifyContentUploadBatchCompleted,
+  publishApiMutation,
+} from "@lumoralingo/api";
+import {
+  createWebLocalFixture,
+  businessJson,
+  type WebLocalFixture,
+} from "../test/localDataFixture";
+import {
+  snapshotLocalResource,
+  registerNavigationPreparation,
+} from "@lumoralingo/shared/local-data";
+let business: WebLocalFixture;
+let cacheStorage: ReturnType<typeof createMemoryCacheStorage>;
+let removePreparation: (() => void) | undefined;
+async function reopenBusiness() {
+  removePreparation?.();
+  cacheFixture.queries.dispose();
+  cacheFixture.cache.dispose();
+  cacheFixture.cache = new ClientReadCache(cacheStorage);
+  cacheFixture.cache.setScope(
+    createCacheScope("https://dashboard.test", "account-a"),
+  );
+  await business.reopen(cacheFixture.cache, true);
+  cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
+  removePreparation = registerNavigationPreparation(
+    business.runtime,
+    authFetch,
+    {
+      getItem: async (key) => localStorage.getItem(key),
+      setItem: async (key, value) => {
+        localStorage.setItem(key, value);
+      },
+      removeItem: async (key) => {
+        localStorage.removeItem(key);
+      },
+    },
+  );
+}
 
 import NavDashboard from "./NavDashboard";
 vi.mock(
@@ -22,6 +61,7 @@ import {
   projectNavigationSummary,
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
   navigationContinueResource,
   navigationSummaryResource,
   type NavigationSummary,
@@ -43,7 +83,10 @@ vi.mock("../lib/webClientCache", () => ({
   getWebClientCache: () => cacheFixture.cache,
   getWebClientReadQueryClient: () => cacheFixture.queries.client,
 }));
-vi.mock("../api/auth", () => ({ authFetch: cacheFixture.request }));
+vi.mock("../api/auth", async (original) => ({
+  ...(await original<typeof import("../api/auth")>()),
+  authFetch: cacheFixture.request,
+}));
 vi.mock("../utils/desktopBridge", () => ({ isDesktopRuntime: () => false }));
 vi.mock("./audiobook/useStartAudiobookListening", () => ({
   useStartAudiobookListening: () => ({
@@ -55,29 +98,41 @@ vi.mock("./audiobook/useStartAudiobookListening", () => ({
 async function warmSummary(age: number) {
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() - age);
   try {
-    await cacheFixture.cache.read(
-      navigationSummaryResource(authFetch, {
-        locale: "en-US",
-        previewLimit: 12,
-      }),
+    await business.runtime.synchronize(
+      snapshotLocalResource(
+        "navigation",
+        navigationSummaryResource(authFetch, {
+          locale: "en-US",
+          previewLimit: 12,
+        }),
+      ),
+      true,
     );
   } finally {
     clock.mockRestore();
   }
+  await reopenBusiness();
 }
 async function warmContinue(age: number) {
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() - age);
   try {
-    await cacheFixture.cache.read(
-      navigationContinueResource(authFetch, { locale: "en-US" }),
+    await business.runtime.synchronize(
+      snapshotLocalResource(
+        "navigation",
+        navigationContinueResource(authFetch, { locale: "en-US" }),
+      ),
+      true,
     );
   } finally {
     clock.mockRestore();
   }
+  await reopenBusiness();
 }
 
 afterEach(() => {
   cleanup();
+  removePreparation?.();
+  business.dispose();
   cacheFixture.queries.dispose();
   cacheFixture.cache.dispose();
 });
@@ -208,11 +263,28 @@ vi.mock("./navDashboard/podcastRoutePreload", () => ({
 }));
 
 describe("NavDashboard behavior", () => {
-  beforeEach(() => {
-    cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage(), {
+  beforeEach(async () => {
+    cacheStorage = createMemoryCacheStorage();
+    cacheFixture.cache = new ClientReadCache(cacheStorage, {
       now: () => Date.now(),
     });
-    cacheFixture.cache.setScope("dashboard-upload-test");
+    cacheFixture.cache.setScope(
+      createCacheScope("https://dashboard.test", "account-a"),
+    );
+    business = await createWebLocalFixture(cacheFixture.cache);
+    removePreparation = registerNavigationPreparation(
+      business.runtime,
+      authFetch,
+      {
+        getItem: async (key) => localStorage.getItem(key),
+        setItem: async (key, value) => {
+          localStorage.setItem(key, value);
+        },
+        removeItem: async (key) => {
+          localStorage.removeItem(key);
+        },
+      },
+    );
     cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
     cacheFixture.request.mockImplementation(async (path: string) => {
       const url = new URL(path, "https://fixture.test");
@@ -221,7 +293,7 @@ describe("NavDashboard behavior", () => {
         : await navMocks.getSourceSummary({
             previewLimit: Number(url.searchParams.get("preview_limit")),
           });
-      return Response.json(value);
+      return businessJson(value);
     });
     navMocks.navigate.mockReset();
     navMocks.subscribeToPodcast.mockReset();
@@ -295,7 +367,9 @@ describe("NavDashboard behavior", () => {
     );
 
     act(() => {
-      notifyContentUploadBatchCompleted("dashboard-upload-test");
+      notifyContentUploadBatchCompleted(
+        createCacheScope("https://dashboard.test", "account-a"),
+      );
     });
 
     expect((await screen.findAllByText("Book One")).length).toBeGreaterThan(0);
@@ -349,7 +423,11 @@ describe("NavDashboard behavior", () => {
     });
     await screen.findByText("Pick up where you left off.");
     await act(async () => {
-      await cacheFixture.cache.refresh(["user-state-preview", "statistics"]);
+      publishApiMutation(
+        cacheFixture.cache.getScope(),
+        "PUT",
+        "/api/content/progress",
+      );
     });
 
     await waitFor(() => {
@@ -725,6 +803,7 @@ describe("NavDashboard behavior", () => {
       screen.queryByRole("heading", { name: "Setup guide" }),
     ).not.toBeInTheDocument();
     view.unmount();
+    await reopenBusiness();
     navMocks.getSourceSummary.mockRejectedValue(
       new Error("private server details"),
     );
@@ -965,6 +1044,7 @@ describe("NavDashboard behavior", () => {
         await vi.advanceTimersByTimeAsync(0);
       });
       const title = screen.getAllByText("Clock book")[0];
+      business.runtime.setAvailable(false);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(16 * 60_000);
       });
@@ -981,6 +1061,7 @@ describe("NavDashboard behavior", () => {
         items: [{ ...item, title: "Updated clock book" }],
       });
       await act(async () => {
+        business.runtime.setAvailable(true);
         window.dispatchEvent(new Event("online"));
         await vi.advanceTimersByTimeAsync(0);
       });
@@ -991,6 +1072,15 @@ describe("NavDashboard behavior", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(31_000);
         window.dispatchEvent(new Event("online"));
+        await business.runtime
+          .synchronize(
+            snapshotLocalResource(
+              "navigation",
+              navigationContinueResource(authFetch, { locale: "en-US" }),
+            ),
+            true,
+          )
+          .catch(() => undefined);
         await vi.advanceTimersByTimeAsync(0);
       });
       expect(screen.queryAllByText("Updated clock book")).toHaveLength(0);

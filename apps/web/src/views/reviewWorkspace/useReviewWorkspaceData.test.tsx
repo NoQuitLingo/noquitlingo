@@ -29,19 +29,26 @@ vi.mock("../../lib/webClientCache", () => ({
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
 import { useReviewWorkspaceData } from "./useReviewWorkspaceData";
+import {
+  createWebLocalFixture,
+  type WebLocalFixture,
+} from "../../test/localDataFixture";
+let local: WebLocalFixture;
 let cache: ClientReadCache;
 let queries: ReturnType<typeof createClientReadQueryClient>;
 
 describe("useReviewWorkspaceData", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     Object.values(mocks).forEach((mock) => mock.mockReset());
     cache = new ClientReadCache(createMemoryCacheStorage());
-    cache.setScope("account-a");
+    cache.setScope(createCacheScope("https://hub.test", "a"));
     queries = createClientReadQueryClient(cache);
+    local = await createWebLocalFixture(cache);
     mocks.getReviewQueue.mockResolvedValue({
       count: 0,
       items: [],
@@ -63,13 +70,14 @@ describe("useReviewWorkspaceData", () => {
 
   afterEach(() => {
     cleanup();
+    local.dispose();
     queries.dispose();
     cache.dispose();
     vi.restoreAllMocks();
   });
 
   it("uses desktop local sentence and reading queues in Local-Only mode", async () => {
-    cache.setScope("local-profile-a");
+    cache.setScope(createCacheScope("https://local.test", "local-profile-a"));
     mocks.getReviewQueue.mockResolvedValue({
       count: 1,
       items: [

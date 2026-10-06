@@ -179,14 +179,22 @@ describe("PdfJsPage", () => {
       />,
     );
 
-    expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
+    const canvas = await screen.findByLabelText("PDF page 1 canvas");
+    expect(canvas).toBeVisible();
+    expect(canvas).toHaveClass("select-none");
+    expect(
+      Reflect.get((canvas as HTMLCanvasElement).style, "WebkitTouchCallout"),
+    ).toBe("none");
     await waitFor(() => expect(renderMock).toHaveBeenCalled());
     expect(page.getViewport).toHaveBeenCalledWith({ scale: 1.25 });
 
     const textLayerText = await screen.findByText("opaque");
     const textLayer = textLayerText.closest(".textLayer");
     expect(textLayer).not.toBeNull();
-    expect(textLayer).toHaveClass("lumora-pdf-text-layer");
+    expect(textLayer).toHaveClass("lumora-pdf-text-layer", "select-text");
+    // A selectable PDF.js island must not share native paragraph selection with
+    // reader chrome or preceding pages (WebKit otherwise anchors outside it).
+    expect(textLayer?.parentElement).toHaveClass("select-none");
     expect(textLayer).not.toHaveClass("text-transparent");
 
     mockRangeRect({ left: 40, top: 50, width: 80, height: 14 });

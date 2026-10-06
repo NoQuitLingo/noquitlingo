@@ -13,15 +13,28 @@ import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-acti
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
 import {
   authService,
+  publishApiMutation,
   notifyContentUploadBatchCompleted,
   type LocalSourceLibrarySource,
   type SourceShelfItem,
 } from "@lumoralingo/api";
 
+import {
+  createWebLocalFixture,
+  type WebLocalFixture,
+} from "../test/localDataFixture";
+import {
+  libraryPageLocalResource,
+  synchronizeLibraryPage,
+  registerLibraryPreparation,
+} from "@lumoralingo/shared/local-data";
+let business: WebLocalFixture;
+let removePreparation: (() => void) | undefined;
 const activityProbe = createCurrentActivityTestProbe();
 
 import SourceLibraryPage, { LocalShelfDetail } from "./SourceLibraryView";
@@ -65,7 +78,15 @@ vi.mock("../lib/webClientCache", () => ({
   getWebClientCache: () => cacheFixture.cache,
   getWebClientReadQueryClient: () => cacheFixture.queries.client,
 }));
-vi.mock("../api/auth", () => ({ authFetch: cacheFixture.request }));
+vi.mock("../api/auth", async (original) => ({
+  ...(await original<typeof import("../api/auth")>()),
+  authFetch: cacheFixture.request,
+  apiPost: async (path: string, input: { mode: string }) => {
+    const item = path.match(/^\/api\/shelf\/items\/(\d+)\/open$/);
+    if (!item) throw new Error(`Unexpected source command: ${path}`);
+    return sourcesApiMocks.openItem(Number(item[1]), input.mode);
+  },
+}));
 vi.mock("../features/content-upload/ContentUploadExperience", () => ({
   useWebContentUploads: () => ({
     openFilePicker: contentUploadMocks.openFilePicker,
@@ -85,7 +106,17 @@ function installLibraryFixtureTransport() {
   type Library = { sources: LocalSourceLibrarySource[] };
   let metadata: Promise<Library> | null = null;
   let latest: Library | null = null;
-  const servedHeads = new Set<string>();
+  const savedPages = new Map<string, Library>();
+  const synchronize = business.runtime.synchronize.bind(business.runtime);
+  vi.spyOn(business.runtime, "synchronize").mockImplementation(
+    (resource, refresh) => {
+      if (resource.id === "library:directory" && refresh) {
+        metadata = null;
+        savedPages.clear();
+      }
+      return synchronize(resource, refresh);
+    },
+  );
   const normalize = (value: Library): Library => ({
     sources: value.sources.map((source, index) => ({
       ...source,
@@ -105,17 +136,9 @@ function installLibraryFixtureTransport() {
           sourcesApiMocks.getLocalSourceLibrary({ itemsLimit: 0 }),
         ).then((value: Library) => {
           latest = normalize(value);
-          servedHeads.clear();
+          savedPages.clear();
           return latest;
         });
-        const current = metadata;
-        void current
-          .finally(() =>
-            queueMicrotask(() => {
-              if (metadata === current) metadata = null;
-            }),
-          )
-          .catch(() => undefined);
       }
       return Response.json(await metadata);
     }
@@ -127,10 +150,8 @@ function installLibraryFixtureTransport() {
     if (
       offset === 0 &&
       source?.items.length &&
-      !servedHeads.has(headKey) &&
       (!collectionKey || !source.has_more_items)
     ) {
-      servedHeads.add(headKey);
       const collection = source.library_collections?.find(
         (entry) => entry.collection_key === collectionKey,
       );
@@ -160,6 +181,8 @@ function installLibraryFixtureTransport() {
         ],
       });
     }
+    const pageKey = `${headKey}:${offset}`;
+    if (savedPages.has(pageKey)) return Response.json(savedPages.get(pageKey));
     const result = normalize(
       await sourcesApiMocks.getLocalSourceLibrary({
         sourceId,
@@ -168,6 +191,7 @@ function installLibraryFixtureTransport() {
         itemsOffset: offset,
       }),
     );
+    savedPages.set(pageKey, result);
     return Response.json(result);
   });
 }
@@ -180,9 +204,19 @@ vi.mock("react-router-dom", async (importOriginal) => {
   };
 });
 
-vi.mock("../utils/sourceLibraryAdapter", () => ({
-  sourceLibraryAdapter: sourcesApiMocks,
-}));
+vi.mock("../utils/sourceLibraryAdapter", async (original) => {
+  const actual =
+    await original<typeof import("../utils/sourceLibraryAdapter")>();
+  return {
+    ...actual,
+    sourceLibraryAdapter: {
+      ...actual.sourceLibraryAdapter,
+      getLocalSourceLibrary: sourcesApiMocks.getLocalSourceLibrary,
+      getContentIndexStatus: sourcesApiMocks.getContentIndexStatus,
+      refreshContentIndex: sourcesApiMocks.refreshContentIndex,
+    },
+  };
+});
 
 vi.mock("../components/layout/AppTopNav", () => ({
   default: () => <nav aria-label="Primary navigation" />,
@@ -266,9 +300,17 @@ function LocationProbe() {
 }
 
 describe("SourceLibraryView", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage());
-    cacheFixture.cache.setScope("source-library-test");
+    cacheFixture.cache.setScope(
+      createCacheScope("https://library.test", "account-a"),
+    );
+    authService.setSessionScope(cacheFixture.cache.getScope());
+    business = await createWebLocalFixture(cacheFixture.cache);
+    removePreparation = registerLibraryPreparation(
+      business.runtime,
+      cacheFixture.request,
+    );
     cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
     cacheFixture.request.mockReset();
     installLibraryFixtureTransport();
@@ -291,10 +333,12 @@ describe("SourceLibraryView", () => {
       last_error: null,
       stats: {},
     });
-    sourcesApiMocks.openItem.mockResolvedValue({
-      path: "/reading",
+    sourcesApiMocks.openItem.mockImplementation(async (_id, mode) => ({
+      path: mode === "sentence_study" ? "/sentence-study" : "/reading",
       query: { book_id: "local-book" },
-    });
+      canonical_source_id: "local-book",
+      document_revision: "epub-v1",
+    }));
     sourcesApiMocks.refreshContentIndex.mockResolvedValue({
       schema_version: "1.0",
       scope: "reading",
@@ -314,6 +358,7 @@ describe("SourceLibraryView", () => {
             {
               item_db_id: 11,
               item_id: "local-book",
+              content_revision: "epub-v1",
               title: "Local Book",
               item_type: "book",
               mode_capabilities: {
@@ -366,6 +411,8 @@ describe("SourceLibraryView", () => {
   });
 
   afterEach(() => {
+    removePreparation?.();
+    business.dispose();
     cacheFixture.queries.dispose();
     cacheFixture.cache.dispose();
     vi.useRealTimers();
@@ -534,7 +581,18 @@ describe("SourceLibraryView", () => {
       sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
         sources: [{ ...fixture.sources[0], items: [] }],
       });
-      await cacheFixture.cache.invalidate(["navigation"]);
+      publishApiMutation(
+        cacheFixture.cache.getScope()!,
+        "DELETE",
+        "/api/content/library-entries/reading/english-book",
+      );
+      await waitFor(async () => {
+        const rows = await business.storage.query(
+          cacheFixture.cache.getScope()!,
+          { collection: "library-memberships", parent: "removed", limit: 10 },
+        );
+        expect(rows.records.some((row) => row.id === "removed:21")).toBe(true);
+      });
       return Response.json({
         kind: "reading",
         item_id: "english-book",
@@ -562,7 +620,7 @@ describe("SourceLibraryView", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue(fixture);
     await act(async () => {
-      await cacheFixture.cache.refresh(["navigation"]);
+      notifyContentUploadBatchCompleted(cacheFixture.cache.getScope()!);
     });
     expect(
       await screen.findByRole("button", { name: "Open English Book details" }),
@@ -749,13 +807,126 @@ describe("SourceLibraryView", () => {
     expect(sourcesApiMocks.openItem).toHaveBeenCalledWith(11, "sentence_study");
     await waitFor(() =>
       expect(routerMocks.navigate).toHaveBeenCalledWith(
-        "/reading?book_id=local-book",
+        "/sentence-study?book_id=local-book",
       ),
     );
 
     await user.click(backButton);
 
     expect(screen.getByRole("heading", { name: "Books" })).toBeVisible();
+  });
+
+  it.each([403, 404, 410])(
+    "does not present a confirmed HTTP %s denial as an empty Books library",
+    async (status) => {
+      const view = render(
+        <MemoryRouter>
+          <SourceLibraryView />
+        </MemoryRouter>,
+      );
+      await screen.findByRole("button", { name: "Open Local Book details" });
+      cacheFixture.request.mockImplementation(
+        async () => new Response(null, { status }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+      await screen.findByRole("button", { name: "Try again" });
+      expect(screen.queryByText("Local Book")).toBeNull();
+      expect(screen.queryByText("No books yet")).toBeNull();
+      expect(screen.queryByText(/Add an EPUB or PDF/)).toBeNull();
+      view.unmount();
+      removePreparation?.();
+      cacheFixture.queries.dispose();
+      cacheFixture.cache.dispose();
+      cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage());
+      cacheFixture.cache.setScope(
+        createCacheScope("https://library.test", "account-a"),
+      );
+      await business.reopen(cacheFixture.cache, true);
+      cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
+      render(
+        <MemoryRouter>
+          <SourceLibraryView />
+        </MemoryRouter>,
+      );
+      await screen.findByRole("button", { name: "Try again" });
+      expect(screen.queryByText("Local Book")).toBeNull();
+      expect(screen.queryByText("No books yet")).toBeNull();
+      expect(screen.queryByText(/Add an EPUB or PDF/)).toBeNull();
+      installLibraryFixtureTransport();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await screen.findByRole("button", { name: "Open Local Book details" });
+      expect(screen.queryByText("No books yet")).toBeNull();
+    },
+  );
+
+  it("reopens committed Books and trusted open targets with a new empty cache during an outage", async () => {
+    const user = userEvent.setup();
+    const view = render(
+      <MemoryRouter>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Open Local Book details" }),
+    );
+    await user.click(screen.getByRole("button", { name: /^Reading/i }));
+    await waitFor(() =>
+      expect(routerMocks.navigate).toHaveBeenCalledWith(
+        "/reading?book_id=local-book",
+      ),
+    );
+    const prepared = await business.storage.query(
+      cacheFixture.cache.getScope()!,
+      { collection: "open-targets", parent: "11", limit: 10 },
+    );
+    expect(prepared.records).toHaveLength(1);
+    expect(prepared.records[0].value).toMatchObject({
+      canonical_source_id: "local-book",
+      document_revision: "epub-v1",
+    });
+    view.unmount();
+    removePreparation?.();
+    cacheFixture.queries.dispose();
+    cacheFixture.cache.dispose();
+    cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage());
+    cacheFixture.cache.setScope(
+      createCacheScope("https://library.test", "account-a"),
+    );
+    await business.reopen(cacheFixture.cache, false);
+    cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
+    removePreparation = registerLibraryPreparation(
+      business.runtime,
+      cacheFixture.request,
+    );
+    cacheFixture.request.mockRejectedValue(new TypeError("offline"));
+    sourcesApiMocks.openItem
+      .mockClear()
+      .mockRejectedValue(new TypeError("offline"));
+    routerMocks.navigate.mockClear();
+    render(
+      <MemoryRouter>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Open Local Book details" }),
+    );
+    await user.click(screen.getByRole("button", { name: /^Reading/i }));
+    await waitFor(() =>
+      expect(routerMocks.navigate).toHaveBeenCalledWith(
+        "/reading?book_id=local-book",
+      ),
+    );
+    expect(sourcesApiMocks.openItem).not.toHaveBeenCalled();
+    expect(
+      (
+        await business.storage.query(cacheFixture.cache.getScope()!, {
+          collection: "open-targets",
+          parent: "11",
+          limit: 10,
+        })
+      ).records,
+    ).toEqual(prepared.records);
   });
 
   it("filters local shelf items by library collection", async () => {
@@ -857,56 +1028,66 @@ describe("SourceLibraryView", () => {
 
   it("searches the full shelf and renders one stable result page", async () => {
     const user = userEvent.setup();
-    sourcesApiMocks.getLocalSourceLibrary
-      .mockResolvedValueOnce({
-        schema_version: "1.0",
-        sources: [
-          {
-            source_id: "builtin:reading:local",
-            source_type: "reading",
-            title: "Local EPUB Library",
-            summary: "Local books",
-            item_count: 126,
-            has_more_items: true,
-            items: [
-              {
-                item_db_id: 21,
-                item_id: "the-long-way-home",
-                title: "The Long Way Home",
+    const source = {
+      source_id: "builtin:reading:local",
+      source_type: "reading",
+      title: "Local EPUB Library",
+      summary: "Local books",
+      item_count: 55,
+    };
+    const firstPage = [
+      {
+        item_db_id: 21,
+        item_id: "the-long-way-home",
+        title: "The Long Way Home",
+        item_type: "book",
+        mode_capabilities: { reading: "native" },
+      },
+      {
+        item_db_id: 22,
+        item_id: "small-things",
+        title: "Small Things Like These",
+        item_type: "book",
+        mode_capabilities: { reading: "native" },
+      },
+      ...Array.from({ length: 48 }, (_, index) => ({
+        item_db_id: 1000 + index,
+        item_id: `other-${index}`,
+        title: `Other volume ${index}`,
+        item_type: "book",
+        mode_capabilities: { reading: "native" },
+      })),
+    ];
+    sourcesApiMocks.getLocalSourceLibrary.mockImplementation(
+      async (request) => {
+        if (!request.sourceId)
+          return {
+            sources: [{ ...source, items: firstPage, has_more_items: true }],
+          };
+        expect(request).toEqual({
+          sourceId: source.source_id,
+          collectionKey: null,
+          itemsLimit: 50,
+          itemsOffset: 50,
+        });
+        return {
+          sources: [
+            {
+              ...source,
+              has_more_items: false,
+              items_offset: 50,
+              items: Array.from({ length: 5 }, (_, index) => ({
+                item_db_id: 101 + index,
+                item_id: `course-101-volume-${index + 1}`,
+                title: `Course 101 Volume ${index + 1}`,
                 item_type: "book",
                 mode_capabilities: { reading: "native" },
-              },
-              {
-                item_db_id: 22,
-                item_id: "small-things",
-                title: "Small Things Like These",
-                item_type: "book",
-                mode_capabilities: { reading: "native" },
-              },
-            ],
-          },
-        ],
-      })
-      .mockResolvedValueOnce({
-        schema_version: "1.0",
-        sources: [
-          {
-            source_id: "builtin:reading:local",
-            source_type: "reading",
-            title: "Local EPUB Library",
-            summary: "Local books",
-            item_count: 5,
-            has_more_items: false,
-            items: Array.from({ length: 5 }, (_, index) => ({
-              item_db_id: 101 + index,
-              item_id: `course-101-volume-${index + 1}`,
-              title: `Course 101 Volume ${index + 1}`,
-              item_type: "book",
-              mode_capabilities: { reading: "native" },
-            })),
-          },
-        ],
-      });
+              })),
+            },
+          ],
+        };
+      },
+    );
 
     render(
       <MemoryRouter initialEntries={["/library"]}>
@@ -922,16 +1103,47 @@ describe("SourceLibraryView", () => {
       screen.getAllByText("Small Things Like These").length,
     ).toBeGreaterThan(0);
 
+    const resource = libraryPageLocalResource(cacheFixture.request, {
+      sourceId: "builtin:reading:local",
+      locale: "en-US",
+      limit: 100,
+    });
+    await act(async () => {
+      while (
+        !(await resource.read(await business.runtime.context())).complete
+      ) {
+        await business.runtime.synchronize(
+          {
+            ...resource,
+            async synchronize(context) {
+              await synchronizeLibraryPage(context, cacheFixture.request, {
+                sourceId: "builtin:reading:local",
+                locale: "en-US",
+              });
+            },
+          },
+          true,
+        );
+      }
+    });
+    expect(
+      (await resource.read(await business.runtime.context())).data?.source
+        ?.items,
+    ).toHaveLength(55);
+    business.runtime.setAvailable(false);
+    const query = business.storage.query.bind(business.storage);
+    const searchReads = vi
+      .spyOn(business.storage, "query")
+      .mockImplementation((scope, options) => query(scope, options));
     await user.type(search, "101");
-
     await waitFor(() =>
-      expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenLastCalledWith({
-        collectionKey: null,
-        itemsLimit: 36,
-        itemsOffset: 0,
-        searchQuery: "101",
-        sourceId: "builtin:reading:local",
-      }),
+      expect(searchReads).toHaveBeenCalledWith(
+        cacheFixture.cache.getScope(),
+        expect.objectContaining({
+          collection: "library-memberships",
+          search: "101",
+        }),
+      ),
     );
     expect(
       await screen.findAllByRole("button", {
@@ -1066,7 +1278,7 @@ describe("SourceLibraryView", () => {
     });
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(2, {
       collectionKey: null,
-      itemsLimit: 36,
+      itemsLimit: 50,
       itemsOffset: 0,
       sourceId: "builtin:reading:local",
     });
@@ -1084,7 +1296,7 @@ describe("SourceLibraryView", () => {
     expect(screen.getAllByText("First Book").length).toBeGreaterThan(0);
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(3, {
       collectionKey: null,
-      itemsLimit: 36,
+      itemsLimit: 50,
       itemsOffset: 2,
       sourceId: "builtin:reading:local",
     });
@@ -1478,7 +1690,7 @@ describe("SourceLibraryView", () => {
 
   it("refreshes only the mounted source shelf after an upload batch completes", async () => {
     vi.spyOn(authService, "getSessionScope").mockReturnValue(
-      "source-library-test",
+      createCacheScope("https://library.test", "account-a"),
     );
     const invalidateScope = vi.spyOn(cacheFixture.cache, "invalidateScope");
     sourcesApiMocks.getLocalSourceLibrary
@@ -1540,7 +1752,9 @@ describe("SourceLibraryView", () => {
     );
 
     act(() => {
-      notifyContentUploadBatchCompleted("source-library-test");
+      notifyContentUploadBatchCompleted(
+        createCacheScope("https://library.test", "account-a"),
+      );
     });
 
     await waitFor(() =>

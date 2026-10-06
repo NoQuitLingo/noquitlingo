@@ -1,13 +1,42 @@
 import {
   act,
   fireEvent,
-  render,
+  render as renderDOM,
+  cleanup,
   screen,
   within,
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode } from "react";
+import { StrictMode, type ReactElement } from "react";
+import { authService, userSettingsApi } from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  createCacheScope,
+} from "@lumoralingo/shared/client-cache";
+import {
+  registerVocabulary,
+  type PreparationRecipe,
+} from "@lumoralingo/shared/local-data";
+import {
+  createWebLocalFixture,
+  businessJson,
+  type WebLocalFixture,
+} from "../test/localDataFixture";
+let business: WebLocalFixture;
+let cache: ClientReadCache;
+let removeVocabulary: () => void;
+let entryRecipe: PreparationRecipe | undefined;
+const summaries = new Map<number, Record<string, unknown>>();
+function render(ui: ReactElement) {
+  return renderDOM(ui, { wrapper: business.wrapper });
+}
+async function prepareEntries() {
+  while (await entryRecipe?.run(await business.runtime.context())) {
+    /* actual bounded acquisition */
+  }
+}
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UiLocalePreference } from "@lumoralingo/i18n";
@@ -45,6 +74,7 @@ const settingsMocks = vi.hoisted(() => ({
   },
   updateSetting: vi.fn(),
   getWordbooks: vi.fn(),
+  listWordbookRecords: vi.fn(),
   getActiveWordbookEntries: vi.fn(),
   deleteWordbook: vi.fn(),
   importWordbook: vi.fn(),
@@ -126,19 +156,21 @@ vi.mock("../context/GlobalContext", () => ({
   }),
 }));
 
-vi.mock("../api/auth", () => ({
+vi.mock("../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/auth")>()),
   getAuthBaseUrl: settingsMocks.getAuthBaseUrl,
 }));
 
 vi.mock("../api/userSettings", () => ({
   deleteWordbook: settingsMocks.deleteWordbook,
   getActiveWordbookEntries: settingsMocks.getActiveWordbookEntries,
-  getWordbooks: settingsMocks.getWordbooks,
+  getWordbooks: settingsMocks.listWordbookRecords,
   importWordbook: settingsMocks.importWordbook,
   setWordbookActive: settingsMocks.setWordbookActive,
 }));
 
-vi.mock("../utils/desktopBridge", () => ({
+vi.mock("../utils/desktopBridge", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../utils/desktopBridge")>()),
   exportDesktopDiagnosticsBundle: settingsMocks.exportDesktopDiagnosticsBundle,
   getDesktopRuntimeInfo: settingsMocks.getDesktopRuntimeInfo,
   getDesktopSystemPath: settingsMocks.getDesktopSystemPath,
@@ -267,10 +299,14 @@ function createLocalBackupPayload(overrides: Record<string, unknown> = {}) {
 
 describe("SettingsPage Storybook opener", () => {
   afterEach(() => {
+    cleanup();
+    removeVocabulary();
+    business.dispose();
+    cache.dispose();
     vi.useRealTimers();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     settingsMocks.globalSettings = {
@@ -297,6 +333,9 @@ describe("SettingsPage Storybook opener", () => {
     };
     settingsMocks.updateSetting.mockReset();
     settingsMocks.getWordbooks.mockReset();
+    settingsMocks.listWordbookRecords
+      .mockReset()
+      .mockImplementation(() => userSettingsApi.getWordbooks());
     settingsMocks.getActiveWordbookEntries.mockReset();
     settingsMocks.deleteWordbook.mockReset();
     settingsMocks.importWordbook.mockReset();
@@ -346,6 +385,81 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.dictionaryListLocalImportJobs.mockResolvedValue([]);
     settingsMocks.revalidateUserProfile.mockResolvedValue(undefined);
     setSettingsViewport(false);
+    cache = new ClientReadCache(createMemoryCacheStorage());
+    const scope = createCacheScope("http://127.0.0.1:8000", "account-1");
+    cache.setScope(scope);
+    authService.setSessionScope(scope);
+    business = await createWebLocalFixture(cache);
+    summaries.clear();
+    entryRecipe = undefined;
+    const register = business.runtime.registerRecipe.bind(business.runtime);
+    vi.spyOn(business.runtime, "registerRecipe").mockImplementation(
+      (recipe) => {
+        if (recipe.id === "wordbooks:entries") entryRecipe = recipe;
+        return register(recipe);
+      },
+    );
+    vi.spyOn(authService, "authFetch").mockImplementation(
+      async (path, options) => {
+        const url = new URL(path, "http://127.0.0.1:8000");
+        if (url.pathname === "/api/settings/wordbooks") {
+          const response = await settingsMocks.getWordbooks();
+          const items = response.items.map((item: Record<string, unknown>) => ({
+            phrase_count: 0,
+            entry_count: item.word_count ?? 0,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+            ...item,
+          }));
+          for (const item of items) summaries.set(item.id, item);
+          return businessJson({ items });
+        }
+        const book = url.pathname.match(
+          /^\/api\/settings\/wordbooks\/(\d+)\/entries$/,
+        );
+        if (book)
+          return businessJson({
+            book_id: Number(book[1]),
+            revision: "fixture-entries-v1",
+            words: [],
+            phrases: [],
+            next_offset: null,
+          });
+        if (url.pathname === "/api/settings/wordbooks/local-command") {
+          const input = JSON.parse(String(options?.body));
+          return businessJson({
+            operation_id: input.operation_id,
+            deleted: input.action === "delete",
+            item: {
+              ...summaries.get(input.book_id),
+              is_active: input.is_active,
+            },
+          });
+        }
+        if (url.pathname === "/api/vocabulary/highlight-state")
+          return businessJson({
+            schema_version: 2,
+            revision: `v2:sha256:${"0".repeat(64)}`,
+            generated_at: "2026-01-01T00:00:00Z",
+            wordbook: { words: [], phrases: [] },
+            unfamiliar: { words: [], phrases: [] },
+            mastered: { words: [], phrases: [] },
+          });
+        throw new Error(`Unexpected settings fixture route: ${url.pathname}`);
+      },
+    );
+    removeVocabulary = registerVocabulary(business.runtime);
+    settingsMocks.deleteWordbook.mockImplementation(async (id) => {
+      await prepareEntries();
+      return userSettingsApi.deleteWordbook(id);
+    });
+    settingsMocks.setWordbookActive.mockImplementation(async (id, active) => {
+      await prepareEntries();
+      return userSettingsApi.setWordbookActive(id, active);
+    });
+    settingsMocks.getActiveWordbookEntries.mockImplementation(() =>
+      userSettingsApi.getActiveWordbookEntries(),
+    );
   });
 
   it("requests user profile revalidation when Settings mounts", async () => {
@@ -495,7 +609,10 @@ describe("SettingsPage Storybook opener", () => {
       scroll.scrollTop = top ?? 0;
       fireEvent.scroll(scroll);
     });
-    Object.defineProperty(scroll, "scrollTo", { configurable: true, value: scrollTo });
+    Object.defineProperty(scroll, "scrollTo", {
+      configurable: true,
+      value: scrollTo,
+    });
 
     await user.click(within(nav).getByRole("button", { name: "Dictionaries" }));
     expect(scrollTo).toHaveBeenCalledWith({ top: 936, behavior: "instant" });
@@ -1207,18 +1324,26 @@ describe("SettingsPage Storybook opener", () => {
 
   it("does not leave a success message below shared wordbooks after deletion", async () => {
     const user = userEvent.setup();
-    settingsMocks.getWordbooks
-      .mockResolvedValueOnce({
-        items: [
-          {
-            id: 1,
-            name: "common words sample 1",
-            word_count: 12,
-            is_active: true,
-          },
-        ],
-      })
-      .mockResolvedValue({ items: [] });
+    let deleted = false;
+    settingsMocks.getWordbooks.mockImplementation(async () => ({
+      items: deleted
+        ? []
+        : [
+            {
+              id: 1,
+              name: "common words sample 1",
+              word_count: 12,
+              is_active: true,
+            },
+          ],
+    }));
+    settingsMocks.deleteWordbook.mockImplementation(async (id) => {
+      await prepareEntries();
+      const result = await userSettingsApi.deleteWordbook(id);
+      await business.runtime.flush();
+      deleted = true;
+      return result;
+    });
 
     renderSettingsPage();
 
@@ -1255,6 +1380,25 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       screen.queryByText("Active wordbooks updated."),
     ).not.toBeInTheDocument();
+    await waitFor(async () => {
+      const rows = await business.storage.query(cache.getScope()!, {
+        collection: "wordbooks",
+        parent: "books",
+        limit: 10,
+      });
+      expect(rows.records[0].value).toMatchObject({
+        item: { id: 1, is_active: false },
+        deleted: false,
+      });
+    });
+    await business.runtime.flush();
+    expect(
+      (await business.storage.checkpoint(cache.getScope()!, "vocabulary:edits"))
+        ?.snapshot,
+    ).toMatch(/:ack$/);
+    expect(
+      await business.storage.operations(cache.getScope()!, 10),
+    ).toHaveLength(0);
   });
 
   it("keeps import and refresh actions visually stable while active wordbooks are updating", async () => {
@@ -1266,11 +1410,15 @@ describe("SettingsPage Storybook opener", () => {
         { id: 2, name: "Extra", word_count: 8, is_active: false },
       ],
     });
-    settingsMocks.setWordbookActive.mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveActiveWordbooks = resolve;
-        }),
+    const heldWrite = new Promise<void>((resolve) => {
+      resolveActiveWordbooks = resolve;
+    });
+    const apply = business.storage.apply.bind(business.storage);
+    vi.spyOn(business.storage, "apply").mockImplementation(
+      async (scope, generation, batch) => {
+        if (batch.operation?.command === "wordbooks.edit") await heldWrite;
+        return apply(scope, generation, batch);
+      },
     );
 
     renderSettingsPage();
@@ -1295,7 +1443,7 @@ describe("SettingsPage Storybook opener", () => {
     expect(otherCheckbox).not.toBeDisabled();
     expect(screen.queryByText("Working...")).not.toBeInTheDocument();
 
-    resolveActiveWordbooks?.();
+    await act(async () => resolveActiveWordbooks?.());
   });
 
   it("lays out shared wordbook actions in one compact row", async () => {

@@ -78,6 +78,9 @@ type PodcastAudioState = Pick<
 type PodcastAudioActions = Pick<AudioPlayerActions, "seekTo">;
 type SavePodcastPosition = typeof savePositionLocal;
 type SyncPodcastPosition = typeof podcastApi.syncPosition;
+type PodcastSessionIdentity = Awaited<
+  ReturnType<PodcastSessionTracker["start"]>
+>["session_id"];
 
 interface UsePodcastSessionLifecycleOptions {
   sourceType: string | undefined;
@@ -139,9 +142,10 @@ export function usePodcastSessionLifecycle({
   audioActions,
   desktopLocal = false,
 }: UsePodcastSessionLifecycleOptions) {
-  const podcastSessionIdRef = useRef<number | null>(null);
+  const podcastSessionIdRef = useRef<PodcastSessionIdentity | null>(null);
   const podcastSessionTrackerRef = useRef<PodcastSessionTracker | null>(null);
-  const [podcastSessionId, setPodcastSessionId] = useState<number | null>(null);
+  const [podcastSessionId, setPodcastSessionId] =
+    useState<PodcastSessionIdentity | null>(null);
   const podcastActiveIdleUntilMsRef = useRef(0);
   const podcastLastPositionRef = useRef<number>(0);
   const podcastFinalizedRef = useRef(false);

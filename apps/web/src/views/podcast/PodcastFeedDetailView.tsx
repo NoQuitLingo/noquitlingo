@@ -25,6 +25,7 @@ import {
   getWebClientCache,
   getWebClientReadQueryClient,
 } from "../../lib/webClientCache";
+import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 import { podcastDescriptionText } from "./podcastDescription";
@@ -225,7 +226,6 @@ export default function PodcastFeedDetailView() {
       identity: pageIdentity,
       generation: pageEpoch.current.generation + 1,
     };
-  const renderGeneration = pageEpoch.current.generation;
   const pendingActions = useRef(new Set<AbortController>());
   const playIntent = useRef(0);
   const [resolvingEpisodeId, setResolvingEpisodeId] = useState<number | null>(
@@ -303,6 +303,17 @@ export default function PodcastFeedDetailView() {
     feedModel.data.failure ??
     feedModel.data.stateFailure ??
     liveJobs.data.failure;
+  const accessDenied =
+    readFailure instanceof CacheReadError &&
+    (readFailure.code === "forbidden" || readFailure.code === "not-found");
+  const previousAccessDenied = useRef(accessDenied);
+  if (previousAccessDenied.current !== accessDenied) {
+    previousAccessDenied.current = accessDenied;
+    // Business-owner denial does not change the disposable cache admission.
+    // Retire actions even if this feed is subsequently admitted again.
+    pageEpoch.current.generation++;
+  }
+  const renderGeneration = pageEpoch.current.generation;
   const error = readFailure
     ? t(feed ? "podcast:feed.refreshFailedMessage" : "podcast:errors.feedLoad")
     : null;
@@ -344,11 +355,12 @@ export default function PodcastFeedDetailView() {
     const runtimeCurrent = authService.captureRuntimeGuard();
     return () =>
       mounted.current &&
+      !accessDenied &&
       runtimeCurrent() &&
       pageEpoch.current.generation === renderGeneration &&
       cacheScope !== null &&
       cache.getScope() === cacheScope;
-  }, [cache, cacheScope, renderGeneration]);
+  }, [cache, cacheScope, renderGeneration, accessDenied]);
   const resolveCurrentEpisode = useCallback(
     async (episode: PodcastEpisode, allowDownloadedAudio: boolean) => {
       const isCurrent = capturePageGuard();

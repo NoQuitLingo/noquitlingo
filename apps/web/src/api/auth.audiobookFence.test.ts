@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authService } from "@lumoralingo/api";
+import { createCacheScope } from "@lumoralingo/shared/client-cache";
+
+// Routing/fencing unit: the browser data composition is covered separately.
+vi.mock("../lib/webClientCache", async () => {
+  const { ClientReadCache, createMemoryCacheStorage } =
+    await import("@lumoralingo/shared/client-cache");
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  return { getWebClientCache: () => cache };
+});
 
 const mocks = vi.hoisted(() => ({
   signalRevocation: vi.fn(),
@@ -57,14 +66,15 @@ describe("auth audiobook owner fencing", () => {
       setItem: (key: string, value: string) => values.set(key, value),
       removeItem: (key: string) => values.delete(key),
     };
-    authService.setSessionScope("previous-owner");
+    const previousScope = createCacheScope("https://same.test", "acct-a");
+    authService.setSessionScope(previousScope);
     mocks.signalRevocation.mockClear();
     mocks.retireAudio.mockClear();
     const setScope = vi.spyOn(authService, "setSessionScope");
 
     activateAccountById("acct-b", storage);
 
-    expect(mocks.signalRevocation).toHaveBeenCalledWith("previous-owner");
+    expect(mocks.signalRevocation).toHaveBeenCalledWith(previousScope);
     expect(mocks.retireAudio).toHaveBeenCalled();
     expect(mocks.signalRevocation.mock.invocationCallOrder[0]).toBeLessThan(
       setScope.mock.invocationCallOrder[0],

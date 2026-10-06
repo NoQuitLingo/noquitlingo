@@ -13,11 +13,21 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
+  createCacheScope,
   createMemoryCacheStorage,
 } from "@lumoralingo/shared/client-cache";
 import { QueryClient } from "@tanstack/react-query";
 import { authService } from "@lumoralingo/api";
 import { getWebI18nRuntime } from "../../i18n/webI18n";
+import { authFetch } from "../../api/auth";
+import { registerLibraryPreparation } from "@lumoralingo/shared/local-data";
+import {
+  createWebLocalFixture,
+  type WebLocalFixture,
+} from "../../test/localDataFixture";
+const scope = createCacheScope("https://audiobook.test", "alice");
+let business: WebLocalFixture;
+let unregisterLibrary: () => void;
 
 const mocks = vi.hoisted(() => ({
   listAudiobooks: vi.fn(),
@@ -77,8 +87,26 @@ vi.mock("../../api/auth", async (importOriginal) => ({
         sources: mocks.collectionSource ? [mocks.collectionSource] : [],
       });
     }
-    const items = await mocks.listAudiobooks();
-    return Response.json({ items, total: items.length, limit: 200, offset: 0 });
+    const catalog = (await mocks.listAudiobooks()).map(
+      (item: Record<string, unknown>) => ({
+        source_kind: "operator",
+        managed: item.source_kind === "managed" || item.source_kind === "rss",
+        subscribed: false,
+        track_count: 0,
+        has_subtitles: false,
+        transcript_status: "none",
+        ...item,
+      }),
+    );
+    const params = new URL(path, "https://audiobook.test").searchParams;
+    const limit = Number(params.get("limit")),
+      offset = Number(params.get("offset"));
+    return Response.json({
+      items: catalog.slice(offset, offset + limit),
+      total: catalog.length,
+      limit,
+      offset,
+    });
   },
 }));
 vi.mock("../../api/audiobookLocalContent", () => ({
@@ -137,19 +165,22 @@ function LocationProbe() {
 describe("AudiobookLibraryView card actions", () => {
   afterEach(() => {
     cleanup();
-    mocks.client.clear();
+    unregisterLibrary();
+    business.dispose();
     mocks.cache.dispose();
+    authService.setSessionScope(null);
     vi.restoreAllMocks();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     window.localStorage.clear();
     mocks.cache = new ClientReadCache(createMemoryCacheStorage());
-    mocks.cache.setScope("alice");
-    mocks.client = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
+    mocks.cache.setScope(scope);
+    authService.setSessionScope(scope);
+    business = await createWebLocalFixture(mocks.cache);
+    mocks.client = business.client;
+    unregisterLibrary = registerLibraryPreparation(business.runtime, authFetch);
     mocks.collectionSource = {
       source_db_id: 101,
       source_id: "builtin:audiobook:local",
@@ -420,7 +451,25 @@ describe("AudiobookLibraryView card actions", () => {
 
     expect(await screen.findByText("The RSS Book")).not.toBeNull();
     expect(screen.getByText(/Chapter One/)).not.toBeNull();
+    const synchronize = vi.spyOn(business.runtime, "synchronize");
     fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+
+    // Fence the real shelf/directory work launched by Subscribe, not just HTTP
+    // request entry. The spy preserves the runtime's SQL acquisition/commit.
+    await waitFor(() =>
+      expect(
+        synchronize.mock.calls
+          .filter(([, force]) => force === true)
+          .map(([resource]) => resource.id),
+      ).toEqual(["library:audiobook-shelf:v1", "library:directory"]),
+    );
+    await act(async () => {
+      await Promise.all(
+        synchronize.mock.results
+          .filter((_, index) => synchronize.mock.calls[index][1] === true)
+          .map(({ value }) => value),
+      );
+    });
 
     await waitFor(() => {
       expect(mocks.previewAudiobookFeed).toHaveBeenCalledWith(
@@ -546,7 +595,7 @@ describe("AudiobookLibraryView card actions", () => {
   it.each(["operator", "managed"] as const)(
     "removes an admitted %s entry without changing playback, downloads, or RSS subscriptions",
     async (sourceKind) => {
-      vi.spyOn(authService, "getSessionScope").mockReturnValue("alice");
+      vi.spyOn(authService, "getSessionScope").mockReturnValue(scope);
       const itemId = `${sourceKind} / exact? entry`;
       mocks.listAudiobooks.mockResolvedValue([
         { id: itemId, title: "Account Book", source_kind: sourceKind },
@@ -691,7 +740,7 @@ describe("AudiobookLibraryView card actions", () => {
   });
 
   it("does not expose account removal for device-only or retained-download entries", async () => {
-    vi.spyOn(authService, "getSessionScope").mockReturnValue("alice");
+    vi.spyOn(authService, "getSessionScope").mockReturnValue(scope);
     const request = vi.spyOn(authService, "authFetch");
     mocks.listAudiobooks.mockResolvedValue([]);
     mocks.localCatalog.mockResolvedValue({

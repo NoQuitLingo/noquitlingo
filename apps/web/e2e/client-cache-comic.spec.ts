@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { readPageBookmark } from "./helpers/pageBookmark";
 import {
+  retainedManifestHeaders,
+  readRetainedContent,
+} from "./helpers/retainedContent";
+import {
   e2eAccessToken,
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
@@ -58,7 +62,7 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
       return true;
     }
     if (
-      url.pathname === "/api/content/bundle" ||
+      url.pathname === "/api/content/local-manifest" ||
       url.pathname === "/api/content/progress" ||
       url.pathname === "/api/content/progress/sync"
     ) {
@@ -92,9 +96,9 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
         });
         return true;
       }
-      if (url.pathname.endsWith("bundle")) {
+      if (url.pathname.endsWith("local-manifest")) {
         await route.fulfill({
-          headers: { ETag: `"comic-${revision}"` },
+          headers: retainedManifestHeaders(sourceId, revision),
           json: {
             id: sourceId,
             source_type: "comic",
@@ -207,6 +211,11 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
   await expect(
     page.getByRole("img", { name: "Page 1/3", exact: true }),
   ).toBeVisible();
+  await expect
+    .poll(
+      async () => (await readRetainedContent(page, "visual-content")).length,
+    )
+    .toBe(1);
   phase = "warm";
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(
@@ -234,9 +243,9 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
       .toBe(2);
     expect(
       reads.find(
-        (read) => read.phase === "held" && read.path.endsWith("bundle"),
+        (read) => read.phase === "held" && read.path.endsWith("local-manifest"),
       )?.validator,
-    ).toBe(`"comic-${revisionA}"`);
+    ).toBe(`"${revisionA.slice(7)}"`);
     await expect(page.getByText(/Page progress is not saved/)).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Try again", exact: true }),

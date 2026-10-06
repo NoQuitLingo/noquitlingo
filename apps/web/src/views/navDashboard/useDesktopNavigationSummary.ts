@@ -6,7 +6,10 @@ import {
   useClientReadModel,
   type useNavigationReadModel,
 } from "@lumoralingo/shared";
-import { navigationSummaryResource } from "@lumoralingo/shared/client-cache";
+import {
+  CacheReadError,
+  navigationSummaryResource,
+} from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import {
   emptySourceSummary,
@@ -34,15 +37,19 @@ export function useDesktopNavigationSummary(
   const admission = useCacheAdmission(cache);
   const enabled = isDesktopRuntime() && Boolean(admission.scope);
   const withdrawn =
-    remote.error &&
-    ["unauthorized", "forbidden", "not-found", "revision-changed"].includes(
-      remote.error.code,
-    );
+    remote.availability === "restricted" ||
+    (remote.error instanceof CacheReadError &&
+      ["unauthorized", "forbidden", "not-found", "revision-changed"].includes(
+        remote.error.code,
+      ));
   const catalog = useQuery(
     {
       queryKey: ["desktop-home-audiobooks", admission.scope, admission.epoch],
       meta: clientReadQueryMeta(admission.scope, "navigation"),
-      enabled: enabled && !withdrawn,
+      enabled:
+        enabled &&
+        !withdrawn &&
+        Boolean(remote.value || (remote.error && !remote.isLoading)),
       staleTime: 60_000,
       retry: false,
       queryFn: ({ signal }) =>

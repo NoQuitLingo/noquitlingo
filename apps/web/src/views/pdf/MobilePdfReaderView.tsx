@@ -17,8 +17,14 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { visualActivity } from "@lumoralingo/shared/current-activity";
-import { usePdfAnnotationState, annotationFailureMessage } from "./usePdfAnnotationState";
-import { PdfAnnotationNotice, PdfAnnotationStatus } from "./PdfAnnotationNotice";
+import {
+  usePdfAnnotationState,
+  annotationFailureMessage,
+} from "./usePdfAnnotationState";
+import {
+  PdfAnnotationNotice,
+  PdfAnnotationStatus,
+} from "./PdfAnnotationNotice";
 
 import { applyNativePdfAuthToken } from "../../lib/nativePdfRuntime";
 import { applyWebTheme } from "../../theme/webTheme";
@@ -177,9 +183,15 @@ function MobilePdfReaderLifetime({
   const [highlightSelection, setHighlightSelection] =
     useState<PdfSavedHighlightClick | null>(null);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
-  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] = useState<PdfAnnotationId | null>(null);
+  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] =
+    useState<PdfAnnotationId | null>(null);
   const creatingHighlightRef = useRef(false);
-  const createHighlightIntentRef = useRef<{ selection: PdfTextSelection; color: ContentAnnotationColor; revision: string; id: string } | null>(null);
+  const createHighlightIntentRef = useRef<{
+    selection: PdfTextSelection;
+    color: ContentAnnotationColor;
+    revision: string;
+    id: string;
+  } | null>(null);
   const [selectionError, setSelectionError] =
     useState<MessageDescriptor | null>(null);
   const [authRetryGeneration, setAuthRetryGeneration] = useState(0);
@@ -214,7 +226,10 @@ function MobilePdfReaderLifetime({
     : null;
   const activeDocumentRevision =
     activeBundle?.metadata?.document_revision ?? null;
-  const annotationModel = usePdfAnnotationState(sourceId, activeDocumentRevision);
+  const annotationModel = usePdfAnnotationState(
+    sourceId,
+    activeDocumentRevision,
+  );
   const annotations = annotationModel.data.items;
   // Cache validation may deserialize the same proof again. Preserve its value
   // identity, including hierarchical evidence, without restarting PDF.js.
@@ -484,7 +499,6 @@ function MobilePdfReaderLifetime({
     setSelectionError(null);
     setRenderedPageIndexes(new Set());
     clearDomSelection();
-
   }, [
     activeDocumentRevision,
     authRetryGeneration,
@@ -945,48 +959,62 @@ function MobilePdfReaderLifetime({
       const documentRevision = activeDocumentRevision;
       if (!sourceId || !documentRevision || !textSelection || isReadOnlyMode)
         return;
-      if (!aliveRef.current || !canWrite() || creatingHighlightRef.current) return;
+      if (!aliveRef.current || !canWrite() || creatingHighlightRef.current)
+        return;
       const pageSize = getPageSize(textSelection.pageIndex, pageSizes, pages);
       const requestGeneration = sourceGenerationRef.current;
       const hasNativeGeometry = Boolean(textSelection.pdfQuadPoints?.length);
-      if (createHighlightIntentRef.current?.selection !== textSelection || createHighlightIntentRef.current.color !== color || createHighlightIntentRef.current.revision !== documentRevision) {
-        createHighlightIntentRef.current = { selection: textSelection, color, revision: documentRevision, id: newPdfAnnotationClientId() };
+      if (
+        createHighlightIntentRef.current?.selection !== textSelection ||
+        createHighlightIntentRef.current.color !== color ||
+        createHighlightIntentRef.current.revision !== documentRevision
+      ) {
+        createHighlightIntentRef.current = {
+          selection: textSelection,
+          color,
+          revision: documentRevision,
+          id: newPdfAnnotationClientId(),
+        };
       }
       const clientId = createHighlightIntentRef.current.id;
       creatingHighlightRef.current = true;
       try {
-        const created = await annotationModel.actions.create({
-          source_type: "pdf",
-          source_id: sourceId,
-          annotation_type: "highlight",
-          document_revision: documentRevision,
-          page_index: textSelection.pageIndex,
-          text: textSelection.text,
-          rects: normalizeSelectionRects(textSelection),
-          color,
-          coordinate_space: hasNativeGeometry
-            ? "pdf_user_space_v1"
-            : "page_normalized_top_left_v1",
-          page_box: textSelection.pageBox ?? "cropBox",
-          page_x: textSelection.pageX ?? null,
-          page_y: textSelection.pageY ?? null,
-          page_width: textSelection.pageWidth ?? pageSize?.width ?? null,
-          page_height: textSelection.pageHeight ?? pageSize?.height ?? null,
-          page_user_unit: textSelection.pageUserUnit ?? null,
-          page_rotation: textSelection.pageRotation ?? 0,
-          pdf_quad_points: textSelection.pdfQuadPoints ?? null,
-          selector: {
-            kind: "pdf-text-range",
-            exact: textSelection.selector?.exact ?? textSelection.text,
-            prefix: textSelection.selector?.prefix ?? null,
-            suffix: textSelection.selector?.suffix ?? null,
-            page_text_hash: textSelection.selector?.pageTextHash ?? null,
-            start_offset: textSelection.selector?.startOffset ?? null,
-            end_offset: textSelection.selector?.endOffset ?? null,
+        const created = await annotationModel.actions.create(
+          {
+            source_type: "pdf",
+            source_id: sourceId,
+            annotation_type: "highlight",
+            document_revision: documentRevision,
+            page_index: textSelection.pageIndex,
+            text: textSelection.text,
+            rects: normalizeSelectionRects(textSelection),
+            color,
+            coordinate_space: hasNativeGeometry
+              ? "pdf_user_space_v1"
+              : "page_normalized_top_left_v1",
+            page_box: textSelection.pageBox ?? "cropBox",
+            page_x: textSelection.pageX ?? null,
+            page_y: textSelection.pageY ?? null,
+            page_width: textSelection.pageWidth ?? pageSize?.width ?? null,
+            page_height: textSelection.pageHeight ?? pageSize?.height ?? null,
+            page_user_unit: textSelection.pageUserUnit ?? null,
+            page_rotation: textSelection.pageRotation ?? 0,
+            pdf_quad_points: textSelection.pdfQuadPoints ?? null,
+            selector: {
+              kind: "pdf-text-range",
+              exact: textSelection.selector?.exact ?? textSelection.text,
+              prefix: textSelection.selector?.prefix ?? null,
+              suffix: textSelection.selector?.suffix ?? null,
+              page_text_hash: textSelection.selector?.pageTextHash ?? null,
+              start_offset: textSelection.selector?.startOffset ?? null,
+              end_offset: textSelection.selector?.endOffset ?? null,
+            },
           },
-        }, clientId);
+          clientId,
+        );
         if (
-          !created || !aliveRef.current ||
+          !created ||
+          !aliveRef.current ||
           !canWrite() ||
           sourceGenerationRef.current !== requestGeneration
         )
@@ -1024,8 +1052,12 @@ function MobilePdfReaderLifetime({
           ),
           fatal: false,
         });
-        setSelectionError(annotationFailureMessage(createError, details.messageDescriptor));
-      } finally { creatingHighlightRef.current = false; }
+        setSelectionError(
+          annotationFailureMessage(createError, details.messageDescriptor),
+        );
+      } finally {
+        creatingHighlightRef.current = false;
+      }
     },
     [
       annotationModel.actions.create,
@@ -1094,7 +1126,9 @@ function MobilePdfReaderLifetime({
         setPendingDeleteHighlightId((current) =>
           current === annotationId ? null : current,
         );
-        setSelectionError(annotationFailureMessage(deleteError, details.messageDescriptor));
+        setSelectionError(
+          annotationFailureMessage(deleteError, details.messageDescriptor),
+        );
       }
     },
     [
@@ -1628,8 +1662,15 @@ function MobilePdfReaderLifetime({
         )}
       </main>
 
-      <PdfAnnotationNotice issue={annotationModel.data.issue} error={annotationModel.data.error} onRetry={refreshAnnotations} />
-      {selectionError ? (
+      <PdfAnnotationNotice
+        issue={annotationModel.data.issue}
+        error={annotationModel.data.error}
+        onRetry={refreshAnnotations}
+      />
+      {selectionError &&
+      (!annotationModel.data.error ||
+        formatMessage(selectionError) !==
+          formatMessage(annotationModel.data.error)) ? (
         <div className="shrink-0 border-t border-border-default bg-surface-card px-3 py-2 text-xs font-semibold text-status-danger-fg">
           {formatMessage(selectionError)}
         </div>

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readPageBookmark } from "./helpers/pageBookmark";
+import { retainedManifestHeaders } from "./helpers/retainedContent";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
@@ -37,7 +38,11 @@ test("Comic persists disconnected navigation, resumes after reload, then reconci
     page,
     "local-first bookmarks",
     async (route, url) => {
-      if (url.pathname.startsWith("/api/content/progress")) {
+      if (
+        ["/api/content/progress", "/api/content/progress/sync"].includes(
+          url.pathname,
+        )
+      ) {
         if (disconnected) {
           await route.abort("internetdisconnected");
           return true;
@@ -62,13 +67,13 @@ test("Comic persists disconnected navigation, resumes after reload, then reconci
         await route.fulfill({ json: progress() });
         return true;
       }
-      if (url.pathname === "/api/content/bundle") {
+      if (url.pathname === "/api/content/local-manifest") {
         if (disconnected) {
           await route.abort("internetdisconnected");
           return true;
         }
         await route.fulfill({
-          headers: { ETag: '"offline-book-v1"' },
+          headers: retainedManifestHeaders(sourceId, revision),
           json: {
             id: sourceId,
             source_type: "comic",

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   bindBrowser: vi.fn(),
   nativeEntry: vi.fn(),
   bootstrapReady: vi.fn(),
+  queryClient: vi.fn(),
 }));
 vi.mock("react-dom/client", () => ({
   createRoot: () => ({ render: mocks.render }),
@@ -23,6 +24,19 @@ vi.mock("./lib/nativePdfSession", () => ({
 vi.mock("./lib/nativePdfRuntime", () => ({
   initializeNativePdfRuntime: mocks.nativeMode,
 }));
+// This suite isolates bootstrap ordering, not the Native PDF/cache composition.
+// Supply a real QueryClient through its root seam; the native runtime mock above
+// deliberately does not install a real session or any browser business owners.
+vi.mock("./lib/webClientCache", async () => {
+  const { QueryClient } = await import("@tanstack/react-query");
+  const client = new QueryClient();
+  return {
+    getWebClientReadQueryClient: () => {
+      mocks.queryClient();
+      return client;
+    },
+  };
+});
 vi.mock("./theme", () => ({
   initializeWebThemeFromStorage: () => mocks.order.push("theme"),
 }));
@@ -78,9 +92,11 @@ describe("Web/native bootstrap ordering", () => {
       release(continueBootstrap);
       if (continueBootstrap) {
         await vi.waitFor(() => expect(mocks.render).toHaveBeenCalledOnce());
+        expect(mocks.queryClient).toHaveBeenCalledOnce();
       } else {
         await Promise.resolve();
         expect(mocks.nativeMode).not.toHaveBeenCalled();
+        expect(mocks.queryClient).not.toHaveBeenCalled();
         expect(mocks.render).not.toHaveBeenCalled();
       }
     },

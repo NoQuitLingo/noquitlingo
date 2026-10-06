@@ -1124,7 +1124,7 @@ export function PdfJsPage({
       onTouchMove={handleSelectionTouchMove}
       onTouchEnd={handleSelectionTouchEnd}
       onContextMenu={(event) => event.preventDefault()}
-      className="relative mx-auto bg-surface-card shadow-card"
+      className="relative mx-auto select-none bg-surface-card shadow-card"
       style={{
         width: viewportSize.width || undefined,
         height: viewportSize.height || undefined,
@@ -1135,7 +1135,8 @@ export function PdfJsPage({
         aria-label={t("content:pdf.pageCanvas", {
           page: formatter.formatNumber(pageNumber),
         })}
-        className="block h-full w-full"
+        className="block h-full w-full select-none"
+        style={{ WebkitTouchCallout: "none" }}
       />
       <div
         ref={textLayerRef}

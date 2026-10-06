@@ -1,13 +1,22 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import {
   ClientReadCache,
-  createMemoryCacheStorage,
+  createCacheScope,
   playerCoreResource,
 } from "@lumoralingo/shared/client-cache";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { authService } from "@lumoralingo/api";
+import {
+  createPodcastBusinessFixture,
+  localOperationCommand,
+  podcastTestCache,
+  preparedPodcastReview,
+  retainedPodcastCore,
+  type PodcastBusinessFixture,
+} from "./testing/localPodcastFixture";
 
 import { ToastProvider } from "../../components/ui/Toast";
 
@@ -37,10 +46,15 @@ vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => apiMocks.cache,
   getWebClientReadQueryClient: () => apiMocks.queries.client,
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
-  podcastApi: { getEpisode: apiMocks.getEpisode },
-}));
+vi.mock("@lumoralingo/api", async (original) => {
+  const actual = await original<typeof import("@lumoralingo/api")>();
+  return {
+    ...actual,
+    apiGet: apiMocks.apiGet,
+    apiPost: apiMocks.apiPost,
+    podcastApi: { ...actual.podcastApi, getEpisode: apiMocks.getEpisode },
+  };
+});
 
 vi.mock("../../api/contentPlayer", () => ({
   getContentPlayerBundle: apiMocks.getContentPlayerBundle,
@@ -58,6 +72,14 @@ vi.mock("../../context/GlobalContext", () => ({
 
 import PodcastEpisodeReviewView from "./PodcastEpisodeReviewView";
 
+let business: PodcastBusinessFixture;
+const startOperations = async () =>
+  (await business.storage.operations(apiMocks.cache.getScope()!, 100)).filter(
+    (operation) =>
+      operation.command === "learning.evidence" &&
+      localOperationCommand(operation.payload).type === "podcast.start",
+  );
+
 const renderReview = () =>
   render(
     <ToastProvider>
@@ -70,12 +92,13 @@ const renderReview = () =>
         </Routes>
       </MemoryRouter>
     </ToastProvider>,
+    { wrapper: business.wrapper },
   );
 
 describe("PodcastEpisodeReviewView recovery", () => {
-  beforeEach(() => {
-    apiMocks.cache = new ClientReadCache(createMemoryCacheStorage());
-    apiMocks.cache.setScope("backend-a/account-a");
+  beforeEach(async () => {
+    apiMocks.cache = podcastTestCache();
+    business = await createPodcastBusinessFixture(apiMocks.cache);
     apiMocks.queries = createClientReadQueryClient(apiMocks.cache);
     apiMocks.statusRequest.mockReset();
     apiMocks.statusRequest.mockImplementation(async () =>
@@ -86,14 +109,14 @@ describe("PodcastEpisodeReviewView recovery", () => {
     );
     apiMocks.request.mockReset();
     apiMocks.request.mockImplementation(async () =>
-      Response.json({
-        ...(await apiMocks.getContentPlayerBundle()),
-        metadata: { transcript_revision: "legacy" },
-      }),
+      retainedPodcastCore(await apiMocks.getContentPlayerBundle()),
     );
     apiMocks.getEpisode.mockReset();
     apiMocks.apiGet.mockReset();
     apiMocks.apiPost.mockReset();
+    apiMocks.apiPost.mockRejectedValue(
+      new Error("offline replay remains pending"),
+    );
     apiMocks.apiPut.mockReset();
     apiMocks.apiPut.mockResolvedValue({ ok: true });
     apiMocks.getContentPlayerBundle.mockReset();
@@ -113,30 +136,29 @@ describe("PodcastEpisodeReviewView recovery", () => {
   afterEach(() => {
     cleanup();
     apiMocks.queries.dispose();
+    business.dispose();
     apiMocks.cache.dispose();
+    authService.setSessionScope(null);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
   it("restores transcript context while remote playback is pending, retaining it on refresh failure without caching a review session", async () => {
     const user = userEvent.setup();
-    apiMocks.apiGet.mockImplementation(async (url: string) =>
-      url.endsWith("/signals")
-        ? [
-            {
-              id: 7,
-              signal_key: "podcast:8:7",
-              sentence_text: "Target sentence.",
-              sentence_index: 1,
-              review_fail_count: 0,
-            },
-          ]
-        : { id: 42, title: "Review episode", metadata: { episode_id: 8 } },
+    apiMocks.apiGet.mockResolvedValue(
+      preparedPodcastReview({
+        signals: [
+          {
+            id: 7,
+            signal_key: "podcast:8:7",
+            sentence_text: "Target sentence.",
+            sentence_index: 1,
+            review_fail_count: 0,
+          },
+        ],
+        progressState: { context_visible_signal_keys: ["podcast:8:7"] },
+      }),
     );
-    apiMocks.apiPost.mockResolvedValue({
-      review_session_id: 12,
-      progress_state: { context_visible_signal_keys: ["podcast:8:7"] },
-    });
     const saved = {
       id: "podcast:8",
       source_type: "podcast",
@@ -170,10 +192,7 @@ describe("PodcastEpisodeReviewView recovery", () => {
     expect(await screen.findByText("Saved context.")).toBeVisible();
     expect(apiMocks.request).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(apiMocks.getEpisode).toHaveBeenCalledTimes(1));
-    expect(apiMocks.apiPost).toHaveBeenCalledWith(
-      "/api/content-review/items/42/sessions",
-      {},
-    );
+    await waitFor(async () => expect(await startOperations()).toHaveLength(1));
     await act(async () => failPlayback(new Error("secret transport failed")));
     expect(await screen.findByRole("status")).toHaveTextContent(
       "We couldn't load",
@@ -184,31 +203,38 @@ describe("PodcastEpisodeReviewView recovery", () => {
     expect(screen.getByText("Saved context.")).toBeVisible();
     await waitFor(() => expect(apiMocks.getEpisode).toHaveBeenCalledTimes(2));
     expect(apiMocks.request).toHaveBeenCalledTimes(1);
-    expect(apiMocks.apiPost).toHaveBeenCalledTimes(1);
+    expect(await startOperations()).toHaveLength(1);
     expect(screen.queryByText(/secret transport/)).toBeNull();
     const stored = await apiMocks.cache.usage();
     expect(stored.entries).toBe(1);
     apiMocks.apiGet.mockImplementation(() => new Promise(() => {}));
-    await act(async () => apiMocks.cache.setScope("backend-b/account-a"));
+    await act(async () => {
+      const scope = createCacheScope(
+        "https://other-backend.test",
+        "account-a",
+      )!;
+      authService.setSessionScope(scope);
+      apiMocks.cache.setScope(scope);
+    });
     expect(screen.queryByText("Saved context.")).toBeNull();
     expect(screen.queryByText("Target sentence.")).toBeNull();
-    expect(apiMocks.apiPost).toHaveBeenCalledTimes(1);
+    expect(await startOperations()).toHaveLength(0);
   });
 
   it("uses an owned audio file while the transcript is pending and releases its object URL on unmount", async () => {
-    apiMocks.apiGet.mockImplementation(async (url: string) =>
-      url.endsWith("/signals")
-        ? [
-            {
-              id: 7,
-              sentence_text: "Target sentence.",
-              sentence_index: 0,
-              review_fail_count: 0,
-            },
-          ]
-        : { id: 42, title: "Downloaded review", metadata: { episode_id: 8 } },
+    apiMocks.apiGet.mockResolvedValue(
+      preparedPodcastReview({
+        title: "Downloaded review",
+        signals: [
+          {
+            id: 7,
+            sentence_text: "Target sentence.",
+            sentence_index: 0,
+            review_fail_count: 0,
+          },
+        ],
+      }),
     );
-    apiMocks.apiPost.mockResolvedValue({ review_session_id: 12 });
     apiMocks.request.mockImplementation(() => new Promise(() => {}));
     apiMocks.resolvePodcastAudioSource.mockResolvedValue({
       audioUrl: "blob:owned-review-audio",
@@ -229,7 +255,7 @@ describe("PodcastEpisodeReviewView recovery", () => {
       ),
     );
     expect(apiMocks.getEpisode).not.toHaveBeenCalled();
-    expect(apiMocks.apiPost).toHaveBeenCalledTimes(1);
+    await waitFor(async () => expect(await startOperations()).toHaveLength(1));
     view.unmount();
     expect(revoke).toHaveBeenCalledWith("blob:owned-review-audio");
     vi.unstubAllGlobals();
@@ -239,19 +265,19 @@ describe("PodcastEpisodeReviewView recovery", () => {
     "keeps owned audio healthy when the %s read fails, including on retry",
     async (failure) => {
       const user = userEvent.setup();
-      apiMocks.apiGet.mockImplementation(async (url: string) =>
-        url.endsWith("/signals")
-          ? [
-              {
-                id: 7,
-                sentence_text: "Target sentence.",
-                sentence_index: 0,
-                review_fail_count: 0,
-              },
-            ]
-          : { id: 42, title: "Downloaded review", metadata: { episode_id: 8 } },
+      apiMocks.apiGet.mockResolvedValue(
+        preparedPodcastReview({
+          title: "Downloaded review",
+          signals: [
+            {
+              id: 7,
+              sentence_text: "Target sentence.",
+              sentence_index: 0,
+              review_fail_count: 0,
+            },
+          ],
+        }),
       );
-      apiMocks.apiPost.mockResolvedValue({ review_session_id: 12 });
       apiMocks.getContentPlayerBundle.mockResolvedValue({
         id: "podcast:8",
         source_type: "podcast",
@@ -300,10 +326,7 @@ describe("PodcastEpisodeReviewView recovery", () => {
       const audioReads = apiMocks.resolvePodcastAudioSource.mock.calls.length;
       const contentReads = apiMocks.request.mock.calls.length;
       apiMocks.request.mockImplementation(async () =>
-        Response.json({
-          ...(await apiMocks.getContentPlayerBundle()),
-          metadata: { transcript_revision: "legacy" },
-        }),
+        retainedPodcastCore(await apiMocks.getContentPlayerBundle()),
       );
       apiMocks.statusRequest.mockImplementation(async () =>
         Response.json({
@@ -322,7 +345,7 @@ describe("PodcastEpisodeReviewView recovery", () => {
       );
       expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(pauses);
       expect(apiMocks.getEpisode).not.toHaveBeenCalled();
-      expect(apiMocks.apiPost).toHaveBeenCalledTimes(1);
+      expect(await startOperations()).toHaveLength(1);
     },
   );
 
@@ -343,29 +366,59 @@ describe("PodcastEpisodeReviewView recovery", () => {
 
     await user.click(screen.getByRole("button", { name: "Try Again" }));
 
-    await waitFor(() => expect(apiMocks.apiGet).toHaveBeenCalledTimes(4));
+    // Item and signals share one admitted prepared subject, once per attempt.
+    await waitFor(() => expect(apiMocks.apiGet).toHaveBeenCalledTimes(2));
   });
 
-  it("keeps review content available when session start fails", async () => {
-    const user = userEvent.setup();
-    apiMocks.apiGet.mockImplementation((url: string) =>
-      Promise.resolve(
-        url.endsWith("/signals")
-          ? [
-              {
-                id: 7,
-                signal_key: "podcast:8:7",
-                sentence_text: "A difficult sentence.",
-                sentence_index: 0,
-                review_fail_count: 0,
-              },
-            ]
-          : {
-              id: 42,
-              title: "Review episode",
-              metadata: { episode_id: 8 },
+  it("reacquires a failed prepared subject immediately on explicit retry and starts one durable session", async () => {
+    apiMocks.apiGet
+      .mockRejectedValueOnce(new Error("temporary provider failure"))
+      .mockResolvedValue(
+        preparedPodcastReview({
+          signals: [
+            {
+              id: 7,
+              signal_key: "podcast:8:7",
+              sentence_text: "Recovered sentence.",
+              sentence_index: 0,
+              review_fail_count: 0,
             },
-      ),
+          ],
+        }),
+      );
+    apiMocks.getContentPlayerBundle.mockResolvedValue({
+      id: "podcast:8",
+      source_type: "podcast",
+      title: "Review episode",
+      blocks: [],
+    });
+    renderReview();
+    await screen.findByRole("alert");
+    expect(apiMocks.apiGet).toHaveBeenCalledTimes(1);
+    expect(await startOperations()).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: "Try Again" }));
+    await screen.findByText("Recovered sentence.");
+    await waitFor(async () => expect(await startOperations()).toHaveLength(1));
+    expect(apiMocks.apiGet).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((await business.runtime.context()).scope).toBe(
+      apiMocks.cache.getScope(),
+    );
+  });
+
+  it("resumes the same SQL-owned review session after close/reopen with a NEW cache offline", async () => {
+    apiMocks.apiGet.mockResolvedValue(
+      preparedPodcastReview({
+        signals: [
+          {
+            id: 7,
+            signal_key: "podcast:8:7",
+            sentence_text: "Retained sentence.",
+            sentence_index: 0,
+            review_fail_count: 0,
+          },
+        ],
+      }),
     );
     apiMocks.getContentPlayerBundle.mockResolvedValue({
       id: "podcast:8",
@@ -373,8 +426,78 @@ describe("PodcastEpisodeReviewView recovery", () => {
       title: "Review episode",
       blocks: [],
     });
-    apiMocks.apiPost.mockRejectedValue(
-      new Error("POST /sessions authorization=secret failed"),
+    const first = renderReview();
+    await screen.findByText("Retained sentence.");
+    await waitFor(async () => expect(await startOperations()).toHaveLength(1));
+    const [started] = await startOperations();
+    const sessions = await (
+      await business.runtime.context()
+    ).query({ collection: "review-sessions", limit: 200 });
+    expect(sessions.records).toHaveLength(1);
+    first.unmount();
+    await business.runtime.flush();
+    apiMocks.queries.dispose();
+    apiMocks.cache.dispose();
+    apiMocks.cache = podcastTestCache();
+    await business.reopen(apiMocks.cache, false);
+    apiMocks.queries = createClientReadQueryClient(apiMocks.cache);
+    const reads = apiMocks.apiGet.mock.calls.length;
+    apiMocks.apiGet.mockRejectedValue(new Error("offline"));
+    apiMocks.request.mockRejectedValue(new Error("offline"));
+    renderReview();
+    await screen.findByText("Retained sentence.");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Got it, next" }),
+      ).not.toBeDisabled(),
+    );
+    expect(apiMocks.apiGet).toHaveBeenCalledTimes(reads);
+    expect((await startOperations()).map((operation) => operation.id)).toEqual([
+      started.id,
+    ]);
+    expect(
+      (
+        await (
+          await business.runtime.context()
+        ).query({ collection: "review-sessions", limit: 200 })
+      ).records.map((row) => row.id),
+    ).toEqual(sessions.records.map((row) => row.id));
+  });
+
+  it("keeps review content available when session start fails", async () => {
+    const user = userEvent.setup();
+    apiMocks.apiGet.mockResolvedValue(
+      preparedPodcastReview({
+        signals: [
+          {
+            id: 7,
+            signal_key: "podcast:8:7",
+            sentence_text: "A difficult sentence.",
+            sentence_index: 0,
+            review_fail_count: 0,
+          },
+        ],
+      }),
+    );
+    apiMocks.getContentPlayerBundle.mockResolvedValue({
+      id: "podcast:8",
+      source_type: "podcast",
+      title: "Review episode",
+      blocks: [],
+    });
+    const apply = business.storage.apply.bind(business.storage);
+    const failedStarts = vi.fn();
+    vi.spyOn(business.storage, "apply").mockImplementation(
+      async (scope, generation, batch) => {
+        if (
+          localOperationCommand(batch.operation?.payload).type ===
+          "podcast.start"
+        ) {
+          failedStarts();
+          throw new Error("SQL /sessions authorization=secret failed");
+        }
+        return apply(scope, generation, batch);
+      },
     );
 
     renderReview();
@@ -391,6 +514,7 @@ describe("PodcastEpisodeReviewView recovery", () => {
     expect(screen.queryByText(/authorization=secret/i)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Try Again" }));
-    await waitFor(() => expect(apiMocks.apiPost).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(failedStarts).toHaveBeenCalledTimes(2));
+    expect(await startOperations()).toHaveLength(0);
   });
 });

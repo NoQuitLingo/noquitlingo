@@ -4,6 +4,13 @@ import { createCacheScope } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../lib/webClientCache";
 import { createOrUpdateAccountProfile } from "../auth/accountProfiles";
 
+vi.mock("../lib/webClientCache", async () => {
+  const { ClientReadCache, createMemoryCacheStorage } =
+    await import("@lumoralingo/shared/client-cache");
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  return { getWebClientCache: () => cache };
+});
+
 import {
   activateAccountById,
   getResolvedBackendOriginFromSettings,
@@ -330,7 +337,7 @@ describe("api/auth multi-account routing", () => {
     values.set("podcast_downloads", "explicit-download");
     values.set("analytics_outbox", "pending-events");
     removeAccountById(first.id, storage);
-    expect(values.has(firstKey)).toBe(false);
+    await vi.waitFor(() => expect(values.has(firstKey)).toBe(false));
     expect(values.get(secondKey)).toBe("second-session");
     expect(values.get("podcast_downloads")).toBe("explicit-download");
     expect(values.get("analytics_outbox")).toBe("pending-events");

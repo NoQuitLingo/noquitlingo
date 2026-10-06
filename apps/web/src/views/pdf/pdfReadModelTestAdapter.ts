@@ -3,7 +3,10 @@ import { beforeEach, afterEach } from "vitest";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
+import { authService } from "@lumoralingo/api";
+import { clearPdfAnnotationApiTestState } from "./pdfAnnotationApiTestAdapter";
 import {
   createClientReadQueryClient,
   usePdfReadModel,
@@ -27,7 +30,10 @@ let queries: ReturnType<typeof createClientReadQueryClient>;
 export const getPdfReadModelTestCache = () => cache;
 function createRuntime() {
   cache = new ClientReadCache(storage);
-  cache.setScope("pdf-ui-fixture");
+  const scope = createCacheScope("https://fixture.test", "pdf-ui-fixture");
+  cache.setScope(scope);
+  authService.setSessionScope(scope);
+  authService.setRetainedLocalAccessEnabled(true);
   queries = createClientReadQueryClient(cache);
 }
 export function restartPdfReadModelTestRuntime() {
@@ -36,6 +42,7 @@ export function restartPdfReadModelTestRuntime() {
   createRuntime();
 }
 beforeEach(() => {
+  clearPdfAnnotationApiTestState();
   bookmarks = new Map();
   remote = new Map();
   version = 1;
@@ -46,6 +53,8 @@ afterEach(() => {
   cleanup();
   queries.dispose();
   cache.dispose();
+  authService.setRetainedLocalAccessEnabled(false);
+  authService.setSessionScope(null);
 });
 
 // Existing renderer fixtures predate canonical bundle IDs/revisioned progress.
@@ -75,25 +84,37 @@ const readResponse = async (path: string, init?: RequestInit) => {
   const url = new URL(path, "https://fixture.test");
   const sourceId = url.searchParams.get("source_id")!;
   const revision = url.searchParams.get("document_revision")!;
-  if (url.pathname === "/api/content/bundle") {
+  if (url.pathname === "/api/content/local-manifest") {
     const bundle = await getPdfBundle(sourceId);
-    return Response.json({
-      ...bundle,
-      id: sourceId,
-      metadata: {
-        ...bundle.metadata,
-        document_revision:
-          bundle.metadata?.document_revision ?? `sha256:${"a".repeat(64)}`,
-        page_refs:
-          bundle.metadata?.page_refs ??
-          bundle.blocks?.map((block) => ({
-            index: block.page_index,
-            asset_path: block.image_path,
-            width: block.image_width,
-            height: block.image_height,
-          })),
+    const documentRevision =
+      bundle.metadata?.document_revision ?? `sha256:${"a".repeat(64)}`;
+    return Response.json(
+      {
+        ...bundle,
+        id: sourceId,
+        metadata: {
+          ...bundle.metadata,
+          document_revision: documentRevision,
+          page_refs:
+            bundle.metadata?.page_refs ??
+            bundle.blocks?.map((block) => ({
+              index: block.page_index,
+              asset_path: block.image_path,
+              width: block.image_width,
+              height: block.image_height,
+            })),
+        },
       },
-    });
+      {
+        headers: {
+          "Cache-Control": "private, max-age=0",
+          "X-Lumora-Local-Retention": "v1",
+          "X-Lumora-Content-Key": `visual-manifest/${encodeURIComponent(sourceId)}/v1`,
+          "X-Lumora-Content-Revision": documentRevision,
+          ETag: `"${documentRevision.slice(7)}"`,
+        },
+      },
+    );
   }
   if (url.pathname === "/api/content/progress") {
     const progress = await getPdfProgress(sourceId, revision);

@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import { retainedReadingHeaders } from "./retainedContent";
 
 export const e2eUser = {
   id: "e2e-user",
@@ -28,11 +29,22 @@ export async function fulfillReadingResponse(
   url: URL,
   bundle: Record<string, unknown>,
 ) {
+  if (route.request().method() !== "GET")
+    throw new Error(
+      `Unexpected Reading fixture method: ${route.request().method()}`,
+    );
   if (url.pathname === "/api/content/bundle") {
     await fulfillJson(route, bundle);
     return;
   }
-  const revision = "a".repeat(64);
+  const suppliedRevision = (
+    bundle.metadata as Record<string, unknown> | undefined
+  )?.artifact_key;
+  const revision =
+    typeof suppliedRevision === "string" &&
+    /^[a-f0-9]{64}$/.test(suppliedRevision)
+      ? suppliedRevision
+      : "a".repeat(64);
   const identity = {
     requested_source_id: url.searchParams.get("source_id"),
     id: bundle.id,
@@ -43,25 +55,32 @@ export async function fulfillReadingResponse(
   if (url.pathname === "/api/content/reading/core") {
     const coreMetadata = { ...metadata };
     delete coreMetadata.resume_anchor;
-    await fulfillJson(route, {
-      ...identity,
-      title: bundle.title,
-      full_text: bundle.full_text,
-      sentence_count: bundle.sentence_count,
-      blocks: bundle.blocks,
-      ...(url.searchParams.get("include_sentences") === "true"
-        ? {
-            sentences: (Array.isArray(bundle.sentences)
-              ? bundle.sentences
-              : []
-            ).map((sentence, index) =>
-              typeof sentence === "string"
-                ? { index, text: sentence }
-                : { ...sentence, index },
-            ),
-          }
-        : {}),
-      metadata: { ...coreMetadata, artifact_key: revision },
+    await route.fulfill({
+      headers: retainedReadingHeaders(
+        String(identity.requested_source_id),
+        revision,
+        url.searchParams.get("include_sentences") === "true",
+      ),
+      json: {
+        ...identity,
+        title: bundle.title,
+        full_text: bundle.full_text,
+        sentence_count: bundle.sentence_count,
+        blocks: bundle.blocks,
+        ...(url.searchParams.get("include_sentences") === "true"
+          ? {
+              sentences: (Array.isArray(bundle.sentences)
+                ? bundle.sentences
+                : []
+              ).map((sentence, index) =>
+                typeof sentence === "string"
+                  ? { index, text: sentence }
+                  : { ...sentence, index },
+              ),
+            }
+          : {}),
+        metadata: { ...coreMetadata, artifact_key: revision },
+      },
     });
     return;
   }
@@ -197,6 +216,71 @@ export async function installStrictApiMock(
       return;
     }
 
+    const readPaths = new Set([
+      "/api/content/local-manifest",
+      "/api/content/bundle",
+      "/api/content/reading/core",
+      "/api/content/reading/state",
+      "/api/content/local-source-library",
+      "/api/content/source-summary",
+      "/api/content/continue",
+      "/api/content/index/status",
+      "/api/content/catalog/epub",
+      "/api/content/catalog/comic",
+      "/api/content/catalog/plain_text",
+      "/api/content/units/epub",
+      "/api/content/units/plain_text",
+      "/api/content/ocr",
+      "/api/review/queue",
+      "/api/reading-review/queue",
+      "/api/podcast-review/inventory",
+      "/api/sentence-study/profile",
+      "/api/settings/wordbooks",
+      "/api/dictionary/local-imports/capabilities",
+      "/api/vocabulary/logs",
+      "/api/podcast/favorites/ids",
+    ]);
+    const writePaths = new Set([
+      "/api/auth/refresh",
+      "/api/learning/local/evidence",
+      "/api/performance/snapshots",
+      "/api/content/activity",
+      "/api/content/progress/sync",
+      "/api/content/progress/replay",
+      "/api/content/ocr/scan",
+      "/api/podcast/episodes/batch",
+      "/api/podcast/transcription-jobs/batch",
+      "/api/podcast/session/start-v2",
+      "/api/podcast/session/ingest-v2",
+      "/api/podcast/session/end-v2",
+      "/api/sentence-study/detect-collocations",
+      "/api/sentence-study/detect-collocations-batch",
+      "/api/sentence-study/prefetch-collocations",
+    ]);
+    if (
+      (writePaths.has(url.pathname) ||
+        /^\/api\/podcast\/episode\/[^/]+\/position\/sync$/.test(
+          url.pathname,
+        )) &&
+      request.method() !== "POST"
+    )
+      throw new Error(
+        `Unexpected ${scope} API method: ${request.method()} ${url.pathname}`,
+      );
+    if (
+      (readPaths.has(url.pathname) ||
+        /^\/api\/content\/player\/(podcast|audiobook)\/[^/]+$/.test(
+          url.pathname,
+        ) ||
+        /^\/api\/learning\/local\/prepare\/(study|sentence|reading|podcast)\/[^/]+$/.test(
+          url.pathname,
+        )) &&
+      request.method() !== "GET"
+    )
+      throw new Error(
+        `Unexpected ${scope} API method: ${request.method()} ${url.pathname}`,
+      );
+
     if (await handler(route, url)) return;
 
     throw new Error(
@@ -206,6 +290,60 @@ export async function installStrictApiMock(
 }
 
 export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
+  const method = route.request().method();
+  const allowedMethods: Record<string, string[]> = {
+    "/api/auth/me": ["GET"],
+    "/api/settings/preferences": ["GET", "PATCH"],
+    "/api/logs": ["POST"],
+    "/api/settings/wordbooks/active-entries": ["GET"],
+    "/api/learning/highlight-state": ["GET"],
+    "/api/vocabulary/unfamiliar-items": ["GET"],
+    "/api/vocabulary/contexts": ["GET"],
+    "/api/analytics/events/batch": ["POST"],
+  };
+  if (
+    allowedMethods[url.pathname] &&
+    !allowedMethods[url.pathname].includes(method)
+  )
+    return false;
+  if (
+    (/^\/api\/content\/audiobook\/[^/]+\/media-access$/.test(url.pathname) ||
+      /^\/api\/podcast\/episode\/[^/]+\/artwork$/.test(url.pathname)) &&
+    method !== "GET"
+  )
+    return false;
+  if (
+    ["/api/podcast/playlists", "/api/podcast/favorites"].includes(
+      url.pathname,
+    ) &&
+    method === "GET"
+  ) {
+    await fulfillJson(route, []);
+    return true;
+  }
+  if (
+    url.pathname === "/api/content/annotations/local" &&
+    method === "GET" &&
+    /^pdf:.+:0$/.test(url.searchParams.get("source_id") ?? "") &&
+    /^sha256:[a-f0-9]{64}$/.test(
+      url.searchParams.get("document_revision") ?? "",
+    ) &&
+    [...url.searchParams.keys()].every((key) =>
+      ["source_id", "document_revision"].includes(key),
+    )
+  ) {
+    await fulfillJson(route, { items: [], next_id: null });
+    return true;
+  }
+  if (
+    url.pathname === "/api/content/notes/sync" &&
+    method === "GET" &&
+    url.searchParams.get("limit") === "100" &&
+    [...url.searchParams.keys()].every((key) => key === "limit")
+  ) {
+    await fulfillJson(route, { items: [], next_id: null });
+    return true;
+  }
   if (
     url.pathname === "/api/content/uploads/sessions" &&
     route.request().method() === "GET"
@@ -242,6 +380,7 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
         base_revision?: number;
       }>(route);
       await fulfillJson(route, {
+        schema_version: 1,
         revision: Number(body.base_revision || 0) + 1,
         preferences: body.changes || {},
         field_updated_at: {},
@@ -251,6 +390,7 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     }
 
     await fulfillJson(route, {
+      schema_version: 1,
       revision: 0,
       preferences: {},
       field_updated_at: {},
@@ -301,6 +441,14 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (
+    url.pathname === "/api/podcast/favorites/ids" &&
+    route.request().method() === "GET"
+  ) {
+    await fulfillJson(route, { episode_ids: [] });
+    return true;
+  }
+
   if (/^\/api\/podcast\/episode\/[^/]+\/artwork$/.test(url.pathname)) {
     await route.fulfill({
       status: 200,
@@ -313,6 +461,7 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
   return false;
 }
 export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
+  if (route.request().method() !== "GET") return false;
   switch (url.pathname) {
     case "/api/content/continue":
       await fulfillJson(route, { items: [] });
@@ -348,6 +497,28 @@ export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
 }
 
 export async function fulfillDictionaryRoute(route: Route, url: URL) {
+  const method = route.request().method();
+  if (
+    ["/api/voice/captions/capability", "/api/dictionary/sources"].includes(
+      url.pathname,
+    ) &&
+    method !== "GET"
+  )
+    return false;
+  if (
+    url.pathname.startsWith("/api/dictionary/sources/lookup/") &&
+    method !== "GET"
+  )
+    return false;
+  if (
+    [
+      "/api/sentence-study/explain-word",
+      "/api/vocabulary/log",
+      "/api/speech-synthesis",
+    ].includes(url.pathname) &&
+    method !== "POST"
+  )
+    return false;
   if (url.pathname === "/api/voice/captions/capability") {
     await fulfillJson(route, {
       enabled: false,

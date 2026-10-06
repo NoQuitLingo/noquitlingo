@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   addToast: vi.fn(),
   autoPronounce: false,
   reviewSessionId: "review-session-1",
+  queueError: null as unknown,
   reviewItem: {
     id: 42,
     sentence_text: "The answer is opaque.",
@@ -55,6 +56,7 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
     return {
       queue: [mocks.reviewItem],
       loading: false,
+      queueError: mocks.queueError,
       currentItem: mocks.reviewItem,
       currentIndex: 0,
       isSubmitting: false,
@@ -158,6 +160,7 @@ describe("ReviewQueue dictionary lookup", () => {
     vi.clearAllMocks();
     mocks.autoPronounce = false;
     mocks.reviewSessionId = "review-session-1";
+    mocks.queueError = null;
     mocks.reviewItem = {
       id: 42,
       sentence_text: "The answer is opaque.",
@@ -167,6 +170,26 @@ describe("ReviewQueue dictionary lookup", () => {
     activityProbe.clear();
     mocks.reviewQueueOptions.length = 0;
     mocks.activityOptions.length = 0;
+  });
+
+  it("passes only the queue failure flag and preserves prepared material when acquisition fails", () => {
+    mocks.queueError = new Error(
+      "private backend detail /internal/queue https://private.test",
+    );
+    const view = render(<ReviewQueue />);
+
+    const failed = mocks.surface.mock.calls.at(-1)![0];
+    expect(failed.queueLoadFailed).toBe(true);
+    expect(failed).not.toHaveProperty("queueError");
+    expect(failed.currentItem).toBe(mocks.reviewItem);
+    expect(failed.queueLength).toBe(1);
+
+    mocks.queueError = null;
+    view.rerender(<ReviewQueue />);
+
+    const recovered = mocks.surface.mock.calls.at(-1)![0];
+    expect(recovered.queueLoadFailed).toBe(false);
+    expect(recovered.currentItem).toBe(mocks.reviewItem);
   });
 
   it("updates the activity title without replaying the sentence when UI locale changes", async () => {

@@ -286,6 +286,7 @@
     cursor: text;
     transform-origin: 0 0;
     user-select: text;
+    pointer-events: auto;
   }
 
   .lumora-pdf-text-layer span[role="img"] {

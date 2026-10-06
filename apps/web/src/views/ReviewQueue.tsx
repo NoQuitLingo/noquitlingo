@@ -70,6 +70,7 @@ const ReviewQueue = () => {
   const {
     queue,
     loading,
+    queueError,
     currentItem,
     currentIndex,
     isSubmitting,
@@ -409,6 +410,7 @@ const ReviewQueue = () => {
         currentIndex={currentIndex}
         queueLength={queue.length}
         loading={loading}
+        queueLoadFailed={Boolean(queueError)}
         hasCurrentEpisode={!!currentEpisode}
         topNavSlot={<AppTopNav activeTab="review" />}
         collocations={filteredCollocations}

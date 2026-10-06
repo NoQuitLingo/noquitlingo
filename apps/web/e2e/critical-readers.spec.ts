@@ -9,6 +9,12 @@ import {
   installStrictApiMock,
   readJsonBody,
 } from "./helpers/apiMock";
+import {
+  fulfillPlayerCore,
+  retentionHeaders,
+  fulfillActivityReceipt,
+  fulfillIdleInteractionRoute,
+} from "./helpers/interactionLocalData";
 
 const audiobookId = "critical-audio";
 const comicItemId = "critical-comic";
@@ -206,11 +212,14 @@ async function mockAudiobookApis(page: Page) {
         await fulfillJson(route, { schema_version: "1.0", sources: [] });
         return true;
       case "/api/content/audiobook/library": {
+        expect(route.request().method()).toBe("GET");
+        expect(url.searchParams.get("limit")).toBe("50");
+        expect(url.searchParams.get("offset")).toBe("0");
         const { chapters: _chapters, ...item } = buildAudiobookBook();
         await fulfillJson(route, {
           items: [item],
           total: 1,
-          limit: 200,
+          limit: 50,
           offset: 0,
         });
         return true;
@@ -221,7 +230,7 @@ async function mockAudiobookApis(page: Page) {
       case `/api/content/player/audiobook/${audiobookId}`:
       case `/api/content/audiobook/${audiobookId}`: {
         const track = Number(url.searchParams.get("track") || "0");
-        await fulfillJson(route, buildAudiobookBundle(track));
+        await fulfillPlayerCore(route, buildAudiobookBundle(track));
         return true;
       }
       case `/api/content/audiobook/${audiobookId}/transcription`:
@@ -266,7 +275,7 @@ async function mockAudiobookApis(page: Page) {
         return true;
       }
       default:
-        return false;
+        return fulfillIdleInteractionRoute(route, url);
     }
   });
 
@@ -278,15 +287,51 @@ async function mockPdfApis(page: Page) {
   const deletedHighlights: number[] = [];
   const ocrScans: Array<Record<string, unknown>> = [];
   let completedOcr: Record<string, unknown> | null = null;
+  const savedHighlight = {
+    id: 7701,
+    user_id: "e2e-user",
+    client_id: null,
+    deleted_at: null,
+    source_type: "pdf",
+    source_id: pdfSourceId,
+    annotation_type: "highlight",
+    document_revision: pdfDocumentRevision,
+    page_index: 1,
+    text: "Saved PDF context highlight",
+    rects: [{ left: 0.12, top: 0.14, width: 0.32, height: 0.05 }],
+    color: "yellow",
+    coordinate_space: "page_normalized_top_left_v1",
+    page_box: "cropBox",
+    page_width: 800,
+    page_height: 1000,
+    page_rotation: 0,
+    selector: { kind: "pdf-text-range", exact: "Saved PDF context highlight" },
+    created_at: "2026-06-28T00:00:00Z",
+    updated_at: "2026-06-28T00:00:00Z",
+  };
 
   await installAuthenticatedSession(page);
   await installStrictApiMock(page, "critical pdf", async (route, url) => {
-    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    // This scenario acquires a real annotation; the shared idle snapshot must
+    // not shadow its source/revision-attested foreground acquisition.
+    if (
+      url.pathname !== "/api/content/annotations/local" &&
+      (await fulfillCommonAuthenticatedRoute(route, url))
+    )
+      return true;
 
     switch (url.pathname) {
+      case "/api/content/local-manifest":
       case "/api/content/bundle":
+        expect(route.request().method()).toBe("GET");
         expect(url.searchParams.get("source_id")).toBe(pdfSourceId);
-        await fulfillJson(route, buildPdfBundle());
+        await route.fulfill({
+          headers: retentionHeaders(
+            `visual-manifest/${encodeURIComponent(pdfSourceId)}/v1`,
+            pdfDocumentRevision,
+          ),
+          json: buildPdfBundle(),
+        });
         return true;
       case "/api/content/progress":
       case "/api/content/progress/sync":
@@ -376,8 +421,8 @@ async function mockPdfApis(page: Page) {
         await fulfillJson(route, completedOcr);
         return true;
       }
-      case "/api/content/annotations":
-        expect(url.searchParams.get("source_type")).toBe("pdf");
+      case "/api/content/annotations/local":
+        expect(route.request().method()).toBe("GET");
         expect(url.searchParams.get("source_id")).toBe(pdfSourceId);
         expect(url.searchParams.get("document_revision")).toBe(
           pdfDocumentRevision,
@@ -385,31 +430,43 @@ async function mockPdfApis(page: Page) {
         await fulfillJson(route, {
           items: [
             {
-              id: 7701,
-              user_id: "e2e-user",
-              source_type: "pdf",
-              source_id: pdfSourceId,
-              annotation_type: "highlight",
-              document_revision: pdfDocumentRevision,
-              page_index: 1,
-              text: "Saved PDF context highlight",
-              rects: [{ left: 0.12, top: 0.14, width: 0.32, height: 0.05 }],
-              color: "yellow",
-              coordinate_space: "page_normalized_top_left_v1",
-              page_box: "cropBox",
-              page_width: 800,
-              page_height: 1000,
-              page_rotation: 0,
-              selector: {
-                kind: "pdf-text-range",
-                exact: "Saved PDF context highlight",
-              },
-              created_at: "2026-06-28T00:00:00.000Z",
-              updated_at: "2026-06-28T00:00:00.000Z",
+              ...savedHighlight,
+              deleted_at: deletedHighlights.length
+                ? "2026-06-29T00:00:00Z"
+                : null,
             },
           ],
+          next_id: null,
         });
         return true;
+      case "/api/content/annotations/local/replay": {
+        expect(route.request().method()).toBe("POST");
+        const body = await readJsonBody<{
+          version: number;
+          operation_id: string;
+          command: {
+            action: string;
+            annotation_id: number;
+            source_id: string;
+            document_revision: string;
+          };
+        }>(route);
+        expect(body.version).toBe(1);
+        expect(body.operation_id).toBeTruthy();
+        expect(body.command).toMatchObject({
+          action: "delete",
+          annotation_id: 7701,
+          source_id: pdfSourceId,
+          document_revision: pdfDocumentRevision,
+        });
+        deletedHighlights.push(body.command!.annotation_id);
+        await fulfillJson(route, {
+          version: 1,
+          operation_id: body.operation_id,
+          annotation: { ...savedHighlight, deleted_at: "2026-06-29T00:00:00Z" },
+        });
+        return true;
+      }
       case "/api/content/asset":
         await route.fulfill({
           status: 200,
@@ -417,21 +474,9 @@ async function mockPdfApis(page: Page) {
           body: transparentPng,
         });
         return true;
-      default: {
-        const deleteMatch = url.pathname.match(
-          /^\/api\/content\/annotations\/(\d+)$/,
-        );
-        if (deleteMatch && route.request().method() === "DELETE") {
-          expect(url.searchParams.get("document_revision")).toBe(
-            pdfDocumentRevision,
-          );
-          deletedHighlights.push(Number(deleteMatch[1]));
-          await fulfillJson(route, { status: "deleted" });
-          return true;
-        }
-
-        return false;
-      }
+      // Old DELETE /annotations/:id is not a local command receipt.
+      default:
+        return fulfillIdleInteractionRoute(route, url);
     }
   });
 
@@ -474,47 +519,58 @@ async function mockComicApis(page: Page) {
           ],
         });
         return true;
+      case "/api/content/local-manifest":
       case "/api/content/bundle":
-        if (url.searchParams.get("source_id") !== comicSourceId) return false;
-        await fulfillJson(route, {
-          id: comicSourceId,
-          source_type: "comic",
-          title: "Critical Comic",
-          blocks: [
-            {
-              type: "image",
-              page_index: 0,
-              image_path: "pages/0",
-              image_width: 800,
-              image_height: 1200,
-              alt: "Critical Comic Page 1",
+        if (
+          route.request().method() !== "GET" ||
+          url.searchParams.get("source_id") !== comicSourceId
+        )
+          return false;
+        await route.fulfill({
+          headers: retentionHeaders(
+            `visual-manifest/${encodeURIComponent(comicSourceId)}/v1`,
+            comicDocumentRevision,
+          ),
+          json: {
+            id: comicSourceId,
+            source_type: "comic",
+            title: "Critical Comic",
+            blocks: [
+              {
+                type: "image",
+                page_index: 0,
+                image_path: "pages/0",
+                image_width: 800,
+                image_height: 1200,
+                alt: "Critical Comic Page 1",
+              },
+              {
+                type: "image",
+                page_index: 1,
+                image_path: "pages/1",
+                image_width: 800,
+                image_height: 1200,
+                alt: "Critical Comic Page 2",
+              },
+              {
+                type: "image",
+                page_index: 2,
+                image_path: "pages/2",
+                image_width: 800,
+                image_height: 1200,
+                alt: "Critical Comic Page 3",
+              },
+            ],
+            metadata: {
+              page_count: 3,
+              document_revision: comicDocumentRevision,
+              page_refs: [0, 1, 2].map((index) => ({
+                index,
+                asset_path: `pages/${index}`,
+                width: 800,
+                height: 1200,
+              })),
             },
-            {
-              type: "image",
-              page_index: 1,
-              image_path: "pages/1",
-              image_width: 800,
-              image_height: 1200,
-              alt: "Critical Comic Page 2",
-            },
-            {
-              type: "image",
-              page_index: 2,
-              image_path: "pages/2",
-              image_width: 800,
-              image_height: 1200,
-              alt: "Critical Comic Page 3",
-            },
-          ],
-          metadata: {
-            page_count: 3,
-            document_revision: comicDocumentRevision,
-            page_refs: [0, 1, 2].map((index) => ({
-              index,
-              asset_path: `pages/${index}`,
-              width: 800,
-              height: 1200,
-            })),
           },
         });
         return true;
@@ -544,7 +600,7 @@ async function mockComicApis(page: Page) {
         });
         return true;
       case "/api/content/activity":
-        await fulfillJson(route, { status: "ok" });
+        await fulfillActivityReceipt(route);
         return true;
       case "/api/content/asset":
         expect(url.searchParams.get("document_revision")).toBe(
@@ -557,7 +613,7 @@ async function mockComicApis(page: Page) {
         });
         return true;
       default:
-        return false;
+        return fulfillIdleInteractionRoute(route, url);
     }
   });
 
@@ -571,7 +627,9 @@ test("audiobook library opens a book and switches chapters", async ({
 
   await page.goto("/audiobook");
 
-  await expect(page.getByRole("heading", { name: "Audiobooks" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Audiobooks", exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("button", {
       name: "Play Remote server audiobook Critical Audio Book",

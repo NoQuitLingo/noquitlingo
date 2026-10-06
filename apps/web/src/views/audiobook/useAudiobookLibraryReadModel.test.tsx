@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   authService,
   notifyContentUploadBatchCompleted,
+  publishApiMutation,
+  type AudiobookLibraryItem,
 } from "@lumoralingo/api";
 import {
   useAudiobookLibraryReadModel as useSharedAudiobookLibrary,
@@ -14,11 +16,22 @@ import {
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
+import {
+  audiobookShelfLocalResource,
+  LocalDataError,
+  registerLibraryPreparation,
+} from "@lumoralingo/shared/local-data";
+import {
+  createWebLocalFixture,
+  type WebLocalFixture,
+} from "../../test/localDataFixture";
 import { createClientReadQueryClient } from "../../../../../packages/shared/src/hooks/clientReadQueryLifecycle";
 
 const transport = vi.hoisted(() => ({
   request: vi.fn(),
+  route: vi.fn(),
   local: vi.fn(),
   downloads: vi.fn(),
   localOnly: false,
@@ -26,7 +39,7 @@ const transport = vi.hoisted(() => ({
 vi.mock("@lumoralingo/i18n/react", () => ({
   useI18n: () => ({ locale: "en-US" }),
 }));
-vi.mock("../../api/auth", () => ({ authFetch: transport.request }));
+vi.mock("../../api/auth", () => ({ authFetch: transport.route }));
 vi.mock("../../api/audiobook", async (load) => ({
   ...(await load<object>()),
   listDesktopLocalAudiobooks: transport.local,
@@ -48,16 +61,26 @@ vi.mock("../../lib/webClientCache", () => ({
 }));
 import { useAudiobookLibraryReadModel as useWebAudiobookLibrary } from "./useAudiobookLibraryReadModel";
 
+let business: WebLocalFixture;
+let unregisterLibrary: () => void;
 let cache: ClientReadCache;
 let queries: ReturnType<typeof createClientReadQueryClient>;
 let owner: string;
 let epoch: number;
 let rows: ReturnType<typeof book>[];
-function book(id: string) {
+function book(id: string): AudiobookLibraryItem {
   return {
     id,
     title: id,
     source_kind: "managed",
+    author: null,
+    publisher: null,
+    description: null,
+    language: null,
+    canonical_id: null,
+    cover_image_url: null,
+    feed_id: null,
+    provenance_label: "Managed library",
     managed: true,
     subscribed: true,
     track_count: 2,
@@ -69,12 +92,16 @@ function useSharedShelf() {
   return useSharedAudiobookLibrary({
     cache,
     queryClient: queries.client,
-    request: transport.request,
+    request: transport.route,
     locale: "en-US",
   });
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
+  transport.request.mockReset();
+  transport.route.mockReset();
+  transport.local.mockReset();
+  transport.downloads.mockReset();
   owner = "account-a";
   epoch = 1;
   rows = [];
@@ -85,17 +112,39 @@ beforeEach(() => {
     return () => epoch === current;
   });
   cache = new ClientReadCache(createMemoryCacheStorage());
-  cache.setScope("cache-a");
+  cache.setScope(createCacheScope("https://backend.test", owner));
+  business = await createWebLocalFixture(cache);
+  unregisterLibrary = registerLibraryPreparation(
+    business.runtime,
+    transport.route,
+  );
   queries = createClientReadQueryClient(cache);
   transport.local.mockResolvedValue(null);
   transport.downloads.mockResolvedValue([]);
-  transport.request.mockImplementation(async () =>
-    Response.json({ items: rows, total: rows.length, limit: 200, offset: 0 }),
+  // Ordinary registered directory preparation is independent of these shelf
+  // acquisitions. Route it separately so shelf request bounds remain exact.
+  transport.route.mockImplementation((path: string, init?: RequestInit) =>
+    path.startsWith("/api/content/local-source-library")
+      ? Promise.resolve(Response.json({ sources: [] }))
+      : transport.request(path, init),
   );
+  transport.request.mockImplementation(async (path: string) => {
+    const params = new URL(path, "https://backend.test").searchParams;
+    const limit = Number(params.get("limit")),
+      offset = Number(params.get("offset"));
+    return Response.json({
+      items: rows.slice(offset, offset + limit),
+      total: rows.length,
+      limit,
+      offset,
+    });
+  });
 });
 afterEach(() => {
   cleanup();
   queries.dispose();
+  unregisterLibrary();
+  business.dispose();
   cache.dispose();
   vi.restoreAllMocks();
 });
@@ -229,7 +278,10 @@ describe("Web/Desktop account removal eligibility", () => {
         }),
     );
     const view = renderHook(() => useWebAudiobookLibrary());
-    await waitFor(() => expect(view.result.current.data.books).toHaveLength(1));
+    await waitFor(() => expect(transport.local).toHaveBeenCalled());
+    // Discovery cannot stand in for SQL membership while admission is pending;
+    // otherwise a cold persisted denial would briefly resurrect these cards.
+    expect(view.result.current.data.books).toEqual([]);
     expect(view.result.current.data.removableLibraryEntryIds.size).toBe(0);
     await act(async () =>
       admit(
@@ -241,6 +293,9 @@ describe("Web/Desktop account removal eligibility", () => {
               source_kind: "operator",
             },
           ],
+          total: 1,
+          limit: 50,
+          offset: 0,
         }),
       ),
     );
@@ -250,7 +305,9 @@ describe("Web/Desktop account removal eligibility", () => {
       ]),
     );
     expect(view.result.current.data.books[0].availability).toEqual(["local"]);
-    transport.request.mockResolvedValueOnce(Response.json({ items: [] }));
+    transport.request.mockResolvedValueOnce(
+      Response.json({ items: [], total: 0, limit: 50, offset: 0 }),
+    );
     await act(async () => {
       await view.result.current.actions.refresh();
     });
@@ -268,11 +325,14 @@ it("refreshes both Comic catalog and progress after an own-account upload batch"
     useComicLibraryReadModel({
       cache,
       queryClient: queries.client,
-      request: transport.request,
+      request: transport.route,
       locale: "en-US",
     }),
   );
-  await waitFor(() => expect(view.result.current.data.hasState).toBe(true));
+  await waitFor(() => {
+    expect(view.result.current.data.hasState).toBe(true);
+    expect(view.result.current.data.isRefreshing).toBe(false);
+  });
   expect(view.result.current.data.items).toEqual([]);
   expect(transport.request).toHaveBeenCalledTimes(2);
   comics = [
@@ -291,9 +351,22 @@ it("refreshes both Comic catalog and progress after an own-account upload batch"
       },
     },
   ];
+  const synchronize = vi.spyOn(business.runtime, "synchronize");
   act(() => notifyContentUploadBatchCompleted("account-b"));
   expect(transport.request).toHaveBeenCalledTimes(2);
+  expect(synchronize).not.toHaveBeenCalled();
   act(() => notifyContentUploadBatchCompleted("account-a"));
+  // The own-account notification synchronously launches both real owners; await
+  // their SQL publication rather than initiating another refresh in the test.
+  expect(
+    synchronize.mock.calls.map(([resource, force]) => [resource.id, force]),
+  ).toEqual([
+    ["library:comic-shelf:v1", true],
+    ["library:comic-display-state:v1", true],
+  ]);
+  await act(async () => {
+    await Promise.all(synchronize.mock.results.map(({ value }) => value));
+  });
   await waitFor(() =>
     expect(view.result.current.data.items).toMatchObject([
       {
@@ -306,13 +379,445 @@ it("refreshes both Comic catalog and progress after an own-account upload batch"
   expect(transport.request).toHaveBeenCalledTimes(4);
 });
 
+async function reopenBusiness(available = false) {
+  cleanup();
+  queries.dispose();
+  unregisterLibrary();
+  cache.dispose();
+  cache = new ClientReadCache(createMemoryCacheStorage());
+  cache.setScope(createCacheScope("https://backend.test", owner));
+  await business.reopen(cache, available);
+  queries = createClientReadQueryClient(cache);
+  unregisterLibrary = registerLibraryPreparation(
+    business.runtime,
+    transport.route,
+  );
+}
+
+function threeBooks() {
+  return [
+    { ...book("managed-one"), title: "Private managed one" },
+    { ...book("managed-two"), title: "Private managed two" },
+    {
+      ...book("rss-book"),
+      title: "RSS complete edition",
+      source_kind: "rss" as const,
+      managed: true,
+      feed_id: 47,
+      track_count: 343,
+      provenance_label: "RSS audiobook",
+    },
+  ];
+}
+async function savedBooks() {
+  return (
+    (
+      await audiobookShelfLocalResource(transport.route).read(
+        await business.runtime.context(),
+      )
+    ).data?.items ?? []
+  );
+}
+async function refreshFailure(refresh: () => Promise<unknown>) {
+  let failure: unknown;
+  await act(async () => {
+    await refresh().catch((error: unknown) => {
+      failure = error;
+    });
+  });
+  return failure;
+}
+
+// Every restart below closes the real file-backed SQLite connection and creates
+// NEW cache admission and QueryClient. No merged device/download view is stored.
+describe("Web/Desktop dedicated business shelf", () => {
+  it("restores two private managed books and RSS 343-chapter provenance without device/download files", async () => {
+    rows = threeBooks();
+    Object.assign(rows[2], {
+      provider_job: "backend-private-job",
+      track_statuses: { 1: "pending" },
+    });
+    transport.localOnly = true;
+    transport.local.mockResolvedValue({
+      sharesActiveBackend: true,
+      items: [
+        {
+          ...book("device-stale"),
+          local_path: "/private/local-audio",
+          pending_job: "local-private-job",
+        },
+      ],
+    });
+    const online = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() =>
+      expect(online.result.current.data.books).toHaveLength(3),
+    );
+    expect(online.result.current.data.books).toMatchObject([
+      {
+        id: "managed-one",
+        title: "Private managed one",
+        source_kind: "managed",
+        origin: "remote",
+        availability: ["remote"],
+      },
+      {
+        id: "managed-two",
+        title: "Private managed two",
+        source_kind: "managed",
+        origin: "remote",
+        availability: ["remote"],
+      },
+      {
+        id: "rss-book",
+        managed: true,
+        source_kind: "rss",
+        subscribed: true,
+        feed_id: 47,
+        track_count: 343,
+        provenance_label: "RSS audiobook",
+        origin: "remote",
+        availability: ["remote"],
+      },
+    ]);
+    expect((await savedBooks()).map((row) => row.id)).toEqual([
+      "managed-one",
+      "managed-two",
+      "rss-book",
+    ]);
+    const entities = await (
+      await business.runtime.context()
+    ).query({ collection: "library-items", limit: 20 });
+    expect(JSON.stringify(entities.records)).not.toMatch(
+      /private-job|pending_job|local_path|track_statuses|catalog_key|availability|\/private\/local-audio/,
+    );
+    expect(
+      (
+        await (
+          await business.runtime.context()
+        ).query({ collection: "resource-snapshots", limit: 20 })
+      ).records,
+    ).toEqual([]);
+    const reads = transport.request.mock.calls.length;
+    await reopenBusiness();
+    transport.request.mockRejectedValue(
+      new TypeError("offline private transport details"),
+    );
+    const offline = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() =>
+      expect(offline.result.current.data.books).toHaveLength(3),
+    );
+    expect(
+      offline.result.current.data.books.map((row) => row.catalog_key),
+    ).toEqual(["remote:managed-one", "remote:managed-two", "remote:rss-book"]);
+    expect(offline.result.current.data.books[2]).toMatchObject({
+      managed: true,
+      source_kind: "rss",
+      subscribed: true,
+      feed_id: 47,
+      track_count: 343,
+      provenance_label: "RSS audiobook",
+    });
+    expect([...offline.result.current.data.removableLibraryEntryIds]).toEqual([
+      ["remote:managed-one", "managed-one"],
+      ["remote:managed-two", "managed-two"],
+    ]);
+    expect(transport.request).toHaveBeenCalledTimes(reads);
+    expect(transport.downloads).toHaveReturned();
+  });
+
+  it("rejects explicit refresh with a safe owner error while preserving committed metadata and reloading independent planes", async () => {
+    rows = threeBooks();
+    const view = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() => expect(view.result.current.data.books).toHaveLength(3));
+    const localReads = transport.local.mock.calls.length,
+      downloadReads = transport.downloads.mock.calls.length;
+    transport.request.mockResolvedValueOnce(
+      new Response("private backend detail", { status: 503 }),
+    );
+    const failure = await refreshFailure(view.result.current.actions.refresh);
+    expect(failure).toMatchObject({ code: "unavailable" });
+    expect(String(failure)).not.toContain("private backend detail");
+    expect(view.result.current.data.books.map((row) => row.id)).toEqual([
+      "managed-one",
+      "managed-two",
+      "rss-book",
+    ]);
+    expect(view.result.current.data.removableLibraryEntryIds.size).toBe(2);
+    expect(transport.local).toHaveBeenCalledTimes(localReads + 1);
+    expect(transport.downloads).toHaveBeenCalledTimes(downloadReads + 1);
+    transport.request.mockRejectedValueOnce(
+      new TypeError("https://private.test/token=secret"),
+    );
+    expect(
+      await refreshFailure(view.result.current.actions.refresh),
+    ).toMatchObject({ code: "unavailable" });
+    expect(String(view.result.current.data.failure)).not.toContain(
+      "private.test",
+    );
+    await reopenBusiness();
+    const restored = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() =>
+      expect(restored.result.current.data.books).toHaveLength(3),
+    );
+    expect(restored.result.current.data.failure).toBeNull();
+  });
+
+  it.each([403, 404, 410])(
+    "persists HTTP %s withdrawal across restart without loopback/download resurrection, until explicit retry",
+    async (status) => {
+      rows = threeBooks();
+      transport.localOnly = true;
+      transport.local.mockResolvedValue({
+        sharesActiveBackend: true,
+        items: rows,
+      });
+      transport.downloads.mockResolvedValue([
+        {
+          parentId: "rss-book",
+          parentTitle: "Retained RSS metadata",
+          chapterCount: 343,
+        },
+      ]);
+      const view = renderHook(() => useWebAudiobookLibrary());
+      await waitFor(() =>
+        expect(view.result.current.data.books).toHaveLength(3),
+      );
+      await waitFor(() =>
+        expect(view.result.current.data.books[2].downloaded_track_count).toBe(
+          1,
+        ),
+      );
+      transport.request.mockResolvedValueOnce(
+        new Response("private denied body", { status }),
+      );
+      const failure = await refreshFailure(view.result.current.actions.refresh);
+      expect(failure).toMatchObject({
+        code: status === 403 ? "forbidden" : "not-found",
+      });
+      await waitFor(() =>
+        expect(view.result.current.data.failure).toBeInstanceOf(LocalDataError),
+      );
+      expect(view.result.current.data.books).toEqual([]);
+      expect(view.result.current.data.removableLibraryEntryIds.size).toBe(0);
+      const reads = transport.request.mock.calls.length;
+      await reopenBusiness(true);
+      const restored = renderHook(() => useWebAudiobookLibrary());
+      expect(restored.result.current.data.books).toEqual([]);
+      await waitFor(() =>
+        expect(restored.result.current.data.failure).toMatchObject({
+          code: "restricted",
+        }),
+      );
+      await waitFor(() => expect(transport.local).toHaveBeenCalledTimes(3));
+      expect(restored.result.current.data.books).toEqual([]);
+      expect(restored.result.current.data.removableLibraryEntryIds.size).toBe(
+        0,
+      );
+      expect(restored.result.current.data.isLoading).toBe(false);
+      expect(transport.request).toHaveBeenCalledTimes(reads);
+      await act(async () => {
+        await restored.result.current.actions.refresh();
+      });
+      await waitFor(() =>
+        expect(restored.result.current.data.books).toHaveLength(3),
+      );
+      expect(restored.result.current.data.removableLibraryEntryIds.size).toBe(
+        2,
+      );
+    },
+  );
+
+  it("keeps genuine other-backend local/download owners ephemeral through restart and same-ID collision", async () => {
+    rows = [book("collision")];
+    transport.local.mockResolvedValue({
+      sharesActiveBackend: false,
+      items: [
+        {
+          ...book("collision"),
+          title: "Unrelated local edition",
+          local_path: "/private/device",
+        },
+      ],
+    });
+    transport.downloads.mockResolvedValue([
+      {
+        parentId: "retained-rss",
+        parentTitle: "Retained RSS edition",
+        chapterCount: 343,
+      },
+    ]);
+    const online = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() =>
+      expect(online.result.current.data.books).toHaveLength(3),
+    );
+    await savedBooks();
+    await reopenBusiness();
+    const restored = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() =>
+      expect(restored.result.current.data.books).toHaveLength(3),
+    );
+    expect(
+      restored.result.current.data.books.map((row) => row.catalog_key),
+    ).toEqual(["local:collision", "remote:collision", "remote:retained-rss"]);
+    expect([...restored.result.current.data.removableLibraryEntryIds]).toEqual([
+      ["remote:collision", "collision"],
+    ]);
+    expect(await savedBooks()).toMatchObject([{ id: "collision" }]);
+    expect(await savedBooks()).toHaveLength(1);
+  });
+
+  it("does not publish late loopback/download results across cache A-to-B-to-A admission", async () => {
+    rows = [book("initial")];
+    const view = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() => expect(view.result.current.data.books).toHaveLength(1));
+    let releaseLocal!: (value: unknown) => void;
+    let releaseDownloads!: (value: unknown) => void;
+    transport.local.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseLocal = resolve;
+        }),
+    );
+    transport.downloads.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseDownloads = resolve;
+        }),
+    );
+    let oldRefresh!: Promise<unknown>;
+    act(() => {
+      oldRefresh = view.result.current.actions
+        .refresh()
+        .catch((error: unknown) => error);
+    });
+    await waitFor(() => {
+      expect(releaseLocal).toBeTypeOf("function");
+      expect(releaseDownloads).toBeTypeOf("function");
+    });
+    transport.local.mockResolvedValue({
+      sharesActiveBackend: false,
+      items: [book("current-device")],
+    });
+    transport.downloads.mockResolvedValue([
+      {
+        parentId: "current-download",
+        parentTitle: "Current retained download",
+      },
+    ]);
+    rows = [book("current-backend")];
+    // Keep the transport guard's test epoch unchanged: immutable cache admission
+    // alone must fence this ABA, even though the final scope string is identical.
+    act(() => {
+      cache.setScope(createCacheScope("https://backend.test", "account-b"));
+      cache.setScope(createCacheScope("https://backend.test", owner));
+    });
+    await waitFor(() =>
+      expect(view.result.current.data.books.map((row) => row.id)).toEqual([
+        "current-device",
+        "current-backend",
+        "current-download",
+      ]),
+    );
+    await act(async () => {
+      releaseLocal({
+        sharesActiveBackend: false,
+        items: [book("retired-device")],
+      });
+      releaseDownloads([
+        {
+          parentId: "retired-download",
+          parentTitle: "Retired retained download",
+        },
+      ]);
+      await oldRefresh;
+    });
+    expect(view.result.current.data.books.map((row) => row.id)).toEqual([
+      "current-device",
+      "current-backend",
+      "current-download",
+    ]);
+    expect([...view.result.current.data.removableLibraryEntryIds]).toEqual([
+      ["remote:current-backend", "current-backend"],
+    ]);
+  });
+
+  it("keeps explicit removal durable and fences an older refresh instead of resurrecting sidecar discovery", async () => {
+    rows = threeBooks();
+    transport.localOnly = true;
+    transport.local.mockResolvedValue({
+      sharesActiveBackend: true,
+      items: rows,
+    });
+    const view = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() => expect(view.result.current.data.books).toHaveLength(3));
+    let release!: (response: Response) => void;
+    transport.request.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    );
+    let refresh!: Promise<unknown>;
+    act(() => {
+      refresh = view.result.current.actions
+        .refresh()
+        .catch((error: unknown) => error);
+    });
+    await waitFor(() => expect(release).toBeTypeOf("function"));
+    act(() =>
+      publishApiMutation(
+        cache.getScope()!,
+        "DELETE",
+        "/api/content/library-entries/audiobook/managed-one",
+      ),
+    );
+    await waitFor(() =>
+      expect(view.result.current.data.books.map((row) => row.id)).toEqual([
+        "managed-two",
+        "rss-book",
+      ]),
+    );
+    expect((await savedBooks()).map((row) => row.id)).toEqual([
+      "managed-two",
+      "rss-book",
+    ]);
+    let failure: unknown;
+    await act(async () => {
+      release(Response.json({ items: rows, total: 3, limit: 50, offset: 0 }));
+      failure = await refresh;
+    });
+    expect(failure).toMatchObject({ code: "conflict" });
+    expect(view.result.current.data.books.map((row) => row.id)).toEqual([
+      "managed-two",
+      "rss-book",
+    ]);
+    await reopenBusiness();
+    const restored = renderHook(() => useWebAudiobookLibrary());
+    await waitFor(() =>
+      expect(restored.result.current.data.books).toHaveLength(2),
+    );
+    expect([...restored.result.current.data.removableLibraryEntryIds]).toEqual([
+      ["remote:managed-two", "managed-two"],
+    ]);
+    rows = rows.filter((row) => row.id !== "managed-one");
+    business.runtime.setAvailable(true);
+    await act(async () => {
+      await restored.result.current.actions.refresh();
+    });
+    expect(restored.result.current.data.books.map((row) => row.id)).toEqual([
+      "managed-two",
+      "rss-book",
+    ]);
+  });
+});
+
 it("fences a retired A-to-B-to-A subscription and releases it on unmount", () => {
   const refresh = vi.fn().mockResolvedValue(undefined);
   const view = renderHook(() => useContentUploadShelfRefresh(cache, refresh));
   act(() => {
     epoch++;
-    cache.setScope("cache-b");
-    cache.setScope("cache-a");
+    cache.setScope(createCacheScope("https://backend.test", "account-b"));
+    cache.setScope(createCacheScope("https://backend.test", "account-a"));
     // Before React commits the replacement effect, the old callback is retired.
     notifyContentUploadBatchCompleted("account-a");
   });

@@ -1,5 +1,16 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { fulfillReadingResponse } from "./helpers/apiMock";
+import {
+  fulfillIdleInteractionRoute,
+  assertInteractionRequestMethod,
+  interactionIdleGetPaths,
+  fulfillPlayerCore,
+  readingUnits,
+  contentProgressProtocol,
+  learningProtocol,
+  studyData,
+  interactionRevision,
+} from "./helpers/interactionLocalData";
 
 const smokeUser = {
   id: "current-activity-user",
@@ -58,6 +69,75 @@ const audiobookSegments = [
     end_time: 11,
   },
 ];
+
+const currentActivityApiMethods = {
+  GET: [
+    ...interactionIdleGetPaths,
+    "/api/auth/me",
+    "/api/settings/preferences",
+    "/api/settings/wordbooks/active-entries",
+    "/api/voice/captions/capability",
+    "/api/content/uploads/sessions",
+    "/api/content/continue",
+    "/api/content/source-summary",
+    "/api/content/catalog/epub",
+    "/api/content/catalog/comic",
+    "/api/content/units/epub",
+    "/api/content/bundle",
+    "/api/content/reading/core",
+    "/api/content/reading/state",
+    "/api/content/progress",
+    "/api/content/progress/resolve",
+    "/api/practice/today",
+    "/api/learning/highlight-state",
+    `/api/learning/local/prepare/study/${encodeURIComponent(readingSourceId)}`,
+    "/api/vocabulary/logs",
+    "/api/vocabulary/unfamiliar-items",
+    "/api/vocabulary/contexts",
+    "/api/dictionary/sources",
+    /^\/api\/dictionary\/sources\/lookup\/[^/]+$/,
+    /^\/api\/podcast\/episode\/(?:42|99)\/artwork$/,
+    `/api/content/player/podcast/${podcastEpisodeId}`,
+    `/api/content/player/audiobook/${audiobookId}`,
+    `/api/content/audiobook/${audiobookId}`,
+    `/api/content/audiobook/${audiobookId}/audio`,
+    `/api/content/audiobook/${audiobookId}/transcription`,
+    `/api/content/audiobook/${audiobookId}/progress`,
+    `/api/podcast-review/episodes/${podcastEpisodeId}/evidence`,
+    `/api/podcast/episode/${podcastEpisodeId}/position`,
+    `/api/podcast/episode/${podcastEpisodeId}/audio`,
+    `/api/podcast/episode/${globalPodcastEpisodeId}/position`,
+    `/api/podcast/episode/${globalPodcastEpisodeId}/audio`,
+    `/api/study-basket/podcast/${podcastEpisodeId}`,
+    `/api/study-basket/audiobook/${audiobookId}`,
+  ],
+  POST: [
+    "/api/logs",
+    "/api/analytics/events/batch",
+    "/api/sentence-study/explain-word",
+    "/api/contextual-lookup/follow-up",
+    "/api/speech-synthesis",
+    "/api/sentence-study/detect-collocations-batch",
+    "/api/sentence-study/prefetch-collocations",
+    "/api/content/activity",
+    "/api/content/progress/replay",
+    "/api/learning/local/evidence",
+    "/api/vocabulary/log",
+    "/api/review/create",
+    "/api/podcast/transcription-jobs/batch",
+    "/api/podcast/episodes/batch",
+    "/api/podcast/current-list/context",
+    "/api/podcast/session/local-activity",
+    "/api/podcast/session/start-v2",
+    "/api/podcast/session/ingest-v2",
+    "/api/podcast/session/end-v2",
+    `/api/podcast/episode/${globalPodcastEpisodeId}/position/sync`,
+  ],
+  PUT: [
+    `/api/study-basket/podcast/${podcastEpisodeId}`,
+    `/api/study-basket/audiobook/${audiobookId}`,
+  ],
+};
 
 async function fulfillJson(route: Route, json: unknown) {
   await route.fulfill({ json });
@@ -270,6 +350,7 @@ async function fulfillNavBootstrapRoute(route: Route, url: URL) {
 }
 
 async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
+  assertInteractionRequestMethod(route, currentActivityApiMethods);
   if (
     url.pathname === "/api/content/uploads/sessions" &&
     route.request().method() === "GET"
@@ -285,6 +366,7 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
 
   if (url.pathname === "/api/settings/preferences") {
     await fulfillJson(route, {
+      schema_version: 1,
       revision: 0,
       preferences: {},
       field_updated_at: {},
@@ -353,7 +435,7 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
-  return false;
+  return fulfillIdleInteractionRoute(route, url);
 }
 
 async function mockAuthenticatedNavApis(page: Page) {
@@ -383,6 +465,15 @@ async function mockAuthenticatedReadingApis(
   page: Page,
   onFollowUp?: (body: Record<string, unknown>) => void,
 ) {
+  const progress = contentProgressProtocol(readingSourceId, 2);
+  const learning = learningProtocol([
+    {
+      domain: "study",
+      target: readingSourceId,
+      data: studyData(readingSourceId, 2),
+      commands: ["reading.lookup"],
+    },
+  ]);
   await installAuth(page);
 
   await page.route("**/api/**", async (route) => {
@@ -395,6 +486,8 @@ async function mockAuthenticatedReadingApis(
 
     if (await fulfillCommonAuthenticatedRoute(route, url)) return;
     if (await fulfillNavBootstrapRoute(route, url)) return;
+    if (await progress.handler(route, url)) return;
+    if (await learning.handler(route, url)) return;
     if (await fulfillDictionaryOrExplanationRoute(route, url, onFollowUp))
       return;
 
@@ -412,8 +505,9 @@ async function mockAuthenticatedReadingApis(
         });
         return;
       case "/api/content/units/epub":
-        await fulfillJson(route, {
-          units: [
+        await fulfillJson(
+          route,
+          readingUnits("context-demo", [
             {
               id: readingSourceId,
               source_id: readingSourceId,
@@ -421,8 +515,8 @@ async function mockAuthenticatedReadingApis(
               sentence_count: 2,
               status: "not_started",
             },
-          ],
-        });
+          ]),
+        );
         return;
       case "/api/content/bundle":
       case "/api/content/reading/core":
@@ -435,6 +529,7 @@ async function mockAuthenticatedReadingApis(
           full_text: `${readingFirstSentence} ${readingSecondSentence}`,
           metadata: {
             filename: "context-demo.epub",
+            document_revision: interactionRevision,
             source_item_id: "context-demo",
             content_profile: "prose",
             progress_unit: "sentence",
@@ -522,7 +617,7 @@ async function mockAuthenticatedPlayerApis(
 
     switch (url.pathname) {
       case `/api/content/player/podcast/${podcastEpisodeId}`:
-        await fulfillJson(route, {
+        await fulfillPlayerCore(route, {
           id: `podcast:${podcastEpisodeId}`,
           source_type: "podcast",
           title: "Context Podcast Episode",
@@ -540,7 +635,7 @@ async function mockAuthenticatedPlayerApis(
         });
         return;
       case `/api/content/player/audiobook/${audiobookId}`:
-        await fulfillJson(route, {
+        await fulfillPlayerCore(route, {
           id: `audiobook:${audiobookId}:0`,
           source_type: "audiobook",
           title: "Context Audiobook Chapter",
@@ -646,6 +741,16 @@ async function mockAuthenticatedPlayerApis(
             (body.sentences || []).map((s) => [s, []]),
           ),
         });
+        return;
+      }
+      case "/api/podcast/current-list/context":
+        expect(request.method()).toBe("POST");
+        await fulfillJson(route, { status: "ok" });
+        return;
+      case "/api/podcast/session/local-activity": {
+        expect(request.method()).toBe("POST");
+        const { event_id } = request.postDataJSON();
+        await fulfillJson(route, { status: "ok", event_id });
         return;
       }
       case "/api/sentence-study/prefetch-collocations":

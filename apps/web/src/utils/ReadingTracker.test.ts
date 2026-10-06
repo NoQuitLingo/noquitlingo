@@ -177,6 +177,7 @@ describe("ReadingTracker", () => {
         mode: "reading",
         local_date: "2026-04-30",
         active_seconds_delta: 20,
+        event_id: expect.any(String),
         anchor: { kind: "sentence", index: 2 },
       },
       { signal: expect.any(AbortSignal) },

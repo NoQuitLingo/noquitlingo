@@ -18,10 +18,10 @@ vi.mock("./auth", () => ({
 
 const DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
 vi.mock("../lib/webClientCache", async () => {
-  const { ClientReadCache, createMemoryCacheStorage } =
+  const { ClientReadCache, createMemoryCacheStorage, createCacheScope } =
     await import("@lumoralingo/shared/client-cache");
   const cache = new ClientReadCache(createMemoryCacheStorage());
-  cache.setScope("pdf-api-test");
+  cache.setScope(createCacheScope("https://pdf.test", "reader"));
   return { getWebClientCache: () => cache };
 });
 
@@ -130,7 +130,7 @@ describe("pdf api", () => {
     });
 
     expect(authFetch).toHaveBeenCalledWith(
-      `/api/content/ocr?source_id=pdf%3Abook-one%3A0&target_kind=page&target_id=2&document_revision=${encodeURIComponent(documentRevision)}`,
+      `/api/content/ocr?source_id=pdf%3Abook-one%3A0&retained_result=true&target_kind=page&target_id=2&document_revision=${encodeURIComponent(documentRevision)}`,
       expect.objectContaining({
         signal: expect.any(AbortSignal),
         headers: expect.any(Headers),

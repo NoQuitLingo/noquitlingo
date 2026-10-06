@@ -3,6 +3,24 @@ import { MemoryRouter } from "react-router-dom";
 import { renderToString } from "react-dom/server";
 
 import ReviewHub from "./ReviewHub";
+// SSR presentation only; durable queue acquisition is covered by behavior tests.
+vi.mock("./reviewWorkspace/useReviewWorkspaceData", async () => {
+  const { mergeReviewWorkspaceData } =
+    await import("./reviewWorkspace/workspaceData");
+  return {
+    useReviewWorkspaceData: (
+      initialData: Parameters<typeof mergeReviewWorkspaceData>[0],
+    ) => ({
+      data: mergeReviewWorkspaceData(initialData),
+      error: null,
+      retry: vi.fn(),
+      scope: null,
+      loading: false,
+      complete: true,
+      ready: { sentence: true, reading: true, podcast: true },
+    }),
+  };
+});
 vi.mock(
   "../components/CachedImage",
   () => import("../test/uncachedImageViewMock"),

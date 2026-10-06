@@ -290,7 +290,9 @@ must not require publisher CORS unnecessarily.
 
 `AUDIOBOOK_RSS_RELAY_ENABLED=false` omits relay URLs and rejects relay requests,
 including previously issued URLs. When enabled, a client may try the relay once
-after a direct transport failure. Relay forwards bytes as they arrive, never
+after a direct transport failure, including iOS ATS rejecting an HTTP publisher
+before transfer. Keep device ATS enabled; the opt-in relay is an admitted
+same-backend recovery path, not permission to relax publisher/TLS validation. Relay forwards bytes as they arrive, never
 waits for a full server copy, follows existing outbound proxy/bypass rules, and
 closes upstream work on cancellation. Forward each upstream chunk without a
 fixed coalescing threshold. Relay responses declare identity encoding so app

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readCommittedLocalData } from "./helpers/retainedContent";
 import {
   e2eAccessToken,
   fulfillCommonAuthenticatedRoute,
@@ -44,37 +45,12 @@ const resume = (title: string) => ({
 });
 
 async function readResumeValidatedAt(page: Page) {
-  return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("lumoralingo-client-read-cache");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(new Error("Cannot inspect test cache"));
-    });
-    try {
-      const request = db
-        .transaction("entries", "readonly")
-        .objectStore("entries")
-        .getAll();
-      const rows = await new Promise<typeof request.result>(
-        (resolve, reject) => {
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () =>
-            reject(new Error("Cannot inspect test cache"));
-        },
-      );
-      const rowsForResume = rows.filter(
-        (row) => row.domain === "user-state-preview",
-      );
-      if (
-        rowsForResume.length !== 1 ||
-        !Number.isFinite(rowsForResume[0].validatedAt)
-      )
-        throw new Error("Expected one persisted resume preview");
-      return rowsForResume[0].validatedAt as number;
-    } finally {
-      db.close();
-    }
-  });
+  const rows = (await readCommittedLocalData(page)).checkpoints.filter((row) =>
+    row.id.includes("navigation-continue-v1"),
+  );
+  if (rows.length !== 1 || !Number.isFinite(rows[0].synchronizedAt))
+    throw new Error("Expected one committed Continue snapshot/checkpoint");
+  return rows[0].synchronizedAt;
 }
 
 test("home JSON survives a page restart, paints before delayed validation, and replaces deleted old cards", async ({
@@ -139,7 +115,9 @@ test("home JSON survives a page restart, paints before delayed validation, and r
     expect(await page.evaluate(() => Date.now())).toBeGreaterThanOrEqual(
       restartAt,
     );
-    expect(revalidations).toEqual(['"home-v1"', '"home-v1"']);
+    // Normalized snapshots synchronize independently and are not conditional
+    // disposable-cache hits. Restoring them never updates the committed as-of.
+    expect(revalidations).toEqual(["missing", "missing"]);
     await expect(
       page.getByText("Cached Shelf Book", { exact: true }).first(),
     ).toBeVisible();
@@ -271,31 +249,16 @@ test("an eight-hour-old Home restores Continue and sources while validation rema
   await expect(
     page.getByText("Cached Resume Chapter", { exact: true }).first(),
   ).toBeVisible();
-  // Visible JSON is not a persistence ACK. Observe both durable rows before aging them.
+  // Visible JSON is not a persistence ACK. Observe both committed business
+  // snapshots and checkpoints, not the unrelated disposable JSON database.
   await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const db = await new Promise<IDBDatabase>((resolve, reject) => {
-          const request = indexedDB.open("lumoralingo-client-read-cache");
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () =>
-            reject(new Error("Cannot inspect test cache"));
-        });
-        try {
-          const request = db
-            .transaction("entries", "readonly")
-            .objectStore("entries")
-            .getAll();
-          const rows = await new Promise<typeof request.result>((resolve) => {
-            request.onsuccess = () => resolve(request.result);
-          });
-          return rows.filter((row) =>
-            ["navigation", "user-state-preview"].includes(row.domain),
-          ).length;
-        } finally {
-          db.close();
-        }
-      }),
+    .poll(
+      async () =>
+        (await readCommittedLocalData(page)).records.filter(
+          (row) =>
+            row.collection === "resource-snapshots" &&
+            row.parent === "navigation",
+        ).length,
     )
     .toBe(2);
   await page.getByRole("button", { name: "Settings", exact: true }).click();

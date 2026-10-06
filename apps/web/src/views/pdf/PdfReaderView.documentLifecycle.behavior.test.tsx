@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import {
   getPdfReadModelTestCache,
   restartPdfReadModelTestRuntime,
@@ -64,18 +64,41 @@ const clipboardMocks = vi.hoisted(() => ({
 
 vi.mock("../../api/pdf", () => pdfApiMocks);
 vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
+vi.mock("../../lib/webClientCache", async () => ({
+  getWebClientCache: (await import("./pdfReadModelTestAdapter"))
+    .getPdfReadModelTestCache,
+}));
 
-vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
+// Canvas/thumbnail scheduling is the subject; media persistence has its own gates.
+vi.mock(
+  "../../components/CachedImage",
+  () => import("../../test/uncachedImageViewMock"),
+);
+
+vi.mock("../../utils/mediaUrl", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/mediaUrl")>()),
+  ...mediaUrlMocks,
+}));
 
 vi.mock("../../api/client", () => apiClientMocks);
 
-vi.mock("../../api/auth", () => authApiMocks);
+vi.mock("../../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/auth")>()),
+  ...authApiMocks,
+}));
 
 vi.mock("./pdfDocumentLoader", () => pdfDocumentLoaderMocks);
 
 vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
 
-vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
+vi.mock("../../api/contentAnnotations", async () => ({
+  ...contentAnnotationMocks,
+  ...(
+    await import("./pdfAnnotationApiTestAdapter")
+  ).createPdfAnnotationApiTestAdapter(contentAnnotationMocks),
+  subscribeContentAnnotations: () => () => {},
+  newPdfAnnotationClientId: () => crypto.randomUUID(),
+}));
 
 vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
@@ -272,9 +295,14 @@ describe("PdfReaderView document lifecycle and progress", () => {
     await waitFor(() => expect(pdfDocument.destroy).toHaveBeenCalledOnce());
   });
 
-  it("does not flash the fallback page image while the PDF.js document is loading", async () => {
+  it("retains the revision-bound raster while PDF.js is pending and replaces it with the matching canvas", async () => {
+    let finishDocument!: (
+      document: ReturnType<typeof createPdfDocumentMock>,
+    ) => void;
     pdfDocumentLoaderMocks.loadPdfDocument.mockReturnValueOnce(
-      new Promise(() => undefined),
+      new Promise((resolve) => {
+        finishDocument = resolve;
+      }),
     );
 
     renderReader();
@@ -286,11 +314,18 @@ describe("PdfReaderView document lifecycle and progress", () => {
       expect(pdfDocumentLoaderMocks.loadPdfDocument).toHaveBeenCalled(),
     );
 
-    expect(screen.queryByLabelText("Page 1")).toBeNull();
+    expect(await screen.findByAltText("Page 1")).toHaveAttribute(
+      "src",
+      "/asset/pdf%3Asample-pdf%3A0/pages%2F0",
+    );
+    expect(screen.queryByLabelText("PDF page 1 canvas")).toBeNull();
+    await act(async () => {
+      finishDocument(createPdfDocumentMock(2));
+    });
+    expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
     expect(
       document.querySelector('[data-pdf-page-frame] img[src*="pages%2F0"]'),
     ).toBeNull();
-    expect(screen.getByText("Loading PDF document…")).toBeVisible();
   });
 
   it.each([0, 3_600_001])(

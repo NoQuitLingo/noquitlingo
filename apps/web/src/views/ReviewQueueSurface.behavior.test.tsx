@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -446,6 +449,113 @@ describe("ReviewQueueSurface lookup interactions", () => {
       screen.getByRole("button", { name: "Refresh queue" }),
     );
     expect(props.onStartRandomReview).toHaveBeenCalledOnce();
+    expect(props.onRefreshQueue).toHaveBeenCalledOnce();
+  });
+
+  it.each(["en-US", "ar-SA"] as const)(
+    "keeps a failed queue out of completion and recovers through its direct refresh action in %s",
+    async (locale) => {
+      const runtime = await createI18nRuntime({ locale });
+      const user = userEvent.setup();
+      const props = createProps();
+      function RetryQueue() {
+        const [queueLoadFailed, setQueueLoadFailed] = useState(true);
+        return (
+          <ReviewQueueSurface
+            {...props}
+            queueLength={0}
+            queueLoadFailed={queueLoadFailed}
+            onRefreshQueue={() => {
+              props.onRefreshQueue();
+              setQueueLoadFailed(false);
+            }}
+          />
+        );
+      }
+      const view = render(
+        <I18nProvider runtime={runtime}>
+          <RetryQueue />
+        </I18nProvider>,
+      );
+      expect(screen.getByRole("alert")).toBeVisible();
+      expect(
+        screen.getByRole("heading", {
+          name: runtime.t("learning:reviewHub.unavailableTitle"),
+        }),
+      ).toBeVisible();
+      expect(
+        screen.getByText(runtime.t("learning:reviewHub.unavailableMessage")),
+      ).toBeVisible();
+      expect(
+        screen.queryByText(runtime.t("learning:sentenceReview.emptyTitle")),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(runtime.t("learning:sentenceReview.emptyMessage")),
+      ).not.toBeInTheDocument();
+      expect(view.container.querySelector(".lucide-check-circle")).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: runtime.t("learning:sentenceReview.randomReview"),
+        }),
+      ).not.toBeInTheDocument();
+      await user.click(
+        screen.getByRole("button", {
+          name: runtime.t("learning:sentenceReview.refreshQueue"),
+        }),
+      );
+      expect(props.onRefreshQueue).toHaveBeenCalledOnce();
+      expect(props.onStartRandomReview).not.toHaveBeenCalled();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", {
+          name: runtime.t("learning:sentenceReview.emptyTitle"),
+        }),
+      ).toBeVisible();
+      expect(
+        screen.getByText(runtime.t("learning:sentenceReview.emptyMessage")),
+      ).toBeVisible();
+      expect(
+        view.container.querySelector(".lucide-check-circle"),
+      ).not.toBeNull();
+      expect(
+        screen.getByRole("button", {
+          name: runtime.t("learning:sentenceReview.randomReview"),
+        }),
+      ).toBeEnabled();
+    },
+  );
+
+  it("retains loaded questions, scroll position and direct refresh after refresh failure", async () => {
+    const user = userEvent.setup();
+    const props = createProps();
+    const currentItem = {
+      id: 7,
+      source_id: "epub:book:0",
+      sentence_text: "The prepared question stays available.",
+      difficulty_type: "vocabulary",
+      is_first_review: false,
+    };
+    const view = render(
+      <ReviewQueueSurface {...props} currentItem={currentItem} />,
+    );
+    const scroll = screen.getByTestId("sentence-review-scroll");
+    scroll.scrollTop = 180;
+    view.rerender(
+      <ReviewQueueSurface
+        {...props}
+        currentItem={currentItem}
+        queueLoadFailed
+      />,
+    );
+    expect(screen.getByTestId("sentence-review-scroll")).toBe(scroll);
+    expect(scroll.scrollTop).toBe(180);
+    expect(scroll).toBeVisible();
+    expect(scroll).toHaveTextContent(currentItem.sentence_text);
+    expect(screen.getByText("Card 1 / 1")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("All Caught Up")).not.toBeInTheDocument();
+    expect(screen.queryByText("Reviews unavailable")).not.toBeInTheDocument();
+    await user.click(screen.getByTitle("Refresh queue"));
     expect(props.onRefreshQueue).toHaveBeenCalledOnce();
   });
 

@@ -16,10 +16,10 @@ vi.mock("./auth", () => ({
   authFetch: vi.fn(),
 }));
 vi.mock("../lib/webClientCache", async () => {
-  const { ClientReadCache, createMemoryCacheStorage } =
+  const { ClientReadCache, createMemoryCacheStorage, createCacheScope } =
     await import("@lumoralingo/shared/client-cache");
   const cache = new ClientReadCache(createMemoryCacheStorage());
-  cache.setScope("comic-api-test");
+  cache.setScope(createCacheScope("https://comic.test", "reader"));
   return { getWebClientCache: () => cache };
 });
 
@@ -53,7 +53,7 @@ describe("comic api", () => {
     vi.mocked(apiPost).mockResolvedValueOnce(response);
     await getComicOcrStatus("comic:book:0", 2, undefined, revision);
     expect(authFetch).toHaveBeenLastCalledWith(
-      `/api/content/ocr?source_id=comic%3Abook%3A0&target_kind=page&target_id=2&document_revision=${encodeURIComponent(revision)}`,
+      `/api/content/ocr?source_id=comic%3Abook%3A0&retained_result=true&target_kind=page&target_id=2&document_revision=${encodeURIComponent(revision)}`,
       expect.objectContaining({
         signal: expect.any(AbortSignal),
         headers: expect.any(Headers),

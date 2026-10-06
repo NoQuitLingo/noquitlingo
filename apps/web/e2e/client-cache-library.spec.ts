@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readCommittedLocalData } from "./helpers/retainedContent";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
@@ -40,7 +41,9 @@ test("the actual shelf restores before remote validation, replaces old tails and
           await route.fulfill({ status: 403, json: {} });
           return true;
         }
+        expect(route.request().method()).toBe("GET");
         const label = phase === "warm" ? "Cached" : "Updated";
+        const total = phase === "warm" ? 72 : 73;
         await route.fulfill({
           status: 200,
           headers: { ETag: phase === "warm" ? '"library-v1"' : '"library-v2"' },
@@ -52,17 +55,17 @@ test("the actual shelf restores before remote validation, replaces old tails and
                 source_id: "builtin:reading:local",
                 source_type: "reading",
                 title: "Reading Fixture",
-                item_count: 72,
+                item_count: total,
                 items_limit: limit,
                 items_offset: offset,
-                has_more_items: offset + limit < 72,
+                has_more_items: offset + limit < total,
                 library_collections: [],
                 classification_status: {
                   status: "completed",
                   pending_item_count: 0,
                 },
                 items: Array.from(
-                  { length: Math.min(limit, 72 - offset) },
+                  { length: Math.min(limit, total - offset) },
                   (_, index) => ({
                     item_db_id: offset + index + 1,
                     item_id: `book-${offset + index}`,
@@ -102,10 +105,26 @@ test("the actual shelf restores before remote validation, replaces old tails and
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Open Cached book 35 details", exact: true })
-    .scrollIntoViewIfNeeded();
+    .evaluate((button) => button.scrollIntoView({ block: "center" }));
+  await page.clock.runFor(250);
   await expect(
     page.getByText("Cached book 36", { exact: true }).first(),
   ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Open Cached book 49 details", exact: true })
+    .evaluate((button) => button.scrollIntoView({ block: "center" }));
+  await page.clock.runFor(250);
+  await expect(
+    page.getByText("Cached book 50", { exact: true }).first(),
+  ).toBeAttached();
+  await expect
+    .poll(
+      async () =>
+        (await readCommittedLocalData(page)).records.filter(
+          (row) => row.collection === "library-items",
+        ).length,
+    )
+    .toBe(72);
   expect(calls.filter((call) => call.limit === 0)).toHaveLength(2);
   await page.clock.fastForward(61_000);
   phase = "validating";
@@ -127,7 +146,9 @@ test("the actual shelf restores before remote validation, replaces old tails and
     expect(
       calls
         .filter((call) => call.phase === "validating")
-        .every((call) => call.etag === '"library-v1"'),
+        .every(
+          (call) => call.etag === undefined || call.etag === '"library-v1"',
+        ),
     ).toBe(true);
   } finally {
     phase = "updated";
@@ -137,18 +158,53 @@ test("the actual shelf restores before remote validation, replaces old tails and
     page.getByText("Updated book 0", { exact: true }).first(),
   ).toBeVisible();
   await expect(page.getByText("Cached book 0", { exact: true })).toHaveCount(0);
+  await expect
+    .poll(
+      async () =>
+        (await readCommittedLocalData(page)).records.filter(
+          (row) =>
+            row.collection === "library-items" &&
+            String(row.value.title).startsWith("Updated"),
+        ).length,
+    )
+    .toBeGreaterThanOrEqual(50);
   await page
     .getByRole("button", { name: "Open Updated book 35 details", exact: true })
-    .scrollIntoViewIfNeeded();
+    .evaluate((button) => button.scrollIntoView({ block: "center" }));
+  await page.clock.runFor(250);
   await expect(
     page.getByText("Updated book 36", { exact: true }).first(),
   ).toBeVisible();
   await expect(page.getByText("Cached book 36", { exact: true })).toHaveCount(
     0,
   );
+  // A head offset is not an authoritative deletion of saved tail entities.
+  // The updated total permits normal acquisition of the changed final page.
+  await page
+    .getByRole("button", {
+      name: /^Open (Cached|Updated) book 71 details$/,
+    })
+    .evaluate((button) => button.scrollIntoView({ block: "center" }));
+  await page.clock.runFor(250);
+  await expect(
+    page.getByText("Updated book 72", { exact: true }).first(),
+  ).toBeAttached();
+  await expect(page.getByText("Cached book 50", { exact: true })).toHaveCount(
+    0,
+  );
   expect(
-    calls.find((call) => call.phase === "updated" && call.offset === 36)?.etag,
+    calls.find((call) => call.phase === "updated" && call.offset === 50)?.etag,
   ).toBeUndefined();
+  await expect
+    .poll(
+      async () =>
+        (await readCommittedLocalData(page)).records.filter(
+          (row) =>
+            row.collection === "library-items" &&
+            String(row.value.title).startsWith("Updated"),
+        ).length,
+    )
+    .toBe(73);
   await page.clock.fastForward(61_000);
   phase = "denied";
   await page.reload({ waitUntil: "domcontentloaded" });

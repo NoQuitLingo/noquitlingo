@@ -21,8 +21,16 @@ import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { CheckCircle2, Loader2, RotateCcw, Volume2 } from "lucide-react";
 
 import { authFetch } from "../../api/auth";
-import { contentReviewApi, isLearningSessionId, type LearningVersion } from "@lumoralingo/api";
+import {
+  contentReviewApi,
+  isLearningSessionId,
+  type LearningVersion,
+} from "@lumoralingo/api";
 import { playerCoreResource } from "@lumoralingo/shared/client-cache";
+import {
+  getLocalDataRuntime,
+  learningSubjectResource,
+} from "@lumoralingo/shared/local-data";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
@@ -521,12 +529,26 @@ function PodcastEpisodeReviewContent({
     setLoading(true);
     setItemLoadFailure(null);
 
-    void Promise.all([
-      contentReviewApi.getItem<PodcastReviewItem>(itemId),
-      contentReviewApi.getSignals<PodcastReviewSignal>(itemId),
-    ])
-      .then(([nextItem, nextSignals]) => {
-        if (cancelled) return;
+    const loadItem = async () => {
+      const runtime = getLocalDataRuntime();
+      if (itemLoadRetryKey > 0 && runtime) {
+        // Manual retry must bypass the failed preparation's backoff. Remounting
+        // the read alone only reopens the missing local subject until it is due.
+        await runtime.synchronize(
+          learningSubjectResource("podcast", itemId),
+          true,
+        );
+      }
+      if (cancelled) return null;
+      return Promise.all([
+        contentReviewApi.getItem<PodcastReviewItem>(itemId),
+        contentReviewApi.getSignals<PodcastReviewSignal>(itemId),
+      ]);
+    };
+    void loadItem()
+      .then((result) => {
+        if (cancelled || !result) return;
+        const [nextItem, nextSignals] = result;
         setItem(nextItem);
         setSignals(nextSignals || []);
       })
@@ -608,7 +630,8 @@ function PodcastEpisodeReviewContent({
     let cancelled = false;
     setProgressReady(false);
     setSessionFailure(null);
-    void contentReviewApi.startSession<PodcastReviewProgressState>(itemId, item?.learning_version)
+    void contentReviewApi
+      .startSession<PodcastReviewProgressState>(itemId, item?.learning_version)
       .then((response) => {
         if (cancelled) return;
         const sessionResponse = response as {
@@ -685,17 +708,16 @@ function PodcastEpisodeReviewContent({
     }
 
     const timer = window.setTimeout(() => {
-      void contentReviewApi.saveSessionProgress(
-        itemId, sessionId,
-        {
+      void contentReviewApi
+        .saveSessionProgress(itemId, sessionId, {
           progress_state: progressState,
-        },
-      ).catch((error) => {
-        reportWebActionFailure(error, {
-          operation: "podcast_review.progress.save",
-          severity: "warning",
+        })
+        .catch((error) => {
+          reportWebActionFailure(error, {
+            operation: "podcast_review.progress.save",
+            severity: "warning",
+          });
         });
-      });
     }, 350);
 
     return () => {
@@ -967,13 +989,13 @@ function PodcastEpisodeReviewContent({
       await contentReviewApi.completeItem(itemId, {
         review_session_id: sessionId,
         signal_count: highDifficultyCount,
-        signals: effectiveSignals
-          .map((signal) => {
-            const failCount = sessionFailCounts[getSignalKey(signal)] || 0;
-            if (failCount <= 0) {
-              return null;
-            }
-            return {
+        signals: effectiveSignals.flatMap((signal) => {
+          const failCount = sessionFailCounts[getSignalKey(signal)] || 0;
+          if (failCount <= 0) {
+            return [];
+          }
+          return [
+            {
               signal_type: "podcast_unclear_sentence",
               signal_key: getSignalKey(signal),
               sentence_index: signal.sentence_index,
@@ -983,9 +1005,9 @@ function PodcastEpisodeReviewContent({
               start_time_seconds: signal.start_time_seconds,
               end_time_seconds: signal.end_time_seconds,
               metadata: {},
-            };
-          })
-          .filter(Boolean),
+            },
+          ];
+        }),
         result_summary: {
           high_difficulty_count: highDifficultyCount,
           reviewed_sentence_count: effectiveSignals.length,

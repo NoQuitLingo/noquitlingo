@@ -13,7 +13,10 @@ import VoiceSessionTracker from "../../utils/VoiceSessionTracker";
 import { ScaffoldPanel } from "./ScaffoldPanel";
 import { SourceSelectorPanel } from "./SourceSelectorPanel";
 import { useVoiceTtsPlayback } from "./useVoiceTtsPlayback";
-import { useSavedVoiceHistory, type ExplanationLocale } from "@lumoralingo/shared";
+import {
+  useSavedVoiceHistory,
+  type ExplanationLocale,
+} from "@lumoralingo/shared";
 import { openVoiceHistory } from "@lumoralingo/shared/local-data";
 import { authService } from "@lumoralingo/api";
 import { voicePracticeActivity } from "@lumoralingo/shared/current-activity";
@@ -142,6 +145,7 @@ const VoicePracticeInterface = () => {
     state: { settings },
   } = useGlobalState();
   const [sessionId, setSessionId] = useState(createSessionId);
+  const contentHistorySequence = useRef(0);
   const [currentText, setCurrentText] = useState(
     "The ubiquity of smartphones has changed how we communicate.",
   );
@@ -171,8 +175,15 @@ const VoicePracticeInterface = () => {
   const savedHistory = useSavedVoiceHistory("practice");
   useEffect(() => {
     if (hasStarted || !savedHistory.data?.length) return;
-    const rows = savedHistory.data.map(row => ({ text: row.text, step: row.step ?? "original", sourceWord: row.sourceWord ?? "",
-      definition: row.definition ?? "", translation: row.translation ?? "", senseIndex: 0, exampleIndex: 0 }));
+    const rows = savedHistory.data.map((row) => ({
+      text: row.text,
+      step: row.step ?? "original",
+      sourceWord: row.sourceWord ?? "",
+      definition: row.definition ?? "",
+      translation: row.translation ?? "",
+      senseIndex: 0,
+      exampleIndex: 0,
+    }));
     const latest = rows[rows.length - 1];
     setStepHistory(rows);
     setHistoryIndex(rows.length - 1);
@@ -421,8 +432,22 @@ const VoicePracticeInterface = () => {
         requestBody,
       )) as InteractionResponse;
       if (!current()) return;
-      void saved?.save({ id: `${sessionId}:${historyIndex + 1}`, role: "assistant", text: data.audio_text, step: data.next_step,
-        sourceWord, definition, translation }).catch(error => reportWebActionFailure(error, { operation: "voice.history.save", severity: "warning" }));
+      void saved
+        ?.save({
+          id: `${sessionId}:${historyIndex + 1}`,
+          role: "assistant",
+          text: data.audio_text,
+          step: data.next_step,
+          sourceWord,
+          definition,
+          translation,
+        })
+        .catch((error) =>
+          reportWebActionFailure(error, {
+            operation: "voice.history.save",
+            severity: "warning",
+          }),
+        );
       voicePracticeActivity.responseRecorded({
         sourceId: "web:voice-practice",
         resource: {
@@ -617,8 +642,22 @@ const VoicePracticeInterface = () => {
         getContentUrl(excludeWord, customIndices),
       )) as ContentResponse;
       if (!current()) return;
-      void saved?.save({ id: `${sessionId}:content:${Date.now()}`, role: "assistant", text: data.text, step: "original",
-        sourceWord: data.source_word, definition: data.definition, translation: data.translation }).catch(error => reportWebActionFailure(error, { operation: "voice.history.save", severity: "warning" }));
+      void saved
+        ?.save({
+          id: `${sessionId}:content:${++contentHistorySequence.current}`,
+          role: "assistant",
+          text: data.text,
+          step: "original",
+          sourceWord: data.source_word,
+          definition: data.definition,
+          translation: data.translation,
+        })
+        .catch((error) =>
+          reportWebActionFailure(error, {
+            operation: "voice.history.save",
+            severity: "warning",
+          }),
+        );
       setCurrentText(data.text);
       setSourceWord(data.source_word || "");
       setDefinition(data.definition || "");

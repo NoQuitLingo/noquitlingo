@@ -1,6 +1,10 @@
 import type { ImgHTMLAttributes } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
+vi.mock(
+  "../../components/CachedImage",
+  () => import("../../test/uncachedImageViewMock"),
+);
 
 vi.mock("../../components/podcast/PodcastArtworkImage", () => ({
   default: (props: ImgHTMLAttributes<HTMLImageElement>) => (

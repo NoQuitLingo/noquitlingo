@@ -78,6 +78,18 @@ ports. Raster restoration is cache-only. Speculative preview acquisition needs a
 current native token and synchronizable runtime; retained admission alone cannot
 start it. This does not install an offline WebView shell or persist PDF.js full bytes.
 
+The native shell request uses `Cache-Control: no-cache` to revalidate deployable
+HTML rather than indefinitely reuse WebKit's old HTML/asset graph across upgrades.
+This does not clear native content, annotations, bookmarks or the instant preview;
+missing shell recovery retains its existing visual fallback. Suppress WebView's
+built-in diagnostic error page; the translated native overlay owns Retry, visual
+fallback and Back without exposing native domains, URLs or descriptions.
+PDF.js text spans must opt back into pointer events inside the inert text-layer
+root. Each page wrapper is `select-none`, with the text layer explicitly
+`select-text`: this creates a page-local selectable island for WebKit long-press
+instead of allowing the native range to start in reader chrome or another page.
+Verify actual native selection geometry, not only a synthetic browser Range.
+
 Bootstrap credentials are injected into an ephemeral JS object and consumed into
 in-memory token storage, never into the browser account registry or legacy token
 keys. `AuthService` host-owned mode sends bearer requests without cookies. The embedded
@@ -211,6 +223,17 @@ atomic operation/effect/receipt/Local-Only outbox. The native
 create an IndexedDB journal or fall back to HTTP mutations. The list carries
 `complete` plus optional `conflict|restricted` admission, including empty lists.
 
+The saved account-profile UUID partitions local storage; it is not the backend
+annotation `user_id`. `AuthService.getVerifiedLocalSubject(scope, signal)` supplies
+only the verified server subject under captured local admission, without HTTP or
+credential/profile access in the annotation owner. Native retained authority has
+no token-age prerequisite; ordinary browsers still need their verified, valid
+session. Never derive this subject from an annotation reply or decode a token in
+the feature. Replay and sweeps validate server ownership against that subject.
+Historical pending rows keep their original UUID/geometry even if an older client
+wrote the profile UUID into the local owner field; an ACK must not overwrite a
+newer deletion or trigger repeated replay of an already accepted operation.
+
 New creates retain 4096-character/256-geometry-element limits. Historical reads
 preserve original text and all geometry within the 1 MiB business-record and
 20,000-element bounds; an oversized record/512 KiB bridge packet yields fixed
@@ -227,9 +250,10 @@ refresh for read/restriction failures, document reload for revision conflict, an
 fixed capacity copy preserving originals. All 15 authored locales share these
 keys. Refreshing highlights does not reload PDF.js or move the viewport.
 
-These contracts and regression sources are unexecuted. SQLite/IndexedDB close/reopen,
-actual native bridge interleavings, populated schema upgrades, and packaged/native
-PDF shell/document delivery need separate qualification.
+Require SQLite/IndexedDB close/reopen and account/bridge interleaving regressions.
+Actual native bridge behavior, populated schema upgrades, and packaged/native PDF
+shell/document delivery need separate artifact-bound qualification; passing shared
+storage tests cannot establish those runtime guarantees.
 
 Backend native-text fallback is a separate, volatile window owner, not another
 manifest snapshot. A window covers at most three pages of one exact PDF revision.

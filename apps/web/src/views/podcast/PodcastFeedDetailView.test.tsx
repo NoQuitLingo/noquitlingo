@@ -17,11 +17,22 @@ import { authService } from "@lumoralingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-  podcastFeedPageResource,
-  podcastFeedStatePageResource,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
+import {
+  podcastFeedLocalResource,
+  registerPodcastPreparation,
+} from "@lumoralingo/shared/local-data";
+import {
+  createWebLocalFixture,
+  businessJson,
+  type WebLocalFixture,
+} from "../../test/localDataFixture";
+const scope = createCacheScope("https://feed.test", "reader");
+let business: WebLocalFixture;
+let unregisterPodcast: () => void;
 
 const cacheFixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
@@ -33,7 +44,10 @@ vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => cacheFixture.cache,
   getWebClientReadQueryClient: () => cacheFixture.queries.client,
 }));
-vi.mock("../../api/auth", () => ({ authFetch: cacheFixture.request }));
+vi.mock("../../api/auth", async (original) => ({
+  ...(await original<typeof import("../../api/auth")>()),
+  authFetch: cacheFixture.request,
+}));
 vi.mock(
   "../../components/CachedImage",
   () => import("../../test/uncachedImageViewMock"),
@@ -180,27 +194,41 @@ vi.mock("./PodcastEpisodeListItem", () => ({
 describe("PodcastFeedDetailView", () => {
   afterEach(() => {
     cleanup();
+    unregisterPodcast();
+    business.dispose();
     cacheFixture.queries.dispose();
     cacheFixture.cache.dispose();
     authService.setSessionScope(null);
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     window.localStorage.clear();
     window.scrollTo = vi.fn();
-    authService.setSessionScope("web-feed-fixture");
+    authService.setSessionScope(scope);
     cacheFixture.nowOffset = 0;
     cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage(), {
       now: () => Date.now() + cacheFixture.nowOffset,
     });
-    cacheFixture.cache.setScope("web-feed-fixture");
+    cacheFixture.cache.setScope(scope);
     cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
+    business = await createWebLocalFixture(cacheFixture.cache);
+    unregisterPodcast = registerPodcastPreparation(
+      business.runtime,
+      cacheFixture.request,
+    );
     cacheFixture.request.mockImplementation(async (path: string) => {
       if (path.includes("transcription-jobs/batch"))
         return Response.json({ jobs: {} });
+      if (
+        path === "/api/podcast/feeds" ||
+        path === "/api/podcast/recently-played"
+      )
+        return businessJson([]);
+      if (!path.startsWith("/api/podcast/feed/2?"))
+        throw new Error(`Unexpected Feed request: ${path}`);
       const params = new URL(path, "https://fixture.test").searchParams;
-      return Response.json(
+      return businessJson(
         await mocks.getFeedDetail(
           2,
           Number(params.get("limit")),
@@ -233,7 +261,7 @@ describe("PodcastFeedDetailView", () => {
     });
   });
 
-  it("loads independent content and user-state reads without waiting for live jobs", async () => {
+  it("loads atomically committed content and user state without waiting for live jobs", async () => {
     render(
       <MemoryRouter initialEntries={["/podcast/feed/2"]}>
         <Routes>
@@ -267,7 +295,7 @@ describe("PodcastFeedDetailView", () => {
       expect(mocks.getFavoriteEpisodeIds).toHaveBeenCalledTimes(1),
     );
 
-    expect(mocks.getFeedDetail).toHaveBeenCalledTimes(2);
+    expect(mocks.getFeedDetail).toHaveBeenCalledTimes(1);
     expect(mocks.getFeedDetail).toHaveBeenCalledWith(2, 50, 0, "", "all");
   });
 
@@ -301,19 +329,14 @@ describe("PodcastFeedDetailView", () => {
     const pendingFilteredLoad =
       createDeferred<typeof finishedFeedDetailResponse>();
     mocks.getFeedDetail.mockResolvedValue(finishedFeedDetailResponse);
-    const options = {
-      feedId: 2,
-      pageSize: 50,
-      offset: 0,
-      index: 0,
-      locale: "en-US",
-      progressFilter: "finished" as const,
-    };
-    await cacheFixture.cache.read(
-      podcastFeedPageResource(cacheFixture.request, options),
-    );
-    await cacheFixture.cache.read(
-      podcastFeedStatePageResource(cacheFixture.request, options),
+    await business.runtime.synchronize(
+      podcastFeedLocalResource(cacheFixture.request, {
+        feedId: 2,
+        query: "",
+        filter: "finished",
+        limit: 50,
+      }),
+      true,
     );
 
     render(
@@ -369,7 +392,7 @@ describe("PodcastFeedDetailView", () => {
     );
   }
 
-  it("restores content with unknown expired progress while all remote reads remain pending", async () => {
+  it("restores committed content and progress after SQLite reopen while all remote reads remain pending", async () => {
     mocks.getFeedDetail.mockResolvedValue(finishedFeedDetailResponse);
     const view = renderDetail();
     expect(await screen.findByText("Episode 101")).toBeTruthy();
@@ -377,18 +400,33 @@ describe("PodcastFeedDetailView", () => {
       expect(screen.getByTestId("episode-position").textContent).toBe("360"),
     );
     view.unmount();
+    unregisterPodcast();
     cacheFixture.queries.dispose();
+    cacheFixture.cache.dispose();
     cacheFixture.nowOffset = 16 * 60_000;
+    cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage(), {
+      now: () => Date.now() + cacheFixture.nowOffset,
+    });
+    cacheFixture.cache.setScope(scope);
+    await business.reopen(cacheFixture.cache, false);
+    unregisterPodcast = registerPodcastPreparation(
+      business.runtime,
+      cacheFixture.request,
+    );
     cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
     const pending = createDeferred<Response>();
-    cacheFixture.request.mockImplementation(() => pending.promise);
+    cacheFixture.request.mockClear().mockImplementation(() => pending.promise);
     renderDetail();
     expect(await screen.findByText("Episode 101")).toBeTruthy();
-    expect(screen.getByTestId("episode-position").textContent).toBe("0");
+    expect(screen.getByTestId("episode-position").textContent).toBe("360");
     expect(screen.queryByRole("button", { name: "Subscribe" })).toBeNull();
     expect(screen.queryByText(/Loading podcast/i)).toBeNull();
-    // The row's zero only suppresses unknown preview decoration. Actions must
-    // resolve their business-owned episode and do not receive this cursor.
+    // Committed progress has no HTTP preview TTL. Playback still resolves its
+    // independent live/download authority, rather than borrowing this cursor.
+    expect(cacheFixture.request).not.toHaveBeenCalledWith(
+      expect.stringContaining("/feed/2?"),
+      expect.anything(),
+    );
   });
 
   it("passes authoritative playback metadata without a queue built from cached previews", async () => {
@@ -417,29 +455,37 @@ describe("PodcastFeedDetailView", () => {
     );
   });
 
-  it("does not play after access denial arrives during action preflight", async () => {
-    const pending =
-      createDeferred<Awaited<ReturnType<typeof resolvePodcastReadAction>>>();
-    vi.mocked(resolvePodcastReadAction).mockReturnValue(pending.promise);
-    renderDetail();
-    await screen.findByText("Episode 101");
-    fireEvent.click(screen.getByRole("button", { name: "Play episode" }));
-    await waitFor(() =>
-      expect(resolvePodcastReadAction).toHaveBeenCalledOnce(),
-    );
-    cacheFixture.request.mockResolvedValue(new Response(null, { status: 403 }));
-    await act(async () => {
-      await cacheFixture.cache.invalidateScope("web-feed-fixture", [
-        "podcast-catalog",
-      ]);
-    });
-    await waitFor(() => expect(screen.queryByText("Episode 101")).toBeNull());
-    await act(async () =>
-      pending.resolve({
-        episode: feedDetailResponse.episodes[0]!,
-        startPosition: null,
-      }),
-    );
-    expect(mocks.usePodcast().playEpisode).not.toHaveBeenCalled();
-  });
+  it.each([false, true])(
+    "does not play after access denial during preflight, even after readmission=%s",
+    async (readmit) => {
+      const pending =
+        createDeferred<Awaited<ReturnType<typeof resolvePodcastReadAction>>>();
+      vi.mocked(resolvePodcastReadAction).mockReturnValue(pending.promise);
+      renderDetail();
+      await screen.findByText("Episode 101");
+      fireEvent.click(screen.getByRole("button", { name: "Play episode" }));
+      await waitFor(() =>
+        expect(resolvePodcastReadAction).toHaveBeenCalledOnce(),
+      );
+      cacheFixture.request.mockResolvedValue(
+        new Response(null, { status: 403 }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Refresh podcast" }));
+      await waitFor(() => expect(screen.queryByText("Episode 101")).toBeNull());
+      if (readmit) {
+        cacheFixture.request.mockImplementation(async () =>
+          businessJson(feedDetailResponse),
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await screen.findByText("Episode 101");
+      }
+      await act(async () =>
+        pending.resolve({
+          episode: feedDetailResponse.episodes[0]!,
+          startPosition: null,
+        }),
+      );
+      expect(mocks.usePodcast().playEpisode).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -9,6 +9,12 @@ import {
   installStrictApiMock,
   readJsonBody,
 } from "./helpers/apiMock";
+import {
+  fulfillPlayerCore,
+  fulfillIdleInteractionRoute,
+  fulfillActivityReceipt,
+  readCommittedBusinessRows,
+} from "./helpers/interactionLocalData";
 
 const podcastEpisodeId = "9307";
 const podcastSegments = [
@@ -92,6 +98,7 @@ test("podcast intensive interactions emit normalized analytics events", async ({
         route.request().method() === "GET"
       ) {
         await fulfillJson(route, {
+          schema_version: 1,
           revision: 1,
           preferences: { autoPronounce: true },
           field_updated_at: {},
@@ -106,7 +113,7 @@ test("podcast intensive interactions emit normalized analytics events", async ({
 
       switch (url.pathname) {
         case `/api/content/player/podcast/${podcastEpisodeId}`:
-          await fulfillJson(route, {
+          await fulfillPlayerCore(route, {
             id: `podcast:${podcastEpisodeId}`,
             source_type: "podcast",
             title: "Analytics Podcast Episode",
@@ -187,33 +194,25 @@ test("podcast intensive interactions emit normalized analytics events", async ({
           });
           return true;
         }
-        case "/api/sentence-study/prefetch-collocations":
+        case "/api/podcast/current-list/context":
+          expect(route.request().method()).toBe("POST");
+          sessionStartCount += 1;
+          await fulfillJson(route, { status: "ok" });
+          return true;
+        case "/api/podcast/session/local-activity":
         case "/api/content/activity":
+          await fulfillActivityReceipt(route);
+          return true;
+        case "/api/sentence-study/prefetch-collocations":
           await fulfillJson(route, {});
           return true;
-        case "/api/podcast/session/start-v2":
-          sessionStartCount += 1;
-          await fulfillJson(route, {
-            session_id: 930700,
-            session_token: "podcast-intensive-token",
-            tracking_version: 2,
-            started_at: "2026-07-07T00:00:00.000Z",
-          });
-          return true;
-        case "/api/podcast/session/ingest-v2":
-        case "/api/podcast/session/end-v2":
-          await fulfillJson(route, {
-            accepted: true,
-            applied_delta_seconds: 0,
-            server_total_active_seconds: 0,
-            last_seq: 1,
-          });
-          return true;
+        // Session start/ingest-v2 are retired here: the actual local context
+        // command and activity receipt above own identity and delivery.
         case `/api/podcast/episode/${podcastEpisodeId}/position/sync`:
           await fulfillJson(route, { ok: true });
           return true;
         default:
-          return false;
+          return fulfillIdleInteractionRoute(route, url);
       }
     },
   );
@@ -588,11 +587,21 @@ test("podcast intensive interactions emit normalized analytics events", async ({
     (event) => event.action === "save_sentence",
   );
 
+  const sessions = await readCommittedBusinessRows(page, "activity-sessions");
+  const intensiveSession = sessions.find(
+    (row) => row.id === seekEvent?.session_id,
+  );
+  expect(intensiveSession).toMatchObject({
+    value: { episodeId: Number(podcastEpisodeId), mode: "intensive" },
+  });
+  expect(
+    controlEvents.every((event) => event.session_id === intensiveSession!.id),
+  ).toBe(true);
   expect(seekEvent).toMatchObject({
     module: "podcast",
     source_type: "podcast",
     content_id: podcastEpisodeId,
-    session_id: "930700",
+    session_id: intensiveSession!.id,
     attributes: expect.objectContaining({
       input_method: "keyboard",
       key: "ArrowLeft",

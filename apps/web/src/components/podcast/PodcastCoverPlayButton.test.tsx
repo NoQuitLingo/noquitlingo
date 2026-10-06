@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock(
+  "./PodcastArtworkImage",
+  () => import("../../test/uncachedImageViewMock"),
+);
 import { renderToString } from "react-dom/server";
 
 import PodcastCoverPlayButton from "./PodcastCoverPlayButton";

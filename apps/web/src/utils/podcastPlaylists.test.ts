@@ -22,7 +22,8 @@ const {
   renamePodcastPlaylistMock: vi.fn(),
 }));
 
-vi.mock("../api/podcast", () => ({
+vi.mock("../api/podcast", async (original) => ({
+  ...(await original<typeof import("../api/podcast")>()),
   addEpisodeToPodcastPlaylist: addEpisodeToPodcastPlaylistMock,
   createPodcastPlaylist: createPodcastPlaylistMock,
   deletePodcastPlaylist: deletePodcastPlaylistMock,
@@ -46,7 +47,7 @@ describe("podcastPlaylists", () => {
     vi.clearAllMocks();
   });
 
-  it("imports legacy localStorage playlists before loading server playlists", async () => {
+  it("retains unscoped legacy playlists without claiming them while loading saved playlists", async () => {
     localStorage.setItem(
       "podcast_playlists_v1",
       JSON.stringify([
@@ -72,19 +73,19 @@ describe("podcastPlaylists", () => {
 
     const playlists = await getPlaylists();
 
-    expect(importPodcastPlaylistsMock).toHaveBeenCalledWith([
+    expect(importPodcastPlaylistsMock).not.toHaveBeenCalled();
+    expect(
+      localStorage.getItem("podcast_playlists_v1_imported_to_server"),
+    ).toBeNull();
+    expect(JSON.parse(localStorage.getItem("podcast_playlists_v1")!)).toEqual([
       {
         id: "pl_old",
         name: "Old list",
-        is_default: false,
-        created_at: "2026-05-22T08:00:00Z",
-        updated_at: "2026-05-22T08:00:00Z",
-        items: [{ episode_id: 42, added_at: "2026-05-22T08:00:00Z" }],
+        createdAt: "2026-05-22T08:00:00Z",
+        updatedAt: "2026-05-22T08:00:00Z",
+        items: [{ episodeId: 42, addedAt: "2026-05-22T08:00:00Z" }],
       },
     ]);
-    expect(localStorage.getItem("podcast_playlists_v1_imported_to_server")).toBe(
-      "true",
-    );
     expect(playlists[0].items[0].episodeId).toBe(42);
   });
 
@@ -114,20 +115,14 @@ describe("podcastPlaylists", () => {
 
     const playlists = await getPlaylists();
 
-    expect(importPodcastPlaylistsMock).toHaveBeenCalledWith([
-      {
-        id: "pl_old",
-        name: "Old list",
-        is_default: false,
-        created_at: "2026-05-22T08:00:00Z",
-        updated_at: "2026-05-22T08:00:00Z",
-        items: [{ episode_id: 42, added_at: "2026-05-22T08:00:00Z" }],
-      },
-    ]);
+    expect(importPodcastPlaylistsMock).not.toHaveBeenCalled();
     expect(getPodcastPlaylistsMock).toHaveBeenCalled();
-    expect(localStorage.getItem("podcast_playlists_v1_imported_to_server")).toBe(
-      "true",
-    );
+    expect(
+      localStorage.getItem("podcast_playlists_v1_imported_to_server"),
+    ).toBeNull();
+    expect(
+      JSON.parse(localStorage.getItem("podcast_playlists_v1")!)[0].id,
+    ).toBe("pl_old");
     expect(
       localStorage.getItem("podcast_playlists_v1_imported_to_desktop_local"),
     ).toBeNull();

@@ -6,6 +6,7 @@ import {
   installAuthenticatedSession,
   installStrictApiMock,
 } from "./helpers/apiMock";
+import { fulfillIdleInteractionRoute } from "./helpers/interactionLocalData";
 
 async function mockWeakPointsApis(page: Page) {
   const requests: Array<Record<string, string>> = [];
@@ -98,6 +99,8 @@ async function mockWeakPointsApis(page: Page) {
 
 async function mockPerformanceApis(page: Page) {
   const requests: Array<Record<string, string>> = [];
+  const snapshotId = "00000000-0000-4000-8000-000000000001";
+  await page.clock.install({ time: new Date("2026-06-29T12:00:00Z") });
 
   await installAuthenticatedSession(page);
   await installStrictApiMock(
@@ -106,17 +109,89 @@ async function mockPerformanceApis(page: Page) {
     async (route, url) => {
       if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
 
-      if (url.pathname === "/api/performance") {
-        requests.push({
-          endpoint: "performance",
-          ...Object.fromEntries(url.searchParams.entries()),
-        });
+      if (
+        url.pathname === "/api/performance/snapshots" &&
+        route.request().method() === "POST"
+      ) {
+        const { timezone } = route.request().postDataJSON();
+        requests.push({ endpoint: "snapshot", timezone });
         await fulfillJson(route, {
-          study_time: { total_minutes: 125 },
-          reading_stats: {
-            total_words: 2468,
-            articles_count: 9,
-          },
+          snapshot_id: snapshotId,
+          as_of: "2026-06-29T12:00:00Z",
+          timezone,
+          units: "seconds-review-milliseconds",
+          week_start: "monday",
+          content_date_semantics: "recorded-local-date",
+          event_date_semantics: "requested-timezone",
+          coverage_start: "2025-06-29",
+          coverage_end: "2026-06-29",
+          daily: [
+            {
+              date: "2026-06-28",
+              reading: 1200,
+              visual_reading: 300,
+              sentence_study: 900,
+              voice: 300,
+              sentence_review_ms: 300000,
+              article_review_ms: 0,
+              podcast: 600,
+              podcast_normal: 420,
+              podcast_intensive: 180,
+            },
+          ],
+          feed_rows: 1,
+          receipt_rows: 1,
+          windows: [30, 84, 365].map((days) => ({
+            days,
+            start_inclusive: "2025-06-29",
+            end_inclusive: "2026-06-29",
+            feed_start_inclusive: "2025-06-29",
+            boundary_through: "2025-06-29",
+            boundary_days: [],
+            sentence_review_ms: 300000,
+            article_review_ms: 0,
+            totals: {
+              study_time: { total_minutes: 125, total_seconds: 7500 },
+              reading_stats: { total_words: 2468, articles_count: 9 },
+            },
+          })),
+        });
+        return true;
+      }
+      if (
+        url.pathname === `/api/performance/snapshots/${snapshotId}/feeds` &&
+        route.request().method() === "GET"
+      ) {
+        expect(url.searchParams.get("offset")).toBe("0");
+        expect(url.searchParams.get("limit")).toBe("200");
+        requests.push({ endpoint: "feeds", snapshot_id: snapshotId });
+        await fulfillJson(route, {
+          snapshot_id: snapshotId,
+          rows: [
+            {
+              date: "2026-06-28",
+              feed_id: 7,
+              title: "Performance Feed",
+              image_url: null,
+              normal_seconds: 420,
+              intensive_seconds: 180,
+            },
+          ],
+          next_offset: null,
+        });
+        return true;
+      }
+      if (
+        url.pathname === `/api/performance/snapshots/${snapshotId}/receipts` &&
+        route.request().method() === "GET"
+      ) {
+        expect(url.searchParams.get("offset")).toBe("0");
+        expect(url.searchParams.get("limit")).toBe("200");
+        requests.push({ endpoint: "receipts", snapshot_id: snapshotId });
+        await fulfillJson(route, {
+          snapshot_id: snapshotId,
+          event_ids: ["performance:canonical:1"],
+          next_offset: null,
         });
         return true;
       }
@@ -137,41 +212,7 @@ async function mockPerformanceApis(page: Page) {
         return true;
       }
 
-      if (url.pathname === "/api/performance/study-time") {
-        requests.push({
-          endpoint: "study-time",
-          ...Object.fromEntries(url.searchParams.entries()),
-        });
-        await fulfillJson(route, {
-          daily: [
-            {
-              date: "2026-06-28",
-              label: "Jun 28",
-              total: 3600,
-              reading: 1200,
-              visual_reading: 300,
-              sentence_study: 900,
-              voice: 300,
-              review: 300,
-              podcast: 600,
-              podcast_normal: 420,
-              podcast_intensive: 180,
-            },
-          ],
-          podcast_channels: [
-            {
-              feed_id: 7,
-              title: "Performance Feed",
-              image_url: null,
-              total_seconds: 600,
-              total_minutes: 10,
-            },
-          ],
-        });
-        return true;
-      }
-
-      return false;
+      return fulfillIdleInteractionRoute(route, url);
     },
   );
 
@@ -189,6 +230,8 @@ async function mockSettingsApis(page: Page) {
               id: 6101,
               name: "Core Review Words",
               is_active: true,
+              word_count: 3,
+              phrase_count: 0,
               entry_count: 3,
               created_at: "2026-06-28T00:00:00.000Z",
               updated_at: "2026-06-28T00:00:00.000Z",
@@ -196,10 +239,28 @@ async function mockSettingsApis(page: Page) {
           ],
         });
         return true;
-      case "/api/settings/wordbooks/active-entries":
+      case "/api/settings/wordbooks/6101/entries":
+        expect(route.request().method()).toBe("GET");
+        expect(url.searchParams.get("offset")).toBe("0");
+        expect(url.searchParams.get("limit")).toBe("200");
         await fulfillJson(route, {
+          book_id: 6101,
+          revision: "critical-wordbook:1",
           words: ["context", "phrase", "review"],
+          phrases: [],
           total: 3,
+          next_offset: null,
+        });
+        return true;
+      case "/api/learning/highlight-state":
+        expect(route.request().method()).toBe("GET");
+        await fulfillJson(route, {
+          schema_version: 2,
+          revision: `v2:sha256:${"c".repeat(64)}`,
+          generated_at: "2026-06-28T00:00:00.000Z",
+          wordbook: { words: ["context", "phrase", "review"], phrases: [] },
+          unfamiliar: { words: [], phrases: [] },
+          mastered: { words: [], phrases: [] },
         });
         return true;
       case "/api/dictionary/sources":
@@ -207,6 +268,8 @@ async function mockSettingsApis(page: Page) {
           items: [
             {
               source_id: "free_ecdict",
+              format: "sqlite",
+              artifact_version: 1,
               display_name: "Free ECDICT",
               kind: "free",
               status: "ready",
@@ -216,6 +279,8 @@ async function mockSettingsApis(page: Page) {
             },
             {
               source_id: "learner_terms",
+              format: "sqlite",
+              artifact_version: 1,
               display_name: "Learner Terms",
               kind: "custom",
               status: "ready",
@@ -239,7 +304,7 @@ async function mockSettingsApis(page: Page) {
         return true;
       default:
         if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
-        return false;
+        return fulfillIdleInteractionRoute(route, url);
     }
   });
 }
@@ -316,38 +381,36 @@ test("performance dashboard renders KPI data and refreshes when granularity chan
   await expect(page.getByText("Performance Feed")).toBeVisible();
 
   await expect
-    .poll(() =>
-      requests.some(
-        (request) =>
-          request.endpoint === "performance" &&
-          request.days === "30" &&
-          request.granularity === "day",
-      ),
-    )
-    .toBe(true);
+    .poll(() => requests.map((request) => request.endpoint))
+    .toEqual(
+      expect.arrayContaining([
+        "snapshot",
+        "feeds",
+        "receipts",
+        "sentence-profile",
+      ]),
+    );
 
   await page.getByRole("button", { name: "Week" }).click();
 
-  await expect
-    .poll(() =>
-      requests.some(
+  // Retired /performance and /study-time reads are replaced by one committed
+  // immutable snapshot. Changing the window reprojects it, never mixes pages.
+  await expect(page.getByRole("button", { name: "Week" })).toHaveClass(
+    /bg-action-primary-bg/,
+  );
+  await expect(page.getByRole("button", { name: "Day" })).not.toHaveClass(
+    /bg-action-primary-bg/,
+  );
+  await expect(page.getByText("2h 5m")).toBeVisible();
+  await expect(page.getByText("Performance Feed")).toBeVisible();
+  expect(
+    requests
+      .filter((request) => ["feeds", "receipts"].includes(request.endpoint))
+      .every(
         (request) =>
-          request.endpoint === "performance" &&
-          request.days === "84" &&
-          request.granularity === "week",
+          request.snapshot_id === "00000000-0000-4000-8000-000000000001",
       ),
-    )
-    .toBe(true);
-  await expect
-    .poll(() =>
-      requests.some(
-        (request) =>
-          request.endpoint === "study-time" &&
-          request.days === "84" &&
-          request.granularity === "week",
-      ),
-    )
-    .toBe(true);
+  ).toBe(true);
 });
 
 for (const theme of ["light", "dark"] as const) {

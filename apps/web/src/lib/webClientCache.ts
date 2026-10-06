@@ -14,17 +14,39 @@ import {
 import { createIndexedDbClientCache } from "./indexedDbClientCache";
 import { buildContentAssetUrl, buildContentImageUrl } from "../utils/mediaUrl";
 import { createWebPodcastClipAudioStorage } from "./webPodcastClipAudio";
-import { productFeatureRegistry, registerPodcastClips, registerPdfAnnotations } from "@lumoralingo/shared/local-data";
-import { bindLocalDataRuntime, createIndexedDbLocalDataStorage, registerPodcastPreparation, registerLibraryPreparation, registerReadingPreparation, localImageOwner, registerThumbnailPreparation, registerNavigationPreparation, bindLocalDataLifecycle, registerActivityCommands, registerStatisticsPreparation, registerPodcastActivity, registerReviewActivity, registerPodcastLists, registerNotes, registerVocabulary, registerLearning, registerVisualPreparation, registerAudioContent } from "@lumoralingo/shared/local-data";
+import {
+  productFeatureRegistry,
+  registerPodcastClips,
+  registerPdfAnnotations,
+} from "@lumoralingo/shared/local-data";
+import {
+  bindLocalDataRuntime,
+  createIndexedDbLocalDataStorage,
+  registerPodcastPreparation,
+  registerLibraryPreparation,
+  registerReadingPreparation,
+  localImageOwner,
+  registerThumbnailPreparation,
+  registerNavigationPreparation,
+  bindLocalDataLifecycle,
+  registerActivityCommands,
+  registerStatisticsPreparation,
+  registerPodcastActivity,
+  registerReviewActivity,
+  registerPodcastLists,
+  registerNotes,
+  registerVocabulary,
+  registerLearning,
+  registerVisualPreparation,
+  registerAudioContent,
+} from "@lumoralingo/shared/local-data";
 import { createWebChapterDelivery } from "./webChapterDelivery";
 import { createWebImageResource } from "./webImageResource";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
-import { bindReadingBookmarkSync } from "@lumoralingo/shared";
+import { bindReadingBookmarkSync } from "@lumoralingo/shared/reading-progress";
 import { getWebReadingProgressStorage } from "../utils/webReadingProgressStorage";
 import { createDesktopClientCacheStorage } from "./desktopClientCacheStorage";
-import {
-  bindPageProgressSync,
-} from "@lumoralingo/shared/page-progress";
+import { bindPageProgressSync } from "@lumoralingo/shared/page-progress";
 import { authFetch } from "../api/auth";
 import { getWebPageProgressStore } from "./webPageProgress";
 import { createWebMediaStorage } from "./webMediaStorage";
@@ -95,7 +117,10 @@ export function getWebClientCache(): ClientReadCache {
     }
     return createIndexedDbLocalDataStorage();
   });
-  localData.useFeatureRegistry(productFeatureRegistry, isDesktopRuntime() ? "desktop" : "browser");
+  localData.useFeatureRegistry(
+    productFeatureRegistry,
+    isDesktopRuntime() ? "desktop" : "browser",
+  );
   const unbindLifecycle = bindLocalDataLifecycle(localData);
   const unbindActivity = registerActivityCommands(localData);
   registerReviewActivity(localData);
@@ -105,24 +130,61 @@ export function getWebClientCache(): ClientReadCache {
   const unregisterAnnotations = registerPdfAnnotations(localData);
   const unregisterVocabulary = registerVocabulary(localData);
   const unregisterAudio = registerAudioContent(localData, cache, authFetch);
-  const unregisterClips = registerPodcastClips(localData, createWebPodcastClipAudioStorage(), authFetch);
+  const unregisterClips = registerPodcastClips(
+    localData,
+    createWebPodcastClipAudioStorage(),
+    authFetch,
+  );
   const unregisterStatistics = registerStatisticsPreparation(localData);
   const unregisterPodcast = registerPodcastPreparation(localData, authFetch);
   const unregisterLibrary = registerLibraryPreparation(localData, authFetch);
-  const images = localImageOwner({ cache: () => activeRuntime.media, resource: (uri, _kind, version) => createWebImageResource(uri, resolveBackendOrigin(), version) });
+  const images = localImageOwner({
+    cache: () => activeRuntime.media,
+    resource: (uri, _kind, version) =>
+      createWebImageResource(uri, resolveBackendOrigin(), version),
+  });
   const unregisterLearning = registerLearning(localData, {
-    cache, request: authFetch, delivery: createWebChapterDelivery(() => !!localData.getAdmission()), images,
+    cache,
+    request: authFetch,
+    delivery: createWebChapterDelivery(() => !!localData.getAdmission()),
+    images,
   });
   const unregisterThumbnails = registerThumbnailPreparation(localData, images);
-  const unregisterVisual = registerVisualPreparation(localData, authFetch, cache, images,
-    (sourceId, path, revision, hints) => sourceId.startsWith("comic:")
-      ? buildContentImageUrl(sourceId, path, { kind: "comic", documentRevision: revision, imageDeliveryUrls: hints })
-      : buildContentAssetUrl(sourceId, path, { documentRevision: revision }));
-  const unregisterNavigation = registerNavigationPreparation(localData, authFetch, getWebReadingProgressStorage());
-  const unregisterReading = registerReadingPreparation(localData, authFetch, cache, createWebChapterDelivery(() => !!localData.getAdmission()), images, false);
+  const unregisterVisual = registerVisualPreparation(
+    localData,
+    authFetch,
+    cache,
+    images,
+    (sourceId, path, revision, hints) =>
+      sourceId.startsWith("comic:")
+        ? buildContentImageUrl(sourceId, path, {
+            kind: "comic",
+            documentRevision: revision,
+            imageDeliveryUrls: hints,
+          })
+        : buildContentAssetUrl(sourceId, path, { documentRevision: revision }),
+  );
+  const unregisterNavigation = registerNavigationPreparation(
+    localData,
+    authFetch,
+    getWebReadingProgressStorage(),
+  );
+  const unregisterReading = registerReadingPreparation(
+    localData,
+    authFetch,
+    cache,
+    createWebChapterDelivery(() => !!localData.getAdmission()),
+    images,
+    false,
+  );
   localData.assertFeatureComposition();
-  const unbindBookmarks = bindReadingBookmarkSync(cache, getWebReadingProgressStorage());
-  const unsubscribeMutations = bindClientCacheMutations(cache, { localRecords: true });
+  const unbindBookmarks = bindReadingBookmarkSync(
+    cache,
+    getWebReadingProgressStorage(),
+  );
+  const unsubscribeMutations = bindClientCacheMutations(cache, {
+    localRecords: true,
+  });
   const unsubscribePageProgress = bindPageProgressSync(
     cache,
     getWebPageProgressStore(),

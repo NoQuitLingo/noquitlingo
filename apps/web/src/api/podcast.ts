@@ -488,7 +488,21 @@ export async function startListeningSessionV2(
   playbackContext: PodcastPlaybackContext = { mode: "single" },
   timezone = resolveClientTimezone(),
 ): Promise<ListeningSessionStartV2Response> {
-  return sharedPodcastApi.session.startV2(episodeId, listeningMode, playbackContext, timezone);
+  const context =
+    playbackContext.mode === "single"
+      ? playbackContext
+      : {
+          ...playbackContext,
+          sourceOrder: normalizePodcastPlaybackSourceOrder(
+            playbackContext.sourceOrder,
+          ),
+        };
+  return sharedPodcastApi.session.startV2(
+    episodeId,
+    listeningMode,
+    context,
+    timezone,
+  );
 }
 
 export async function getCurrentPodcastListNext(
@@ -631,15 +645,23 @@ export function resetPodcastApiRequestCacheForTest() {
   inFlightReadRequests.clear();
 }
 
-export const getFavoriteEpisodeIds = () => sharedPodcastApi.getFavoriteEpisodeIds();
-export const getFavorites = (limit = 100, offset = 0) => sharedPodcastApi.getFavorites(limit, offset);
-export const addFavoriteEpisode = (episodeId: number) => sharedPodcastApi.addFavoriteEpisode(episodeId);
-export const removeFavoriteEpisode = (episodeId: number) => sharedPodcastApi.removeFavoriteEpisode(episodeId);
+export const getFavoriteEpisodeIds = () =>
+  sharedPodcastApi.getFavoriteEpisodeIds();
+export const getFavorites = (limit = 100, offset = 0) =>
+  sharedPodcastApi.getFavorites(limit, offset);
+export const addFavoriteEpisode = (episodeId: number) =>
+  sharedPodcastApi.addFavoriteEpisode(episodeId);
+export const removeFavoriteEpisode = (episodeId: number) =>
+  sharedPodcastApi.removeFavoriteEpisode(episodeId);
 export const getPodcastPlaylists = () => sharedPodcastApi.getPlaylists();
-export const getPodcastPlaylist = (playlistId: string) => sharedPodcastApi.getPlaylist(playlistId);
-export const createPodcastPlaylist = (name: string) => sharedPodcastApi.createPlaylist(name);
-export const renamePodcastPlaylist = (playlistId: string, name: string) => sharedPodcastApi.renamePlaylist(playlistId, name);
-export const deletePodcastPlaylist = (playlistId: string) => sharedPodcastApi.deletePlaylist(playlistId);
+export const getPodcastPlaylist = (playlistId: string) =>
+  sharedPodcastApi.getPlaylist(playlistId);
+export const createPodcastPlaylist = (name: string) =>
+  sharedPodcastApi.createPlaylist(name);
+export const renamePodcastPlaylist = (playlistId: string, name: string) =>
+  sharedPodcastApi.renamePlaylist(playlistId, name);
+export const deletePodcastPlaylist = (playlistId: string) =>
+  sharedPodcastApi.deletePlaylist(playlistId);
 
 export async function importPodcastPlaylists(
   playlists: PodcastPlaylistResponse[],
@@ -668,7 +690,11 @@ export async function moveEpisodeInPodcastPlaylist(
   episodeId: number,
   direction: "up" | "down",
 ) {
-  return sharedPodcastApi.moveEpisodeInPlaylist(playlistId, episodeId, direction);
+  return sharedPodcastApi.moveEpisodeInPlaylist(
+    playlistId,
+    episodeId,
+    direction,
+  );
 }
 
 export async function checkEpisodeSizes(episodeIds: number[]) {

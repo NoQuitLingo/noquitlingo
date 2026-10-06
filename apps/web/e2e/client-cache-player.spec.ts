@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { installPodcastTestAudio } from "./helpers/podcastTestAudio";
 import {
+  retainedPlayerHeaders,
+  readRetainedContent,
+} from "./helpers/retainedContent";
+import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
   installAuthenticatedSession,
@@ -56,7 +60,13 @@ for (const expired of [false, true]) {
             : "Updated player transcript";
         const audio = "/api/podcast/episode/7/audio?media_token=ephemeral";
         await route.fulfill({
-          headers: lane === "core" ? { ETag: '"transcript-v1"' } : {},
+          headers:
+            lane === "core"
+              ? retainedPlayerHeaders(
+                  "podcast:7",
+                  (phase === "warm" ? "a" : "b").repeat(64),
+                )
+              : {},
           json:
             lane === "core"
               ? {
@@ -74,6 +84,10 @@ for (const expired of [false, true]) {
                   ],
                   metadata: {
                     episode_id: 7,
+                    local_content_revision: (phase === "warm"
+                      ? "a"
+                      : "b"
+                    ).repeat(64),
                     transcript_revision: (phase === "warm" ? "a" : "b").repeat(
                       64,
                     ),
@@ -190,6 +204,9 @@ for (const expired of [false, true]) {
     await expect
       .poll(() => [...new Set(calls.map((call) => call.lane))].sort())
       .toEqual(["core", "playback", "position", "status"]);
+    await expect
+      .poll(async () => (await readRetainedContent(page, "player-core")).length)
+      .toBe(1);
     if (expired) await page.clock.fastForward(3_600_001);
     phase = "held";
     try {
@@ -219,7 +236,7 @@ for (const expired of [false, true]) {
         expect(
           calls.find((call) => call.phase === "held" && call.lane === "core")
             ?.etag,
-        ).toBe('"transcript-v1"');
+        ).toBe(`"${"a".repeat(64)}"`);
     } finally {
       phase = "updated";
       release();

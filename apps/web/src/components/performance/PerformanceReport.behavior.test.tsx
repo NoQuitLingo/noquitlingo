@@ -5,8 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { act, cleanup } from "@testing-library/react";
+import {
+  createWebLocalFixture,
+  businessJson,
+  type WebLocalFixture,
+} from "../../test/localDataFixture";
+import {
+  statisticsSnapshot,
+  statisticsReceiptPage,
+  prepareStatistics,
+} from "../../test/statisticsFixture";
+import { getWebI18nRuntime } from "../../i18n/webI18n";
+let business: WebLocalFixture;
 
 import PerformanceReportPage from "./PerformanceReport";
 import { ToastProvider } from "../ui/Toast";
@@ -26,13 +40,20 @@ function createDeferred<T>() {
 
 const apiMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
+  apiPost: vi.fn(),
   cache: null as unknown as ClientReadCache,
   queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
 }));
 
-vi.mock("../../api/auth", () => ({
+vi.mock("@lumoralingo/api", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
+  apiGet: (...args: unknown[]) => apiMocks.apiGet(...args),
+  apiPost: (...args: unknown[]) => apiMocks.apiPost(...args),
+}));
+vi.mock("../../api/auth", async (original) => ({
+  ...(await original<typeof import("../../api/auth")>()),
   authFetch: async (path: string, options: RequestInit) =>
-    Response.json(await apiMocks.apiGet(path, options)),
+    businessJson(await apiMocks.apiGet(path, options)),
 }));
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => apiMocks.cache,
@@ -55,11 +76,6 @@ vi.mock("./widgets/PodcastChannelRanking", () => ({
   default: () => <div>Podcast channel ranking</div>,
 }));
 
-const performanceData = {
-  study_time: { total_minutes: 90 },
-  reading_stats: { total_words: 1250, articles_count: 3 },
-};
-
 const profileData = {
   unclear_count: 0,
   vocab_gap_count: 0,
@@ -71,41 +87,42 @@ const profileData = {
   clear_rate: 0.8,
 };
 
-const studyTimeData = {
-  daily: [],
-  podcast_channels: [],
-};
-
 describe("PerformanceReport loading", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     apiMocks.apiGet.mockReset();
+    apiMocks.apiPost
+      .mockReset()
+      .mockImplementation(async () => statisticsSnapshot({ daily: [] }));
     apiMocks.cache = new ClientReadCache(createMemoryCacheStorage());
-    apiMocks.cache.setScope("account-a");
+    apiMocks.cache.setScope(
+      createCacheScope("https://statistics.test", "account-a"),
+    );
+    business = await createWebLocalFixture(apiMocks.cache);
     apiMocks.queries = createClientReadQueryClient(apiMocks.cache);
   });
 
   afterEach(() => {
+    cleanup();
+    business.dispose();
     apiMocks.queries.dispose();
     apiMocks.cache.dispose();
     vi.restoreAllMocks();
   });
 
   it("shows a responsive, accessible dashboard skeleton until initial metrics load", async () => {
-    const performanceRequest = createDeferred<typeof performanceData>();
+    const performanceRequest =
+      createDeferred<ReturnType<typeof statisticsSnapshot>>();
     const profileRequest = createDeferred<typeof profileData>();
-    const studyTimeRequest = createDeferred<typeof studyTimeData>();
+    const studyTimeRequest = createDeferred<void>();
+    apiMocks.apiPost.mockImplementation(() => performanceRequest.promise);
 
     apiMocks.apiGet.mockImplementation((url: string) => {
       if (url === "/api/sentence-study/profile") {
         return profileRequest.promise;
       }
-      if (url.includes("/api/performance/study-time?days=365")) {
-        return Promise.resolve(studyTimeData);
-      }
-      if (url.startsWith("/api/performance/study-time?")) {
-        return studyTimeRequest.promise;
-      }
-      return performanceRequest.promise;
+      if (url.includes("/receipts"))
+        return studyTimeRequest.promise.then(() => statisticsReceiptPage(url));
+      throw new Error(`Unexpected statistics route: ${url}`);
     });
 
     const { container } = render(
@@ -129,9 +146,12 @@ describe("PerformanceReport loading", () => {
     expect(container.querySelector(".animate-spin")).not.toBeInTheDocument();
     expect(screen.queryByText(/analyzing metrics/i)).not.toBeInTheDocument();
 
-    performanceRequest.resolve(performanceData);
-    profileRequest.resolve(profileData);
-    studyTimeRequest.resolve(studyTimeData);
+    await act(async () => {
+      performanceRequest.resolve(statisticsSnapshot({ daily: [] }));
+      profileRequest.resolve(profileData);
+      studyTimeRequest.resolve();
+      await prepareStatistics(business);
+    });
 
     await waitFor(() => {
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
@@ -153,33 +173,13 @@ describe("PerformanceReport loading", () => {
 
   it("keeps the independent annual grid mounted while a new granularity is pending", async () => {
     const user = userEvent.setup();
-    const weekPerformanceRequest = createDeferred<typeof performanceData>();
-    const weekProfileRequest = createDeferred<typeof profileData>();
-    const weekStudyTimeRequest = createDeferred<typeof studyTimeData>();
+    const weekStudyTimeRequest = createDeferred<void>();
 
-    apiMocks.apiGet.mockImplementation((url: string) => {
-      if (url.includes("granularity=week")) {
-        if (url.startsWith("/api/performance/study-time?")) {
-          return weekStudyTimeRequest.promise;
-        }
-        return weekPerformanceRequest.promise;
-      }
-      if (url === "/api/sentence-study/profile") {
-        const profileCalls = apiMocks.apiGet.mock.calls.filter(
-          ([requestUrl]) => requestUrl === "/api/sentence-study/profile",
-        ).length;
-        return profileCalls > 1
-          ? weekProfileRequest.promise
-          : Promise.resolve(profileData);
-      }
-      if (url.includes("/api/performance/study-time?days=365")) {
-        return Promise.resolve(studyTimeData);
-      }
-      if (url.startsWith("/api/performance/study-time?")) {
-        return Promise.resolve(studyTimeData);
-      }
-      return Promise.resolve(performanceData);
-    });
+    apiMocks.apiGet.mockImplementation(async (url: string) =>
+      url.includes("/receipts") ? statisticsReceiptPage(url) : profileData,
+    );
+    await prepareStatistics(business);
+    business.runtime.setAvailable(false);
 
     render(
       <MemoryRouter>
@@ -189,6 +189,13 @@ describe("PerformanceReport loading", () => {
 
     expect(await screen.findByText("1h 30m")).toBeVisible();
 
+    const checkpoint = business.storage.checkpoint.bind(business.storage);
+    const reads = vi
+      .spyOn(business.storage, "checkpoint")
+      .mockImplementation(async (scope, id) => {
+        await weekStudyTimeRequest.promise;
+        return checkpoint(scope, id);
+      });
     await user.click(screen.getByRole("button", { name: "Week" }));
 
     expect(
@@ -197,27 +204,51 @@ describe("PerformanceReport loading", () => {
     expect(screen.getByText("Study contribution graph")).toBeVisible();
     expect(screen.queryByText("1h 30m")).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(apiMocks.apiGet).toHaveBeenCalledWith(
-        expect.stringContaining("granularity=week"),
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      expect(reads).toHaveBeenCalledWith(
+        apiMocks.cache.getScope(),
+        expect.stringContaining("statistics:"),
       );
     });
 
-    weekPerformanceRequest.resolve(performanceData);
-    weekProfileRequest.resolve(profileData);
-    weekStudyTimeRequest.resolve(studyTimeData);
+    await act(async () => weekStudyTimeRequest.resolve());
 
     expect(await screen.findByText("1h 30m")).toBeVisible();
   });
 
+  it("retains committed metrics and reports a safe failed manual refresh", async () => {
+    apiMocks.apiGet.mockImplementation(async (url: string) =>
+      url.includes("/receipts") ? statisticsReceiptPage(url) : profileData,
+    );
+    await prepareStatistics(business);
+    render(
+      <MemoryRouter>
+        <PerformanceReport />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("1h 30m")).toBeVisible();
+    apiMocks.apiPost.mockRejectedValue(
+      new Error("POST https://private.example/snapshots?token=secret failed"),
+    );
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Refresh learning insights" }));
+    expect(
+      await screen.findByText(
+        getWebI18nRuntime().t("common:refreshFailures.statistics"),
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("1h 30m")).toBeVisible();
+    expect(screen.getByText("1.3K")).toBeVisible();
+    expect(screen.queryByText(/private\.example|token=secret/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Refresh learning insights" }),
+    ).toBeEnabled();
+  });
+
   it("replaces the skeleton with the existing fetch error state", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    apiMocks.apiGet.mockImplementation((url: string) => {
-      if (url.includes("/api/performance/study-time?days=365")) {
-        return Promise.resolve(studyTimeData);
-      }
-      return Promise.reject(new Error("network unavailable"));
-    });
+    apiMocks.apiGet.mockRejectedValue(new Error("network unavailable"));
+    apiMocks.apiPost.mockRejectedValue(new Error("network unavailable"));
 
     render(
       <MemoryRouter>

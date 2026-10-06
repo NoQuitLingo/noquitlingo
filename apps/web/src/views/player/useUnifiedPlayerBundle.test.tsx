@@ -295,6 +295,114 @@ describe("unified player cached core and live owners", () => {
     expect(mocks.getAudiobookMediaAccess).toHaveBeenCalledTimes(2);
   });
 
+  it("coalesces repeated Retry and publication discovery into the same pending core acquisition", async () => {
+    const before = "a".repeat(64),
+      after = "b".repeat(64);
+    const saved = {
+      ...podcast,
+      metadata: { ...podcast.metadata, transcript_revision: before },
+    };
+    mocks.request.mockImplementation(async () => Response.json(saved));
+    await mocks.cache.prefetch(resource(), {
+      signal: new AbortController().signal,
+    });
+    mocks.statusRequest.mockResolvedValue(
+      Response.json({
+        jobs: {},
+        transcripts: { 7: { revision: before, available: true } },
+      }),
+    );
+    const { result } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() =>
+      expect(result.current.audioUrl).toBe(podcast.audio_url),
+    );
+    const pending = deferred<Response>();
+    let signal: AbortSignal | undefined;
+    mocks.request.mockImplementation((_path: string, init: RequestInit) => {
+      signal = init.signal as AbortSignal;
+      return pending.promise;
+    });
+    mocks.statusRequest.mockImplementation(async () =>
+      Response.json({
+        jobs: {},
+        transcripts: { 7: { revision: after, available: true } },
+      }),
+    );
+    act(() => {
+      result.current.retry();
+      result.current.retry();
+    });
+    await waitFor(() => expect(mocks.request).toHaveBeenCalledTimes(2));
+    expect(signal?.aborted).toBe(false);
+    expect(result.current.bundle?.blocks[0].text).toBe("Listen.");
+    await act(async () =>
+      pending.resolve(
+        Response.json({
+          ...saved,
+          title: "New publication",
+          metadata: { ...saved.metadata, transcript_revision: after },
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(result.current.bundle?.title).toBe("New publication"),
+    );
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+    expect(mocks.getEpisode).toHaveBeenCalledTimes(1);
+    expect(mocks.getLatestPosition).toHaveBeenCalledTimes(1);
+  });
+
+  it("publishes audiobook text and its exact revision before live media credentials are available", async () => {
+    const revision = "a".repeat(64);
+    mocks.request.mockImplementation(async (path: string) =>
+      Response.json(
+        path.includes("/transcription?")
+          ? { subtitle_revision: revision, job: null }
+          : {
+              ...book,
+              metadata: { ...book.metadata, subtitle_revision: revision },
+              blocks: [
+                {
+                  type: "audio_segment",
+                  text: "Readable without a stream",
+                  start_time: 0,
+                  end_time: 3,
+                },
+              ],
+            },
+      ),
+    );
+    const media = deferred<{ audio_url: string; expires_in: number }>();
+    mocks.getAudiobookMediaAccess.mockReturnValue(media.promise);
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "audiobook",
+        contentId: "Book",
+        audiobookTrackIndex: 3,
+        audiobookOrigin: "remote",
+      }),
+    );
+    await waitFor(() =>
+      expect(result.current.bundle?.blocks[0].text).toBe(
+        "Readable without a stream",
+      ),
+    );
+    expect(result.current.loading).toBe(false);
+    expect(result.current.audioUrl).toBe("");
+    expect(
+      mocks.request.mock.calls.filter(([path]) =>
+        String(path).includes("/player/"),
+      ),
+    ).toHaveLength(1);
+    await act(async () =>
+      media.resolve({ audio_url: "/live-audio", expires_in: 30 }),
+    );
+    await waitFor(() =>
+      expect(result.current.audioUrl).toContain("/live-audio"),
+    );
+    expect(mocks.getAudiobookMediaAccess).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps admitted bundle metadata stable across unrelated reader renders", async () => {
     const metadata = {
       ...book.metadata,

@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
-import { readPodcastLibraryEpisodes, subscribePodcastLists } from "@lumoralingo/shared/local-data";
+import {
+  readPodcastLibraryEpisodes,
+  subscribePodcastLists,
+} from "@lumoralingo/shared/local-data";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   DndContext,
@@ -224,7 +227,7 @@ export default function PodcastPlaylistDetailView() {
   const { playlistId = "" } = useParams();
   const navigate = useNavigate();
   const { addToast } = useToast();
-  const { formatter, t } = useI18n();
+  const { t } = useI18n();
   const { playEpisode, currentEpisode, isPlaying } = usePodcast();
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
@@ -282,7 +285,13 @@ export default function PodcastPlaylistDetailView() {
 
   useEffect(() => {
     void loadPlaylist();
-    return subscribePodcastLists(() => void loadPlaylist(), () => { setPlaylist(null); setItems([]); });
+    return subscribePodcastLists(
+      () => void loadPlaylist(),
+      () => {
+        setPlaylist(null);
+        setItems([]);
+      },
+    );
   }, [loadPlaylist]);
 
   useEffect(() => {

@@ -15,8 +15,28 @@ import { authService } from "@lumoralingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
   type ClientCacheStorage,
 } from "@lumoralingo/shared/client-cache";
+import {
+  AUDIOBOOK_SHELF_ID,
+  COMIC_SHELF_ID,
+  COMIC_DISPLAY_STATE_ID,
+  audiobookShelfLocalResource,
+  comicShelfLocalResource,
+  comicDisplayStateLocalResource,
+  registerLibraryPreparation,
+  type PreparationRecipe,
+} from "@lumoralingo/shared/local-data";
+import {
+  createWebLocalFixture,
+  businessJson,
+  type WebLocalFixture,
+} from "../test/localDataFixture";
+let business: WebLocalFixture | undefined;
+let unregisterLibrary: (() => void) | undefined;
+let recipes: PreparationRecipe[] = [];
+const aliceScope = createCacheScope("https://backend.test", "alice");
 const mocks = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
   client: null as unknown as QueryClient,
@@ -87,6 +107,10 @@ const books = [
     track_count: 3,
     canonical_id: "edition-one",
     transcript_status: "completed",
+    source_kind: "operator",
+    managed: false,
+    subscribed: false,
+    has_subtitles: true,
   },
 ];
 const comics = {
@@ -101,12 +125,145 @@ const comics = {
     },
   ],
 };
-function runtime(storage: ClientCacheStorage = createMemoryCacheStorage()) {
+async function runtime(
+  storage: ClientCacheStorage = createMemoryCacheStorage(),
+  available = true,
+  scope = aliceScope,
+) {
+  unregisterLibrary?.();
   mocks.cache = new ClientReadCache(storage, { now: () => mocks.now });
-  mocks.cache.setScope("https://backend.test|alice");
+  mocks.cache.setScope(scope);
+  if (business) await business.reopen(mocks.cache, available);
+  else business = await createWebLocalFixture(mocks.cache);
   mocks.client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  // Observe registration without replacing any recipe implementation. Invoke
+  // the actual bounded ordinary recipes below; never seed SQL or HTTP caches.
+  const registered = vi.spyOn(business.runtime, "registerRecipe");
+  unregisterLibrary = registerLibraryPreparation(
+    business.runtime,
+    mocks.request,
+  );
+  recipes = registered.mock.calls.map(([recipe]) => recipe);
+}
+async function restart(available = true) {
+  const scope = mocks.cache.getScope()!;
+  cleanup();
+  mocks.client.clear();
+  mocks.cache.dispose();
+  // New disposable cache + QueryClient, same business SQLite filename.
+  await runtime(createMemoryCacheStorage(), available, scope);
+}
+const directory = {
+  sources: [
+    {
+      source_db_id: 1,
+      source_id: "builtin:audiobook:local",
+      source_type: "audiobook",
+      title: "Audiobooks",
+      item_count: books.length,
+      items: [],
+    },
+    {
+      source_db_id: 2,
+      source_id: "builtin:visual-reading:local",
+      source_type: "visual-reading",
+      title: "Comics",
+      item_count: comics.items.length,
+      items: [],
+    },
+  ],
+};
+const isDirectory = (path: string) => path.includes("local-source-library");
+function audiobookResponse(
+  path: string,
+  items: Record<string, unknown>[] = books,
+) {
+  const params = new URL(path, "https://backend.test").searchParams;
+  const limit = Number(params.get("limit")),
+    offset = Number(params.get("offset"));
+  return businessJson({
+    items: items.slice(offset, offset + limit),
+    total: items.length,
+    limit,
+    offset,
+  });
+}
+function response(path: string) {
+  return isDirectory(path)
+    ? businessJson(directory)
+    : path.includes("audiobook/library")
+      ? audiobookResponse(path)
+      : businessJson(comics);
+}
+function resources(kind: "audiobook" | "comic") {
+  return kind === "audiobook"
+    ? [audiobookShelfLocalResource(mocks.request)]
+    : [
+        comicShelfLocalResource(mocks.request),
+        comicDisplayStateLocalResource(mocks.request),
+      ];
+}
+async function committedShelf(kind: "audiobook" | "comic", ids = ["one"]) {
+  await waitFor(async () => {
+    const context = await business!.runtime.context();
+    for (const resource of resources(kind)) {
+      const saved = await context.checkpoint(resource.id);
+      expect(saved?.coverage).toBe("complete");
+      expect(saved?.snapshot).toBeTruthy();
+      expect(
+        (await resource.read(context)).data?.items.map((row) => row.id),
+      ).toEqual(ids);
+      const members = (
+        await context.query({
+          collection: "library-memberships",
+          parent: resource.id,
+          limit: 200,
+        })
+      ).records.filter((row) => row.revision === saved!.snapshot);
+      expect(members).toHaveLength(ids.length);
+      const entities = (
+        await context.query({
+          collection: "library-items",
+          parent: resource.id,
+          limit: 200,
+        })
+      ).records.filter((row) => row.revision === saved!.snapshot);
+      expect(
+        entities.map((row) => (row.value as { id: string }).id).sort(),
+      ).toEqual([...ids].sort());
+      expect(business!.runtime.refreshState(resource.id)).not.toBe("running");
+    }
+  });
+}
+async function ordinaryPreparation(kind: "audiobook" | "comic") {
+  const ids =
+    kind === "audiobook"
+      ? ["library:directory", AUDIOBOOK_SHELF_ID]
+      : ["library:directory", COMIC_SHELF_ID, COMIC_DISPLAY_STATE_ID];
+  await act(async () => {
+    for (const id of ids) {
+      const recipe = recipes.find((candidate) => candidate.id === id);
+      expect(recipe).toBeDefined();
+      expect(await recipe!.run(await business!.runtime.context())).toBe(false);
+    }
+  });
+  await committedShelf(kind);
+}
+async function restrictedShelf(kind: "audiobook" | "comic") {
+  await waitFor(async () => {
+    for (const resource of resources(kind)) {
+      await expect(
+        resource.read(await business!.runtime.context()),
+      ).rejects.toMatchObject({ code: "restricted" });
+      expect(business!.runtime.refreshState(resource.id)).not.toBe("running");
+    }
+  });
+}
+function shelfCalls() {
+  return mocks.request.mock.calls.filter(([path]) => !isDirectory(String(path)))
+    .length;
 }
 const mount = (Screen: React.ComponentType) =>
   render(
@@ -123,7 +280,9 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-beforeEach(() => {
+beforeEach(async () => {
+  mocks.request.mockReset();
+  mocks.local.mockReset();
   vi.spyOn(authService, "captureRuntimeGuard").mockImplementation(() => {
     const version = mocks.runtime;
     return () => version === mocks.runtime;
@@ -131,15 +290,17 @@ beforeEach(() => {
   mocks.runtime++;
   mocks.now = Date.now();
   mocks.shared = false;
-  runtime();
+  await runtime();
   mocks.local.mockResolvedValue(null);
-  mocks.request.mockImplementation(async (path: string) =>
-    Response.json(path.includes("catalog/comic") ? comics : books),
-  );
+  mocks.request.mockImplementation(async (path: string) => response(path));
 });
 afterEach(() => {
   cleanup();
   mocks.client.clear();
+  unregisterLibrary?.();
+  unregisterLibrary = undefined;
+  business?.dispose();
+  business = undefined;
   mocks.cache.dispose();
   vi.clearAllMocks();
   vi.restoreAllMocks();
@@ -150,10 +311,7 @@ describe.each([
   ["comic", ComicLibraryView, "Cached comic", "Comics"],
 ] as const)("Web %s library", (_kind, Screen, title, categoryTitle) => {
   it("restores cached cards before held network/local discovery, keeps them after failure and retries", async () => {
-    const storage = createMemoryCacheStorage();
-    mocks.cache.dispose();
-    mocks.client.clear();
-    runtime(storage);
+    await ordinaryPreparation(_kind);
     const view = mount(Screen);
     await screen.findByText(title);
     expect(
@@ -163,21 +321,51 @@ describe.each([
     await waitFor(() =>
       expect(mocks.local.mock.calls.length > 0 || _kind === "comic").toBe(true),
     );
+    await waitFor(async () =>
+      expect(
+        (
+          await business!.storage.checkpoint(
+            mocks.cache.getScope()!,
+            "library:directory",
+          )
+        )?.coverage,
+      ).toBe("complete"),
+    );
+    await committedShelf(_kind);
     view.unmount();
-    mocks.client.clear();
-    mocks.cache.dispose();
     mocks.now += 61_000;
-    runtime(storage);
     const remote = deferred<Response>();
     const local = deferred<null>();
-    mocks.request.mockImplementation(() => remote.promise);
+    mocks.request.mockImplementation((path: string) =>
+      isDirectory(path)
+        ? Promise.resolve(businessJson(directory))
+        : remote.promise,
+    );
+    await restart();
     mocks.local.mockImplementation(() => local.promise);
     mount(Screen);
     expect(await screen.findByText(title)).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        resources(_kind).every(
+          (resource) =>
+            business!.runtime.refreshState(resource.id) === "running",
+        ),
+      ).toBe(true),
+    );
     await act(async () => {
       remote.resolve(new Response(null, { status: 503 }));
       local.resolve(null);
     });
+    await waitFor(() =>
+      expect(
+        resources(_kind).every(
+          (resource) =>
+            business!.runtime.refreshState(resource.id) === "failed",
+        ),
+      ).toBe(true),
+    );
+    await committedShelf(_kind);
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
@@ -191,37 +379,70 @@ describe.each([
       screen.getByRole("button", { name: "Dismiss notification" }),
     );
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
-    mocks.request.mockImplementation(async (path: string) =>
-      Response.json(path.includes("catalog/comic") ? comics : books),
-    );
+    mocks.request.mockImplementation(async (path: string) => response(path));
     fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    await waitFor(() =>
+      expect(
+        resources(_kind).every(
+          (resource) => business!.runtime.refreshState(resource.id) === "idle",
+        ),
+      ).toBe(true),
+    );
+    await committedShelf(_kind);
     await waitFor(() => expect(screen.getByText(title)).toBeTruthy());
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
-  it("withdraws old cards on exact backend/account scope change and confirmed denial", async () => {
-    mount(Screen);
-    await screen.findByText(title);
-    mocks.request.mockRejectedValue(new Error("offline"));
-    act(() => {
-      mocks.runtime++;
-      mocks.cache.setScope("https://other.test|alice");
-    });
-    expect(screen.queryByText(title)).toBeNull();
-    await screen.findByRole("button", { name: "Try again" });
-    mocks.request.mockImplementation(async (path: string) =>
-      Response.json(path.includes("catalog/comic") ? comics : books),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await screen.findByText(title);
-    await act(async () => {
-      await mocks.cache.invalidateScope(
-        "https://other.test|alice",
-        ["navigation", "user-state-preview"],
-        "forbidden",
+  it.each([403, 404, 410])(
+    "withdraws old cards on exact backend/account scope change and confirmed HTTP %s denial",
+    async (status) => {
+      mount(Screen);
+      await screen.findByText(title);
+      await committedShelf(_kind);
+      mocks.request.mockImplementation(async (path: string) =>
+        isDirectory(path)
+          ? businessJson(directory)
+          : new Response(null, { status: 503 }),
       );
-    });
-    expect(screen.queryByText(title)).toBeNull();
-  });
+      act(() => {
+        mocks.runtime++;
+        mocks.cache.setScope(createCacheScope("https://other.test", "alice"));
+      });
+      expect(screen.queryByText(title)).toBeNull();
+      await screen.findByRole("button", { name: "Try again" });
+      mocks.request.mockImplementation(async (path: string) => response(path));
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await screen.findByText(title);
+      await committedShelf(_kind);
+      if (_kind === "audiobook") {
+        mocks.shared = true;
+        mocks.local.mockResolvedValue({
+          sharesActiveBackend: true,
+          items: books,
+        });
+      }
+      mocks.request.mockImplementation(async (path: string) =>
+        isDirectory(path)
+          ? businessJson(directory)
+          : new Response(null, { status }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+      await restrictedShelf(_kind);
+      await waitFor(() => expect(screen.queryByText(title)).toBeNull());
+      await screen.findByRole("button", { name: "Try again" });
+      const reads = shelfCalls();
+      mocks.request.mockImplementation(async (path: string) => response(path));
+      await restart();
+      mount(Screen);
+      expect(screen.queryByText(title)).toBeNull();
+      await screen.findByRole("button", { name: "Try again" });
+      await restrictedShelf(_kind);
+      expect(screen.queryByText(title)).toBeNull();
+      expect(shelfCalls()).toBe(reads);
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await screen.findByText(title);
+      await committedShelf(_kind);
+    },
+  );
 });
 
 it("uses one searchable comic grid, filters collections, and keeps problems on covers", async () => {
@@ -345,6 +566,12 @@ it("merges explicit audiobook mirrors only after live device discovery and never
           file_path: "C:/private/local-book",
           origin: "local",
         },
+        {
+          ...books[0],
+          title: "Unrelated local collision",
+          canonical_id: "different-edition",
+          file_path: "C:/private/colliding-book",
+        },
       ],
     });
   });
@@ -353,11 +580,46 @@ it("merges explicit audiobook mirrors only after live device discovery and never
       name: "Play This computer + remote server audiobook Local edition",
     }),
   ).toHaveLength(2);
-  const stored = await mocks.cache.usage();
-  expect(stored.entries).toBe(1);
+  expect(
+    await screen.findAllByRole("button", {
+      name: "Play This computer audiobook Unrelated local collision",
+    }),
+  ).toHaveLength(2);
+  await committedShelf("audiobook");
+  const context = await business!.runtime.context();
+  expect(
+    (await audiobookShelfLocalResource(mocks.request).read(context)).data
+      ?.items,
+  ).toMatchObject([
+    {
+      id: "one",
+      title: "Cached audiobook",
+      canonical_id: "edition-one",
+      track_count: 3,
+    },
+  ]);
+  const records = await Promise.all(
+    ["library-items", "library-memberships", "library-sources"].map(
+      (collection) =>
+        context.query({
+          collection: collection as
+            "library-items" | "library-memberships" | "library-sources",
+          limit: 200,
+        }),
+    ),
+  );
+  expect(JSON.stringify(records)).not.toMatch(
+    /C:\/private|file_path|Local edition|Unrelated local collision/,
+  );
+  expect(
+    (await context.query({ collection: "resource-snapshots", limit: 200 }))
+      .records,
+  ).toEqual([]);
 });
 
 it("discards a late Desktop union after an account ABA transition", async () => {
+  // Leave the transport guard permissive; exercise actual cache/store admission.
+  vi.mocked(authService.captureRuntimeGuard).mockReturnValue(() => true);
   const oldLocal = deferred<{
     items: object[];
     sharesActiveBackend: boolean;
@@ -365,15 +627,25 @@ it("discards a late Desktop union after an account ABA transition", async () => 
   mocks.local.mockReturnValueOnce(oldLocal.promise).mockResolvedValue(null);
   mount(AudiobookLibraryView);
   await screen.findByText("Cached audiobook");
+  await committedShelf("audiobook");
+  const initialAdmission = mocks.cache.getAdmission();
   act(() => {
     mocks.runtime++;
-    mocks.cache.setScope("bob");
+    mocks.cache.setScope(createCacheScope("https://backend.test", "bob"));
   });
   await waitFor(() => expect(mocks.local).toHaveBeenCalledTimes(2));
   act(() => {
     mocks.runtime++;
-    mocks.cache.setScope("https://backend.test|alice");
+    mocks.cache.setScope(createCacheScope("https://backend.test", "alice"));
   });
+  await waitFor(() => expect(mocks.local).toHaveBeenCalledTimes(3));
+  expect(mocks.cache.getAdmission().scope).toBe(initialAdmission.scope);
+  expect(mocks.cache.getAdmission().epoch).toBeGreaterThan(
+    initialAdmission.epoch,
+  );
+  expect(mocks.cache.getAdmission()).not.toBe(initialAdmission);
+  await screen.findByText("Cached audiobook");
+  await committedShelf("audiobook");
   await act(async () => {
     oldLocal.resolve({
       sharesActiveBackend: false,
@@ -383,7 +655,7 @@ it("discards a late Desktop union after an account ABA transition", async () => 
   expect(screen.queryByText("Old private device book")).toBeNull();
 });
 
-it.each([[], books])(
+it.each([[[]], [books]])(
   "keeps the authenticated shelf when the shared-sidecar catalog is %j",
   async (localBooks) => {
     mocks.shared = true;
@@ -395,12 +667,19 @@ it.each([[], books])(
       id: `operator-${index}`,
       title: `Operator book ${index + 1}`,
       source_kind: "operator",
+      managed: false,
+      subscribed: false,
+      has_subtitles: false,
+      transcript_status: "none",
       track_count: 2,
     }));
     const rss = {
       id: "rss-new",
       title: "Subscribed audiobook",
       source_kind: "rss",
+      managed: true,
+      has_subtitles: false,
+      transcript_status: "none",
       subscribed: true,
       feed_id: 42,
       track_count: 3,
@@ -434,7 +713,18 @@ it.each([[], books])(
                 },
               ],
             }
-          : { items: [...operatorBooks, rss], total: 6, limit: 200, offset: 0 },
+          : (() => {
+              const params = new URL(path, "https://backend.test").searchParams;
+              const limit = Number(params.get("limit")),
+                offset = Number(params.get("offset"));
+              const items = [...operatorBooks, rss];
+              return {
+                items: items.slice(offset, offset + limit),
+                total: items.length,
+                limit,
+                offset,
+              };
+            })(),
       ),
     );
     mount(AudiobookLibraryView);
@@ -457,21 +747,43 @@ it.each([[], books])(
   },
 );
 
-it("keeps shared-sidecar audiobook origin auto but never resurrects it after an active-backend denial", async () => {
-  mocks.shared = true;
-  mocks.local.mockResolvedValue({ sharesActiveBackend: true, items: books });
-  mount(AudiobookLibraryView);
-  expect(
-    await screen.findAllByRole("button", {
-      name: "Play This computer audiobook Cached audiobook",
-    }),
-  ).toHaveLength(2);
-  await act(async () => {
-    await mocks.cache.invalidateScope(
-      "https://backend.test|alice",
-      ["navigation"],
-      "forbidden",
+it.each([403, 404, 410])(
+  "keeps shared-sidecar audiobook origin auto but never resurrects it after an active-backend HTTP %s denial",
+  async (status) => {
+    mocks.shared = true;
+    mocks.local.mockResolvedValue({ sharesActiveBackend: true, items: books });
+    mount(AudiobookLibraryView);
+    expect(
+      await screen.findAllByRole("button", {
+        name: "Play This computer audiobook Cached audiobook",
+      }),
+    ).toHaveLength(2);
+    await committedShelf("audiobook");
+    mocks.request.mockImplementation(async (path: string) =>
+      isDirectory(path)
+        ? businessJson(directory)
+        : new Response(null, { status }),
     );
-  });
-  expect(screen.queryByText("Cached audiobook")).toBeNull();
-});
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    await restrictedShelf("audiobook");
+    await waitFor(() =>
+      expect(screen.queryByText("Cached audiobook")).toBeNull(),
+    );
+    await screen.findByRole("button", { name: "Try again" });
+    const reads = shelfCalls();
+    mocks.request.mockImplementation(async (path: string) => response(path));
+    await restart();
+    mount(AudiobookLibraryView);
+    await screen.findByRole("button", { name: "Try again" });
+    await restrictedShelf("audiobook");
+    expect(screen.queryByText("Cached audiobook")).toBeNull();
+    expect(shelfCalls()).toBe(reads);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findAllByRole("button", {
+        name: "Play This computer audiobook Cached audiobook",
+      }),
+    ).toHaveLength(2);
+    await committedShelf("audiobook");
+  },
+);
