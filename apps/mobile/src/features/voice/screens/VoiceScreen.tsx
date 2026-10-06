@@ -1,5 +1,6 @@
 import { authFetch } from "@lumoralingo/api";
 import { useNavigationReadModel } from "@lumoralingo/shared";
+import type { NavigationContinueItem } from "@lumoralingo/shared/client-cache";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useRouter } from "expo-router";
 import { Beaker, BookOpen, Mic, Zap } from "lucide-react-native";
@@ -65,8 +66,15 @@ export default function VoiceScreen() {
   const [tense, setTense] = useState("present");
   const [selectedReadingSourceId, setSelectedReadingSourceId] = useState("");
 
-  const navigation = useNavigationReadModel({ cache: getMobileClientCache(), request: authFetch, locale });
-  const continueQuery = { data: navigation.data.continued.value };
+  const navigation = useNavigationReadModel({
+    cache: getMobileClientCache(),
+    request: authFetch,
+    locale,
+  });
+  const continueQuery = {
+    data: navigation.data.continued.value,
+    isLoading: navigation.data.continued.isLoading,
+  };
   const readingCandidates = useMemo(
     () =>
       (continueQuery.data?.items ?? []).filter(
@@ -394,7 +402,7 @@ function ReadingSourcePicker({
   selectedId,
 }: {
   isLoading: boolean;
-  items: ContinueApiItem[];
+  items: NavigationContinueItem[];
   onOpenReading: () => void;
   onSelect: (sourceId: string) => void;
   selectedId: string;

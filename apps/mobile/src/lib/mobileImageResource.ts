@@ -43,8 +43,11 @@ export async function createMobileImageResource(
     kind === "covers" && isManagedCoverDeliveryUrl(uri, backend);
   const managedImage = managedCover || managedOriginal;
   const current = authService.captureRuntimeGuard();
-  const retentionKey = managedImage ? undefined : kind === "pages"
-    ? pageImageRetentionKey(uri, backend) : podcastArtworkRetentionKey(uri, backend);
+  const retentionKey = managedImage
+    ? undefined
+    : kind === "pages"
+      ? pageImageRetentionKey(uri, backend)
+      : podcastArtworkRetentionKey(uri, backend);
   const key = await digestStringAsync(CryptoDigestAlgorithm.SHA256, descriptor);
   const url = new URL(uri, backend);
   const base = new URL(backend);
@@ -96,13 +99,22 @@ export async function createMobileImageResource(
           signal,
           validators,
           imageSession,
-          ...(retentionKey ? { content: {
-            key: retentionKey,
-            async sha256(bytes: Uint8Array) {
-              const hash = await digest(CryptoDigestAlgorithm.SHA256, new Uint8Array(bytes).buffer);
-              return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
-            },
-          } } : {}),
+          ...(retentionKey
+            ? {
+                content: {
+                  key: retentionKey,
+                  async sha256(bytes: Uint8Array) {
+                    const hash = await digest(
+                      CryptoDigestAlgorithm.SHA256,
+                      new Uint8Array(bytes),
+                    );
+                    return Array.from(new Uint8Array(hash), (byte) =>
+                      byte.toString(16).padStart(2, "0"),
+                    ).join("");
+                  },
+                },
+              }
+            : {}),
           limits:
             kind === "pages" ? PAGE_IMAGE_CACHE_LIMITS : MEDIA_CACHE_LIMITS,
           ...(managedImage

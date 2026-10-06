@@ -1,7 +1,14 @@
 import React from "react";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { Image } from "expo-image";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  userEvent,
+} from "@testing-library/react-native";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
 import { defaultMobileTheme } from "../../../theme/mobileTheme";
 import { SentenceReviewHeader } from "./SentenceReviewHeader";
 
@@ -16,11 +23,14 @@ import {
 
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
+  const { createElement: renderNative } = require("react");
+  const { View } = require("react-native");
   return {
     ArrowRight: Icon,
     ArrowLeft: Icon,
     BookOpen: Icon,
-    CheckCircle: Icon,
+    CheckCircle: () =>
+      renderNative(View, { testID: "review-complete-checkmark" }),
     RefreshCw: Icon,
     RotateCcw: Icon,
     SkipForward: Icon,
@@ -308,6 +318,13 @@ describe("SentenceReviewParts", () => {
       />,
     );
     expect(screen.getByRole("header", { name: "All Caught Up" })).toBeTruthy();
+    expect(screen.getByTestId("review-complete-checkmark")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "You've completed your review queue for now. Outstanding effort!",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Review unavailable")).toBeNull();
     expect(screen.queryByText(/Card 1/)).toBeNull();
     fireEvent.press(screen.getByRole("button", { name: "Back to review hub" }));
     fireEvent.press(screen.getByRole("button", { name: "Random Review" }));
@@ -316,6 +333,84 @@ describe("SentenceReviewParts", () => {
     expect(onRandomReview).toHaveBeenCalledTimes(1);
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["en-US", "ar-SA"] as const)(
+    "shows safe failed-queue recovery instead of completion and restores the ordinary empty state after retry in %s",
+    async (locale) => {
+      const runtime = await createI18nRuntime({ locale });
+      const user = userEvent.setup();
+      const onRefresh = jest.fn();
+      const onBack = jest.fn();
+      const onRandomReview = jest.fn();
+      function RetryQueue() {
+        const [loadFailed, setLoadFailed] = React.useState(true);
+        return (
+          <SentenceReviewEmptyState
+            loadFailed={loadFailed}
+            onBack={onBack}
+            onRandomReview={onRandomReview}
+            onRefresh={() => {
+              onRefresh();
+              setLoadFailed(false);
+            }}
+          />
+        );
+      }
+      render(
+        <I18nProvider runtime={runtime}>
+          <RetryQueue />
+        </I18nProvider>,
+      );
+      expect(
+        screen.getByRole("header", {
+          name: runtime.t("learning:reviewHub.mobileUnavailableTitle"),
+        }),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          runtime.t("learning:reviewHub.mobileUnavailableMessage"),
+        ),
+      ).toBeTruthy();
+      expect(
+        screen.queryByText(runtime.t("learning:sentenceReview.emptyTitle")),
+      ).toBeNull();
+      expect(
+        screen.queryByText(runtime.t("learning:sentenceReview.emptyMessage")),
+      ).toBeNull();
+      expect(screen.queryByTestId("review-complete-checkmark")).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: runtime.t("learning:sentenceReview.randomReview"),
+        }),
+      ).toBeNull();
+      await user.press(
+        screen.getByRole("button", {
+          name: runtime.t("learning:sentenceReview.refreshQueue"),
+        }),
+      );
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+      expect(onRandomReview).not.toHaveBeenCalled();
+      expect(
+        screen.queryByText(
+          runtime.t("learning:reviewHub.mobileUnavailableTitle"),
+        ),
+      ).toBeNull();
+      expect(
+        screen.getByRole("header", {
+          name: runtime.t("learning:sentenceReview.emptyTitle"),
+        }),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(runtime.t("learning:sentenceReview.emptyMessage")),
+      ).toBeTruthy();
+      expect(screen.getByTestId("review-complete-checkmark")).toBeTruthy();
+      expect(
+        screen.getByRole("button", {
+          name: runtime.t("learning:sentenceReview.randomReview"),
+        }),
+      ).toBeEnabled();
+    },
+  );
 
   it("uses the independent support direction only at stage four", () => {
     const view = render(

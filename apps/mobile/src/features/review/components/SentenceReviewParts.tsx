@@ -606,10 +606,12 @@ export function SentenceReviewActions({
 }
 
 export function SentenceReviewEmptyState({
+  loadFailed = false,
   onBack,
   onRandomReview,
   onRefresh,
 }: {
+  loadFailed?: boolean;
   onBack: () => void;
   onRandomReview: () => void;
   onRefresh: () => void;
@@ -621,29 +623,46 @@ export function SentenceReviewEmptyState({
     <>
       <SentenceReviewHeader currentIndex={0} queueLength={0} onBack={onBack} />
       <ScrollView contentContainerStyle={s.emptyScroll}>
-        <View style={s.emptyContent}>
+        <View
+          style={s.emptyContent}
+          accessibilityLiveRegion={loadFailed ? "polite" : undefined}
+        >
           <View style={s.emptyIcon}>
-            <CheckCircle size={28} color={colors.text.secondary} />
+            {loadFailed ? (
+              <RefreshCw size={28} color={colors.text.secondary} />
+            ) : (
+              <CheckCircle size={28} color={colors.text.secondary} />
+            )}
           </View>
           <Text accessibilityRole="header" style={s.emptyTitle}>
-            {t("learning:sentenceReview.emptyTitle")}
+            {t(
+              loadFailed
+                ? "learning:reviewHub.mobileUnavailableTitle"
+                : "learning:sentenceReview.emptyTitle",
+            )}
           </Text>
           <Text style={s.emptyMessage}>
-            {t("learning:sentenceReview.emptyMessage")}
+            {t(
+              loadFailed
+                ? "learning:reviewHub.mobileUnavailableMessage"
+                : "learning:sentenceReview.emptyMessage",
+            )}
           </Text>
           <View style={s.emptyActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("learning:sentenceReview.randomReview")}
-              style={[s.fullButton, s.primary]}
-              android_ripple={{ color: colors.border.subtle }}
-              onPress={onRandomReview}
-            >
-              <Zap size={16} color={colors.action.primaryFg} />
-              <Text style={[s.actionText, s.primaryText]}>
-                {t("learning:sentenceReview.randomReview")}
-              </Text>
-            </Pressable>
+            {!loadFailed ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("learning:sentenceReview.randomReview")}
+                style={[s.fullButton, s.primary]}
+                android_ripple={{ color: colors.border.subtle }}
+                onPress={onRandomReview}
+              >
+                <Zap size={16} color={colors.action.primaryFg} />
+                <Text style={[s.actionText, s.primaryText]}>
+                  {t("learning:sentenceReview.randomReview")}
+                </Text>
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("learning:sentenceReview.refreshQueue")}

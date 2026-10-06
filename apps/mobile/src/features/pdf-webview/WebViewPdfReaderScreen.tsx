@@ -122,9 +122,13 @@ const createBootstrapScript = (
 export function WebViewPdfReaderScreen(props: WebViewPdfReaderScreenProps) {
   const cache = getMobileClientCache();
   const [generation, setGeneration] = useState(0);
-  const authAdmission = useAuthStore(state => JSON.stringify([
-    state.sessionScope, state.user?.id ?? null, state.retainedLocalAccess,
-  ]));
+  const authAdmission = useAuthStore((state) =>
+    JSON.stringify([
+      state.sessionScope,
+      state.user?.id ?? null,
+      state.retainedLocalAccess,
+    ]),
+  );
   // A -> B -> A in one React batch must still replace the native WebView.
   useLayoutEffect(
     () =>
@@ -153,7 +157,9 @@ function NativePdfReaderLifetime({
   const router = useRouter();
   const webViewRef = useRef<WebView | null>(null);
   const cache = getMobileClientCache();
-  const [runtimeGuard] = useState(() => authService.captureLocalAdmissionGuard());
+  const [runtimeGuard] = useState(() =>
+    authService.captureLocalAdmissionGuard(),
+  );
   const [session] = useState(() => {
     const auth = useAuthStore.getState();
     const scope = cache.getScope();
@@ -161,7 +167,8 @@ function NativePdfReaderLifetime({
       !scope ||
       !auth.user ||
       auth.sessionScope !== scope ||
-      (!auth.retainedLocalAccess && (!auth.displayUntil || auth.displayUntil <= Date.now()))
+      (!auth.retainedLocalAccess &&
+        (!auth.displayUntil || auth.displayUntil <= Date.now()))
     )
       return null;
     return parsePdfReaderSession(
@@ -196,7 +203,8 @@ function NativePdfReaderLifetime({
         cache.getScope() === session.scope &&
         useAuthStore.getState().sessionScope === session.scope &&
         Boolean(useAuthStore.getState().user) &&
-        (session.version === 1 || useAuthStore.getState().retainedLocalAccess ||
+        (session.version === 1 ||
+          useAuthStore.getState().retainedLocalAccess ||
           (useAuthStore.getState().displayUntil ?? 0) > Date.now()) &&
         isPdfReaderSessionAdmitted(session),
       ),
@@ -250,7 +258,8 @@ function NativePdfReaderLifetime({
         cache.getScope() === session.scope &&
         useAuthStore.getState().sessionScope === session.scope &&
         Boolean(useAuthStore.getState().user) &&
-        (session.version === 1 || useAuthStore.getState().retainedLocalAccess ||
+        (session.version === 1 ||
+          useAuthStore.getState().retainedLocalAccess ||
           (useAuthStore.getState().displayUntil ?? 0) > Date.now()) &&
         isPdfReaderSessionAdmitted(session),
       ),
@@ -403,7 +412,11 @@ function NativePdfReaderLifetime({
         }
       })
       .catch((tokenError) => {
-        if (!mounted || readerGenerationRef.current !== readerGeneration || session?.version === 2)
+        if (
+          !mounted ||
+          readerGenerationRef.current !== readerGeneration ||
+          session?.version === 2
+        )
           return;
         setError(
           getMobileActionFailureFeedback(
@@ -468,9 +481,13 @@ function NativePdfReaderLifetime({
     const runtime = getLocalDataRuntime(cache);
     let admittedPort: PdfAnnotationsPort | undefined;
     const resolvePort = async () => {
-      if (!runtime || !isCurrent()) throw Object.assign(new Error("storage-unavailable"), { code: "storage-unavailable" });
+      if (!runtime || !isCurrent())
+        throw Object.assign(new Error("storage-unavailable"), {
+          code: "storage-unavailable",
+        });
       const context = await runtime.context();
-      if (!isCurrent() || context.scope !== session.scope) throw Object.assign(new Error("retired"), { code: "retired" });
+      if (!isCurrent() || context.scope !== session.scope)
+        throw Object.assign(new Error("retired"), { code: "retired" });
       // Opening the native business database may still be in flight when the
       // reader mounts. That is a wait for this runtime, never a browser fallback.
       admittedPort ??= createLocalPdfAnnotationsPort(runtime);
@@ -480,9 +497,17 @@ function NativePdfReaderLifetime({
       list: async (...args) => (await resolvePort()).list(...args),
       create: async (...args) => (await resolvePort()).create(...args),
       remove: async (...args) => (await resolvePort()).remove(...args),
-      subscribe: (_sourceId, _revision, listener) => runtime?.subscribe(change => {
-        if (isCurrent() && (!change || !change.collections.length || change.collections.includes("pdf-annotations") || change.collections.includes("resource-snapshots"))) listener();
-      }) ?? (() => {}),
+      subscribe: (_sourceId, _revision, listener) =>
+        runtime?.subscribe((change) => {
+          if (
+            isCurrent() &&
+            (!change ||
+              !change.collections.length ||
+              change.collections.includes("pdf-annotations") ||
+              change.collections.includes("resource-snapshots"))
+          )
+            listener();
+        }) ?? (() => {}),
     };
     const annotationsHost = createPdfAnnotationsHost({
       session,
@@ -490,11 +515,13 @@ function NativePdfReaderLifetime({
       port: annotationsPort,
       getManifest: async () => {
         const manifest = await host.restoreManifest("en-US");
-        return manifest ? {
-          sourceId: manifest.id,
-          revision: manifest.metadata.document_revision,
-          pageCount: manifest.metadata.page_count,
-        } : null;
+        return manifest
+          ? {
+              sourceId: manifest.id,
+              revision: manifest.metadata.document_revision,
+              pageCount: manifest.metadata.page_count,
+            }
+          : null;
       },
       postMessage: sendToReader,
     });
@@ -544,8 +571,13 @@ function NativePdfReaderLifetime({
     locale: readerLocale,
     hasPainted: pageRendered,
     cacheHost: cacheHostRef,
-    canAcquire: () => Boolean(accessTokenRef.current && isCurrent() &&
-      (getLocalDataRuntime(cache)?.canSynchronize() ?? session?.version === 1)),
+    canAcquire: () =>
+      Boolean(
+        accessTokenRef.current &&
+        isCurrent() &&
+        (getLocalDataRuntime(cache)?.canSynchronize() ??
+          session?.version === 1),
+      ),
   });
   const previewActions = preview.actions;
   useLayoutEffect(() => {
@@ -652,7 +684,11 @@ function NativePdfReaderLifetime({
       onRestart();
       return;
     }
-    if ((!accessToken && session.version !== 2) || !readerReady || !pageRendered) {
+    if (
+      (!accessToken && session.version !== 2) ||
+      !readerReady ||
+      !pageRendered
+    ) {
       onRestart();
       return;
     }
@@ -897,10 +933,16 @@ function NativePdfReaderLifetime({
       style={themedStyles.container}
       edges={["top", "left", "right"]}
     >
-      {!loadingToken && session && (accessToken || session.version === 2) && isCurrent() ? (
+      {!loadingToken &&
+      session &&
+      (accessToken || session.version === 2) &&
+      isCurrent() ? (
         <WebView
           ref={webViewRef}
-          source={{ uri: readerUrl }}
+          // Revalidate the deployable reader shell instead of keeping an old
+          // HTML/asset graph in WebKit's heuristic cache across app upgrades.
+          // Document bytes, annotations and the instant preview keep native owners.
+          source={{ uri: readerUrl, headers: { "Cache-Control": "no-cache" } }}
           style={themedStyles.webView}
           originWhitelist={["http://*", "https://*"]}
           injectedJavaScriptBeforeContentLoaded={
@@ -926,6 +968,9 @@ function NativePdfReaderLifetime({
           allowsBackForwardNavigationGestures={false}
           javaScriptEnabled
           domStorageEnabled
+          // WebView's default error page prints native URLs and diagnostics.
+          // The translated native error overlay below owns recovery instead.
+          renderError={() => <View />}
           onError={(event) => {
             if (isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)) {
               handleReaderShellFailure(event.nativeEvent);

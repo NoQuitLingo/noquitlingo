@@ -49,6 +49,10 @@ export default defineConfig({
         replacement: resolveFromRoot("src/test/expoImageMock.tsx"),
       },
       {
+        find: /^expo-file-system$/,
+        replacement: resolveFromRoot("src/test/expoFileSystemMock.ts"),
+      },
+      {
         find: /^expo$/,
         replacement: resolveFromRoot("src/test/expoModuleMock.ts"),
       },

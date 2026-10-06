@@ -113,7 +113,8 @@ vi.mock("@lumoralingo/shared", () => ({
   PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
 
-vi.mock("../features/podcast/media3Audio", () => ({
+vi.mock("../features/podcast/media3Audio", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../features/podcast/media3Audio")>()),
   ackMedia3PodcastProgressSnapshots: vi.fn(),
   getPendingMedia3PodcastProgressSnapshots: vi.fn(),
   isMedia3AudioAvailable: vi.fn(() => false),

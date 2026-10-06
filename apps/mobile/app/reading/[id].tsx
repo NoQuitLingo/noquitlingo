@@ -581,7 +581,9 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const [lookupLoadedSourceId, setLookupLoadedSourceId] = useState("");
   const [lookupHasMore, setLookupHasMore] = useState(false);
   const [isLookupItemsLoading, setIsLookupItemsLoading] = useState(false);
-  const [reviewSessionId, setReviewSessionId] = useState<number | string | null>(null);
+  const [reviewSessionId, setReviewSessionId] = useState<
+    number | string | null
+  >(null);
   const [reviewActivityItem, setReviewActivityItem] =
     useState<ReviewActivityItem | null>(null);
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
@@ -751,7 +753,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     setIsReviewSessionLoading(true);
     void readingReviewApi
       .startSession(reviewItemId, {
-        content_revision: String(article?.metadata?.artifact_key ?? article?.metadata?.document_revision ?? ""),
+        content_revision: String(
+          article?.metadata?.artifact_key ??
+            article?.metadata?.document_revision ??
+            "",
+        ),
       })
       .then((response) => {
         if (cancelled) return;
@@ -1120,7 +1126,8 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       const sourceItemId = tocSourceItemId;
       const generation = tocLoadGenerationRef.current;
       const admitted = authService.captureLocalAdmissionGuard();
-      const current = () => admitted() && generation === tocLoadGenerationRef.current;
+      const current = () =>
+        admitted() && generation === tocLoadGenerationRef.current;
       const offset = append ? tocNextOffsetRef.current : 0;
       let request: Promise<void>;
       request = (async () => {
@@ -1416,7 +1423,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const explainer = useWordExplainer({
     onLookupLogged: handleLookupLogged,
     logLookups: !isContentReviewMode,
-    contentRevision: String(article?.metadata?.artifact_key ?? article?.metadata?.document_revision ?? ""),
+    contentRevision: String(
+      article?.metadata?.artifact_key ??
+        article?.metadata?.document_revision ??
+        "",
+    ),
   });
   const activityRecentLookups = useMemo(
     () =>
@@ -2959,19 +2970,24 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           );
           setLookupLoadFailed(false);
 
-          void vocabularyApi.logLookup({
-            content_revision: String(article?.metadata?.artifact_key ?? article?.metadata?.document_revision ?? ""),
-            word: optimisticLookupInput.text,
-            context_sentence: sentence,
-            source_type: article?.source_type || "epub",
-            source_id: optimisticLookupInput.sourceId,
-            sentence_index: optimisticLookupInput.sentenceIndex,
-            ...(lookupSourceTitle ? { source_title: lookupSourceTitle } : {}),
-            ...(article?.title ? { chapter_title: article.title } : {}),
-          })
+          void vocabularyApi
+            .logLookup({
+              content_revision: String(
+                article?.metadata?.artifact_key ??
+                  article?.metadata?.document_revision ??
+                  "",
+              ),
+              word: optimisticLookupInput.text,
+              context_sentence: sentence,
+              source_type: article?.source_type || "epub",
+              source_id: optimisticLookupInput.sourceId,
+              sentence_index: optimisticLookupInput.sentenceIndex,
+              ...(lookupSourceTitle ? { source_title: lookupSourceTitle } : {}),
+              ...(article?.title ? { chapter_title: article.title } : {}),
+            })
             .then((response) => {
               const lookupId =
-                response && typeof response.id === "number"
+                response && "id" in response && typeof response.id === "number"
                   ? response.id
                   : null;
               if (lookupId === null) {

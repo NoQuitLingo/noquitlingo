@@ -377,7 +377,11 @@ export default function PodcastPlayerScreen() {
     return undefined;
   }, [locale, sourceId, sourceName, sourceType, t]);
 
-  const retainedEpisode = usePodcastEpisodeReadModel(getMobileClientCache(), id, { enabled: !isInvalidEpisodeId, observeOnly: true });
+  const retainedEpisode = usePodcastEpisodeReadModel(
+    getMobileClientCache(),
+    id,
+    { enabled: !isInvalidEpisodeId, observeOnly: true },
+  );
   // Online playback authority is separate from the retained display metadata.
   const {
     data: episode,
@@ -431,14 +435,16 @@ export default function PodcastPlayerScreen() {
       (isLoading || isEpisodeFetching) &&
       !isEpisodeError;
     const saved = retainedEpisode.data;
-    const metadataPreview = saved ? {
-      ...saved,
-      transcript_status: saved.transcript_available ? "completed" : "none",
-      // Display placeholders only. The start effect below requires the live or
-      // retained-audio owner before any playback/progress mutation can occur.
-      position_seconds: saved.preview?.position_seconds ?? 0,
-      is_finished: saved.preview?.is_finished ?? false,
-    } : undefined;
+    const metadataPreview = saved
+      ? {
+          ...saved,
+          transcript_status: saved.transcript_available ? "completed" : "none",
+          // Display placeholders only. The start effect below requires the live or
+          // retained-audio owner before any playback/progress mutation can occur.
+          position_seconds: saved.preview?.position_seconds ?? 0,
+          is_finished: saved.preview?.is_finished ?? false,
+        }
+      : undefined;
     return resolvePodcastPlayerDisplayEpisode({
       currentEpisode,
       episode: episode ?? (downloadedEpisode ? undefined : metadataPreview),
@@ -464,8 +470,14 @@ export default function PodcastPlayerScreen() {
   const episodeDurationMillis =
     Number(displayEpisode?.duration_seconds ?? 0) * 1000;
   const episodeIsFinished = Boolean(displayEpisode?.is_finished);
+  const hasPlaybackAuthority =
+    currentEpisode?.id === id || Boolean(episode || download);
+  const isMissingEpisodeAudio =
+    Boolean(displayEpisode) && !hasPlaybackAuthority && !isEpisodeFetching;
   const liveCaptionAudioUri =
-    download?.localPath ?? displayEpisode?.audio_url ?? null;
+    download?.localPath ??
+    (hasPlaybackAuthority ? displayEpisode?.audio_url : null) ??
+    null;
 
   useEffect(() => {
     if (!scopeKey || !download || !displayEpisode || displayEpisode.id !== id) {
@@ -531,7 +543,10 @@ export default function PodcastPlayerScreen() {
 
     routeSyncRef.current.hasInitializedRoute = true;
 
-    if ((episode || download) && shouldRefreshEpisodeMetadata(currentEpisode, displayEpisode)) {
+    if (
+      (episode || download) &&
+      shouldRefreshEpisodeMetadata(currentEpisode, displayEpisode)
+    ) {
       const episodeWithArtwork = withFeedImageFallback(displayEpisode);
       usePodcastStore.getState().setEpisode(episodeWithArtwork);
       audioService.updateEpisodeMetadata(episodeWithArtwork);
@@ -589,6 +604,12 @@ export default function PodcastPlayerScreen() {
       isMountedRef.current && activeEpisodeIdRef.current === requestEpisodeId,
     [],
   );
+
+  const handleRetryEpisode = useCallback(() => {
+    if (!isActivePlayerRequest(id)) return;
+    refreshMobileQueryConnectivity();
+    void refetchEpisode();
+  }, [id, isActivePlayerRequest, refetchEpisode]);
 
   const { openIntensiveListening } = usePodcastIntensiveListeningAction({
     podcastScopeKey: scopeKey,
@@ -1009,6 +1030,14 @@ export default function PodcastPlayerScreen() {
 
   const handlePlaybackToggle = useCallback(
     (intent: PodcastPlayerToggleIntent) => {
+      // Retained metadata is not a loaded player. Never resume another episode
+      // (or manufacture playback authority) while this route awaits live audio.
+      if (
+        !isActivePlayerRequest(id) ||
+        usePodcastStore.getState().currentEpisode?.id !== id
+      ) {
+        return;
+      }
       if (
         shouldCollapsePodcastAdjustmentOnPlayToggle({
           activeAdjustment,
@@ -1025,16 +1054,27 @@ export default function PodcastPlayerScreen() {
 
       void audioService.resume();
     },
-    [activeAdjustment, collapseAdjustmentControl, liveCaptionsOpen],
+    [
+      activeAdjustment,
+      collapseAdjustmentControl,
+      id,
+      isActivePlayerRequest,
+      liveCaptionsOpen,
+    ],
   );
 
   const seek = useCallback(
     async (millis: number) => {
+      if (
+        !isActivePlayerRequest(id) ||
+        usePodcastStore.getState().currentEpisode?.id !== id
+      )
+        return;
       collapseAdjustmentControl();
       await audioService.seek(millis);
       liveCaptionControllerRef.current?.seek(millis / 1000);
     },
-    [collapseAdjustmentControl],
+    [collapseAdjustmentControl, id, isActivePlayerRequest],
   );
 
   const seekBy = useCallback(
@@ -1268,14 +1308,14 @@ export default function PodcastPlayerScreen() {
           if (isRuntimeCurrent()) void downloadService.deleteDownload(id);
         },
       });
-    } else if (displayEpisode) {
-      downloadService.downloadEpisode(displayEpisode);
+    } else if (episode) {
+      downloadService.downloadEpisode(episode);
     }
   };
 
   const handleTranscriptAction = async () => {
     collapseAdjustmentControl();
-    if (!displayEpisode) return;
+    if (!displayEpisode || !hasPlaybackAuthority) return;
     await openIntensiveListening(displayEpisode);
   };
 
@@ -1339,10 +1379,7 @@ export default function PodcastPlayerScreen() {
             </Text>
             <TouchableOpacity
               accessibilityRole="button"
-              onPress={() => {
-                refreshMobileQueryConnectivity();
-                void refetchEpisode();
-              }}
+              onPress={handleRetryEpisode}
               style={themedStyles.entryRetryButton}
             >
               <Text style={themedStyles.entryRetryText}>
@@ -1516,7 +1553,7 @@ export default function PodcastPlayerScreen() {
                 busy: Boolean(activeDownload),
                 selected: downloadPresentation.selected,
               }}
-              disabled={Boolean(activeDownload)}
+              disabled={Boolean(activeDownload) || (!download && !episode)}
               onPress={() => {
                 handleDownload();
               }}
@@ -1571,20 +1608,54 @@ export default function PodcastPlayerScreen() {
             </TouchableOpacity>
 
             <PodcastTranscriptActionButton
-              action={transcriptAction}
+              action={
+                hasPlaybackAuthority
+                  ? transcriptAction
+                  : { ...transcriptAction, disabled: true }
+              }
               isStarting={isTranscriptionStarting}
               onPress={handleTranscriptAction}
             />
           </>
         }
         progress={
-          <PodcastPlayerProgress
-            episodeId={id}
-            episodePositionMillis={episodePositionMillis}
-            episodeDurationMillis={episodeDurationMillis}
-            episodeIsFinished={episodeIsFinished}
-            onSeek={seek}
-          />
+          <>
+            {isMissingEpisodeAudio ? (
+              <View
+                accessibilityLiveRegion="polite"
+                style={[
+                  themedStyles.entryStateContent,
+                  themedStyles.audioRecovery,
+                ]}
+              >
+                <Text
+                  accessibilityRole="header"
+                  style={themedStyles.entryStateTitle}
+                >
+                  {t("podcast:player.audioUnavailableTitle")}
+                </Text>
+                <Text style={themedStyles.entryStateMessage}>
+                  {t("podcast:player.episodeUnavailableMessage")}
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={handleRetryEpisode}
+                  style={themedStyles.entryRetryButton}
+                >
+                  <Text style={themedStyles.entryRetryText}>
+                    {t("podcast:actions.tryAgain")}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+            <PodcastPlayerProgress
+              episodeId={id}
+              episodePositionMillis={episodePositionMillis}
+              episodeDurationMillis={episodeDurationMillis}
+              episodeIsFinished={episodeIsFinished}
+              onSeek={seek}
+            />
+          </>
         }
         transport={
           <>
@@ -1670,6 +1741,10 @@ const styles = createThemedStyles(({ colors }) => ({
     minHeight: 44,
     paddingHorizontal: 24,
     justifyContent: "center",
+  },
+  audioRecovery: {
+    gap: 8,
+    marginBottom: 16,
   },
 
   actionButton: {

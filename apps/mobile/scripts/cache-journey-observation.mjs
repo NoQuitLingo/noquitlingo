@@ -92,6 +92,9 @@ export function summarizeNativeUi(tree) {
     ),
     bookDetailsPresent: tree.includes("Study Modes"),
     shelfActionPresent: /"Open .+ details"/.test(tree),
+    signInPresent: tree.includes('id="login-submit-button"'),
+    devLauncherPresent: tree.includes("Development Build"),
+    devMenuPresent: /Reload|Open JS debugger/.test(tree),
     appBlocker:
       /keeps stopping|Something went wrong|Unable to resolve module/.test(tree),
   };

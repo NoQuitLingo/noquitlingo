@@ -436,6 +436,7 @@ describe("useReadingTracker", () => {
         mode: "reading",
         local_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
         active_seconds_delta: 2,
+        event_id: expect.any(String),
         anchor: { kind: "page", index: 2 },
       },
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
@@ -489,7 +490,7 @@ describe("useReadingTracker", () => {
     });
   });
 
-  it("does not backfill the idle threshold window when interaction resumes after inactivity", async () => {
+  it("bounds pre-idle activity and does not backfill it again when interaction resumes", async () => {
     let trackerApi!: ReturnType<typeof useReadingTracker>;
 
     function Harness() {
@@ -515,9 +516,25 @@ describe("useReadingTracker", () => {
       await flushPromises();
     });
 
-    expect(contentProgressApi.postActivity).not.toHaveBeenCalledWith(
-      expect.objectContaining({ active_seconds_delta: 30 }),
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    // The actual owner records the first active window at its idle deadline.
+    // The subsequent interaction must not re-add that window or the idle gap.
+    expect(contentProgressApi.postActivity).toHaveBeenCalledTimes(1);
+    expect(contentProgressApi.postActivity.mock.calls[0][0]).toMatchObject({
+      active_seconds_delta: 30,
+      event_id: expect.any(String),
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
+      await trackerApi.flushActivity();
+      await flushPromises();
+    });
+    expect(contentProgressApi.postActivity).toHaveBeenCalledTimes(2);
+    expect(contentProgressApi.postActivity.mock.calls[1][0]).toMatchObject({
+      active_seconds_delta: 1,
+      event_id: expect.any(String),
+    });
+    expect(contentProgressApi.postActivity.mock.calls[1][0].event_id).not.toBe(
+      contentProgressApi.postActivity.mock.calls[0][0].event_id,
     );
   });
 

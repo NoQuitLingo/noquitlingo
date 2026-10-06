@@ -10,11 +10,10 @@ vi.mock("@lumoralingo/api", () => ({
   runWithRequestDeadline: (work: (signal: AbortSignal) => Promise<unknown>) =>
     work(new AbortController().signal),
 }));
-vi.mock(
-  "@lumoralingo/shared",
-  async () =>
-    import("../../../../../packages/shared/src/utils/visualReadingState"),
-);
+vi.mock("@lumoralingo/shared", async () => ({
+  ...(await import("../../../../../packages/shared/src/utils/visualReadingState")),
+  ...(await import("../../../../../packages/shared/src/utils/contentActivityBuffer")),
+}));
 vi.mock("../../utils/mobileActionFailure", () => ({
   reportMobileActionFailure: vi.fn(),
 }));

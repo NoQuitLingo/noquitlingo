@@ -753,7 +753,8 @@ function SettingsScreen({
   const [passwordError, setPasswordError] = useState<MessageDescriptor | null>(
     null,
   );
-  const { data: wordbookRecords, reread: rereadWordbooks } = useLocalWordbooks();
+  const { data: wordbookRecords, refresh: refreshWordbookRecords } =
+    useLocalWordbooks();
   const wordbooks = wordbookRecords?.items ?? [];
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const [wordbookMessage, setWordbookMessage] =
@@ -940,9 +941,11 @@ function SettingsScreen({
   };
 
   const refreshWordbooks = useCallback(async () => {
-    await userSettingsApi.getWordbooks();
-    await rereadWordbooks();
-  }, [rereadWordbooks]);
+    // A local list read deliberately honors freshness. Focus/manual refresh
+    // must request synchronization, then consume its completed outcome.
+    const result = await refreshWordbookRecords();
+    if (result.error) throw result.error;
+  }, [refreshWordbookRecords]);
 
   const refreshDictionarySources = async () => {
     setDictionaryMessage("");

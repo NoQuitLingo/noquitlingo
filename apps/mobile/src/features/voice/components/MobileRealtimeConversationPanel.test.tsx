@@ -1,14 +1,30 @@
 import React from "react";
 import { Linking } from "react-native";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authService } from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  createCacheScope,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../../test/localDataFixture";
+let business: MobileLocalFixture;
+let cache: ClientReadCache;
 import {
   act,
+  cleanupAsync,
   fireEvent,
   screen,
   waitFor,
 } from "@testing-library/react-native/pure";
 
-import { renderWithProviders } from "../../../test/renderWithProviders";
+import { renderWithProviders as renderNativeWithProviders } from "../../../test/renderWithProviders";
+function renderWithProviders(element: React.ReactElement) {
+  return renderNativeWithProviders(element, { wrapper: business.wrapper });
+}
 import MobileRealtimeConversationPanel, {
   updateTranscripts,
 } from "./MobileRealtimeConversationPanel";
@@ -99,8 +115,23 @@ vi.mock("../../../services/voice/createVoiceLabAudioSession", () => ({
 }));
 
 describe("MobileRealtimeConversationPanel", () => {
-  beforeEach(() => {
+  afterEach(async () => {
+    await cleanupAsync();
+    business.dispose();
+    cache.dispose();
+    vi.restoreAllMocks();
+  });
+  beforeEach(async () => {
     vi.clearAllMocks();
+    cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope(createCacheScope("https://voice.test", "voice-account"));
+    business = await createMobileLocalFixture(cache);
+    vi.spyOn(authService, "captureLocalAdmissionGuard").mockImplementation(
+      () => {
+        const admission = cache.getAdmission();
+        return () => cache.getAdmission() === admission;
+      },
+    );
     harness.audioOptions = null;
     harness.callbacks = null;
     harness.client = null;
@@ -181,6 +212,29 @@ describe("MobileRealtimeConversationPanel", () => {
     expect(screen.queryByText(/private\.example/)).toBeNull();
     expect(screen.getByTestId("conversation-start")).toBeTruthy();
     expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain("secret");
+    consoleWarn.mockRestore();
+  });
+
+  it("closes the real session owner and offers retry when native capture has no input", async () => {
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    harness.stream.start.mockRejectedValueOnce(
+      new Error("Native tap failed at private-device-path?token=secret"),
+    );
+    renderWithProviders(<MobileRealtimeConversationPanel />);
+    fireEvent.press(screen.getByTestId("conversation-start"));
+    expect(
+      await screen.findByText(
+        "We couldn't check microphone access. Try again or check device settings.",
+      ),
+    ).toBeTruthy();
+    expect(harness.client.disconnect).toHaveBeenCalledOnce();
+    expect(harness.player.close).toHaveBeenCalledOnce();
+    expect(screen.queryByText("LISTENING")).toBeNull();
+    expect(screen.queryByText(/private-device-path/)).toBeNull();
+    expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain("secret");
+    fireEvent.press(screen.getByTestId("conversation-start"));
+    await waitFor(() => expect(screen.getByText("Stop session")).toBeTruthy());
+    expect(harness.stream.start).toHaveBeenCalledTimes(2);
     consoleWarn.mockRestore();
   });
 

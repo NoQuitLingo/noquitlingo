@@ -60,6 +60,16 @@ describe("bounded native journey observations", () => {
     ).toBe(true);
     expect(JSON.stringify(result)).not.toContain("private");
   });
+  it("distinguishes admission and development entry screens without retaining text", () => {
+    expect(summarizeNativeUi('id="login-submit-button"').signInPresent).toBe(
+      true,
+    );
+    expect(summarizeNativeUi("Development Build").devLauncherPresent).toBe(
+      true,
+    );
+    expect(summarizeNativeUi("Reload").devMenuPresent).toBe(true);
+    expect(summarizeNativeUi("Loading").signInPresent).toBe(false);
+  });
   it("does not invent Android TTID when the system did not report it", () => {
     expect(
       parseLaunchTiming("1790100000000\nTotalTime: 1250\nWaitTime: 1270"),

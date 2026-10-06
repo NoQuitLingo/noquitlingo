@@ -7,16 +7,20 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { onlineManager } from "@tanstack/react-query";
-import { podcastApi } from "@lumoralingo/api";
+import { apiPost } from "@lumoralingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
+import { ingestPodcastRecords } from "@lumoralingo/shared/local-data";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../test/localDataFixture";
 import { usePodcastPlaylistCovers } from "./usePodcastPlaylistCovers";
-
 let mockCache: ClientReadCache;
-let storage: ReturnType<typeof createMemoryCacheStorage>;
+let fixture: MobileLocalFixture;
 jest.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
@@ -24,10 +28,17 @@ jest.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (url: string) => url,
 }));
 jest.mock("@lumoralingo/api", () => ({
+  ...jest.requireActual("@lumoralingo/api"),
   authService: { captureRuntimeGuard: () => () => true },
-  podcastApi: { getEpisodesBatch: jest.fn() },
+  apiPost: jest.fn(),
 }));
 const cover = "/api/podcast/feed/7/artwork?variant=thumb";
+const records = [
+  {
+    episode: { id: 42, title: "Saved episode", guid: "42" },
+    feed: { id: 7, title: "Saved feed", artwork: { thumbnail_url: cover } },
+  },
+];
 const playlists = [
   {
     id: "learning",
@@ -41,97 +52,103 @@ function View({ mode }: { mode: "online" | "cache-only" | "disabled" }) {
   const covers = usePodcastPlaylistCovers(playlists, mode);
   return <Text>{covers.learning?.join(",") || "pending"}</Text>;
 }
-beforeEach(() => {
-  onlineManager.setOnline(true);
-  storage = createMemoryCacheStorage();
-  mockCache = new ClientReadCache(storage);
-  mockCache.setScope("account-a");
+async function seed() {
+  await ingestPodcastRecords(await fixture.runtime.context(), records as never);
+}
+async function restart() {
+  await cleanupAsync();
+  mockCache.dispose();
+  mockCache = new ClientReadCache(createMemoryCacheStorage());
+  mockCache.setScope(createCacheScope("https://api.test", "account-a"));
+  await fixture.reopen(mockCache);
+}
+beforeEach(async () => {
+  mockCache = new ClientReadCache(createMemoryCacheStorage());
+  mockCache.setScope(createCacheScope("https://api.test", "account-a"));
+  fixture = await createMobileLocalFixture(mockCache);
   jest
-    .mocked(podcastApi.getEpisodesBatch)
+    .mocked(apiPost)
     .mockReset()
-    .mockResolvedValue([
-      {
-        episode: { id: 42, title: "Saved episode" },
-        feed: { id: 7, title: "Saved feed", artwork: { thumbnail_url: cover } },
-      },
-    ] as never);
+    .mockResolvedValue(records as never);
 });
 afterEach(async () => {
   await cleanupAsync();
+  fixture.dispose();
   mockCache.dispose();
-  onlineManager.setOnline(true);
   jest.useRealTimers();
 });
 it.each([false, true])(
   "restores hidden cover URLs before selection without network (offline=%s)",
   async (offline) => {
-    render(<View mode="online" />);
+    await seed();
+    render(<View mode="cache-only" />);
     await screen.findByText(cover);
-    await waitFor(async () => expect((await storage.usage()).entries).toBe(1));
-    await cleanupAsync();
-    mockCache.dispose();
-    mockCache = new ClientReadCache(storage, {
-      now: () => Date.now() + 6 * 60_000,
-    });
-    mockCache.setScope("account-a");
-    onlineManager.setOnline(!offline);
-    jest.mocked(podcastApi.getEpisodesBatch).mockClear();
+    await restart();
+    jest.mocked(apiPost).mockClear();
     const view = render(<View mode="cache-only" />);
     await screen.findByText(cover);
-    expect(podcastApi.getEpisodesBatch).not.toHaveBeenCalled();
+    expect(apiPost).not.toHaveBeenCalled();
+    fixture.runtime.setAvailable(!offline);
     view.rerender(<View mode="online" />);
     expect(screen.getByText(cover)).toBeTruthy();
     await act(async () => {});
-    expect(podcastApi.getEpisodesBatch).toHaveBeenCalledTimes(offline ? 0 : 1);
+    expect(apiPost).toHaveBeenCalledTimes(offline ? 0 : 1);
   },
 );
 it.each([false, true])(
-  "retries a busy hidden disk once offline, unless retired (retire=%s)",
+  "retries an unavailable hidden local read once offline, unless retired (retire=%s)",
   async (retire) => {
-    render(<View mode="online" />);
-    await screen.findByText(cover);
-    await waitFor(async () => expect((await storage.usage()).entries).toBe(1));
-    await cleanupAsync();
-    mockCache.dispose();
-    mockCache = new ClientReadCache(storage);
-    mockCache.setScope("account-a");
-    onlineManager.setOnline(false);
-    jest.mocked(podcastApi.getEpisodesBatch).mockClear();
     jest.useFakeTimers();
-    const read = jest
-      .spyOn(storage, "read")
-      .mockImplementationOnce(() => new Promise(() => {}));
+    const query = jest.spyOn(fixture.storage, "query");
     const view = render(<View mode="cache-only" />);
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(2100);
-    });
+    await act(async () => {});
     expect(screen.queryByText(cover)).toBeNull();
+    const initialReads = query.mock.calls.length;
+    expect(initialReads).toBeGreaterThan(0);
     if (retire) await view.unmountAsync();
+    await seed();
+    query.mockClear();
     await act(async () => {
       await jest.advanceTimersByTimeAsync(1000);
     });
-    expect(read).toHaveBeenCalledTimes(retire ? 1 : 2);
-    if (!retire) expect(screen.getByText(cover)).toBeTruthy();
-    expect(podcastApi.getEpisodesBatch).not.toHaveBeenCalled();
+    if (retire) expect(query).not.toHaveBeenCalled();
+    else {
+      expect(query).toHaveBeenCalled();
+      expect(screen.getByText(cover)).toBeTruthy();
+      const reads = query.mock.calls.length;
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(3000);
+      });
+      expect(query).toHaveBeenCalledTimes(reads);
+    }
+    expect(apiPost).not.toHaveBeenCalled();
   },
 );
-
-it("does not turn a hidden miss into an episode request, but retries on selection", async () => {
+it("does not turn a hidden miss into an episode request, but acquires on selection", async () => {
   const view = render(<View mode="cache-only" />);
   await act(async () => {});
-  expect(podcastApi.getEpisodesBatch).not.toHaveBeenCalled();
+  expect(apiPost).not.toHaveBeenCalled();
+  fixture.runtime.setAvailable(true);
   view.rerender(<View mode="online" />);
   await screen.findByText(cover);
+  expect(apiPost).toHaveBeenCalledWith(
+    "/api/podcast/episodes/batch",
+    { episode_ids: [42] },
+    expect.objectContaining({ signal: expect.anything() }),
+  );
 });
 it("does not duplicate supplied metadata reads while disabled and fences account changes", async () => {
-  const read = jest.spyOn(mockCache, "read");
+  const read = jest.spyOn(fixture.storage, "query");
   const view = render(<View mode="disabled" />);
   await act(async () => {});
   expect(read).not.toHaveBeenCalled();
+  fixture.runtime.setAvailable(true);
   view.rerender(<View mode="online" />);
   await screen.findByText(cover);
-  onlineManager.setOnline(false);
-  act(() => mockCache.setScope("account-b"));
+  fixture.runtime.setAvailable(false);
+  act(() =>
+    mockCache.setScope(createCacheScope("https://api.test", "account-b")),
+  );
   expect(screen.queryByText(cover)).toBeNull();
   await act(async () => {});
 });

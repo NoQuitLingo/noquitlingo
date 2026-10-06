@@ -12,10 +12,14 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
 
 import ReviewHubScreen from "./ReviewHubScreen";
+import { createConsumerLocalDataFixture } from "../../../test/consumerLocalDataFixture";
+let local: Awaited<ReturnType<typeof createConsumerLocalDataFixture>>;
+const scope = createCacheScope("https://hub.test", "test-account");
 
 const mockReviewHub = {
   getPodcastInventory: jest.fn(),
@@ -141,13 +145,14 @@ const initialMetrics = {
 };
 
 describe("ReviewHubScreen protected covers", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     mockReviewStorage = createMemoryCacheStorage();
     mockReviewCache = new ClientReadCache(mockReviewStorage, {
       now: () => Date.now(),
     });
-    mockReviewCache.setScope("test-account");
+    mockReviewCache.setScope(scope);
     mockReviewQueries = createClientReadQueryClient(mockReviewCache);
+    local = await createConsumerLocalDataFixture(mockReviewCache);
     mockReviewHub.imageAuthToken = null;
     mockReviewHub.scopeKey = null;
     mockReviewHub.push.mockReset();
@@ -190,6 +195,7 @@ describe("ReviewHubScreen protected covers", () => {
 
   afterEach(async () => {
     await cleanupAsync();
+    local.dispose();
     mockReviewQueries.dispose();
     mockReviewCache.dispose();
   });
@@ -244,19 +250,25 @@ describe("ReviewHubScreen protected covers", () => {
         view = render(renderScreen());
         expect(await screen.findByText("Continue article review")).toBeTruthy();
         await waitFor(async () =>
-          expect((await mockReviewStorage.usage("test-account")).entries).toBe(
-            3,
-          ),
+          expect(
+            (
+              await local.storage.query(scope, {
+                collection: "resource-snapshots",
+                limit: 20,
+              })
+            ).records,
+          ).toHaveLength(3),
         );
         await view.unmount();
         view = undefined;
         mockReviewQueries.dispose();
         mockReviewCache.dispose();
         mockReviewCache = new ClientReadCache(mockReviewStorage);
-        mockReviewCache.setScope("test-account");
+        mockReviewCache.setScope(scope);
         mockReviewQueries = createClientReadQueryClient(mockReviewCache);
+        await local.rebind(mockReviewCache);
         clock.mockReturnValue(startedAt + age);
-        mockReviewHub.scopeKey = "test-account";
+        mockReviewHub.scopeKey = scope;
         mockReviewHub.flushClips.mockImplementation(
           () => new Promise(() => {}),
         );
@@ -274,7 +286,7 @@ describe("ReviewHubScreen protected covers", () => {
           );
         view = render(renderScreen());
         expect(await screen.findByText("Continue article review")).toBeTruthy();
-        await waitFor(() => expect(fail).toHaveLength(age === 0 ? 1 : 4));
+        await waitFor(() => expect(fail).toHaveLength(4));
         expect(
           screen.queryByText(/saved preview|reviewHub.cachedPreview/i),
         ).toBeNull();

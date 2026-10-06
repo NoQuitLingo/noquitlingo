@@ -10,11 +10,16 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   podcastFavoritesResource,
+  podcastPlaylistsResource,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { podcastApi } from "@lumoralingo/api";
 import { usePodcastLibraryPrewarm } from "./usePodcastLibraryPrewarm";
 import { useMobilePodcastPlaylists } from "./useMobilePodcastPlaylists";
 import type { PodcastTopTab } from "./podcastHomeHelpers";
+import { createMobileLocalFixture } from "../../test/localDataFixture";
+import { podcastPlaylistsLocalResource } from "@lumoralingo/shared/local-data";
+import { apiGet } from "@lumoralingo/api";
 
 let mockCache: ClientReadCache;
 let storage: ReturnType<typeof createMemoryCacheStorage>;
@@ -31,6 +36,8 @@ jest.mock("expo-router", () => ({
   },
 }));
 jest.mock("@lumoralingo/api", () => ({
+  ...jest.requireActual("@lumoralingo/api"),
+  apiGet: jest.fn(),
   authFetch: jest.fn(
     async () =>
       new Response("[]", {
@@ -53,6 +60,11 @@ jest.mock("../../lib/persistenceScope", () => ({
 }));
 
 let playlistModel: ReturnType<typeof useMobilePodcastPlaylists>;
+let mockPreparePlaylists: (signal: AbortSignal) => Promise<void>;
+function PlaylistObserver() {
+  playlistModel = useMobilePodcastPlaylists(false);
+  return null;
+}
 function View({
   tab = "library",
   enabled = true,
@@ -60,8 +72,7 @@ function View({
   tab?: PodcastTopTab;
   enabled?: boolean;
 }) {
-  playlistModel = useMobilePodcastPlaylists(tab === "playlists");
-  usePodcastLibraryPrewarm(tab, enabled, false, playlistModel.prewarm);
+  usePodcastLibraryPrewarm(tab, enabled, false, mockPreparePlaylists);
   return null;
 }
 async function idle() {
@@ -78,6 +89,13 @@ beforeEach(() => {
   storage = createMemoryCacheStorage();
   mockCache = new ClientReadCache(storage);
   mockCache.setScope("account-a");
+  // This retained scheduler has an explicit injected preparation callback.
+  mockPreparePlaylists = async (signal) => {
+    await mockCache.prefetch(
+      podcastPlaylistsResource(() => podcastApi.getPlaylists()),
+      { signal },
+    );
+  };
 });
 afterEach(async () => {
   await cleanupAsync();
@@ -130,11 +148,10 @@ it("prewarms unvisited lists serially and waits for actual persistence", async (
   expect(network).not.toHaveBeenCalled();
 });
 
-it("publishes playlists after an initial hidden storage deadline, before selection", async () => {
-  jest
-    .spyOn(storage, "read")
-    .mockImplementationOnce(() => new Promise(() => {}));
-  jest.mocked(podcastApi.getPlaylists).mockResolvedValueOnce([
+it("publishes committed playlists after an initial hidden local miss, before selection", async () => {
+  mockCache.setScope(createCacheScope("https://api.test", "account-a"));
+  const fixture = await createMobileLocalFixture(mockCache);
+  jest.mocked(apiGet).mockResolvedValueOnce([
     {
       id: "learning",
       name: "Learning mix",
@@ -144,23 +161,43 @@ it("publishes playlists after an initial hidden storage deadline, before selecti
       items: [],
     },
   ]);
-  const view = render(<View tab="favorites" />);
-  await idle();
-  expect(playlistModel.loading).toBe(true);
-  expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
-  await act(async () => {
-    await jest.advanceTimersByTimeAsync(2100);
-  });
-  expect(playlistModel.playlists.map((item) => item.name)).toEqual([
-    "Learning mix",
-  ]);
-  expect(playlistModel.loading).toBe(false);
-  expect(podcastApi.getPlaylists).toHaveBeenCalledTimes(1);
-  view.rerender(<View tab="playlists" />);
-  // Selection uses the published snapshot, not a second disk read/spinner.
-  expect(playlistModel.loading).toBe(false);
-  expect(playlistModel.playlists).toHaveLength(1);
-  await act(async () => {});
+  mockPreparePlaylists = async (signal) => {
+    if (signal.aborted) return;
+    fixture.runtime.setAvailable(true);
+    await fixture.runtime.synchronize(podcastPlaylistsLocalResource(), true);
+    fixture.runtime.setAvailable(false);
+  };
+  try {
+    const view = render(
+      <>
+        <View tab="favorites" />
+        <PlaylistObserver />
+      </>,
+      { wrapper: fixture.wrapper },
+    );
+    await act(async () => {});
+    expect(playlistModel.loading).toBe(true);
+    expect(apiGet).not.toHaveBeenCalled();
+    await idle();
+    await waitFor(() =>
+      expect(playlistModel.playlists.map((item) => item.name)).toEqual([
+        "Learning mix",
+      ]),
+    );
+    expect(playlistModel.loading).toBe(false);
+    expect(apiGet).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <>
+        <View tab="playlists" />
+        <PlaylistObserver />
+      </>,
+    );
+    expect(playlistModel.loading).toBe(false);
+    expect(playlistModel.playlists).toHaveLength(1);
+    await cleanupAsync();
+  } finally {
+    fixture.dispose();
+  }
 });
 
 it.each(["offline", "background", "route", "account"])(

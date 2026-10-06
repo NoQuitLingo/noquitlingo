@@ -15,8 +15,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import PodcastDetailScreen from "../../../app/podcast/[id]";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../test/localDataFixture";
+let business: MobileLocalFixture;
+let cacheStorage: ReturnType<typeof createMemoryCacheStorage>;
+async function reopenBusiness() {
+  clients.splice(0).forEach((client) => client.clear());
+  fixture.cache.dispose();
+  fixture.cache = new ClientReadCache(cacheStorage, {
+    now: () => Date.now() + fixture.nowOffset,
+  });
+  fixture.cache.setScope(scopeA);
+  await business.reopen(fixture.cache);
+}
 import { message } from "@lumoralingo/i18n";
 import {
   getActiveNativeNotice,
@@ -44,7 +60,11 @@ vi.mock("../../lib/mobileClientCache", () => ({
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
   authFetch: fixture.request,
-  podcastApi: { getFeed: fixture.getFeed, refreshFeed: fixture.refreshFeed },
+  podcastApi: {
+    ...(await original<typeof import("@lumoralingo/api")>()).podcastApi,
+    getFeed: fixture.getFeed,
+    refreshFeed: fixture.refreshFeed,
+  },
 }));
 vi.mock("@lumoralingo/shared", async (original) => ({
   ...(await original<typeof import("@lumoralingo/shared")>()),
@@ -189,8 +209,8 @@ vi.mock("../../components/podcast/PodcastDetailView", async () => {
   };
 });
 
-const scopeA = JSON.stringify(["https://a.test", "account-1"]);
-const scopeB = JSON.stringify(["https://b.test", "account-1"]);
+const scopeA = createCacheScope("https://a.test", "account-1");
+const scopeB = createCacheScope("https://b.test", "account-1");
 const current = {
   id: 1,
   guid: "one",
@@ -222,16 +242,19 @@ function mount() {
     </QueryClientProvider>,
   );
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   resetNativeNoticesForTests();
   fixture.refreshFeed.mockReset().mockResolvedValue({ new_episodes: 0 });
   fixture.nowOffset = 0;
   notifyManager.setScheduler(queueMicrotask);
-  fixture.cache = new ClientReadCache(createMemoryCacheStorage(), {
+  cacheStorage = createMemoryCacheStorage();
+  fixture.cache = new ClientReadCache(cacheStorage, {
     now: () => Date.now() + fixture.nowOffset,
   });
   fixture.cache.setScope(scopeA);
+  business = await createMobileLocalFixture(fixture.cache);
+  business.runtime.setAvailable(true);
   fixture.request.mockImplementation(async (path) =>
     Response.json(
       path.includes("transcription-jobs/batch") ? { jobs: {} } : body(),
@@ -242,6 +265,7 @@ beforeEach(() => {
   fixture.subscribe.mockResolvedValue(undefined);
 });
 afterEach(() => {
+  business.dispose();
   fixture.cache.dispose();
   clients.splice(0).forEach((client) => client.clear());
   notifyManager.setScheduler((callback) => setTimeout(callback, 0));
@@ -315,17 +339,35 @@ describe("mobile podcast feed read-cache integration", () => {
     await waitFor(() => expect(screen.queryByText("Episode one")).toBeNull());
   });
 
-  it("shows persisted metadata before pending network validation and hides expired state actions", async () => {
+  it("shows durable metadata and committed progress before pending validation after a SQLite reopen", async () => {
     const first = mount();
     await waitFor(() => expect(screen.getByText("Episode one")).toBeTruthy());
     await first.unmountAsync();
     fixture.nowOffset = 16 * 60_000;
     fixture.request.mockImplementation(() => new Promise(() => {}));
+    await reopenBusiness();
+    const acquired = fixture.request.mock.calls.length;
+    expect(
+      (
+        await (
+          await business.runtime.context()
+        ).query({ collection: "podcast-episodes", ids: ["1"], limit: 1 })
+      ).records,
+    ).toHaveLength(1);
+    business.runtime.setAvailable(true);
     mount();
     await waitFor(() => expect(screen.getByText("Episode one")).toBeTruthy());
-    expect(screen.getByText("preview:0")).toBeTruthy();
+    expect(screen.getByText("preview:12")).toBeTruthy();
     expect(screen.queryByLabelText("Subscribe")).toBeNull();
-    expect(fixture.request).toHaveBeenCalledTimes(6);
+    await act(async () => business.runtime.setAvailable(true));
+    await waitFor(() =>
+      expect(
+        fixture.request.mock.calls.some(
+          ([path], index) =>
+            index >= acquired && path.startsWith("/api/podcast/feed/7?"),
+        ),
+      ).toBe(true),
+    );
   });
   it("resolves live playback metadata and never seeds autoplay with preview progress", async () => {
     mount();
@@ -348,6 +390,7 @@ describe("mobile podcast feed read-cache integration", () => {
     fixture.nowOffset = 16 * 60_000;
     fixture.request.mockRejectedValue(new TypeError("offline"));
     fixture.resolve.mockRejectedValue(new TypeError("offline"));
+    await reopenBusiness();
     mount();
     await waitFor(() =>
       expect(screen.getByLabelText("Intensive 1")).toBeTruthy(),
@@ -390,15 +433,22 @@ describe("mobile podcast feed read-cache integration", () => {
     );
     expect(fixture.push).not.toHaveBeenCalled();
   });
-  it("does not expose transcript entry after the catalog display lease expires", async () => {
+  it("retains the committed transcript after HTTP cache age but withdraws it on account change", async () => {
     const first = mount();
     await waitFor(() => expect(screen.getByText("Episode one")).toBeTruthy());
     await first.unmountAsync();
     fixture.nowOffset = 25 * 60 * 60_000;
     fixture.request.mockRejectedValue(new TypeError("offline"));
+    await reopenBusiness();
     mount();
-    await waitFor(() => expect(screen.getByText("Try Again")).toBeTruthy());
-    expect(screen.queryByLabelText("Intensive 1")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Intensive 1")).toBeTruthy(),
+    );
+    expect(screen.getByText("preview:12")).toBeTruthy();
+    await act(async () => fixture.cache.setScope(scopeB));
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Intensive 1")).toBeNull(),
+    );
     expect(fixture.push).not.toHaveBeenCalled();
   });
   it("rejects a late action after account A to B to A even when user IDs match", async () => {
@@ -449,8 +499,10 @@ describe("mobile podcast feed read-cache integration", () => {
     await first.unmountAsync();
     fixture.nowOffset = 6 * 60_000;
     fixture.request.mockRejectedValue(new TypeError("offline"));
+    await reopenBusiness();
     mount();
     await waitFor(() => expect(screen.getByText("Episode one")).toBeTruthy());
+    await act(async () => business.runtime.setAvailable(true));
     await waitFor(() =>
       expect(fixture.request.mock.calls.length).toBeGreaterThan(2),
     );

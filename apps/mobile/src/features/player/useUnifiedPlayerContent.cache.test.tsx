@@ -6,9 +6,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-  playerCoreResource,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { useUnifiedPlayerContent } from "./useUnifiedPlayerContent";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../test/localDataFixture";
+import {
+  registerAudioContent,
+  rememberActiveAudio,
+} from "../../../../../packages/shared/src/localData/features/audio";
+
+let business: MobileLocalFixture;
+let storage: ReturnType<typeof createMemoryCacheStorage>;
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -29,12 +40,16 @@ vi.mock("@lumoralingo/api", async (original) => ({
       ? mocks.statusRequest(path, init)
       : mocks.request(path, init),
   audiobookApi: {
+    ...(await original<typeof import("@lumoralingo/api")>()).audiobookApi,
     getMediaAccess: mocks.audiobookPlayback,
     transcribe: mocks.transcribe,
     listTranscriptChoices: mocks.choices,
     selectTranscript: mocks.selectTranscript,
   },
-  podcastApi: { getEpisode: mocks.playback },
+  podcastApi: {
+    ...(await original<typeof import("@lumoralingo/api")>()).podcastApi,
+    getEpisode: mocks.playback,
+  },
 }));
 vi.mock("../../services/AudiobookProgressService", () => ({
   audiobookProgressService: { load: async () => null },
@@ -61,11 +76,31 @@ const bundle = {
   source_type: "podcast",
   title: "Saved transcript",
   audio_url: "https://media.test/audio?token=secret",
-  metadata: { position_seconds: 99, transcript_revision: "legacy" },
+  metadata: {
+    position_seconds: 99,
+    transcript_revision: "legacy",
+    local_content_revision: "a".repeat(64),
+  },
   blocks: [
     { type: "audio_segment", text: "Listen.", start_time: 1, end_time: 4 },
   ],
 };
+function retainedCore(value: {
+  id: string;
+  metadata: { local_content_revision: string; [key: string]: unknown };
+  [key: string]: unknown;
+}) {
+  const revision = value.metadata.local_content_revision;
+  return Response.json(value, {
+    headers: {
+      "Cache-Control": "private, max-age=0",
+      "X-Lumora-Local-Retention": "v1",
+      "X-Lumora-Content-Key": `player-core/${encodeURIComponent(value.id)}/v1`,
+      "X-Lumora-Content-Revision": revision,
+      ETag: `"${revision}"`,
+    },
+  });
+}
 async function flush() {
   await act(async () => {
     for (let i = 0; i < 12; i++) await vi.advanceTimersByTimeAsync(1);
@@ -122,21 +157,35 @@ function setupAudiobook() {
   mocks.transcribe.mockResolvedValue({ status: "queued" });
 }
 async function seed() {
-  await mocks.cache.read(
-    playerCoreResource(mocks.request, {
-      sourceType: "podcast",
-      contentId: "7",
-      locale: "en-US",
-    }),
+  const remove = registerAudioContent(
+    business.runtime,
+    mocks.cache,
+    mocks.request,
   );
+  await rememberActiveAudio(mocks.cache, {
+    sourceType: "podcast",
+    contentId: "7",
+    locale: "en-US",
+  });
+  business.runtime.setAvailable(true);
+  await vi.advanceTimersByTimeAsync(260);
+  const context = await business.runtime.context();
+  expect((await context.checkpoint("audio:active"))?.coverage).toBe("complete");
+  remove();
+  mocks.cache.dispose();
+  mocks.cache = new ClientReadCache(storage);
+  mocks.cache.setScope(createCacheScope("https://backend-a.test", "account-a"));
+  await business.reopen(mocks.cache);
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
   vi.resetAllMocks();
-  mocks.cache = new ClientReadCache(createMemoryCacheStorage());
-  mocks.cache.setScope("backend-a/account-a");
-  mocks.request.mockImplementation(async () => Response.json(bundle));
+  storage = createMemoryCacheStorage();
+  mocks.cache = new ClientReadCache(storage);
+  mocks.cache.setScope(createCacheScope("https://backend-a.test", "account-a"));
+  business = await createMobileLocalFixture(mocks.cache);
+  mocks.request.mockImplementation(async () => retainedCore(bundle));
   mocks.statusRequest.mockImplementation(async () =>
     Response.json({
       jobs: {},
@@ -159,6 +208,7 @@ afterEach(async () => {
   await act(async () => renderer?.unmount());
   renderer = undefined;
   client.clear();
+  business.dispose();
   mocks.cache.dispose();
   vi.useRealTimers();
 });
@@ -255,7 +305,7 @@ describe("mobile player durable content and live playback", () => {
       "https://media.test/chapter-2?playback_token=signed",
     );
     expect(mocks.request).toHaveBeenCalledWith(
-      "/api/content/player/audiobook/7?track=2",
+      "/api/content/player/audiobook/7?track=2&core=true",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(mocks.statusRequest).toHaveBeenCalledWith(
@@ -288,7 +338,7 @@ describe("mobile player durable content and live playback", () => {
     let finishCore!: (response: Response) => void;
     let finishStatus!: (response: Response) => void;
     mocks.request.mockImplementation((path: string) =>
-      path.endsWith("?track=3")
+      new URL(path, "https://backend-a.test").searchParams.get("track") === "3"
         ? new Promise<Response>((resolve) => {
             finishCore = resolve;
           })
@@ -360,7 +410,7 @@ describe("mobile player durable content and live playback", () => {
     expect(model.playbackUrl).toBe(bundle.audio_url);
     expect(mocks.request).toHaveBeenCalledTimes(1);
     expect(mocks.request).toHaveBeenCalledWith(
-      "/api/content/player/podcast/7",
+      "/api/content/player/podcast/7?core=true",
       expect.anything(),
     );
     expect(mocks.statusRequest).toHaveBeenCalledTimes(1);
@@ -392,9 +442,12 @@ describe("mobile player durable content and live playback", () => {
     expect(mocks.request).toHaveBeenCalledTimes(2);
     await act(async () =>
       finish(
-        Response.json({
+        retainedCore({
           ...bundle,
-          metadata: { transcript_revision: "b".repeat(64) },
+          metadata: {
+            transcript_revision: "b".repeat(64),
+            local_content_revision: "b".repeat(64),
+          },
           blocks: [
             {
               type: "audio_segment",
@@ -535,7 +588,11 @@ describe("mobile player durable content and live playback", () => {
       signal: expect.any(AbortSignal),
     });
     mocks.request.mockReturnValue(new Promise(() => undefined));
-    await act(async () => mocks.cache.setScope("backend-b/account-a"));
+    await act(async () =>
+      mocks.cache.setScope(
+        createCacheScope("https://backend-b.test", "account-a"),
+      ),
+    );
     await flush();
     expect(model.title).toBeUndefined();
     expect(model.playbackUrl).toBeNull();

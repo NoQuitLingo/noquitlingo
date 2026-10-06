@@ -5,8 +5,7 @@ import {
   renderHook,
   waitFor,
 } from "@testing-library/react-native/pure";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { apiGet } from "@lumoralingo/api";
+import { apiGet, apiPost } from "@lumoralingo/api";
 import {
   usePerformanceStats,
   getStatisticsCalendar,
@@ -16,17 +15,32 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../test/localDataFixture";
+import {
+  prepareStatistics,
+  statisticsSnapshot,
+  statisticsReceiptPage,
+} from "../../test/statisticsFixture";
 
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
   apiGet: vi.fn(),
+  apiPost: vi.fn(),
 }));
-const clients: QueryClient[] = [];
+const owners: MobileLocalFixture[] = [];
 const caches: ClientReadCache[] = [];
 const stats = {
-  study_time: { total_minutes: 1 },
-  reading_stats: { total_words: 100, articles_count: 1 },
+  study_time: {
+    total_minutes: 1,
+    total_seconds: 60,
+    breakdown: { sentence_review: 0, article_review: 0, review: 0 },
+  },
+  reading_stats: { total_words: 1250, articles_count: 3 },
 };
 const profile = {
   total_sentences_studied: 10,
@@ -38,15 +52,18 @@ const profile = {
   meaning_gap_count: 0,
   collocation_gap_count: 0,
 };
-
-function setup() {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  clients.push(client);
+const profileCalls = () =>
+  vi
+    .mocked(apiGet)
+    .mock.calls.filter(([url]) => url === "/api/sentence-study/profile");
+async function setup() {
   const cache = new ClientReadCache(createMemoryCacheStorage());
-  cache.setScope("account-a");
+  cache.setScope(createCacheScope("https://backend.test", "account-a"));
   caches.push(cache);
+  const fixture = await createMobileLocalFixture(cache);
+  owners.push(fixture);
+  await prepareStatistics(fixture);
+  fixture.runtime.setAvailable(true);
   const runtime = {
     cache,
     request: async (path: string, options: RequestInit) =>
@@ -64,54 +81,76 @@ function setup() {
     }) => usePerformanceStats(days, granularity, runtime),
     {
       initialProps: { days: 30, granularity: "day" as PerformanceGranularity },
-      wrapper: ({ children }: { children: React.ReactNode }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
+      wrapper: fixture.wrapper,
     },
   );
 }
 beforeEach(() => {
-  vi.mocked(apiGet).mockReset();
-  vi.mocked(apiGet).mockImplementation(async (url) =>
-    url === "/api/sentence-study/profile" ? profile : stats,
-  );
+  vi.mocked(apiGet)
+    .mockReset()
+    .mockImplementation(async (url) =>
+      url === "/api/sentence-study/profile"
+        ? profile
+        : statisticsReceiptPage(url),
+    );
+  vi.mocked(apiPost)
+    .mockReset()
+    .mockImplementation(async () => statisticsSnapshot({ minutes: 1 }));
 });
 afterEach(async () => {
   await cleanup();
-  for (const client of clients.splice(0)) client.clear();
+  for (const owner of owners.splice(0)) owner.dispose();
   for (const cache of caches.splice(0)) cache.dispose();
 });
 
 describe("usePerformanceStats query ownership", () => {
-  it("reuses the profile on range changes and refreshes both resources explicitly", async () => {
-    const view = setup();
-    await waitFor(() => expect(view.result.current.isLoading).toBe(false));
-    expect(apiGet).toHaveBeenCalledTimes(2);
+  it("reuses committed totals/profile on range changes and refreshes the current resources explicitly", async () => {
+    const view = await setup();
+    await waitFor(() => expect(view.result.current.stats).toEqual(stats));
+    await waitFor(() => expect(view.result.current.profile).toEqual(profile));
+    expect(profileCalls()).toHaveLength(1);
+    expect(apiPost).toHaveBeenCalledTimes(1);
     const refetch = view.result.current.refetch;
     view.rerender({ days: 84, granularity: "week" });
     await waitFor(() => expect(view.result.current.stats).toEqual(stats));
-    expect(apiGet).toHaveBeenCalledTimes(3);
-    expect(
-      vi
-        .mocked(apiGet)
-        .mock.calls.filter(([url]) => url === "/api/sentence-study/profile"),
-    ).toHaveLength(1);
+    expect(profileCalls()).toHaveLength(1);
+    expect(apiPost).toHaveBeenCalledTimes(1);
     expect(view.result.current.refetch).toBe(refetch);
     await act(async () => {
       await refetch();
     });
-    expect(apiGet).toHaveBeenCalledTimes(5);
-    expect(vi.mocked(apiGet).mock.calls.at(-2)?.[0]).toContain(
-      "days=84&granularity=week",
-    );
+    expect(profileCalls()).toHaveLength(2);
+    expect(apiPost).toHaveBeenCalledTimes(2);
+    expect(
+      vi
+        .mocked(apiGet)
+        .mock.calls.some(
+          ([url]) =>
+            url.startsWith("/api/stats?") ||
+            url.startsWith("/api/stats/study-details"),
+        ),
+    ).toBe(false);
   });
 
-  it("reuses in-flight totals/profile requests on repeated refresh", async () => {
-    const view = setup();
-    await waitFor(() => expect(view.result.current.isLoading).toBe(false));
-    const resolvers: Array<(value: unknown) => void> = [];
-    vi.mocked(apiGet).mockImplementation(
-      () => new Promise((resolve) => resolvers.push(resolve)),
+  it("coalesces repeated refresh of immutable snapshot/profile acquisitions", async () => {
+    const view = await setup();
+    await waitFor(() => expect(view.result.current.profile).toEqual(profile));
+    let releaseSnapshot!: (
+      value: ReturnType<typeof statisticsSnapshot>,
+    ) => void;
+    let releaseProfile!: (value: typeof profile) => void;
+    vi.mocked(apiPost).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releaseSnapshot = resolve;
+        }),
+    );
+    vi.mocked(apiGet).mockImplementation((url) =>
+      url === "/api/sentence-study/profile"
+        ? new Promise((resolve) => {
+            releaseProfile = resolve;
+          })
+        : Promise.resolve(statisticsReceiptPage(url)),
     );
     let first!: ReturnType<typeof view.result.current.refetch>;
     let second!: ReturnType<typeof view.result.current.refetch>;
@@ -119,20 +158,26 @@ describe("usePerformanceStats query ownership", () => {
       first = view.result.current.refetch();
       second = view.result.current.refetch();
     });
-    await waitFor(() => expect(resolvers).toHaveLength(2));
+    await waitFor(() => expect(releaseSnapshot).toBeTypeOf("function"));
+    await waitFor(() => expect(releaseProfile).toBeTypeOf("function"));
+    expect(profileCalls()).toHaveLength(2);
+    expect(apiPost).toHaveBeenCalledTimes(2);
     await act(async () => {
-      resolvers.forEach((resolve, i) => resolve(i === 0 ? stats : profile));
+      releaseSnapshot(statisticsSnapshot({ minutes: 1 }));
+      releaseProfile(profile);
       await Promise.all([first, second]);
     });
-    expect(apiGet).toHaveBeenCalledTimes(4);
+    expect(profileCalls()).toHaveLength(2);
+    expect(apiPost).toHaveBeenCalledTimes(2);
+    expect(view.result.current.stats).toEqual(stats);
   });
 
-  it("retains stats when the optional profile fails", async () => {
+  it("retains committed statistics when the optional profile fails", async () => {
     vi.mocked(apiGet).mockImplementation(async (url) => {
       if (url === "/api/sentence-study/profile") throw new Error("unavailable");
-      return stats;
+      return statisticsReceiptPage(url);
     });
-    const view = setup();
+    const view = await setup();
     await waitFor(() => expect(view.result.current.isLoading).toBe(false));
     expect(view.result.current.stats).toEqual(stats);
     expect(view.result.current.profile).toBeNull();

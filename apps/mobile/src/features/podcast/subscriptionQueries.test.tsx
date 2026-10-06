@@ -6,9 +6,37 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   podcastRecentResource,
-  podcastSubscriptionsResource,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "@lumoralingo/api";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../test/localDataFixture";
+import { podcastSubscriptionsLocalResource } from "../../../../../packages/shared/src/localData/features/podcast";
+import { snapshotLocalResource } from "../../../../../packages/shared/src/localData/snapshot";
+
+let business: MobileLocalFixture;
+let cacheStorage: ReturnType<typeof createMemoryCacheStorage>;
+async function prepareSubscriptions() {
+  const resource = podcastSubscriptionsLocalResource(authFetch);
+  await business.runtime.synchronize(resource, true);
+  expect(
+    (
+      await (
+        await business.runtime.context()
+      ).checkpoint("podcast:subscriptions")
+    )?.coverage,
+  ).toBe("complete");
+  mocks.cache.dispose();
+  mocks.cache = new ClientReadCache(cacheStorage);
+  mocks.cache.setScope(createCacheScope("https://backend.test", "account-a"));
+  await business.reopen(mocks.cache);
+  expect(
+    (await resource.read(await business.runtime.context())).data?.[0].title,
+  ).toBe("saved");
+  business.runtime.setAvailable(true);
+}
 
 import { useMobilePodcastRecentlyPlayed } from "./recentlyPlayedQueries";
 import { useMobilePodcastSubscriptions } from "./subscriptionQueries";
@@ -59,14 +87,17 @@ async function mountSubscriptions() {
   await flush();
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
   mocks.request
     .mockReset()
     .mockImplementation(async () => Response.json(feed("saved")));
-  mocks.cache = new ClientReadCache(createMemoryCacheStorage());
-  mocks.cache.setScope("account-a");
+  cacheStorage = createMemoryCacheStorage();
+  mocks.cache = new ClientReadCache(cacheStorage);
+  mocks.cache.setScope(createCacheScope("https://backend.test", "account-a"));
+  business = await createMobileLocalFixture(mocks.cache);
+  business.runtime.setAvailable(true);
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
@@ -76,6 +107,7 @@ afterEach(async () => {
   await act(async () => renderer?.unmount());
   renderer = undefined;
   client.clear();
+  business.dispose();
   mocks.cache.dispose();
   vi.useRealTimers();
 });
@@ -94,7 +126,13 @@ describe("mobile podcast domain cache consumers", () => {
       },
     ];
     mocks.request.mockResolvedValue(Response.json(saved));
-    await mocks.cache.read(podcastRecentResource(authFetch, "en-US"));
+    await business.runtime.synchronize(
+      snapshotLocalResource(
+        "podcast",
+        podcastRecentResource(authFetch, "en-US"),
+      ),
+      true,
+    );
     let recent!: ReturnType<typeof useMobilePodcastRecentlyPlayed>;
     const paints: Array<string | undefined> = [];
     function Recent() {
@@ -129,7 +167,7 @@ describe("mobile podcast domain cache consumers", () => {
   });
 
   it("restores subscriptions before a background refresh finishes", async () => {
-    await mocks.cache.read(podcastSubscriptionsResource(authFetch, "en-US"));
+    await prepareSubscriptions();
     await vi.advanceTimersByTimeAsync(6 * 60_000);
     let resolve!: (response: Response) => void;
     mocks.request.mockImplementationOnce(
@@ -149,7 +187,7 @@ describe("mobile podcast domain cache consumers", () => {
   });
 
   it("withdraws subscriptions on permission denial without a refresh loop", async () => {
-    await mocks.cache.read(podcastSubscriptionsResource(authFetch, "en-US"));
+    await prepareSubscriptions();
     await vi.advanceTimersByTimeAsync(6 * 60_000);
     mocks.request.mockResolvedValueOnce(Response.json({}, { status: 403 }));
 
@@ -159,13 +197,32 @@ describe("mobile podcast domain cache consumers", () => {
     expect(mocks.request).toHaveBeenCalledTimes(2);
     await flush();
     expect(mocks.request).toHaveBeenCalledTimes(2);
+    await act(async () => renderer?.unmount());
+    await mountSubscriptions();
+    expect(subscriptions.feeds).toEqual([]);
+    expect(subscriptions.hasError).toBe(true);
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+    mocks.request.mockImplementation(async () =>
+      Response.json(feed("reauthorized")),
+    );
+    await act(async () => {
+      await subscriptions.refetch();
+    });
+    await flush();
+    expect(subscriptions.feeds[0].title).toBe("reauthorized");
+    expect(subscriptions.hasError).toBe(false);
+    expect(mocks.request).toHaveBeenCalledTimes(3);
   });
 
   it("does not expose the previous account after scope withdrawal", async () => {
-    await mocks.cache.read(podcastSubscriptionsResource(authFetch, "en-US"));
+    await prepareSubscriptions();
     await mountSubscriptions();
     mocks.request.mockReturnValue(new Promise<Response>(() => undefined));
-    await act(async () => mocks.cache.setScope("account-b"));
+    await act(async () =>
+      mocks.cache.setScope(
+        createCacheScope("https://backend.test", "account-b"),
+      ),
+    );
     await flush();
     expect(subscriptions.feeds).toEqual([]);
   });

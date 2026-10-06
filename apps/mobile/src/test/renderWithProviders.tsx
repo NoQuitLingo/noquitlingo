@@ -15,12 +15,15 @@ export function renderWithProviders(
   element: React.ReactElement,
   options?: RenderOptions,
 ) {
-  return render(
+  const CustomWrapper = options?.wrapper;
+  const Providers = ({ children }: { children: React.ReactNode }) => (
     <SafeAreaProvider initialMetrics={initialSafeAreaMetrics}>
-      {element}
-    </SafeAreaProvider>,
-    options,
+      {CustomWrapper ? <CustomWrapper>{children}</CustomWrapper> : children}
+    </SafeAreaProvider>
   );
+  // Keep providers around the rendered subject across rerender(). Wrapping the
+  // initial element directly silently replaces the root and remounts owners.
+  return render(element, { ...options, wrapper: Providers });
 }
 
 export function setupUser() {

@@ -53,6 +53,7 @@ import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
 import {
+  ContentActivityBuffer,
   getVisualReaderNotice,
   useOcrReadRefresh,
   type LookupOrigin,
@@ -99,7 +100,6 @@ import {
   type ContentOcrResponse,
 } from "./comicApi";
 import {
-  ContentActivityBuffer,
   getAdjacentComicPageIndexes,
   getComicPagePosition,
   getBoundedComicPageIndex,
@@ -1165,7 +1165,12 @@ function VisualPageReaderScreen({
     if (!isLiveReader() || !canWrite()) return;
     try {
       await activityBuffer.flush(
-        { source_type: config.sourceType, source_id: sourceId, mode: "reading", update_resume: false },
+        {
+          source_type: config.sourceType,
+          source_id: sourceId,
+          mode: "reading",
+          update_resume: false,
+        },
         (request) => contentProgressApi.postActivity(request),
         () => isLiveReader() && canWrite(),
       );

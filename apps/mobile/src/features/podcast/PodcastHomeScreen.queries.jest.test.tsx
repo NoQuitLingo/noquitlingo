@@ -12,28 +12,29 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { podcastApi } from "@lumoralingo/api";
+import { podcastApi, apiGet, apiPost } from "@lumoralingo/api";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../test/localDataFixture";
+import {
+  podcastPlaylistsLocalResource,
+  podcastFavoritesLocalResource,
+  ingestPodcastRecords,
+  podcastLibraryEpisodesLocalResource,
+  readPodcastLibraryEpisodes,
+} from "@lumoralingo/shared/local-data";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
+  createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { PodcastHomeScreen } from "./screens/PodcastHomeScreen";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 import { downloadService } from "../../services/DownloadService";
-let mockPrewarmPlaylists: (signal: AbortSignal) => Promise<void>;
-let mockWarmingEnabled = false;
-jest.mock("./usePodcastLibraryPrewarm", () => ({
-  usePodcastLibraryPrewarm: (
-    _tab: string,
-    enabled: boolean,
-    _picker: boolean,
-    prewarm: typeof mockPrewarmPlaylists,
-  ) => {
-    mockWarmingEnabled = enabled;
-    mockPrewarmPlaylists = prewarm;
-  },
-}));
+let fixture: MobileLocalFixture;
+const accountA = createCacheScope("https://api.test", "account-a");
 jest.mock("./resolvePodcastReadAction", () => ({
   resolvePodcastReadAction: jest.fn(),
 }));
@@ -85,14 +86,10 @@ jest.mock("expo-router", () => ({
   useRouter: () => mockRouter,
   useFocusEffect: () => undefined,
 }));
-jest.mock("@lumoralingo/shared", () => ({
-  ...jest.requireActual("@lumoralingo/shared/hooks/usePodcast"),
-  ...jest.requireActual("@lumoralingo/shared/hooks/useClientReadQuery"),
-  ...jest.requireActual("@lumoralingo/shared/hooks/useCacheAdmission"),
-  ...jest.requireActual("@lumoralingo/shared/utils/podcastSearchInput"),
-  ...jest.requireActual("@lumoralingo/shared/utils/actionFailureFeedback"),
-}));
 jest.mock("@lumoralingo/api", () => ({
+  ...jest.requireActual("@lumoralingo/api"),
+  apiGet: jest.fn(),
+  apiPost: jest.fn(),
   authService: { captureRuntimeGuard: () => () => true },
   ApiError: class ApiError extends Error {},
   podcastApi: {
@@ -248,7 +245,7 @@ function selectTab(tab: string) {
   fireEvent.press(screen.getByTestId(`podcast-tab-${tab}`));
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.clearAllMocks();
   jest.mocked(refreshMobileQueryConnectivity).mockReset();
   mockParams.tab = "search";
@@ -260,7 +257,28 @@ beforeEach(() => {
   onlineManager.setOnline(true);
   mockStorage = createMemoryCacheStorage();
   mockCache = new ClientReadCache(mockStorage);
-  mockCache.setScope("account-a");
+  mockCache.setScope(accountA);
+  fixture = await createMobileLocalFixture(mockCache);
+  fixture.runtime.setAvailable(true);
+  jest
+    .mocked(apiGet)
+    .mockReset()
+    .mockImplementation(async (path) => {
+      if (path === "/api/podcast/playlists")
+        return podcastApi.getPlaylists() as never;
+      if (path === "/api/podcast/favorites/ids") return [42] as never;
+      if (String(path).startsWith("/api/podcast/favorites?"))
+        return podcastApi.getFavorites(50, 0) as never;
+      throw new Error(`Unexpected read: ${path}`);
+    });
+  jest
+    .mocked(apiPost)
+    .mockReset()
+    .mockImplementation(async (path) => {
+      if (path === "/api/podcast/episodes/batch")
+        return podcastApi.getEpisodesBatch([42]) as never;
+      throw new Error(`Unexpected command: ${path}`);
+    });
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
@@ -308,6 +326,7 @@ beforeEach(() => {
 afterEach(async () => {
   await cleanupAsync();
   client.clear();
+  fixture.dispose();
   mockCache.dispose();
   onlineManager.setOnline(true);
 });
@@ -321,16 +340,24 @@ it.each([
     mockParams.tab = tab;
     renderHome();
     await waitFor(() => expect(screen.getByText(title)).toBeTruthy());
-    await waitFor(async () =>
-      expect((await mockStorage.usage()).entries).toBeGreaterThanOrEqual(
-        tab === "search" ? 2 : 1,
-      ),
-    );
+    if (tab === "search")
+      await waitFor(async () =>
+        expect((await mockStorage.usage()).entries).toBe(2),
+      );
+    else
+      expect(
+        (
+          await podcastFavoritesLocalResource().read(
+            await fixture.runtime.context(),
+          )
+        ).data?.[0].episode.title,
+      ).toBe(title);
     await cleanupAsync();
     client.clear();
     mockCache.dispose();
     mockCache = new ClientReadCache(mockStorage);
-    mockCache.setScope("account-a");
+    mockCache.setScope(accountA);
+    await fixture.reopen(mockCache);
     client = new QueryClient({
       defaultOptions: { queries: { retry: false, gcTime: Infinity } },
     });
@@ -351,8 +378,24 @@ it.each([false, true])(
     renderHome();
     await screen.findByText("Learning mix");
     await waitFor(async () =>
-      expect((await mockStorage.usage()).entries).toBe(2),
+      expect(
+        await (await fixture.runtime.context()).checkpoint("podcast:playlists"),
+      ).toBeTruthy(),
     );
+    await act(async () => {
+      await ingestPodcastRecords(
+        await fixture.runtime.context(),
+        await podcastApi.getEpisodesBatch([42]),
+      );
+    });
+    // Prove the feature projection, not just online UI, reached durable SQL.
+    const saved = await podcastLibraryEpisodesLocalResource([42]).read(
+      await fixture.runtime.context(),
+    );
+    expect(saved.complete).toBe(true);
+    expect(saved.data?.[0].feed).toMatchObject({
+      artwork: { thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb" },
+    });
     await cleanupAsync();
     client.clear();
     mockCache.dispose();
@@ -361,7 +404,8 @@ it.each([false, true])(
     mockCache = new ClientReadCache(mockStorage, {
       now: () => Date.now() + 6 * 60_000,
     });
-    mockCache.setScope("account-a");
+    mockCache.setScope(accountA);
+    await fixture.reopen(mockCache);
     client = new QueryClient({
       defaultOptions: { queries: { retry: false, gcTime: Infinity } },
     });
@@ -371,7 +415,23 @@ it.each([false, true])(
     jest.mocked(podcastApi.getPlaylists).mockClear();
     jest.mocked(podcastApi.getEpisodesBatch).mockClear();
     renderHome();
-    await act(async () => {});
+    // Library does not mount the distant Playlist page. Wait for the actual
+    // shared query's SQL publication, then drain the retained cover acquisition.
+    await waitFor(() => {
+      const restored = client.getQueriesData<{
+        data?: Array<{ name: string }>;
+      }>({ queryKey: ["local-data", accountA] });
+      expect(
+        restored.some(([, value]) =>
+          value?.data?.some?.((item) => item.name === "Learning mix"),
+        ),
+      ).toBe(true);
+    });
+    await act(async () => {
+      expect(
+        (await readPodcastLibraryEpisodes([42], { cacheOnly: true })).complete,
+      ).toBe(true);
+    });
     expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
     expect(podcastApi.getEpisodesBatch).not.toHaveBeenCalled();
 
@@ -391,18 +451,23 @@ it.each([false, true])(
   },
 );
 
-it("keeps unknown neighboring playlists pending and lets the warmer publish before selection", async () => {
+it("keeps unknown neighboring playlists pending and lets the coordinator publish before selection", async () => {
   mockParams.tab = "favorites";
   mockSubscriptionsLoaded = true;
+  await fixture.runtime.synchronize(podcastFavoritesLocalResource(), true);
+  fixture.runtime.setAvailable(false);
   renderHome();
   await screen.findByText("Saved favorite");
   await act(async () => {});
   expect(
     screen.queryByText("No playlists yet", { includeHiddenElements: true }),
   ).toBeNull();
-  expect(mockWarmingEnabled).toBe(true);
   expect(podcastApi.getPlaylists).not.toHaveBeenCalled();
-  await act(async () => mockPrewarmPlaylists(new AbortController().signal));
+  await act(async () => {
+    fixture.runtime.setAvailable(true);
+    await fixture.runtime.synchronize(podcastPlaylistsLocalResource(), true);
+    fixture.runtime.setAvailable(false);
+  });
   expect(
     screen.getByText("Learning mix", { includeHiddenElements: true }),
   ).toBeTruthy();
@@ -449,7 +514,7 @@ it("resolves live download metadata instead of downloading a cached Favorites pr
     42,
     expect.objectContaining({
       allowDownloadedAudio: false,
-      expectedScope: "account-a",
+      expectedScope: accountA,
     }),
   );
 });
@@ -558,8 +623,12 @@ it("does not rebuild the retained library for tab selections, but still admits u
   expect(mockLibraryRender).toHaveBeenCalledTimes(initialRenders + 1);
 });
 
-it("does not claim that paused discovery or favorites requests returned empty lists", async () => {
+it("does not claim that unavailable discovery or local favorites returned empty lists", async () => {
   onlineManager.setOnline(false);
+  fixture.runtime.setAvailable(false);
+  jest
+    .spyOn(fixture.storage, "query")
+    .mockRejectedValue(new Error("storage unavailable"));
   renderHome();
   expect(await screen.findByText("Podcasts unavailable")).toBeTruthy();
   expect(screen.queryByText("No podcasts found")).toBeNull();
@@ -571,9 +640,11 @@ it("does not claim that paused discovery or favorites requests returned empty li
   expect(podcastApi.getFavorites).not.toHaveBeenCalled();
 
   // Retry repairs a stale native offline snapshot through the app-level owner.
-  jest
-    .mocked(refreshMobileQueryConnectivity)
-    .mockImplementation(() => onlineManager.setOnline(true));
+  jest.mocked(refreshMobileQueryConnectivity).mockImplementation(() => {
+    onlineManager.setOnline(true);
+    jest.mocked(fixture.storage.query).mockRestore();
+    fixture.runtime.setAvailable(true);
+  });
   fireEvent.press(screen.getByRole("button", { name: /try again/i }));
   expect(await screen.findByText("Saved favorite")).toBeTruthy();
   expect(refreshMobileQueryConnectivity).toHaveBeenCalledTimes(1);
@@ -643,6 +714,12 @@ it("keeps already loaded favorites visible when a refresh pauses", async () => {
 it("only shows empty states after successful empty responses", async () => {
   jest.mocked(podcastApi.getTrending).mockResolvedValue([]);
   jest.mocked(podcastApi.getFavorites).mockResolvedValue([]);
+  jest.mocked(apiGet).mockImplementation(async (path) => {
+    if (path === "/api/podcast/favorites/ids") return [] as never;
+    if (path === "/api/podcast/playlists")
+      return podcastApi.getPlaylists() as never;
+    return [] as never;
+  });
   renderHome();
   expect(
     screen.getByRole("button", {

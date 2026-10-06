@@ -111,7 +111,8 @@ vi.mock("@lumoralingo/shared", () => ({
   PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
 
-vi.mock("../features/podcast/media3Audio", () => ({
+vi.mock("../features/podcast/media3Audio", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../features/podcast/media3Audio")>()),
   ackMedia3PodcastProgressSnapshots: vi.fn(),
   getPendingMedia3PodcastProgressSnapshots: vi.fn(),
   isMedia3AudioAvailable: vi.fn(() => false),
@@ -422,6 +423,8 @@ describe("AudioService Media3 reconciliation", () => {
       43,
       "normal",
       expect.objectContaining({ playlistId: "pl_learning" }),
+      undefined,
+      "client",
     );
     expect((audioService as any).sessionId).toBe(456);
   });
@@ -512,6 +515,8 @@ describe("AudioService Media3 reconciliation", () => {
       43,
       "normal",
       expect.objectContaining({ playlistId: "pl_manual_transition" }),
+      undefined,
+      "client",
     );
     expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(1);
   });
@@ -609,6 +614,8 @@ describe("AudioService Media3 reconciliation", () => {
       44,
       "normal",
       expect.objectContaining({ playlistId: "pl_catch_up_transition" }),
+      undefined,
+      "client",
     );
     expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(2);
   });
@@ -767,6 +774,8 @@ describe("AudioService Media3 reconciliation", () => {
             query: "focus",
           },
         }),
+        undefined,
+        "client",
       );
     } finally {
       vi.useRealTimers();

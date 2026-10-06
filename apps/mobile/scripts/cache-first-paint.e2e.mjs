@@ -165,18 +165,28 @@ async function tap(pattern, tree) {
     y: y + height / 2,
   });
 }
-async function durableRows(includeBooks) {
-  return job(`
-    const m=${moduleExpression("src/lib/mobileClientCache.ts")};
+function localResources(includeBooks) {
+  return `
     const n=${moduleExpression("clientCache/resources/navigation.ts")};
-    const b=${moduleExpression("clientCache/resources/sourceLibrary.ts")};
-    const identity=${moduleExpression("clientCache/identity.ts")};
+    const navigation=${moduleExpression("localData/features/navigation.ts")};
+    const library=${moduleExpression("localData/features/library.ts")};
+    const local=${moduleExpression("localData/runtime.ts")};
+    const snapshots=${moduleExpression("localData/snapshot.ts")};
     const request=${moduleExpression("packages/api/src/auth.ts")}.authFetch;
-    const storage=await m.openMobileCacheStorage();
-    const resources=[n.navigationContinueResource(request,{locale:"en-US"}),n.navigationSummaryResource(request,{locale:"en-US",previewLimit:12})];
-    if(${Boolean(includeBooks)})resources.push(b.sourceLibraryPageResource(request,{sourceId:"builtin:reading:local",pageSize:36,offset:0,index:0,locale:"en-US"}));
+    const runtime=local.getLocalDataRuntime(${cache});
+    if(!runtime)throw new Error("Native local-data owner missing");
+    const resources=[navigation.navigationContinueLocalResource(runtime,request,{locale:"en-US"}),snapshots.snapshotLocalResource("navigation",n.navigationSummaryResource(request,{locale:"en-US",previewLimit:12}))];
+    if(${Boolean(includeBooks)})resources.push(library.libraryPageLocalResource(request,{sourceId:"builtin:reading:local",locale:"en-US",limit:36}));
+  `;
+}
+async function durableRows(includeBooks) {
+  // Read the real business owner. Disposable HTTP-cache rows no longer prove
+  // that migrated Home/Books data is committed in client-data.sqlite.
+  return job(`
+    ${localResources(includeBooks)}
+    const context=await runtime.context();
     const flags=[];
-    for(const resource of resources){const row=await storage.read(${cache}.getScope(),identity.createCacheKey(resource),Date.now());flags.push(Boolean(row.entry));}
+    for(const resource of resources){const saved=await resource.read(context);flags.push(Boolean(saved.data));}
     return flags;
   `);
 }
@@ -238,7 +248,7 @@ async function captureStartup() {
   startupTimeline.push(launch);
   activeLaunch = undefined;
 }
-async function restartApp() {
+async function restartApp(allowAnonymous = false) {
   await adb("shell", "am", "force-stop", "com.lumoralingo.practice");
   if (releaseInstalled) {
     const hostStartMs = Date.now();
@@ -274,15 +284,24 @@ async function restartApp() {
       "-n",
       "com.lumoralingo.practice/.MainActivity",
     );
-    const shell = await waitFor(/mobile-tab-home|Development Build/);
-    if (!shell.includes("mobile-tab-home"))
+    const shell = await waitFor(
+      allowAnonymous
+        ? /mobile-tab-home|login-submit-button|Development Build/
+        : /mobile-tab-home|Development Build/,
+    );
+    if (
+      !shell.includes("mobile-tab-home") &&
+      !shell.includes("login-submit-button")
+    )
       await argent("open-url", {
         udid: device,
         url: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081",
       });
   }
   // Semantic native readiness before attaching any JavaScript debugger.
-  await waitFor(/mobile-tab-home/);
+  await waitFor(
+    allowAnonymous ? /mobile-tab-home|login-submit-button/ : /mobile-tab-home/,
+  );
   markUi("shell-observed");
   if (!releaseInstalled) {
     await argent("debugger-connect", { device_id: debuggerDevice });
@@ -369,7 +388,7 @@ try {
   await adb("reverse", `tcp:${port}`, `tcp:${port}`);
   // A live Metro target alone does not mean the VM is ready after reconnect.
   // Start a fresh dev runtime and require its native Home before provisioning.
-  await restartApp();
+  await restartApp(true);
   restore = await job(
     `const r=await ${platform}.readMobileAccountRegistry(); return {activeAccountId:r.activeAccountId,accountIds:r.accounts.map(a=>a.id)};`,
   );
@@ -496,27 +515,13 @@ try {
     // through the real cache owner + real authenticated backend (not direct SQL,
     // injected rows or mocked responses). Optional cold writes can legitimately
     // miss their 2s budget in a busy development client; that is recorded above.
-    if (!(await evaluate(`${cache}.canRestoreScope(${cache}.getScope())`))) {
-      observations.push({
-        scenario: "retained-fixture-waits-for-existing-storage-repair-cooldown",
-      });
-      await delay(31_100);
-      await job(`
-      const n=${moduleExpression("clientCache/resources/navigation.ts")};
-      const request=${moduleExpression("packages/api/src/auth.ts")}.authFetch;
-      await ${cache}.read(n.navigationContinueResource(request,{locale:"en-US"}),{force:true});return true;
-    `);
-      await waitForJsonIdle();
-    }
     const preparation = await job(`
-    const n=${moduleExpression("clientCache/resources/navigation.ts")};
-    const b=${moduleExpression("clientCache/resources/sourceLibrary.ts")};
-    const request=${moduleExpression("packages/api/src/auth.ts")}.authFetch;
-    const owner=${cache}; const results=[];
-    for(const resource of [n.navigationContinueResource(request,{locale:"en-US"}),n.navigationSummaryResource(request,{locale:"en-US",previewLimit:12}),b.sourceLibraryPageResource(request,{sourceId:"builtin:reading:local",pageSize:36,offset:0,index:0,locale:"en-US"})]) {
-      const before=owner.canRestoreScope(owner.getScope());
-      const result=await owner.read(resource,{force:true});
-      results.push({before,after:owner.canRestoreScope(owner.getScope()),source:result.source});
+    ${localResources(true)}
+    const results=[];
+    for(const resource of resources) {
+      await runtime.synchronize(resource,true);
+      const saved=await resource.read(await runtime.context());
+      results.push({committed:Boolean(saved.data),complete:saved.complete});
     }
     return results;
   `);

@@ -115,7 +115,12 @@ export default function MobileRealtimeConversationPanel({
   const [transcripts, setTranscripts] = useState<TranscriptRow[]>([]);
   const savedHistory = useSavedVoiceHistory("conversation");
   const { scope, epoch } = useCacheAdmission(getMobileClientCache());
-  const visibleTranscripts = transcripts.length ? transcripts : (showAudioEngineSelector ? [] : savedHistory.data ?? []).map(row => ({ ...row, final: true }));
+  const visibleTranscripts = transcripts.length
+    ? transcripts
+    : (showAudioEngineSelector ? [] : (savedHistory.data ?? [])).map((row) => ({
+        ...row,
+        final: true,
+      }));
   const [audioEngine, setAudioEngine] =
     useState<VoiceLabAudioEngine>("expo-wav");
   const clientRef = useRef<RealtimeConversationClient | null>(null);
@@ -341,7 +346,9 @@ export default function MobileRealtimeConversationPanel({
       "duplex",
     );
     const runtimeCurrent = authService.captureRuntimeGuard();
-    const historyOwner = showAudioEngineSelector ? Promise.resolve(null) : openVoiceHistory("conversation").catch(() => null);
+    const historyOwner = showAudioEngineSelector
+      ? Promise.resolve(null)
+      : openVoiceHistory("conversation").catch(() => null);
     const client = new RealtimeConversationClient({
       onAudioChunk: (chunk) => {
         if (mountedRef.current) {
@@ -407,13 +414,32 @@ export default function MobileRealtimeConversationPanel({
         if (mountedRef.current) setConnectionState(state);
       },
       onTranscript: (event) => {
-        if (mountedRef.current && runtimeCurrent() && sessionGenerationRef.current === generation) {
+        if (
+          mountedRef.current &&
+          runtimeCurrent() &&
+          sessionGenerationRef.current === generation
+        ) {
           setTranscripts((current) => updateTranscripts(current, event));
           onTranscript?.(event);
-          if (event.type === "transcript.done" && event.status === "final" && event.text.trim()) {
-            void historyOwner.then(owner => owner?.save({ id: event.transcript_id, role: event.role, text: event.text })).catch(cause => {
-              reportMobileActionFailure(cause, { operation: "voice.history.save", severity: "warning" });
-            });
+          if (
+            event.type === "transcript.done" &&
+            event.status === "final" &&
+            event.text.trim()
+          ) {
+            void historyOwner
+              .then((owner) =>
+                owner?.save({
+                  id: event.transcript_id,
+                  role: event.role,
+                  text: event.text,
+                }),
+              )
+              .catch((cause) => {
+                reportMobileActionFailure(cause, {
+                  operation: "voice.history.save",
+                  severity: "warning",
+                });
+              });
           }
         }
       },
@@ -443,6 +469,7 @@ export default function MobileRealtimeConversationPanel({
     clientRef.current = client;
     playerRef.current = player;
 
+    let startingCapture = false;
     try {
       setStatus(
         describeMessage("voice:conversation.status.connectingSecurely"),
@@ -469,11 +496,13 @@ export default function MobileRealtimeConversationPanel({
         );
         return;
       }
+      startingCapture = true;
       if (audioEngine === "rnaa-pcm") {
         await player.startCapture();
       } else {
         await audioStreamRef.current.start();
       }
+      startingCapture = false;
       startInFlightRef.current = false;
       setPhase("listening");
       setStatus(describeMessage("voice:conversation.status.listening"));
@@ -500,10 +529,14 @@ export default function MobileRealtimeConversationPanel({
             cause,
             {
               titleDescriptor: describeMessage(
-                "voice:conversation.errors.notStartedTitle",
+                startingCapture
+                  ? "voice:conversation.errors.microphoneUnavailableTitle"
+                  : "voice:conversation.errors.notStartedTitle",
               ),
               messageDescriptor: describeMessage(
-                "voice:conversation.errors.notStartedMessage",
+                startingCapture
+                  ? "voice:conversation.errors.microphoneUnavailableMessage"
+                  : "voice:conversation.errors.notStartedMessage",
               ),
             },
             { operation: "voice.conversation.start" },
@@ -847,7 +880,8 @@ export function updateTranscripts(
   const existingIndex = current.findIndex(
     (row) => row.id === event.transcript_id,
   );
-  if (event.type === "transcript.done" && event.status === "discarded") return current.filter(row => row.id !== event.transcript_id);
+  if (event.type === "transcript.done" && event.status === "discarded")
+    return current.filter((row) => row.id !== event.transcript_id);
   const final = event.type === "transcript.done";
   const nextText = final
     ? event.text

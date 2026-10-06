@@ -15,7 +15,8 @@ const { mockImageGetSize, mockImagePrefetch } = vi.hoisted(() => ({
   mockImagePrefetch: vi.fn(),
 }));
 
-vi.mock("react-native", async () => {
+vi.mock("react-native", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-native")>();
   const React = await import("react");
 
   const createHostComponent = (name: string) => {
@@ -31,6 +32,7 @@ vi.mock("react-native", async () => {
   Image.prefetch = mockImagePrefetch;
 
   return {
+    ...actual,
     ActivityIndicator: createHostComponent("ActivityIndicator"),
     View: createHostComponent("View"),
     Text: createHostComponent("Text"),

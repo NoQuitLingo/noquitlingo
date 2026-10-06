@@ -287,7 +287,10 @@ describe("native retained content journal policy", () => {
     "closes instead of admitting an unapplied %s setting",
     async (setting) => {
       if (setting === "journal") mocks.state.permitJournal = false;
-      else mocks.state.permitSync = false;
+      else {
+        mocks.state.synchronous = 1;
+        mocks.state.permitSync = false;
+      }
       await expect(
         createMobileCacheDatabase(
           "client-read",

@@ -153,11 +153,15 @@ function canRelayTransferFailure(error: unknown): boolean {
       "ETIMEDOUT",
       "ENETUNREACH",
       "EHOSTUNREACH",
+      // iOS ATS rejects an HTTP publisher before any bytes are transferred.
+      // An explicitly enabled same-backend relay may still serve it over the
+      // admitted connection; never weaken ATS or retry storage/file failures.
+      "-1022",
     ].includes(code)
   )
     return true;
   const message = error instanceof Error ? error.message.slice(0, 2048) : "";
-  return /\b(UnknownHostException|SocketTimeoutException|SocketException|ECONNRESET|ENOTFOUND|ETIMEDOUT)\b|Unable to resolve host|Network request failed|network connection was lost|Internet connection appears to be offline|Connection (reset|refused)|Network is unreachable/i.test(
+  return /\b(UnknownHostException|SocketTimeoutException|SocketException|ECONNRESET|ENOTFOUND|ETIMEDOUT)\b|Unable to resolve host|Network request failed|network connection was lost|Internet connection appears to be offline|Connection (reset|refused)|Network is unreachable|App Transport Security policy requires the use of a secure connection/i.test(
     message,
   );
 }

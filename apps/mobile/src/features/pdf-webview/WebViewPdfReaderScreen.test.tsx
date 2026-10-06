@@ -149,6 +149,7 @@ beforeEach(() => {
   });
   authService.setBaseUrl(baseUrl);
   authService.setSessionScope(scope);
+  authService.setRetainedLocalAccessEnabled(true);
   useAuthStore.setState({
     user: {
       id: "user-a",
@@ -169,7 +170,10 @@ afterEach(async () => {
   await cleanupAsync();
   images.dispose();
   cache.dispose();
+  authService.setRetainedLocalAccessEnabled(false);
+  vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("native PDF host lifetime", () => {
@@ -608,6 +612,11 @@ describe("native PDF host lifetime", () => {
       sourceId: "pdf:book:0",
     });
     expect(value.accessToken).toBe("expired-native-token");
+    expect(mocks.props.source).toEqual({
+      uri: `${baseUrl}/mobile-pdf/book`,
+      headers: { "Cache-Control": "no-cache" },
+    });
+    expect(mocks.props.cacheEnabled).not.toBe(false);
     expect(authService.refreshAccessToken).not.toHaveBeenCalled();
     expect(mocks.props.injectedJavaScriptBeforeContentLoaded).not.toContain(
       "token_expiry",
@@ -617,28 +626,84 @@ describe("native PDF host lifetime", () => {
     );
   });
 
-  it("opens retained local admission without a bearer and keeps native progress after days", async () => {
-    credentials.clear();
-    useAuthStore.setState({ displayUntil: null, retainedLocalAccess: true });
-    vi.spyOn(mobilePageProgressStore, "read").mockResolvedValue("saved-native-bookmark");
+  it("replaces the native diagnostic error page with safe reader recovery", async () => {
+    vi.stubGlobal("__DEV__", false);
     renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
     await screen.findByTestId("native-pdf-webview");
-    const props = mocks.props, owner = bootstrap(props).session;
-    expect(owner).toMatchObject({ version: 2, admission: "retained-local", displayUntil: null, scope });
+    const props = mocks.props;
+    const owner = bootstrap(props).session;
+    const diagnostic = "NSURLErrorDomain: private/native/path -1005";
+    const errorPage = props.renderError("NSURLErrorDomain", -1005, diagnostic);
+    expect(errorPage.type).toBe(View);
+    expect(errorPage.props.children).toBeUndefined();
+    await act(async () => {
+      props.onError({
+        nativeEvent: { url: props.source.uri, description: diagnostic },
+      });
+    });
+    expect(screen.queryByText(diagnostic)).toBeNull();
+    expect(
+      screen.getByText("We couldn't open this PDF. Try again."),
+    ).toBeTruthy();
+    expect(screen.getByText("Back")).toBeTruthy();
+    fireEvent.press(screen.getByText("Try again"));
+    await waitFor(() => expect(bootstrap().session.id).not.toBe(owner.id));
+  });
+
+  it("opens retained local admission without a bearer and keeps native progress after days", async () => {
+    // Advance the installed clock, not the Date.now function captured by the host.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    credentials.clear();
+    useAuthStore.setState({ displayUntil: null, retainedLocalAccess: true });
+    vi.spyOn(mobilePageProgressStore, "read").mockResolvedValue(
+      "saved-native-bookmark",
+    );
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    await screen.findByTestId("native-pdf-webview");
+    const props = mocks.props,
+      owner = bootstrap(props).session;
+    expect(owner).toMatchObject({
+      version: 2,
+      admission: "retained-local",
+      displayUntil: null,
+      scope,
+    });
     expect(bootstrap(props).accessToken).toBeNull();
     const later = Date.now() + 3 * 86_400_000;
-    vi.spyOn(Date, "now").mockReturnValue(later);
-    const key = pageProgressKey({ scope, sourceType: "pdf", sourceId: owner.sourceId, revision: `sha256:${"a".repeat(64)}`, pageCount: 1 });
-    await act(async () => {
-      message(props, { type: "PDF_PROGRESS_REQUEST", requestId: 1, operation: "read", key, expiresAt: later + 1_500 });
+    vi.setSystemTime(later);
+    const key = pageProgressKey({
+      scope,
+      sourceType: "pdf",
+      sourceId: owner.sourceId,
+      revision: `sha256:${"a".repeat(64)}`,
+      pageCount: 1,
     });
-    await waitFor(() => expect(mobilePageProgressStore.read).toHaveBeenCalledWith(key));
+    await act(async () => {
+      message(props, {
+        type: "PDF_PROGRESS_REQUEST",
+        requestId: 1,
+        operation: "read",
+        key,
+        expiresAt: later + 1_500,
+      });
+    });
+    await waitFor(() =>
+      expect(mobilePageProgressStore.read).toHaveBeenCalledWith(key),
+    );
     expect(authService.refreshAccessToken).not.toHaveBeenCalled();
     expect(bootstrap().session.id).toBe(owner.id);
-    await act(async () => { useAuthStore.setState({ user: null, retainedLocalAccess: false }); });
+    await act(async () => {
+      useAuthStore.setState({ user: null, retainedLocalAccess: false });
+    });
     expect(screen.queryByTestId("native-pdf-webview")).toBeNull();
     await act(async () => {
-      message(props, { type: "WORD_TAPPED", sourceId: owner.sourceId, pageIndex: 0, text: "retired", context: "retired" });
+      message(props, {
+        type: "WORD_TAPPED",
+        sourceId: owner.sourceId,
+        pageIndex: 0,
+        text: "retired",
+        context: "retired",
+      });
     });
     expect(mocks.openLookup).not.toHaveBeenCalled();
   });

@@ -27,6 +27,20 @@ describe("expo-audio realtime voice patch", () => {
     expect(patch).toContain("diff --git a/expo-module.config.json");
   });
 
+  it("rejects unavailable iOS input formats before any recording tap can abort the process", () => {
+    const patch = readFileSync(expoPatchPath, "utf8");
+    const guard = patch.indexOf("guard hardwareFormat.sampleRate.isFinite");
+    expect(guard).toBeGreaterThan(0);
+    expect(patch.slice(guard)).toContain("hardwareFormat.sampleRate > 0");
+    expect(patch.slice(guard)).toContain("hardwareFormat.channelCount > 0");
+    expect(patch.slice(guard)).toContain(
+      'throw AudioStreamException("Microphone input is unavailable on this device.")',
+    );
+    // The native guard belongs immediately after hardware negotiation, before
+    // both the converter fallback and normal installTap paths in Expo Audio.
+    expect(patch.slice(guard)).toContain("let targetSampleRate");
+  });
+
   it("keeps RNAA on the Android communication path", () => {
     const patch = readFileSync(rnaaPatchPath, "utf8");
 

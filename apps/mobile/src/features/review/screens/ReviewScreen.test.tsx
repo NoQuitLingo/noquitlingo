@@ -18,6 +18,9 @@ const reviewScreenMocks = vi.hoisted(() => ({
   selectedAction: vi.fn(),
   submissionError: vi.fn(),
   contextError: vi.fn(),
+  queueError: vi.fn(),
+  queueEmpty: false,
+  queueLoading: false,
   ensureForgotBeforeAnswerHelp: vi.fn(async () => true),
   refreshQueue: vi.fn(),
   startRandomReview: vi.fn(),
@@ -134,9 +137,14 @@ vi.mock("../../../utils/ttsAudio", () => ({
 
 vi.mock("../hooks/useMobileReviewQueue", () => ({
   useMobileReviewQueue: () => ({
-    queue: [reviewScreenMocks.reviewItem.current],
-    loading: false,
-    currentItem: reviewScreenMocks.reviewItem.current,
+    queue: reviewScreenMocks.queueEmpty
+      ? []
+      : [reviewScreenMocks.reviewItem.current],
+    loading: reviewScreenMocks.queueLoading,
+    queueError: reviewScreenMocks.queueError(),
+    currentItem: reviewScreenMocks.queueEmpty
+      ? undefined
+      : reviewScreenMocks.reviewItem.current,
     currentIndex: 0,
     stats: { due_items: 1 },
     handleAnswer: reviewScreenMocks.handleAnswer,
@@ -177,6 +185,9 @@ describe("ReviewScreen highlight lookup", () => {
     reviewScreenMocks.selectedAction.mockReturnValue(null);
     reviewScreenMocks.submissionError.mockReturnValue(null);
     reviewScreenMocks.contextError.mockReturnValue(false);
+    reviewScreenMocks.queueError.mockReturnValue(null);
+    reviewScreenMocks.queueEmpty = false;
+    reviewScreenMocks.queueLoading = false;
     reviewScreenMocks.getCollocations.mockReturnValue([]);
     reviewScreenMocks.helpState = {
       showHelpPanel: false,
@@ -192,6 +203,67 @@ describe("ReviewScreen highlight lookup", () => {
       chapter_title: "It's Crazy at Work",
       cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
     };
+  });
+
+  it("passes acquisition failure to persistent safe recovery and retries into the prepared queue", () => {
+    const error = new Error(
+      "private backend detail /internal/queue https://private.test",
+    );
+    reviewScreenMocks.queueEmpty = true;
+    reviewScreenMocks.queueError.mockReturnValue(error);
+    const view = renderWithProviders(<ReviewScreen />);
+    expect(
+      screen.getByRole("header", { name: "Review unavailable" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("We couldn't load your review queues. Try again."),
+    ).toBeTruthy();
+    expect(screen.queryByText("All Caught Up")).toBeNull();
+    expect(
+      screen.queryByText(
+        "You've completed your review queue for now. Outstanding effort!",
+      ),
+    ).toBeNull();
+    expect(screen.queryByLabelText("Random Review")).toBeNull();
+    expect(screen.queryByText(error.message)).toBeNull();
+    fireEvent.press(screen.getByLabelText("Refresh queue"));
+    expect(reviewScreenMocks.refreshQueue).toHaveBeenCalledOnce();
+    reviewScreenMocks.queueError.mockReturnValue(null);
+    reviewScreenMocks.queueLoading = true;
+    view.rerender(<ReviewScreen />);
+    expect(screen.getByText("Loading Queue...")).toBeTruthy();
+    expect(screen.queryByText("All Caught Up")).toBeNull();
+    reviewScreenMocks.queueLoading = false;
+    reviewScreenMocks.queueEmpty = false;
+    view.rerender(<ReviewScreen />);
+    expect(screen.getByText("big")).toBeTruthy();
+    expect(screen.queryByText("Review unavailable")).toBeNull();
+    expect(screen.queryByText("All Caught Up")).toBeNull();
+  });
+
+  it("keeps already-loaded questions and refresh actionable after a failed refresh", () => {
+    const view = renderWithProviders(<ReviewScreen />);
+    const word = screen.getByText("big");
+    reviewScreenMocks.queueError.mockReturnValue(
+      new Error("private refresh detail"),
+    );
+    view.rerender(<ReviewScreen />);
+    expect(screen.getByText("big")).toBe(word);
+    expect(screen.getByText("Card 1 / 1")).toBeTruthy();
+    expect(screen.queryByText("Review unavailable")).toBeNull();
+    expect(screen.queryByText("All Caught Up")).toBeNull();
+    expect(screen.queryByText("private refresh detail")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Refresh queue"));
+    expect(reviewScreenMocks.refreshQueue).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a successfully empty queue's completion and Random Review behavior", () => {
+    reviewScreenMocks.queueEmpty = true;
+    renderWithProviders(<ReviewScreen />);
+    expect(screen.getByRole("header", { name: "All Caught Up" })).toBeTruthy();
+    expect(screen.queryByText("Review unavailable")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Random Review"));
+    expect(reviewScreenMocks.startRandomReview).toHaveBeenCalledOnce();
   });
 
   it("binds successful ratings to save-and-advance without a Next step", () => {

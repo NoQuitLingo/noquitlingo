@@ -1,5 +1,10 @@
 import React from "react";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react-native/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
@@ -35,17 +40,28 @@ const reviewMocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
-  getLocalPodcastClipAccess: () => ({ audio: reviewMocks.audio }),
-  authService: {
-    getAccessToken: reviewMocks.getAccessToken,
-    getBaseUrl: vi.fn(() => "https://api.example.com"),
-    captureRuntimeGuard: () => { const epoch = reviewMocks.epoch; return () => epoch === reviewMocks.epoch; },
-    captureLocalAdmissionGuard: () => { const epoch = reviewMocks.epoch; return () => epoch === reviewMocks.epoch; },
-  },
-}));
+vi.mock("@lumoralingo/api", async (original) => {
+  const access = { audio: reviewMocks.audio };
+  return {
+    ...(await original<typeof import("@lumoralingo/api")>()),
+    getLocalPodcastClipAccess: () => access,
+    authService: {
+      getAccessToken: reviewMocks.getAccessToken,
+      getBaseUrl: vi.fn(() => "https://api.example.com"),
+      captureRuntimeGuard: () => {
+        const epoch = reviewMocks.epoch;
+        return () => epoch === reviewMocks.epoch;
+      },
+      captureLocalAdmissionGuard: () => {
+        const epoch = reviewMocks.epoch;
+        return () => epoch === reviewMocks.epoch;
+      },
+    },
+  };
+});
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@lumoralingo/shared", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/shared")>()),
   usePodcastReview: () => ({
     data: {
       currentItem: {
@@ -106,7 +122,10 @@ describe("PodcastClipReviewScreen", () => {
     reviewMocks.load.mockReset();
     reviewMocks.getAccessToken.mockReset();
     reviewMocks.releaseAudio.mockReset();
-    reviewMocks.audio.mockReset().mockResolvedValue({ uri: "file:///retained-clip.m4a", release: reviewMocks.releaseAudio });
+    reviewMocks.audio.mockReset().mockResolvedValue({
+      uri: "file:///retained-clip.m4a",
+      release: reviewMocks.releaseAudio,
+    });
     reviewMocks.createAudioPlayer.mockReset();
     reviewMocks.dismissTo.mockReset();
     Object.values(reviewMocks.player).forEach((mock) => mock.mockReset());
@@ -120,9 +139,12 @@ describe("PodcastClipReviewScreen", () => {
 
   it("plays the retained file without requesting a token and releases it on unmount", async () => {
     const view = renderWithProviders(<PodcastClipReviewScreen />);
-    await waitFor(() => expect(reviewMocks.createAudioPlayer).toHaveBeenCalledWith(
-      { uri: "file:///retained-clip.m4a" }, expect.any(Object),
-    ));
+    await waitFor(() =>
+      expect(reviewMocks.createAudioPlayer).toHaveBeenCalledWith(
+        { uri: "file:///retained-clip.m4a" },
+        expect.any(Object),
+      ),
+    );
     expect(reviewMocks.getAccessToken).not.toHaveBeenCalled();
     view.unmount();
     expect(reviewMocks.player.remove).toHaveBeenCalled();
@@ -136,54 +158,79 @@ describe("PodcastClipReviewScreen", () => {
     expect(reviewMocks.createAudioPlayer).not.toHaveBeenCalled();
     expect(reviewMocks.getAccessToken).not.toHaveBeenCalled();
     fireEvent.press(screen.getByText(/^try again$/i));
-    await waitFor(() => expect(reviewMocks.createAudioPlayer).toHaveBeenCalledWith(
-      { uri: "file:///retained-clip.m4a" }, expect.any(Object),
-    ));
+    await waitFor(() =>
+      expect(reviewMocks.createAudioPlayer).toHaveBeenCalledWith(
+        { uri: "file:///retained-clip.m4a" },
+        expect.any(Object),
+      ),
+    );
   });
 
   it("keeps playback across equivalent projection objects and removes even if pause fails", async () => {
     const view = renderWithProviders(<PodcastClipReviewScreen />);
-    await waitFor(() => expect(reviewMocks.createAudioPlayer).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(reviewMocks.createAudioPlayer).toHaveBeenCalledOnce(),
+    );
     view.rerender(<PodcastClipReviewScreen />);
     await act(async () => undefined);
     expect(reviewMocks.audio).toHaveBeenCalledOnce();
     expect(reviewMocks.releaseAudio).not.toHaveBeenCalled();
-    reviewMocks.player.pause.mockImplementation(() => { throw new Error("native player stopped"); });
+    reviewMocks.player.pause.mockImplementation(() => {
+      throw new Error("native player stopped");
+    });
     view.unmount();
     expect(reviewMocks.player.remove).toHaveBeenCalledOnce();
     expect(reviewMocks.releaseAudio).toHaveBeenCalledOnce();
-    expect(reviewMocks.player.remove.mock.invocationCallOrder[0]).toBeLessThan(reviewMocks.releaseAudio.mock.invocationCallOrder[0]);
+    expect(reviewMocks.player.remove.mock.invocationCallOrder[0]).toBeLessThan(
+      reviewMocks.releaseAudio.mock.invocationCallOrder[0],
+    );
   });
 
   it("releases a late lease without removing the next item's player", async () => {
     let resolve!: (value: { uri: string; release(): void }) => void;
     const lateRelease = vi.fn();
-    reviewMocks.audio.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    reviewMocks.audio.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
     const view = renderWithProviders(<PodcastClipReviewScreen />);
     await waitFor(() => expect(reviewMocks.audio).toHaveBeenCalledOnce());
     reviewMocks.clip.asset_id = 5;
     view.rerender(<PodcastClipReviewScreen />);
-    await waitFor(() => expect(reviewMocks.createAudioPlayer).toHaveBeenCalledOnce());
-    await act(async () => { resolve({ uri: "file:///old-clip.m4a", release: lateRelease }); });
+    await waitFor(() =>
+      expect(reviewMocks.createAudioPlayer).toHaveBeenCalledOnce(),
+    );
+    await act(async () => {
+      resolve({ uri: "file:///old-clip.m4a", release: lateRelease });
+    });
     expect(lateRelease).toHaveBeenCalledOnce();
     expect(reviewMocks.player.remove).not.toHaveBeenCalled();
     expect(reviewMocks.releaseAudio).not.toHaveBeenCalled();
   });
 
   it("releases retained audio if native player construction fails", async () => {
-    reviewMocks.createAudioPlayer.mockImplementationOnce(() => { throw new Error("native unavailable"); });
+    reviewMocks.createAudioPlayer.mockImplementationOnce(() => {
+      throw new Error("native unavailable");
+    });
     renderWithProviders(<PodcastClipReviewScreen />);
-    await waitFor(() => expect(reviewMocks.releaseAudio).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(reviewMocks.releaseAudio).toHaveBeenCalledOnce(),
+    );
     expect(screen.getByText(/^try again$/i)).toBeTruthy();
     expect(reviewMocks.getAccessToken).not.toHaveBeenCalled();
   });
 
   it("withdraws errored sessions and explicitly revalidates on Retry", async () => {
     const view = renderWithProviders(<PodcastClipReviewScreen />);
-    await waitFor(() => expect(reviewMocks.createAudioPlayer).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(reviewMocks.createAudioPlayer).toHaveBeenCalledOnce(),
+    );
     reviewMocks.error = new Error("restricted");
     view.rerender(<PodcastClipReviewScreen />);
-    await waitFor(() => expect(reviewMocks.releaseAudio).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(reviewMocks.releaseAudio).toHaveBeenCalledOnce(),
+    );
     fireEvent.press(screen.getByText(/^try again$/i));
     expect(reviewMocks.load).toHaveBeenCalledWith(true);
   });

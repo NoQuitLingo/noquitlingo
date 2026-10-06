@@ -24,6 +24,24 @@ import { mapBackendRouteToMobile } from "../../utils/mobileRouteMapper";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import { setupUser } from "../../test/renderWithProviders";
 import { MobileLiveCaptionController } from "./mobileLiveCaptionController";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  createCacheScope,
+} from "@lumoralingo/shared/client-cache";
+import {
+  podcastEpisodeLocalResource,
+  synchronizePodcastFeed,
+} from "@lumoralingo/shared/local-data";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../test/localDataFixture";
+let mockCache: ClientReadCache;
+let fixture: MobileLocalFixture;
+jest.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => mockCache,
+}));
 
 // RN exports are lazy. Load the real touchable/Animated dependency graph during
 // module setup, not inside the first interaction test's behavioral deadline.
@@ -37,6 +55,7 @@ const mockCaptionStart = jest.fn(async (options: CaptionOptions) => {
   options.onStatus("connecting");
   options.onStatus("listening");
 });
+const mockOpenIntensiveListening = jest.fn();
 
 const mockRouter = {
   back: jest.fn(),
@@ -44,6 +63,7 @@ const mockRouter = {
   replace: jest.fn(),
 };
 let mockParams: Record<string, string>;
+let mockScopeKey: string;
 const mockPodcastState = {
   currentEpisode: null as PodcastEpisode | null,
   playbackRate: 1,
@@ -66,6 +86,7 @@ jest.mock("expo-router", () => ({
   useRouter: () => mockRouter,
 }));
 jest.mock("@lumoralingo/api", () => ({
+  ...jest.requireActual("@lumoralingo/api"),
   authService: { captureRuntimeGuard: () => () => true },
   podcastApi: { getEpisode: jest.fn() },
   buildPodcastEpisodeArtworkPath: (id: number, variant: string) =>
@@ -76,7 +97,7 @@ jest.mock("../../utils/navHelpers", () => ({
     uri?.startsWith("/") ? `https://api.test${uri}` : uri || undefined,
 }));
 jest.mock("@lumoralingo/shared", () => ({
-  ...jest.requireActual("@lumoralingo/shared/utils/podcastTranscriptStatus"),
+  ...jest.requireActual("@lumoralingo/shared"),
   useFavoriteEpisodeIds: () => ({ ids: [] }),
   usePodcastMutations: () => ({
     addFavorite: jest.fn(),
@@ -139,6 +160,9 @@ jest.mock("lucide-react-native", () => {
         "ListPlus",
         "Minus",
         "Plus",
+        "Play",
+        "Pause",
+        "BookOpen",
       ].map((name) => [name, Icon]),
     ),
   };
@@ -146,13 +170,19 @@ jest.mock("lucide-react-native", () => {
 jest.mock("../../services/AudioService", () => ({
   audioService: {
     playEpisode: jest.fn(),
+    pause: jest.fn(),
+    resume: jest.fn(),
+    seek: jest.fn(),
     isLiveCaptionSamplingAvailable: jest.fn(() => false),
     setRate: jest.fn(),
     startLiveCaptionSampleStream: jest.fn(),
   },
 }));
 jest.mock("../../services/DownloadService", () => ({
-  downloadService: { deleteDownload: jest.fn() },
+  downloadService: {
+    deleteDownload: jest.fn(),
+    downloadEpisode: jest.fn(),
+  },
 }));
 jest.mock("../../utils/podcastPlaylists", () => ({}));
 jest.mock("../../utils/mobileActionFailure", () => ({
@@ -172,7 +202,7 @@ jest.mock("../../lib/queryLifecycle", () => ({
   refreshMobileQueryConnectivity: jest.fn(),
 }));
 jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
-  useActiveMobilePersistenceScopeKey: () => "scope-a",
+  useActiveMobilePersistenceScopeKey: () => mockScopeKey,
 }));
 jest.mock("../../currentActivity/useFocusedActivitySource", () => ({
   useFocusedActivitySource: jest.fn(),
@@ -182,7 +212,7 @@ jest.mock("../../currentActivity/mobilePodcastActivityMetadata", () => ({
 }));
 jest.mock("./usePodcastIntensiveListeningAction", () => ({
   usePodcastIntensiveListeningAction: () => ({
-    openIntensiveListening: jest.fn(),
+    openIntensiveListening: mockOpenIntensiveListening,
   }),
 }));
 jest.mock("./mobileLiveCaptionController", () => ({
@@ -208,9 +238,8 @@ jest.mock("../../components/CachedCoverImage", () => ({
   CachedCoverImage: require("expo-image").Image,
 }));
 jest.mock("./PodcastPlayerPlaybackSurface", () => ({
-  PodcastPlayerStatus: () => null,
+  ...jest.requireActual("./PodcastPlayerPlaybackSurface"),
   PodcastPlayerProgress: () => null,
-  PodcastPlayerPlayButton: () => null,
 }));
 jest.mock("./PodcastCurrentListModal", () => ({
   PodcastCurrentListModal: () => null,
@@ -218,10 +247,6 @@ jest.mock("./PodcastCurrentListModal", () => ({
 jest.mock("./PodcastPlaylistModal", () => ({
   PodcastPlaylistModal: () => null,
 }));
-jest.mock("./PodcastTranscriptActionButton", () => ({
-  PodcastTranscriptActionButton: () => null,
-}));
-
 const episode = {
   id: 42,
   title: "Resume episode",
@@ -229,6 +254,69 @@ const episode = {
   duration_seconds: 600,
   position_seconds: 120,
 } as PodcastEpisode;
+
+const metadataEpisode = {
+  ...episode,
+  id: 584,
+  guid: "episode-584",
+  title: "How names can tell painful stories",
+  duration_seconds: 360,
+  position_seconds: 90,
+  is_finished: false,
+};
+
+async function reopenRetainedMetadata() {
+  const request = jest.fn(async (path: string) => {
+    const offset = Number(
+      new URL(path, "https://api.test").searchParams.get("offset"),
+    );
+    return new Response(
+      JSON.stringify({
+        feed: { id: 7, title: "Saved feed", rss_url: "https://feed.test/rss" },
+        total_episodes: 51,
+        is_subscribed: true,
+        episodes:
+          offset === 0
+            ? Array.from({ length: 50 }, (_, index) => ({
+                ...episode,
+                id: index + 1,
+                guid: `head-${index + 1}`,
+                is_finished: false,
+              }))
+            : [metadataEpisode],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  });
+  const context = await fixture.runtime.context();
+  await synchronizePodcastFeed(context, request, 7);
+  await synchronizePodcastFeed(context, request, 7);
+  expect(
+    request.mock.calls.map(([path]) =>
+      new URL(path, "https://api.test").searchParams.get("offset"),
+    ),
+  ).toEqual(["0", "50"]);
+
+  mockCache.dispose();
+  mockCache = new ClientReadCache(createMemoryCacheStorage());
+  mockCache.setScope(createCacheScope("https://api.test", "account-a"));
+  await fixture.reopen(mockCache);
+  const saved = await podcastEpisodeLocalResource(584).read(
+    await fixture.runtime.context(),
+  );
+  expect(saved).toMatchObject({
+    complete: false,
+    data: {
+      id: 584,
+      title: metadataEpisode.title,
+      duration_seconds: 360,
+      preview: { position_seconds: 90, is_finished: false },
+    },
+  });
+  mockParams = { episodeId: "584", sourceType: "library" };
+  mockPodcastState.isPlaying = false;
+  onlineManager.setOnline(false);
+}
 
 function createClient() {
   return new QueryClient({
@@ -246,11 +334,15 @@ function renderPlayer(client = createClient()) {
 }
 
 describe("PodcastPlayerScreen", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    mockCache = new ClientReadCache(createMemoryCacheStorage());
+    mockCache.setScope(createCacheScope("https://api.test", "account-a"));
+    fixture = await createMobileLocalFixture(mockCache);
     jest.clearAllMocks();
     jest.mocked(refreshMobileQueryConnectivity).mockReset();
     onlineManager.setOnline(true);
     mockRouter.canGoBack.mockReturnValue(true);
+    mockScopeKey = "scope-a";
     mockPodcastState.currentEpisode = null;
     mockPodcastState.isPlaying = true;
     mockDownloadState.downloads = {};
@@ -269,6 +361,8 @@ describe("PodcastPlayerScreen", () => {
 
   afterEach(() => {
     cleanup();
+    fixture.dispose();
+    mockCache.dispose();
     jest.useRealTimers();
     onlineManager.setOnline(true);
   });
@@ -856,6 +950,234 @@ describe("PodcastPlayerScreen", () => {
     expect(mockCaptionStart).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])(
+    "explains missing audio for reopened offline metadata without granting playback authority (other player: %s)",
+    async (otherPlayer) => {
+      await reopenRetainedMetadata();
+      if (otherPlayer) mockPodcastState.currentEpisode = episode;
+      const user = setupUser();
+      const { client } = renderPlayer();
+      await screen.findByText(metadataEpisode.title);
+      expect(
+        client.getQueryState(["podcast", "scope-a", "episode", 584])
+          ?.fetchStatus,
+      ).toBe("paused");
+      expect(screen.getByText("Paused")).toBeTruthy();
+      expect(screen.getByText("Audio unavailable")).toBeTruthy();
+
+      await user.press(screen.getByRole("button", { name: "Resume podcast" }));
+      await user.press(
+        screen.getByRole("button", { name: "Forward 30 seconds" }),
+      );
+      const download = screen.getByRole("button", {
+        name: "Download podcast episode",
+      });
+      expect(download).toBeDisabled();
+      await user.press(download);
+      expect(screen.getByRole("button", { name: "Live CC" })).toBeDisabled();
+      const transcript = screen.getByTestId("podcast-transcript-action");
+      expect(transcript).toBeDisabled();
+      await user.press(transcript);
+      expect(audioService.resume).not.toHaveBeenCalled();
+      expect(audioService.pause).not.toHaveBeenCalled();
+      expect(audioService.seek).not.toHaveBeenCalled();
+      expect(audioService.playEpisode).not.toHaveBeenCalled();
+      expect(screen.getByText("Audio unavailable")).toBeTruthy();
+      expect(
+        screen.getByText(
+          "We couldn't load this episode. Your saved place hasn't changed. Check your connection and try again.",
+        ),
+      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Try Again" })).toBeEnabled();
+      expect(screen.getByText(metadataEpisode.title)).toBeTruthy();
+      expect(screen.getByText("Paused")).toBeTruthy();
+      expect(podcastApi.getEpisode).not.toHaveBeenCalled();
+      expect(downloadService.downloadEpisode).not.toHaveBeenCalled();
+      expect(mockCaptionStart).not.toHaveBeenCalled();
+      expect(mockOpenIntensiveListening).not.toHaveBeenCalled();
+      expect(
+        (
+          await podcastEpisodeLocalResource(584).read(
+            await fixture.runtime.context(),
+          )
+        ).data?.preview?.position_seconds,
+      ).toBe(90);
+    },
+  );
+
+  it("rechecks reachability from retained metadata and starts once from the live episode, not the preview", async () => {
+    await reopenRetainedMetadata();
+    const liveEpisode = { ...metadataEpisode, position_seconds: 144 };
+    jest.mocked(podcastApi.getEpisode).mockResolvedValue(liveEpisode);
+    let finishConnectivity!: () => void;
+    jest.mocked(refreshMobileQueryConnectivity).mockImplementation(() => {
+      finishConnectivity = () => onlineManager.setOnline(true);
+    });
+    const user = setupUser();
+    const { client } = renderPlayer();
+    await screen.findByText(metadataEpisode.title);
+    await user.press(screen.getByRole("button", { name: "Try Again" }));
+    expect(refreshMobileQueryConnectivity).toHaveBeenCalledTimes(1);
+    expect(podcastApi.getEpisode).not.toHaveBeenCalled();
+    expect(screen.getByText(metadataEpisode.title)).toBeTruthy();
+    expect(screen.getByText("Audio unavailable")).toBeTruthy();
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
+
+    act(() => finishConnectivity());
+    await waitFor(() =>
+      expect(audioService.playEpisode).toHaveBeenCalledTimes(1),
+    );
+    expect(podcastApi.getEpisode).toHaveBeenCalledTimes(1);
+    expect(podcastApi.getEpisode).toHaveBeenCalledWith(584);
+    expect(audioService.playEpisode).toHaveBeenCalledWith(
+      liveEpisode,
+      undefined,
+      "normal",
+      { mode: "single", sourceName: "Library", entryPoint: "library" },
+    );
+    expect(
+      client.getQueryState(["podcast", "scope-a", "episode", 584])?.fetchStatus,
+    ).toBe("idle");
+    expect(screen.queryByText("Audio unavailable")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
+    expect(audioService.resume).not.toHaveBeenCalled();
+    expect(downloadService.downloadEpisode).not.toHaveBeenCalled();
+    expect(mockOpenIntensiveListening).not.toHaveBeenCalled();
+  });
+
+  it("keeps safe actionable recovery and saved metadata after a failed live retry", async () => {
+    await reopenRetainedMetadata();
+    jest
+      .mocked(podcastApi.getEpisode)
+      .mockRejectedValue(new Error("https://private.example?token=secret"));
+    jest
+      .mocked(refreshMobileQueryConnectivity)
+      .mockImplementation(() => onlineManager.setOnline(true));
+    const user = setupUser();
+    const { client } = renderPlayer();
+    await screen.findByText(metadataEpisode.title);
+    await user.press(screen.getByRole("button", { name: "Try Again" }));
+    await waitFor(() =>
+      expect(
+        client.getQueryState(["podcast", "scope-a", "episode", 584])?.status,
+      ).toBe("error"),
+    );
+    expect(screen.getByText(metadataEpisode.title)).toBeTruthy();
+    expect(screen.getByText("Audio unavailable")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try Again" })).toBeEnabled();
+    expect(screen.queryByText(/private\.example|secret/)).toBeNull();
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
+    expect(audioService.resume).not.toHaveBeenCalled();
+    expect(
+      (
+        await podcastEpisodeLocalResource(584).read(
+          await fixture.runtime.context(),
+        )
+      ).data?.preview?.position_seconds,
+    ).toBe(90);
+  });
+
+  it.each(["active", "download"])(
+    "does not report missing audio for a matching %s owner alongside retained metadata",
+    async (owner) => {
+      await reopenRetainedMetadata();
+      if (owner === "active") mockPodcastState.currentEpisode = metadataEpisode;
+      else
+        mockDownloadState.downloads = {
+          downloaded: {
+            episode: metadataEpisode,
+            scopeId: "scope-a",
+            localPath: "file:///584.mp3",
+          },
+        };
+      const user = setupUser();
+      renderPlayer();
+      await screen.findByText(metadataEpisode.title);
+      expect(screen.queryByText("Audio unavailable")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
+      expect(podcastApi.getEpisode).not.toHaveBeenCalled();
+      if (owner === "active") {
+        await user.press(
+          screen.getByRole("button", { name: "Resume podcast" }),
+        );
+        expect(audioService.resume).toHaveBeenCalledTimes(1);
+        expect(audioService.playEpisode).not.toHaveBeenCalled();
+      } else {
+        expect(audioService.playEpisode).toHaveBeenCalledTimes(1);
+        expect(audioService.playEpisode).toHaveBeenCalledWith(
+          metadataEpisode,
+          undefined,
+          "normal",
+          { mode: "single", sourceName: "Library", entryPoint: "library" },
+        );
+      }
+    },
+  );
+
+  it.each(["account", "route"])(
+    "does not resurrect retired metadata or playback after a late retry on %s change",
+    async (retirement) => {
+      await reopenRetainedMetadata();
+      let resolveEpisode!: (value: PodcastEpisode) => void;
+      jest.mocked(podcastApi.getEpisode).mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveEpisode = resolve;
+        }),
+      );
+      jest
+        .mocked(refreshMobileQueryConnectivity)
+        .mockImplementation(() => onlineManager.setOnline(true));
+      const user = setupUser();
+      const view = renderPlayer();
+      await screen.findByText(metadataEpisode.title);
+      await user.press(screen.getByRole("button", { name: "Try Again" }));
+      await waitFor(() =>
+        expect(podcastApi.getEpisode).toHaveBeenCalledWith(584),
+      );
+
+      act(() => {
+        onlineManager.setOnline(false);
+        if (retirement === "account") {
+          mockScopeKey = "scope-b";
+          mockCache.setScope(createCacheScope("https://api.test", "account-b"));
+        } else mockParams.episodeId = "999";
+      });
+      view.rerender(
+        <QueryClientProvider client={view.client}>
+          <PodcastPlayerScreen />
+        </QueryClientProvider>,
+      );
+      await screen.findByText("Episode unavailable");
+      expect(screen.queryByText(metadataEpisode.title)).toBeNull();
+      await act(async () => resolveEpisode(metadataEpisode));
+      await waitFor(() =>
+        expect(
+          view.client.getQueryState(["podcast", "scope-a", "episode", 584])
+            ?.fetchStatus,
+        ).toBe("idle"),
+      );
+      expect(screen.queryByText(metadataEpisode.title)).toBeNull();
+      expect(screen.queryByText("Audio unavailable")).toBeNull();
+      expect(screen.getByText("Episode unavailable")).toBeTruthy();
+      expect(audioService.playEpisode).not.toHaveBeenCalled();
+      expect(audioService.resume).not.toHaveBeenCalled();
+    },
+  );
+
+  it("withdraws reopened metadata on confirmed local admission denial", async () => {
+    await reopenRetainedMetadata();
+    renderPlayer();
+    await screen.findByText(metadataEpisode.title);
+    await act(async () => {
+      await fixture.runtime.restrict(mockCache.getScope()!);
+    });
+    await screen.findByText("Episode unavailable");
+    expect(screen.queryByText(metadataEpisode.title)).toBeNull();
+    expect(screen.queryByText("Audio unavailable")).toBeNull();
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
+    expect(podcastApi.getEpisode).not.toHaveBeenCalled();
+  });
+
   it("shows recovery instead of a blank screen after the episode request fails", async () => {
     jest
       .mocked(podcastApi.getEpisode)
@@ -885,7 +1207,7 @@ describe("PodcastPlayerScreen", () => {
       }),
     );
     const client = createClient();
-    client.setQueryData(["podcast", "episode", 42], {
+    client.setQueryData(["podcast", "scope-a", "episode", 42], {
       ...episode,
       position_seconds: 10,
     });
@@ -916,7 +1238,7 @@ describe("PodcastPlayerScreen", () => {
     );
     act(() => {
       void client.refetchQueries({
-        queryKey: ["podcast", "episode", 42],
+        queryKey: ["podcast", "scope-a", "episode", 42],
         exact: true,
       });
     });
@@ -979,12 +1301,13 @@ describe("PodcastPlayerScreen", () => {
     const { client } = renderPlayer();
 
     await waitFor(() =>
-      expect(client.getQueryState(["podcast", "episode", 42])?.status).toBe(
-        "error",
-      ),
+      expect(
+        client.getQueryState(["podcast", "scope-a", "episode", 42])?.status,
+      ).toBe("error"),
     );
     expect(screen.getByText("Resume episode")).toBeTruthy();
     expect(screen.queryByText("Episode unavailable")).toBeNull();
+    expect(screen.queryByText("Audio unavailable")).toBeNull();
     expect(audioService.playEpisode).not.toHaveBeenCalled();
   });
 
@@ -1076,5 +1399,6 @@ describe("PodcastPlayerScreen", () => {
       undefined,
     );
     expect(podcastApi.getEpisode).not.toHaveBeenCalled();
+    expect(screen.queryByText("Audio unavailable")).toBeNull();
   });
 });

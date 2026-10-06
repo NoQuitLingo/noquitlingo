@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { podcastApi } from "@lumoralingo/api";
+import { authService, podcastApi } from "@lumoralingo/api";
 import { PodcastSessionTracker } from "./PodcastSessionTracker";
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   podcastApi: {
     session: {
       startV2: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock("@lumoralingo/api", () => ({
 describe("PodcastSessionTracker", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(authService, "captureRuntimeGuard").mockReturnValue(() => true);
     vi.mocked(podcastApi.session.startV2).mockResolvedValue({
       session_id: 77,
       session_token: "token-77",

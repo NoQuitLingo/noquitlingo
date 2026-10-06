@@ -11,8 +11,9 @@ import { resolveInitialExplanationLocale } from "@lumoralingo/i18n";
 import {
   beginLoginAccountAttempt as beginSharedLoginAccountAttempt,
   createAccountAwareTokenStorage,
-  buildSyncedPreferencesStorageKey,
   extractSyncableSettings,
+  preferenceJournal,
+  type PreferenceJournal,
   migrateLegacySingleAccount,
   normalizeBackendOrigin,
   readAccountRegistry,
@@ -66,6 +67,12 @@ let backendSettingsKey = "";
 let applyingSyncedPreferences = false;
 let runtimeBindingGeneration = 0;
 const mobilePreferencesRefreshPromises = new Map<string, Promise<void>>();
+const mobilePreferenceLocalWrites = new Set<Promise<void>>();
+let activeMobilePreferences: {
+  key: string;
+  owner: PreferenceJournal;
+  unsubscribe: () => void;
+} | null = null;
 
 const SETTINGS_STORAGE_KEY = "lumoralingo-settings";
 
@@ -138,88 +145,85 @@ function getSyncableSettingsChanges(
   return changes;
 }
 
-async function writeMobileSyncedPreferencesPatch(
-  changes: Record<string, unknown>,
-) {
-  const syncableChanges = extractSyncableSettings(changes);
-  if (Object.keys(syncableChanges).length === 0) {
-    return;
-  }
-
-  const registry = await readMobileAccountRegistry();
-  const active = getActiveMobileAccount(registry);
-  if (!active) {
-    return;
-  }
-
-  const pendingKey = buildSyncedPreferencesStorageKey({
-    backendOrigin: active.backendBaseUrl,
-    userId: active.id,
-    pending: true,
-  });
-  const cacheKey = buildSyncedPreferencesStorageKey({
-    backendOrigin: active.backendBaseUrl,
-    userId: active.id,
-  });
-  const pendingRaw = await mobileStorageAdapter.getItem(pendingKey);
-  const pending = pendingRaw
-    ? (JSON.parse(pendingRaw) as Record<string, unknown>)
-    : {};
-  const nextPending = { ...pending, ...syncableChanges };
-  await mobileStorageAdapter.setItem(pendingKey, JSON.stringify(nextPending));
-
-  try {
-    const snapshot = await preferencesApi.patchPreferences({
-      changes: nextPending,
-    });
-    await mobileStorageAdapter.removeItem(pendingKey);
-    await mobileStorageAdapter.setItem(cacheKey, JSON.stringify(snapshot));
-    applySyncedPreferencesToSettingsStore(snapshot.preferences);
-  } catch (error) {
-    reportMobileActionFailure(error, {
-      operation: "settings.preferences.sync",
-      severity: "warning",
-    });
-  }
-}
-
-async function flushCachedMobilePreferences(active: MobileAccountScope) {
-  const cacheKey = buildSyncedPreferencesStorageKey({
-    backendOrigin: active.backendBaseUrl,
-    userId: active.id,
-  });
-  const cached = await mobileStorageAdapter.getItem(cacheKey);
-  if (!cached) {
-    return;
-  }
-  try {
-    const snapshot = JSON.parse(cached) as {
-      preferences?: Record<string, unknown>;
-    };
-    applySyncedPreferencesToSettingsStore(snapshot.preferences);
-  } catch {
-    await mobileStorageAdapter.removeItem(cacheKey);
-  }
-}
-
 function getMobileAccountScopeKey(active: MobileAccountScope) {
   return `${active.id}@${active.backendBaseUrl}`;
 }
 
-export async function hydrateMobilePreferencesFromCache() {
+function retireMobilePreferences() {
+  activeMobilePreferences?.unsubscribe();
+  activeMobilePreferences?.owner.retire();
+  activeMobilePreferences = null;
+}
+
+function bindMobilePreferences(active: MobileAccountScope) {
+  const key = getMobileAccountScopeKey(active);
+  if (activeMobilePreferences?.key === key)
+    return activeMobilePreferences.owner;
+  retireMobilePreferences();
+  const owner = preferenceJournal(mobileStorageAdapter, {
+    backendOrigin: active.backendBaseUrl,
+    userId: active.id,
+  });
+  owner.activate();
+  const binding = {
+    key,
+    owner,
+    unsubscribe: owner.subscribe(() => {
+      if (activeMobilePreferences === binding) {
+        applySyncedPreferencesToSettingsStore(owner.getSnapshot().preferences);
+      }
+    }),
+  };
+  activeMobilePreferences = binding;
+  return owner;
+}
+
+async function writeMobileSyncedPreferencesPatch(
+  changes: Record<string, unknown>,
+) {
+  const syncableChanges = extractSyncableSettings(changes);
+  if (Object.keys(syncableChanges).length === 0) return;
+  const current = authService.captureLocalAdmissionGuard();
   const registry = await readMobileAccountRegistry();
   const active = getActiveMobileAccount(registry);
-  if (!active) {
+  if (!active || !current()) return;
+  const owner = bindMobilePreferences(active);
+  // Accept the edit after the existing journal's durable pending write, not a
+  // server response. A direction reload must never race this local commit.
+  await owner.update(syncableChanges);
+  if (current()) {
+    void owner.flush(preferencesApi).catch((error) => {
+      reportMobileActionFailure(error, {
+        operation: "settings.preferences.sync",
+        severity: "warning",
+      });
+    });
+  }
+}
+
+/** Local durability barrier only: an offline server cannot delay RTL reload. */
+export async function waitForMobilePreferenceLocalWrites() {
+  while (mobilePreferenceLocalWrites.size) {
+    await Promise.all([...mobilePreferenceLocalWrites]);
+  }
+}
+
+export async function hydrateMobilePreferencesFromCache() {
+  const current = authService.captureLocalAdmissionGuard();
+  const registry = await readMobileAccountRegistry();
+  const active = getActiveMobileAccount(registry);
+  if (!active || !current()) {
     return;
   }
 
-  await flushCachedMobilePreferences(active);
+  await bindMobilePreferences(active).hydrate();
 }
 
 async function refreshMobilePreferencesFromNetwork() {
+  const current = authService.captureLocalAdmissionGuard();
   const registry = await readMobileAccountRegistry();
   const active = getActiveMobileAccount(registry);
-  if (!active) {
+  if (!active || !current()) {
     return;
   }
 
@@ -227,40 +231,20 @@ async function refreshMobilePreferencesFromNetwork() {
   const existing = mobilePreferencesRefreshPromises.get(scopeKey);
   if (existing) return existing;
 
-  const cacheKey = buildSyncedPreferencesStorageKey({
-    backendOrigin: active.backendBaseUrl,
-    userId: active.id,
-  });
-  const pendingKey = buildSyncedPreferencesStorageKey({
-    backendOrigin: active.backendBaseUrl,
-    userId: active.id,
-    pending: true,
-  });
+  const owner = bindMobilePreferences(active);
   let refreshPromise: Promise<void>;
   refreshPromise = (async () => {
     try {
-      let snapshot = await preferencesApi.getPreferences();
-      if (snapshot.preferences?.explanationLocale === null) {
-        snapshot = await preferencesApi.patchPreferences({
-          base_revision: snapshot.revision,
-          changes: {
-            explanationLocale: ensureMobileInitialExplanationLocale(),
-          },
+      await owner.refresh(preferencesApi);
+      const preferences = owner.getSnapshot().preferences;
+      if (
+        activeMobilePreferences?.owner === owner &&
+        preferences.explanationLocale === null
+      ) {
+        await owner.update({
+          explanationLocale: ensureMobileInitialExplanationLocale(),
         });
-      }
-      await mobileStorageAdapter.setItem(cacheKey, JSON.stringify(snapshot));
-      const pendingRaw = await mobileStorageAdapter.getItem(pendingKey);
-      const pending = pendingRaw
-        ? extractSyncableSettings(JSON.parse(pendingRaw))
-        : {};
-      const latestRegistry = await readMobileAccountRegistry();
-      const latestActive = getActiveMobileAccount(latestRegistry);
-      if (latestActive && getMobileAccountScopeKey(latestActive) === scopeKey) {
-        // A foreground read must not erase edits still waiting to be synced.
-        applySyncedPreferencesToSettingsStore({
-          ...snapshot.preferences,
-          ...pending,
-        });
+        await owner.flush(preferencesApi);
       }
     } catch (error) {
       reportMobileActionFailure(error, {
@@ -387,6 +371,7 @@ async function suspendMobileAuthRuntime() {
   // synchronously, while the auth scope remains available until native release
   // facts and account-scoped cancellations have settled.
   runtimeBindingGeneration++;
+  retireMobilePreferences();
   const previousScopePromise = Promise.resolve()
     .then(() => getActiveMobilePersistenceScope())
     .catch(() => null);
@@ -560,7 +545,9 @@ export function initializePlatformAdapters() {
       bindMedia3PlaybackCacheOwner(state.sessionScope);
     }
     getMobileClientCache().setScope(
-      state.user && (state.retainedLocalAccess || (state.displayUntil && state.displayUntil > Date.now()))
+      state.user &&
+        (state.retainedLocalAccess ||
+          (state.displayUntil && state.displayUntil > Date.now()))
         ? state.sessionScope
         : null,
     );
@@ -624,7 +611,16 @@ export function initializePlatformAdapters() {
             previousState as unknown as Record<string, unknown>,
           );
           if (Object.keys(syncableChanges).length > 0) {
-            void writeMobileSyncedPreferencesPatch(syncableChanges);
+            const write = writeMobileSyncedPreferencesPatch(syncableChanges);
+            mobilePreferenceLocalWrites.add(write);
+            void write
+              .catch((error) => {
+                reportMobileActionFailure(error, {
+                  operation: "settings.preferences.save",
+                  severity: "warning",
+                });
+              })
+              .finally(() => mobilePreferenceLocalWrites.delete(write));
           }
         },
       );

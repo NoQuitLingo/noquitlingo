@@ -59,9 +59,14 @@ function invoke(kind: "edge" | "session", signal: AbortSignal) {
 beforeEach(() => {
   fixture.epoch = 0;
   fixture.digest.mockReset().mockImplementation((algorithm, bytes) => {
-    const input = ArrayBuffer.isView(bytes)
-      ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-      : new Uint8Array(bytes);
+    // SDK 57 Android's native digest receives TypedArray, not ArrayBuffer.
+    if (!(bytes instanceof Uint8Array))
+      throw new TypeError("Native binary digest requires a TypedArray");
+    const input = new Uint8Array(
+      bytes.buffer,
+      bytes.byteOffset,
+      bytes.byteLength,
+    );
     return webcrypto.subtle.digest(algorithm, input);
   });
   fixture.digestStringAsync.mockReset();
@@ -100,11 +105,13 @@ describe("Mobile chapter transports", () => {
       expect(result).toBe(expected);
       expect(fixture.digest).toHaveBeenCalledExactlyOnceWith(
         "SHA-256",
-        expect.any(ArrayBuffer),
+        expect.any(Uint8Array),
       );
-      const supplied = fixture.digest.mock.calls[0][1] as ArrayBuffer;
-      expect(Array.from(new Uint8Array(supplied))).toEqual(values);
+      const supplied = fixture.digest.mock.calls[0][1] as Uint8Array;
+      expect(Array.from(supplied)).toEqual(values);
       expect(supplied.byteLength).toBe(values.length);
+      expect(supplied.byteOffset).toBe(0);
+      expect(supplied.buffer.byteLength).toBe(values.length);
       if (kind === "offset") expect(bytes.byteOffset).toBe(1);
       expect(fixture.digestStringAsync).not.toHaveBeenCalled();
       expect(fixture.authFetch).not.toHaveBeenCalled();

@@ -27,11 +27,17 @@ const HOME_COLLECTION_RAIL_TEXT_HEIGHT = 60;
 const HOME_COLLECTION_SOURCE_CARD_MAX_WIDTH = 132;
 const HOME_COLLECTION_SOURCE_CARD_SCALE = 0.85;
 const homeCollectionRailStyles = StyleSheet.create({
+  // These are English learning-material rails. Keep their scroll coordinate
+  // system LTR while the surrounding headers/navigation follow the UI locale.
+  // Otherwise native RTL offsets and recycler positions can cancel each other.
+  shell: { direction: "ltr" },
   content: {
+    direction: "ltr",
     paddingStart: 0,
     paddingEnd: 20,
   },
   list: {
+    direction: "ltr",
     marginTop: 16,
   },
   separator: {
@@ -223,12 +229,14 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
   return (
     <View
       className="relative"
+      style={homeCollectionRailStyles.shell}
       testID={`mobile-home-collection-rail-shell-${collectionId}`}
     >
       <GestureDetector gesture={railGesture}>
         <LegendList
           data={sources}
           horizontal
+          rtl={false}
           keyExtractor={getSourceCardKey}
           renderItem={renderSource}
           recycleItems
